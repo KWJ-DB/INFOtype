@@ -253,7 +253,7 @@ async function mirrorFileToDrive(userId,file,buffer) {
   if(!(await getIntegration(userId,'google')))return {synced:false,skipped:true};
   try{
     const drive=await getAuthedDrive(userId);
-    const created=await drive.files.create({requestBody:{name:file.original_name,mimeType:file.mime_type||'application/octet-stream',appProperties:{infotypeFileId:String(file.id)}},media:{mimeType:file.mime_type||'application/octet-stream',body:Readable.from(buffer)},fields:'id,webViewLink'});
+    const created=await drive.files.create({requestBody:{name:file.original_name,mimeType:file.mime_type||'application/octet-stream',appProperties:{infotypeFileId:String(file.id)}},media:{mimeType:file.mime_type||'application/octet-stream',body:Readable.from([buffer])},fields:'id,webViewLink'});
     await db.prepare('UPDATE files SET google_drive_file_id=? WHERE id=? AND user_id=?').run(created.data.id,file.id,userId);
     file.google_drive_file_id=created.data.id;return {synced:true};
   }catch(error){console.error('[INFOtype Google Drive mirror]',error.message);return {synced:false,error:'Google Drive 저장에 실패했어요. Drive 연결을 다시 승인했는지 확인해 주세요.'};}
