@@ -101,7 +101,7 @@ function decryptText(value) {
 function encryptJSON(value) { return encryptText(JSON.stringify(value)); }
 function decryptJSON(value) { return JSON.parse(decryptText(value)); }
 const phoneHash = (phone) => crypto.createHmac('sha256', SESSION_SECRET).update(phone).digest('hex');
-const dobHash = (dob) => crypto.createHmac('sha256', SESSION_SECRET).update(`dob:${dob}`).digest('hex');
+const dobHash = (dob) => crypto.createHmac('sha256', encryptionKey).update(`dob:${dob}`).digest('hex');
 const uuid = () => crypto.randomUUID();
 const nowISO = () => new Date().toISOString();
 const todayKST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
