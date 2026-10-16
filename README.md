@@ -111,3 +111,8 @@ openssl rand -base64 32
 - **Gmail**: Render 환경변수 `GMAIL_REDIRECT_URI=https://infotype.netlify.app/api/integrations/gmail/callback`를 추가하고 Google Cloud OAuth 웹 클라이언트에도 같은 URI를 등록합니다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`을 재사용하며 Gmail 읽기 전용 권한만 요청합니다. OAuth 동의 화면이 테스트 상태라면 Gmail 계정을 테스트 사용자로 추가하세요.
 - **iCloud Mail**: Apple 계정 설정에서 앱 전용 암호를 생성한 뒤 INFOtype의 연결된 서비스 화면에서 iCloud 이메일과 앱 전용 암호를 입력합니다. Apple 계정의 기본 암호를 사용하지 않습니다. 서버는 연결 정보를 `TOKEN_ENCRYPTION_KEY`로 암호화해 저장하고, 최근 20개 메일의 제목/보낸 사람/날짜만 표시합니다. 본문과 첨부파일은 자동 다운로드하지 않습니다.
 - 메일 연결은 INFOtype 패스키 로그인과 별개입니다. 메일 첨부파일을 INFOtype 저장소로 자동 복사하지 않아 별도 용량을 차지하지 않습니다.
+
+
+### 수행평가 가져오기 범위
+
+학교 주간 시간표·급식은 NEIS Open API로 조회합니다. NEIS 공개 API는 개인별 수행평가 과제·제출물 목록을 일반적인 방식으로 제공하지 않으므로, 수행평가는 INFOtype에서 직접 등록하고 관련 파일을 연결하는 방식입니다. 학교 LMS에서 공식 내보내기(.ics/CSV 등)를 제공하면 형식에 맞춘 가져오기 기능을 별도로 추가할 수 있습니다.
