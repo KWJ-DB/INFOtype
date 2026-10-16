@@ -17,7 +17,6 @@ const cron = require('node-cron');
 const ical = require('node-ical');
 const { google } = require('googleapis');
 const { ImapFlow } = require('imapflow');
-const { simpleParser } = require('mailparser');
 const { rateLimit } = require('express-rate-limit');
 const {
   generateRegistrationOptions,
@@ -754,7 +753,7 @@ app.post('/api/integrations/icloud-mail',asyncRoute(async(req,res)=>{
 app.get('/api/integrations/icloud-mail/messages',asyncRoute(async(req,res)=>{
   const credentials=await getIntegration(req.session.userId,'icloud_mail');if(!credentials?.email||!credentials?.appPassword)throw Object.assign(new Error('iCloud Mail을 먼저 연결해 주세요.'),{status:400});
   const client=new ImapFlow({host:'imap.mail.me.com',port:993,secure:true,auth:{user:credentials.email,pass:credentials.appPassword},logger:false,disableAutoIdle:true});const messages=[];
-  try{await client.connect();const lock=await client.getMailboxLock('INBOX');try{const uids=await client.search({all:true},{uid:true});const latest=(uids||[]).slice(-20).reverse();for await(const item of client.fetch(latest,{uid:true,envelope:true,internalDate:true,flags:true,source:true},{uid:true})){let parsed={};try{parsed=await simpleParser(item.source);}catch{}messages.push({id:String(item.uid),subject:String(parsed.subject||item.envelope?.subject||'(제목 없음)'),from:String(parsed.from?.text||item.envelope?.from?.map(x=>x.name||x.address).join(', ')||'보낸 사람 미상'),date:(parsed.date||item.internalDate||new Date()).toISOString(),snippet:String(parsed.text||'').replace(/\s+/g,' ').trim().slice(0,240),unread:!item.flags?.has('\\Seen')});}}finally{lock.release();}}finally{try{await client.logout();}catch{try{await client.close();}catch{}}}
+  try{await client.connect();const lock=await client.getMailboxLock('INBOX');try{const uids=await client.search({all:true},{uid:true});const latest=(uids||[]).slice(-20).reverse();for await(const item of client.fetch(latest,{uid:true,envelope:true,internalDate:true,flags:true},{uid:true})){messages.push({id:String(item.uid),subject:String(item.envelope?.subject||'(제목 없음)'),from:String(item.envelope?.from?.map(x=>x.name||x.address).join(', ')||'보낸 사람 미상'),date:(item.internalDate||new Date()).toISOString(),snippet:'첨부파일과 본문은 자동 다운로드하지 않아요.',unread:!item.flags?.has('\\Seen')});}}finally{lock.release();}}finally{try{await client.logout();}catch{try{await client.close();}catch{}}}
   res.json({email:credentials.email,messages});
 }));
 app.delete('/api/integrations/icloud-mail',async(req,res)=>{await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'icloud_mail');res.json({ok:true});});

@@ -83,7 +83,7 @@ async function loadData() {
   const [me, data] = await Promise.all([api('/api/me'),api('/api/bootstrap')]);
   state.user=me;state.data=data;
   $('#profile-phone').textContent=me.phone || '개인 계정';
-  $('#avatar-mark').textContent=(me.phone||'IT').replace(/[^0-9]/g,'').slice(-2)||'IT';
+  $('#avatar-mark').textContent='김';
   $('#nav-task-count').textContent=String(data.tasks.filter(t=>!t.completed).length);
   $('#auth-screen').hidden=true;$('#app-shell').hidden=false;
   state.view = NAV[location.hash.slice(1)] ? location.hash.slice(1) : state.view;
@@ -273,7 +273,7 @@ async function navigate(key) {
   if(key==='security') { try {state.data.passkeys=await api('/api/security/passkeys');renderView();} catch(e){toast(e.message,'error');} }
 }
 async function refreshData({silent=false}={}) {
-  try { await getCsrf();state.data=await api('/api/bootstrap');const [me]=await Promise.all([api('/api/me')]);state.user=me;$('#profile-phone').textContent=me.phone||'개인 계정';renderView(); }
+  try { await getCsrf();state.data=await api('/api/bootstrap');const [me]=await Promise.all([api('/api/me')]);state.user=me;$('#profile-phone').textContent='김우진 · '+(me.phone||'개인 계정');renderView(); }
   catch(e){if(!silent)toast(e.message,'error');throw e;}
 }
 function openTaskModal(task=null, presetDate=null) {
@@ -397,7 +397,7 @@ async function loadGmailMessages(){
 }
 async function loadIcloudMessages(){
   const result=await api('/api/integrations/icloud-mail/messages');const messages=result.messages||[];
-  const html=messages.length?'<div class="mail-message-list">'+messages.map(m=>'<article class="mail-message"><div class="mail-message-top"><strong>'+esc(m.subject)+'</strong><time>'+esc(m.date||'')+'</time></div><div class="mail-message-from">'+esc(m.from)+'</div><p>'+esc(m.snippet||'')+'</p>'+(m.unread?'<span class="status-pill warning">읽지 않음</span>':'')+'</article>').join('')+'</div>':'<div class="inline-note">최근 메일이 없어요.</div>';openModal('iCloud Mail · 최근 메일',html,{wide:true});
+  const html='<p class="form-help">용량을 보호하기 위해 iCloud 메일의 첨부파일과 본문은 자동 다운로드하지 않아요.</p>'+(messages.length?'<div class="mail-message-list">'+messages.map(m=>'<article class="mail-message"><div class="mail-message-top"><strong>'+esc(m.subject)+'</strong><time>'+esc(m.date||'')+'</time></div><div class="mail-message-from">'+esc(m.from)+'</div><p>'+esc(m.snippet||'')+'</p>'+(m.unread?'<span class="status-pill warning">읽지 않음</span>':'')+'</article>').join('')+'</div>':'<div class="inline-note">최근 메일이 없어요.</div>');openModal('iCloud Mail · 최근 메일',html,{wide:true});
 }
 async function syncAppleCalendar() {
   const m=state.calendarMonth;

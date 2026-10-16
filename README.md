@@ -103,11 +103,11 @@ openssl rand -base64 32
 - SMS 인증은 해당 전화번호를 사용할 수 있다는 확인이지, 주민등록 기반 실명/KYC 인증은 아닙니다. 실명 확인이 필요하면 별도 인증 사업자 계약과 심사가 필요합니다.
 - 외부 서비스의 아이디·비밀번호를 이 앱에 직접 등록하거나 보관하지 않습니다. Google/Kakao는 공식 OAuth를 사용합니다.
 - 프로젝트 코드는 로컬 실행이 가능한 전체 소스입니다. 서비스 자격 증명, 실제 도메인, SMS 발신번호가 주어지지 않았으므로 이 묶음에는 해당 비밀키를 포함하지 않았고, 실제 외부 계정 연결은 사용자가 위 설정을 마친 뒤 동작합니다.
-- 이 작업 환경은 npm 레지스트리에 연결할 수 없어 의존성 설치와 실제 웹 서버 실행 테스트까지는 완료하지 못했습니다. `server.js`와 `public/app.js`의 JavaScript 문법 검사는 통과했습니다. 실제 시작 전에 `npm install`을 실행해야 합니다.
+- GitHub Actions의 `Check` 워크플로에서 `npm install`과 `npm run check`를 실행해 JavaScript 문법 검사를 확인합니다. 실제 외부 계정 OAuth, Apple IMAP 인증, Render/Netlify 운영 배포는 각 서비스의 환경변수와 관리자 설정이 완료되어야 검증할 수 있습니다.
 
 
 ## 메일 연결 설정
 
 - **Gmail**: Render 환경변수 `GMAIL_REDIRECT_URI=https://infotype.netlify.app/api/integrations/gmail/callback`를 추가하고 Google Cloud OAuth 웹 클라이언트에도 같은 URI를 등록합니다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`을 재사용하며 Gmail 읽기 전용 권한만 요청합니다. OAuth 동의 화면이 테스트 상태라면 Gmail 계정을 테스트 사용자로 추가하세요.
-- **iCloud Mail**: Apple 계정 설정에서 앱 전용 암호를 생성한 뒤 INFOtype의 연결된 서비스 화면에서 iCloud 이메일과 앱 전용 암호를 입력합니다. Apple 계정의 기본 암호를 사용하지 않습니다. 서버는 연결 정보를 `TOKEN_ENCRYPTION_KEY`로 암호화해 저장하고, 최근 20개 메일의 제목/보낸 사람/일부 본문만 보여줍니다.
+- **iCloud Mail**: Apple 계정 설정에서 앱 전용 암호를 생성한 뒤 INFOtype의 연결된 서비스 화면에서 iCloud 이메일과 앱 전용 암호를 입력합니다. Apple 계정의 기본 암호를 사용하지 않습니다. 서버는 연결 정보를 `TOKEN_ENCRYPTION_KEY`로 암호화해 저장하고, 최근 20개 메일의 제목/보낸 사람/날짜만 표시합니다. 본문과 첨부파일은 자동 다운로드하지 않습니다.
 - 메일 연결은 INFOtype 패스키 로그인과 별개입니다. 메일 첨부파일을 INFOtype 저장소로 자동 복사하지 않아 별도 용량을 차지하지 않습니다.
