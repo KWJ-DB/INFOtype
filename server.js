@@ -745,8 +745,8 @@ app.get('/api/integrations/gmail/messages',asyncRoute(async(req,res)=>{
 }));
 app.delete('/api/integrations/gmail',async(req,res)=>{await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'gmail');res.json({ok:true});});
 app.post('/api/integrations/icloud-mail',asyncRoute(async(req,res)=>{
-  const email=String(req.body.email||'').trim().toLowerCase(),appPassword=String(req.body.appPassword||'').replace(/\\s/g,'');
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||appPassword.length<8)return res.status(400).json({error:'iCloud 이메일과 앱 전용 암호를 확인해 주세요.'});
+  const email=String(req.body.email||'').trim().toLowerCase(),appPassword=String(req.body.appPassword||'').replace(/\s/g,'');
+  if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)||appPassword.length<8)return res.status(400).json({error:'iCloud 이메일과 앱 전용 암호를 확인해 주세요.'});
   const client=new ImapFlow({host:'imap.mail.me.com',port:993,secure:true,auth:{user:email,pass:appPassword},logger:false,disableAutoIdle:true});
   try{await client.connect();await client.logout();}catch(error){try{await client.close();}catch{}return res.status(400).json({error:'iCloud Mail 연결에 실패했어요. Apple 계정에서 앱 전용 암호를 만들었는지 확인해 주세요.'});}
   await saveIntegration(req.session.userId,'icloud_mail',{email,appPassword});res.json({ok:true,email});
@@ -754,7 +754,7 @@ app.post('/api/integrations/icloud-mail',asyncRoute(async(req,res)=>{
 app.get('/api/integrations/icloud-mail/messages',asyncRoute(async(req,res)=>{
   const credentials=await getIntegration(req.session.userId,'icloud_mail');if(!credentials?.email||!credentials?.appPassword)throw Object.assign(new Error('iCloud Mail을 먼저 연결해 주세요.'),{status:400});
   const client=new ImapFlow({host:'imap.mail.me.com',port:993,secure:true,auth:{user:credentials.email,pass:credentials.appPassword},logger:false,disableAutoIdle:true});const messages=[];
-  try{await client.connect();const lock=await client.getMailboxLock('INBOX');try{const uids=await client.search({all:true},{uid:true});const latest=(uids||[]).slice(-20).reverse();for await(const item of client.fetch(latest,{uid:true,envelope:true,internalDate:true,flags:true,source:true},{uid:true})){let parsed={};try{parsed=await simpleParser(item.source);}catch{}messages.push({id:String(item.uid),subject:String(parsed.subject||item.envelope?.subject||'(제목 없음)'),from:String(parsed.from?.text||item.envelope?.from?.map(x=>x.name||x.address).join(', ')||'보낸 사람 미상'),date:(parsed.date||item.internalDate||new Date()).toISOString(),snippet:String(parsed.text||'').replace(/\\s+/g,' ').trim().slice(0,240),unread:!item.flags?.has('\\\\Seen')});}}finally{lock.release();}}finally{try{await client.logout();}catch{try{await client.close();}catch{}}}
+  try{await client.connect();const lock=await client.getMailboxLock('INBOX');try{const uids=await client.search({all:true},{uid:true});const latest=(uids||[]).slice(-20).reverse();for await(const item of client.fetch(latest,{uid:true,envelope:true,internalDate:true,flags:true,source:true},{uid:true})){let parsed={};try{parsed=await simpleParser(item.source);}catch{}messages.push({id:String(item.uid),subject:String(parsed.subject||item.envelope?.subject||'(제목 없음)'),from:String(parsed.from?.text||item.envelope?.from?.map(x=>x.name||x.address).join(', ')||'보낸 사람 미상'),date:(parsed.date||item.internalDate||new Date()).toISOString(),snippet:String(parsed.text||'').replace(/\s+/g,' ').trim().slice(0,240),unread:!item.flags?.has('\\Seen')});}}finally{lock.release();}}finally{try{await client.logout();}catch{try{await client.close();}catch{}}}
   res.json({email:credentials.email,messages});
 }));
 app.delete('/api/integrations/icloud-mail',async(req,res)=>{await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'icloud_mail');res.json({ok:true});});
