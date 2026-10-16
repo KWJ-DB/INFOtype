@@ -16,6 +16,8 @@ const multer = require('multer');
 const cron = require('node-cron');
 const ical = require('node-ical');
 const { google } = require('googleapis');
+const { ImapFlow } = require('imapflow');
+const { simpleParser } = require('mailparser');
 const { rateLimit } = require('express-rate-limit');
 const {
   generateRegistrationOptions,
@@ -208,8 +210,8 @@ async function fileRecord(userId, diskFile, fields = {}) {
 }
 const toPublicFile = (r) => ({ id:r.id, project_id:r.project_id, assessment_id:r.assessment_id, original_name:r.original_name,
   mime_type:r.mime_type, size:Number(r.size||0), created_at:r.created_at, extension:path.extname(r.original_name).slice(1).toLowerCase(), drive_synced:Boolean(r.google_drive_file_id) });
-function getGoogleClient() {
-  const redirect = process.env.GOOGLE_REDIRECT_URI || `${BASE_URL}/api/integrations/google/callback`;
+function getGoogleClient(redirectOverride) {
+  const redirect = redirectOverride || process.env.GOOGLE_REDIRECT_URI || BASE_URL + '/api/integrations/google/callback';
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) throw Object.assign(new Error('Google OAuth Client ID와 Client Secret 설정이 필요합니다.'), { status: 503 });
   return new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, redirect);
 }
@@ -420,7 +422,7 @@ app.get('/api/bootstrap', async (req,res)=>{
   const todayTasks=tasks.filter(t=>t.due_date===today && !t.completed);
   const activeProjects=projects.filter(p=>p.status==='active');
   const progressAverage=assessments.length?Math.round(assessments.reduce((s,a)=>s+a.progress,0)/assessments.length):0;
-  const tokens={google:!!(await getIntegration(userId,'google')),kakao:!!(await getIntegration(userId,'kakao')),neis:!!(await getIntegration(userId,'neis')),appleCalendar:!!(await getIntegration(userId,'apple_calendar'))};
+  const tokens={google:!!(await getIntegration(userId,'google')),gmail:!!(await getIntegration(userId,'gmail')),icloudMail:!!(await getIntegration(userId,'icloud_mail')),kakao:!!(await getIntegration(userId,'kakao')),neis:!!(await getIntegration(userId,'neis')),appleCalendar:!!(await getIntegration(userId,'apple_calendar'))};
   const projectLogsToday=(await db.prepare('SELECT DISTINCT project_id FROM project_logs WHERE user_id=? AND log_date=?').all(userId,today)).map(r=>r.project_id);
   res.json({today,tomorrow,settings,tasks,projects,assessments,grades,files,timetable,recurringEvents,passkeys,projectLogsToday,integrations:tokens,
     summary:{fileCount:(await db.prepare('SELECT count(*) c FROM files WHERE user_id=?').get(userId)).c,tomorrowCount:tomorrowTasks.length,todayCount:todayTasks.length,activeProjects:activeProjects.length,assessmentProgress:progressAverage,upcomingDeadlines:assessments.filter(a=>a.deadline>=today && a.status!=='submitted').length}});
@@ -722,6 +724,40 @@ app.post('/api/integrations/google/import',asyncRoute(async(req,res)=>{
 }));
 app.delete('/api/integrations/google',async (req,res)=>{(await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'google'));res.json({ok:true});});
 
+// Read-only Gmail and iCloud Mail integrations. Secrets/tokens are encrypted through saveIntegration().
+function gmailRedirect(){return process.env.GMAIL_REDIRECT_URI||BASE_URL+'/api/integrations/gmail/callback';}
+app.get('/api/integrations/gmail/start',asyncRoute(async(req,res)=>{
+  const client=getGoogleClient(gmailRedirect());const state=crypto.randomBytes(24).toString('base64url');req.session.gmailOAuthState=state;
+  res.redirect(client.generateAuthUrl({access_type:'offline',prompt:'consent',scope:['https://www.googleapis.com/auth/gmail.readonly'],state}));
+}));
+app.get('/api/integrations/gmail/callback',asyncRoute(async(req,res)=>{
+  if(!req.query.code||!req.query.state||req.query.state!==req.session.gmailOAuthState)return res.status(400).send('Gmail OAuth state mismatch. Return to INFOtype and retry.');
+  delete req.session.gmailOAuthState;const client=getGoogleClient(gmailRedirect());const result=await client.getToken(String(req.query.code));await saveIntegration(req.session.userId,'gmail',result.tokens);res.redirect('/#integrations');
+}));
+async function getAuthedGmail(userId){
+  const tokens=await getIntegration(userId,'gmail');if(!tokens)throw Object.assign(new Error('Gmail을 먼저 연결해 주세요.'),{status:400});
+  const client=getGoogleClient(gmailRedirect());client.setCredentials(tokens);client.on('tokens',async fresh=>{await saveIntegration(userId,'gmail',{...tokens,...fresh});});return google.gmail({version:'v1',auth:client});
+}
+app.get('/api/integrations/gmail/messages',asyncRoute(async(req,res)=>{
+  const gmail=await getAuthedGmail(req.session.userId);const listed=await gmail.users.messages.list({userId:'me',maxResults:20,q:'newer_than:45d'});const messages=[];
+  for(const item of (listed.data.messages||[]).slice(0,20)){try{const result=await gmail.users.messages.get({userId:'me',id:item.id,format:'metadata',metadataHeaders:['Subject','From','Date']});const headers=result.data.payload?.headers||[];const value=name=>headers.find(h=>h.name?.toLowerCase()===name.toLowerCase())?.value||'';messages.push({id:item.id,subject:value('Subject')||'(제목 없음)',from:value('From')||'보낸 사람 미상',date:value('Date'),snippet:String(result.data.snippet||'').slice(0,240),unread:(result.data.labelIds||[]).includes('UNREAD')});}catch(error){console.warn('[INFOtype Gmail message]',error.message);}}
+  res.json({messages});
+}));
+app.delete('/api/integrations/gmail',async(req,res)=>{await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'gmail');res.json({ok:true});});
+app.post('/api/integrations/icloud-mail',asyncRoute(async(req,res)=>{
+  const email=String(req.body.email||'').trim().toLowerCase(),appPassword=String(req.body.appPassword||'').replace(/\\s/g,'');
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||appPassword.length<8)return res.status(400).json({error:'iCloud 이메일과 앱 전용 암호를 확인해 주세요.'});
+  const client=new ImapFlow({host:'imap.mail.me.com',port:993,secure:true,auth:{user:email,pass:appPassword},logger:false,disableAutoIdle:true});
+  try{await client.connect();await client.logout();}catch(error){try{await client.close();}catch{}return res.status(400).json({error:'iCloud Mail 연결에 실패했어요. Apple 계정에서 앱 전용 암호를 만들었는지 확인해 주세요.'});}
+  await saveIntegration(req.session.userId,'icloud_mail',{email,appPassword});res.json({ok:true,email});
+}));
+app.get('/api/integrations/icloud-mail/messages',asyncRoute(async(req,res)=>{
+  const credentials=await getIntegration(req.session.userId,'icloud_mail');if(!credentials?.email||!credentials?.appPassword)throw Object.assign(new Error('iCloud Mail을 먼저 연결해 주세요.'),{status:400});
+  const client=new ImapFlow({host:'imap.mail.me.com',port:993,secure:true,auth:{user:credentials.email,pass:credentials.appPassword},logger:false,disableAutoIdle:true});const messages=[];
+  try{await client.connect();const lock=await client.getMailboxLock('INBOX');try{const uids=await client.search({all:true},{uid:true});const latest=(uids||[]).slice(-20).reverse();for await(const item of client.fetch(latest,{uid:true,envelope:true,internalDate:true,flags:true,source:true},{uid:true})){let parsed={};try{parsed=await simpleParser(item.source);}catch{}messages.push({id:String(item.uid),subject:String(parsed.subject||item.envelope?.subject||'(제목 없음)'),from:String(parsed.from?.text||item.envelope?.from?.map(x=>x.name||x.address).join(', ')||'보낸 사람 미상'),date:(parsed.date||item.internalDate||new Date()).toISOString(),snippet:String(parsed.text||'').replace(/\\s+/g,' ').trim().slice(0,240),unread:!item.flags?.has('\\\\Seen')});}}finally{lock.release();}}finally{try{await client.logout();}catch{try{await client.close();}catch{}}}
+  res.json({email:credentials.email,messages});
+}));
+app.delete('/api/integrations/icloud-mail',async(req,res)=>{await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'icloud_mail');res.json({ok:true});});
 // Kakao OAuth and daily "me" message
 app.get('/api/integrations/kakao/start',(req,res)=>{
   if(!process.env.KAKAO_REST_API_KEY)return res.status(503).send('KAKAO_REST_API_KEY 설정이 필요합니다.');
