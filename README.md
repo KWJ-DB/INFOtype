@@ -6,8 +6,8 @@ Netlify 프런트엔드 + Render API + Supabase PostgreSQL/Storage 배포는 [`D
 
 ## 구현된 기능
 
-- 첫 계정 등록은 전화번호 문자 인증, 다음 로그인은 WebAuthn 패스키 사용
-- 패스키 등록/삭제, 기기 복구 흐름, 인증 요청 제한, HTTP-only 세션 쿠키, CSRF 토큰
+- 최초 등록은 휴대전화 번호·생년월일·서버의 일회성 등록 보안키로 보호하고, 이후 로그인은 WebAuthn 패스키만 사용
+- 패스키 등록/삭제, 요청 제한, HTTP-only 세션 쿠키, CSRF 토큰 (SMS/OTP 로그인과 계정 복구 흐름은 제거)
 - Supabase PostgreSQL 기반 개인 데이터 저장 및 비공개 Supabase Storage 파일 저장
 - 대시보드 요약: 파일 수, 내일 일정, 진행 중 프로젝트, 수행평가 진행률
 - 할 일 생성·수정·완료·삭제, 예상 소요시간, 우선순위, 날짜별 빈 시간 자동 배정
@@ -36,19 +36,14 @@ npm run dev
 
 브라우저에서 `http://localhost:3000`을 엽니다. 설정이 비어 있으면 데이터 API와 파일 저장 기능은 작동하지 않습니다. `npm install` 단계에서 의존성 패키지를 내려받습니다. macOS는 `start-macos.command`를 실행해 시작할 수도 있고, Windows는 `start-windows.bat`을 사용할 수 있습니다.
 
-### 첫 로그인 문자 인증
+### 최초 등록과 패스키 로그인
 
-Twilio 설정이 없고 개발 모드(`NODE_ENV=development`)인 경우 실제 문자 대신 **인증번호가 서버 터미널에만 표시**됩니다. 터미널의 `[INFOtype 개발 인증]` 행에서 6자리 코드를 확인해 입력하세요. 이 개발 인증 방식은 프로덕션에서 허용되지 않습니다.
+1. Supabase에서 `supabase/migrations/202610170003_passkey_only_registration.sql`을 실행합니다. 기존 런타임 마이그레이션도 아직 실행하지 않았다면 `202610170002_postgres_runtime.sql`을 먼저 실행하세요.
+2. Render의 Environment에 `INITIAL_REGISTRATION_SECRET`을 길고 무작위인 비밀값으로 설정합니다. 이 값은 브라우저 코드나 GitHub에 넣지 말고, 최초 등록 화면에 직접 입력할 때만 사용합니다.
+3. 최초 등록 화면에서 휴대전화 번호, 생년월일, 보안키를 입력해 계정을 만들고 패스키를 등록합니다. 생년월일 원문은 저장하지 않고 `TOKEN_ENCRYPTION_KEY`로 만든 HMAC 해시만 보관합니다.
+4. 등록이 완료되면 신규 계정 생성은 차단되고, 이후 로그인은 패스키만 허용됩니다. SMS/Twilio 인증과 전화번호 복구는 제거했으므로 다른 기기에서도 로그인할 수 있도록 두 번째 패스키를 미리 등록하거나 패스키 공급자의 동기화를 확인하세요.
 
-실제 SMS를 사용하려면 `.env`에 Twilio Programmable Messaging의 아래 값을 넣습니다.
-
-```dotenv
-TWILIO_ACCOUNT_SID=AC...
-TWILIO_AUTH_TOKEN=...
-TWILIO_FROM_NUMBER=+1...
-```
-
-인증을 마치면 현재 기기에서 패스키를 등록합니다. macOS/iOS Safari에서는 iCloud 키체인과 연동될 수 있습니다. 운영 배포에서는 HTTPS 도메인을 사용해야 다른 Apple 기기 간 패스키 동기화를 기대할 수 있습니다.
+패스키는 HTTPS 도메인에서 등록해야 합니다. macOS/iOS에서는 iCloud 키체인과 연동될 수 있지만, 웹사이트가 특정 패스키 공급자를 강제로 선택하게 할 수는 없습니다.
 
 ## 외부 서비스 연결
 
