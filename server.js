@@ -101,12 +101,12 @@ function decryptText(value) {
 function encryptJSON(value) { return encryptText(JSON.stringify(value)); }
 function decryptJSON(value) { return JSON.parse(decryptText(value)); }
 const phoneHash = (phone) => crypto.createHmac('sha256', SESSION_SECRET).update(phone).digest('hex');
-const otpHash = (code) => crypto.createHmac('sha256', SESSION_SECRET).update(code).digest('hex');
+const dobHash = (dob) => crypto.createHmac('sha256', SESSION_SECRET).update(`dob:${dob}`).digest('hex');
 const uuid = () => crypto.randomUUID();
 const nowISO = () => new Date().toISOString();
 const todayKST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const clampInt = (v, min, max, fallback = min) => Math.max(min, Math.min(max, Number.isFinite(Number(v)) ? Math.round(Number(v)) : fallback));
-const validDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+const validDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0,10) === s;
 const normalizePhone = (input) => {
   let n = String(input || '').replace(/[\s()-]/g, '');
   if (/^10\d{8}$/.test(n)) n = `+82${n}`;
@@ -285,67 +285,37 @@ app.get('/api/auth/csrf', (req,res)=>{
   res.json({ csrfToken:req.session.csrfToken });
 });
 
-app.post('/api/auth/otp/request', authLimiter, asyncRoute(async (req,res)=>{
+app.post('/api/auth/register', authLimiter, asyncRoute(async(req,res)=>{
+  const setupSecret = String(req.body.setupSecret || '');
+  const configuredSecret = process.env.INITIAL_REGISTRATION_SECRET || '';
+  if (!configuredSecret) return res.status(503).json({error:'최초 등록 보안키가 서버에 설정되지 않았습니다. 관리자 설정이 필요합니다.'});
+  const supplied = Buffer.from(setupSecret, 'utf8');
+  const expected = Buffer.from(configuredSecret, 'utf8');
+  if (!supplied.length || supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return res.status(401).json({error:'최초 등록 보안키가 올바르지 않습니다.'});
   let phone;
   try { phone = normalizePhone(req.body.phone); } catch (e) { return res.status(e.status||400).json({error:e.message}); }
-  const purpose = req.body.purpose === 'recovery' ? 'recovery' : 'first';
+  const dob = String(req.body.dob || '').trim();
+  if (!validDate(dob) || new Date(dob + 'T00:00:00Z').getTime() > Date.now()) return res.status(400).json({error:'생년월일을 확인해 주세요.'});
   const hash = phoneHash(phone);
-  const existing = (await db.prepare('SELECT * FROM users WHERE phone_hash=?').get(hash));
-  const passkeyCount = existing ? (await db.prepare('SELECT count(*) c FROM passkeys WHERE user_id=?').get(existing.id)).c : 0;
-  if (purpose === 'recovery' && !existing) return res.status(404).json({error:'등록된 계정을 찾을 수 없습니다.'});
-  if (purpose !== 'recovery' && passkeyCount > 0) return res.status(409).json({error:'이미 패스키가 등록된 계정입니다. 패스키 로그인 또는 계정 복구를 선택해 주세요.', code:'PASSKEY_EXISTS'});
-  const old = (await db.prepare('SELECT resend_after FROM otp_challenges WHERE phone_hash=?').get(hash));
-  if (old && old.resend_after > Date.now()) return res.status(429).json({error:`재전송은 ${Math.ceil((old.resend_after-Date.now())/1000)}초 후 가능합니다.`});
-  const code = String(crypto.randomInt(0,1000000)).padStart(6,'0');
-  const now = Date.now();
-  (await db.prepare(`INSERT INTO otp_challenges(phone_hash,code_hash,purpose,expires_at,attempts,resend_after,created_at) VALUES(?,?,?,?,0,?,?)
-    ON CONFLICT(phone_hash) DO UPDATE SET code_hash=excluded.code_hash,purpose=excluded.purpose,expires_at=excluded.expires_at,attempts=0,resend_after=excluded.resend_after,created_at=excluded.created_at`)
-    .run(hash, otpHash(code), purpose, now+5*60*1000, now+60*1000, now));
-  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) {
-    const url = `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`;
-    const body = new URLSearchParams({ To:phone, From:process.env.TWILIO_FROM_NUMBER, Body:`[INFOtype] 인증번호 ${code} 입니다. 5분 이내에 입력해 주세요.` });
-    const response = await fetch(url,{method:'POST',headers:{Authorization:`Basic ${Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')}`,'Content-Type':'application/x-www-form-urlencoded'},body});
-    if (!response.ok) { (await db.prepare('DELETE FROM otp_challenges WHERE phone_hash=?').run(hash)); throw Object.assign(new Error('문자 발송에 실패했습니다. Twilio 설정과 발신 번호를 확인해 주세요.'),{status:502}); }
-  } else if (process.env.NODE_ENV !== 'production') {
-    console.log(`\n[INFOtype 개발 인증] ${phone} → ${code} (5분 유효)\n`);
+  const dobDigest = dobHash(dob);
+  let user = await db.prepare('SELECT * FROM users WHERE phone_hash=?').get(hash);
+  const totalUsers = (await db.prepare('SELECT count(*) c FROM users').get()).c;
+  if (!user && totalUsers > 0) return res.status(403).json({error:'최초 계정은 이미 만들어졌습니다. 등록된 패스키로 로그인해 주세요.'});
+  if (user) {
+    const passkeyCount = (await db.prepare('SELECT count(*) c FROM passkeys WHERE user_id=?').get(user.id)).c;
+    if (passkeyCount > 0) return res.status(409).json({error:'이미 패스키가 등록된 계정입니다. 패스키로 로그인해 주세요.'});
+    if (user.dob_hash && user.dob_hash !== dobDigest) return res.status(401).json({error:'휴대전화 번호 또는 생년월일을 확인해 주세요.'});
+    if (!user.dob_hash) await db.prepare('UPDATE users SET dob_hash=? WHERE id=?').run(dobDigest,user.id);
   } else {
-    (await db.prepare('DELETE FROM otp_challenges WHERE phone_hash=?').run(hash));
-    throw Object.assign(new Error('SMS 인증 제공업체 설정이 필요합니다.'),{status:503});
-  }
-  res.json({ok:true,message:'인증번호를 발송했습니다. (개발 모드에서는 서버 터미널을 확인하세요.)'});
-}));
-
-app.post('/api/auth/otp/verify', authLimiter, asyncRoute(async (req,res)=>{
-  let phone;
-  try { phone = normalizePhone(req.body.phone); } catch (e) { return res.status(e.status||400).json({error:e.message}); }
-  const code = String(req.body.code||'').trim();
-  const hash = phoneHash(phone);
-  const challenge = (await db.prepare('SELECT * FROM otp_challenges WHERE phone_hash=?').get(hash));
-  if (!/^\d{6}$/.test(code) || !challenge || challenge.expires_at < Date.now() || challenge.attempts >= 5) {
-    return res.status(400).json({error:'인증번호가 만료되었거나 올바르지 않습니다.'});
-  }
-  if (challenge.code_hash !== otpHash(code)) {
-    (await db.prepare('UPDATE otp_challenges SET attempts=attempts+1 WHERE phone_hash=?').run(hash));
-    return res.status(400).json({error:'인증번호가 일치하지 않습니다.'});
-  }
-  (await db.prepare('DELETE FROM otp_challenges WHERE phone_hash=?').run(hash));
-  const existing = (await db.prepare('SELECT * FROM users WHERE phone_hash=?').get(hash));
-  const purpose = challenge.purpose;
-  if (purpose === 'recovery' && !existing) return res.status(404).json({error:'복구할 계정을 찾을 수 없습니다.'});
-  if (purpose !== 'recovery' && existing && (await db.prepare('SELECT count(*) c FROM passkeys WHERE user_id=?').get(existing.id)).c > 0)
-    return res.status(409).json({error:'패스키가 등록된 계정은 패스키로 로그인해 주세요.'});
-  let user = existing;
-  if (!user) {
     const id = uuid();
-    (await db.prepare('INSERT INTO users(id,phone_hash,phone_enc,settings_json,calendar_token,created_at) VALUES(?,?,?,?,?,?)')
-      .run(id,hash,encryptText(phone),'{}',crypto.randomBytes(32).toString('base64url'),nowISO()));
-    user = (await getUser(id));
+    await db.prepare('INSERT INTO users(id,phone_hash,phone_enc,dob_hash,settings_json,calendar_token,created_at) VALUES(?,?,?,?,?,?,?)').run(id,hash,encryptText(phone),dobDigest,'{}',crypto.randomBytes(32).toString('base64url'),nowISO());
+    user = await getUser(id);
   }
   await new Promise((resolve,reject)=>req.session.regenerate(err=>err?reject(err):resolve()));
   req.session.userId = user.id;
-  req.session.recoveryMode = purpose === 'recovery';
+  req.session.recoveryMode = false;
   req.session.csrfToken = crypto.randomBytes(32).toString('base64url');
-  res.json({ok:true, setupRequired:(await db.prepare('SELECT count(*) c FROM passkeys WHERE user_id=?').get(user.id)).c===0, recovery:purpose==='recovery', csrfToken:req.session.csrfToken});
+  res.json({ok:true,setupRequired:true,csrfToken:req.session.csrfToken});
 }));
 
 app.post('/api/auth/passkey/options', authLimiter, asyncRoute(async(req,res)=>{
