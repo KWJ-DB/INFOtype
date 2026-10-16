@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const { Readable } = require('node:stream');
 const express = require('express');
 const session = require('express-session');
 const { Pool, types } = require('pg');
@@ -206,13 +207,57 @@ async function fileRecord(userId, diskFile, fields = {}) {
   return await db.prepare('SELECT * FROM files WHERE id=?').get(id);
 }
 const toPublicFile = (r) => ({ id:r.id, project_id:r.project_id, assessment_id:r.assessment_id, original_name:r.original_name,
-  mime_type:r.mime_type, size:Number(r.size||0), created_at:r.created_at, extension:path.extname(r.original_name).slice(1).toLowerCase() });
+  mime_type:r.mime_type, size:Number(r.size||0), created_at:r.created_at, extension:path.extname(r.original_name).slice(1).toLowerCase(), drive_synced:Boolean(r.google_drive_file_id) });
 function getGoogleClient() {
   const redirect = process.env.GOOGLE_REDIRECT_URI || `${BASE_URL}/api/integrations/google/callback`;
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) throw Object.assign(new Error('Google OAuth Client ID와 Client Secret 설정이 필요합니다.'), { status: 503 });
   return new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, redirect);
 }
 function getKakaoRedirect() { return process.env.KAKAO_REDIRECT_URI || `${BASE_URL}/api/integrations/kakao/callback`; }
+function normalizeAppleCalendarUrl(input) {
+  let raw=String(input||'').trim();if(raw.startsWith('webcal://'))raw='https://'+raw.slice(9);
+  let url;try{url=new URL(raw);}catch{throw Object.assign(new Error('Apple 캘린더의 공개 구독 URL을 확인해 주세요.'),{status:400});}
+  const host=url.hostname.toLowerCase();
+  if(url.protocol!=='https:'||!(host==='icloud.com'||host.endsWith('.icloud.com'))||url.username||url.password||url.port)throw Object.assign(new Error('https://…icloud.com 형식의 Apple 캘린더 공개 구독 URL만 사용할 수 있어요.'),{status:400});
+  return url.toString();
+}
+async function fetchAppleCalendarText(input) {
+  let url=normalizeAppleCalendarUrl(input);
+  for(let redirects=0;redirects<=3;redirects++){
+    const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(12000),headers:{Accept:'text/calendar,text/plain;q=0.9,*/*;q=0.1'}});
+    if([301,302,303,307,308].includes(response.status)){
+      if(redirects===3)throw Object.assign(new Error('Apple 캘린더 주소의 리디렉션이 너무 많아요.'),{status:502});
+      const location=response.headers.get('location');if(!location)throw Object.assign(new Error('Apple 캘린더 주소를 열 수 없어요.'),{status:502});
+      url=normalizeAppleCalendarUrl(new URL(location,url).toString());continue;
+    }
+    if(!response.ok)throw Object.assign(new Error('Apple 캘린더를 불러오지 못했어요 (HTTP '+response.status+'). 공개 구독 링크인지 확인해 주세요.'),{status:502});
+    const declared=Number(response.headers.get('content-length')||0);if(declared>5*1024*1024)throw Object.assign(new Error('캘린더 파일은 5MB 이하만 지원해요.'),{status:413});
+    const text=await response.text();if(Buffer.byteLength(text,'utf8')>5*1024*1024)throw Object.assign(new Error('캘린더 파일은 5MB 이하만 지원해요.'),{status:413});return text;
+  }
+  throw Object.assign(new Error('Apple 캘린더를 불러오지 못했어요.'),{status:502});
+}
+async function parseAppleCalendar(userId,fromDate,toDate) {
+  const stored=await getIntegration(userId,'apple_calendar');if(!stored?.url)return {connected:false,events:[]};
+  const parsed=ical.parseICS(await fetchAppleCalendarText(stored.url)),events=[];
+  for(const item of Object.values(parsed)){
+    if(item.type!=='VEVENT'||!item.start||!item.summary)continue;
+    const start=item.start instanceof Date?item.start:new Date(item.start);if(Number.isNaN(start.getTime()))continue;
+    const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(start);if(date<fromDate||date>toDate)continue;
+    const time=item.startDate?.dateOnly?'':new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
+    const end=item.end?(item.end instanceof Date?item.end:new Date(item.end)):null;
+    events.push({uid:String(item.uid||item.id||date+'-'+item.summary).slice(0,500),title:String(item.summary).slice(0,220),description:String(item.description||'').slice(0,2000),date,time,endDate:end&&!Number.isNaN(end.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(end):date});
+  }
+  return {connected:true,events};
+}
+async function mirrorFileToDrive(userId,file,buffer) {
+  if(!(await getIntegration(userId,'google')))return {synced:false,skipped:true};
+  try{
+    const drive=await getAuthedDrive(userId);
+    const created=await drive.files.create({requestBody:{name:file.original_name,mimeType:file.mime_type||'application/octet-stream',appProperties:{infotypeFileId:String(file.id)}},media:{mimeType:file.mime_type||'application/octet-stream',body:Readable.from(buffer)},fields:'id,webViewLink'});
+    await db.prepare('UPDATE files SET google_drive_file_id=? WHERE id=? AND user_id=?').run(created.data.id,file.id,userId);
+    file.google_drive_file_id=created.data.id;return {synced:true};
+  }catch(error){console.error('[INFOtype Google Drive mirror]',error.message);return {synced:false,error:'Google Drive 저장에 실패했어요. Drive 연결을 다시 승인했는지 확인해 주세요.'};}
+}
 async function buildCalendarEvents(userId, fromDate, toDate) {
   const tasks = (await db.prepare('SELECT * FROM tasks WHERE user_id=? AND due_date BETWEEN ? AND ? ORDER BY due_date,start_time').all(userId, fromDate, toDate));
   const assessments = (await db.prepare('SELECT * FROM assessments WHERE user_id=? AND deadline BETWEEN ? AND ?').all(userId, fromDate, toDate));
@@ -375,7 +420,7 @@ app.get('/api/bootstrap', async (req,res)=>{
   const todayTasks=tasks.filter(t=>t.due_date===today && !t.completed);
   const activeProjects=projects.filter(p=>p.status==='active');
   const progressAverage=assessments.length?Math.round(assessments.reduce((s,a)=>s+a.progress,0)/assessments.length):0;
-  const tokens={google:!!(await getIntegration(userId,'google')),kakao:!!(await getIntegration(userId,'kakao')),neis:!!(await getIntegration(userId,'neis'))};
+  const tokens={google:!!(await getIntegration(userId,'google')),kakao:!!(await getIntegration(userId,'kakao')),neis:!!(await getIntegration(userId,'neis')),appleCalendar:!!(await getIntegration(userId,'apple_calendar'))};
   const projectLogsToday=(await db.prepare('SELECT DISTINCT project_id FROM project_logs WHERE user_id=? AND log_date=?').all(userId,today)).map(r=>r.project_id);
   res.json({today,tomorrow,settings,tasks,projects,assessments,grades,files,timetable,recurringEvents,passkeys,projectLogsToday,integrations:tokens,
     summary:{fileCount:(await db.prepare('SELECT count(*) c FROM files WHERE user_id=?').get(userId)).c,tomorrowCount:tomorrowTasks.length,todayCount:todayTasks.length,activeProjects:activeProjects.length,assessmentProgress:progressAverage,upcomingDeadlines:assessments.filter(a=>a.deadline>=today && a.status!=='submitted').length}});
@@ -502,8 +547,14 @@ app.post('/api/files',upload.array('files',20),async (req,res)=>{
   if(projectId&&!(await db.prepare('SELECT id FROM projects WHERE id=? AND user_id=?').get(projectId,userId))){for(const f of req.files||[])if(f.path)fs.promises.unlink(f.path).catch(()=>{});return res.status(400).json({error:'프로젝트 연결 정보가 올바르지 않습니다.'});}
   if(assessmentId&&!(await db.prepare('SELECT id FROM assessments WHERE id=? AND user_id=?').get(assessmentId,userId))){for(const f of req.files||[])if(f.path)fs.promises.unlink(f.path).catch(()=>{});return res.status(400).json({error:'수행평가 연결 정보가 올바르지 않습니다.'});}
   const records=[];
-  for (const f of req.files||[]) records.push(toPublicFile(await fileRecord(userId,{...f,originalName:f.originalname},{original_name:f.originalname,project_id:projectId,assessment_id:assessmentId})));
-  res.status(201).json({files:records});
+  const driveWarnings=[];
+  for(const f of req.files||[]){
+    const buffer=Buffer.isBuffer(f.buffer)?f.buffer:await fs.promises.readFile(f.path);
+    const record=await fileRecord(userId,{buffer,originalname:f.originalname,mimetype:f.mimetype,size:f.size},{original_name:f.originalname,project_id:projectId,assessment_id:assessmentId});
+    const mirror=await mirrorFileToDrive(userId,record,buffer);if(mirror.error)driveWarnings.push({name:record.original_name,message:mirror.error});
+    records.push(toPublicFile(record));
+  }
+  res.status(201).json({files:records,driveWarnings});
 });
 app.get('/api/files/:id/content',async (req,res)=>{
   const f=(await db.prepare('SELECT * FROM files WHERE id=? AND user_id=?').get(req.params.id,req.session.userId));if(!f)return res.status(404).json({error:'파일을 찾을 수 없습니다.'});
@@ -606,6 +657,19 @@ app.get('/calendar/feed/:token.ics',async (req,res)=>{
   const user=(await db.prepare('SELECT id FROM users WHERE calendar_token=?').get(req.params.token));if(!user)return res.status(404).send('Not found');
   res.setHeader('Content-Type','text/calendar; charset=utf-8');res.setHeader('Cache-Control','private, max-age=300');res.send(makeICS((await buildCalendarEvents(user.id,'2000-01-01','2099-12-31'))));
 });
+app.post('/api/calendar/apple-source',asyncRoute(async(req,res)=>{
+  const url=normalizeAppleCalendarUrl(req.body.url);await fetchAppleCalendarText(url);
+  await saveIntegration(req.session.userId,'apple_calendar',{url});res.json({ok:true,connected:true});
+}));
+app.delete('/api/calendar/apple-source',async(req,res)=>{
+  await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'apple_calendar');res.json({ok:true});
+});
+app.get('/api/calendar/apple-events',asyncRoute(async(req,res)=>{
+  const from=validDate(req.query.from)?req.query.from:todayKST();const to=validDate(req.query.to)?req.query.to:datePlusDays(from,45);
+  if(to<from)return res.status(400).json({error:'날짜 범위가 올바르지 않습니다.'});
+  res.json(await parseAppleCalendar(req.session.userId,from,to));
+}));
+function datePlusDays(date,days){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 app.post('/api/calendar/import.ics',memoryUpload.single('calendar'),async (req,res)=>{
   if(!req.file)return res.status(400).json({error:'.ics 파일을 선택해 주세요.'});
   let events;try{events=ical.parseICS(req.file.buffer.toString('utf8'));}catch{return res.status(400).json({error:'캘린더 파일을 읽을 수 없습니다.'});}
