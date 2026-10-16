@@ -171,6 +171,7 @@ function renderSchedule() {
   const dayNames=['일','월','화','수','목','금','토'];
   const weekMarkup=weekDays.map(date=>{const dayIndex=new Date(`${date}T12:00:00+09:00`).getDay();const entries=[];
     (state.data.timetable||[]).filter(x=>Number(x.weekday)===dayIndex&&x.start_time).forEach(x=>entries.push({time:x.start_time,title:x.subject,category:'학교',end:x.end_time||'',location:x.room||''}));
+    (state.weekSchool.find(x=>x.date===date)?.rows||[]).forEach(x=>entries.push({time:'교시 '+x.period,title:x.subject,category:'학교(NEIS)',end:'',location:''}));
     (state.data.recurringEvents||[]).filter(x=>Number(x.weekday)===dayIndex).forEach(x=>entries.push({time:x.start_time,title:x.title,category:x.category||'학원',end:x.end_time,location:x.location||''}));
     state.data.tasks.filter(x=>x.due_date===date&&!x.completed&&x.start_time).forEach(x=>entries.push({time:x.start_time,title:x.title,category:x.category||'개인',end:'',location:''}));
     (state.appleEvents||[]).filter(x=>x.date===date).forEach(x=>entries.push({time:x.time||'종일',title:x.title,category:'Apple 캘린더',end:'',location:''}));
