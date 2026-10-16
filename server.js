@@ -807,7 +807,11 @@ app.use((err,req,res,next)=>{
   res.status(status).send(status>=500?'서버 오류가 발생했습니다.':'요청을 처리할 수 없습니다.');
 });
 
-app.listen(PORT, '0.0.0.0', ()=>{
+async function ensureRuntimeSchema() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS public.recurring_events (id TEXT PRIMARY KEY,user_id TEXT NOT NULL,title TEXT NOT NULL,category TEXT NOT NULL DEFAULT '학원',weekday INTEGER NOT NULL DEFAULT 1 CHECK (weekday BETWEEN 0 AND 6),start_time TEXT NOT NULL,end_time TEXT NOT NULL,location TEXT NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_recurring_events_user_weekday ON public.recurring_events (user_id, weekday, start_time)');
+}
+ensureRuntimeSchema().then(()=>app.listen(PORT, '0.0.0.0', ()=>{
   console.log(`\nINFOtype running: ${BASE_URL}`);
   console.log(`Passkey RP ID: ${RP_ID}`);
   console.log(`Mode: ${process.env.NODE_ENV||'development'}`);
