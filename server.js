@@ -195,8 +195,8 @@ async function fileRecord(userId, diskFile, fields = {}) {
   const mimeType = diskFile.mimetype || fields.mime_type || 'application/octet-stream';
   try {
     await uploadStorageObject(storedName, buffer, mimeType);
-    await db.prepare(`INSERT INTO files(id,user_id,project_id,assessment_id,original_name,stored_name,storage_path,mime_type,size,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).run(id, userId, fields.project_id || null, fields.assessment_id || null, originalName, storedName, storedName, mimeType, size, nowISO());
+    await db.prepare(`INSERT INTO files(id,user_id,project_id,assessment_id,original_name,stored_name,storage_path,mime_type,size,created_at,project_log_date,upload_note)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, userId, fields.project_id || null, fields.assessment_id || null, originalName, storedName, storedName, mimeType, size, nowISO(), validDate(fields.project_log_date)?fields.project_log_date:null, String(fields.upload_note||'').slice(0,2000));
   } catch (error) {
     await deleteStorageObject(storedName).catch(() => {});
     throw error;
@@ -206,7 +206,7 @@ async function fileRecord(userId, diskFile, fields = {}) {
   return await db.prepare('SELECT * FROM files WHERE id=?').get(id);
 }
 const toPublicFile = (r) => ({ id:r.id, project_id:r.project_id, assessment_id:r.assessment_id, original_name:r.original_name,
-  mime_type:r.mime_type, size:Number(r.size||0), created_at:r.created_at, extension:path.extname(r.original_name).slice(1).toLowerCase() });
+  mime_type:r.mime_type, size:Number(r.size||0), created_at:r.created_at, project_log_date:r.project_log_date||null, upload_note:r.upload_note||'', extension:path.extname(r.original_name).slice(1).toLowerCase() });
 function getGoogleClient() {
   const redirect = process.env.GOOGLE_REDIRECT_URI || `${BASE_URL}/api/integrations/google/callback`;
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) throw Object.assign(new Error('Google OAuth Client ID와 Client Secret 설정이 필요합니다.'), { status: 503 });
@@ -494,7 +494,7 @@ app.post('/api/files',upload.array('files',20),async (req,res)=>{
   if(projectId&&!(await db.prepare('SELECT id FROM projects WHERE id=? AND user_id=?').get(projectId,userId))){for(const f of req.files||[])if(f.path)fs.promises.unlink(f.path).catch(()=>{});return res.status(400).json({error:'프로젝트 연결 정보가 올바르지 않습니다.'});}
   if(assessmentId&&!(await db.prepare('SELECT id FROM assessments WHERE id=? AND user_id=?').get(assessmentId,userId))){for(const f of req.files||[])if(f.path)fs.promises.unlink(f.path).catch(()=>{});return res.status(400).json({error:'수행평가 연결 정보가 올바르지 않습니다.'});}
   const records=[];
-  for (const f of req.files||[]) records.push(toPublicFile(await fileRecord(userId,{...f,originalName:f.originalname},{original_name:f.originalname,project_id:projectId,assessment_id:assessmentId})));
+  for (const f of req.files||[]) records.push(toPublicFile(await fileRecord(userId,{...f,originalName:f.originalname},{original_name:f.originalname,project_id:projectId,assessment_id:assessmentId,project_log_date:req.body.project_log_date,upload_note:req.body.upload_note})));
   res.status(201).json({files:records});
 });
 app.get('/api/files/:id/content',async (req,res)=>{

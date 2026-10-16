@@ -198,3 +198,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .search-hidden { display:none !important; }
 
 @media (min-width:681px) and (max-width:980px) { .nav-link { font-size:0;gap:0; } .nav-link .nav-icon { font-size:18px; } .brand-name,.brand-caption { display:none; } .profile-name,.profile-meta { display:none; } }
+
+/* Calm personal-workspace polish */
+:root { --it-mist:#eef3fb; --it-lilac:#f1edfb; --it-mint:#e9f6f0; --it-peach:#fff1e8; }
+@keyframes it-rise-in { from { opacity:0; transform:translateY(9px); } to { opacity:1; transform:translateY(0); } }
+@keyframes it-soft-glow { 0%,100% { opacity:.42; transform:scale(1); } 50% { opacity:.68; transform:scale(1.04); } }
+#view { animation:it-rise-in .34s cubic-bezier(.2,.75,.25,1) both; }
+.stat-card,.project-card,.assessment-card,.file-tile,.calendar-cell,.integration-card {
+  transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+@media (hover:hover) {
+  .stat-card:hover,.project-card:hover,.assessment-card:hover,.file-tile:hover { transform:translateY(-2px); box-shadow:0 12px 28px rgba(45,58,88,.075); }
+  .calendar-cell:hover { transform:translateY(-1px); }
+}
+.calendar-event-mini { border-radius:7px; padding:3px 6px; background:#eaf1ff; color:#42639b; }
+.calendar-event-mini.assessment { background:#f4eaff; color:#7852a0; }
+.calendar-event-mini.project { background:#e4f5ec; color:#32775a; }
+.project-card { background:linear-gradient(145deg,#fff 0%,#fbfcff 100%); }
+.project-symbol { background:#edf1ff; color:#667dc2; border-radius:12px; }
+.auth-orb { animation:it-soft-glow 8s ease-in-out infinite; }
+.auth-orb.orb-b { animation-delay:-3.8s; }
+.auth-card { animation:it-rise-in .5s cubic-bezier(.2,.75,.25,1) both; box-shadow:0 24px 70px rgba(40,52,82,.09); }
+.brand-mark { box-shadow:0 5px 15px rgba(83,105,170,.18); }
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
+}
+
+.file-annotation { display:flex; flex-direction:column; align-items:flex-start; gap:3px; margin-top:7px; padding:7px 9px; border-radius:9px; background:#f4f1fb; color:#665b86; white-space:normal; overflow-wrap:anywhere; }
+.mail-snippet { margin:5px 0 0; color:var(--muted,#737987); font-size:.88rem; line-height:1.45; }
