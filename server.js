@@ -818,4 +818,4 @@ ensureRuntimeSchema().then(()=>app.listen(PORT, '0.0.0.0', ()=>{
   if(!process.env.TWILIO_ACCOUNT_SID)console.log('SMS: development OTP is printed in this terminal. Configure Twilio before public deployment.');
   if(!process.env.GOOGLE_CLIENT_ID)console.log('Google Drive: OAuth not configured yet.');
   if(!process.env.KAKAO_REST_API_KEY)console.log('Kakao: OAuth not configured yet.');
-});
+})).catch(error=>{console.error('[INFOtype schema startup]',error.message);process.exitCode=1;});
