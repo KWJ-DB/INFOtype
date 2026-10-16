@@ -10,15 +10,15 @@ Netlify 프런트엔드 + Render API + Supabase PostgreSQL/Storage 배포는 [`D
 - 패스키 등록/삭제, 요청 제한, HTTP-only 세션 쿠키, CSRF 토큰 (SMS/OTP 로그인과 계정 복구 흐름은 제거)
 - Supabase PostgreSQL 기반 개인 데이터 저장 및 비공개 Supabase Storage 파일 저장
 - 대시보드 요약: 파일 수, 내일 일정, 진행 중 프로젝트, 수행평가 진행률
-- 할 일 생성·수정·완료·삭제, 예상 소요시간, 우선순위, 날짜별 빈 시간 자동 배정
-- 학교 시간표 수동 편집, NEIS 시간표와 급식 조회 연결
+- 할 일 생성·수정·완료·삭제, 예상 소요시간, 우선순위, 주간 타임테이블과 고정 일정을 반영한 빈 시간 자동 배정
+- 주간 반복 학원·개인 일정 등록/삭제, NEIS 학교 시간표 주간 조회와 급식 조회 연결
 - 수행평가 마감·반영 비율·진행률 관리, 보고서 파일 첨부 필수 옵션, 제출 완료 상태
 - 시작일/마감일/진행률을 갖는 프로젝트와 날짜별 일지
 - 학년·학기별 성적, 필기·수행 반영 비율 검증 및 가중 점수 산출
 - 사진/PDF/텍스트 코드 미리보기, STL 브라우저 3D 뷰어, 일반 문서 다운로드
 - 파일을 프로젝트·수행평가에 연결, 여러 파일 동시 업로드 (파일당 100MB, 최대 20개)
-- 월간 캘린더, `.ics` 가져오기/내보내기, Apple Calendar 구독 피드
-- Google Drive OAuth 연결, 파일 목록 조회 및 파일 복사 가져오기 (Google 문서/시트/슬라이드는 PDF/XLSX/PPTX로 가져오기)
+- 월간 캘린더, `.ics` 가져오기/내보내기, Apple Calendar 구독 피드와 공개 iCloud 캘린더 일정 가져오기
+- Google Drive OAuth 연결, Drive 파일 가져오기, 사이트 업로드 파일의 Drive 사본 저장 (Google 문서/시트/슬라이드는 PDF/XLSX/PPTX로 가져오기)
 - Kakao OAuth 연결, 본인 '나와의 채팅' 테스트 전송, 한국 시간 기준 매일 일정 요약 전송
 - 한국 학교 NEIS API 인증키와 학교 코드 설정
 - 노트북, 태블릿, 모바일을 위한 반응형 레이아웃과 작은 화면 하단 메뉴
@@ -38,7 +38,7 @@ npm run dev
 
 ### 최초 등록과 패스키 로그인
 
-1. Supabase에서 `supabase/migrations/202610170003_passkey_only_registration.sql`을 실행합니다. 기존 런타임 마이그레이션도 아직 실행하지 않았다면 `202610170002_postgres_runtime.sql`을 먼저 실행하세요.
+1. Supabase에서 `202610170002_postgres_runtime.sql`, `202610170003_passkey_only_registration.sql`, `202610170004_smart_timetable_integrations.sql`을 순서대로 실행합니다. 이미 앞의 마이그레이션을 적용했다면 004만 추가로 실행하면 됩니다.
 2. Render의 Environment에 `INITIAL_REGISTRATION_SECRET`을 길고 무작위인 비밀값으로 설정합니다. 이 값은 브라우저 코드나 GitHub에 넣지 말고, 최초 등록 화면에 직접 입력할 때만 사용합니다.
 3. 최초 등록 화면에서 휴대전화 번호, 생년월일, 보안키를 입력해 계정을 만들고 패스키를 등록합니다. 생년월일 원문은 저장하지 않고 `TOKEN_ENCRYPTION_KEY`로 만든 HMAC 해시만 보관합니다.
 4. 등록이 완료되면 신규 계정 생성은 차단되고, 이후 로그인은 패스키만 허용됩니다. SMS/Twilio 인증과 전화번호 복구는 제거했으므로 다른 기기에서도 로그인할 수 있도록 두 번째 패스키를 미리 등록하거나 패스키 공급자의 동기화를 확인하세요.
@@ -49,7 +49,7 @@ npm run dev
 
 ### Google Drive
 
-1. Google Cloud 프로젝트에서 Google Drive API를 활성화합니다.
+1. Google Cloud 프로젝트에서 Google Drive API를 활성화합니다. Drive 파일 읽기와 INFOtype 업로드 파일 사본 생성을 위해 `drive.readonly` 및 `drive.file` 권한을 요청합니다. 기존 연결 사용자는 **Drive 권한 갱신**을 눌러 다시 승인해야 합니다.
 2. OAuth 동의 화면과 웹 애플리케이션 OAuth 클라이언트를 만듭니다.
 3. 승인된 리디렉션 URI에 `${BASE_URL}/api/integrations/google/callback`을 등록합니다.
 4. `.env`에 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`를 설정합니다.
@@ -71,7 +71,7 @@ npm run dev
 
 캘린더 화면에서 `.ics 내보내기`를 선택하거나 **구독 링크 확인**을 눌러 개인 피드를 복사합니다. Apple Calendar에서 구독 캘린더로 추가하면 INFOtype 일정 변경이 주기적으로 반영됩니다. `.ics` 파일은 INFOtype으로 가져올 수도 있습니다.
 
-이 연결은 앱에서 Apple Calendar 방향으로 읽기 전용 구독을 제공하는 방식이며 양방향 실시간 동기화는 아닙니다. 일반 웹앱이 임의의 iCloud 계정 캘린더를 직접 읽고 쓰는 공개 OAuth API를 제공받는 구조가 아니기 때문입니다. 구독 링크는 비밀 URL이므로 공유하지 마세요. 노출된 경우 재발급하면 이전 URL을 폐기합니다.
+Apple Calendar → INFOtype 방향은 Apple 캘린더의 공개 구독 URL을 연결해 불러오는 방식입니다. 공개 구독을 허용하지 않은 비공개 캘린더는 자동으로 읽을 수 없으므로 `.ics` 파일을 가져오세요. INFOtype → Apple Calendar 방향은 개인 구독 피드를 제공합니다. 이는 양방향 실시간 동기화가 아니며, 외부 Apple 일정은 캘린더 화면에서 동기화 버튼을 눌러 불러옵니다. 두 URL 모두 비밀 주소이므로 공유하지 마세요.
 
 ### NEIS 시간표와 급식
 
