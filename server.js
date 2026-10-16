@@ -494,7 +494,7 @@ app.post('/api/files',upload.array('files',20),async (req,res)=>{
   if(projectId&&!(await db.prepare('SELECT id FROM projects WHERE id=? AND user_id=?').get(projectId,userId))){for(const f of req.files||[])if(f.path)fs.promises.unlink(f.path).catch(()=>{});return res.status(400).json({error:'프로젝트 연결 정보가 올바르지 않습니다.'});}
   if(assessmentId&&!(await db.prepare('SELECT id FROM assessments WHERE id=? AND user_id=?').get(assessmentId,userId))){for(const f of req.files||[])if(f.path)fs.promises.unlink(f.path).catch(()=>{});return res.status(400).json({error:'수행평가 연결 정보가 올바르지 않습니다.'});}
   const records=[];
-  for (const f of req.files||[]) records.push(toPublicFile(await fileRecord(userId,{...f,originalName:f.originalname},{original_name:f.originalname,project_id:projectId,assessment_id:assessmentId})));
+  for (const f of req.files||[]) records.push(toPublicFile(await fileRecord(userId,{...f,originalName:f.originalname},{original_name:f.originalname,project_id:projectId,assessment_id:assessmentId,project_log_date:req.body.project_log_date,upload_note:req.body.upload_note})));
   res.status(201).json({files:records});
 });
 app.get('/api/files/:id/content',async (req,res)=>{
