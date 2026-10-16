@@ -211,6 +211,7 @@ function renderGrades() {
 function calendarItems(date) {
   const items=[];
   for(const t of state.data.tasks.filter(t=>t.due_date===date))items.push({type:'task',title:t.title,time:t.start_time||'',id:t.id});
+  for(const e of (state.appleEvents||[]).filter(e=>e.date===date))items.push({type:'apple',title:e.title,time:e.time||'',id:e.uid});
   for(const a of state.data.assessments.filter(a=>a.deadline===date&&a.status!=='submitted'))items.push({type:'assessment',title:a.title,id:a.id});
   for(const p of state.data.projects.filter(p=>p.due_date===date&&p.status!=='done'))items.push({type:'project',title:p.title,id:p.id});
   return items;
@@ -220,7 +221,7 @@ function renderCalendar() {
   const cells=Array.from({length:42},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;const items=calendarItems(date);return `<button class="calendar-cell ${d.getMonth()!==month?'is-outside':''} ${date===dateKST()?'is-today':''} ${date===state.calendarSelected?'is-selected':''}" data-action="select-calendar-date" data-date="${date}" type="button"><span class="calendar-date">${d.getDate()}<span class="calendar-event-count">${items.length||''}</span></span>${items.slice(0,2).map(it=>`<span class="calendar-event-mini ${it.type==='assessment'?'assessment':it.type==='project'?'project':''}">${esc(it.time?`${it.time} `:'')}${esc(it.title)}</span>`).join('')}</button>`;}).join('');
   const selected=calendarItems(state.calendarSelected);const selectedDateTasks=state.data.tasks.filter(t=>t.due_date===state.calendarSelected).sort(sortTask);
   const selectedContent=selected.length?`<div class="stack-list">${selected.map(i=>`<div class="list-row"><span class="status-pill ${i.type==='assessment'?'warning':i.type==='project'?'success':''}">${i.type==='task'?'일정':i.type==='assessment'?'수행평가':'프로젝트'}</span><div class="list-row-main"><div class="list-row-title">${esc(i.title)}</div><div class="list-row-sub">${i.time?esc(i.time):fmtDate(state.calendarSelected)}</div></div></div>`).join('')}</div>`:emptyState('이 날짜에는 등록된 일정이 없어요','날짜를 선택해 일정을 추가할 수 있어요.','이 날짜에 일정 추가','open-selected-date-task');
-  return `${pageHeading('calendar',`<button class="btn" data-action="import-ics">.ics 가져오기</button><button class="btn btn-primary" data-action="export-ics">Apple 캘린더 내보내기</button>`)}<div class="calendar-layout"><section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="calendar-prev" aria-label="이전 달">‹</button><h3 class="section-title">${year}년 ${month+1}월</h3><button class="icon-button" data-action="calendar-next" aria-label="다음 달">›</button><button class="btn btn-sm" data-action="calendar-today">오늘</button></div><div class="week-grid">${days.map(x=>`<div class="weekday-cell">${x}</div>`).join('')}${cells}</div><div class="inline-note" style="margin-top:13px">달력의 날짜를 선택하면 해당 날짜의 일정과 수행평가 마감을 볼 수 있어요. 일정은 내보내기 파일 또는 구독 피드로 Apple 캘린더와 연결할 수 있어요.</div></section><div class="stack-list">${panel(`${fmtLongDate(state.calendarSelected)}`,'해당 날짜의 일정과 마감',`${selectedContent}<div class="form-actions"><button class="btn btn-primary" data-action="open-selected-date-task">＋ 이 날짜에 일정</button></div>`,{span:'span-12'})}${panel('Apple 캘린더 구독','INFOtype 일정 피드를 구독하면 변경 사항을 주기적으로 받아볼 수 있어요.',`<button class="btn btn-secondary btn-full" data-action="calendar-feed">구독 링크 확인</button><p class="form-help" style="margin-top:9px">이 피드는 INFOtype에서 Apple 캘린더로 향하는 읽기 전용 구독이에요. Apple 캘린더에서 만든 일정을 INFOtype로 양방향 동기화하지는 않아요.</p>`,{span:'span-12'})}</div></div>`;
+  return `${pageHeading('calendar',`<button class="btn" data-action="import-ics">.ics 가져오기</button><button class="btn" data-action="sync-apple-calendar">Apple 일정 동기화</button><button class="btn btn-primary" data-action="export-ics">Apple 캘린더 내보내기</button>`)}<div class="calendar-layout"><section class="panel"><div class="calendar-toolbar"><button class="icon-button" data-action="calendar-prev" aria-label="이전 달">‹</button><h3 class="section-title">${year}년 ${month+1}월</h3><button class="icon-button" data-action="calendar-next" aria-label="다음 달">›</button><button class="btn btn-sm" data-action="calendar-today">오늘</button></div><div class="week-grid">${days.map(x=>`<div class="weekday-cell">${x}</div>`).join('')}${cells}</div><div class="inline-note" style="margin-top:13px">달력의 날짜를 선택하면 해당 날짜의 일정과 수행평가 마감을 볼 수 있어요. 일정은 내보내기 파일 또는 구독 피드로 Apple 캘린더와 연결할 수 있어요.</div></section><div class="stack-list">${panel(`${fmtLongDate(state.calendarSelected)}`,'해당 날짜의 일정과 마감',`${selectedContent}<div class="form-actions"><button class="btn btn-primary" data-action="open-selected-date-task">＋ 이 날짜에 일정</button></div>`,{span:'span-12'})}${panel('Apple 캘린더 구독','INFOtype 일정 피드를 구독하면 변경 사항을 주기적으로 받아볼 수 있어요.',`<button class="btn btn-secondary btn-full" data-action="calendar-feed">구독 링크 확인</button><p class="form-help" style="margin-top:9px">이 피드는 INFOtype에서 Apple 캘린더로 향하는 읽기 전용 구독이에요. Apple 캘린더에서 만든 일정을 INFOtype로 양방향 동기화하지는 않아요.</p>`,{span:'span-12'})}</div></div>`;
 }
 function renderIntegrations() {
   const d=state.data;const connected=d.integrations;const settings=d.settings||{};
@@ -359,6 +360,19 @@ async function loadGoogleFiles() {
   try {const result=await api('/api/integrations/google/files');state.googleFiles=result.files||[];const content=state.googleFiles.length?`<div class="stack-list">${state.googleFiles.map(f=>`<div class="list-row"><span class="security-icon">${f.mimeType?.includes('image')?'▧':'▤'}</span><div class="list-row-main"><div class="list-row-title">${esc(f.name)}</div><div class="list-row-sub">${esc(f.mimeType||'파일')} · ${bytesLabel(f.size)}</div></div><button class="btn btn-sm btn-primary" data-action="import-google-file" data-id="${attr(f.id)}">가져오기</button></div>`).join('')}</div>`:emptyState('Drive에 파일이 없어요','가져올 수 있는 파일이 보이지 않아요.');openModal('Google Drive 파일',content,{wide:true});}
   catch(e){toast(e.message,'error');}
 }
+function openRecurringEventModal() {
+  const days=['일요일','월요일','화요일','수요일','목요일','금요일','토요일'];
+  const options=days.map((d,i)=>'<option value="'+i+'" '+(i===1?'selected':'')+'>'+d+'</option>').join('');
+  openModal('주간 반복 일정 추가','<form id="recurring-event-form" class="form-grid"><div class="form-field full"><label for="recurring-title">일정 이름 *</label><input class="control" id="recurring-title" name="title" required maxlength="180" placeholder="예: 수학 학원"></div><div class="form-field"><label for="recurring-category">분류</label><select class="control" id="recurring-category" name="category"><option>학원</option><option>학교</option><option>개인</option><option>이동</option><option>기타</option></select></div><div class="form-field"><label for="recurring-weekday">요일</label><select class="control" id="recurring-weekday" name="weekday">'+options+'</select></div><div class="form-field"><label for="recurring-start">시작 시간</label><input class="control" id="recurring-start" name="start_time" type="time" required value="16:00"></div><div class="form-field"><label for="recurring-end">종료 시간</label><input class="control" id="recurring-end" name="end_time" type="time" required value="18:00"></div><div class="form-field full"><label for="recurring-location">장소 (선택)</label><input class="control" id="recurring-location" name="location" maxlength="180" placeholder="예: OO수학학원"></div><div class="form-field full"><button class="btn btn-primary" type="submit">반복 일정 저장</button></div></form>',{type:'recurring-event'});
+}
+async function syncAppleCalendar() {
+  const m=state.calendarMonth;
+  const from=String(m.getFullYear())+'-'+String(m.getMonth()+1).padStart(2,'0')+'-01';
+  const end=new Date(m.getFullYear(),m.getMonth()+1,0);
+  const to=String(end.getFullYear())+'-'+String(end.getMonth()+1).padStart(2,'0')+'-'+String(end.getDate()).padStart(2,'0');
+  const result=await api('/api/calendar/apple-events?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+  state.appleEvents=result.events||[];renderView();toast('Apple 캘린더 일정 '+state.appleEvents.length+'개를 불러왔어요.','success');
+}
 function openCalendarFeed() {
   openModal('Apple 캘린더 구독',`<div class="inline-note">아래 구독 URL을 복사한 뒤 iPhone 또는 Mac의 캘린더 앱에서 ‘캘린더 추가 → 구독 캘린더’를 선택해 붙여 넣으세요. 주소를 아는 사람은 일정에 접근할 수 있으니 공유하지 마세요.</div><div class="form-field" style="margin-top:14px"><label for="calendar-feed-url">개인 구독 URL</label><input class="control" id="calendar-feed-url" readonly value="불러오는 중…"></div><div class="form-actions"><button class="btn btn-danger" type="button" data-action="rotate-calendar-feed">구독 주소 재발급</button><button class="btn btn-primary" type="button" data-action="copy-calendar-feed">주소 복사</button></div>`,{type:'calendar-feed'});
   api('/api/calendar/feed-token').then(data=>{const input=$('#calendar-feed-url');if(input)input.value=data.url;}).catch(e=>toast(e.message,'error'));
@@ -369,6 +383,8 @@ function openNavModal() {
 async function submitForm(form) {
   const fd=new FormData(form);const obj=Object.fromEntries(fd.entries());const id=form.dataset.id||'';
   switch(form.id){
+    case 'apple-calendar-form': {await api('/api/calendar/apple-source',{method:'POST',body:{url:obj.url}});await refreshData({silent:true});closeModal();toast('Apple 캘린더를 연결했어요. 일정 동기화를 눌러 불러오세요.','success');break;}
+    case 'recurring-event-form': {obj.weekday=Number(obj.weekday);await api('/api/recurring-events',{method:'POST',body:obj});await refreshData({silent:true});closeModal();toast('주간 반복 일정을 저장했어요.','success');break;}
     case 'task-form': {
       obj.completed=fd.has('completed');obj.project_id=obj.project_id||null;obj.assessment_id=obj.assessment_id||null;
       if(!obj.start_time)obj.start_time=null;
@@ -451,6 +467,7 @@ document.addEventListener('click',async(e)=>{
       case 'delete-timetable':if(confirm('이 교시를 삭제할까요?')){await api(`/api/timetable/${id}`,{method:'DELETE'});await refreshData({silent:true});closeModal();toast('시간표를 삭제했어요.','success');}break;
       case 'open-neis-settings':openNeisModal();break;
       case 'fetch-neis-timetable':await fetchNeis('timetable');break;
+      case 'fetch-neis-week':{const selected=new Date(state.scheduleDate+'T12:00:00+09:00');selected.setDate(selected.getDate()-((selected.getDay()+6)%7));const from=dateKST(selected);const result=await api('/api/school/week?from='+encodeURIComponent(from));state.weekSchool=result.days||[];renderView();toast('주간 학교 시간표를 불러왔어요.','success');break;}
       case 'fetch-meal':await fetchNeis('meal');break;
       case 'upload-files':if(state.view!=='files')await navigate('files');setTimeout(()=>$('#file-input')?.click(),30);break;
       case 'preview-file':{const f=state.data.files.find(x=>x.id===id);if(f)await previewFile(f);break;}
@@ -462,6 +479,9 @@ document.addEventListener('click',async(e)=>{
       case 'export-ics':location.href='/api/calendar/export.ics';break;
       case 'import-ics':openModal('캘린더 가져오기',`<form id="calendar-import-form" class="dropzone" enctype="multipart/form-data"><span class="dropzone-icon">▦</span><h3>Apple 캘린더 또는 다른 앱의 .ics 파일</h3><p>가져온 일정은 INFOtype에 새 할 일로 추가돼요.</p><input name="calendar" type="file" accept=".ics,text/calendar" required><div class="form-actions"><button class="btn" type="button" data-action="modal-close">취소</button><button class="btn btn-primary" type="submit">가져오기</button></div></form>`,{type:'calendar-import'});break;
       case 'calendar-feed':openCalendarFeed();break;
+      case 'add-recurring-event':openRecurringEventModal();break;
+      case 'sync-apple-calendar':await syncAppleCalendar();break;
+      case 'disconnect-apple-calendar':if(confirm('Apple 캘린더 연결을 해제할까요?')){await api('/api/calendar/apple-source',{method:'DELETE'});state.appleEvents=[];await refreshData({silent:true});toast('Apple 캘린더 연결을 해제했어요.','success');}break;
       case 'copy-calendar-feed':{const input=$('#calendar-feed-url');if(input){await navigator.clipboard.writeText(input.value);toast('구독 URL을 복사했어요.','success');}break;}
       case 'rotate-calendar-feed':if(confirm('기존 Apple 캘린더 구독 주소는 더 이상 작동하지 않아요. 주소를 재발급할까요?')){const r=await api('/api/calendar/feed-token/rotate',{method:'POST',body:{}});const input=$('#calendar-feed-url');if(input)input.value=r.url;toast('구독 주소를 재발급했어요.','success');}break;
       case 'connect-google':location.href='/api/integrations/google/start';break;
