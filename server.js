@@ -245,7 +245,7 @@ async function parseAppleCalendar(userId,fromDate,toDate) {
     const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(start);if(date<fromDate||date>toDate)continue;
     const time=item.startDate?.dateOnly?'':new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
     const end=item.end?(item.end instanceof Date?item.end:new Date(item.end)):null;
-    events.push({uid:String(item.uid||item.id||date+'-'+item.summary).slice(0,500),title:String(item.summary).slice(0,220),description:String(item.description||'').slice(0,2000),date,time,endDate:end&&!Number.isNaN(end.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(end):date});
+    events.push({uid:String(item.uid||item.id||date+'-'+item.summary).slice(0,500),title:String(item.summary).slice(0,220),description:String(item.description||'').slice(0,2000),date,time,endTime:end&&!Number.isNaN(end.getTime())?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(end):'',endDate:end&&!Number.isNaN(end.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(end):date});
   }
   return {connected:true,events};
 }
@@ -465,7 +465,7 @@ app.post('/api/tasks/schedule-fill',async (req,res)=>{
   for(const event of recurring){const [sh,sm]=event.start_time.split(':').map(Number),[eh,em]=event.end_time.split(':').map(Number);occupied.push([sh*60+sm,eh*60+em]);}
   const lessons=await db.prepare('SELECT * FROM timetable WHERE user_id=? AND weekday=?').all(userId,weekdayIndex);
   for(const lesson of lessons){if(!lesson.start_time||!lesson.end_time)continue;const [sh,sm]=lesson.start_time.split(':').map(Number),[eh,em]=lesson.end_time.split(':').map(Number);if(eh*60+em>sh*60+sm)occupied.push([sh*60+sm,eh*60+em]);}
-  try{const apple=await parseAppleCalendar(userId,date,date);for(const event of apple.events){if(!event.time)continue;const [sh,sm]=event.time.split(':').map(Number);occupied.push([sh*60+sm,sh*60+sm+60]);}}catch(error){console.warn('[INFOtype Apple calendar scheduling]',error.message);}
+  try{const apple=await parseAppleCalendar(userId,date,date);for(const event of apple.events){if(!event.time)continue;const [sh,sm]=event.time.split(':').map(Number);const [eh,em]=(event.endTime&&event.endTime>event.time?event.endTime:event.time).split(':').map(Number);occupied.push([sh*60+sm,event.endTime&&event.endTime>event.time?eh*60+em:sh*60+sm+60]);}}catch(error){console.warn('[INFOtype Apple calendar scheduling]',error.message);}
   occupied.sort((a,b)=>a[0]-b[0]);
   const free=[]; let cursor=7*60; const endDay=22*60;
   for(const [s,e] of occupied){if(s>cursor)free.push([cursor,s]);cursor=Math.max(cursor,e);}if(cursor<endDay)free.push([cursor,endDay]);
