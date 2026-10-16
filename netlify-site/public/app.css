@@ -223,3 +223,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
 }
+
+.file-annotation { display:flex; flex-direction:column; align-items:flex-start; gap:3px; margin-top:7px; padding:7px 9px; border-radius:9px; background:#f4f1fb; color:#665b86; white-space:normal; overflow-wrap:anywhere; }
+.mail-snippet { margin:5px 0 0; color:var(--muted,#737987); font-size:.88rem; line-height:1.45; }
