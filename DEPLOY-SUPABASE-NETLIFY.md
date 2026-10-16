@@ -11,9 +11,10 @@ The application is split into three parts:
 2. Open **SQL Editor → New query**.
 3. Open `supabase/migrations/202610170002_postgres_runtime.sql` from this repository, copy all contents into SQL Editor, and press **Run**.
 4. Then run `supabase/migrations/202610170003_passkey_only_registration.sql` to add the keyed date-of-birth digest column.
-5. Confirm both migrations finish without errors. They are intended to be rerunnable and do not drop tables.
-5. In **Project Settings → API Keys**, copy the Project URL and the server-side secret/service-role key. Keep the secret private.
-6. Open **Connect → Connection string**, select the **Session pooler** URI if available. Replace its password placeholder only when entering it into Render.
+5. Then run `supabase/migrations/202610170004_smart_timetable_integrations.sql` to add recurring timetable records and Google Drive file references.
+6. Confirm all migrations finish without errors. They are intended to be rerunnable and do not drop tables.
+7. In **Project Settings → API Keys**, copy the Project URL and the server-side secret/service-role key. Keep the secret private.
+8. Open **Connect → Connection string**, select the **Session pooler** URI if available. Replace its password placeholder only when entering it into Render.
 
 Do not run the old text-ID schema from previous baseline ZIPs. The authoritative schema for this version is `202610170002_postgres_runtime.sql` and uses UUID IDs to match the existing tables.
 
@@ -61,7 +62,7 @@ The health endpoint `/api/health` now checks the PostgreSQL connection. Wait unt
 ## E. External services from README
 
 These require credentials and approval from the respective providers; they cannot be activated by Supabase alone:
-- **Google Drive:** Google Cloud OAuth client ID/secret, Drive API enabled, redirect URI `https://YOUR-SITE.netlify.app/api/integrations/google/callback` (API proxy forwards to Render).
+- **Google Drive:** Google Cloud OAuth client ID/secret, Drive API enabled, `drive.readonly` and `drive.file` consent (re-authorize existing connections after the scope change), redirect URI `https://YOUR-SITE.netlify.app/api/integrations/google/callback` (API proxy forwards to Render).
 - **Kakao Talk:** Kakao Developers REST key and callback URI `https://YOUR-SITE.netlify.app/api/integrations/kakao/callback`, plus approved `talk_message` permission.
 - **NEIS:** API key, office code, school code, school level/grade/class.
 - **Apple Calendar:** no Apple OAuth key; subscribe to the personal ICS URL generated inside INFOtype.
