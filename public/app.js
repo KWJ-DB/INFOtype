@@ -91,8 +91,8 @@ async function loadData() {
   if (me.passkeyCount===0) openPasskeyRequired();
 }
 function showAuth() {
-  state.user=null;state.data=null;state.view='dashboard';$('#app-shell').hidden=true;$('#auth-screen').hidden=false;
-  $('#otp-panel').hidden=true;$('#request-otp').hidden=false;$('#otp-input').value='';
+  state.user=null;state.data=null;state.view='dashboard';state.csrfToken='';$('#app-shell').hidden=true;$('#auth-screen').hidden=false;
+  $('#phone-input').value='';$('#dob-input').value='';$('#setup-secret-input').value='';
 }
 function toast(message, kind='') {
   const node=document.createElement('div');node.className=`toast ${kind}`;node.innerHTML=`<span class="toast-dot"></span><span>${esc(message)}</span>`;$('#toast-stack').append(node);
@@ -299,19 +299,14 @@ async function passkeyLogin() {
     const result=await api('/api/auth/passkey/verify',{method:'POST',body:{response}});state.csrfToken=result.csrfToken;await loadData();toast('안전하게 로그인했어요.','success');
   } catch(e) { if(e.name==='NotAllowedError')toast('패스키 로그인이 취소되었어요.');else toast(e.message||'패스키 로그인에 실패했어요.','error'); }
 }
-let otpPurpose='first';
-async function requestOtp(purpose='first') {
-  otpPurpose=purpose;const phone=$('#phone-input').value.trim();if(!phone){toast('휴대전화 번호를 입력해 주세요.','error');$('#phone-input').focus();return;}
-  const btn=purpose==='recovery'?$('#recovery-start'):$('#request-otp');btn.disabled=true;
-  try {const result=await api('/api/auth/otp/request',{method:'POST',body:{phone,purpose}});$('#otp-panel').hidden=false;$('#request-otp').hidden=true;$('#otp-input').focus();toast(result.message,'success');}
-  catch(e){toast(e.message,'error');if(e.message.includes('이미 패스키'))$('#recovery-panel').hidden=false;}
-  finally{btn.disabled=false;}
-}
-async function verifyOtp() {
-  const phone=$('#phone-input').value.trim(),code=$('#otp-input').value.trim();if(code.length!==6){toast('6자리 인증번호를 입력해 주세요.','error');return;}
-  const btn=$('#verify-otp');btn.disabled=true;
-  try {const result=await api('/api/auth/otp/verify',{method:'POST',body:{phone,code}});state.csrfToken=result.csrfToken;await loadData();if(result.recovery)toast('계정이 복구됐어요. 새 패스키를 등록해 주세요.','success');else toast('로그인했어요.','success');}
-  catch(e){toast(e.message,'error');}
+async function firstTimeRegister() {
+  const phone=$('#phone-input').value.trim(),dob=$('#dob-input').value,setupSecret=$('#setup-secret-input').value;
+  if(!phone){toast('휴대전화 번호를 입력해 주세요.','error');$('#phone-input').focus();return;}
+  if(!dob){toast('생년월일을 입력해 주세요.','error');$('#dob-input').focus();return;}
+  if(!setupSecret){toast('최초 등록 보안키를 입력해 주세요.','error');$('#setup-secret-input').focus();return;}
+  const btn=$('#register-account');btn.disabled=true;
+  try {const result=await api('/api/auth/register',{method:'POST',body:{phone,dob,setupSecret}});state.csrfToken=result.csrfToken;await loadData();await registerPasskey();}
+  catch(e){toast(e.message||'최초 등록에 실패했습니다.','error');}
   finally{btn.disabled=false;}
 }
 async function fetchNeis(kind) {
@@ -474,14 +469,9 @@ document.addEventListener('click',async(e)=>{
   }catch(err){toast(err.message||'작업을 완료할 수 없습니다.','error');}
 });
 
-$('#request-otp').addEventListener('click',()=>requestOtp('first'));
-$('#resend-otp').addEventListener('click',()=>requestOtp(otpPurpose));
-$('#verify-otp').addEventListener('click',verifyOtp);
-$('#otp-input').addEventListener('keydown',e=>{if(e.key==='Enter')verifyOtp();});
-$('#phone-input').addEventListener('keydown',e=>{if(e.key==='Enter')requestOtp('first');});
+$('#register-account').addEventListener('click',firstTimeRegister);
+$('#setup-secret-input').addEventListener('keydown',e=>{if(e.key==='Enter')firstTimeRegister();});
 $('#passkey-login').addEventListener('click',passkeyLogin);
-$('#recovery-toggle').addEventListener('click',()=>{$('#recovery-panel').hidden=!$('#recovery-panel').hidden;});
-$('#recovery-start').addEventListener('click',()=>requestOtp('recovery'));
 $('#modal-close').addEventListener('click',closeModal);
 modalBackdrop.addEventListener('click',e=>{if(e.target===modalBackdrop&&state.currentModal!=='passkey-required')closeModal();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modalBackdrop.hidden&&state.currentModal!=='passkey-required')closeModal();});
