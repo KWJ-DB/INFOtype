@@ -582,6 +582,17 @@ async function fetchNeis(userId, kind, date) {
   return {rows:rows.map(r=>kind==='meal'?{menu:String(r.DDISH_NM||'').replace(/<br\s*\/?\s*>/gi,'\n'),calories:r.CAL_INFO||'',allergens:r.DDISH_NM?.match(/\([^)]*\)/g)||[],date:r.MLSV_YMD}:{period:Number(r.PERIO)||0,subject:r.ITRT_CNTNT||'',date:r.ALL_TI_YMD,grade:r.GRADE,className:r.CLASS_NM,weekday:r.ALL_TI_YO})};
 }
 app.get('/api/school/timetable',asyncRoute(async(req,res)=>{const date=validDate(req.query.date)?req.query.date:todayKST();res.json(await fetchNeis(req.session.userId,'timetable',date));}));
+app.get('/api/school/week',asyncRoute(async(req,res)=>{
+  const from=validDate(req.query.from)?req.query.from:todayKST();
+  const start=new Date(from+'T12:00:00Z');
+  const days=await Promise.all(Array.from({length:7},async(_,i)=>{
+    const d=new Date(start);d.setUTCDate(d.getUTCDate()+i);const date=d.toISOString().slice(0,10);
+    if(d.getUTCDay()===0||d.getUTCDay()===6)return {date,rows:[],message:'주말'};
+    try{return {date,...await fetchNeis(req.session.userId,'timetable',date)};}
+    catch(error){if(error.status===400)throw error;return {date,rows:[],message:'시간표를 불러오지 못했어요.'};}
+  }));
+  res.json({from,days});
+}));
 app.get('/api/school/meal',asyncRoute(async(req,res)=>{const date=validDate(req.query.date)?req.query.date:todayKST();res.json(await fetchNeis(req.session.userId,'meal',date));}));
 
 // Calendar ICS import/export + subscribe feed for Apple Calendar
