@@ -27,6 +27,8 @@
     "three": "^0.172.0",
     "pg": "^8.13.1",
     "connect-pg-simple": "^10.0.0",
-    "express-async-errors": "^3.1.1"
+    "express-async-errors": "^3.1.1",
+    "imapflow": "^1.0.181",
+    "mailparser": "^3.7.2"
   }
 }

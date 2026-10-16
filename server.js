@@ -746,7 +746,7 @@ app.get('/api/integrations/gmail/messages',asyncRoute(async(req,res)=>{
 app.delete('/api/integrations/gmail',async(req,res)=>{await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'gmail');res.json({ok:true});});
 app.post('/api/integrations/icloud-mail',asyncRoute(async(req,res)=>{
   const email=String(req.body.email||'').trim().toLowerCase(),appPassword=String(req.body.appPassword||'').replace(/\s/g,'');
-  if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)||appPassword.length<8)return res.status(400).json({error:'iCloud 이메일과 앱 전용 암호를 확인해 주세요.'});
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||appPassword.length<8)return res.status(400).json({error:'iCloud 이메일과 앱 전용 암호를 확인해 주세요.'});
   const client=new ImapFlow({host:'imap.mail.me.com',port:993,secure:true,auth:{user:email,pass:appPassword},logger:false,disableAutoIdle:true});
   try{await client.connect();await client.logout();}catch(error){try{await client.close();}catch{}return res.status(400).json({error:'iCloud Mail 연결에 실패했어요. Apple 계정에서 앱 전용 암호를 만들었는지 확인해 주세요.'});}
   await saveIntegration(req.session.userId,'icloud_mail',{email,appPassword});res.json({ok:true,email});
