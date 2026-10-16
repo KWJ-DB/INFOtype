@@ -688,7 +688,7 @@ app.post('/api/calendar/import.ics',memoryUpload.single('calendar'),async (req,r
 // Google Drive OAuth and imports
 app.get('/api/integrations/google/start',asyncRoute(async(req,res)=>{
   const client=getGoogleClient();const state=crypto.randomBytes(24).toString('base64url');req.session.googleOAuthState=state;
-  res.redirect(client.generateAuthUrl({access_type:'offline',prompt:'consent',scope:['https://www.googleapis.com/auth/drive.readonly'],state}));
+  res.redirect(client.generateAuthUrl({access_type:'offline',prompt:'consent',scope:['https://www.googleapis.com/auth/drive.readonly','https://www.googleapis.com/auth/drive.file'],state}));
 }));
 app.get('/api/integrations/google/callback',asyncRoute(async(req,res)=>{
   if(!req.query.code||!req.query.state||req.query.state!==req.session.googleOAuthState)return res.status(400).send('OAuth state mismatch. Return to INFOtype and retry.');
