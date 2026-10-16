@@ -1,0 +1,13 @@
+{
+  "name": "infotype-netlify-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build-vendor.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^13.1.2",
+    "three": "^0.172.0"
+  }
+}

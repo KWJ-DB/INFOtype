@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="INFOtype 개인 학습·일정·프로젝트 워크스페이스">
+  <title>INFOtype — 내 작업 공간</title>
+  <link rel="stylesheet" href="/infotype.css">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+    <div class="auth-orb orb-a"></div><div class="auth-orb orb-b"></div>
+    <div class="auth-wrap">
+      <a class="brand auth-brand" href="#" aria-label="INFOtype">
+        <span class="brand-mark">iT</span><span><span class="brand-name">INFOtype</span><span class="brand-caption">PERSONAL WORKSPACE</span></span>
+      </a>
+      <div class="auth-card">
+        <div class="auth-kicker">YOUR SPACE, YOUR PACE</div>
+        <h1 id="auth-title">다시, 나의 공간으로.</h1>
+        <p class="auth-copy">학교 일정부터 프로젝트 파일까지.<br>흩어진 하루를 한곳에 정리해요.</p>
+        <div class="auth-panel" id="phone-panel">
+          <label class="field-label" for="phone-input">휴대전화 번호</label>
+          <div class="input-with-prefix"><span class="input-prefix">＋82</span><input id="phone-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="10 1234 5678" aria-describedby="phone-help"></div>
+          <p class="field-help" id="phone-help">첫 등록은 문자 인증으로 진행해요. 국가번호를 포함해도 괜찮아요.</p>
+          <button class="btn btn-primary btn-full" type="button" id="request-otp">인증번호 받기 <span aria-hidden="true">→</span></button>
+          <div id="otp-panel" hidden>
+            <div class="field-spacer"></div>
+            <label class="field-label" for="otp-input">문자로 받은 6자리 인증번호</label>
+            <input class="control" id="otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+            <button class="btn btn-primary btn-full" type="button" id="verify-otp">인증하고 계속하기</button>
+            <button class="text-button" type="button" id="resend-otp">인증번호 다시 받기</button>
+          </div>
+        </div>
+        <div class="auth-divider"><span>또는</span></div>
+        <button class="btn btn-secondary btn-full passkey-login" type="button" id="passkey-login"><span class="passkey-symbol" aria-hidden="true">⌑</span> 패스키로 로그인</button>
+        <button class="text-button recovery-button" type="button" id="recovery-toggle">기기를 바꾸었거나 패스키를 사용할 수 없나요?</button>
+        <div id="recovery-panel" hidden>
+          <p class="field-help">계정 복구는 등록된 전화번호 문자 인증이 필요해요. 복구가 완료되면 새 패스키로 교체돼요.</p>
+          <button class="btn btn-secondary btn-full" type="button" id="recovery-start">전화번호로 계정 복구</button>
+        </div>
+        <p class="auth-security"><span aria-hidden="true">◈</span> 비밀번호 없이, 기기의 안전한 인증으로 보호해요.</p>
+      </div>
+      <div class="auth-footer">INFOtype <span>·</span> 개인 학습과 프로젝트를 위한 조용한 공간</div>
+    </div>
+  </section>
+
+  <div class="app-shell" id="app-shell" hidden>
+    <aside class="sidebar" id="sidebar" aria-label="주요 메뉴">
+      <a class="brand" href="#dashboard" data-nav="dashboard" aria-label="INFOtype 대시보드로 이동">
+        <span class="brand-mark">iT</span><span><span class="brand-name">INFOtype</span><span class="brand-caption">PERSONAL WORKSPACE</span></span>
+      </a>
+      <nav>
+        <section class="nav-section"><h2 class="nav-heading">워크스페이스</h2><ul class="nav-list">
+          <li><a class="nav-link is-active" href="#dashboard" data-nav="dashboard"><span class="nav-icon">⌂</span>대시보드</a></li>
+          <li><a class="nav-link" href="#schedule" data-nav="schedule"><span class="nav-icon">◷</span>일정 · 타임테이블<span class="nav-count" id="nav-task-count">0</span></a></li>
+          <li><a class="nav-link" href="#school" data-nav="school"><span class="nav-icon">▦</span>학교 시간표 · 급식</a></li>
+          <li><a class="nav-link" href="#assignments" data-nav="assignments"><span class="nav-icon">✓</span>수행평가</a></li>
+          <li><a class="nav-link" href="#projects" data-nav="projects"><span class="nav-icon">◇</span>프로젝트</a></li>
+          <li><a class="nav-link" href="#files" data-nav="files"><span class="nav-icon">▤</span>파일 보관함</a></li>
+          <li><a class="nav-link" href="#grades" data-nav="grades"><span class="nav-icon">↗</span>성적 분석</a></li>
+        </ul></section>
+        <section class="nav-section"><h2 class="nav-heading">계정 · 연동</h2><ul class="nav-list">
+          <li><a class="nav-link" href="#calendar" data-nav="calendar"><span class="nav-icon">▣</span>캘린더</a></li>
+          <li><a class="nav-link" href="#integrations" data-nav="integrations"><span class="nav-icon">⌘</span>연결된 서비스</a></li>
+          <li><a class="nav-link" href="#security" data-nav="security"><span class="nav-icon">◈</span>보안 설정</a></li>
+        </ul></section>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-bottom"><button class="profile-chip profile-button" data-nav="security" type="button"><span class="avatar" id="avatar-mark">IT</span><span class="profile-info"><span class="profile-name">내 워크스페이스</span><span class="profile-meta" id="profile-phone">개인 계정</span></span><span class="muted">⌄</span></button></div>
+    </aside>
+
+    <main class="main-content" id="main-content">
+      <div class="content-inner">
+        <header class="topbar">
+          <button class="mobile-menu icon-button" id="mobile-menu" aria-label="메뉴 열기" type="button">☰</button>
+          <div class="topbar-left"><div class="breadcrumbs"><a href="#dashboard" data-nav="dashboard">워크스페이스</a><span class="breadcrumb-separator">/</span><span id="crumb-current">대시보드</span></div></div>
+          <div class="topbar-actions"><label class="search-field" aria-label="전체 검색"><span class="search-icon">⌕</span><input id="global-search" type="search" placeholder="일정, 파일, 프로젝트 검색" aria-label="전체 검색"></label><button class="icon-button" id="refresh-app" type="button" aria-label="새로고침">↻</button></div>
+        </header>
+        <div id="view" aria-live="polite"></div>
+        <footer class="app-footer">INFOtype <span>·</span> 오늘의 기록은 내일의 나를 도와요.</footer>
+      </div>
+    </main>
+    <nav class="mobile-nav" aria-label="모바일 주요 메뉴">
+      <button data-nav="dashboard" class="mobile-nav-item is-active"><span>⌂</span><small>홈</small></button>
+      <button data-nav="schedule" class="mobile-nav-item"><span>◷</span><small>일정</small></button>
+      <button data-nav="projects" class="mobile-nav-item"><span>◇</span><small>프로젝트</small></button>
+      <button data-nav="files" class="mobile-nav-item"><span>▤</span><small>파일</small></button>
+      <button data-nav="security" class="mobile-nav-item"><span>◈</span><small>계정</small></button>
+    </nav>
+  </div>
+
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <section class="modal-card" id="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <header class="modal-header"><div><div class="it-eyebrow" id="modal-eyebrow">INFOTYPE</div><h2 id="modal-title">제목</h2></div><button class="icon-button" id="modal-close" type="button" aria-label="닫기">×</button></header>
+      <div class="modal-body" id="modal-body"></div>
+    </section>
+  </div>
+  <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+  <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# INFOtype Netlify frontend configuration.
+# After deploying the backend to Render, replace the sample hostname below
+# with your actual Render service hostname, then commit and redeploy.
+[build]
+  base = "netlify-site"
+  command = "npm run build"
+  publish = "public"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Keep API calls on the Netlify site domain. This also proxies Set-Cookie responses
+# and lets WebAuthn use the Netlify hostname as its relying-party ID.
+[[redirects]]
+  from = "/api/*"
+  to = "https://YOUR-INFOtype-BACKEND.onrender.com/api/:splat"
+  status = 200
+  force = true
+  headers = { X-Forwarded-Proto = "https" }
+
+# The Apple Calendar subscription feed is outside /api.
+[[redirects]]
+  from = "/calendar/feed/*"
+  to = "https://YOUR-INFOtype-BACKEND.onrender.com/calendar/feed/:splat"
+  status = 200
+  force = true
+  headers = { X-Forwarded-Proto = "https" }

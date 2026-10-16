@@ -1,0 +1,3 @@
+-- Historical placeholder. The authoritative UUID-compatible schema is in
+-- 202610170002_postgres_runtime.sql. Kept as an empty migration to preserve ordering
+-- for repositories that already track this filename. Do not restore the old text-ID schema.

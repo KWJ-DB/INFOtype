@@ -1,0 +1,111 @@
+# INFOtype — 개인 워크스페이스
+
+Netlify 프런트엔드 + Render API + Supabase PostgreSQL/Storage 배포는 [`DEPLOY-SUPABASE-NETLIFY.md`](./DEPLOY-SUPABASE-NETLIFY.md)를 따라 하세요. 현재 배포 환경 변수와 검증 한계는 [`SUPABASE-MIGRATION-STATUS.md`](./SUPABASE-MIGRATION-STATUS.md)에 정리했습니다.
+
+노트북을 기본으로 만들고 휴대전화와 태블릿 화면에도 대응하도록 구성한 개인용 학습·일정·프로젝트 웹앱입니다. 기존 INFOtype 화이트·그레이·블랙 디자인을 유지했습니다.
+
+## 구현된 기능
+
+- 첫 계정 등록은 전화번호 문자 인증, 다음 로그인은 WebAuthn 패스키 사용
+- 패스키 등록/삭제, 기기 복구 흐름, 인증 요청 제한, HTTP-only 세션 쿠키, CSRF 토큰
+- Supabase PostgreSQL 기반 개인 데이터 저장 및 비공개 Supabase Storage 파일 저장
+- 대시보드 요약: 파일 수, 내일 일정, 진행 중 프로젝트, 수행평가 진행률
+- 할 일 생성·수정·완료·삭제, 예상 소요시간, 우선순위, 날짜별 빈 시간 자동 배정
+- 학교 시간표 수동 편집, NEIS 시간표와 급식 조회 연결
+- 수행평가 마감·반영 비율·진행률 관리, 보고서 파일 첨부 필수 옵션, 제출 완료 상태
+- 시작일/마감일/진행률을 갖는 프로젝트와 날짜별 일지
+- 학년·학기별 성적, 필기·수행 반영 비율 검증 및 가중 점수 산출
+- 사진/PDF/텍스트 코드 미리보기, STL 브라우저 3D 뷰어, 일반 문서 다운로드
+- 파일을 프로젝트·수행평가에 연결, 여러 파일 동시 업로드 (파일당 100MB, 최대 20개)
+- 월간 캘린더, `.ics` 가져오기/내보내기, Apple Calendar 구독 피드
+- Google Drive OAuth 연결, 파일 목록 조회 및 파일 복사 가져오기 (Google 문서/시트/슬라이드는 PDF/XLSX/PPTX로 가져오기)
+- Kakao OAuth 연결, 본인 '나와의 채팅' 테스트 전송, 한국 시간 기준 매일 일정 요약 전송
+- 한국 학교 NEIS API 인증키와 학교 코드 설정
+- 노트북, 태블릿, 모바일을 위한 반응형 레이아웃과 작은 화면 하단 메뉴
+
+## 실행하기
+
+필요한 환경: Node.js 20.11 이상, npm, Supabase 프로젝트. 로컬 실행도 Supabase PostgreSQL 연결 주소가 필요합니다. `.env.example`을 `.env`로 복사한 뒤 `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 본인 Supabase 값으로 설정하세요. `DATABASE_URL`은 가능하면 Session Pooler URI를 사용합니다.
+
+```bash
+cd infotype-app
+cp .env.example .env
+npm install
+npm run dev
+```
+
+브라우저에서 `http://localhost:3000`을 엽니다. 설정이 비어 있으면 데이터 API와 파일 저장 기능은 작동하지 않습니다. `npm install` 단계에서 의존성 패키지를 내려받습니다. macOS는 `start-macos.command`를 실행해 시작할 수도 있고, Windows는 `start-windows.bat`을 사용할 수 있습니다.
+
+### 첫 로그인 문자 인증
+
+Twilio 설정이 없고 개발 모드(`NODE_ENV=development`)인 경우 실제 문자 대신 **인증번호가 서버 터미널에만 표시**됩니다. 터미널의 `[INFOtype 개발 인증]` 행에서 6자리 코드를 확인해 입력하세요. 이 개발 인증 방식은 프로덕션에서 허용되지 않습니다.
+
+실제 SMS를 사용하려면 `.env`에 Twilio Programmable Messaging의 아래 값을 넣습니다.
+
+```dotenv
+TWILIO_ACCOUNT_SID=AC...
+TWILIO_AUTH_TOKEN=...
+TWILIO_FROM_NUMBER=+1...
+```
+
+인증을 마치면 현재 기기에서 패스키를 등록합니다. macOS/iOS Safari에서는 iCloud 키체인과 연동될 수 있습니다. 운영 배포에서는 HTTPS 도메인을 사용해야 다른 Apple 기기 간 패스키 동기화를 기대할 수 있습니다.
+
+## 외부 서비스 연결
+
+### Google Drive
+
+1. Google Cloud 프로젝트에서 Google Drive API를 활성화합니다.
+2. OAuth 동의 화면과 웹 애플리케이션 OAuth 클라이언트를 만듭니다.
+3. 승인된 리디렉션 URI에 `${BASE_URL}/api/integrations/google/callback`을 등록합니다.
+4. `.env`에 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`를 설정합니다.
+5. 로그인 후 **연결된 서비스 → Google Drive 연결**을 선택합니다.
+
+읽기 전용 Drive 범위를 요청합니다. INFOtype은 Google 계정 비밀번호를 저장하지 않고 OAuth 토큰을 암호화해 보관합니다.
+
+### 카카오톡 일정 알림
+
+1. Kakao Developers에서 앱과 REST API 키를 만듭니다.
+2. 카카오 로그인 기능과 `talk_message` 동의 항목을 설정합니다.
+3. 리디렉션 URI에 `${BASE_URL}/api/integrations/kakao/callback`을 등록합니다.
+4. `.env`에 `KAKAO_REST_API_KEY`, `KAKAO_REDIRECT_URI`를 입력합니다.
+5. **연결된 서비스 → 카카오톡 연결** 후 일정 알림을 켜고 시간대를 저장합니다.
+
+이 구현은 카카오 메시지 API의 권한 모델에 맞춰 연결한 계정의 **나와의 채팅방**에 보내도록 했습니다. 임의의 친구에게 개인 메시지를 보내는 기능은 포함하지 않습니다. 자동 발송은 서버가 계속 실행 중일 때 설정한 한국 시간에 수행됩니다.
+
+### Apple Calendar
+
+캘린더 화면에서 `.ics 내보내기`를 선택하거나 **구독 링크 확인**을 눌러 개인 피드를 복사합니다. Apple Calendar에서 구독 캘린더로 추가하면 INFOtype 일정 변경이 주기적으로 반영됩니다. `.ics` 파일은 INFOtype으로 가져올 수도 있습니다.
+
+이 연결은 앱에서 Apple Calendar 방향으로 읽기 전용 구독을 제공하는 방식이며 양방향 실시간 동기화는 아닙니다. 일반 웹앱이 임의의 iCloud 계정 캘린더를 직접 읽고 쓰는 공개 OAuth API를 제공받는 구조가 아니기 때문입니다. 구독 링크는 비밀 URL이므로 공유하지 마세요. 노출된 경우 재발급하면 이전 URL을 폐기합니다.
+
+### NEIS 시간표와 급식
+
+NEIS Open API 인증키와 학교의 교육청 코드·학교 코드를 입력합니다. 학교 종류, 학년, 반까지 맞아야 실제 시간표 정보가 조회됩니다. 인증키는 암호화해 저장하며 서버 환경변수 `NEIS_API_KEY`로 설정할 수도 있습니다.
+
+## 배포 전 반드시 설정할 항목
+
+`.env.example`을 복사한 뒤 Supabase 연결 값과 실제 배포 정보에 맞게 변경해야 합니다. 운영 배포는 `DATABASE_URL`에 Supabase Session Pooler URI를 사용합니다.
+
+```dotenv
+NODE_ENV=production
+BASE_URL=https://your-real-domain.example
+RP_ID=your-real-domain.example
+SESSION_SECRET=긴-무작위-비밀값-최소-32자
+TOKEN_ENCRYPTION_KEY=openssl-rand-base64-32-출력값
+```
+
+키 생성 명령 예시:
+
+```bash
+openssl rand -base64 32
+```
+
+배포 플랫폼의 비밀 환경변수 설정에 `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 넣으세요. **토큰 암호화 키는 생성 후 바꾸거나 잃어버리면 기존 Google/Kakao/NEIS 저장 토큰을 복호화할 수 없습니다.** 데이터는 Supabase PostgreSQL과 비공개 Storage에 저장되므로 Supabase 백업과 암호화 키를 안전하게 관리하세요. 운영 환경에서는 HTTPS, 정기 백업, 로그 접근제어, 데이터 삭제·보존 정책도 필요합니다.
+
+## 보안 및 구현 범위에 대한 중요한 점
+
+- WebAuthn은 기기의 생체 인증 또는 PIN 기반 사용자 확인을 요구합니다. **웹사이트가 Apple iCloud 키체인만을 강제로 고르는 것은 웹 표준상 보장할 수 없습니다.** 플랫폼 패스키를 요청하므로 Apple 기기에서는 iCloud 키체인을 사용할 수 있고, 다른 기기에서는 해당 OS의 패스키 공급자가 표시될 수 있습니다.
+- SMS 인증은 해당 전화번호를 사용할 수 있다는 확인이지, 주민등록 기반 실명/KYC 인증은 아닙니다. 실명 확인이 필요하면 별도 인증 사업자 계약과 심사가 필요합니다.
+- 외부 서비스의 아이디·비밀번호를 이 앱에 직접 등록하거나 보관하지 않습니다. Google/Kakao는 공식 OAuth를 사용합니다.
+- 프로젝트 코드는 로컬 실행이 가능한 전체 소스입니다. 서비스 자격 증명, 실제 도메인, SMS 발신번호가 주어지지 않았으므로 이 묶음에는 해당 비밀키를 포함하지 않았고, 실제 외부 계정 연결은 사용자가 위 설정을 마친 뒤 동작합니다.
+- 이 작업 환경은 npm 레지스트리에 연결할 수 없어 의존성 설치와 실제 웹 서버 실행 테스트까지는 완료하지 못했습니다. `server.js`와 `public/app.js`의 JavaScript 문법 검사는 통과했습니다. 실제 시작 전에 `npm install`을 실행해야 합니다.
