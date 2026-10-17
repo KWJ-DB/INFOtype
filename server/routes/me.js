@@ -18,22 +18,24 @@ export const DEFAULT_PERIODS = [
   { period: 7, start: '15:30', end: '16:20' },
 ];
 
+/** @returns {Record<string, any>} */
 export function withDefaults(/** @type {Record<string, any>} */ s) {
+  const { role: _role, ...rest } = s;
   return {
-    role: null,
     schoolLevel: 'his',
     defaultSchoolYear: 1,
     defaultSemester: 1,
     dayStart: '07:00',
-    dayEnd: '23:00',
-    timetableColorBy: 'grade',
+    dayEnd: '23:59',
+    timetableColorBy: 'subject',
+    dayResetHour: 4,
     projectCategories: ['학교', '개인', '가족'],
     periods: DEFAULT_PERIODS,
     dailyKakao: false,
     dailyKakaoTime: '20:00',
     dailyStudyGoal: 180,
     subjects: ['국어', '수학', '영어', '과학', '사회', '정보'],
-    ...s,
+    ...rest,
   };
 }
 
@@ -63,7 +65,6 @@ router.patch('/me', async (req, res) => {
 
 const settingsSchema = z
   .object({
-    role: z.enum(['teacher', 'student']),
     schoolName: zText(80),
     schoolLevel: z.enum(['els', 'mis', 'his']),
     schoolOfficeCode: zText(10),
@@ -80,6 +81,7 @@ const settingsSchema = z
     dailyKakao: zBool,
     dailyKakaoTime: zTime,
     dailyStudyGoal: zInt(10, 960),
+    dayResetHour: zInt(0, 6),
     subjects: z.array(zText(20).min(1)).max(20),
   })
   .partial()
@@ -96,7 +98,7 @@ router.patch('/settings', async (req, res) => {
 /** Everything the home screen needs in one round trip. */
 router.get('/dashboard', async (req, res) => {
   const userId = req.session.userId;
-  const today = todayKST();
+  const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
   const monday = mondayOf(today);
   const sunday = addDays(monday, 6);
   const [todayTasks, overdue, upcoming, projects, memos, weekChanges, counts, recentFiles] = await Promise.all([

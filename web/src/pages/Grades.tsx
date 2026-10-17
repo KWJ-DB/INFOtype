@@ -27,11 +27,13 @@ export function Distribution({ dist }: { dist: Record<string, number> }) {
 
 export default function Grades() {
   const { settings } = useSession();
-  const teacher = settings.role !== 'student';
   const [creating, setCreating] = useState(false);
+  const [allYears, setAllYears] = useState(false);
   const { data, isLoading } = useQuery({ queryKey: ['gradebooks'], queryFn: () => get<Gradebook[]>('/api/gradebooks') });
+  const myYear = settings.defaultSchoolYear;
+  const otherYears = (data ?? []).filter((b) => b.school_year !== myYear).length;
   const terms = new Map<string, Gradebook[]>();
-  for (const b of data ?? []) {
+  for (const b of (data ?? []).filter((x) => allYears || x.school_year === myYear)) {
     const k = `${b.school_year}학년 ${b.semester}학기`;
     terms.set(k, [...(terms.get(k) ?? []), b]);
   }
@@ -40,16 +42,17 @@ export default function Grades() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>{teacher ? '성적 관리' : '내 성적'}</h1>
+          <h1>내 성적</h1>
           <p>평가 항목과 반영 비율, 루브릭을 정하면 환산 점수와 성취도(A–E)를 바로 계산해요.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 성적표 만들기</button>
       </div>
       {data && <GradeTrend books={data} />}
+      {otherYears > 0 && <label className="check small"><input type="checkbox" checked={allYears} onChange={(e) => setAllYears(e.target.checked)} /> 지난 학년 성적표도 보기 ({otherYears})</label>}
       {isLoading ? <Skeleton h={160} /> : !data?.length ? (
         <div className="panel">
           <Empty icon={<Table2 />} title="성적표가 없어요" action={<button className="btn btn-sm" onClick={() => setCreating(true)}>성적표 만들기</button>}>
-            {teacher ? '반별로 성적표를 만들고 학생 명단을 붙여 넣으세요. 다른 반은 복제하면 항목이 그대로 따라와요.' : '과목마다 성적표를 만들어 지필·수행 점수를 넣으면 환산 점수가 계산돼요.'}
+            과목마다 성적표를 만들어 지필·수행 점수를 넣으면 환산 점수가 계산돼요.
           </Empty>
         </div>
       ) : (
@@ -63,9 +66,8 @@ export default function Grades() {
                     <span className="badge">{b.subject || '과목 미정'}</span>
                     {b.weightSum !== 100 && <span className="badge badge-warn">비율 합 {b.weightSum}%</span>}
                   </div>
-                  <h3>{b.title}{b.class_label ? ` · ${b.class_label}` : ''}</h3>
+                  <h3>{b.title}</h3>
                   <div className="row-wrap small muted" style={{ gap: 14 }}>
-                    <span>{teacher ? `학생 ${b.student_count}명` : ''}</span>
                     <span>항목 {b.item_count}개</span>
                     {b.summary?.average != null && <span>평균 <b className="num" style={{ color: 'var(--ink)' }}>{b.summary.average}</b></span>}
                   </div>
@@ -101,12 +103,10 @@ function NewGradebook({ onClose }: { onClose: () => void }) {
       <form id="book-form" className="stack" onSubmit={save}>
         <div className="grid-2">
           <Field label="과목"><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} placeholder="정보" /></Field>
-          <Field label="반 (선택)"><input className="input" value={f.class_label} onChange={(e) => setF({ ...f, class_label: e.target.value })} maxLength={80} placeholder="2-3" /></Field>
+          <Field label={`${f.school_year}학년 학기`}><select className="select" value={f.semester} onChange={(e) => setF({ ...f, semester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
         </div>
         <Field label="성적표 이름" hint="비우면 과목 이름을 써요."><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={120} placeholder={f.subject || '2학기 정보'} /></Field>
-        <div className="grid-3">
-          <Field label="학년"><select className="select" value={f.school_year} onChange={(e) => setF({ ...f, school_year: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
-          <Field label="학기"><select className="select" value={f.semester} onChange={(e) => setF({ ...f, semester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
+        <div className="grid-2">
           <Field label="성취도"><select className="select" value={f.scale} onChange={(e) => setF({ ...f, scale: e.target.value as Scale })}><option value="A-E">A–E (5단계)</option><option value="A-C">A–C (3단계)</option><option value="P/F">P/F</option></select></Field>
         </div>
         <Field label="시작 항목">

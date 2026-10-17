@@ -5,8 +5,8 @@ import { CalendarDays, Copy, Download, KeyRound, LogOut, Pencil, RefreshCw, Tras
 import { api, del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { relativeTime } from '../lib/format';
-import type { IntegrationKey, Passkey, Role } from '../lib/types';
-import { Dialog, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
+import type { IntegrationKey, Passkey } from '../lib/types';
+import { Dialog, Field, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { createPasskey, passkeyError } from './Auth';
 import { SchoolConnect } from './School';
 
@@ -70,24 +70,30 @@ function Preferences() {
   const { settings, refresh } = useSession();
   const run = useAction();
   const qc = useQueryClient();
-  const [f, setF] = useState({ role: settings.role ?? 'teacher', timetableColorBy: settings.timetableColorBy, defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', ') });
+  const [f, setF] = useState({ defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', '), dayResetHour: settings.dayResetHour, schoolClass: settings.schoolClass ?? '' });
   async function save(e: FormEvent) {
     e.preventDefault();
     const projectCategories = f.projectCategories.split(',').map((x) => x.trim()).filter(Boolean);
     const subjects = f.subjects.split(',').map((x) => x.trim()).filter(Boolean);
-    if (await run(() => patch('/api/settings', { ...f, projectCategories, subjects, dailyStudyGoal: Number(f.dailyStudyGoal) }), '저장했어요.')) {
+    if (await run(() => patch('/api/settings', { ...f, projectCategories, subjects, dailyStudyGoal: Number(f.dailyStudyGoal), schoolGrade: String(f.defaultSchoolYear) }), '저장했어요.')) {
       await refresh();
       qc.invalidateQueries({ queryKey: ['week'] });
+      qc.invalidateQueries({ queryKey: ['school-status'] });
+      qc.invalidateQueries({ queryKey: ['neis-tt'] });
     }
   }
   return (
-    <Section title="사용 방식" desc="메뉴 이름, 계획 템플릿, 시간표 색, 빈 시간 계산 범위에 쓰여요.">
+    <Section title="사용 방식" desc="내 학년·반, 공부 목표, 하루 기준 시각, 빈 시간 계산 범위를 정해요.">
       <form className="stack" onSubmit={save}>
-        <Field label="나는"><Segmented<Role> label="역할" value={f.role} onChange={(role) => setF({ ...f, role })} options={[{ value: 'teacher', label: '가르쳐요 (교사)' }, { value: 'student', label: '배워요 (학생)' }]} /></Field>
-        <Field label="시간표 색 기준"><Segmented<'grade' | 'subject'> label="색 기준" value={f.timetableColorBy} onChange={(timetableColorBy) => setF({ ...f, timetableColorBy })} options={[{ value: 'grade', label: '학년별' }, { value: 'subject', label: '과목별' }]} /></Field>
         <div className="grid-2">
-          <Field label="기본 학년"><select className="select" value={f.defaultSchoolYear} onChange={(e) => setF({ ...f, defaultSchoolYear: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
-          <Field label="기본 학기"><select className="select" value={f.defaultSemester} onChange={(e) => setF({ ...f, defaultSemester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
+          <Field label="내 학년" hint="성적·평가·학사일정은 이 학년 것만 보여요."><select className="select" value={f.defaultSchoolYear} onChange={(e) => setF({ ...f, defaultSchoolYear: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
+          <Field label="내 반"><input className="input" value={f.schoolClass} onChange={(e) => setF({ ...f, schoolClass: e.target.value })} placeholder="3" maxLength={10} /></Field>
+          <Field label="지금 학기"><select className="select" value={f.defaultSemester} onChange={(e) => setF({ ...f, defaultSemester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
+          <Field label="하루가 바뀌는 시각" hint="이 시각 전까지 공부한 건 전날 기록으로 쳐요.">
+            <select className="select" value={f.dayResetHour} onChange={(e) => setF({ ...f, dayResetHour: Number(e.target.value) })}>
+              {[0, 1, 2, 3, 4, 5, 6].map((h) => <option key={h} value={h}>{h === 0 ? '자정 (00:00)' : `새벽 ${h}시`}</option>)}
+            </select>
+          </Field>
           <Field label="하루 시작 (빈 시간 계산)"><input className="input" type="time" value={f.dayStart} onChange={(e) => setF({ ...f, dayStart: e.target.value })} /></Field>
           <Field label="하루 끝"><input className="input" type="time" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
         </div>
@@ -236,7 +242,7 @@ function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav
 function IcloudCalendarPanel() {
   const run = useAction();
   const qc = useQueryClient();
-  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['icloud-cal'], queryFn: () => get<{ calendars: { url: string; name: string; color: string }[]; selected: string[]; writeCalendarUrl: string | null; lastSyncAt: string | null }>('/api/calendar/icloud') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['icloud-cal'], queryFn: () => get<{ calendars: { url: string; name: string; color: string }[]; selected: string[]; writeCalendarUrl: string | null; lastSyncAt: string | null; autoSync: boolean }>('/api/calendar/icloud') });
   if (isLoading) return <Skeleton h={60} />;
   if (error || !data) return <p className="small danger-text">{(error as Error)?.message}</p>;
   const toggle = async (url: string) => {
@@ -256,13 +262,19 @@ function IcloudCalendarPanel() {
           ))}
         </div>
       </div>
+      <div className="stack-sm">
+        <label className="check small">
+          <input type="checkbox" checked={data.autoSync} onChange={async (e) => { if (await run(() => patch('/api/calendar/icloud', { selected: data.selected, autoSync: e.target.checked }))) refetch(); }} />
+          <span>양방향 자동 동기화 <span className="muted">— 할 일·이번 주 변동·평가 마감·D-day를 이 캘린더에 쓰고, Apple 캘린더에서 고치거나 지운 내용을 가져와요. (바꾸면 몇 초 뒤, 그리고 10분마다)</span></span>
+        </label>
+      </div>
       <div className="row-wrap">
-        <label className="row small">할 일을 보낼 캘린더
+        <label className="row small">INFOtype 일정을 쓸 캘린더
           <select className="select input-sm" style={{ width: 180 }} value={data.writeCalendarUrl ?? ''} onChange={async (e) => { if (await run(() => patch('/api/calendar/icloud', { selected: data.selected, writeCalendarUrl: e.target.value }))) refetch(); }}>
             {data.calendars.map((c) => <option key={c.url} value={c.url}>{c.name}</option>)}
           </select>
         </label>
-        <button className="btn btn-sm" onClick={async () => { const r = await run(() => post<{ message: string }>('/api/calendar/icloud/sync')); if (r) { run(async () => r, r.message); refetch(); } }}><RefreshCw /> 할 일 동기화</button>
+        <button className="btn btn-sm" onClick={async () => { const r = await run(() => post<{ message: string }>('/api/calendar/icloud/sync')); if (r) { run(async () => r, r.message); refetch(); } }}><RefreshCw /> 지금 동기화</button>
         {data.lastSyncAt && <span className="tiny muted">마지막 동기화 {relativeTime(data.lastSyncAt)}</span>}
       </div>
     </div>

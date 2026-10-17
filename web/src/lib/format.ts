@@ -1,13 +1,19 @@
 /** Date/time helpers. All calendar dates are Korea-time YYYY-MM-DD strings. */
 
 const TZ = 'Asia/Seoul';
+let resetHour = 0;
 const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 
-export const todayKST = () => dateFmt.format(new Date());
+/** Hours after midnight that still belong to the previous day (late-night study). */
+export const setDayReset = (h: number) => {
+  resetHour = Math.max(0, Math.min(6, Number(h) || 0));
+};
+export const todayKST = () => dateFmt.format(new Date(Date.now() - resetHour * 3600_000));
+/** Minutes since the start of "today"; after midnight but before the reset hour this exceeds 24h (e.g. 01:30 → 25:30). */
 export const nowMinutesKST = () => {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
   const [h, m] = parts.split(':').map(Number);
-  return h * 60 + m;
+  return (h < resetHour ? h + 24 : h) * 60 + m;
 };
 
 export function addDays(date: string, days: number) {
@@ -46,7 +52,7 @@ export const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
 };
-export const fromMinutes = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+export const fromMinutes = (n: number) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
 export function durationLabel(minutes: number) {
   if (minutes < 60) return `${minutes}분`;

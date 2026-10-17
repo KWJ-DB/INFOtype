@@ -1,18 +1,22 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
 import type { Block, Day, Settings } from '../lib/types';
-import { gradeClass, subjectClass } from './ui';
+import { subjectColor, tint } from '../lib/colors';
 
-export function blockClass(b: Block, settings: Settings) {
-  if (b.kind === 'lesson') return settings.timetableColorBy === 'subject' ? subjectClass(b.title) : gradeClass(b.grade_level);
-  return 'g0';
+/** Colour for a block: lessons and subject tasks by subject, external events by their calendar colour. */
+export function blockColor(b: Block, settings: Settings) {
+  if (b.kind === 'external') return b.color || '#8e8e93';
+  if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
+  if (b.kind === 'task') {
+    const s = settings.subjects.find((x) => b.title.includes(x) || (b.category ?? '').includes(x));
+    return s ? subjectColor(settings.subjects, s) : '';
+  }
+  if (b.category === '학원') return '#8a5cf6';
+  return '#6a707a';
 }
 
 export function blockLabel(b: Block) {
-  if (b.kind === 'lesson') {
-    const who = [b.grade_level ? `${b.grade_level}학년` : '', b.class_name].filter(Boolean).join(' ');
-    return [who, b.period ? `${b.period}교시` : '', b.room].filter(Boolean).join(' · ');
-  }
+  if (b.kind === 'lesson') return [b.period ? `${b.period}교시` : '', b.room].filter(Boolean).join(' · ');
   if (b.kind === 'external') return b.source ?? '';
   if (b.kind === 'task') return '할 일';
   return [b.category, b.location].filter(Boolean).join(' · ');
@@ -43,7 +47,7 @@ export function rangeFor(days: Day[], settings: Settings, now?: number) {
     end = Math.max(end, now + 60);
   }
   start = Math.max(0, Math.floor(start / 60) * 60);
-  end = Math.min(24 * 60, Math.ceil(end / 60) * 60);
+  end = Math.min(30 * 60, Math.ceil(end / 60) * 60);
   return { start, end };
 }
 
@@ -63,11 +67,38 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNo
   const now = useNowMinutes();
   const top = (m: number) => (m - range.start) * scale;
   const visible = day.blocks.filter((b) => b.start != null && b.end != null && b.end > range.start && b.start < range.end);
+  const renderBlock = (b: Block) => {
+        const h = Math.max(20, ((b.end as number) - (b.start as number)) * scale - 3);
+        const color = blockColor(b, settings);
+        const cls = [
+          'tl-block',
+          b.kind === 'task' ? 'is-task' : '',
+          b.completed ? 'is-done' : '',
+          b.cancelled ? 'is-cancelled' : '',
+          b.kind === 'external' ? 'is-external' : '',
+        ].join(' ');
+        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' ? tint(color) : {}) };
+        if (b.kind === 'external') style['--ec'] = color;
+        if (b.kind === 'task' && color) style.borderLeftColor = color;
+        return (
+          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
+            {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : <strong className="ellipsis">{b.title}</strong>}
+            {h >= 34 && !b.cancelled && (
+              <small className="ellipsis">
+                {compact ? fromMinutes(b.start as number) : `${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)}`}
+                {!compact && blockLabel(b) ? ` · ${blockLabel(b)}` : ''}
+                {b.cancelled ? ' · 휴강' : ''}
+              </small>
+            )}
+          </button>
+        );
+      };
   return (
     <>
       {Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, i) => (
         <div key={i} className="hour-line" style={{ top: i * 60 * scale }} />
       ))}
+      {visible.filter((b) => b.cancelled).map(renderBlock)}
       {day.free
         .map(([s, e]) => [Math.max(s, range.start), Math.min(e, range.end)] as [number, number])
         .filter(([s, e]) => e - s >= 30)
@@ -82,31 +113,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNo
             {(e - s) * scale >= 22 && (compact ? durationLabel(e - s) : `빈 시간 ${durationLabel(e - s)} · 할 일 넣기`)}
           </button>
         ))}
-      {visible.map((b) => {
-        const h = Math.max(20, ((b.end as number) - (b.start as number)) * scale - 3);
-        const cls = [
-          'tl-block',
-          blockClass(b, settings),
-          b.kind === 'task' ? 'is-task' : '',
-          b.completed ? 'is-done' : '',
-          b.cancelled ? 'is-cancelled' : '',
-          b.kind === 'external' ? 'is-external' : '',
-        ].join(' ');
-        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h };
-        if (b.kind === 'external' && b.color) style['--ec'] = b.color;
-        return (
-          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
-            <strong className="ellipsis">{b.title}</strong>
-            {h >= 34 && (
-              <small className="ellipsis">
-                {compact ? fromMinutes(b.start as number) : `${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)}`}
-                {!compact && blockLabel(b) ? ` · ${blockLabel(b)}` : ''}
-                {b.cancelled ? ' · 휴강' : ''}
-              </small>
-            )}
-          </button>
-        );
-      })}
+      {visible.filter((b) => !b.cancelled).map(renderBlock)}
       {showNow && day.date === todayKST() && now >= range.start && now <= range.end && (
         <div className="now-line" style={{ top: top(now) }}>
           {!compact && <span>{fromMinutes(now)}</span>}

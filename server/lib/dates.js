@@ -10,7 +10,13 @@ export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const kstDate = (/** @type {Date} */ d = new Date()) => dateFmt.format(d);
 /** HH:MM in Korea time. */
 export const kstTime = (/** @type {Date} */ d = new Date()) => timeFmt.format(d);
-export const todayKST = () => kstDate();
+/**
+ * Today's date in Korea time. With a reset hour (e.g. 4), times before 04:00
+ * still count as the previous day, so late-night study stays on "today".
+ */
+export const todayKST = (resetHour = 0) => kstDate(new Date(Date.now() - resetHour * 3600_000));
+/** The study-day date a moment belongs to, given the user's reset hour. */
+export const studyDate = (/** @type {Date} */ d, resetHour = 0) => kstDate(new Date(d.getTime() - resetHour * 3600_000));
 
 export function isValidDate(/** @type {unknown} */ s) {
   if (typeof s !== 'string' || !DATE_RE.test(s)) return false;

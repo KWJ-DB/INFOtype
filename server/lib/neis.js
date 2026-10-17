@@ -1,0 +1,99 @@
+// @ts-check
+import { config } from '../config.js';
+import { getIntegration } from './accounts.js';
+import { addDays } from './dates.js';
+import { upstream } from './errors.js';
+import { logger } from './logger.js';
+
+const NEIS = 'https://open.neis.go.kr/hub';
+export const compact = (/** @type {string} */ d) => d.replaceAll('-', '');
+export const expand = (/** @type {string} */ d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+
+export async function neisKey(/** @type {string} */ userId) {
+  return config.neisApiKey || (await getIntegration(userId, 'neis'))?.apiKey || '';
+}
+
+/**
+ * Call a NEIS Open API endpoint. Returns [] when NEIS reports "no data" (INFO-200).
+ * Without an API key NEIS only returns 5 rows per request (sample mode).
+ * @param {string} endpoint
+ * @param {Record<string, string>} params
+ * @param {string} key
+ */
+export async function neis(endpoint, params, key) {
+  const url = new URL(`${NEIS}/${endpoint}`);
+  url.search = new URLSearchParams({ Type: 'json', pIndex: '1', pSize: key ? '1000' : '5', ...(key ? { KEY: key } : {}), ...params }).toString();
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  } catch {
+    throw upstream('나이스(NEIS) 서버에 연결하지 못했어요.');
+  }
+  if (!res.ok) throw upstream(`나이스(NEIS) 응답 오류 (${res.status})`);
+  const data = await res.json();
+  const block = data?.[endpoint];
+  if (!block) {
+    const code = data?.RESULT?.CODE;
+    if (code === 'INFO-200') return [];
+    if (code === 'ERROR-290' || code === 'ERROR-300') throw upstream('나이스 인증키가 올바르지 않아요. 학교 설정에서 인증키를 확인해 주세요.');
+    throw upstream(data?.RESULT?.MESSAGE || '나이스(NEIS) 데이터를 읽지 못했어요.');
+  }
+  return /** @type {any[]} */ (block[1]?.row || []);
+}
+
+/** @type {Map<string, { at: number, data: Map<string, { period: number, subject: string }[]> }>} */
+const cache = new Map();
+const TTL = 3 * 60 * 60 * 1000;
+
+/**
+ * My class's timetable from NEIS for a date range, as lessons per date.
+ * Cached for a few hours. Returns null when the school, grade or class is not set.
+ * @param {string} userId
+ * @param {Record<string, any>} s user settings
+ * @param {string} from
+ * @param {string} to
+ */
+export async function classTimetable(userId, s, from, to) {
+  const grade = String(s.schoolGrade || s.defaultSchoolYear || '');
+  const klass = String(s.schoolClass || '');
+  if (!s.schoolOfficeCode || !s.schoolCode || !grade || !klass) return null;
+  const key = await neisKey(userId);
+  const cacheKey = `${userId}|${s.schoolCode}|${grade}|${klass}|${from}|${to}|${key ? 1 : 0}`;
+  const hit = cache.get(cacheKey);
+  if (hit && Date.now() - hit.at < TTL) return hit.data;
+  const endpoint = `${s.schoolLevel || 'his'}Timetable`;
+  /** @type {Map<string, { period: number, subject: string }[]>} */
+  const byDate = new Map();
+  // NEIS can be slow for long ranges; ask week by week.
+  for (let d = from; d <= to; d = addDays(d, 7)) {
+    const end = addDays(d, 6) < to ? addDays(d, 6) : to;
+    const rows = await neis(endpoint, { ATPT_OFCDC_SC_CODE: s.schoolOfficeCode, SD_SCHUL_CODE: s.schoolCode, GRADE: grade, CLASS_NM: klass, TI_FROM_YMD: compact(d), TI_TO_YMD: compact(end) }, key);
+    for (const r of rows) {
+      const date = expand(String(r.ALL_TI_YMD));
+      const subject = String(r.ITRT_CNTNT || '').replace(/^[-*\s]+/, '').trim();
+      const period = Number(r.PERIO) || 0;
+      if (!subject || !period) continue;
+      const list = byDate.get(date) ?? [];
+      if (!list.some((l) => l.period === period)) list.push({ period, subject });
+      byDate.set(date, list);
+    }
+  }
+  for (const list of byDate.values()) list.sort((a, b) => a.period - b.period);
+  cache.set(cacheKey, { at: Date.now(), data: byDate });
+  if (cache.size > 500) cache.delete(/** @type {string} */ (cache.keys().next().value));
+  return byDate;
+}
+
+/** Same as classTimetable but never throws (used for the week view). */
+export async function classTimetableSafe(/** @type {string} */ userId, /** @type {Record<string, any>} */ s, /** @type {string} */ from, /** @type {string} */ to) {
+  try {
+    return await classTimetable(userId, s, from, to);
+  } catch (error) {
+    logger.warn({ err: /** @type {Error} */ (error).message }, 'neis timetable failed');
+    return null;
+  }
+}
+
+export function clearTimetableCache(/** @type {string} */ userId) {
+  for (const k of cache.keys()) if (k.startsWith(`${userId}|`)) cache.delete(k);
+}

@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, CheckCircle2, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react';
 import { del, get, patch } from '../lib/api';
-import { useSession } from '../lib/session';
 import { dday, longDate } from '../lib/format';
 import type { Assessment, FileItem, Plan, Task } from '../lib/types';
 import { Empty, Menu, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
@@ -18,8 +17,6 @@ type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; plans:
 
 export default function AssessmentDetail() {
   const { id = '' } = useParams();
-  const { settings } = useSession();
-  const teacher = settings.role !== 'student';
   const navigate = useNavigate();
   const qc = useQueryClient();
   const run = useAction();
@@ -43,7 +40,7 @@ export default function AssessmentDetail() {
 
   const noticeText = [
     `[${KIND_LABEL[a.kind]} 안내] ${a.title}`,
-    [a.subject, a.class_label].filter(Boolean).join(' '),
+    a.subject,
     a.deadline ? `${a.kind === 'exam' ? '시험일' : '마감'}: ${longDate(a.deadline)}` : '',
     a.weight ? `반영 비율: ${a.weight}%` : '',
     a.description ? `\n${a.description}` : '',
@@ -61,23 +58,23 @@ export default function AssessmentDetail() {
 
   return (
     <div className="page">
-      <div><Link to="/assessments" className="btn btn-sm btn-ghost"><ArrowLeft /> {teacher ? '평가 운영' : '수행평가·시험'}</Link></div>
+      <div><Link to="/assessments" className="btn btn-sm btn-ghost"><ArrowLeft /> 수행평가·시험</Link></div>
       <header className="page-head">
         <div className="stack-sm" style={{ minWidth: 0 }}>
           <div className="row-wrap">
             <span className="badge">{KIND_LABEL[a.kind]}</span>
             {a.deadline && <span className={`badge ${done ? 'badge-outline' : 'badge-warn'}`}>{longDate(a.deadline)} · {dday(a.deadline)}</span>}
-            {done && <span className="badge badge-ok">{teacher ? '완료' : '제출함'}</span>}
+            {done && <span className="badge badge-ok">제출함</span>}
           </div>
           <h1>{a.title}</h1>
-          <p>{[a.subject, a.class_label, `${a.school_year}학년 ${a.semester}학기`, a.weight ? `반영 ${a.weight}%` : ''].filter(Boolean).join(' · ')}</p>
+          <p>{[a.subject, `${a.school_year}학년 ${a.semester}학기`, a.weight ? `반영 ${a.weight}%` : ''].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={openShare}><Share2 /> 공지 보내기</button>
           <button className={`btn ${done ? '' : 'btn-primary'}`} onClick={async () => {
-            if (await run(() => patch(`/api/assessments/${a.id}`, { status: done ? 'in_progress' : 'submitted', progress: done ? a.progress : 100 }), done ? '다시 진행 중으로 바꿨어요.' : teacher ? '완료로 표시했어요.' : '제출 완료로 표시했어요.')) refresh();
+            if (await run(() => patch(`/api/assessments/${a.id}`, { status: done ? 'in_progress' : 'submitted', progress: done ? a.progress : 100 }), done ? '다시 진행 중으로 바꿨어요.' : '제출 완료로 표시했어요.')) refresh();
           }}>
-            {done ? <><RotateCcw /> 진행 중으로</> : <><CheckCircle2 /> {teacher ? '완료 표시' : '제출 완료'}</>}
+            {done ? <><RotateCcw /> 진행 중으로</> : <><CheckCircle2 /> 제출 완료</>}
           </button>
           <Menu trigger={(open) => <button className="btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
             {() => (
@@ -104,7 +101,7 @@ export default function AssessmentDetail() {
             </div>
           </section>
           <section className="panel">
-            <div className="panel-head"><h2>{teacher ? '자료·결과 파일' : '보고서·제출 파일'}</h2>{a.report_required && !others.length && <span className="badge badge-warn">보고서 필요</span>}</div>
+            <div className="panel-head"><h2>보고서·제출 파일</h2>{a.report_required && !others.length && <span className="badge badge-warn">보고서 필요</span>}</div>
             <div className="panel-body stack">
               {others.length > 0 && <div className="files">{others.map((f) => <FileCard key={f.id} file={f} onOpen={setFile} />)}</div>}
               <Uploader links={{ assessment_id: a.id, kind: 'report' }} compact />

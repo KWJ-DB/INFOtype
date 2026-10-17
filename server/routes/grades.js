@@ -1,7 +1,6 @@
 // @ts-check
 import { Router } from 'express';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
-import { getUser, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { computeGradebook, defaultCutoffs, itemMax, normalizeCutoffs, SCALES } from '../lib/grading.js';
@@ -68,7 +67,6 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const b = parse(bookSchema.extend({ preset: z.enum(['written-performance', 'blank']).default('written-performance') }), req.body);
   const cutoffs = b.cutoffs ? safeCutoffs(b.scale, b.cutoffs) : defaultCutoffs(b.scale);
-  const settings = userSettings(await getUser(req.session.userId));
   const id = await tx(async (client) => {
     const id = uuid();
     await exec(
@@ -81,9 +79,7 @@ router.post('/', async (req, res) => {
         await exec('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,sort) VALUES($1,$2,$3,$4,$5,$6,100,$7)', [uuid(), id, req.session.userId, item[0], item[1], item[2], i], client);
       }
     }
-    if (settings.role === 'student') {
-      await exec('INSERT INTO grade_students(id,gradebook_id,user_id,number,name) VALUES($1,$2,$3,1,$4)', [uuid(), id, req.session.userId, '나'], client);
-    }
+    await exec('INSERT INTO grade_students(id,gradebook_id,user_id,number,name) VALUES($1,$2,$3,1,$4)', [uuid(), id, req.session.userId, '나'], client);
     return id;
   });
   res.status(201).json(await loadBook(req.session.userId, id));
@@ -120,30 +116,6 @@ router.patch('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   if (!(await exec('DELETE FROM gradebooks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('성적표를 찾을 수 없어요.');
   res.json({ ok: true });
-});
-
-/** Copy items and roster (no scores) — e.g. for another class. */
-router.post('/:id/duplicate', async (req, res) => {
-  const { title, class_label } = parse(z.object({ title: zTitle(120, '성적표 이름'), class_label: zText(80).default('') }), req.body);
-  const src = await loadBook(req.session.userId, req.params.id);
-  const copyRoster = req.body?.copyRoster !== false;
-  const id = await tx(async (client) => {
-    const id = uuid();
-    const b = src.book;
-    await exec(
-      `INSERT INTO gradebooks(id,user_id,title,subject,school_year,semester,class_label,scale,cutoffs,round_digits) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [id, req.session.userId, title, b.subject, b.school_year, b.semester, class_label, b.scale, JSON.stringify(b.cutoffs), b.round_digits],
-      client,
-    );
-    for (const i of src.items) {
-      await exec('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,rubric,sort) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [
-        uuid(), id, req.session.userId, i.name, i.kind, i.weight, i.max_score, JSON.stringify(i.rubric), i.sort,
-      ], client);
-    }
-    if (copyRoster) for (const s of src.students) await exec('INSERT INTO grade_students(id,gradebook_id,user_id,number,name) VALUES($1,$2,$3,$4,$5)', [uuid(), id, req.session.userId, s.number, s.name], client);
-    return id;
-  });
-  res.status(201).json(await loadBook(req.session.userId, id));
 });
 
 // Items ------------------------------------------------------------------------

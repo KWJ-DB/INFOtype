@@ -7,9 +7,8 @@ import { durationLabel, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/
 import type { StudySession, StudyStats, Task } from '../lib/types';
 import { Dialog, Field, Segmented, Skeleton, useAction, useConfirm } from '../components/ui';
 import { clock, useTimer, type TimerMode } from '../components/timer';
+import { subjectColor } from '../lib/colors';
 
-const SUBJECT_COLORS = ['#2f6feb', '#12a37a', '#d9465f', '#e0912b', '#8a5cf6', '#159eae', '#6a707a', '#c2410c'];
-export const subjectColor = (subjects: string[], s: string) => SUBJECT_COLORS[(subjects.indexOf(s) + SUBJECT_COLORS.length) % SUBJECT_COLORS.length] ?? '#6a707a';
 
 export default function Study() {
   const { settings } = useSession();

@@ -1,46 +1,15 @@
 // @ts-check
 import { Router } from 'express';
-import { config } from '../config.js';
-import { getIntegration, getUser, saveIntegration, saveSettings, userSettings } from '../lib/accounts.js';
+import { exec } from '../db/pool.js';
+import { getUser, saveIntegration, saveSettings, userSettings } from '../lib/accounts.js';
+import { uuid } from '../lib/crypto.js';
+import { classTimetable, clearTimetableCache, compact, expand, neis, neisKey } from '../lib/neis.js';
+import { withDefaults } from './me.js';
 import { addDays, isValidDate, mondayOf, todayKST, weekdayOf } from '../lib/dates.js';
 import { badRequest, upstream } from '../lib/errors.js';
 import { parse, z, zText } from '../lib/validate.js';
 
 const router = Router();
-const NEIS = 'https://open.neis.go.kr/hub';
-const compact = (/** @type {string} */ d) => d.replaceAll('-', '');
-const expand = (/** @type {string} */ d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
-
-async function neisKey(/** @type {string} */ userId) {
-  return config.neisApiKey || (await getIntegration(userId, 'neis'))?.apiKey || '';
-}
-
-/**
- * Call a NEIS Open API endpoint. Returns [] when NEIS reports "no data" (INFO-200).
- * @param {string} endpoint
- * @param {Record<string, string>} params
- * @param {string} key
- */
-async function neis(endpoint, params, key) {
-  const url = new URL(`${NEIS}/${endpoint}`);
-  url.search = new URLSearchParams({ Type: 'json', pIndex: '1', pSize: '1000', ...(key ? { KEY: key } : {}), ...params }).toString();
-  let res;
-  try {
-    res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  } catch {
-    throw upstream('나이스(NEIS) 서버에 연결하지 못했어요.');
-  }
-  if (!res.ok) throw upstream(`나이스(NEIS) 응답 오류 (${res.status})`);
-  const data = await res.json();
-  const block = data?.[endpoint];
-  if (!block) {
-    const code = data?.RESULT?.CODE;
-    if (code === 'INFO-200') return [];
-    throw upstream(data?.RESULT?.MESSAGE || '나이스(NEIS) 데이터를 읽지 못했어요.');
-  }
-  return /** @type {any[]} */ (block[1]?.row || []);
-}
-
 async function schoolContext(/** @type {string} */ userId) {
   const s = userSettings(await getUser(userId));
   if (!s.schoolOfficeCode || !s.schoolCode) throw badRequest('먼저 설정에서 학교를 검색해 연결해 주세요.');
@@ -81,28 +50,65 @@ router.post('/settings', async (req, res) => {
   const user = await getUser(req.session.userId);
   await saveSettings(req.session.userId, { ...userSettings(user), ...settings });
   if (apiKey) await saveIntegration(req.session.userId, 'neis', { apiKey });
+  clearTimetableCache(req.session.userId);
   res.json({ ok: true, apiKeySaved: Boolean(apiKey || (await neisKey(req.session.userId))) });
 });
 
-/** Class timetable for a week (Mon–Fri) from NEIS. */
+/** Connection status for the school screens (is a NEIS key set?). */
+router.get('/status', async (req, res) => {
+  const s = withDefaults(userSettings(await getUser(req.session.userId)));
+  res.json({
+    configured: Boolean(s.schoolOfficeCode && s.schoolCode),
+    hasKey: Boolean(await neisKey(req.session.userId)),
+    grade: String(s.schoolGrade || s.defaultSchoolYear || ''),
+    class: String(s.schoolClass || ''),
+    schoolName: s.schoolName || '',
+  });
+});
+
+/** My class timetable for a week (Mon–Fri) from NEIS. */
 router.get('/timetable', async (req, res) => {
-  const { s, key } = await schoolContext(req.session.userId);
-  const grade = String(req.query.grade || s.schoolGrade || '');
-  const klass = String(req.query.class || s.schoolClass || '');
-  if (!grade || !klass) throw badRequest('학년과 반을 골라 주세요.');
-  const from = mondayOf(isValidDate(req.query.from) ? String(req.query.from) : todayKST());
+  const { s } = await schoolContext(req.session.userId);
+  const settings = withDefaults(s);
+  const grade = String(settings.schoolGrade || settings.defaultSchoolYear || '');
+  const klass = String(settings.schoolClass || '');
+  if (!grade || !klass) throw badRequest('설정에서 내 학년과 반을 먼저 정해 주세요.');
+  const from = mondayOf(isValidDate(req.query.from) ? String(req.query.from) : todayKST(settings.dayResetHour));
   const to = addDays(from, 4);
-  const endpoint = `${s.schoolLevel || 'his'}Timetable`;
-  const rows = await neis(endpoint, { ATPT_OFCDC_SC_CODE: s.schoolOfficeCode, SD_SCHUL_CODE: s.schoolCode, GRADE: grade, CLASS_NM: klass, TI_FROM_YMD: compact(from), TI_TO_YMD: compact(to) }, key);
+  const byDate = await classTimetable(req.session.userId, settings, from, to);
   const days = Array.from({ length: 5 }, (_, i) => {
     const date = addDays(from, i);
-    const lessons = rows
-      .filter((r) => r.ALL_TI_YMD === compact(date))
-      .map((r) => ({ period: Number(r.PERIO) || 0, subject: String(r.ITRT_CNTNT || '').replace(/^-/, '').trim() }))
-      .sort((a, b) => a.period - b.period);
-    return { date, weekday: weekdayOf(date), lessons };
+    return { date, weekday: weekdayOf(date), lessons: byDate?.get(date) ?? [] };
   });
-  res.json({ from, to, grade, class: klass, days });
+  res.json({ from, to, grade, class: klass, days, hasKey: Boolean(await neisKey(req.session.userId)) });
+});
+
+/** Save a NEIS week as my fixed timetable (used when NEIS has no data, e.g. vacation). */
+router.post('/timetable/import', async (req, res) => {
+  const { s } = await schoolContext(req.session.userId);
+  const settings = withDefaults(s);
+  let from = mondayOf(isValidDate(req.body?.from) ? String(req.body.from) : todayKST(settings.dayResetHour));
+  let byDate = await classTimetable(req.session.userId, settings, from, addDays(from, 4));
+  if (!byDate) throw badRequest('설정에서 학교와 내 학년·반을 먼저 정해 주세요.');
+  if (!byDate.size) {
+    // Try the previous school week (e.g. at the weekend before data is published).
+    from = addDays(from, -7);
+    byDate = await classTimetable(req.session.userId, settings, from, addDays(from, 4));
+  }
+  if (!byDate?.size) throw badRequest('나이스에 이 주 시간표가 없어요. 방학이거나 학교가 아직 올리지 않았을 수 있어요.');
+  let saved = 0;
+  for (const [date, lessons] of byDate) {
+    const weekday = weekdayOf(date);
+    for (const l of lessons) {
+      await exec(
+        `INSERT INTO timetable(id,user_id,weekday,period,subject) VALUES($1,$2,$3,$4,$5)
+         ON CONFLICT(user_id,weekday,period) DO UPDATE SET subject=excluded.subject`,
+        [uuid(), req.session.userId, weekday, l.period, l.subject.slice(0, 80)],
+      );
+      saved++;
+    }
+  }
+  res.json({ saved, week: from });
 });
 
 /** School meals for a date range (default: this week). */

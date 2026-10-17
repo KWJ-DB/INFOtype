@@ -3,12 +3,15 @@ import { Router } from 'express';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
-import { addDays, isValidDate, kstDate, todayKST } from '../lib/dates.js';
+import { addDays, isValidDate, studyDate, todayKST } from '../lib/dates.js';
+import { withDefaults } from './me.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { nextReview, splitAmount } from '../lib/study.js';
 import { parse, z, zBool, zDate, zInt, zText, zTitle, zUuidOrNull } from '../lib/validate.js';
 
 const router = Router();
+
+const resetHourOf = async (/** @type {string} */ userId) => withDefaults(userSettings(await getUser(userId))).dayResetHour;
 
 /* Study sessions & stats -------------------------------------------------------- */
 const sessionSchema = z
@@ -30,13 +33,13 @@ router.post('/study/sessions', async (req, res) => {
   if (b.task_id && !(await one('SELECT 1 FROM tasks WHERE id=$1 AND user_id=$2', [b.task_id, req.session.userId]))) throw badRequest('연결할 할 일을 찾을 수 없어요.');
   const row = await one(
     `INSERT INTO study_sessions(id,user_id,subject,task_id,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-    [uuid(), req.session.userId, b.subject, b.task_id, b.started_at, b.ended_at, minutes, kstDate(new Date(b.started_at)), b.mode],
+    [uuid(), req.session.userId, b.subject, b.task_id, b.started_at, b.ended_at, minutes, studyDate(new Date(b.started_at), await resetHourOf(req.session.userId)), b.mode],
   );
   res.status(201).json(row);
 });
 
 router.get('/study/sessions', async (req, res) => {
-  const to = isValidDate(req.query.to) ? String(req.query.to) : todayKST();
+  const to = isValidDate(req.query.to) ? String(req.query.to) : todayKST(await resetHourOf(req.session.userId));
   const from = isValidDate(req.query.from) ? String(req.query.from) : addDays(to, -6);
   res.json(await many('SELECT * FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY started_at DESC LIMIT 1000', [req.session.userId, from, to]));
 });
@@ -49,7 +52,7 @@ router.delete('/study/sessions/:id', async (req, res) => {
 /** Today's total, daily totals for the last N days, subject split for the week, streak. */
 router.get('/study/stats', async (req, res) => {
   const userId = req.session.userId;
-  const today = todayKST();
+  const today = todayKST(await resetHourOf(userId));
   const span = Math.min(60, Math.max(7, Number(req.query.days) || 14));
   const from = addDays(today, -(span - 1));
   const [daily, subjects, todaySubjects, streakRows] = await Promise.all([
@@ -64,7 +67,7 @@ router.get('/study/stats', async (req, res) => {
   const studied = new Set(streakRows.map((r) => r.date));
   let streak = 0;
   for (let d = studied.has(today) ? today : addDays(today, -1); studied.has(d); d = addDays(d, -1)) streak++;
-  const settings = userSettings(await getUser(userId));
+  const settings = withDefaults(userSettings(await getUser(userId)));
   res.json({
     today,
     todayMinutes: byDate.get(today) ?? 0,

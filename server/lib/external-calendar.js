@@ -6,6 +6,7 @@ import { badRequest, upstream } from './errors.js';
 import { normalizeEvent } from './ics.js';
 import { logger } from './logger.js';
 
+/** @type {string[]} */
 const PALETTE = ['#3478f6', '#e05252', '#25a56a', '#a15de0', '#e89b24', '#159eae', '#d84f9b', '#718096'];
 
 export function normalizeAppleUrl(/** @type {string} */ input) {
@@ -51,6 +52,13 @@ export async function openCalDav(/** @type {string} */ email, /** @type {string}
 
 export const calendarName = (/** @type {any} */ c) => String(c.displayName || c.displayname || 'iCloud 캘린더');
 
+/** The calendar's own colour from iCloud (e.g. "#FF2968FF"), or a palette fallback. */
+export function calendarColor(/** @type {any} */ c, /** @type {number} */ index) {
+  const raw = String(c?.calendarColor || '').trim();
+  const m = raw.match(/^#?([0-9a-fA-F]{6})/);
+  return m ? `#${m[1].toLowerCase()}` : PALETTE[index % PALETTE.length];
+}
+
 /**
  * Events from all connected external calendars in [from, to]. Failures are logged and skipped.
  * @returns {Promise<{ uid: string, title: string, date: string, time: string, endTime: string, duration: number, allDay: boolean, source: string, color: string }[]>}
@@ -64,6 +72,7 @@ export async function externalEvents(/** @type {string} */ userId, /** @type {st
       for (const item of Object.values(parsed)) {
         if (item.type !== 'VEVENT') continue;
         const e = normalizeEvent(item);
+        if (String(/** @type {any} */ (item).uid || '').startsWith('infotype-')) continue;
         if (e && e.date >= from && e.date <= to) out.push({ ...e, source: 'Apple 캘린더', color: '#8e8e93' });
       }
     } catch (error) {
@@ -89,9 +98,9 @@ export async function externalEvents(/** @type {string} */ userId, /** @type {st
             }
             for (const item of Object.values(parsed)) {
               if (item.type !== 'VEVENT') continue;
-              if (String(item.uid || '').startsWith('infotype-task-')) continue; // our own exported tasks
+              if (String(item.uid || '').startsWith('infotype-')) continue; // our own mirrored items
               const e = normalizeEvent(item);
-              if (e && e.date >= from && e.date <= to) out.push({ ...e, source: calendarName(calendar), color: PALETTE[index % PALETTE.length] });
+              if (e && e.date >= from && e.date <= to) out.push({ ...e, source: calendarName(calendar), color: calendarColor(calendar, index) });
             }
           }
         }),

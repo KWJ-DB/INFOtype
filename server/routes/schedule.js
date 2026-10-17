@@ -6,6 +6,7 @@ import { uuid } from '../lib/crypto.js';
 import { addDays, dateRange, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
+import { classTimetableSafe } from '../lib/neis.js';
 import { freeSlots, interval, PLAN_TEMPLATES, resolvePlan } from '../lib/scheduler.js';
 import { parse, z, zColor, zDate, zInt, zText, zTime, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { withDefaults } from './me.js';
@@ -155,13 +156,17 @@ router.delete('/timetable', async (req, res) => {
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  const [lessons, recurring, changes, tasks, external] = await Promise.all([
+  const [lessons, recurring, changes, tasks, external, neisLessons] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
     many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 ORDER BY start_time NULLS LAST', [userId, from, to]),
     opts.external === false ? Promise.resolve([]) : externalEvents(userId, from, to),
+    classTimetableSafe(userId, settings, mondayOf(from), addDays(mondayOf(to), 4)),
   ]);
+  // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
+  // other weeks fall back to the fixed timetable I entered.
+  const neisWeeks = new Set([...(neisLessons?.keys() ?? [])].map((d) => mondayOf(d)));
   const dayStart = toMinutes(settings.dayStart);
   const dayEnd = toMinutes(settings.dayEnd);
 
@@ -177,14 +182,21 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const dayChanges = changes.filter((c) => c.date === date);
     const cancels = dayChanges.filter((c) => c.category === '휴강' && c.start_time && c.end_time).map((c) => interval(c.start_time, c.end_time));
 
-    for (const l of lessons.filter((x) => x.weekday === wd)) {
+    const fromNeis = neisWeeks.has(mondayOf(date));
+    const dayLessons = fromNeis
+      ? (neisLessons?.get(date) ?? []).map((n) => {
+          const fixed = lessons.find((x) => x.weekday === wd && x.period === n.period);
+          return { id: `neis-${date}-${n.period}`, period: n.period, subject: n.subject, start_time: fixed?.subject === n.subject ? fixed.start_time : null, end_time: fixed?.subject === n.subject ? fixed.end_time : null, room: fixed?.subject === n.subject ? fixed.room : '', color: '', grade_level: null, class_name: '' };
+        })
+      : lessons.filter((x) => x.weekday === wd);
+    for (const l of dayLessons) {
       const p = periodTimes.get(l.period);
       const start = l.start_time || p?.start;
       const end = l.end_time || p?.end;
       if (!start) continue;
       const [s, e] = interval(start, end, 50);
       const cancelled = cancels.some(([cs, ce]) => cs < e && ce > s);
-      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, grade_level: l.grade_level, class_name: l.class_name, room: l.room, color: l.color, cancelled });
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromNeis ? '나이스' : '' });
     }
     for (const r of recurring.filter((x) => x.weekday === wd)) {
       const [s, e] = interval(r.start_time, r.end_time);
@@ -192,7 +204,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     for (const c of dayChanges) {
       if (c.category === '휴강') {
-        blocks.push({ kind: 'change', id: c.id, title: c.title, category: c.category, start: c.start_time ? toMinutes(c.start_time) : null, end: c.end_time ? toMinutes(c.end_time) : null, cancelled: true });
+        // Shown through the cancelled lesson itself; listed with the day's notes.
+        allDay.push({ kind: 'change', id: c.id, title: c.title, category: c.category });
         continue;
       }
       if (!c.start_time) {
@@ -221,14 +234,14 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
 
     blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
     const busy = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => /** @type {[number, number]} */ ([b.start, b.end]));
-    const today = todayKST();
+    const today = todayKST(settings.dayResetHour);
     let windowStart = dayStart;
     if (date === today) {
       const now = new Date();
       const nowMin = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(now)) * 60 + now.getUTCMinutes();
       windowStart = Math.max(dayStart, Math.ceil(nowMin / 5) * 5);
     }
-    const slots = date < today ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
+    const slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
     free[date] = slots;
     days.push({ date, weekday: wd, blocks, allDay, free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
   }

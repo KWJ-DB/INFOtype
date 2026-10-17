@@ -691,3 +691,4 @@ a.card:hover, button.card:hover { border-color: var(--line-strong); }
 .trend path.line { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .trend circle { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; }
 .trend text { font-size: 11px; fill: var(--muted); }
+.badge.tinted { background: var(--gs); color: var(--gc); }

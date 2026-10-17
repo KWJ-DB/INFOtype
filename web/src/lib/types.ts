@@ -1,5 +1,3 @@
-export type Role = 'teacher' | 'student';
-
 export interface Period {
   period: number;
   start: string;
@@ -7,7 +5,6 @@ export interface Period {
 }
 
 export interface Settings {
-  role: Role | null;
   schoolName?: string;
   schoolLevel: 'els' | 'mis' | 'his';
   schoolOfficeCode?: string;
@@ -24,6 +21,7 @@ export interface Settings {
   dailyKakao: boolean;
   dailyKakaoTime: string;
   dailyStudyGoal: number;
+  dayResetHour: number;
   subjects: string[];
 }
 

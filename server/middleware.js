@@ -76,3 +76,20 @@ export const upload = multer({
 });
 
 export const smallUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+
+/** Paths whose writes change what is mirrored to the iCloud calendar. */
+const SYNC_PATHS = /^\/api\/(tasks|weekly-schedule|assessments|ddays|study\/split|daily\/[^/]+\/carry-over|plans)(\/|$)/;
+
+/** After a successful write to synced data, queue a background iCloud sync for the user. */
+export function icloudAutoSync(/** @type {(userId: string) => void} */ schedule) {
+  /** @type {import('express').RequestHandler} */
+  const handler = (req, res, next) => {
+    if (req.method !== 'GET' && SYNC_PATHS.test(req.originalUrl.split('?')[0])) {
+      res.on('finish', () => {
+        if (res.statusCode < 400 && req.session?.userId) schedule(req.session.userId);
+      });
+    }
+    return next();
+  };
+  return handler;
+}

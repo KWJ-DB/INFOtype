@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { get, post } from '../lib/api';
-import { useSession } from '../lib/session';
 import { addDays, longDate, shortDate, todayKST } from '../lib/format';
 import type { PlanStep, PlanTemplate } from '../lib/types';
 import { Dialog, Field, useAction } from './ui';
@@ -13,12 +12,10 @@ import { useInvalidateTime } from './tasks';
  * and every step becomes a dated task (D-n before or after the target).
  */
 export function PlanDialog({ onClose, initial }: { onClose: () => void; initial?: { title?: string; target_date?: string; assessment_id?: string; kind?: 'exam' | 'performance' } }) {
-  const { settings } = useSession();
   const run = useAction();
   const invalidate = useInvalidateTime();
   const { data: templates } = useQuery({ queryKey: ['plan-templates'], queryFn: () => get<PlanTemplate[]>('/api/plans/templates'), staleTime: Infinity });
-  const role = settings.role === 'student' ? 'student' : 'teacher';
-  const defaultTemplate = `${initial?.kind === 'performance' ? 'performance' : 'exam'}-${role}`;
+  const defaultTemplate = initial?.kind === 'performance' ? 'performance' : 'exam';
   const [templateId, setTemplateId] = useState(defaultTemplate);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [target, setTarget] = useState(initial?.target_date ?? addDays(todayKST(), 28));

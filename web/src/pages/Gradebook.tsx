@@ -1,19 +1,15 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Copy, Download, ListPlus, MoreHorizontal, Plus, Settings2, Trash2, UserPlus } from 'lucide-react';
-import { api, del, get, patch, post, put } from '../lib/api';
-import { useSession } from '../lib/session';
+import { AlertTriangle, ArrowLeft, Download, MoreHorizontal, Plus, Settings2, Trash2 } from 'lucide-react';
+import { del, get, patch, post, put } from '../lib/api';
 import type { GradebookFull, GradeItem, GradeStudent, RubricCriterion, Scale } from '../lib/types';
 import { Dialog, Empty, Field, Menu, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
-import { Distribution } from './Grades';
 
 type ScoreUpdate = { student_id: string; item_id: string; score?: number | null; rubric_levels?: Record<string, number> };
 
 export default function GradebookPage() {
   const { id = '' } = useParams();
-  const { settings } = useSession();
-  const teacher = settings.role !== 'student';
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
@@ -25,10 +21,7 @@ export default function GradebookPage() {
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [itemOpen, setItemOpen] = useState<GradeItem | 'new' | null>(null);
   const [rubricCell, setRubricCell] = useState<{ student: GradeStudent; item: GradeItem } | null>(null);
-  const [rosterOpen, setRosterOpen] = useState(false);
-  const [studentOpen, setStudentOpen] = useState<GradeStudent | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dupOpen, setDupOpen] = useState(false);
   const table = useRef<HTMLTableElement>(null);
 
   const scoreMap = useMemo(() => new Map((data?.scores ?? []).map((s) => [`${s.student_id}:${s.item_id}`, s])), [data]);
@@ -127,12 +120,10 @@ export default function GradebookPage() {
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => setItemOpen('new')}><Plus /> 평가 항목</button>
-          {teacher && <button className="btn" onClick={() => setRosterOpen(true)}><ListPlus /> 명단</button>}
           <Menu trigger={(open) => <button className="btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
             {() => (
               <>
                 <button onClick={() => setSettingsOpen(true)}><Settings2 /> 성적표 설정</button>
-                {teacher && <button onClick={() => setDupOpen(true)}><Copy /> 다른 반으로 복제</button>}
                 <button onClick={() => { window.location.href = `/api/gradebooks/${book.id}/export.csv`; }}><Download /> CSV 내려받기</button>
                 <button className="danger" onClick={async () => {
                   if (!(await confirm({ title: '성적표를 삭제할까요?', body: '모든 점수가 함께 삭제돼요. 되돌릴 수 없어요.', confirm: '삭제', danger: true }))) return;
@@ -148,27 +139,18 @@ export default function GradebookPage() {
         <div className="notice notice-warn"><AlertTriangle /><span>반영 비율 합계가 {computed.weightSum}%예요. 100%가 되도록 항목 비율을 맞추면 등급이 정확해져요. 지금은 입력한 비율 기준 백분율로 계산해요.</span></div>
       )}
 
-      {teacher && students.length > 1 && (
-        <div className="panel panel-pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 16, alignItems: 'center' }}>
-          <div className="stat"><b>{computed.summary.average ?? '–'}</b><span>평균 (입력 완료 {computed.summary.complete}/{computed.summary.students}명)</span></div>
-          <div className="stat"><b>{computed.summary.highest ?? '–'}</b><span>최고</span></div>
-          <div className="stat"><b>{computed.summary.lowest ?? '–'}</b><span>최저</span></div>
-          <div style={{ gridColumn: 'span 2' }}><Distribution dist={computed.distribution} /></div>
-        </div>
-      )}
-
       {!items.length ? (
         <div className="panel"><Empty title="평가 항목을 추가해 주세요" action={<button className="btn btn-sm" onClick={() => setItemOpen('new')}>평가 항목 추가</button>}>예: 지필평가 60%, 프로그래밍 수행 25% (루브릭), 포트폴리오 15%</Empty></div>
       ) : !students.length ? (
-        <div className="panel"><Empty title={teacher ? '학생 명단이 없어요' : '점수를 넣을 행이 없어요'} action={<button className="btn btn-sm" onClick={() => (teacher ? setRosterOpen(true) : run(() => post<GradebookFull>(`/api/gradebooks/${book.id}/students`, { name: '나', number: 1 })).then((r) => r && apply(r)))}>{teacher ? '명단 붙여넣기' : '내 점수 행 만들기'}</button>}>엑셀에서 번호와 이름 두 열을 복사해 붙여 넣으면 한 번에 들어가요.</Empty></div>
+        <div className="panel"><Empty title="점수를 넣을 행이 없어요" action={<button className="btn btn-sm" onClick={() => run(() => post<GradebookFull>(`/api/gradebooks/${book.id}/students`, { name: '나', number: 1 })).then((r) => r && apply(r))}>내 점수 행 만들기</button>} /></div>
       ) : (
         <>
-          <p className="tiny muted">점수 칸에서 Enter를 누르면 아래로 이동해요. 엑셀에서 여러 칸을 복사해 첫 칸에 붙여 넣을 수 있어요. 루브릭 항목은 칸을 눌러 단계를 골라요.</p>
+          <p className="tiny muted">점수를 입력하고 Enter를 누르면 저장돼요. 루브릭 항목은 칸을 눌러 단계를 골라요.</p>
           <div className="sheet-wrap">
             <table className="sheet" ref={table}>
               <thead>
                 <tr>
-                  <th className="sticky-col" style={{ textAlign: 'left' }}>{teacher ? '번호 · 이름' : ''}</th>
+                  <th className="sticky-col" style={{ textAlign: 'left' }}></th>
                   {items.map((it) => (
                     <th key={it.id}>
                       <button className="btn btn-ghost btn-sm" style={{ height: 'auto', padding: '2px 6px', display: 'grid' }} onClick={() => setItemOpen(it)}>
@@ -179,7 +161,6 @@ export default function GradebookPage() {
                   ))}
                   <th>환산 합계<span className="sub">{computed.weightSum}점 만점</span></th>
                   <th>성취도</th>
-                  {teacher && students.length > 1 && <th>석차</th>}
                 </tr>
               </thead>
               <tbody>
@@ -188,10 +169,7 @@ export default function GradebookPage() {
                   return (
                     <tr key={s.id}>
                       <td className="name sticky-col">
-                        <button className="btn btn-ghost btn-sm" style={{ padding: '0 4px', height: 26 }} onClick={() => setStudentOpen(s)}>
-                          {s.number != null && <span className="muted num" style={{ minWidth: 22, textAlign: 'right' }}>{s.number}</span>}
-                          {s.name}
-                        </button>
+                        <span className="strong">{s.name === '나' ? '내 점수' : s.name}</span>
                       </td>
                       {items.map((it, ii) => {
                         const k = `${s.id}:${it.id}`;
@@ -230,26 +208,13 @@ export default function GradebookPage() {
                       })}
                       <td className="total">{row?.total ?? ''}</td>
                       <td style={{ textAlign: 'center', padding: '4px 8px' }}>{letterOf(s.id) ? <span className={`letter ${letterOf(s.id)}`}>{letterOf(s.id)}</span> : <span className="faint tiny">–</span>}</td>
-                      {teacher && students.length > 1 && <td className="n">{row?.rank ?? ''}</td>}
                     </tr>
                   );
                 })}
               </tbody>
-              {teacher && students.length > 1 && (
-                <tfoot>
-                  <tr>
-                    <td className="sticky-col" style={{ textAlign: 'left' }}>항목 평균</td>
-                    {items.map((it) => <td key={it.id}>{computed.itemStats.find((x) => x.item_id === it.id)?.average ?? ''}</td>)}
-                    <td>{computed.summary.average ?? ''}</td>
-                    <td />
-                    <td />
-                  </tr>
-                </tfoot>
-              )}
             </table>
           </div>
           <p className="tiny muted">성취도 기준: {Object.entries(book.cutoffs).map(([k, v]) => `${k} ${v}점 이상`).join(', ')} · 소수 {book.round_digits}자리 반올림</p>
-          {teacher && <button className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }} onClick={() => setStudentOpen({ id: '', name: '', number: (students[students.length - 1]?.number ?? 0) + 1, note: '' })}><UserPlus /> 학생 한 명 추가</button>}
         </>
       )}
 
@@ -268,10 +233,7 @@ export default function GradebookPage() {
           onClose={() => setRubricCell(null)}
         />
       )}
-      {rosterOpen && <RosterDialog bookId={book.id} onSaved={apply} onClose={() => setRosterOpen(false)} />}
-      {studentOpen && <StudentDialog bookId={book.id} student={studentOpen} onSaved={apply} onClose={() => setStudentOpen(null)} />}
       {settingsOpen && <BookSettings full={data} onSaved={apply} onClose={() => setSettingsOpen(false)} />}
-      {dupOpen && <DuplicateDialog full={data} onClose={() => setDupOpen(false)} />}
     </div>
   );
 }
@@ -383,72 +345,7 @@ function RubricScoreDialog({ student, item, current, onSave, hasNext, onClose }:
   );
 }
 
-/* Roster -------------------------------------------------------------------------- */
-export function parseRoster(text: string) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, i) => {
-      const parts = line.split(/[\t,]+|\s{2,}/).map((x) => x.trim()).filter(Boolean);
-      const single = parts.length === 1 ? line.match(/^(\d+)\s*[.)번]?\s+(.+)$/) : null;
-      if (single) return { number: Number(single[1]), name: single[2] };
-      if (parts.length >= 2 && /^\d+$/.test(parts[0])) return { number: Number(parts[0]), name: parts[1] };
-      return { number: i + 1, name: parts[0] };
-    })
-    .filter((s) => s.name && s.name.length <= 60);
-}
-
-function RosterDialog({ bookId, onSaved, onClose }: { bookId: string; onSaved: (f: GradebookFull) => void; onClose: () => void }) {
-  const [text, setText] = useState('');
-  const run = useAction();
-  const parsed = parseRoster(text);
-  return (
-    <Dialog title="학생 명단 붙여넣기" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" disabled={!parsed.length} onClick={async () => {
-      const r = await run(() => post<GradebookFull>(`/api/gradebooks/${bookId}/students`, { students: parsed }), `${parsed.length}명을 추가했어요.`);
-      if (r) { onSaved(r); onClose(); }
-    }}>{parsed.length ? `${parsed.length}명 추가` : '추가'}</button></>}>
-      <div className="stack">
-        <Field label="한 줄에 한 명" hint="엑셀에서 번호·이름 두 열을 복사해 붙여 넣거나, ‘1 김하늘’처럼 적어요.">
-          <textarea className="textarea" rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder={'1\t김하늘\n2\t이바다\n3\t박나무'} autoFocus />
-        </Field>
-        {parsed.length > 0 && <p className="small muted">미리보기: {parsed.slice(0, 5).map((s) => `${s.number} ${s.name}`).join(', ')}{parsed.length > 5 ? ` 외 ${parsed.length - 5}명` : ''}</p>}
-      </div>
-    </Dialog>
-  );
-}
-
-function StudentDialog({ bookId, student, onSaved, onClose }: { bookId: string; student: GradeStudent; onSaved: (f: GradebookFull) => void; onClose: () => void }) {
-  const run = useAction();
-  const confirm = useConfirm();
-  const [f, setF] = useState({ number: student.number ?? '', name: student.name, note: student.note });
-  const isNew = !student.id;
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const body = { ...f, number: f.number === '' ? null : Number(f.number) };
-    const r = await run(() => (isNew ? post<GradebookFull>(`/api/gradebooks/${bookId}/students`, body) : patch<GradebookFull>(`/api/gradebooks/${bookId}/students/${student.id}`, body)), '저장했어요.');
-    if (r) { onSaved(r); onClose(); }
-  }
-  return (
-    <Dialog title={isNew ? '학생 추가' : '학생 정보'} onClose={onClose} footer={<>
-      {!isNew && <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => {
-        if (!(await confirm({ title: `${student.name} 학생을 삭제할까요?`, body: '이 학생의 점수도 함께 삭제돼요.', confirm: '삭제', danger: true }))) return;
-        const r = await run(() => del<GradebookFull>(`/api/gradebooks/${bookId}/students/${student.id}`), '삭제했어요.');
-        if (r) { onSaved(r); onClose(); }
-      }}><Trash2 /> 삭제</button>}
-      <button type="button" className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="student-form">저장</button></>}>
-      <form id="student-form" className="stack" onSubmit={save}>
-        <div className="grid-2" style={{ gridTemplateColumns: '100px 1fr' }}>
-          <Field label="번호"><input className="input num" type="number" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value === '' ? '' : Number(e.target.value) })} /></Field>
-          <Field label="이름"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={60} autoFocus /></Field>
-        </div>
-        <Field label="메모"><textarea className="textarea" rows={3} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-      </form>
-    </Dialog>
-  );
-}
-
-/* Settings / duplicate ---------------------------------------------------------------- */
+/* Settings ---------------------------------------------------------------- */
 function BookSettings({ full, onSaved, onClose }: { full: GradebookFull; onSaved: (f: GradebookFull) => void; onClose: () => void }) {
   const b = full.book;
   const run = useAction();
@@ -488,26 +385,6 @@ function BookSettings({ full, onSaved, onClose }: { full: GradebookFull; onSaved
           </div>
         </div>
       </form>
-    </Dialog>
-  );
-}
-
-function DuplicateDialog({ full, onClose }: { full: GradebookFull; onClose: () => void }) {
-  const run = useAction();
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const [classLabel, setClassLabel] = useState('');
-  const [copyRoster, setCopyRoster] = useState(false);
-  return (
-    <Dialog title="다른 반으로 복제" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" onClick={async () => {
-      const r = await run(() => api<GradebookFull>(`/api/gradebooks/${full.book.id}/duplicate`, { method: 'POST', body: { title: full.book.title, class_label: classLabel, copyRoster } }), '복제했어요.');
-      if (r) { qc.invalidateQueries({ queryKey: ['gradebooks'] }); onClose(); navigate(`/grades/${r.book.id}`); }
-    }}>복제</button></>}>
-      <div className="stack">
-        <p className="muted small">평가 항목, 반영 비율, 루브릭, 등급 기준을 그대로 복사해요. 점수는 복사하지 않아요.</p>
-        <Field label="새 반"><input className="input" value={classLabel} onChange={(e) => setClassLabel(e.target.value)} placeholder="2-4" autoFocus /></Field>
-        <label className="check"><input type="checkbox" checked={copyRoster} onChange={(e) => setCopyRoster(e.target.checked)} /> 학생 명단도 복사</label>
-      </div>
     </Dialog>
   );
 }
