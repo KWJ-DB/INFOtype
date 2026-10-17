@@ -1,0 +1,373 @@
+export type Role = 'teacher' | 'student';
+
+export interface Period {
+  period: number;
+  start: string;
+  end: string;
+}
+
+export interface Settings {
+  role: Role | null;
+  schoolName?: string;
+  schoolLevel: 'els' | 'mis' | 'his';
+  schoolOfficeCode?: string;
+  schoolCode?: string;
+  schoolGrade?: string;
+  schoolClass?: string;
+  defaultSchoolYear: number;
+  defaultSemester: number;
+  dayStart: string;
+  dayEnd: string;
+  timetableColorBy: 'grade' | 'subject';
+  projectCategories: string[];
+  periods: Period[];
+  dailyKakao: boolean;
+  dailyKakaoTime: string;
+}
+
+export type IntegrationKey = 'google' | 'gmail' | 'icloud_mail' | 'kakao' | 'neis' | 'apple_calendar' | 'apple_caldav' | 'apple_ics_import';
+
+export interface Me {
+  id: string;
+  name: string;
+  phone: string;
+  noticeConsent: boolean;
+  createdAt: string;
+  passkeyCount: number;
+  settings: Settings;
+  integrations: Record<IntegrationKey, { connected: boolean; updatedAt?: string }>;
+  csrfToken?: string;
+}
+
+export type Priority = 'low' | 'normal' | 'high';
+
+export interface Task {
+  id: string;
+  title: string;
+  description: string;
+  due_date: string;
+  deadline: string | null;
+  start_time: string | null;
+  duration_minutes: number;
+  category: string;
+  completed: boolean;
+  priority: Priority;
+  project_id: string | null;
+  assessment_id: string | null;
+  plan_id: string | null;
+  kind: string;
+}
+
+export interface Lesson {
+  id: string;
+  weekday: number;
+  period: number;
+  subject: string;
+  start_time: string | null;
+  end_time: string | null;
+  room: string;
+  grade_level: number | null;
+  class_name: string;
+  color: string;
+}
+
+export interface RecurringEvent {
+  id: string;
+  title: string;
+  category: string;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  location: string;
+  color: string;
+}
+
+export interface WeekChange {
+  id: string;
+  date: string;
+  title: string;
+  category: string;
+  start_time: string;
+  end_time: string;
+  location: string;
+}
+
+export interface Block {
+  kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external';
+  id: string;
+  title: string;
+  start: number | null;
+  end: number | null;
+  category?: string;
+  period?: number;
+  grade_level?: number | null;
+  class_name?: string;
+  room?: string;
+  location?: string;
+  color?: string;
+  cancelled?: boolean;
+  completed?: boolean;
+  priority?: Priority;
+  source?: string;
+  duration?: number;
+}
+
+export interface Day {
+  date: string;
+  weekday: number;
+  blocks: Block[];
+  allDay: Block[];
+  free: [number, number][];
+  freeMinutes: number;
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  color: string;
+  start_date: string;
+  due_date: string | null;
+  progress: number;
+  status: 'active' | 'paused' | 'done';
+  pinned: boolean;
+  log_count?: number;
+  last_log?: string | null;
+  file_count?: number;
+  open_tasks?: number;
+}
+
+export interface ProjectLog {
+  id: string;
+  project_id: string;
+  log_date: string;
+  kind: 'note' | 'code';
+  title: string;
+  language: string;
+  note: string;
+  progress: number | null;
+  created_at: string;
+}
+
+export interface FileItem {
+  id: string;
+  project_id: string | null;
+  assessment_id: string | null;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  kind: 'general' | 'notice' | 'report' | 'photo' | 'drawing';
+  folder: string;
+  created_at: string;
+  extension: string;
+  drive_synced: boolean;
+}
+
+export type AssessmentKind = 'performance' | 'exam' | 'other';
+
+export interface Assessment {
+  id: string;
+  kind: AssessmentKind;
+  title: string;
+  subject: string;
+  class_label: string;
+  description: string;
+  school_year: number;
+  semester: number;
+  start_date: string | null;
+  deadline: string | null;
+  weight: number;
+  progress: number;
+  status: 'in_progress' | 'submitted';
+  score: number | null;
+  report_required: boolean;
+  file_count?: number;
+  notice_count?: number;
+  task_count?: number;
+  task_done?: number;
+}
+
+export interface Plan {
+  id: string;
+  title: string;
+  template: string;
+  target_date: string;
+  assessment_id: string | null;
+  task_count?: number;
+  done_count?: number;
+}
+
+export interface PlanStep {
+  title: string;
+  offset: number;
+  minutes: number;
+}
+
+export interface PlanTemplate {
+  id: string;
+  label: string;
+  steps: PlanStep[];
+}
+
+export interface RubricCriterion {
+  criterion: string;
+  levels: { label: string; points: number }[];
+}
+
+export interface GradeItem {
+  id: string;
+  name: string;
+  kind: 'written' | 'performance';
+  weight: number;
+  max_score: number;
+  rubric: RubricCriterion[];
+  sort: number;
+}
+
+export interface GradeStudent {
+  id: string;
+  number: number | null;
+  name: string;
+  note: string;
+}
+
+export interface GradeScore {
+  student_id: string;
+  item_id: string;
+  score: number | null;
+  rubric_levels: Record<string, number>;
+}
+
+export type Scale = 'A-E' | 'A-C' | 'P/F';
+
+export interface Gradebook {
+  id: string;
+  title: string;
+  subject: string;
+  school_year: number;
+  semester: number;
+  class_label: string;
+  scale: Scale;
+  cutoffs: Record<string, number>;
+  round_digits: number;
+  updated_at: string;
+  item_count?: number;
+  student_count?: number;
+  weightSum?: number;
+  summary?: Computed['summary'];
+  distribution?: Record<string, number>;
+}
+
+export interface Computed {
+  weightSum: number;
+  weightsValid: boolean;
+  rows: {
+    student_id: string;
+    cells: Record<string, { raw: number | null; max: number; converted: number | null }>;
+    total: number;
+    percent: number;
+    complete: boolean;
+    letter: string | null;
+    rank: number | null;
+  }[];
+  itemStats: { item_id: string; max: number; count: number; average: number | null; highest: number | null; lowest: number | null }[];
+  distribution: Record<string, number>;
+  summary: { students: number; complete: number; average: number | null; highest: number | null; lowest: number | null };
+}
+
+export interface GradebookFull {
+  book: Gradebook;
+  items: GradeItem[];
+  students: GradeStudent[];
+  scores: GradeScore[];
+  computed: Computed;
+}
+
+export interface Stroke {
+  tool: 'pen' | 'marker' | 'eraser';
+  color: string;
+  size: number;
+  points: [number, number, number?][];
+}
+
+export interface Drawing {
+  width: number;
+  height: number;
+  background: 'blank' | 'grid' | 'lines';
+  strokes: Stroke[];
+}
+
+export type MemoColor = 'plain' | 'yellow' | 'green' | 'blue' | 'pink' | 'purple';
+
+export interface Memo {
+  id: string;
+  title: string;
+  body: string;
+  color: MemoColor;
+  pinned: boolean;
+  drawing: Drawing | null;
+  project_id: string | null;
+  updated_at: string;
+  has_drawing?: boolean;
+}
+
+export interface Dashboard {
+  today: string;
+  monday: string;
+  sunday: string;
+  todayTasks: Task[];
+  overdue: Task[];
+  upcoming: Assessment[];
+  projects: Project[];
+  memos: Memo[];
+  weekChanges: WeekChange[];
+  counts: { files: number; week_open: number; week_done: number; active_projects: number };
+  recentFiles: FileItem[];
+}
+
+export interface SearchResult {
+  type: 'task' | 'project' | 'assessment' | 'memo' | 'file' | 'gradebook';
+  id: string;
+  title: string;
+  sub: string;
+  done?: boolean;
+}
+
+export interface MailSummary {
+  id: string;
+  subject: string;
+  from: string;
+  date: string;
+  snippet: string;
+  unread: boolean;
+}
+
+export interface MailMessage {
+  id: string;
+  subject: string;
+  from: string;
+  to: string;
+  date: string;
+  body: string;
+  attachments: { name: string; size: number }[];
+}
+
+export interface DriveFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  modifiedTime: string;
+  webViewLink: string;
+  folder: boolean;
+}
+
+export interface Passkey {
+  id: string;
+  name: string;
+  device_type: string | null;
+  backed_up: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}

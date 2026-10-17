@@ -101,7 +101,7 @@ router.get('/dashboard', async (req, res) => {
     many(`SELECT * FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3 AND status<>'submitted' ORDER BY deadline LIMIT 12`, [userId, today, addDays(today, 30)]),
     many(`SELECT p.*, (SELECT max(log_date) FROM project_logs l WHERE l.project_id=p.id) AS last_log
           FROM projects p WHERE user_id=$1 AND status='active' ORDER BY pinned DESC, due_date NULLS LAST LIMIT 6`, [userId]),
-    many(`SELECT id, title, body, color, pinned, updated_at, drawing IS NOT NULL AS has_drawing FROM memos WHERE user_id=$1 ORDER BY pinned DESC, updated_at DESC LIMIT 4`, [userId]),
+    many(`SELECT id, title, body, color, pinned, updated_at, drawing FROM memos WHERE user_id=$1 ORDER BY pinned DESC, updated_at DESC LIMIT 4`, [userId]),
     many(`SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time`, [userId, monday, sunday]),
     one(`SELECT
           (SELECT count(*)::int FROM files WHERE user_id=$1) AS files,

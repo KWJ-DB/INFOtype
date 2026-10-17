@@ -1,24 +1,29 @@
+# INFOtype API on Render. Migrations run automatically on start.
 services:
   - type: web
     name: infotype-api
     runtime: node
     region: singapore
     plan: starter
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: BASE_URL
+      - key: NODE_VERSION
+        value: "22"
+      - key: BASE_URL            # the web address people open, e.g. https://infotype.netlify.app
         sync: false
-      - key: RP_ID
+      - key: RP_ID               # hostname only, e.g. infotype.netlify.app
         sync: false
-      - key: SESSION_SECRET
+      - key: SESSION_SECRET      # 32+ random characters
         sync: false
-      - key: TOKEN_ENCRYPTION_KEY
+      - key: TOKEN_ENCRYPTION_KEY  # openssl rand -base64 32 (keep it forever)
         sync: false
-      - key: DATABASE_URL
+      - key: INITIAL_REGISTRATION_SECRET
+        sync: false
+      - key: DATABASE_URL        # Supabase Session Pooler URI
         sync: false
       - key: DATABASE_SSL
         value: require
@@ -28,3 +33,13 @@ services:
         sync: false
       - key: SUPABASE_STORAGE_BUCKET
         value: infotype-files
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: KAKAO_REST_API_KEY
+        sync: false
+      - key: KAKAO_CLIENT_SECRET
+        sync: false
+      - key: NEIS_API_KEY
+        sync: false

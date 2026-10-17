@@ -1,0 +1,341 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarDays, Copy, Download, KeyRound, LogOut, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { api, del, get, patch, post } from '../lib/api';
+import { useSession } from '../lib/session';
+import { relativeTime } from '../lib/format';
+import type { IntegrationKey, Passkey, Role } from '../lib/types';
+import { Dialog, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
+import { createPasskey, passkeyError } from './Auth';
+import { SchoolConnect } from './School';
+
+export default function SettingsPage() {
+  const links = [
+    { to: '/settings', label: '프로필', end: true },
+    { to: '/settings/preferences', label: '사용 방식' },
+    { to: '/settings/connections', label: '계정 연결' },
+    { to: '/settings/notifications', label: '알림' },
+    { to: '/settings/school', label: '학교' },
+    { to: '/settings/security', label: '보안·패스키' },
+  ];
+  return (
+    <div className="page">
+      <div className="page-head"><div><h1>설정</h1><p>계정, 연결된 서비스, 사용 방식을 관리해요.</p></div></div>
+      <div className="layout-side">
+        <nav className="settings-nav" aria-label="설정 메뉴">
+          {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.label}</NavLink>)}
+        </nav>
+        <div className="stack-lg">
+          <Routes>
+            <Route index element={<Profile />} />
+            <Route path="preferences" element={<Preferences />} />
+            <Route path="connections" element={<Connections />} />
+            <Route path="notifications" element={<Notifications />} />
+            <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
+            <Route path="security" element={<Security />} />
+          </Routes>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, desc, children, action }: { title: string; desc?: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <section className="panel">
+      <div className="panel-head"><div><h2>{title}</h2>{desc && <p className="tiny muted">{desc}</p>}</div>{action}</div>
+      <div className="panel-body">{children}</div>
+    </section>
+  );
+}
+
+function Profile() {
+  const { me, refresh } = useSession();
+  const run = useAction();
+  const [name, setName] = useState(me.name);
+  return (
+    <Section title="프로필">
+      <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => patch('/api/me', { name }), '저장했어요.')) refresh(); }}>
+        <Field label="이름"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required /></Field>
+        <Field label="휴대전화" hint="등록할 때 쓴 번호예요. 암호화되어 보관돼요."><input className="input" value={me.phone} disabled /></Field>
+        <p className="tiny muted">가입 {relativeTime(me.createdAt)}</p>
+        <div><button className="btn btn-primary">저장</button></div>
+      </form>
+    </Section>
+  );
+}
+
+function Preferences() {
+  const { settings, refresh } = useSession();
+  const run = useAction();
+  const qc = useQueryClient();
+  const [f, setF] = useState({ role: settings.role ?? 'teacher', timetableColorBy: settings.timetableColorBy, defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', ') });
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const projectCategories = f.projectCategories.split(',').map((x) => x.trim()).filter(Boolean);
+    if (await run(() => patch('/api/settings', { ...f, projectCategories }), '저장했어요.')) {
+      await refresh();
+      qc.invalidateQueries({ queryKey: ['week'] });
+    }
+  }
+  return (
+    <Section title="사용 방식" desc="메뉴 이름, 계획 템플릿, 시간표 색, 빈 시간 계산 범위에 쓰여요.">
+      <form className="stack" onSubmit={save}>
+        <Field label="나는"><Segmented<Role> label="역할" value={f.role} onChange={(role) => setF({ ...f, role })} options={[{ value: 'teacher', label: '가르쳐요 (교사)' }, { value: 'student', label: '배워요 (학생)' }]} /></Field>
+        <Field label="시간표 색 기준"><Segmented<'grade' | 'subject'> label="색 기준" value={f.timetableColorBy} onChange={(timetableColorBy) => setF({ ...f, timetableColorBy })} options={[{ value: 'grade', label: '학년별' }, { value: 'subject', label: '과목별' }]} /></Field>
+        <div className="grid-2">
+          <Field label="기본 학년"><select className="select" value={f.defaultSchoolYear} onChange={(e) => setF({ ...f, defaultSchoolYear: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
+          <Field label="기본 학기"><select className="select" value={f.defaultSemester} onChange={(e) => setF({ ...f, defaultSemester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
+          <Field label="하루 시작 (빈 시간 계산)"><input className="input" type="time" value={f.dayStart} onChange={(e) => setF({ ...f, dayStart: e.target.value })} /></Field>
+          <Field label="하루 끝"><input className="input" type="time" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
+        </div>
+        <Field label="프로젝트 분류" hint="쉼표로 구분해요. 예: 학교, 개인, 가족"><input className="input" value={f.projectCategories} onChange={(e) => setF({ ...f, projectCategories: e.target.value })} /></Field>
+        <div><button className="btn btn-primary">저장</button></div>
+      </form>
+    </Section>
+  );
+}
+
+function Notifications() {
+  const { me, settings, refresh } = useSession();
+  const run = useAction();
+  const [daily, setDaily] = useState(settings.dailyKakao);
+  const [time, setTime] = useState(settings.dailyKakaoTime);
+  const kakao = me.integrations.kakao?.connected;
+  return (
+    <>
+      <Section title="매일 카카오톡 알림" desc="정한 시간에 내일 할 일과 다가오는 마감을 카카오톡 ‘나와의 채팅’으로 보내요.">
+        {!kakao ? <p className="muted small">먼저 계정 연결에서 카카오톡을 연결해 주세요.</p> : (
+          <div className="stack">
+            <label className="check"><input type="checkbox" checked={daily} onChange={(e) => setDaily(e.target.checked)} /> 매일 알림 받기</label>
+            <Field label="보낼 시간"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+            <div className="row">
+              <button className="btn btn-primary" onClick={async () => { if (await run(() => patch('/api/settings', { dailyKakao: daily, dailyKakaoTime: time }), '알림 설정을 저장했어요.')) refresh(); }}>저장</button>
+              <button className="btn" onClick={() => run(() => post('/api/integrations/kakao/test'), '지금 한 번 보냈어요. 카카오톡을 확인해 주세요.')}>지금 보내 보기</button>
+            </div>
+          </div>
+        )}
+      </Section>
+      <Section title="공지 수신 동의">
+        <label className="check">
+          <input type="checkbox" checked={me.noticeConsent} onChange={async (e) => { if (await run(() => patch('/api/me', { noticeConsent: e.target.checked }), '저장했어요.')) refresh(); }} />
+          일정 알림·공지 수신에 동의해요
+        </label>
+      </Section>
+    </>
+  );
+}
+
+/* Connections --------------------------------------------------------------------------- */
+function Connections() {
+  const { me, refresh } = useSession();
+  const [params, setParams] = useSearchParams();
+  const toast = useToast();
+  const run = useAction();
+  const confirm = useConfirm();
+  const [form, setForm] = useState<'icloud_mail' | 'apple_caldav' | 'apple_calendar' | null>(null);
+  const c = (k: IntegrationKey) => Boolean(me.integrations[k]?.connected);
+
+  useEffect(() => {
+    const ok = params.get('connected');
+    const err = params.get('error');
+    if (ok) toast(`${NAMES[ok] ?? ok} 연결을 마쳤어요.`);
+    if (err) toast(`${NAMES[err] ?? err} 연결에 실패했어요. 다시 시도해 주세요.`, 'error');
+    if (ok || err) {
+      setParams({}, { replace: true });
+      refresh();
+    }
+  }, [params, setParams, toast, refresh]);
+
+  const oauth = (provider: 'google' | 'gmail' | 'kakao') => run(async () => {
+    const { url } = await get<{ url: string }>(`/api/integrations/${provider}/start`);
+    window.location.href = url;
+  });
+  const disconnect = async (label: string, path: string) => {
+    if (!(await confirm({ title: `${label} 연결을 끊을까요?`, body: '저장된 인증 정보가 삭제돼요. 이미 가져온 데이터는 남아요.', confirm: '연결 끊기', danger: true }))) return;
+    if (await run(() => del(path), '연결을 끊었어요.')) refresh();
+  };
+
+  const rows: { key: IntegrationKey; icon: string; title: string; desc: string; connect: () => void; disconnect: string; extra?: ReactNode }[] = [
+    { key: 'google', icon: 'D', title: 'Google Drive', desc: '개인 Drive 파일을 보고 가져오기, 올린 파일의 사본 저장', connect: () => oauth('google'), disconnect: '/api/integrations/google' },
+    { key: 'gmail', icon: 'G', title: 'Gmail', desc: '받은 메일 읽기 (읽기 전용)', connect: () => oauth('gmail'), disconnect: '/api/integrations/gmail' },
+    { key: 'icloud_mail', icon: '@', title: 'iCloud 메일', desc: 'Apple 앱 전용 암호로 받은 메일 읽기', connect: () => setForm('icloud_mail'), disconnect: '/api/integrations/icloud-mail' },
+    { key: 'apple_caldav', icon: '31', title: 'iCloud 캘린더', desc: '비공개 캘린더를 시간표에 겹쳐 보고, 할 일을 캘린더로 보내기', connect: () => setForm('apple_caldav'), disconnect: '/api/calendar/icloud', extra: c('apple_caldav') ? <IcloudCalendarPanel /> : null },
+    { key: 'apple_calendar', icon: '⧉', title: 'Apple 공개 캘린더', desc: '공개로 공유한 iCloud 캘린더 링크 구독', connect: () => setForm('apple_calendar'), disconnect: '/api/calendar/apple-source' },
+    { key: 'kakao', icon: 'K', title: '카카오톡', desc: '나와의 채팅으로 매일 알림·공지 보내기', connect: () => oauth('kakao'), disconnect: '/api/integrations/kakao' },
+  ];
+
+  return (
+    <>
+      <section className="panel panel-flush">
+        <div className="panel-head"><div><h2>계정 연결</h2><p className="tiny muted">인증 정보는 서버에서 AES-256으로 암호화해 보관해요. 비밀번호 대신 앱 전용 암호나 OAuth만 사용해요.</p></div></div>
+        {rows.map((r) => (
+          <div key={r.key}>
+            <div className="connection">
+              <span className="connection-icon">{r.icon}</span>
+              <div className="grow">
+                <div className="strong">{r.title}</div>
+                <div className="tiny muted">{c(r.key) ? `연결됨 · ${relativeTime(me.integrations[r.key]?.updatedAt ?? new Date().toISOString())} 갱신` : r.desc}</div>
+              </div>
+              {c(r.key) ? <button className="btn btn-sm" onClick={() => disconnect(r.title, r.disconnect)}>연결 끊기</button> : <button className="btn btn-sm btn-primary" onClick={r.connect}>연결</button>}
+            </div>
+            {r.extra && <div style={{ padding: '0 16px 16px' }}>{r.extra}</div>}
+          </div>
+        ))}
+      </section>
+      <CalendarFeed />
+      {form && <CredentialForm kind={form} onClose={() => setForm(null)} />}
+    </>
+  );
+}
+
+const NAMES: Record<string, string> = { google: 'Google Drive', gmail: 'Gmail', kakao: '카카오톡' };
+
+function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav' | 'apple_calendar'; onClose: () => void }) {
+  const { refresh } = useSession();
+  const run = useAction();
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const path = kind === 'icloud_mail' ? '/api/integrations/icloud-mail' : kind === 'apple_caldav' ? '/api/calendar/icloud' : '/api/calendar/apple-source';
+    const body = kind === 'apple_calendar' ? { url } : { email, appPassword: pw };
+    const ok = await run(() => post(path, body), '연결했어요.');
+    setBusy(false);
+    if (ok) { await refresh(); onClose(); }
+  }
+  return (
+    <Dialog title={kind === 'icloud_mail' ? 'iCloud 메일 연결' : kind === 'apple_caldav' ? 'iCloud 캘린더 연결' : 'Apple 공개 캘린더 구독'} onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="cred-form" disabled={busy}>{busy ? '확인하는 중…' : '연결'}</button></>}>
+      <form id="cred-form" className="stack" onSubmit={submit}>
+        {kind === 'apple_calendar' ? (
+          <Field label="공개 캘린더 링크" hint="캘린더 앱 → 캘린더 정보 → ‘공개 캘린더’를 켜고 링크를 복사해요. webcal:// 링크도 돼요."><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="webcal://p00-caldav.icloud.com/published/2/…" /></Field>
+        ) : (
+          <>
+            <Field label="Apple ID 이메일"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></Field>
+            <Field label="앱 전용 암호" hint="account.apple.com → 로그인 및 보안 → 앱 전용 암호에서 만들어요. Apple ID 비밀번호가 아니에요."><input className="input" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="off" placeholder="xxxx-xxxx-xxxx-xxxx" /></Field>
+          </>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+function IcloudCalendarPanel() {
+  const run = useAction();
+  const qc = useQueryClient();
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['icloud-cal'], queryFn: () => get<{ calendars: { url: string; name: string; color: string }[]; selected: string[]; writeCalendarUrl: string | null; lastSyncAt: string | null }>('/api/calendar/icloud') });
+  if (isLoading) return <Skeleton h={60} />;
+  if (error || !data) return <p className="small danger-text">{(error as Error)?.message}</p>;
+  const toggle = async (url: string) => {
+    const selected = data.selected.includes(url) ? data.selected.filter((u) => u !== url) : [...data.selected, url];
+    if (await run(() => patch('/api/calendar/icloud', { selected }))) { refetch(); qc.invalidateQueries({ queryKey: ['week'] }); }
+  };
+  return (
+    <div className="panel panel-pad stack" style={{ background: 'var(--surface-2)' }}>
+      <div className="stack-sm">
+        <span className="label">시간표에 겹쳐 볼 캘린더</span>
+        <div className="row-wrap">
+          {data.calendars.map((c) => (
+            <label key={c.url} className="check small" style={{ alignItems: 'center' }}>
+              <input type="checkbox" checked={data.selected.includes(c.url)} onChange={() => toggle(c.url)} />
+              <i className="dot" style={{ background: c.color }} /> {c.name}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="row-wrap">
+        <label className="row small">할 일을 보낼 캘린더
+          <select className="select input-sm" style={{ width: 180 }} value={data.writeCalendarUrl ?? ''} onChange={async (e) => { if (await run(() => patch('/api/calendar/icloud', { selected: data.selected, writeCalendarUrl: e.target.value }))) refetch(); }}>
+            {data.calendars.map((c) => <option key={c.url} value={c.url}>{c.name}</option>)}
+          </select>
+        </label>
+        <button className="btn btn-sm" onClick={async () => { const r = await run(() => post<{ message: string }>('/api/calendar/icloud/sync')); if (r) { run(async () => r, r.message); refetch(); } }}><RefreshCw /> 할 일 동기화</button>
+        {data.lastSyncAt && <span className="tiny muted">마지막 동기화 {relativeTime(data.lastSyncAt)}</span>}
+      </div>
+    </div>
+  );
+}
+
+function CalendarFeed() {
+  const run = useAction();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { data, refetch } = useQuery({ queryKey: ['feed'], queryFn: () => get<{ url: string }>('/api/calendar/feed') });
+  return (
+    <Section title="캘린더 내보내기·가져오기" desc="INFOtype의 할 일과 마감을 Apple·Google 캘린더에서 구독할 수 있어요.">
+      <div className="stack">
+        <Field label="구독 주소" hint="이 주소를 아는 사람은 일정을 볼 수 있어요. 노출되면 새 주소로 바꿔 주세요.">
+          <div className="row">
+            <input className="input" readOnly value={data?.url ?? ''} onFocus={(e) => e.target.select()} />
+            <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url); toast('복사했어요.'); } }}><Copy /></button>
+          </div>
+        </Field>
+        <div className="row-wrap">
+          {data && <a className="btn btn-sm" href={data.url.replace(/^https?:/, 'webcal:')}><CalendarDays /> Apple 캘린더에 추가</a>}
+          <a className="btn btn-sm" href="/api/calendar/export.ics"><Download /> .ics 내려받기</a>
+          <label className="btn btn-sm"><Upload /> .ics 가져오기
+            <input type="file" accept=".ics,text/calendar" hidden onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const form = new FormData();
+              form.append('calendar', file);
+              const r = await run(() => api<{ imported: number; updated: number }>('/api/calendar/import', { method: 'POST', body: form }));
+              if (r) { toast(`새로 ${r.imported}개, 갱신 ${r.updated}개를 가져왔어요.`); qc.invalidateQueries({ queryKey: ['tasks'] }); }
+              e.target.value = '';
+            }} />
+          </label>
+          <button className="btn btn-sm btn-ghost" onClick={async () => { if (await run(() => post('/api/calendar/feed/rotate'), '새 구독 주소를 만들었어요. 캘린더 앱에서 다시 구독해 주세요.')) refetch(); }}><RefreshCw /> 주소 바꾸기</button>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/* Security -------------------------------------------------------------------------------- */
+function Security() {
+  const toast = useToast();
+  const run = useAction();
+  const confirm = useConfirm();
+  const { data, isLoading, refetch } = useQuery({ queryKey: ['passkeys'], queryFn: () => get<Passkey[]>('/api/security/passkeys') });
+  const [renaming, setRenaming] = useState<Passkey | null>(null);
+  return (
+    <>
+      <Section title="패스키" desc="기기마다 하나씩 등록해 두면 어느 기기에서든 로그인할 수 있어요. 마지막 하나는 지울 수 없어요." action={
+        <button className="btn btn-sm btn-primary" onClick={async () => { try { await createPasskey(); toast('이 기기에 패스키를 추가했어요.'); refetch(); } catch (e) { toast(passkeyError(e), 'error'); } }}><KeyRound /> 이 기기에 추가</button>
+      }>
+        {isLoading ? <Skeleton h={80} /> : (
+          <div className="list" style={{ margin: '0 -16px' }}>
+            {data?.map((p) => (
+              <div key={p.id} className="list-row">
+                <KeyRound size={18} />
+                <div className="grow">
+                  <div className="title">{p.name || '패스키'}</div>
+                  <div className="meta">{p.backed_up ? '여러 기기에 동기화됨' : '이 기기에만 있음'} · 등록 {relativeTime(p.created_at)}{p.last_used_at ? ` · 최근 사용 ${relativeTime(p.last_used_at)}` : ''}</div>
+                </div>
+                <button className="icon-btn sm" onClick={() => setRenaming(p)} aria-label="이름 바꾸기"><Pencil /></button>
+                <button className="icon-btn sm" disabled={(data?.length ?? 0) <= 1} aria-label="삭제" onClick={async () => {
+                  if (!(await confirm({ title: '패스키를 삭제할까요?', body: '이 패스키로는 더 이상 로그인할 수 없어요.', confirm: '삭제', danger: true }))) return;
+                  if (await run(() => del(`/api/security/passkeys/${p.id}`), '삭제했어요.')) refetch();
+                }}><Trash2 /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+      <Section title="로그아웃">
+        <button className="btn" onClick={async () => { await post('/api/auth/logout').catch(() => {}); window.location.href = '/'; }}><LogOut /> 이 기기에서 로그아웃</button>
+      </Section>
+      {renaming && (
+        <Dialog title="패스키 이름" onClose={() => setRenaming(null)} footer={<><button className="btn" onClick={() => setRenaming(null)}>취소</button><button className="btn btn-primary" form="pk-form">저장</button></>}>
+          <form id="pk-form" onSubmit={async (e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get('name'); if (await run(() => patch(`/api/security/passkeys/${renaming.id}`, { name }), '저장했어요.')) { refetch(); setRenaming(null); } }}>
+            <Field label="이름"><input className="input" name="name" defaultValue={renaming.name} maxLength={40} autoFocus /></Field>
+          </form>
+        </Dialog>
+      )}
+    </>
+  );
+}

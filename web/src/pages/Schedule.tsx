@@ -1,0 +1,580 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { NavLink, Route, Routes } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus, Repeat, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { del, get, patch, post, put } from '../lib/api';
+import { useSession } from '../lib/session';
+import { addDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
+import type { Block, Day, Lesson, Period, Plan, RecurringEvent, Task, WeekChange } from '../lib/types';
+import { Dialog, Empty, Field, gradeClass, Progress, Skeleton, subjectClass, useAction, useConfirm } from '../components/ui';
+import { TaskDialog, useInvalidateTime } from '../components/tasks';
+import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
+import { PlanDialog } from '../components/plans';
+
+const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
+
+export default function Schedule() {
+  const tabs = [
+    { to: '/schedule', label: '주간', end: true },
+    { to: '/schedule/timetable', label: '고정 시간표' },
+    { to: '/schedule/recurring', label: '반복 일정' },
+    { to: '/schedule/changes', label: '이번 주 변동' },
+    { to: '/schedule/plans', label: '역산 계획' },
+  ];
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>일정·시간표</h1>
+          <p>수업, 고정 일정, 이번 주 변동을 합쳐 빈 시간을 계산해요.</p>
+        </div>
+      </div>
+      <nav className="tabs" aria-label="일정 보기">
+        {tabs.map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.end}>
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Routes>
+        <Route index element={<WeekView />} />
+        <Route path="timetable" element={<TimetableEditor />} />
+        <Route path="recurring" element={<RecurringList />} />
+        <Route path="changes" element={<ChangesList />} />
+        <Route path="plans" element={<PlansList />} />
+      </Routes>
+    </div>
+  );
+}
+
+/* Week view ------------------------------------------------------------------ */
+function WeekView() {
+  const { settings } = useSession();
+  const [from, setFrom] = useState(() => mondayOf(todayKST()));
+  const [external, setExternal] = useState(true);
+  const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
+  const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number } | null>(null);
+  const [recurringOpen, setRecurringOpen] = useState<RecurringEvent | null>(null);
+  const [changeOpen, setChangeOpen] = useState<Partial<WeekChange> | null>(null);
+  const run = useAction();
+  const invalidate = useInvalidateTime();
+  const to = addDays(from, 6);
+
+  const week = useQuery({ queryKey: ['week', from, 7, external], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${from}&days=7&external=${external ? 1 : 0}`) });
+  const tasks = useQuery({ queryKey: ['tasks', from, to], queryFn: () => get<Task[]>(`/api/tasks?from=${from}&to=${to}`) });
+  const recurring = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
+  const changes = useQuery({ queryKey: ['changes', from], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
+
+  const days = week.data?.days ?? [];
+  const showWeekend = days.slice(5).some((d) => d.blocks.length || d.allDay.length);
+  const visible = showWeekend ? days : days.slice(0, 5);
+  const range = rangeFor(visible, settings);
+  const scale = 0.9;
+  const freeTotal = visible.reduce((s, d) => s + d.freeMinutes, 0);
+  const today = todayKST();
+
+  const onBlock = (b: Block, day: Day) => {
+    if (b.kind === 'task') setTaskOpen({ task: tasks.data?.find((t) => t.id === b.id) ?? null });
+    else if (b.kind === 'lesson') setLessonOpen({ weekday: day.weekday, period: b.period ?? 1 });
+    else if (b.kind === 'recurring') setRecurringOpen(recurring.data?.find((r) => r.id === b.id) ?? null);
+    else if (b.kind === 'change') setChangeOpen(changes.data?.find((c) => c.id === b.id) ?? null);
+  };
+
+  async function autoPlace() {
+    const r = await run(() => post<{ message: string; placed: unknown[] }>('/api/tasks/auto-place', { from, to }));
+    if (r) {
+      await invalidate();
+      run(async () => r, r.message);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <div className="between" style={{ flexWrap: 'wrap' }}>
+        <div className="row">
+          <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
+          <h2 className="num" style={{ minWidth: 160, textAlign: 'center' }}>{shortDate(from)} – {shortDate(to)}</h2>
+          <button className="icon-btn" onClick={() => setFrom(addDays(from, 7))} aria-label="다음 주"><ChevronRight /></button>
+          {from !== mondayOf(today) && <button className="btn btn-sm btn-ghost" onClick={() => setFrom(mondayOf(today))}>이번 주</button>}
+        </div>
+        <div className="row-wrap">
+          <span className="small muted">이번 주 빈 시간 <b className="num" style={{ color: 'var(--free)' }}>{durationLabel(freeTotal)}</b></span>
+          <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
+          <button className="btn btn-sm btn-primary" onClick={autoPlace}><Sparkles /> 할 일 자동 배치</button>
+        </div>
+      </div>
+      <div className="between" style={{ flexWrap: 'wrap' }}>
+        <div className="legend">
+          {settings.timetableColorBy === 'grade' ? (
+            [1, 2, 3].map((g) => <span key={g} className={gradeClass(g)}><i className="dot" />{g}학년</span>)
+          ) : (
+            <span>과목별 색상</span>
+          )}
+          <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
+          <span><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
+        </div>
+        <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
+      </div>
+
+      <div className="panel panel-flush week-scroll">
+        {week.isLoading ? (
+          <div className="panel-pad"><Skeleton h={520} /></div>
+        ) : (
+          <div className="week" style={{ '--days': visible.length } as React.CSSProperties}>
+            <div className="week-head" />
+            {visible.map((d) => (
+              <div key={d.date} className={`week-head ${d.date === today ? 'is-today' : ''}`}>
+                <span>{WEEKDAYS[d.weekday]}</span>
+                <b>{Number(d.date.slice(8))}</b>
+                <small>{d.freeMinutes ? `빈 ${durationLabel(d.freeMinutes)}` : ''}</small>
+              </div>
+            ))}
+            <div className="week-allday" style={{ borderLeft: 0 }}><span className="tiny faint">종일</span></div>
+            {visible.map((d) => (
+              <div key={d.date} className="week-allday">
+                {d.allDay.map((b) => (
+                  <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={b.title}>
+                    {b.title}
+                  </button>
+                ))}
+              </div>
+            ))}
+            <HourLabels range={range} scale={scale} />
+            {visible.map((d) => (
+              <div key={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{ height: (range.end - range.start) * scale }}>
+                <DayColumn
+                  day={d}
+                  settings={settings}
+                  range={range}
+                  scale={scale}
+                  compact
+                  showNow
+                  onBlock={(b) => onBlock(b, d)}
+                  onFree={(date, s, e) => setTaskOpen({ preset: { due_date: date, start_time: fromMinutes(s), duration_minutes: Math.min(60, e - s) } })}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {taskOpen && <TaskDialog task={taskOpen.task} preset={taskOpen.preset} onClose={() => setTaskOpen(null)} />}
+      {lessonOpen && <LessonDialog cell={lessonOpen} onClose={() => setLessonOpen(null)} />}
+      {recurringOpen && <RecurringDialog event={recurringOpen} onClose={() => setRecurringOpen(null)} />}
+      {changeOpen && <ChangeDialog change={changeOpen} onClose={() => setChangeOpen(null)} />}
+    </div>
+  );
+}
+
+/* Timetable ------------------------------------------------------------------- */
+function useLessons() {
+  return useQuery({ queryKey: ['timetable'], queryFn: () => get<Lesson[]>('/api/timetable') });
+}
+
+function TimetableEditor() {
+  const { settings } = useSession();
+  const { data: lessons, isLoading } = useLessons();
+  const [cell, setCell] = useState<{ weekday: number; period: number } | null>(null);
+  const [bells, setBells] = useState(false);
+  const maxPeriod = Math.max(settings.periods.length, ...(lessons ?? []).map((l) => l.period), 6);
+  const periods = Array.from({ length: maxPeriod }, (_, i) => settings.periods.find((p) => p.period === i + 1) ?? { period: i + 1, start: '', end: '' });
+  const byKey = new Map((lessons ?? []).map((l) => [`${l.weekday}-${l.period}`, l]));
+  const classes = useMemo(() => {
+    const set = new Map<string, number>();
+    for (const l of lessons ?? []) set.set(`${l.grade_level ?? ''}|${l.class_name}|${l.subject}`, (set.get(`${l.grade_level ?? ''}|${l.class_name}|${l.subject}`) ?? 0) + 1);
+    return [...set.entries()];
+  }, [lessons]);
+
+  return (
+    <div className="stack">
+      <div className="between" style={{ flexWrap: 'wrap' }}>
+        <p className="muted small">칸을 눌러 수업을 넣어요. 시간은 교시별 종 시간표를 따르고, 칸마다 따로 바꿀 수도 있어요.</p>
+        <button className="btn btn-sm" onClick={() => setBells(true)}>교시 시간 설정</button>
+      </div>
+      <div className="week-scroll">
+        {isLoading ? <Skeleton h={420} /> : (
+          <div className="tt" role="grid" aria-label="주간 고정 시간표" style={{ minWidth: 620 }}>
+            <div className="tt-h" />
+            {[1, 2, 3, 4, 5].map((w) => <div key={w} className="tt-h">{WEEKDAYS[w]}</div>)}
+            {periods.map((p) => (
+              <FragmentRow key={p.period} p={p} byKey={byKey} onPick={setCell} colorBy={settings.timetableColorBy} />
+            ))}
+          </div>
+        )}
+      </div>
+      {classes.length > 0 && (
+        <div className="panel panel-pad stack-sm">
+          <h3>주간 수업 시수</h3>
+          <div className="row-wrap">
+            {classes.map(([key, n]) => {
+              const [g, c, s] = key.split('|');
+              return <span key={key} className={`badge ${settings.timetableColorBy === 'grade' ? gradeClass(Number(g) || null) : subjectClass(s)}`}>{[g && `${g}학년`, c, s].filter(Boolean).join(' ')} · {n}시간</span>;
+            })}
+          </div>
+        </div>
+      )}
+      {cell && <LessonDialog cell={cell} onClose={() => setCell(null)} />}
+      {bells && <BellDialog onClose={() => setBells(false)} />}
+    </div>
+  );
+}
+
+function FragmentRow({ p, byKey, onPick, colorBy }: { p: Period; byKey: Map<string, Lesson>; onPick: (c: { weekday: number; period: number }) => void; colorBy: 'grade' | 'subject' }) {
+  return (
+    <>
+      <div className="tt-p"><b>{p.period}교시</b>{p.start && <span className="num">{p.start}</span>}</div>
+      {[1, 2, 3, 4, 5].map((w) => {
+        const l = byKey.get(`${w}-${p.period}`);
+        return (
+          <div key={w}>
+            <button className={`tt-cell ${l ? `filled ${colorBy === 'grade' ? gradeClass(l.grade_level) : subjectClass(l.subject)}` : ''}`} onClick={() => onPick({ weekday: w, period: p.period })} aria-label={`${WEEKDAYS[w]}요일 ${p.period}교시 ${l ? l.subject : '비어 있음'}`}>
+              {l ? (
+                <>
+                  <strong className="ellipsis">{l.subject}</strong>
+                  <small className="ellipsis">{[l.grade_level && `${l.grade_level}학년`, l.class_name, l.room].filter(Boolean).join(' ')}</small>
+                </>
+              ) : <span className="plus">+</span>}
+            </button>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: number }; onClose: () => void }) {
+  const { data: lessons } = useLessons();
+  const { settings } = useSession();
+  const existing = lessons?.find((l) => l.weekday === cell.weekday && l.period === cell.period);
+  const recent = useMemo(() => {
+    const seen = new Map<string, Lesson>();
+    for (const l of lessons ?? []) seen.set(`${l.subject}|${l.grade_level}|${l.class_name}`, l);
+    return [...seen.values()].slice(0, 8);
+  }, [lessons]);
+  const [f, setF] = useState({
+    subject: existing?.subject ?? '',
+    grade_level: existing?.grade_level ?? '',
+    class_name: existing?.class_name ?? '',
+    room: existing?.room ?? '',
+    start_time: existing?.start_time ?? '',
+    end_time: existing?.end_time ?? '',
+  });
+  const qc = useQueryClient();
+  const invalidate = useInvalidateTime();
+  const run = useAction();
+  const bell = settings.periods.find((p) => p.period === cell.period);
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ['timetable'] });
+    await invalidate();
+    onClose();
+  };
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (await run(() => put('/api/timetable', { ...cell, ...f, grade_level: f.grade_level === '' ? null : Number(f.grade_level) }), '시간표를 저장했어요.')) done();
+  }
+  return (
+    <Dialog
+      title={`${WEEKDAYS[cell.weekday]}요일 ${cell.period}교시`}
+      onClose={onClose}
+      footer={
+        <>
+          {existing && <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => (await run(() => del(`/api/timetable/${existing.id}`), '비웠어요.')) && done()}><Trash2 /> 비우기</button>}
+          <button type="button" className="btn" onClick={onClose}>취소</button>
+          <button className="btn btn-primary" form="lesson-form">저장</button>
+        </>
+      }
+    >
+      <form id="lesson-form" className="stack" onSubmit={save}>
+        {recent.length > 0 && !existing && (
+          <div className="row-wrap">
+            {recent.map((l) => (
+              <button type="button" key={l.id} className={`badge ${gradeClass(l.grade_level)}`} style={{ border: 0, cursor: 'pointer' }} onClick={() => setF((x) => ({ ...x, subject: l.subject, grade_level: l.grade_level ?? '', class_name: l.class_name, room: l.room }))}>
+                {[l.grade_level && `${l.grade_level}학년`, l.class_name, l.subject].filter(Boolean).join(' ')}
+              </button>
+            ))}
+          </div>
+        )}
+        <Field label="과목">
+          <input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} placeholder="예: 정보" />
+        </Field>
+        <div className="grid-3">
+          <Field label="학년">
+            <select className="select" value={f.grade_level} onChange={(e) => setF({ ...f, grade_level: e.target.value === '' ? '' : Number(e.target.value) })}>
+              <option value="">없음</option>
+              {[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}학년</option>)}
+            </select>
+          </Field>
+          <Field label="반">
+            <input className="input" value={f.class_name} onChange={(e) => setF({ ...f, class_name: e.target.value })} placeholder="3반" maxLength={40} />
+          </Field>
+          <Field label="교실">
+            <input className="input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} placeholder="컴퓨터실" maxLength={80} />
+          </Field>
+        </div>
+        <div className="grid-2">
+          <Field label="시작" hint={bell ? `비우면 ${bell.start}` : '교시 시간을 먼저 설정해 주세요'}>
+            <input className="input" type="time" value={f.start_time ?? ''} onChange={(e) => setF({ ...f, start_time: e.target.value })} />
+          </Field>
+          <Field label="끝" hint={bell ? `비우면 ${bell.end}` : undefined}>
+            <input className="input" type="time" value={f.end_time ?? ''} onChange={(e) => setF({ ...f, end_time: e.target.value })} />
+          </Field>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function BellDialog({ onClose }: { onClose: () => void }) {
+  const { settings, refresh } = useSession();
+  const [rows, setRows] = useState<Period[]>(settings.periods.length ? settings.periods : [{ period: 1, start: '09:00', end: '09:50' }]);
+  const [dayStart, setDayStart] = useState(settings.dayStart);
+  const [dayEnd, setDayEnd] = useState(settings.dayEnd);
+  const run = useAction();
+  const invalidate = useInvalidateTime();
+  const set = (i: number, k: 'start' | 'end', v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  async function save() {
+    const periods = rows.filter((r) => r.start && r.end).map((r, i) => ({ ...r, period: i + 1 }));
+    if (await run(() => patch('/api/settings', { periods, dayStart, dayEnd }), '교시 시간을 저장했어요.')) {
+      await refresh();
+      await invalidate();
+      onClose();
+    }
+  }
+  return (
+    <Dialog title="교시 시간 (종 시간표)" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" onClick={save}>저장</button></>}>
+      <div className="stack">
+        {rows.map((r, i) => (
+          <div key={i} className="row">
+            <span className="strong" style={{ width: 52 }}>{i + 1}교시</span>
+            <input className="input input-sm" type="time" value={r.start} onChange={(e) => set(i, 'start', e.target.value)} aria-label={`${i + 1}교시 시작`} />
+            <span className="muted">–</span>
+            <input className="input input-sm" type="time" value={r.end} onChange={(e) => set(i, 'end', e.target.value)} aria-label={`${i + 1}교시 끝`} />
+            <button className="icon-btn sm" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="교시 삭제"><Trash2 /></button>
+          </div>
+        ))}
+        <button className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }} onClick={() => {
+          const last = rows[rows.length - 1];
+          const start = last ? fromMinutes(Math.min(1430, Number(last.end.slice(0, 2)) * 60 + Number(last.end.slice(3)) + 10)) : '09:00';
+          const end = fromMinutes(Math.min(1439, Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + 50));
+          setRows([...rows, { period: rows.length + 1, start, end }]);
+        }}><Plus /> 교시 추가</button>
+        <div className="grid-2">
+          <Field label="하루 시작" hint="빈 시간 계산 범위">
+            <input className="input" type="time" value={dayStart} onChange={(e) => setDayStart(e.target.value)} />
+          </Field>
+          <Field label="하루 끝">
+            <input className="input" type="time" value={dayEnd} onChange={(e) => setDayEnd(e.target.value)} />
+          </Field>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/* Recurring events ---------------------------------------------------------------- */
+function RecurringList() {
+  const { data, isLoading } = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
+  const [open, setOpen] = useState<RecurringEvent | Partial<RecurringEvent> | null>(null);
+  return (
+    <div className="stack">
+      <div className="between">
+        <p className="muted small">학원, 동아리, 고정 회의처럼 매주 같은 시간에 반복되는 일정이에요.</p>
+        <button className="btn btn-primary btn-sm" onClick={() => setOpen({ weekday: 1, start_time: '16:00', end_time: '17:00', category: '회의' })}><Plus /> 반복 일정</button>
+      </div>
+      <div className="panel panel-flush">
+        {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : !data?.length ? (
+          <Empty icon={<Repeat />} title="반복 일정이 없어요">매주 반복되는 일정을 넣으면 빈 시간 계산에 반영돼요.</Empty>
+        ) : (
+          <div className="list">
+            {data.map((r) => (
+              <button key={r.id} className="list-row" onClick={() => setOpen(r)}>
+                <span className="badge" style={{ width: 42, justifyContent: 'center' }}>{WEEKDAYS[r.weekday]}</span>
+                <div className="grow">
+                  <div className="title">{r.title}</div>
+                  <div className="meta num">{r.start_time}–{r.end_time} {r.category} {r.location}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {open && <RecurringDialog event={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; onClose: () => void }) {
+  const [f, setF] = useState({ title: '', category: '개인', weekday: 1, start_time: '16:00', end_time: '17:00', location: '', ...event });
+  const run = useAction();
+  const qc = useQueryClient();
+  const invalidate = useInvalidateTime();
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ['recurring'] });
+    await invalidate();
+    onClose();
+  };
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const body = { title: f.title, category: f.category, weekday: Number(f.weekday), start_time: f.start_time, end_time: f.end_time, location: f.location };
+    if (await run(() => (event.id ? patch(`/api/recurring-events/${event.id}`, body) : post('/api/recurring-events', body)), '저장했어요.')) done();
+  }
+  return (
+    <Dialog
+      title={event.id ? '반복 일정 편집' : '새 반복 일정'}
+      onClose={onClose}
+      footer={
+        <>
+          {event.id && <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => (await run(() => del(`/api/recurring-events/${event.id}`), '삭제했어요.')) && done()}><Trash2 /> 삭제</button>}
+          <button type="button" className="btn" onClick={onClose}>취소</button>
+          <button className="btn btn-primary" form="recurring-form">저장</button>
+        </>
+      }
+    >
+      <form id="recurring-form" className="stack" onSubmit={save}>
+        <Field label="이름"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} /></Field>
+        <div className="grid-3">
+          <Field label="요일">
+            <select className="select" value={f.weekday} onChange={(e) => setF({ ...f, weekday: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 5, 6, 0].map((w) => <option key={w} value={w}>{WEEKDAYS[w]}요일</option>)}
+            </select>
+          </Field>
+          <Field label="시작"><input className="input" type="time" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} required /></Field>
+          <Field label="끝"><input className="input" type="time" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} required /></Field>
+        </div>
+        <div className="grid-2">
+          <Field label="분류">
+            <select className="select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
+              {CATEGORIES.filter((c) => c !== '휴강').map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+          <Field label="장소"><input className="input" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} maxLength={180} /></Field>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/* One-off weekly changes ----------------------------------------------------------- */
+function ChangesList() {
+  const [from, setFrom] = useState(() => mondayOf(todayKST()));
+  const to = addDays(from, 13);
+  const { data, isLoading } = useQuery({ queryKey: ['changes', from, 'list'], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
+  const [open, setOpen] = useState<Partial<WeekChange> | null>(null);
+  return (
+    <div className="stack">
+      <div className="between" style={{ flexWrap: 'wrap' }}>
+        <div className="row">
+          <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
+          <span className="strong num">{shortDate(from)} – {shortDate(to)}</span>
+          <button className="icon-btn" onClick={() => setFrom(addDays(from, 7))} aria-label="다음 주"><ChevronRight /></button>
+        </div>
+        <button className="btn btn-primary btn-sm" onClick={() => setOpen({ date: todayKST(), category: '학교' })}><Plus /> 변동 추가</button>
+      </div>
+      <p className="muted small">시간표가 바뀐 날, 행사, 출장처럼 이번 주에만 있는 일정이에요. 분류를 ‘휴강’으로 하면 겹치는 수업이 빠지고 빈 시간이 돼요.</p>
+      <div className="panel panel-flush">
+        {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : !data?.length ? (
+          <Empty icon={<CalendarPlus />} title="2주 안에 변동 사항이 없어요" />
+        ) : (
+          <div className="list">
+            {data.map((c) => (
+              <button key={c.id} className="list-row" onClick={() => setOpen(c)}>
+                <span className={`badge ${c.category === '휴강' ? 'badge-warn' : ''}`}>{c.category}</span>
+                <div className="grow">
+                  <div className="title">{c.title}</div>
+                  <div className="meta num">{longDate(c.date)} {c.start_time ? `${c.start_time}–${c.end_time}` : '종일'} {c.location}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {open && <ChangeDialog change={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function ChangeDialog({ change, onClose }: { change: Partial<WeekChange>; onClose: () => void }) {
+  const [f, setF] = useState({ title: '', date: todayKST(), category: '학교', start_time: '', end_time: '', location: '', ...change });
+  const run = useAction();
+  const confirm = useConfirm();
+  const qc = useQueryClient();
+  const invalidate = useInvalidateTime();
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ['changes'] });
+    await invalidate();
+    onClose();
+  };
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const body = { title: f.title, date: f.date, category: f.category, start_time: f.start_time, end_time: f.end_time, location: f.location };
+    if (await run(() => (change.id ? patch(`/api/weekly-schedule/${change.id}`, body) : post('/api/weekly-schedule', body)), '저장했어요.')) done();
+  }
+  return (
+    <Dialog
+      title={change.id ? '변동 사항 편집' : '이번 주 변동 추가'}
+      onClose={onClose}
+      footer={
+        <>
+          {change.id && <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => (await confirm({ title: '삭제할까요?', confirm: '삭제', danger: true })) && (await run(() => del(`/api/weekly-schedule/${change.id}`), '삭제했어요.')) && done()}><Trash2 /> 삭제</button>}
+          <button type="button" className="btn" onClick={onClose}>취소</button>
+          <button className="btn btn-primary" form="change-form">저장</button>
+        </>
+      }
+    >
+      <form id="change-form" className="stack" onSubmit={save}>
+        <Field label="내용"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} placeholder="예: 3교시 시간표 교체, 현장체험학습" /></Field>
+        <div className="grid-2">
+          <Field label="날짜"><input className="input" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
+          <Field label="분류">
+            <select className="select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
+              {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div className="grid-3">
+          <Field label="시작" hint="비우면 종일"><input className="input" type="time" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} /></Field>
+          <Field label="끝"><input className="input" type="time" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} /></Field>
+          <Field label="장소"><input className="input" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/* Plans ----------------------------------------------------------------------------- */
+function PlansList() {
+  const { data, isLoading } = useQuery({ queryKey: ['plans'], queryFn: () => get<Plan[]>('/api/plans') });
+  const [open, setOpen] = useState(false);
+  const run = useAction();
+  const confirm = useConfirm();
+  const invalidate = useInvalidateTime();
+  return (
+    <div className="stack">
+      <div className="between">
+        <p className="muted small">시험일이나 마감일을 정하면 준비 단계를 날짜별 할 일로 나눠 줘요.</p>
+        <button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}><Wand2 /> 새 계획</button>
+      </div>
+      {isLoading ? <Skeleton h={100} /> : !data?.length ? (
+        <div className="panel"><Empty icon={<Wand2 />} title="아직 계획이 없어요" action={<button className="btn btn-sm" onClick={() => setOpen(true)}>지필평가 출제 계획 만들기</button>}>예: 시험일만 정하면 원안 작성, 검토, 제출 마감이 할 일로 들어가요.</Empty></div>
+      ) : (
+        <div className="cards">
+          {data.map((p) => (
+            <div key={p.id} className="card">
+              <div className="between">
+                <h3 className="ellipsis">{p.title}</h3>
+                <button className="icon-btn sm" aria-label="계획 삭제" onClick={async () => {
+                  if (!(await confirm({ title: '계획을 삭제할까요?', body: '이 계획으로 만든 할 일도 함께 삭제돼요.', confirm: '삭제', danger: true }))) return;
+                  if (await run(() => del(`/api/plans/${p.id}`), '삭제했어요.')) invalidate();
+                }}><Trash2 /></button>
+              </div>
+              <div className="small muted">목표일 {longDate(p.target_date)}</div>
+              <Progress value={p.task_count ? ((p.done_count ?? 0) / p.task_count) * 100 : 0} />
+              <div className="card-foot"><span>{p.done_count}/{p.task_count} 단계 완료</span></div>
+            </div>
+          ))}
+        </div>
+      )}
+      {open && <PlanDialog onClose={() => setOpen(false)} />}
+    </div>
+  );
+}

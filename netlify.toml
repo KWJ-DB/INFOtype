@@ -1,16 +1,14 @@
-# INFOtype Netlify frontend configuration.
-# After deploying the backend to Render, replace the sample hostname below
-# with your actual Render service hostname, then commit and redeploy.
+# INFOtype web (Netlify). The API runs on Render; Netlify proxies /api so the
+# session cookie and the passkey origin stay on this one domain.
+# If your Render service has a different hostname, change both proxy targets.
 [build]
-  base = "netlify-site"
-  command = "npm run build"
-  publish = "public"
+  base = "web"
+  command = "npm ci && npm run build"
+  publish = "dist"
 
 [build.environment]
   NODE_VERSION = "22"
 
-# Keep API calls on the Netlify site domain. This also proxies Set-Cookie responses
-# and lets WebAuthn use the Netlify hostname as its relying-party ID.
 [[redirects]]
   from = "/api/*"
   to = "https://infotype-api.onrender.com/api/:splat"
@@ -18,10 +16,28 @@
   force = true
   headers = { X-Forwarded-Proto = "https" }
 
-# The Apple Calendar subscription feed is outside /api.
 [[redirects]]
   from = "/calendar/feed/*"
   to = "https://infotype-api.onrender.com/calendar/feed/:splat"
   status = 200
   force = true
   headers = { X-Forwarded-Proto = "https" }
+
+# Single-page app: every other path serves index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"

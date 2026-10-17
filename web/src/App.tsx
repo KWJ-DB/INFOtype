@@ -1,0 +1,97 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { SessionProvider, useMeQuery } from './lib/session';
+import { Shell } from './components/Shell';
+import { AuthPage } from './pages/Auth';
+import { Onboarding } from './pages/Onboarding';
+import { Skeleton } from './components/ui';
+
+const Today = lazy(() => import('./pages/Today'));
+const Schedule = lazy(() => import('./pages/Schedule'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const Assessments = lazy(() => import('./pages/Assessments'));
+const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'));
+const Projects = lazy(() => import('./pages/Projects'));
+const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
+const Grades = lazy(() => import('./pages/Grades'));
+const GradebookPage = lazy(() => import('./pages/Gradebook'));
+const Memos = lazy(() => import('./pages/Memos'));
+const Files = lazy(() => import('./pages/Files'));
+const Mail = lazy(() => import('./pages/Mail'));
+const School = lazy(() => import('./pages/School'));
+const SettingsPage = lazy(() => import('./pages/Settings'));
+
+function PageFallback() {
+  return (
+    <div className="page" aria-busy="true">
+      <Skeleton h={34} w={220} />
+      <Skeleton h={220} />
+    </div>
+  );
+}
+
+export function App() {
+  const { data: me, isLoading, error, refetch } = useMeQuery();
+  const qc = useQueryClient();
+  const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const onOut = () => qc.setQueryData(['me'], null);
+    window.addEventListener('infotype:signed-out', onOut);
+    return () => window.removeEventListener('infotype:signed-out', onOut);
+  }, [qc]);
+
+  if (isLoading) return <div className="main"><PageFallback /></div>;
+  if (error) {
+    return (
+      <div className="auth-form" style={{ minHeight: '100dvh' }}>
+        <div className="auth-form-inner">
+          <h1>서버에 연결하지 못했어요</h1>
+          <p className="muted">{(error as Error).message}</p>
+          <button className="btn btn-primary" onClick={() => refetch()}>다시 시도</button>
+        </div>
+      </div>
+    );
+  }
+  if (!me || me.passkeyCount === 0) {
+    return (
+      <AuthPage
+        needsPasskey={Boolean(me && me.passkeyCount === 0)}
+        onSignedIn={async (origin) => {
+          setReveal(origin);
+          await qc.invalidateQueries();
+          await refetch();
+        }}
+      />
+    );
+  }
+
+  return (
+    <SessionProvider me={me}>
+      {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
+      {!me.settings.role && <Onboarding />}
+      <Shell>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/" element={<Today />} />
+            <Route path="/schedule/*" element={<Schedule />} />
+            <Route path="/tasks" element={<Tasks />} />
+            <Route path="/assessments" element={<Assessments />} />
+            <Route path="/assessments/:id" element={<AssessmentDetail />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/projects/:id" element={<ProjectDetail />} />
+            <Route path="/grades" element={<Grades />} />
+            <Route path="/grades/:id" element={<GradebookPage />} />
+            <Route path="/memos" element={<Memos />} />
+            <Route path="/files" element={<Files />} />
+            <Route path="/mail" element={<Mail />} />
+            <Route path="/school" element={<School />} />
+            <Route path="/settings/*" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </Shell>
+    </SessionProvider>
+  );
+}
