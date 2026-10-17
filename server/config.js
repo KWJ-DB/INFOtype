@@ -1,0 +1,108 @@
+// @ts-check
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const env = process.env;
+const NODE_ENV = env.NODE_ENV || 'development';
+const isProd = NODE_ENV === 'production';
+const isTest = NODE_ENV === 'test';
+const port = Number(env.PORT || 3000);
+const baseUrl = (env.BASE_URL || `http://localhost:${isProd ? port : 5173}`).replace(/\/$/, '');
+
+/**
+ * Accept common dashboard mistakes such as `RP_ID="RP_ID example.com"` and
+ * fall back to the BASE_URL host unless the configured ID is a registrable parent.
+ * @param {string | undefined} raw
+ */
+export function resolveRpId(raw, base) {
+  const derived = new URL(base).hostname.toLowerCase();
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^RP_ID[\s=:]+/i, '')
+    .trim()
+    .split(/\s+/)[0]
+    .toLowerCase();
+  if (cleaned && /^[a-z0-9.-]+$/.test(cleaned) && (derived === cleaned || derived.endsWith(`.${cleaned}`))) return cleaned;
+  return derived;
+}
+
+function loadEncryptionKey() {
+  if (env.TOKEN_ENCRYPTION_KEY) {
+    const raw = Buffer.from(env.TOKEN_ENCRYPTION_KEY, 'base64');
+    if (raw.length !== 32) throw new Error('TOKEN_ENCRYPTION_KEY는 base64로 인코딩한 32바이트 키여야 합니다. (openssl rand -base64 32)');
+    return raw;
+  }
+  if (isProd) throw new Error('운영 환경에는 TOKEN_ENCRYPTION_KEY가 필요합니다. (openssl rand -base64 32)');
+  if (isTest) return crypto.createHash('sha256').update('infotype-test-key').digest();
+  const dir = path.join(ROOT, 'data');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const keyPath = path.join(dir, 'token-encryption.key');
+  if (fs.existsSync(keyPath)) return fs.readFileSync(keyPath);
+  const key = crypto.randomBytes(32);
+  fs.writeFileSync(keyPath, key, { mode: 0o600, flag: 'wx' });
+  return key;
+}
+
+function required(name) {
+  const value = env[name];
+  if (!value) throw new Error(`운영 환경에는 ${name} 설정이 필요합니다.`);
+  return value;
+}
+
+if (isProd) {
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) throw new Error('운영 환경에는 32자 이상의 SESSION_SECRET이 필요합니다.');
+  if (!baseUrl.startsWith('https://')) throw new Error('운영 환경의 BASE_URL은 https:// 주소여야 합니다.');
+  required('DATABASE_URL');
+}
+
+const supabaseUrl = String(env.SUPABASE_URL || '').replace(/\/$/, '');
+
+export const config = Object.freeze({
+  env: NODE_ENV,
+  isProd,
+  isTest,
+  port,
+  baseUrl,
+  rpId: resolveRpId(env.RP_ID, baseUrl),
+  rpName: 'INFOtype',
+  timeZone: 'Asia/Seoul',
+  sessionSecret: env.SESSION_SECRET || 'local-development-secret-change-me-before-deploy',
+  encryptionKey: loadEncryptionKey(),
+  databaseUrl: env.DATABASE_URL || 'postgres://localhost:5432/infotype',
+  databaseSsl: env.DATABASE_SSL === 'disable' ? false : (env.DATABASE_SSL === 'require' || isProd || /supabase\.(co|com)/.test(env.DATABASE_URL || '')),
+  databasePoolMax: Number(env.DATABASE_POOL_MAX || 5),
+  initialRegistrationSecret: env.INITIAL_REGISTRATION_SECRET || '',
+  allowAdditionalUsers: env.ALLOW_ADDITIONAL_USERS === 'true',
+  storage: {
+    driver: supabaseUrl && env.SUPABASE_SERVICE_ROLE_KEY ? 'supabase' : 'local',
+    supabaseUrl,
+    supabaseKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
+    bucket: env.SUPABASE_STORAGE_BUCKET || 'infotype-files',
+    localDir: path.resolve(env.LOCAL_STORAGE_DIR || path.join(ROOT, 'data', 'uploads')),
+    maxFileBytes: Number(env.MAX_UPLOAD_MB || 100) * 1024 * 1024,
+  },
+  google: {
+    clientId: env.GOOGLE_CLIENT_ID || '',
+    clientSecret: env.GOOGLE_CLIENT_SECRET || '',
+    driveRedirect: env.GOOGLE_REDIRECT_URI || `${baseUrl}/api/integrations/google/callback`,
+    gmailRedirect: env.GMAIL_REDIRECT_URI || `${baseUrl}/api/integrations/gmail/callback`,
+  },
+  kakao: {
+    restKey: env.KAKAO_REST_API_KEY || '',
+    clientSecret: env.KAKAO_CLIENT_SECRET || '',
+    redirect: env.KAKAO_REDIRECT_URI || `${baseUrl}/api/integrations/kakao/callback`,
+  },
+  neisApiKey: env.NEIS_API_KEY || '',
+  webDist: path.join(ROOT, 'web', 'dist'),
+  logLevel: env.LOG_LEVEL || (isTest ? 'silent' : 'info'),
+});
+
+if (isProd && config.storage.driver !== 'supabase') {
+  throw new Error('운영 환경에는 SUPABASE_URL과 SUPABASE_SERVICE_ROLE_KEY(비공개 파일 저장소)가 필요합니다.');
+}

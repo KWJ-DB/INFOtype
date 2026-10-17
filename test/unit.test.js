@@ -1,0 +1,108 @@
+// @ts-check
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeGradebook, letterFor, normalizeCutoffs, itemMax } from '../server/lib/grading.js';
+import { autoPlace, freeSlots, mergeIntervals, resolvePlan } from '../server/lib/scheduler.js';
+import { makeIcs, patchTaskIcs, foldIcs } from '../server/lib/ics.js';
+import { addDays, mondayOf, isValidDate } from '../server/lib/dates.js';
+import { normalizePhone } from '../server/routes/auth.js';
+import { htmlToText } from '../server/routes/mail.js';
+
+test('dates helpers', () => {
+  assert.equal(mondayOf('2026-10-17'), '2026-10-12'); // Saturday → Monday
+  assert.equal(mondayOf('2026-10-18'), '2026-10-12'); // Sunday belongs to the previous week
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(isValidDate('2026-02-30'), false);
+});
+
+test('phone normalisation', () => {
+  assert.equal(normalizePhone('010-1234-5678'), '+821012345678');
+  assert.equal(normalizePhone('+82 10 1234 5678'), '+821012345678');
+  assert.throws(() => normalizePhone('12'));
+});
+
+test('letter grades and cutoffs', () => {
+  const c = normalizeCutoffs('A-E', { A: 90, B: 80, C: 70, D: 60 });
+  assert.equal(letterFor(90, 'A-E', c), 'A');
+  assert.equal(letterFor(89.9, 'A-E', c), 'B');
+  assert.equal(letterFor(10, 'A-E', c), 'E');
+  assert.equal(letterFor(70, 'A-C', normalizeCutoffs('A-C', {})), 'B');
+  assert.throws(() => normalizeCutoffs('A-E', { A: 80, B: 85 }));
+});
+
+test('gradebook: rubric items, weights, ranks', () => {
+  const rubric = [
+    { criterion: '내용', levels: [{ label: '상', points: 10 }, { label: '중', points: 7 }, { label: '하', points: 4 }] },
+    { criterion: '발표', levels: [{ label: '상', points: 5 }, { label: '하', points: 2 }] },
+  ];
+  assert.equal(itemMax(/** @type {any} */ ({ rubric })), 15);
+  const items = [
+    { id: 'w', name: '지필', kind: 'written', weight: 60, max_score: 100, rubric: [] },
+    { id: 'p', name: '수행', kind: 'performance', weight: 40, max_score: 15, rubric },
+  ];
+  const students = [{ id: 'a', name: 'A', number: 1 }, { id: 'b', name: 'B', number: 2 }, { id: 'c', name: 'C', number: 3 }];
+  const scores = [
+    { student_id: 'a', item_id: 'w', score: 95, rubric_levels: {} },
+    { student_id: 'a', item_id: 'p', score: null, rubric_levels: { 0: 0, 1: 0 } }, // 15/15
+    { student_id: 'b', item_id: 'w', score: 70, rubric_levels: {} },
+    { student_id: 'b', item_id: 'p', score: null, rubric_levels: { 0: 1, 1: 1 } }, // 9/15
+    { student_id: 'c', item_id: 'w', score: 80, rubric_levels: {} }, // missing rubric → incomplete
+  ];
+  const r = computeGradebook({ scale: 'A-E', cutoffs: { A: 90, B: 80, C: 70, D: 60 }, round_digits: 1 }, items, students, scores);
+  assert.equal(r.weightsValid, true);
+  const [a, b, c] = r.rows;
+  assert.equal(a.total, 97); // 57 + 40
+  assert.equal(a.letter, 'A');
+  assert.equal(b.total, 66); // 42 + 24
+  assert.equal(b.letter, 'D');
+  assert.equal(c.complete, false);
+  assert.equal(c.letter, null);
+  assert.equal(a.rank, 1);
+  assert.equal(b.rank, 2);
+  assert.deepEqual(r.distribution, { A: 1, B: 0, C: 0, D: 1, E: 0 });
+  assert.equal(r.summary.average, 81.5);
+});
+
+test('free slots and auto placement', () => {
+  assert.deepEqual(mergeIntervals([[60, 120], [100, 180], [200, 210]]), [[60, 180], [200, 210]]);
+  const free = freeSlots([[9 * 60, 12 * 60], [13 * 60, 16 * 60]], { dayStart: 8 * 60, dayEnd: 18 * 60, minMinutes: 30 });
+  assert.deepEqual(free, [[480, 540], [720, 780], [960, 1080]]);
+  const { placed, unplaced } = autoPlace(
+    [
+      { id: 'big', due_date: '2026-10-20', duration_minutes: 90, priority: 'normal' },
+      { id: 'urgent', due_date: '2026-10-19', duration_minutes: 50, priority: 'high' },
+      { id: 'huge', due_date: '2026-10-19', duration_minutes: 600 },
+    ],
+    { '2026-10-19': [[480, 540]], '2026-10-20': [[600, 720]] },
+  );
+  assert.deepEqual(placed.find((p) => p.id === 'urgent'), { id: 'urgent', date: '2026-10-19', start_time: '08:00' });
+  assert.deepEqual(placed.find((p) => p.id === 'big'), { id: 'big', date: '2026-10-20', start_time: '10:00' });
+  assert.deepEqual(unplaced, ['huge']);
+});
+
+test('backward plans pull late steps to today', () => {
+  const steps = resolvePlan('2026-10-30', [{ title: '원안', offset: -21, minutes: 60 }, { title: '검토', offset: -5, minutes: 30 }], '2026-10-17');
+  assert.equal(steps[0].due_date, '2026-10-17');
+  assert.equal(steps[0].late, true);
+  assert.equal(steps[1].due_date, '2026-10-25');
+  assert.equal(steps[1].late, false);
+});
+
+test('ICS generation and patching', () => {
+  const ics = makeIcs([
+    { uid: 'a@x', title: '수업, 준비; 끝', date: '2026-10-19', time: '23:30', duration: 60 },
+    { uid: 'b@x', title: '종일', date: '2026-10-20' },
+  ]);
+  assert.match(ics, /DTEND;TZID=Asia\/Seoul:20261020T003000/);
+  assert.ok(ics.includes('SUMMARY:수업\\, 준비\\; 끝'));
+  assert.match(ics, /DTSTART;VALUE=DATE:20261020/);
+  assert.ok(ics.split('\r\n').every((l) => l.length <= 75));
+  const patched = patchTaskIcs(ics.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT\r\n(?=BEGIN:VEVENT)/, ''), { title: '바뀜', due_date: '2026-11-01', start_time: '09:00', duration_minutes: 30 });
+  assert.match(patched, /SUMMARY:바뀜/);
+  assert.match(patched, /DTSTART;TZID=Asia\/Seoul:20261101T090000/);
+  assert.ok(foldIcs('x'.repeat(200)).includes('\r\n '));
+});
+
+test('mail html to text', () => {
+  assert.equal(htmlToText('<p>안녕<br>하세요</p><script>x</script>&amp;'), '안녕\n하세요\n &');
+});

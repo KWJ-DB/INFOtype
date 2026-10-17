@@ -1,0 +1,309 @@
+// @ts-check
+import { Router } from 'express';
+import { buildSet, exec, many, one, tx } from '../db/pool.js';
+import { getUser, userSettings } from '../lib/accounts.js';
+import { uuid } from '../lib/crypto.js';
+import { addDays, dateRange, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { externalEvents } from '../lib/external-calendar.js';
+import { freeSlots, interval, PLAN_TEMPLATES, resolvePlan } from '../lib/scheduler.js';
+import { parse, z, zColor, zDate, zInt, zText, zTime, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
+import { withDefaults } from './me.js';
+
+const router = Router();
+
+export const EVENT_CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
+
+// Recurring weekly events (학원, 동아리, 고정 회의 …) ------------------------------
+const recurringSchema = z
+  .object({
+    title: zTitle(180, '일정 이름'),
+    category: z.enum(/** @type {[string, ...string[]]} */ (EVENT_CATEGORIES)).default('개인'),
+    weekday: zInt(0, 6),
+    start_time: zTime,
+    end_time: zTime,
+    location: zText(180).default(''),
+    color: zColor.default(''),
+  })
+  .refine((v) => v.start_time < v.end_time, '끝나는 시간이 시작 시간보다 늦어야 해요.');
+
+router.get('/recurring-events', async (req, res) => {
+  res.json(await many('SELECT * FROM recurring_events WHERE user_id=$1 ORDER BY weekday, start_time', [req.session.userId]));
+});
+router.post('/recurring-events', async (req, res) => {
+  const b = parse(recurringSchema, req.body);
+  res.status(201).json(
+    await one(
+      `INSERT INTO recurring_events(id,user_id,title,category,weekday,start_time,end_time,location,color,created_at,updated_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),now()) RETURNING *`,
+      [uuid(), req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color],
+    ),
+  );
+});
+router.patch('/recurring-events/:id', async (req, res) => {
+  const old = await one('SELECT * FROM recurring_events WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!old) throw notFound('일정을 찾을 수 없어요.');
+  const b = parse(recurringSchema, { ...old, ...req.body });
+  res.json(
+    await one(
+      `UPDATE recurring_events SET title=$3,category=$4,weekday=$5,start_time=$6,end_time=$7,location=$8,color=$9,updated_at=now()
+       WHERE id=$1 AND user_id=$2 RETURNING *`,
+      [old.id, req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color],
+    ),
+  );
+});
+router.delete('/recurring-events/:id', async (req, res) => {
+  if (!(await exec('DELETE FROM recurring_events WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound();
+  res.json({ ok: true });
+});
+
+// One-off changes for a specific week (이번 주 변동사항) ---------------------------
+const changeSchema = z
+  .object({
+    date: zDate,
+    title: zTitle(180, '일정 이름'),
+    category: z.enum(/** @type {[string, ...string[]]} */ (EVENT_CATEGORIES)).default('개인'),
+    start_time: z.union([z.literal(''), zTime]).default(''),
+    end_time: z.union([z.literal(''), zTime]).default(''),
+    location: zText(180).default(''),
+  })
+  .refine((v) => !v.start_time || !v.end_time || v.start_time < v.end_time, '끝나는 시간이 시작 시간보다 늦어야 해요.');
+
+router.get('/weekly-schedule', async (req, res) => {
+  const from = isValidDate(req.query.from) ? String(req.query.from) : mondayOf(todayKST());
+  const to = isValidDate(req.query.to) ? String(req.query.to) : addDays(from, 6);
+  if (to < from || to > addDays(from, 62)) throw badRequest('조회 기간을 확인해 주세요.');
+  res.json(await many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time', [req.session.userId, from, to]));
+});
+router.post('/weekly-schedule', async (req, res) => {
+  const b = parse(changeSchema, req.body);
+  res.status(201).json(
+    await one(
+      `INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time,location,created_at,updated_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),now()) RETURNING *`,
+      [uuid(), req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location],
+    ),
+  );
+});
+router.patch('/weekly-schedule/:id', async (req, res) => {
+  const old = await one('SELECT * FROM weekly_schedule_entries WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!old) throw notFound('일정을 찾을 수 없어요.');
+  const b = parse(changeSchema, { ...old, ...req.body });
+  res.json(
+    await one(
+      `UPDATE weekly_schedule_entries SET date=$3,title=$4,category=$5,start_time=$6,end_time=$7,location=$8,updated_at=now()
+       WHERE id=$1 AND user_id=$2 RETURNING *`,
+      [old.id, req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location],
+    ),
+  );
+});
+router.delete('/weekly-schedule/:id', async (req, res) => {
+  if (!(await exec('DELETE FROM weekly_schedule_entries WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound();
+  res.json({ ok: true });
+});
+
+// Fixed weekly timetable (주간 고정 시간표) ----------------------------------------
+const lessonSchema = z
+  .object({
+    weekday: zInt(0, 6),
+    period: zInt(1, 12),
+    subject: zTitle(80, '과목'),
+    start_time: zTimeOrNull.default(null),
+    end_time: zTimeOrNull.default(null),
+    room: zText(80).default(''),
+    grade_level: z.union([z.null(), z.literal(''), zInt(1, 12)]).transform((v) => (v === '' ? null : v)).default(null),
+    class_name: zText(40).default(''),
+    color: zColor.default(''),
+  })
+  .refine((v) => !v.start_time || !v.end_time || v.start_time < v.end_time, '끝나는 시간이 시작 시간보다 늦어야 해요.');
+
+router.get('/timetable', async (req, res) => {
+  res.json(await many('SELECT * FROM timetable WHERE user_id=$1 ORDER BY weekday, period', [req.session.userId]));
+});
+/** Upsert one cell (weekday + period). */
+router.put('/timetable', async (req, res) => {
+  const b = parse(lessonSchema, req.body);
+  res.json(
+    await one(
+      `INSERT INTO timetable(id,user_id,weekday,period,subject,start_time,end_time,room,grade_level,class_name,color)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       ON CONFLICT(user_id,weekday,period) DO UPDATE SET subject=excluded.subject,start_time=excluded.start_time,end_time=excluded.end_time,
+         room=excluded.room,grade_level=excluded.grade_level,class_name=excluded.class_name,color=excluded.color
+       RETURNING *`,
+      [uuid(), req.session.userId, b.weekday, b.period, b.subject, b.start_time, b.end_time, b.room, b.grade_level, b.class_name, b.color],
+    ),
+  );
+});
+router.delete('/timetable/:id', async (req, res) => {
+  if (!(await exec('DELETE FROM timetable WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound();
+  res.json({ ok: true });
+});
+router.delete('/timetable', async (req, res) => {
+  await exec('DELETE FROM timetable WHERE user_id=$1', [req.session.userId]);
+  res.json({ ok: true });
+});
+
+// Week view + free time ---------------------------------------------------------
+
+/**
+ * Everything that occupies time between `from` and `to`, plus free windows per day.
+ * @param {string} userId
+ * @param {string} from
+ * @param {string} to
+ * @param {{ external?: boolean }} [opts]
+ */
+export async function busyForRange(userId, from, to, opts = { external: true }) {
+  const settings = withDefaults(userSettings(await getUser(userId)));
+  const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
+  const [lessons, recurring, changes, tasks, external] = await Promise.all([
+    many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
+    many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
+    many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
+    many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 ORDER BY start_time NULLS LAST', [userId, from, to]),
+    opts.external === false ? Promise.resolve([]) : externalEvents(userId, from, to),
+  ]);
+  const dayStart = toMinutes(settings.dayStart);
+  const dayEnd = toMinutes(settings.dayEnd);
+
+  /** @type {Record<string, [number, number][]>} */
+  const free = {};
+  const days = [];
+  for (const date of dateRange(from, to)) {
+    const wd = weekdayOf(date);
+    /** @type {any[]} */
+    const blocks = [];
+    /** @type {any[]} */
+    const allDay = [];
+    const dayChanges = changes.filter((c) => c.date === date);
+    const cancels = dayChanges.filter((c) => c.category === '휴강' && c.start_time && c.end_time).map((c) => interval(c.start_time, c.end_time));
+
+    for (const l of lessons.filter((x) => x.weekday === wd)) {
+      const p = periodTimes.get(l.period);
+      const start = l.start_time || p?.start;
+      const end = l.end_time || p?.end;
+      if (!start) continue;
+      const [s, e] = interval(start, end, 50);
+      const cancelled = cancels.some(([cs, ce]) => cs < e && ce > s);
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, grade_level: l.grade_level, class_name: l.class_name, room: l.room, color: l.color, cancelled });
+    }
+    for (const r of recurring.filter((x) => x.weekday === wd)) {
+      const [s, e] = interval(r.start_time, r.end_time);
+      blocks.push({ kind: 'recurring', id: r.id, title: r.title, category: r.category, start: s, end: e, location: r.location, color: r.color });
+    }
+    for (const c of dayChanges) {
+      if (c.category === '휴강') {
+        blocks.push({ kind: 'change', id: c.id, title: c.title, category: c.category, start: c.start_time ? toMinutes(c.start_time) : null, end: c.end_time ? toMinutes(c.end_time) : null, cancelled: true });
+        continue;
+      }
+      if (!c.start_time) {
+        allDay.push({ kind: 'change', id: c.id, title: c.title, category: c.category, location: c.location });
+        continue;
+      }
+      const [s, e] = interval(c.start_time, c.end_time);
+      blocks.push({ kind: 'change', id: c.id, title: c.title, category: c.category, start: s, end: e, location: c.location });
+    }
+    for (const t of tasks.filter((x) => x.due_date === date)) {
+      if (!t.start_time) {
+        allDay.push({ kind: 'task', id: t.id, title: t.title, completed: t.completed, priority: t.priority, duration: t.duration_minutes });
+        continue;
+      }
+      const [s, e] = interval(t.start_time, null, t.duration_minutes);
+      blocks.push({ kind: 'task', id: t.id, title: t.title, start: s, end: e, completed: t.completed, priority: t.priority });
+    }
+    for (const x of external.filter((e) => e.date === date)) {
+      if (x.allDay || !x.time) {
+        allDay.push({ kind: 'external', id: x.uid, title: x.title, source: x.source, color: x.color });
+        continue;
+      }
+      const [s, e] = interval(x.time, x.endTime || null, x.duration);
+      blocks.push({ kind: 'external', id: x.uid, title: x.title, start: s, end: e, source: x.source, color: x.color });
+    }
+
+    blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+    const busy = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => /** @type {[number, number]} */ ([b.start, b.end]));
+    const today = todayKST();
+    let windowStart = dayStart;
+    if (date === today) {
+      const now = new Date();
+      const nowMin = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(now)) * 60 + now.getUTCMinutes();
+      windowStart = Math.max(dayStart, Math.ceil(nowMin / 5) * 5);
+    }
+    const slots = date < today ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
+    free[date] = slots;
+    days.push({ date, weekday: wd, blocks, allDay, free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
+  }
+  return { days, free, settings };
+}
+
+router.get('/schedule/week', async (req, res) => {
+  const from = isValidDate(req.query.from) ? String(req.query.from) : mondayOf(todayKST());
+  const span = Math.min(14, Math.max(1, Number(req.query.days) || 7));
+  const to = addDays(from, span - 1);
+  const { days } = await busyForRange(req.session.userId, from, to, { external: req.query.external !== '0' });
+  res.json({ from, to, days });
+});
+
+// Backward plans (마감일 역산) -------------------------------------------------------
+router.get('/plans/templates', (_req, res) => {
+  res.json(Object.entries(PLAN_TEMPLATES).map(([id, t]) => ({ id, label: t.label, steps: t.steps })));
+});
+
+router.get('/plans', async (req, res) => {
+  res.json(
+    await many(
+      `SELECT p.*, count(t.id)::int AS task_count, count(t.id) FILTER (WHERE t.completed)::int AS done_count
+       FROM plans p LEFT JOIN tasks t ON t.plan_id=p.id WHERE p.user_id=$1 GROUP BY p.id ORDER BY p.target_date`,
+      [req.session.userId],
+    ),
+  );
+});
+
+const planSchema = z.object({
+  title: zTitle(160, '계획 이름'),
+  template: zText(40).default('custom'),
+  target_date: zDate,
+  assessment_id: zUuidOrNull.default(null),
+  category: zText(40).default('계획'),
+  steps: z
+    .array(z.object({ title: zTitle(160, '단계 이름'), offset: zInt(-365, 60), minutes: zInt(5, 1440).default(60) }))
+    .min(1, '단계를 하나 이상 넣어 주세요.')
+    .max(30),
+});
+
+/** Preview without saving: returns resolved dates. */
+router.post('/plans/preview', async (req, res) => {
+  const b = parse(planSchema, req.body);
+  res.json(resolvePlan(b.target_date, b.steps, todayKST()));
+});
+
+router.post('/plans', async (req, res) => {
+  const b = parse(planSchema, req.body);
+  const userId = req.session.userId;
+  if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
+  const resolved = resolvePlan(b.target_date, b.steps, todayKST());
+  const plan = await tx(async (client) => {
+    const p = await one(
+      'INSERT INTO plans(id,user_id,title,template,target_date,assessment_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
+      [uuid(), userId, b.title, b.template, b.target_date, b.assessment_id],
+      client,
+    );
+    for (const step of resolved) {
+      await exec(
+        `INSERT INTO tasks(id,user_id,title,description,due_date,duration_minutes,category,priority,assessment_id,plan_id,kind,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'plan',now(),now())`,
+        [uuid(), userId, step.title, `${b.title} · 목표일 ${b.target_date}${step.late ? ` (원래 ${step.ideal_date})` : ''}`, step.due_date, step.duration_minutes, b.category,
+          step.late ? 'high' : 'normal', b.assessment_id, /** @type {any} */ (p).id],
+        client,
+      );
+    }
+    return p;
+  });
+  res.status(201).json({ plan, tasks: resolved });
+});
+
+router.delete('/plans/:id', async (req, res) => {
+  if (!(await exec('DELETE FROM plans WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('계획을 찾을 수 없어요.');
+  res.json({ ok: true });
+});
+
+export default router;

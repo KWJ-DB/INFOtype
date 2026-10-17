@@ -1,0 +1,116 @@
+// @ts-check
+import { Router } from 'express';
+import { exec, many, one } from '../db/pool.js';
+import { getUser, integrationStatus, maskPhone, saveSettings, userPhone, userSettings } from '../lib/accounts.js';
+import { addDays, mondayOf, todayKST } from '../lib/dates.js';
+import { notFound } from '../lib/errors.js';
+import { parse, z, zBool, zInt, zText, zTime } from '../lib/validate.js';
+
+const router = Router();
+
+export const DEFAULT_PERIODS = [
+  { period: 1, start: '08:40', end: '09:30' },
+  { period: 2, start: '09:40', end: '10:30' },
+  { period: 3, start: '10:40', end: '11:30' },
+  { period: 4, start: '11:40', end: '12:30' },
+  { period: 5, start: '13:30', end: '14:20' },
+  { period: 6, start: '14:30', end: '15:20' },
+  { period: 7, start: '15:30', end: '16:20' },
+];
+
+export function withDefaults(/** @type {Record<string, any>} */ s) {
+  return {
+    role: null,
+    schoolLevel: 'his',
+    defaultSchoolYear: 1,
+    defaultSemester: 1,
+    dayStart: '07:00',
+    dayEnd: '23:00',
+    timetableColorBy: 'grade',
+    projectCategories: ['학교', '개인', '가족'],
+    periods: DEFAULT_PERIODS,
+    dailyKakao: false,
+    dailyKakaoTime: '20:00',
+    ...s,
+  };
+}
+
+router.get('/me', async (req, res) => {
+  const user = await getUser(req.session.userId);
+  if (!user) throw notFound();
+  const passkeys = Number((await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [user.id]))?.c || 0);
+  res.json({
+    id: user.id,
+    name: user.display_name || '',
+    phone: maskPhone(userPhone(user)),
+    noticeConsent: Boolean(user.notice_consent),
+    createdAt: user.created_at,
+    passkeyCount: passkeys,
+    settings: withDefaults(userSettings(user)),
+    integrations: await integrationStatus(user.id),
+    csrfToken: req.session.csrfToken,
+  });
+});
+
+router.patch('/me', async (req, res) => {
+  const body = parse(z.object({ name: zText(40).min(1, '이름을 입력해 주세요.').optional(), noticeConsent: z.boolean().optional() }), req.body);
+  if (body.name !== undefined) await exec('UPDATE users SET display_name=$1 WHERE id=$2', [body.name, req.session.userId]);
+  if (body.noticeConsent !== undefined) await exec('UPDATE users SET notice_consent=$1, consent_at=now() WHERE id=$2', [body.noticeConsent, req.session.userId]);
+  res.json({ ok: true });
+});
+
+const settingsSchema = z
+  .object({
+    role: z.enum(['teacher', 'student']),
+    schoolName: zText(80),
+    schoolLevel: z.enum(['els', 'mis', 'his']),
+    schoolOfficeCode: zText(10),
+    schoolCode: zText(10),
+    schoolGrade: zText(2),
+    schoolClass: zText(10),
+    defaultSchoolYear: zInt(1, 12),
+    defaultSemester: zInt(1, 2),
+    dayStart: zTime,
+    dayEnd: zTime,
+    timetableColorBy: z.enum(['grade', 'subject']),
+    projectCategories: z.array(zText(20).min(1)).min(1).max(12),
+    periods: z.array(z.object({ period: zInt(1, 12), start: zTime, end: zTime })).max(12),
+    dailyKakao: zBool,
+    dailyKakaoTime: zTime,
+  })
+  .partial()
+  .refine((s) => !s.dayStart || !s.dayEnd || s.dayStart < s.dayEnd, '하루 시작 시간은 끝 시간보다 빨라야 해요.');
+
+router.patch('/settings', async (req, res) => {
+  const patch = parse(settingsSchema, req.body);
+  const user = await getUser(req.session.userId);
+  const next = { ...userSettings(user), ...patch };
+  await saveSettings(req.session.userId, next);
+  res.json({ ok: true, settings: withDefaults(next) });
+});
+
+/** Everything the home screen needs in one round trip. */
+router.get('/dashboard', async (req, res) => {
+  const userId = req.session.userId;
+  const today = todayKST();
+  const monday = mondayOf(today);
+  const sunday = addDays(monday, 6);
+  const [todayTasks, overdue, upcoming, projects, memos, weekChanges, counts, recentFiles] = await Promise.all([
+    many(`SELECT * FROM tasks WHERE user_id=$1 AND due_date=$2 ORDER BY completed, start_time NULLS LAST, priority`, [userId, today]),
+    many(`SELECT * FROM tasks WHERE user_id=$1 AND due_date<$2 AND completed=false ORDER BY due_date LIMIT 20`, [userId, today]),
+    many(`SELECT * FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3 AND status<>'submitted' ORDER BY deadline LIMIT 12`, [userId, today, addDays(today, 30)]),
+    many(`SELECT p.*, (SELECT max(log_date) FROM project_logs l WHERE l.project_id=p.id) AS last_log
+          FROM projects p WHERE user_id=$1 AND status='active' ORDER BY pinned DESC, due_date NULLS LAST LIMIT 6`, [userId]),
+    many(`SELECT id, title, body, color, pinned, updated_at, drawing IS NOT NULL AS has_drawing FROM memos WHERE user_id=$1 ORDER BY pinned DESC, updated_at DESC LIMIT 4`, [userId]),
+    many(`SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time`, [userId, monday, sunday]),
+    one(`SELECT
+          (SELECT count(*)::int FROM files WHERE user_id=$1) AS files,
+          (SELECT count(*)::int FROM tasks WHERE user_id=$1 AND completed=false AND due_date BETWEEN $2 AND $3) AS week_open,
+          (SELECT count(*)::int FROM tasks WHERE user_id=$1 AND completed=true AND due_date BETWEEN $2 AND $3) AS week_done,
+          (SELECT count(*)::int FROM projects WHERE user_id=$1 AND status='active') AS active_projects`, [userId, monday, sunday]),
+    many(`SELECT id, original_name, mime_type, size, created_at FROM files WHERE user_id=$1 ORDER BY created_at DESC LIMIT 5`, [userId]),
+  ]);
+  res.json({ today, monday, sunday, todayTasks, overdue, upcoming, projects, memos, weekChanges, counts, recentFiles });
+});
+
+export default router;

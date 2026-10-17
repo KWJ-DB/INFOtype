@@ -1,0 +1,223 @@
+// @ts-check
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Client, pool, resetDatabase, startServer } from './helpers.js';
+import { addDays, mondayOf, todayKST } from '../server/lib/dates.js';
+
+/** @type {import('node:http').Server} */
+let server;
+/** @type {string} */
+let base;
+
+before(async () => {
+  await resetDatabase();
+  ({ server, base } = await startServer());
+});
+after(async () => {
+  server.close();
+  await pool.end();
+});
+
+test('health and auth status', async () => {
+  const c = new Client(base);
+  const health = await c.get('/api/health');
+  assert.equal(health.status, 200);
+  assert.equal(health.data.database, 'connected');
+  const status = await c.get('/api/auth/status');
+  assert.equal(status.data.registrationOpen, true);
+  assert.equal(status.data.authenticated, false);
+  assert.ok(status.data.csrfToken);
+});
+
+test('protected routes require a session and CSRF token', async () => {
+  const c = new Client(base);
+  assert.equal((await c.get('/api/tasks')).status, 401);
+  await c.login();
+  const token = c.csrf;
+  c.csrf = '';
+  assert.equal((await c.post('/api/tasks', { title: 'x' })).status, 403);
+  c.csrf = token;
+  assert.equal((await c.post('/api/tasks', { title: 'x' })).status, 201);
+});
+
+test('first registration validates input, then closes', async () => {
+  const c = new Client(base);
+  await c.get('/api/auth/status');
+  const bad = await c.post('/api/auth/register', { name: '김선생', phone: '010-1111-2222', dob: '1990-03-01', setupSecret: 'wrong', agreeTerms: true });
+  assert.equal(bad.status, 401);
+  const noConsent = await c.post('/api/auth/register', { name: '김선생', phone: '010-1111-2222', dob: '1990-03-01', setupSecret: 'test-setup-secret' });
+  assert.equal(noConsent.status, 400);
+  assert.match(noConsent.data.error, /동의/);
+  // A user already exists (created by earlier tests), so a brand-new phone is refused.
+  const closed = await c.post('/api/auth/register', { name: '김선생', phone: '010-1111-2222', dob: '1990-03-01', setupSecret: 'test-setup-secret', agreeTerms: true });
+  assert.equal(closed.status, 403);
+});
+
+test('tasks: validation, CRUD and isolation between users', async () => {
+  const a = new Client(base);
+  await a.login();
+  const invalid = await a.post('/api/tasks', { title: '', due_date: '2026-02-30' });
+  assert.equal(invalid.status, 400);
+  const created = await a.post('/api/tasks', { title: '원안 검토', due_date: todayKST(), duration_minutes: 45, priority: 'high' });
+  assert.equal(created.status, 201);
+  const id = created.data.id;
+  const patched = await a.patch(`/api/tasks/${id}`, { completed: true });
+  assert.equal(patched.data.completed, true);
+
+  const b = new Client(base);
+  await b.login();
+  assert.equal((await b.patch(`/api/tasks/${id}`, { title: 'hack' })).status, 404);
+  assert.equal((await b.del(`/api/tasks/${id}`)).status, 404);
+  assert.equal((await b.get('/api/tasks')).data.length, 0);
+  assert.equal((await a.del(`/api/tasks/${id}`)).status, 200);
+});
+
+test('timetable, weekly changes, free time and auto placement', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = mondayOf(addDays(todayKST(), 7)); // next week, so "now" never trims the day
+  await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00' });
+  const lesson = await c.put('/api/timetable', { weekday: 1, period: 1, subject: '정보', grade_level: 2, class_name: '3반' });
+  assert.equal(lesson.status, 200);
+  await c.put('/api/timetable', { weekday: 1, period: 2, subject: '정보', grade_level: 1, class_name: '1반', start_time: '10:00', end_time: '10:50' });
+  await c.post('/api/recurring-events', { title: '교과 협의회', weekday: 1, start_time: '15:00', end_time: '16:00', category: '회의' });
+  await c.post('/api/weekly-schedule', { date: monday, title: '1교시 휴강', category: '휴강', start_time: '08:40', end_time: '09:30' });
+
+  const week = await c.get(`/api/schedule/week?from=${monday}&external=0`);
+  assert.equal(week.status, 200);
+  const day = week.data.days[0];
+  const first = day.blocks.find((/** @type {any} */ b) => b.kind === 'lesson' && b.period === 1);
+  assert.equal(first.cancelled, true, 'period 1 is cancelled by the 휴강 change');
+  assert.equal(first.start, 8 * 60 + 40, 'default bell schedule fills the time');
+  assert.deepEqual(day.free[0], [480, 600], 'cancelled lesson frees 08:00–10:00');
+
+  await c.post('/api/tasks', { title: '채점', due_date: monday, duration_minutes: 90 });
+  const placed = await c.post('/api/tasks/auto-place', { from: monday, to: addDays(monday, 4) });
+  assert.equal(placed.data.placed.length, 1);
+  assert.equal(placed.data.placed[0].start_time, '08:00');
+});
+
+test('backward plan creates dated tasks and deletes them together', async () => {
+  const c = new Client(base);
+  await c.login();
+  const templates = await c.get('/api/plans/templates');
+  const exam = templates.data.find((/** @type {any} */ t) => t.id === 'exam-teacher');
+  const target = addDays(todayKST(), 40);
+  const made = await c.post('/api/plans', { title: '2학기 기말 정보', target_date: target, template: 'exam-teacher', steps: exam.steps });
+  assert.equal(made.status, 201);
+  const tasks = (await c.get('/api/tasks')).data;
+  assert.equal(tasks.length, exam.steps.length);
+  assert.ok(tasks.some((/** @type {any} */ t) => t.due_date === addDays(target, -14) && t.title === '원안 제출'));
+  await c.del(`/api/plans/${made.data.plan.id}`);
+  assert.equal((await c.get('/api/tasks')).data.length, 0);
+});
+
+test('gradebook end to end with rubric and CSV export', async () => {
+  const c = new Client(base);
+  await c.login();
+  const book = await c.post('/api/gradebooks', { title: '정보 2학기', subject: '정보', class_label: '2-3', school_year: 2, semester: 2 });
+  assert.equal(book.status, 201);
+  const id = book.data.book.id;
+  assert.equal(book.data.items.length, 2);
+  const [written, perf] = book.data.items;
+  // Turn the performance item into a rubric item worth 20 points.
+  const rubric = [
+    { criterion: '알고리즘 설계', levels: [{ label: '우수', points: 10 }, { label: '보통', points: 6 }, { label: '미흡', points: 3 }] },
+    { criterion: '코드 품질', levels: [{ label: '우수', points: 10 }, { label: '미흡', points: 4 }] },
+  ];
+  const withRubric = await c.patch(`/api/gradebooks/${id}/items/${perf.id}`, { rubric });
+  assert.equal(withRubric.data.items.find((/** @type {any} */ i) => i.id === perf.id).max_score, 20);
+  const roster = await c.post(`/api/gradebooks/${id}/students`, { students: [{ number: 1, name: '가나다' }, { number: 2, name: '라마바' }] });
+  const [s1, s2] = roster.data.students;
+  const over = await c.put(`/api/gradebooks/${id}/scores`, { scores: [{ student_id: s1.id, item_id: written.id, score: 101 }] });
+  assert.equal(over.status, 400);
+  const scored = await c.put(`/api/gradebooks/${id}/scores`, {
+    scores: [
+      { student_id: s1.id, item_id: written.id, score: 92 },
+      { student_id: s1.id, item_id: perf.id, rubric_levels: { 0: 0, 1: 0 } },
+      { student_id: s2.id, item_id: written.id, score: 70 },
+      { student_id: s2.id, item_id: perf.id, rubric_levels: { 0: 1, 1: 1 } },
+    ],
+  });
+  const rows = scored.data.computed.rows;
+  const r1 = rows.find((/** @type {any} */ r) => r.student_id === s1.id);
+  const r2 = rows.find((/** @type {any} */ r) => r.student_id === s2.id);
+  assert.equal(r1.total, 95.2); // 92*0.6 + 20/20*40
+  assert.equal(r1.letter, 'A');
+  assert.equal(r2.total, 62); // 70*0.6 + 10/20*40
+  assert.equal(r2.letter, 'D');
+  const csv = await c.get(`/api/gradebooks/${id}/export.csv`);
+  assert.equal(csv.status, 200);
+  assert.ok(String(csv.data).replace(/^\uFEFF/, '').startsWith('번호,이름'));
+  const dup = await c.post(`/api/gradebooks/${id}/duplicate`, { title: '정보 2학기', class_label: '2-4' });
+  assert.equal(dup.data.students.length, 2);
+  assert.equal(dup.data.scores.length, 0);
+  const list = await c.get('/api/gradebooks');
+  assert.equal(list.data.length, 2);
+});
+
+test('projects with dated logs, memos with drawings, search', async () => {
+  const c = new Client(base);
+  await c.login();
+  const p = await c.post('/api/projects', { title: '라즈베리파이 자율주행차', category: '학교' });
+  const log = await c.post(`/api/projects/${p.data.id}/logs`, { kind: 'code', language: 'python', note: 'print("hi")', progress: 30 });
+  assert.equal(log.status, 201);
+  const detail = await c.get(`/api/projects/${p.data.id}`);
+  assert.equal(detail.data.project.progress, 30);
+  assert.equal(detail.data.logs.length, 1);
+  const memo = await c.post('/api/memos', { title: '아이디어', drawing: { width: 300, height: 200, strokes: [{ tool: 'pen', color: '#000000', size: 3, points: [[1, 2, 0.5], [3, 4, 0.5]] }] } });
+  assert.equal(memo.status, 201);
+  const empty = await c.post('/api/memos', {});
+  assert.equal(empty.status, 400);
+  const found = await c.get('/api/search?q=' + encodeURIComponent('자율'));
+  assert.ok(found.data.some((/** @type {any} */ r) => r.type === 'project'));
+});
+
+test('assessments and file uploads (local storage)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const a = await c.post('/api/assessments', { title: '프로그래밍 수행평가', subject: '정보', deadline: addDays(todayKST(), 10), report_required: true });
+  assert.equal(a.status, 201);
+  const blocked = await c.patch(`/api/assessments/${a.data.id}`, { status: 'submitted' });
+  assert.equal(blocked.status, 400);
+  const form = new FormData();
+  form.append('files', new Blob(['hello 정보'], { type: 'text/plain' }), '보고서.txt');
+  form.append('assessment_id', a.data.id);
+  form.append('kind', 'report');
+  const up = await c.request('POST', '/api/files', form);
+  assert.equal(up.status, 201);
+  assert.equal(up.data.files[0].original_name, '보고서.txt');
+  const content = await c.get(`/api/files/${up.data.files[0].id}/content`);
+  assert.equal(content.data, 'hello 정보');
+  assert.equal((await c.patch(`/api/assessments/${a.data.id}`, { status: 'submitted' })).status, 200);
+  const exe = new FormData();
+  exe.append('files', new Blob(['MZ']), 'virus.exe');
+  assert.equal((await c.request('POST', '/api/files', exe)).status, 400);
+  assert.equal((await c.del(`/api/files/${up.data.files[0].id}`)).status, 200);
+});
+
+test('calendar export and subscription feed', async () => {
+  const c = new Client(base);
+  await c.login();
+  await c.post('/api/tasks', { title: '학부모 상담', due_date: todayKST(), start_time: '16:00' });
+  const feed = await c.get('/api/calendar/feed');
+  const path = new URL(feed.data.url).pathname;
+  const anon = new Client(base);
+  const ics = await anon.get(path);
+  assert.equal(ics.status, 200);
+  assert.match(String(ics.data), /SUMMARY:학부모 상담/);
+  assert.equal((await anon.get('/calendar/feed/not-a-real-token-123456789.ics')).status, 404);
+});
+
+test('dashboard summary', async () => {
+  const c = new Client(base);
+  await c.login();
+  await c.post('/api/tasks', { title: '오늘 할 일', due_date: todayKST() });
+  const d = await c.get('/api/dashboard');
+  assert.equal(d.status, 200);
+  assert.equal(d.data.todayTasks.length, 1);
+  const me = await c.get('/api/me');
+  assert.equal(me.data.settings.role, null);
+  assert.equal((await c.patch('/api/settings', { role: 'teacher', periods: [{ period: 1, start: '09:00', end: '09:45' }] })).status, 200);
+  assert.equal((await c.patch('/api/settings', { dayStart: '20:00', dayEnd: '08:00' })).status, 400);
+});
