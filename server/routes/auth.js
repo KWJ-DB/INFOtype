@@ -29,9 +29,10 @@ export function normalizePhone(/** @type {string} */ input) {
 const regenerate = (/** @type {import('express').Request} */ req) =>
   new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve(undefined))));
 
-async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId) {
+async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId, verified = false) {
   await regenerate(req);
   req.session.userId = userId;
+  if (verified) req.session.verifiedAt = Date.now();
   req.session.csrfToken = randomToken();
   return req.session.csrfToken;
 }
@@ -92,7 +93,7 @@ router.post('/register', authLimiter, async (req, res) => {
     );
     user = await getUser(id);
   }
-  const csrfToken = await signIn(req, /** @type {any} */ (user).id);
+  const csrfToken = await signIn(req, /** @type {any} */ (user).id, true);
   res.status(201).json({ ok: true, passkeyRequired: true, csrfToken });
 });
 
@@ -131,7 +132,7 @@ router.post('/passkey/verify', authLimiter, async (req, res) => {
   if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
   await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
   const user = await getUser(passkey.user_id);
-  const csrfToken = await signIn(req, passkey.user_id);
+  const csrfToken = await signIn(req, passkey.user_id, true);
   res.json({ ok: true, csrfToken, name: user?.display_name || '' });
 });
 
@@ -171,7 +172,7 @@ passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => 
     rpName: config.rpName,
     rpID: config.rpId,
     userID: new TextEncoder().encode(user.id),
-    userName: user.display_name ? `${user.display_name} · INFOtype` : `infotype-${user.id.slice(0, 8)}`,
+    userName: user.display_name || `infotype-${user.id.slice(0, 8)}`,
     userDisplayName: user.display_name || 'INFOtype 계정',
     attestationType: 'none',
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
@@ -201,14 +202,59 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
   }
   if (!verification.verified || !verification.registrationInfo) throw badRequest('패스키 등록을 확인하지 못했어요.');
   const info = verification.registrationInfo;
-  const name = z.string().trim().max(40).catch('').parse(req.body?.name) || guessDeviceName(req.get('user-agent'));
+  const name = z.string().trim().max(40).catch('').parse(req.body?.name) || (await getUser(req.session.userId))?.display_name || guessDeviceName(req.get('user-agent'));
   await exec(
     `INSERT INTO passkeys(id, user_id, name, credential_id, public_key, counter, transports_json, device_type, backed_up, created_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now())`,
     [uuid(), req.session.userId, name, info.credential.id, Buffer.from(info.credential.publicKey).toString('base64url'), Number(info.credential.counter || 0),
       JSON.stringify(info.credential.transports || []), info.credentialDeviceType || null, Boolean(info.credentialBackedUp)],
   );
+  req.session.verifiedAt = Date.now();
   res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
+});
+
+/** Re-check a passkey (Face ID / Touch ID via iCloud Keychain) before changing or saving anything. */
+passkeyAccountRoutes.post('/auth/step-up/options', async (req, res) => {
+  const mine = await passkeyRows(req.session.userId);
+  const options = await generateAuthenticationOptions({
+    rpID: config.rpId,
+    userVerification: 'required',
+    allowCredentials: mine.map((p) => ({ id: p.credential_id, transports: Array.isArray(p.transports_json) ? p.transports_json : [] })),
+    timeout: 60_000,
+  });
+  req.session.webauthn = { challenge: options.challenge, mode: 'authentication' };
+  res.json(options);
+});
+
+passkeyAccountRoutes.post('/auth/step-up/verify', async (req, res) => {
+  const response = req.body?.response;
+  const pending = req.session.webauthn;
+  if (!pending || pending.mode !== 'authentication' || !response?.id) throw badRequest('인증 요청이 만료되었어요. 다시 시도해 주세요.');
+  delete req.session.webauthn;
+  const passkey = await one('SELECT * FROM passkeys WHERE credential_id=$1 AND user_id=$2', [response.id, req.session.userId]);
+  if (!passkey) throw unauthorized('내 계정에 등록된 패스키가 아니에요.');
+  let result;
+  try {
+    result = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: pending.challenge,
+      expectedOrigin: config.baseUrl,
+      expectedRPID: config.rpId,
+      requireUserVerification: true,
+      credential: {
+        id: passkey.credential_id,
+        publicKey: Buffer.from(passkey.public_key, 'base64url'),
+        counter: Number(passkey.counter),
+        transports: Array.isArray(passkey.transports_json) ? passkey.transports_json : [],
+      },
+    });
+  } catch {
+    throw unauthorized('패스키를 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+  if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
+  await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
+  req.session.verifiedAt = Date.now();
+  res.json({ ok: true });
 });
 
 passkeyAccountRoutes.get('/security/passkeys', async (req, res) => {

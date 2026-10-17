@@ -495,3 +495,21 @@ test('NEIS timetable: class input is normalised and problems are explained', asy
     assert.equal(r.data.steps[0].ok, false, 'unconfigured school is reported first');
   } finally { fake.restore(); }
 });
+
+test('saving needs a recent passkey check once the account has a passkey', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const ok = await c.patch('/api/settings', { dailyStudyGoal: 120 });
+  assert.equal(ok.status, 200, 'no passkey yet: not locked out');
+  await pool.query(
+    `INSERT INTO passkeys(id,user_id,name,credential_id,public_key,counter,transports_json,created_at) VALUES(gen_random_uuid(),$1,'테스트','cred-step-up','AA',0,'[]',now())`,
+    [userId],
+  );
+  const blocked = await c.patch('/api/settings', { dailyStudyGoal: 130 });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.data.code, 'PASSKEY_REQUIRED');
+  const opts = await c.post('/api/auth/step-up/options');
+  assert.equal(opts.status, 200);
+  assert.equal(opts.data.allowCredentials[0].id, 'cred-step-up');
+  await pool.query(`DELETE FROM passkeys WHERE credential_id='cred-step-up'`);
+});

@@ -36,6 +36,27 @@ export function csrfGuard(req, _res, next) {
   next();
 }
 
+/** How long a passkey check stays valid for saving/changing things. */
+export const PASSKEY_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Saving or changing anything needs a recent passkey check (the keychain prompt).
+ * Accounts without a passkey are not locked out, and the passkey endpoints themselves are exempt.
+ * @type {import('express').RequestHandler}
+ */
+export async function requireRecentPasskey(req, _res, next) {
+  try {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || req.path.startsWith('/auth/')) return next();
+    if (req.session.verifiedAt && Date.now() - req.session.verifiedAt < PASSKEY_WINDOW_MS) return next();
+    const { one } = await import('./db/pool.js');
+    const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);
+    if (!row?.c) return next();
+    return next(new HttpError(403, '키체인(패스키) 확인이 필요해요.', { code: 'PASSKEY_REQUIRED' }));
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export function ensureCsrf(/** @type {import('express').Request} */ req) {
   if (!req.session.csrfToken) req.session.csrfToken = randomToken();
   return req.session.csrfToken;
