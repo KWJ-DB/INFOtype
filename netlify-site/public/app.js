@@ -180,13 +180,14 @@ function renderSchedule() {
     const entries=[
       ...state.data.tasks.filter(t=>t.due_date===day&&!t.completed).map(t=>({time:t.start_time||'',title:t.title,source:'할 일'})),
       ...(state.appleEvents||[]).filter(e=>e.date===day).map(e=>({time:e.time||'',title:e.title,source:e.calendarName||'Apple Calendar'})),
-      ...(state.data.timetable||[]).filter(t=>Number(t.weekday)===dayWd).map(t=>({time:t.start_time||String(t.period)+'교시',title:t.subject,source:'학교 시간표'})),
       ...(state.data.recurringEvents||[]).filter(t=>Number(t.weekday)===dayWd).map(t=>({time:t.start_time||'',title:t.title,source:t.category||'고정 일정'})),
       ...state.data.assessments.filter(a=>a.deadline===day&&a.status!=='submitted').map(a=>({time:'',title:a.title,source:'수행평가'})),
       ...state.data.projects.filter(p=>p.due_date===day&&p.status!=='done').map(p=>({time:'',title:p.title,source:'프로젝트 마감'}))
     ].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
     const schoolDay=(state.schoolWeek?.days||[]).find(d=>d.date===day);
     const neisRows=(schoolDay?.rows||[]).slice().sort((a,b)=>a.period-b.period);
+    const manualLessons=(state.data.timetable||[]).filter(t=>Number(t.weekday)===dayWd).sort((a,b)=>Number(a.period)-Number(b.period));
+    entries.push(...(neisRows.length ? neisRows.map(r=>({time:r.period+'교시',title:r.subject,source:'NEIS 학교 시간표'})) : manualLessons.map(t=>({time:t.start_time||String(t.period)+'교시',title:t.subject,source:'저장한 학교 시간표'}))));
     const meal=(state.mealWeek||[]).find(m=>m.date===day)?.meal;
     entries.push(...neisRows.map(r=>({time:r.period+'교시',title:r.subject,source:'NEIS 학교 시간표'})));
     if(meal?.rows?.length)entries.push({time:'점심',title:meal.rows.map(m=>m.menu).join(' · '),source:'학교 급식'});
