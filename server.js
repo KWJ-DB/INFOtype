@@ -845,10 +845,22 @@ app.post('/api/calendar/icloud/sync',asyncRoute(async(req,res)=>{
       for(const item of Object.values(parsed)){
         if(item.type!=='VEVENT'||!item.start||!item.uid)continue;
         const uid=String(item.uid),mapKey=calendar.url+'|'+uid;byUid.set(uid,{object,item,mapKey});
-        const taskId=uidToTaskId[mapKey];if(!taskId)continue;
+        let taskId=uidToTaskId[mapKey];
+        const remote=remoteSyncShape(item);
+        if(!taskId && uid.startsWith('infotype-task-') && uid.endsWith('@infotype.app')){
+          const candidate=uid.slice('infotype-task-'.length,-'@infotype.app'.length);
+          if(taskById.has(candidate)){taskId=candidate;uidToTaskId[mapKey]=candidate;snapshots[mapKey]=taskSyncShape(taskById.get(candidate));}
+        }
+        if(!taskId){
+          const taskIdNew=uuid(),now=nowISO();
+          await db.prepare('INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+            .run(taskIdNew,userId,remote.title,remote.description,remote.date,remote.time||null,remote.duration,'iCloud 캘린더 · '+String(calendar.displayName||calendar.displayname||'일정').slice(0,60),false,'normal',now,now);
+          const created={id:taskIdNew,user_id:userId,title:remote.title,description:remote.description,due_date:remote.date,start_time:remote.time||null,duration_minutes:remote.duration,category:'iCloud 캘린더 · '+String(calendar.displayName||calendar.displayname||'일정').slice(0,60),completed:false,priority:'normal',updated_at:now};
+          taskById.set(taskIdNew,created);uidToTaskId[mapKey]=taskIdNew;snapshots[mapKey]=remote;imported++;continue;
+        }
         const task=taskById.get(taskId);
         if(!task){delete uidToTaskId[mapKey];delete snapshots[mapKey];continue;}
-        const remote=remoteSyncShape(item),local=taskSyncShape(task),baseline=snapshots[mapKey];
+        const local=taskSyncShape(task),baseline=snapshots[mapKey];
         if(!baseline){
           await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?').run(remote.title,remote.description,remote.date,remote.time||null,remote.duration,nowISO(),task.id,userId);
           taskById.set(task.id,{...task,title:remote.title,description:remote.description,due_date:remote.date,start_time:remote.time||null,duration_minutes:remote.duration});snapshots[mapKey]=remote;updated++;
