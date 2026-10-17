@@ -62,6 +62,11 @@ export function siteLink(/** @type {string | undefined} */ path) {
   return `${config.baseUrl}${p}`;
 }
 
+/** The KakaoTalk button opens a small page that moves the visit to Safari (passkeys do not work in KakaoTalk's browser). */
+export function memoLink(/** @type {string | undefined} */ path) {
+  return `${config.baseUrl}/open?to=${encodeURIComponent(siteLink(path).replace(config.baseUrl, '') || '/')}`;
+}
+
 /** Kakao's default text template holds at most 200 characters, so longer texts go out as several messages. */
 export const KAKAO_TEXT_MAX = 200;
 export function splitForKakao(/** @type {string} */ text, max = KAKAO_TEXT_MAX - 10) {
@@ -88,9 +93,9 @@ export function splitForKakao(/** @type {string} */ text, max = KAKAO_TEXT_MAX -
  */
 export async function sendKakaoMemo(/** @type {string} */ userId, /** @type {string} */ text, /** @type {string | undefined} */ path = '/') {
   const token = await accessToken(userId);
-  const url = siteLink(path);
+  const url = memoLink(path);
   const parts = splitForKakao(text);
-  parts.push('INFOtype에서 자세히 보기\n카톡 안에서 열리면 ⋯ 메뉴 → 다른 브라우저로 열기 (패스키는 Safari에서)');
+  parts.push('INFOtype에서 자세히 보기');
   for (const [i, part] of parts.entries()) {
     const last = i === parts.length - 1;
     const template = { object_type: 'text', text: part, link: { web_url: url, mobile_web_url: url }, button_title: last ? 'INFOtype 열기' : '다음' };
