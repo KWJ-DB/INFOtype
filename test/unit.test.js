@@ -142,3 +142,12 @@ test('late-night study counts toward the previous day', () => {
   assert.equal(studyDate(lateNight, 4), '2026-10-17');
   assert.equal(studyDate(new Date('2026-10-17T20:00:00Z'), 4), '2026-10-18'); // 05:00 KST is a new day
 });
+
+test('day window and intervals across midnight', async () => {
+  const { dayWindow, fromMinutes } = await import('../server/lib/dates.js');
+  const { interval } = await import('../server/lib/scheduler.js');
+  assert.deepEqual(dayWindow('07:00', '02:00'), { start: 420, end: 1560, overnight: true });
+  assert.deepEqual(dayWindow('07:00', '23:59'), { start: 420, end: 1439, overnight: false });
+  assert.equal(fromMinutes(25 * 60 + 30), '01:30');
+  assert.deepEqual(interval('23:30', '01:00'), [1410, 1500]);
+});

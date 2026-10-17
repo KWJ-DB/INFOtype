@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
-import { addDays, dateRange, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
+import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
 import { classTimetableSafe } from '../lib/neis.js';
@@ -161,14 +161,20 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
     many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 ORDER BY start_time NULLS LAST', [userId, from, to]),
-    opts.external === false ? Promise.resolve([]) : externalEvents(userId, from, to),
+    opts.external === false ? Promise.resolve([]) : externalEvents(userId, from, addDays(to, 1)),
     classTimetableSafe(userId, settings, mondayOf(from), addDays(mondayOf(to), 4)),
   ]);
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
   // other weeks fall back to the fixed timetable I entered.
   const neisWeeks = new Set([...(neisLessons?.keys() ?? [])].map((d) => mondayOf(d)));
-  const dayStart = toMinutes(settings.dayStart);
-  const dayEnd = toMinutes(settings.dayEnd);
+  const win = dayWindow(settings.dayStart, settings.dayEnd);
+  const dayStart = win.start;
+  const dayEnd = win.end;
+  // With a day that runs past midnight, things timed before the day rollover
+  // (e.g. a 01:00 task) belong to that date's late night, not its early morning.
+  const lateCut = win.overnight ? Math.max(win.end - 1440, settings.dayResetHour * 60) : 0;
+  /** @param {[number, number]} iv */
+  const late = ([s, e]) => (s < lateCut ? /** @type {[number, number]} */ ([s + 1440, e + 1440]) : [s, e]);
 
   /** @type {Record<string, [number, number][]>} */
   const free = {};
@@ -212,7 +218,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         allDay.push({ kind: 'change', id: c.id, title: c.title, category: c.category, location: c.location });
         continue;
       }
-      const [s, e] = interval(c.start_time, c.end_time);
+      const [s, e] = late(interval(c.start_time, c.end_time));
       blocks.push({ kind: 'change', id: c.id, title: c.title, category: c.category, start: s, end: e, location: c.location });
     }
     for (const t of tasks.filter((x) => x.due_date === date)) {
@@ -220,15 +226,19 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         allDay.push({ kind: 'task', id: t.id, title: t.title, completed: t.completed, priority: t.priority, duration: t.duration_minutes });
         continue;
       }
-      const [s, e] = interval(t.start_time, null, t.duration_minutes);
+      const [s, e] = late(interval(t.start_time, null, t.duration_minutes));
       blocks.push({ kind: 'task', id: t.id, title: t.title, start: s, end: e, completed: t.completed, priority: t.priority });
     }
-    for (const x of external.filter((e) => e.date === date)) {
+    const next = addDays(date, 1);
+    const isLate = (/** @type {any} */ e) => Boolean(lateCut && !e.allDay && e.time && toMinutes(e.time) < lateCut);
+    // Calendar events just after midnight show in the night of the day before.
+    for (const x of external.filter((e) => (e.date === date && !isLate(e)) || (e.date === next && isLate(e)))) {
       if (x.allDay || !x.time) {
         allDay.push({ kind: 'external', id: x.uid, title: x.title, source: x.source, color: x.color });
         continue;
       }
-      const [s, e] = interval(x.time, x.endTime || null, x.duration);
+      const [s0, e0] = interval(x.time, x.endTime || null, x.duration);
+      const [s, e] = x.date === next ? [s0 + 1440, e0 + 1440] : [s0, e0];
       blocks.push({ kind: 'external', id: x.uid, title: x.title, start: s, end: e, source: x.source, color: x.color });
     }
 
@@ -238,7 +248,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     let windowStart = dayStart;
     if (date === today) {
       const now = new Date();
-      const nowMin = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(now)) * 60 + now.getUTCMinutes();
+      let nowMin = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(now)) * 60 + now.getUTCMinutes();
+      if (nowMin < settings.dayResetHour * 60) nowMin += 1440; // still "today" after midnight
       windowStart = Math.max(dayStart, Math.ceil(nowMin / 5) * 5);
     }
     const slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });

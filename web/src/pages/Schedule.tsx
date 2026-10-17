@@ -363,7 +363,7 @@ function BellDialog({ onClose }: { onClose: () => void }) {
           <Field label="하루 시작" hint="빈 시간 계산 범위">
             <input className="input" type="time" value={dayStart} onChange={(e) => setDayStart(e.target.value)} />
           </Field>
-          <Field label="하루 끝">
+          <Field label="하루 끝" hint="자정을 넘겨도 돼요. 예: 02:00이면 새벽 2시까지">
             <input className="input" type="time" value={dayEnd} onChange={(e) => setDayEnd(e.target.value)} />
           </Field>
         </div>

@@ -2,8 +2,8 @@
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { getUser, integrationStatus, maskPhone, saveSettings, userPhone, userSettings } from '../lib/accounts.js';
-import { addDays, mondayOf, todayKST } from '../lib/dates.js';
-import { notFound } from '../lib/errors.js';
+import { addDays, dayWindow, mondayOf, todayKST } from '../lib/dates.js';
+import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zBool, zInt, zText, zTime } from '../lib/validate.js';
 
 const router = Router();
@@ -85,12 +85,21 @@ const settingsSchema = z
     subjects: z.array(zText(20).min(1)).max(20),
   })
   .partial()
-  .refine((s) => !s.dayStart || !s.dayEnd || s.dayStart < s.dayEnd, '하루 시작 시간은 끝 시간보다 빨라야 해요.');
+  .refine((s) => !s.dayStart || !s.dayEnd || s.dayStart !== s.dayEnd, '하루 시작과 끝 시간이 같아요.')
+  .refine((s) => !s.dayStart || !s.dayEnd || s.dayEnd > s.dayStart || s.dayEnd <= '06:00', '자정을 넘기는 끝 시간은 새벽 6시까지 정할 수 있어요.');
 
 router.patch('/settings', async (req, res) => {
   const patch = parse(settingsSchema, req.body);
   const user = await getUser(req.session.userId);
   const next = { ...userSettings(user), ...patch };
+  // A day that ends after midnight (e.g. 07:00–02:00) must not roll over before it ends.
+  const merged = withDefaults(next);
+  const win = dayWindow(merged.dayStart, merged.dayEnd);
+  if (win.overnight) {
+    if (win.end - 1440 > 6 * 60) throw badRequest('자정을 넘기는 끝 시간은 새벽 6시까지 정할 수 있어요.');
+    const needed = Math.ceil((win.end - 1440) / 60);
+    if (merged.dayResetHour < needed) next.dayResetHour = Math.min(6, needed);
+  }
   await saveSettings(req.session.userId, next);
   res.json({ ok: true, settings: withDefaults(next) });
 });

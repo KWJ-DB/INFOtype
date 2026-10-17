@@ -1,8 +1,9 @@
 // @ts-check
 import ical from 'node-ical';
 import { exec, many } from '../db/pool.js';
-import { getIntegration, saveIntegration } from './accounts.js';
-import { addDays, todayKST } from './dates.js';
+import { getIntegration, getUser, saveIntegration, userSettings } from './accounts.js';
+import { addDays, dayWindow, todayKST } from './dates.js';
+import { withDefaults } from '../routes/me.js';
 import { makeIcs, normalizeEvent, patchTaskIcs } from './ics.js';
 import { openCalDav } from './external-calendar.js';
 import { logger } from './logger.js';
@@ -26,7 +27,19 @@ const SUFFIX = '@infotype.app';
 const shape = (/** @type {{ title: string, description: string, date: string, time: string | null, duration: number }} */ x) =>
   JSON.stringify([x.title, x.description || '', x.date, x.time || '', x.time ? x.duration : 0]);
 
-async function localItems(/** @type {string} */ userId) {
+/**
+ * With a day that runs past midnight (e.g. 07:00–02:00), a task stored as
+ * "2026-10-17 01:00" happens on the calendar at 2026-10-18 01:00. Returns the
+ * cutoff in minutes (0 = normal day).
+ */
+async function lateCutFor(/** @type {string} */ userId) {
+  const s = withDefaults(userSettings(await getUser(userId)));
+  const win = dayWindow(s.dayStart, s.dayEnd);
+  return win.overnight ? Math.max(win.end - 1440, s.dayResetHour * 60) : 0;
+}
+const isLateTime = (/** @type {string | null | undefined} */ time, /** @type {number} */ cut) => Boolean(cut && time && toMin(time) < cut);
+
+async function localItems(/** @type {string} */ userId, cut = 0) {
   const today = todayKST();
   const from = addDays(today, -1);
   const to = addDays(today, 120);
@@ -47,7 +60,8 @@ async function localItems(/** @type {string} */ userId) {
     ...assessments.map((a) => ({ uid: `${PREFIX}assessment-${a.id}${SUFFIX}`, kind: /** @type {const} */ ('assessment'), id: a.id, title: `${kindLabel[a.kind] || '평가'} · ${a.title}`, description: a.subject || '', date: a.deadline, time: null, duration: 0 })),
     ...ddays.map((d) => ({ uid: `${PREFIX}dday-${d.id}${SUFFIX}`, kind: /** @type {const} */ ('dday'), id: d.id, title: `D-day · ${d.title}`, description: '', date: d.date, time: null, duration: 0 })),
   ];
-  return items;
+  // Late-night items go on the next calendar day in Apple Calendar.
+  return items.map((i) => (isLateTime(i.time, cut) ? { ...i, date: addDays(i.date, 1) } : i));
 }
 
 const toMin = (/** @type {string} */ hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -107,7 +121,8 @@ async function doSync(/** @type {string} */ userId, auto = false, open = openCal
     }
   }
 
-  const local = await localItems(userId);
+  const cut = await lateCutFor(userId);
+  const local = await localItems(userId, cut);
   const localByUid = new Map(local.map((i) => [i.uid, i]));
   const stats = { created: 0, pushed: 0, pulled: 0, removedRemote: 0, removedLocal: 0 };
 
@@ -137,14 +152,16 @@ async function doSync(/** @type {string} */ userId, auto = false, open = openCal
     const remoteChanged = base !== undefined && remoteShape !== base;
     const localChanged = base === undefined ? localShape !== remoteShape : localShape !== base;
     if (remoteChanged && (it.kind === 'task' || it.kind === 'change')) {
+      // Back to INFOtype's study day: 01:00 on the 18th belongs to the night of the 17th.
+      const studyDay = isLateTime(e.time, cut) ? addDays(e.date, -1) : e.date;
       if (it.kind === 'task') {
         await exec('UPDATE tasks SET title=$1, description=$2, due_date=$3, start_time=$4, duration_minutes=$5, updated_at=now() WHERE id=$6 AND user_id=$7', [
-          e.title, e.description, e.date, e.time || null, e.time ? Math.max(5, Math.min(1440, e.duration)) : it.duration, it.id, userId,
+          e.title, e.description, studyDay, e.time || null, e.time ? Math.max(5, Math.min(1440, e.duration)) : it.duration, it.id, userId,
         ]);
       } else {
         const start = e.time || '';
         const end = e.time ? fromMin(Math.min(1439, toMin(e.time) + e.duration)) : '';
-        await exec('UPDATE weekly_schedule_entries SET title=$1, date=$2, start_time=$3, end_time=$4, updated_at=now() WHERE id=$5 AND user_id=$6', [e.title, e.date, start, end, it.id, userId]);
+        await exec('UPDATE weekly_schedule_entries SET title=$1, date=$2, start_time=$3, end_time=$4, updated_at=now() WHERE id=$5 AND user_id=$6', [e.title, studyDay, start, end, it.id, userId]);
       }
       snapshots[it.uid] = remoteShape;
       stats.pulled++;

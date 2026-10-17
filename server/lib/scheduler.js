@@ -41,7 +41,9 @@ export function freeSlots(busy, opts = {}) {
 /** Interval from "HH:MM" strings; a missing/invalid end falls back to `fallback` minutes. */
 export function interval(/** @type {string} */ start, /** @type {string | null | undefined} */ end, fallback = 60) {
   const s = toMinutes(start);
-  const e = end && /^\d\d:\d\d$/.test(end) ? toMinutes(end) : s + fallback;
+  const hasEnd = Boolean(end && /^\d\d:\d\d$/.test(end));
+  let e = hasEnd ? toMinutes(/** @type {string} */ (end)) : s + fallback;
+  if (hasEnd && e <= s && e + 1440 - s <= 12 * 60) e += 1440; // e.g. 23:30–01:00
   return /** @type {Interval} */ ([s, e > s ? e : s + fallback]);
 }
 

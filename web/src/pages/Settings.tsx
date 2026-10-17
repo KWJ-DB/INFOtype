@@ -95,7 +95,7 @@ function Preferences() {
             </select>
           </Field>
           <Field label="하루 시작 (빈 시간 계산)"><input className="input" type="time" value={f.dayStart} onChange={(e) => setF({ ...f, dayStart: e.target.value })} /></Field>
-          <Field label="하루 끝"><input className="input" type="time" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
+          <Field label="하루 끝" hint="자정을 넘겨도 돼요. 예: 02:00이면 새벽 2시까지"><input className="input" type="time" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
         </div>
         <div className="grid-2">
           <Field label="하루 공부 목표" hint="공부 타이머와 오늘 화면에 쓰여요.">
