@@ -138,6 +138,8 @@ function errorHandler(err, req, res, next) {
     status = 400;
     message = '잘못된 항목 형식입니다.';
   } else if (err.code === '23503') {
+    // Tell the logs which table/constraint rejected the row, so a bad link is easy to find.
+    logger.warn({ path: req.path, table: err.table, constraint: err.constraint, detail: err.detail }, 'foreign key violation');
     status = 400;
     message = '연결하려는 항목을 찾을 수 없습니다.';
   } else if (err.code === '23505') {

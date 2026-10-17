@@ -17,7 +17,24 @@ export async function proxyToBackend(context) {
     init.body = request.body;
     init.duplex = 'half';
   }
-  const upstream = await fetch(target, init);
+  // The API host may be waking up (free tiers sleep). Retry reads once, and answer with a
+  // readable JSON error instead of an empty 502 if it still cannot be reached.
+  const canRetry = request.method === 'GET' || request.method === 'HEAD';
+  let upstream;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      upstream = await fetch(target, init);
+      if (upstream.status < 502 || upstream.status > 504 || !canRetry || attempt >= 1) break;
+    } catch (error) {
+      if (!canRetry || attempt >= 1) {
+        return Response.json({ error: '서버가 깨어나는 중이거나 잠시 응답하지 못했어요. 30초 뒤 다시 시도해 주세요.', code: 'UPSTREAM_UNREACHABLE' }, { status: 503 });
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+  }
+  if (upstream.status >= 502 && upstream.status <= 504 && !(upstream.headers.get('content-type') || '').includes('json')) {
+    return Response.json({ error: '서버가 깨어나는 중이거나 잠시 응답하지 못했어요. 30초 뒤 다시 시도해 주세요.', code: 'UPSTREAM_UNREACHABLE' }, { status: 503 });
+  }
   const out = new Headers(upstream.headers);
   out.delete('content-length');
   out.delete('content-encoding');

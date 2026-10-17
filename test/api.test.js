@@ -329,3 +329,20 @@ test('quick links and backup export', async () => {
   assert.equal(backup.data.quick_links.length, 1);
   assert.ok(Array.isArray(backup.data.tasks));
 });
+
+test('saving works even if an old database kept a stale user_id foreign key', async () => {
+  const fs = await import('node:fs');
+  await pool.query('CREATE TABLE IF NOT EXISTS legacy_profiles (id uuid PRIMARY KEY)');
+  await pool.query('ALTER TABLE assessments ADD CONSTRAINT legacy_user_fk FOREIGN KEY (user_id) REFERENCES legacy_profiles(id) NOT VALID');
+  const c = new Client(base);
+  await c.login();
+  const body = { title: '옛 외래키 확인', subject: '국어', deadline: addDays(todayKST(), 5) };
+  const before = await c.post('/api/assessments', body);
+  assert.equal(before.status, 400);
+  assert.equal(before.data.error, '연결하려는 항목을 찾을 수 없습니다.');
+
+  await pool.query(fs.readFileSync(new URL('../server/migrations/004_drop_legacy_user_fks.sql', import.meta.url), 'utf8'));
+  const after = await c.post('/api/assessments', body);
+  assert.ok(after.status === 200 || after.status === 201, `saved (${after.status})`);
+  await pool.query('DROP TABLE legacy_profiles CASCADE');
+});
