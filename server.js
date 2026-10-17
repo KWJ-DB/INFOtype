@@ -35,7 +35,18 @@ fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 });
 const PORT = Number(process.env.PORT || 3000);
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
-const RP_ID = process.env.RP_ID || new URL(BASE_URL).hostname;
+const DERIVED_RP_ID = new URL(BASE_URL).hostname.toLowerCase();
+// Be tolerant of common dashboard mistakes such as RP_ID="RP_ID infotype.netlify.app".
+const CONFIGURED_RP_ID = String(process.env.RP_ID || '').trim()
+  .replace(/^["']|["']$/g, '')
+  .replace(/^RP_ID[\\s=:]+/i, '')
+  .trim()
+  .split(/\\s+/)[0]
+  .toLowerCase();
+const RP_ID = CONFIGURED_RP_ID && /^[a-z0-9.-]+$/.test(CONFIGURED_RP_ID) &&
+  (DERIVED_RP_ID === CONFIGURED_RP_ID || DERIVED_RP_ID.endsWith('.' + CONFIGURED_RP_ID))
+  ? CONFIGURED_RP_ID
+  : DERIVED_RP_ID;
 const PostgresSessionStore = PgSession(session);
 if (process.env.NODE_ENV === 'production' && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)) {
   throw new Error('Production requires SESSION_SECRET with at least 32 characters.');
@@ -387,6 +398,10 @@ app.post('/api/auth/register', authLimiter, asyncRoute(async(req,res)=>{
   res.json({ok:true,setupRequired:true,csrfToken:req.session.csrfToken});
 }));
 
+app.get('/api/auth/passkey/config',(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  res.json({rpId:RP_ID,origin:BASE_URL,secureOrigin:BASE_URL.startsWith('https://')});
+});
 app.post('/api/auth/passkey/options', authLimiter, asyncRoute(async(req,res)=>{
   const options = await generateAuthenticationOptions({ rpID:RP_ID, userVerification:'required', allowCredentials:[] });
   req.session.webauthnChallenge = options.challenge;

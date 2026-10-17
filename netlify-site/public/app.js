@@ -89,7 +89,7 @@ async function loadData() {
   state.view = NAV[location.hash.slice(1)] ? location.hash.slice(1) : state.view;
   renderView();
   if (me.passkeyCount===0) openPasskeyRequired();
-  void (async()=>{try{const base=new Date(state.scheduleDate+'T12:00:00+09:00');base.setDate(base.getDate()-((base.getDay()+6)%7));const from=dateKST(base);const school=await api('/api/school/week?from='+encodeURIComponent(from));state.weekSchool=school.days||[];renderView();}catch{}try{const monthEnd=new Date(state.calendarMonth.getFullYear(),state.calendarMonth.getMonth()+1,0);const end=String(monthEnd.getFullYear())+'-'+String(monthEnd.getMonth()+1).padStart(2,'0')+'-'+String(monthEnd.getDate()).padStart(2,'0');const first=String(state.calendarMonth.getFullYear())+'-'+String(state.calendarMonth.getMonth()+1).padStart(2,'0')+'-01';const apple=await api('/api/calendar/apple-events?from='+encodeURIComponent(first)+'&to='+encodeURIComponent(end));state.appleEvents=apple.events||[];renderView();}catch{}})();
+  void (async()=>{try{const base=new Date(state.scheduleDate+'T12:00:00+09:00');base.setDate(base.getDate()-((base.getDay()+6)%7));const from=dateKST(base);const school=await api('/api/school/week?from='+encodeURIComponent(from));state.weekSchool=school.days||[];renderView();}catch{}try{const monthEnd=new Date(state.calendarMonth.getFullYear(),state.calendarMonth.getMonth()+1,0);const end=String(monthEnd.getFullYear())+'-'+String(monthEnd.getMonth()+1).padStart(2,'0')+'-'+String(monthEnd.getDate()).padStart(2,'0');const first=String(state.calendarMonth.getFullYear())+'-'+String(state.calendarMonth.getMonth()+1).padStart(2,'0')+'-01';const apple=await api('/api/calendar/apple-events?from='+encodeURIComponent(first)+'&to='+encodeURIComponent(end));state.appleEvents=apple.events||[];try{const privateCalendar=await api('/api/calendar/icloud/events?from='+encodeURIComponent(first)+'&to='+encodeURIComponent(end));state.icloudEvents=privateCalendar.events||[];}catch{state.icloudEvents=[];}renderView();}catch{}})();
 }
 function showAuth() {
   state.user=null;state.data=null;state.view='dashboard';state.csrfToken='';$('#app-shell').hidden=true;$('#auth-screen').hidden=false;
@@ -333,11 +333,21 @@ async function registerPasskey() {
   }
 }
 async function passkeyLogin() {
+  const button=$('#passkey-login');
+  if(button){button.disabled=true;button.setAttribute('aria-busy','true');}
   try {
+    const config=await api('/api/auth/passkey/config');
+    if(!config.secureOrigin)throw new Error('패스키는 HTTPS 주소에서만 사용할 수 있어요. 배포 주소와 BASE_URL 설정을 확인해 주세요.');
+    const browserHost=location.hostname.toLowerCase();
+    if(browserHost!==config.rpId&&!browserHost.endsWith('.'+config.rpId))throw new Error('패스키 도메인이 현재 사이트와 맞지 않아요. Render의 BASE_URL은 https://infotype.netlify.app, RP_ID는 infotype.netlify.app 이어야 해요.');
     const options=await api('/api/auth/passkey/options',{method:'POST',body:{}});
     const response=await startAuthentication({optionsJSON:options});
-    const result=await api('/api/auth/passkey/verify',{method:'POST',body:{response}});state.csrfToken=result.csrfToken;await loadData();toast('안전하게 로그인했어요.','success');
-  } catch(e) { if(e.name==='NotAllowedError')toast('패스키 로그인이 취소되었어요.');else toast(e.message||'패스키 로그인에 실패했어요.','error'); }
+    const result=await api('/api/auth/passkey/verify',{method:'POST',body:{response}});state.csrfToken=result.csrfToken;await loadData();toast('Apple 키체인 패스키로 안전하게 로그인했어요.','success');
+  } catch(e) {
+    if(e.name==='NotAllowedError')toast('패스키 요청이 취소되었거나 이 도메인에 저장된 패스키가 없어요. Safari/Chrome에서 infotype.netlify.app을 열고 iCloud 키체인을 켜 주세요.');
+    else if(e.name==='SecurityError')toast('브라우저가 이 사이트의 패스키를 차단했어요. 주소창이 https://infotype.netlify.app 인지 확인해 주세요.');
+    else toast(e.message||'패스키 로그인에 실패했어요.','error');
+  } finally {if(button){button.disabled=false;button.removeAttribute('aria-busy');}}
 }
 async function firstTimeRegister() {
   const phone=$('#phone-input').value.trim(),dob=$('#dob-input').value,setupSecret=$('#setup-secret-input').value;
