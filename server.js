@@ -1051,9 +1051,26 @@ async function getAuthedGmail(userId){
   const client=getGoogleClient(gmailRedirect());client.setCredentials(tokens);client.on('tokens',async fresh=>{await saveIntegration(userId,'gmail',{...tokens,...fresh});});return google.gmail({version:'v1',auth:client});
 }
 app.get('/api/integrations/gmail/messages',asyncRoute(async(req,res)=>{
-  const gmail=await getAuthedGmail(req.session.userId);const listed=await gmail.users.messages.list({userId:'me',maxResults:20,q:'newer_than:45d'});const messages=[];
+  const gmail=await getAuthedGmail(req.session.userId);const listed=await gmail.users.messages.list({userId:'me',maxResults:30,q:'in:inbox newer_than:45d'});const messages=[];
   for(const item of (listed.data.messages||[]).slice(0,20)){try{const result=await gmail.users.messages.get({userId:'me',id:item.id,format:'metadata',metadataHeaders:['Subject','From','Date']});const headers=result.data.payload?.headers||[];const value=name=>headers.find(h=>h.name?.toLowerCase()===name.toLowerCase())?.value||'';messages.push({id:item.id,subject:value('Subject')||'(제목 없음)',from:value('From')||'보낸 사람 미상',date:value('Date'),snippet:String(result.data.snippet||'').slice(0,240),unread:(result.data.labelIds||[]).includes('UNREAD')});}catch(error){console.warn('[INFOtype Gmail message]',error.message);}}
   res.json({messages});
+}));
+app.get('/api/integrations/gmail/messages/:id',asyncRoute(async(req,res)=>{
+  const gmail=await getAuthedGmail(req.session.userId);
+  const result=await gmail.users.messages.get({userId:'me',id:String(req.params.id),format:'full'});
+  const headers=result.data.payload?.headers||[];
+  const value=name=>headers.find(h=>h.name?.toLowerCase()===name.toLowerCase())?.value||'';
+  const decode=data=>{try{return Buffer.from(String(data||''),'base64url').toString('utf8');}catch{return '';}};
+  let plain='',html='';
+  const walk=part=>{
+    if(!part)return;
+    const type=String(part.mimeType||'').toLowerCase();
+    if(part.body?.data){const text=decode(part.body.data);if(type==='text/plain')plain+='\n'+text;else if(type==='text/html')html+='\n'+text;}
+    for(const child of part.parts||[])walk(child);
+  };
+  walk(result.data.payload);
+  const body=(plain.trim()||html.replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/\s+/g,' ').trim()).slice(0,30000);
+  res.json({id:result.data.id,subject:value('Subject')||'(제목 없음)',from:value('From')||'보낸 사람 미상',date:value('Date'),snippet:String(result.data.snippet||'').slice(0,1000),body});
 }));
 app.delete('/api/integrations/gmail',async(req,res)=>{await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'gmail');res.json({ok:true});});
 app.post('/api/integrations/icloud-mail',asyncRoute(async(req,res)=>{
