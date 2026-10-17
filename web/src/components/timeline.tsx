@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
-import type { Block, Day, Settings } from '../lib/types';
+import { blockTitle, type Block, type Day, type Settings } from '../lib/types';
 import { subjectColor, tint } from '../lib/colors';
 
 /** Colour for a block: lessons and subject tasks by subject, external events by their calendar colour. */
@@ -84,7 +84,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNo
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
           <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
-            {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : <strong className="ellipsis">{b.title}</strong>}
+            {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : <strong className="ellipsis">{blockTitle(b)}</strong>}
             {h >= 34 && !b.cancelled && (
               <small className="ellipsis">
                 {compact ? fromMinutes(b.start as number) : `${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)}`}

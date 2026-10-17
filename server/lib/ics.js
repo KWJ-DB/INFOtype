@@ -110,3 +110,112 @@ export function normalizeEvent(/** @type {any} */ item) {
     allDay,
   };
 }
+
+const asDate = (/** @type {any} */ v) => (v instanceof Date ? v : new Date(v));
+const localYmd = (/** @type {Date} */ d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Every day an event touches within [from, to] (inclusive, YYYY-MM-DD), with
+ * repeating events (RRULE, EXDATE, moved occurrences) expanded.
+ * A 3-day trip becomes three all-day pieces; a timed event that crosses
+ * midnight becomes "start → 24:00", full days in between, then "00:00 → end".
+ * @param {any} item a parsed node-ical VEVENT
+ * @param {string} from
+ * @param {string} to
+ */
+export function expandEvent(item, from, to) {
+  const start = asDate(item.start);
+  if (Number.isNaN(start.getTime())) return [];
+  const allDay = isAllDay(item);
+  const end0 = item.end ? asDate(item.end) : null;
+  const length = end0 && !Number.isNaN(end0.getTime()) && end0 > start ? end0.getTime() - start.getTime() : allDay ? 86_400_000 : 30 * 60_000;
+
+  /** @type {{ src: any, start: Date, end: Date, key: string }[]} */
+  const occurrences = [];
+  if (item.rrule) {
+    const lo = new Date(new Date(`${from}T00:00:00+09:00`).getTime() - length - 86_400_000);
+    const hi = new Date(new Date(`${to}T23:59:59+09:00`).getTime() + 86_400_000);
+    // node-ical gives rrule a DTSTART in "wall time as UTC" plus a TZID, and rrule then
+    // converts through the server's own timezone. Expand in plain wall time instead
+    // (no TZID) and shift back by the event's real offset, so results never depend
+    // on where the server runs.
+    /** @type {Date[]} */
+    let starts = [];
+    try {
+      const RRuleCtor = item.rrule.constructor;
+      const wall = new RRuleCtor({ ...item.rrule.origOptions, tzid: null });
+      const dtstart = wall.options.dtstart;
+      const shift = allDay ? 0 : start.getTime() - dtstart.getTime();
+      starts = wall
+        .between(new Date(lo.getTime() - shift), new Date(hi.getTime() - shift), true)
+        // All-day dates are kept at local midnight, like node-ical's own DTSTART.
+        .map((/** @type {Date} */ d) => (allDay ? new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : new Date(d.getTime() + shift)));
+    } catch {
+      starts = [start];
+    }
+    const exdates = Object.values(item.exdate || {}).map((d) => asDate(d).getTime());
+    for (const s of starts.slice(0, 400)) {
+      const keys = [s.toISOString().slice(0, 10), localYmd(s), kstDate(s), s.toISOString()];
+      if (exdates.includes(s.getTime()) || (allDay && keys.some((k) => item.exdate?.[k]))) continue; // deleted occurrence
+      // A moved/edited occurrence is matched by its RECURRENCE-ID (the original start).
+      const moved = Object.values(item.recurrences || {}).find((/** @type {any} */ r) => {
+        if (!r?.recurrenceid) return false;
+        const rid = asDate(r.recurrenceid);
+        return allDay ? localYmd(rid) === localYmd(s) : rid.getTime() === s.getTime();
+      });
+      if (moved) {
+        const ms = asDate(moved.start);
+        const me = moved.end ? asDate(moved.end) : new Date(ms.getTime() + length);
+        occurrences.push({ src: moved, start: ms, end: me, key: s.toISOString() });
+      } else {
+        occurrences.push({ src: item, start: s, end: new Date(s.getTime() + length), key: s.toISOString() });
+      }
+    }
+  } else {
+    occurrences.push({ src: item, start, end: new Date(start.getTime() + length), key: '' });
+  }
+
+  const out = [];
+  for (const occ of occurrences) {
+    const baseUid = String(item.uid || `${item.summary}`).slice(0, 400) + (occ.key ? `#${occ.key}` : '');
+    const title = String(occ.src.summary || item.summary || '(제목 없음)').slice(0, 220);
+    const description = String(occ.src.description || item.description || '').slice(0, 5000);
+    /** @type {{ date: string, time: string, duration: number, allDay: boolean }[]} */
+    const pieces = [];
+    if (allDay) {
+      // All-day DTEND is exclusive: 20→23 means the 20th, 21st and 22nd.
+      const first = localYmd(occ.start);
+      const last = addDays(localYmd(occ.end), -1);
+      for (let d = first, n = 0; (d <= last || n === 0) && n < 62; d = addDays(d, 1), n++) pieces.push({ date: d, time: '', duration: 1440, allDay: true });
+    } else {
+      const sDate = kstDate(occ.start);
+      const eDate = kstDate(new Date(occ.end.getTime() - 1));
+      const sMin = toMinutes(kstTime(occ.start));
+      if (sDate === eDate) {
+        pieces.push({ date: sDate, time: kstTime(occ.start), duration: Math.max(5, Math.round((occ.end.getTime() - occ.start.getTime()) / 60000)), allDay: false });
+      } else {
+        const endMin = toMinutes(kstTime(occ.end)) || 1440;
+        pieces.push(sMin === 0 ? { date: sDate, time: '', duration: 1440, allDay: true } : { date: sDate, time: kstTime(occ.start), duration: 1440 - sMin, allDay: false });
+        let n = 0;
+        for (let d = addDays(sDate, 1); d < eDate && n < 62; d = addDays(d, 1), n++) pieces.push({ date: d, time: '', duration: 1440, allDay: true });
+        pieces.push(endMin >= 1440 ? { date: eDate, time: '', duration: 1440, allDay: true } : { date: eDate, time: '00:00', duration: endMin, allDay: false });
+      }
+    }
+    pieces.forEach((p, i) => {
+      if (p.date < from || p.date > to) return;
+      out.push({
+        uid: pieces.length > 1 ? `${baseUid}#${p.date}` : baseUid,
+        title,
+        description,
+        date: p.date,
+        time: p.time,
+        endTime: p.time ? fromMinutes(Math.min(1439, toMinutes(p.time) + p.duration)) : '',
+        duration: Math.min(1440, p.duration),
+        allDay: p.allDay,
+        dayIndex: i + 1,
+        dayCount: pieces.length,
+      });
+    });
+  }
+  return out;
+}

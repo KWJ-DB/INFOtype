@@ -5,7 +5,7 @@ import { BookX, CalendarClock, ClipboardList, Moon, Sparkles, Sun, Timer } from 
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { dday, diffDays, durationLabel, fromMinutes, greeting, longDate, shortDate, todayKST } from '../lib/format';
-import type { Block, Dashboard, Day, StudyStats, Task } from '../lib/types';
+import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, Progress, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
@@ -116,7 +116,7 @@ export default function Today() {
                   <div className="row-wrap" style={{ marginBottom: 10 }}>
                     {day.allDay.map((b) => (
                       <span key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`}>
-                        {b.title}
+                        {blockTitle(b)}
                       </span>
                     ))}
                   </div>

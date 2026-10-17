@@ -234,12 +234,12 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     // Calendar events just after midnight show in the night of the day before.
     for (const x of external.filter((e) => (e.date === date && !isLate(e)) || (e.date === next && isLate(e)))) {
       if (x.allDay || !x.time) {
-        allDay.push({ kind: 'external', id: x.uid, title: x.title, source: x.source, color: x.color });
+        allDay.push({ kind: 'external', id: x.uid, title: x.title, source: x.source, color: x.color, dayIndex: x.dayIndex, dayCount: x.dayCount });
         continue;
       }
       const [s0, e0] = interval(x.time, x.endTime || null, x.duration);
       const [s, e] = x.date === next ? [s0 + 1440, e0 + 1440] : [s0, e0];
-      blocks.push({ kind: 'external', id: x.uid, title: x.title, start: s, end: e, source: x.source, color: x.color });
+      blocks.push({ kind: 'external', id: x.uid, title: x.title, start: s, end: e, source: x.source, color: x.color, dayIndex: x.dayIndex, dayCount: x.dayCount });
     }
 
     blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
