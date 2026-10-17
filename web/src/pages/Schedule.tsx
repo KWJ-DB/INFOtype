@@ -11,7 +11,7 @@ import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
 import { PlanDialog } from '../components/plans';
-import { NeisNotice } from '../components/neis';
+import { NeisCheckButton, NeisNotice, useSchoolStatus } from '../components/neis';
 
 const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
 
@@ -90,10 +90,12 @@ function WeekView() {
     }
   }
 
+  const neisStatus = useSchoolStatus();
   const usingNeis = days.some((d) => d.blocks.some((b) => b.kind === 'lesson' && b.source === '나이스'));
   return (
     <div className="stack">
       <NeisNotice />
+      {neisStatus.data?.configured && neisStatus.data.class && <div><NeisCheckButton /></div>}
       <div className="between" style={{ flexWrap: 'wrap' }}>
         <div className="row">
           <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>

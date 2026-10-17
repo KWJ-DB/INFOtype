@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { exec } from '../db/pool.js';
 import { getUser, saveIntegration, saveSettings, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
-import { classTimetable, clearTimetableCache, compact, expand, neis, neisKey } from '../lib/neis.js';
+import { classTimetable, cleanNumber, clearTimetableCache, compact, diagnoseTimetable, expand, neis, neisKey } from '../lib/neis.js';
 import { withDefaults } from './me.js';
 import { addDays, isValidDate, mondayOf, todayKST, weekdayOf } from '../lib/dates.js';
 import { badRequest, upstream } from '../lib/errors.js';
@@ -70,8 +70,8 @@ router.get('/status', async (req, res) => {
 router.get('/timetable', async (req, res) => {
   const { s } = await schoolContext(req.session.userId);
   const settings = withDefaults(s);
-  const grade = String(settings.schoolGrade || settings.defaultSchoolYear || '');
-  const klass = String(settings.schoolClass || '');
+  const grade = cleanNumber(settings.schoolGrade || settings.defaultSchoolYear);
+  const klass = cleanNumber(settings.schoolClass);
   if (!grade || !klass) throw badRequest('설정에서 내 학년과 반을 먼저 정해 주세요.');
   const from = mondayOf(isValidDate(req.query.from) ? String(req.query.from) : todayKST(settings.dayResetHour));
   const to = addDays(from, 4);
@@ -81,6 +81,13 @@ router.get('/timetable', async (req, res) => {
     return { date, weekday: weekdayOf(date), lessons: byDate?.get(date) ?? [] };
   });
   res.json({ from, to, grade, class: klass, days, hasKey: Boolean(await neisKey(req.session.userId)) });
+});
+
+/** Why does (or doesn't) my class timetable load? Step-by-step, in plain Korean. */
+router.get('/timetable/check', async (req, res) => {
+  const settings = withDefaults(userSettings(await getUser(req.session.userId)));
+  const from = mondayOf(isValidDate(req.query.from) ? String(req.query.from) : todayKST(settings.dayResetHour));
+  res.json(await diagnoseTimetable(req.session.userId, settings, from));
 });
 
 /** Save a NEIS week as my fixed timetable (used when NEIS has no data, e.g. vacation). */

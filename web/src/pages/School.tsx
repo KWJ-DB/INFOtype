@@ -6,7 +6,7 @@ import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction } from '../components/ui';
-import { NeisNotice } from '../components/neis';
+import { NeisCheckButton, NeisNotice } from '../components/neis';
 import { useInvalidateTime } from '../components/tasks';
 
 type SchoolHit = { officeCode: string; officeName: string; schoolCode: string; name: string; kind: string; level: 'els' | 'mis' | 'his'; address: string };
@@ -194,6 +194,7 @@ function ClassTimetable() {
         </div>
         <span className="badge">{grade}학년 {klass}반</span>
         <Link to="/settings/preferences" className="tiny muted">학년·반 바꾸기</Link>
+        <NeisCheckButton />
       </div>
       {data && !data.hasKey && <NeisNotice />}
       {data && data.days.every((d) => !d.lessons.length) && <div className="notice"><span>이 주에는 나이스에 올라온 시간표가 없어요. 방학·시험 기간이거나 학교가 아직 올리지 않았을 수 있어요.</span></div>}
