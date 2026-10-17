@@ -339,13 +339,13 @@ async function passkeyLogin() {
     const config=await api('/api/auth/passkey/config');
     if(!config.secureOrigin)throw new Error('패스키는 HTTPS 주소에서만 사용할 수 있어요. 배포 주소와 BASE_URL 설정을 확인해 주세요.');
     const browserHost=location.hostname.toLowerCase();
-    if(browserHost!==config.rpId&&!browserHost.endsWith('.'+config.rpId))throw new Error('패스키 도메인이 현재 사이트와 맞지 않아요. Render의 BASE_URL은 https://infotype.netlify.app, RP_ID는 infotype.netlify.app 이어야 해요.');
+    if(browserHost!==config.rpId&&!browserHost.endsWith('.'+config.rpId))throw new Error(`패스키 도메인이 맞지 않아요. 현재 사이트는 ${browserHost}, 서버 RP_ID는 ${config.rpId}예요. 둘을 같은 도메인 체계로 맞춰야 해요. 기존 도메인에서 등록한 패스키는 새 도메인으로 자동 이전되지 않을 수 있어요.`);
     const options=await api('/api/auth/passkey/options',{method:'POST',body:{}});
     const response=await startAuthentication({optionsJSON:options});
-    const result=await api('/api/auth/passkey/verify',{method:'POST',body:{response}});state.csrfToken=result.csrfToken;await loadData();toast('Apple 키체인 패스키로 안전하게 로그인했어요.','success');
+    const result=await api('/api/auth/passkey/verify',{method:'POST',body:{response}});state.csrfToken=result.csrfToken;await loadData();toast('패스키로 안전하게 로그인했어요.','success');
   } catch(e) {
-    if(e.name==='NotAllowedError')toast('패스키 요청이 취소되었거나 이 도메인에 저장된 패스키가 없어요. Safari/Chrome에서 infotype.netlify.app을 열고 iCloud 키체인을 켜 주세요.');
-    else if(e.name==='SecurityError')toast('브라우저가 이 사이트의 패스키를 차단했어요. 주소창이 https://infotype.netlify.app 인지 확인해 주세요.');
+    if(e.name==='NotAllowedError')toast(`패스키 요청이 취소되었거나 현재 도메인(${location.hostname})에 사용할 수 있는 패스키가 없어요. 처음 등록한 도메인에서 시도하거나 서버의 BASE_URL/RP_ID 설정을 확인해 주세요.`);
+    else if(e.name==='SecurityError')toast(`브라우저가 이 사이트(${location.hostname})의 패스키를 차단했어요. HTTPS와 서버의 BASE_URL/RP_ID 설정을 확인해 주세요.`);
     else toast(e.message||'패스키 로그인에 실패했어요.','error');
   } finally {if(button){button.disabled=false;button.removeAttribute('aria-busy');}}
 }
