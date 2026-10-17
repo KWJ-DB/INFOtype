@@ -5,7 +5,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkl
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
-import type { Block, Day, Lesson, Period, Plan, RecurringEvent, Task, WeekChange } from '../lib/types';
+import { blockTitle, type Block, type Day, type Lesson, type Period, type Plan, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
 import { Dialog, Empty, Field, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
@@ -139,8 +139,8 @@ function WeekView() {
             {visible.map((d) => (
               <div key={d.date} className="week-allday">
                 {d.allDay.map((b) => (
-                  <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={b.title} style={b.kind === 'external' ? { boxShadow: `inset 3px 0 0 ${b.color || '#8e8e93'}` } : undefined}>
-                    {b.title}
+                  <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={blockTitle(b)} style={b.kind === 'external' ? { boxShadow: `inset 3px 0 0 ${b.color || '#8e8e93'}` } : undefined}>
+                    {blockTitle(b)}
                   </button>
                 ))}
               </div>

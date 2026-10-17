@@ -3,7 +3,7 @@ import ical from 'node-ical';
 import { createDAVClient } from 'tsdav';
 import { getIntegration } from './accounts.js';
 import { badRequest, upstream } from './errors.js';
-import { normalizeEvent } from './ics.js';
+import { expandEvent } from './ics.js';
 import { logger } from './logger.js';
 
 /** @type {string[]} */
@@ -61,7 +61,7 @@ export function calendarColor(/** @type {any} */ c, /** @type {number} */ index)
 
 /**
  * Events from all connected external calendars in [from, to]. Failures are logged and skipped.
- * @returns {Promise<{ uid: string, title: string, date: string, time: string, endTime: string, duration: number, allDay: boolean, source: string, color: string }[]>}
+ * @returns {Promise<{ uid: string, title: string, date: string, time: string, endTime: string, duration: number, allDay: boolean, dayIndex: number, dayCount: number, source: string, color: string }[]>}
  */
 export async function externalEvents(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to) {
   const out = [];
@@ -71,9 +71,8 @@ export async function externalEvents(/** @type {string} */ userId, /** @type {st
       const parsed = ical.parseICS(await fetchAppleText(publicCal.url));
       for (const item of Object.values(parsed)) {
         if (item.type !== 'VEVENT') continue;
-        const e = normalizeEvent(item);
         if (String(/** @type {any} */ (item).uid || '').startsWith('infotype-')) continue;
-        if (e && e.date >= from && e.date <= to) out.push({ ...e, source: 'Apple 캘린더', color: '#8e8e93' });
+        for (const e of expandEvent(item, from, to)) out.push({ ...e, source: 'Apple 캘린더', color: '#8e8e93' });
       }
     } catch (error) {
       logger.warn({ err: /** @type {Error} */ (error).message }, 'apple public calendar fetch failed');
@@ -99,8 +98,7 @@ export async function externalEvents(/** @type {string} */ userId, /** @type {st
             for (const item of Object.values(parsed)) {
               if (item.type !== 'VEVENT') continue;
               if (String(item.uid || '').startsWith('infotype-')) continue; // our own mirrored items
-              const e = normalizeEvent(item);
-              if (e && e.date >= from && e.date <= to) out.push({ ...e, source: calendarName(calendar), color: calendarColor(calendar, index) });
+              for (const e of expandEvent(item, from, to)) out.push({ ...e, source: calendarName(calendar), color: calendarColor(calendar, index) });
             }
           }
         }),

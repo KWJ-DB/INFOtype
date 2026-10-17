@@ -151,3 +151,43 @@ test('day window and intervals across midnight', async () => {
   assert.equal(fromMinutes(25 * 60 + 30), '01:30');
   assert.deepEqual(interval('23:30', '01:00'), [1410, 1500]);
 });
+
+test('calendar events spanning several days and repeating events are expanded', async () => {
+  const ical = (await import('node-ical')).default;
+  const { expandEvent } = await import('../server/lib/ics.js');
+  const parsed = ical.parseICS(
+    [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT', 'UID:trip', 'DTSTART;VALUE=DATE:20261020', 'DTEND;VALUE=DATE:20261023', 'SUMMARY:수학여행', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:camp', 'DTSTART;TZID=Asia/Seoul:20261023T180000', 'DTEND;TZID=Asia/Seoul:20261025T120000', 'SUMMARY:캠프', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:academy', 'DTSTART;TZID=Asia/Seoul:20261019T190000', 'DTEND;TZID=Asia/Seoul:20261019T210000',
+      'RRULE:FREQ=WEEKLY;BYDAY=MO,WE', 'EXDATE;TZID=Asia/Seoul:20261021T190000', 'SUMMARY:학원', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:academy', 'RECURRENCE-ID;TZID=Asia/Seoul:20261026T190000', 'DTSTART;TZID=Asia/Seoul:20261026T200000',
+      'DTEND;TZID=Asia/Seoul:20261026T220000', 'SUMMARY:학원 보강', 'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n'),
+  );
+  const items = Object.values(parsed).filter((x) => x.type === 'VEVENT');
+  const byUid = (/** @type {string} */ uid) => items.find((x) => x.uid === uid);
+
+  const trip = expandEvent(byUid('trip'), '2026-10-19', '2026-10-25');
+  assert.deepEqual(trip.map((e) => e.date), ['2026-10-20', '2026-10-21', '2026-10-22']);
+  assert.ok(trip.every((e) => e.allDay && e.dayCount === 3));
+  // Asking from the middle of the trip still shows the remaining days.
+  assert.deepEqual(expandEvent(byUid('trip'), '2026-10-21', '2026-10-25').map((e) => e.date), ['2026-10-21', '2026-10-22']);
+
+  const camp = expandEvent(byUid('camp'), '2026-10-19', '2026-10-25');
+  assert.deepEqual(camp.map((e) => [e.date, e.time, e.duration, e.allDay]), [
+    ['2026-10-23', '18:00', 360, false],
+    ['2026-10-24', '', 1440, true],
+    ['2026-10-25', '00:00', 720, false],
+  ]);
+
+  const academy = expandEvent(byUid('academy'), '2026-10-19', '2026-10-28');
+  assert.deepEqual(academy.map((e) => `${e.date} ${e.time} ${e.title}`), [
+    '2026-10-19 19:00 학원', // the 21st is deleted
+    '2026-10-26 20:00 학원 보강', // moved occurrence
+    '2026-10-28 19:00 학원',
+  ]);
+  assert.equal(new Set(academy.map((e) => e.uid)).size, 3, 'each occurrence has its own id');
+});

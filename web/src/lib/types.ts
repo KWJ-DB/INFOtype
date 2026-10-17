@@ -96,6 +96,10 @@ export interface WeekChange {
   location: string;
 }
 
+/** "수학여행 (2/3일)" for events that span several days. */
+export const blockTitle = (b: { title: string; dayIndex?: number; dayCount?: number }) =>
+  b.dayCount && b.dayCount > 1 ? `${b.title} (${b.dayIndex}/${b.dayCount}일)` : b.title;
+
 export interface Block {
   kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external';
   id: string;
@@ -114,6 +118,9 @@ export interface Block {
   priority?: Priority;
   source?: string;
   duration?: number;
+  /** Multi-day calendar events: which day of how many this is. */
+  dayIndex?: number;
+  dayCount?: number;
 }
 
 export interface Day {
