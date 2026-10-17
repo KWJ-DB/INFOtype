@@ -78,6 +78,8 @@ function Preferences() {
     if (await run(() => patch('/api/settings', { ...f, projectCategories, subjects, dailyStudyGoal: Number(f.dailyStudyGoal), schoolGrade: String(f.defaultSchoolYear) }), '저장했어요.')) {
       await refresh();
       qc.invalidateQueries({ queryKey: ['week'] });
+      qc.invalidateQueries({ queryKey: ['school-status'] });
+      qc.invalidateQueries({ queryKey: ['neis-tt'] });
     }
   }
   return (

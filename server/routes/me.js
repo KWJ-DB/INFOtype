@@ -18,6 +18,7 @@ export const DEFAULT_PERIODS = [
   { period: 7, start: '15:30', end: '16:20' },
 ];
 
+/** @returns {Record<string, any>} */
 export function withDefaults(/** @type {Record<string, any>} */ s) {
   const { role: _role, ...rest } = s;
   return {

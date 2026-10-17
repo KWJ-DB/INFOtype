@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight, Plus, Repeat, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -11,6 +11,7 @@ import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
 import { PlanDialog } from '../components/plans';
+import { NeisNotice } from '../components/neis';
 
 const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
 
@@ -89,8 +90,10 @@ function WeekView() {
     }
   }
 
+  const usingNeis = days.some((d) => d.blocks.some((b) => b.kind === 'lesson' && b.source === '나이스'));
   return (
     <div className="stack">
+      <NeisNotice />
       <div className="between" style={{ flexWrap: 'wrap' }}>
         <div className="row">
           <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
@@ -113,6 +116,7 @@ function WeekView() {
             <span key={src}><i className="dot" style={{ background: c || '#8e8e93', borderRadius: 2 }} />{src}</span>
           ))}
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
+          {usingNeis && <span className="badge badge-outline">수업: 나이스 우리 반 시간표</span>}
           <span><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
         </div>
         <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
@@ -178,6 +182,9 @@ function TimetableEditor() {
   const { data: lessons, isLoading } = useLessons();
   const [cell, setCell] = useState<{ weekday: number; period: number } | null>(null);
   const [bells, setBells] = useState(false);
+  const run = useAction();
+  const qc = useQueryClient();
+  const invalidate = useInvalidateTime();
   const maxPeriod = Math.max(settings.periods.length, ...(lessons ?? []).map((l) => l.period), 6);
   const periods = Array.from({ length: maxPeriod }, (_, i) => settings.periods.find((p) => p.period === i + 1) ?? { period: i + 1, start: '', end: '' });
   const byKey = new Map((lessons ?? []).map((l) => [`${l.weekday}-${l.period}`, l]));
@@ -190,8 +197,14 @@ function TimetableEditor() {
   return (
     <div className="stack">
       <div className="between" style={{ flexWrap: 'wrap' }}>
-        <p className="muted small">칸을 눌러 수업을 넣어요. 시간은 교시별 종 시간표를 따르고, 칸마다 따로 바꿀 수도 있어요.</p>
-        <button className="btn btn-sm" onClick={() => setBells(true)}>교시 시간 설정</button>
+        <p className="muted small">나이스 시간표가 있는 주는 자동으로 그걸 써요. 여기 고정 시간표는 나이스 자료가 없을 때 쓰여요.</p>
+        <div className="row">
+          <button className="btn btn-sm" onClick={async () => {
+            const r = await run(() => post<{ saved: number }>('/api/school/timetable/import', {}));
+            if (r) { await qc.invalidateQueries({ queryKey: ['timetable'] }); await invalidate(); run(async () => r, `나이스에서 ${r.saved}칸을 가져왔어요.`); }
+          }}><Download /> 나이스에서 가져오기</button>
+          <button className="btn btn-sm" onClick={() => setBells(true)}>교시 시간 설정</button>
+        </div>
       </div>
       <div className="week-scroll">
         {isLoading ? <Skeleton h={420} /> : (

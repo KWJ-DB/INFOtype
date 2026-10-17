@@ -1,17 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, School as SchoolIcon, Search, Utensils } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction } from '../components/ui';
+import { NeisNotice } from '../components/neis';
 import { useInvalidateTime } from '../components/tasks';
 
 type SchoolHit = { officeCode: string; officeName: string; schoolCode: string; name: string; kind: string; level: 'els' | 'mis' | 'his'; address: string };
 type Event = { date: string; title: string; detail: string; holiday: boolean; grades: number[] };
 type Meal = { date: string; meal: string; menu: string[]; calories: string };
-type Week = { days: { date: string; weekday: number; lessons: { period: number; subject: string }[] }[] };
+type Week = { days: { date: string; weekday: number; lessons: { period: number; subject: string }[] }[]; hasKey: boolean };
 
 export default function School() {
   const { settings } = useSession();
@@ -45,6 +46,7 @@ export default function School() {
 export function SchoolConnect({ onDone }: { onDone?: () => void }) {
   const { settings, refresh } = useSession();
   const run = useAction();
+  const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SchoolHit[] | null>(null);
   const [picked, setPicked] = useState<SchoolHit | null>(null);
@@ -61,6 +63,7 @@ export function SchoolConnect({ onDone }: { onDone?: () => void }) {
     const ok = await run(() => post('/api/school/settings', { schoolName: picked.name, schoolOfficeCode: picked.officeCode, schoolCode: picked.schoolCode, schoolLevel: picked.level, schoolGrade: grade, schoolClass: klass, ...(apiKey ? { apiKey } : {}) }), `${picked.name}을(를) 연결했어요.`);
     if (ok) {
       await refresh();
+      await qc.invalidateQueries();
       onDone?.();
     }
   }
@@ -178,8 +181,9 @@ function ClassTimetable() {
   const grade = settings.schoolGrade || String(settings.defaultSchoolYear || '');
   const klass = settings.schoolClass || '';
   const [from, setFrom] = useState(() => mondayOf(todayKST()));
-  const { data, isLoading, error } = useQuery({ queryKey: ['neis-tt', grade, klass, from], queryFn: () => get<Week>(`/api/school/timetable?grade=${grade}&class=${klass}&from=${from}`), enabled: Boolean(grade && klass) });
+  const { data, isLoading, error } = useQuery({ queryKey: ['neis-tt', grade, klass, from], queryFn: () => get<Week>(`/api/school/timetable?from=${from}`), enabled: Boolean(grade && klass) });
   const maxPeriod = Math.max(6, ...(data?.days.flatMap((d) => d.lessons.map((l) => l.period)) ?? []));
+  if (!klass) return <NeisNotice />;
   return (
     <div className="stack">
       <div className="row-wrap">
@@ -191,6 +195,8 @@ function ClassTimetable() {
         <span className="badge">{grade}학년 {klass}반</span>
         <Link to="/settings/preferences" className="tiny muted">학년·반 바꾸기</Link>
       </div>
+      {data && !data.hasKey && <NeisNotice />}
+      {data && data.days.every((d) => !d.lessons.length) && <div className="notice"><span>이 주에는 나이스에 올라온 시간표가 없어요. 방학·시험 기간이거나 학교가 아직 올리지 않았을 수 있어요.</span></div>}
       {isLoading ? <Skeleton h={300} /> : error ? <div className="panel"><Empty title="시간표를 불러오지 못했어요">{(error as Error).message}</Empty></div> : data && (
         <div className="week-scroll">
           <div className="tt" style={{ minWidth: 560 }}>
