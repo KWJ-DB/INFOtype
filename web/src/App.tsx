@@ -6,6 +6,7 @@ import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
 import { Onboarding } from './pages/Onboarding';
 import { Skeleton } from './components/ui';
+import { TimerProvider } from './components/timer';
 
 const Today = lazy(() => import('./pages/Today'));
 const Schedule = lazy(() => import('./pages/Schedule'));
@@ -21,6 +22,8 @@ const Files = lazy(() => import('./pages/Files'));
 const Mail = lazy(() => import('./pages/Mail'));
 const School = lazy(() => import('./pages/School'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
+const Study = lazy(() => import('./pages/Study'));
+const Review = lazy(() => import('./pages/Review'));
 
 function PageFallback() {
   return (
@@ -69,6 +72,7 @@ export function App() {
 
   return (
     <SessionProvider me={me}>
+      <TimerProvider>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
       {!me.settings.role && <Onboarding />}
       <Shell>
@@ -77,6 +81,8 @@ export function App() {
             <Route path="/" element={<Today />} />
             <Route path="/schedule/*" element={<Schedule />} />
             <Route path="/tasks" element={<Tasks />} />
+            <Route path="/study" element={<Study />} />
+            <Route path="/review" element={<Review />} />
             <Route path="/assessments" element={<Assessments />} />
             <Route path="/assessments/:id" element={<AssessmentDetail />} />
             <Route path="/projects" element={<Projects />} />
@@ -92,6 +98,7 @@ export function App() {
           </Routes>
         </Suspense>
       </Shell>
+      </TimerProvider>
     </SessionProvider>
   );
 }

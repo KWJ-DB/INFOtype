@@ -221,3 +221,91 @@ test('dashboard summary', async () => {
   assert.equal((await c.patch('/api/settings', { role: 'teacher', periods: [{ period: 1, start: '09:00', end: '09:45' }] })).status, 200);
   assert.equal((await c.patch('/api/settings', { dayStart: '20:00', dayEnd: '08:00' })).status, 400);
 });
+
+test('study timer sessions, stats and streak', async () => {
+  const c = new Client(base);
+  await c.login();
+  const end = new Date();
+  const start = new Date(end.getTime() - 50 * 60000);
+  const s = await c.post('/api/study/sessions', { subject: '수학', started_at: start.toISOString(), ended_at: end.toISOString() });
+  assert.equal(s.status, 201);
+  assert.equal(s.data.minutes, 50);
+  const future = await c.post('/api/study/sessions', { subject: '수학', started_at: end.toISOString(), ended_at: new Date(end.getTime() + 3 * 3600000).toISOString() });
+  assert.equal(future.status, 400);
+  const stats = await c.get('/api/study/stats');
+  assert.equal(stats.data.todayMinutes, 50);
+  assert.equal(stats.data.streak, 1);
+  assert.equal(stats.data.todaySubjects[0].subject, '수학');
+  assert.equal(stats.data.goalMinutes, 180);
+});
+
+test('d-days keep a single pinned item', async () => {
+  const c = new Client(base);
+  await c.login();
+  await c.post('/api/ddays', { title: '중간고사', date: addDays(todayKST(), 20), pinned: true });
+  await c.post('/api/ddays', { title: '수능', date: addDays(todayKST(), 300), pinned: true });
+  const list = (await c.get('/api/ddays')).data;
+  assert.equal(list.filter((/** @type {any} */ d) => d.pinned).length, 1);
+  assert.equal(list[0].title, '수능');
+});
+
+test('wrong-answer notes follow spaced review', async () => {
+  const c = new Client(base);
+  await c.login();
+  const item = await c.post('/api/reviews', { kind: 'wrong', subject: '수학', front: '이차방정식 근의 공식 적용', reason: '부호 실수' });
+  assert.equal(item.status, 201);
+  assert.equal(item.data.next_review, addDays(todayKST(), 1));
+  assert.equal((await c.post('/api/reviews', { kind: 'card' })).status, 400);
+  const graded = await c.post(`/api/reviews/${item.data.id}/grade`, { remembered: true });
+  assert.equal(graded.data.stage, 1);
+  assert.equal(graded.data.next_review, addDays(todayKST(), 3));
+  const bulk = await c.post('/api/reviews', { items: [{ kind: 'card', deck: '영단어', front: 'abundant', back: '풍부한' }, { kind: 'card', deck: '영단어', front: 'scarce', back: '부족한' }] });
+  assert.equal(bulk.data.length, 2);
+  const summary = await c.get('/api/reviews/summary');
+  assert.equal(summary.data.card.active, 2);
+});
+
+test('split a workbook into daily tasks', async () => {
+  const c = new Client(base);
+  await c.login();
+  const from = addDays(todayKST(), 1);
+  const preview = await c.post('/api/study/split/preview', { title: '수학 문제집', start: 1, end: 30, from, to: addDays(from, 9), weekdays: [0, 1, 2, 3, 4, 5, 6] });
+  assert.equal(preview.data.length, 10);
+  assert.equal(preview.data[0].title, '수학 문제집 p.1–3');
+  const made = await c.post('/api/study/split', { title: '수학 문제집', start: 1, end: 30, from, to: addDays(from, 9), weekdays: [0, 1, 2, 3, 4, 5, 6], subject: '수학' });
+  assert.equal(made.data.created, 10);
+  assert.equal((await c.get('/api/tasks')).data.length, 10);
+});
+
+test('recurring tasks, checklist, reflection and carry-over', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const t = await c.post('/api/tasks', { title: '영단어 30개', due_date: today, recurrence: 'daily', subtasks: [{ title: 'Day 1' }, { title: 'Day 2', done: true }] });
+  assert.equal(t.data.subtasks.length, 2);
+  const done = await c.patch(`/api/tasks/${t.data.id}`, { completed: true });
+  assert.equal(done.data.next.due_date, addDays(today, 1));
+  assert.equal(done.data.next.subtasks[1].done, false);
+  await c.patch(`/api/tasks/${t.data.id}`, { completed: false });
+  const again = await c.patch(`/api/tasks/${t.data.id}`, { completed: true });
+  assert.equal(again.data.next, undefined, 'no duplicate next occurrence');
+  await c.post('/api/tasks', { title: '못 끝낸 숙제', due_date: today });
+  const daily = await c.get(`/api/daily/${today}`);
+  assert.equal(daily.data.done.length, 1);
+  assert.equal(daily.data.open.length, 1);
+  const saved = await c.put(`/api/daily/${today}`, { mood: 4, reflection: '수학 집중 잘 됨' });
+  assert.equal(saved.data.mood, 4);
+  const moved = await c.post(`/api/daily/${today}/carry-over`, { to: addDays(today, 1) });
+  assert.equal(moved.data.moved, 1);
+});
+
+test('quick links and backup export', async () => {
+  const c = new Client(base);
+  await c.login();
+  assert.equal((await c.post('/api/links', { title: '나쁜 링크', url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await c.post('/api/links', { title: 'EBSi', url: 'https://www.ebsi.co.kr' })).status, 201);
+  const backup = await c.get('/api/export.json');
+  assert.equal(backup.status, 200);
+  assert.equal(backup.data.quick_links.length, 1);
+  assert.ok(Array.isArray(backup.data.tasks));
+});

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, ClipboardList, Sparkles, Sun } from 'lucide-react';
+import { BookX, CalendarClock, ClipboardList, Moon, Sparkles, Sun, Timer } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { dday, diffDays, durationLabel, fromMinutes, greeting, longDate, shortDate, todayKST } from '../lib/format';
-import type { Block, Dashboard, Day, Task } from '../lib/types';
+import type { Block, Dashboard, Day, StudyStats, Task } from '../lib/types';
+import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, Progress, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor, useNowMinutes } from '../components/timeline';
@@ -22,6 +23,13 @@ export default function Today() {
   const now = useNowMinutes();
   const [editing, setEditing] = useState<Task | null>(null);
   const [preset, setPreset] = useState<Partial<Task> | null>(null);
+  const [ddayOpen, setDdayOpen] = useState(false);
+  const [wrapUp, setWrapUp] = useState(false);
+  const { data: ddays } = useDdays();
+  const pinned = ddays?.find((x) => x.pinned && x.date >= today) ?? ddays?.find((x) => x.date >= today);
+  const study = useQuery({ queryKey: ['study', 'stats'], queryFn: () => get<StudyStats>('/api/study/stats?days=14') });
+  const reviews = useQuery({ queryKey: ['reviews', 'summary'], queryFn: () => get<{ wrong: { due: number }; card: { due: number } }>('/api/reviews/summary') });
+  const reviewDue = (reviews.data?.wrong.due ?? 0) + (reviews.data?.card.due ?? 0);
 
   const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => get<Dashboard>('/api/dashboard') });
   const week = useQuery({ queryKey: ['week', today, 1], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${today}&days=1`) });
@@ -51,7 +59,12 @@ export default function Today() {
     <div className="page">
       <header className="hello">
         <div>
-          <div className="date">{longDate(today)}</div>
+          <div className="date row">
+            {longDate(today)}
+            <button className="dday-chip" onClick={() => setDdayOpen(true)} title="D-day 관리">
+              {pinned ? <><b>{dday(pinned.date).replace('오늘', 'D-Day')}</b> {pinned.title}</> : '+ D-day'}
+            </button>
+          </div>
           <h1>
             {greeting()}
             {me.name ? `, ${me.name}님` : ''}
@@ -62,6 +75,10 @@ export default function Today() {
             <b>{d ? d.todayTasks.filter((t) => !t.completed).length : '–'}</b>
             <span>남은 할 일</span>
           </div>
+          <Link to="/study" className="stat">
+            <b>{study.data ? `${durationLabel(study.data.todayMinutes).replace(' ', '')}` : '–'}</b>
+            <span>오늘 공부 {study.data ? `/ 목표 ${durationLabel(study.data.goalMinutes).replace(' ', '')}` : ''}</span>
+          </Link>
           <div className="stat">
             <b>{d ? `${d.counts.week_done}/${d.counts.week_done + d.counts.week_open}` : '–'}</b>
             <span>이번 주 완료</span>
@@ -125,12 +142,21 @@ export default function Today() {
         </section>
 
         <div className="stack-lg">
+          {reviewDue > 0 && (
+            <Link to="/review" className="notice">
+              <BookX />
+              <span>오늘 복습할 오답·암기카드가 <b>{reviewDue}개</b> 있어요.</span>
+            </Link>
+          )}
           <section className="panel panel-flush">
             <div className="panel-head">
               <h2>할 일</h2>
-              <button className="btn btn-sm" onClick={autoPlace} title="시간이 정해지지 않은 오늘 할 일을 빈 시간에 넣어요">
-                <Sparkles /> 빈 시간에 배치
-              </button>
+              <div className="row">
+                <button className="btn btn-sm" onClick={autoPlace} title="시간이 정해지지 않은 오늘 할 일을 빈 시간에 넣어요">
+                  <Sparkles /> 빈 시간에 배치
+                </button>
+                <button className="btn btn-sm" onClick={() => setWrapUp(true)} title="못 끝낸 일을 내일로 옮기고 하루를 돌아봐요"><Moon /> 마무리</button>
+              </div>
             </div>
             <QuickAdd date={today} />
             {!d ? (
@@ -234,6 +260,10 @@ export default function Today() {
               </div>
             </section>
           )}
+          {study.data && study.data.todayMinutes === 0 && (
+            <Link to="/study" className="notice"><Timer /><span>아직 오늘 공부 기록이 없어요. 타이머를 켜고 시작해 볼까요?</span></Link>
+          )}
+          <QuickLinks />
           {d && d.upcoming.length === 0 && d.projects.length === 0 && (
             <Link to="/assessments" className="notice">
               <ClipboardList />
@@ -243,6 +273,8 @@ export default function Today() {
         </div>
       </div>
 
+      {ddayOpen && <DdayDialog onClose={() => setDdayOpen(false)} />}
+      {wrapUp && <DailyWrapUp onClose={() => setWrapUp(false)} />}
       {(editing || preset) && (
         <TaskDialog
           task={editing}

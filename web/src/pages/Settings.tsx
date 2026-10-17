@@ -70,11 +70,12 @@ function Preferences() {
   const { settings, refresh } = useSession();
   const run = useAction();
   const qc = useQueryClient();
-  const [f, setF] = useState({ role: settings.role ?? 'teacher', timetableColorBy: settings.timetableColorBy, defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', ') });
+  const [f, setF] = useState({ role: settings.role ?? 'teacher', timetableColorBy: settings.timetableColorBy, defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', ') });
   async function save(e: FormEvent) {
     e.preventDefault();
     const projectCategories = f.projectCategories.split(',').map((x) => x.trim()).filter(Boolean);
-    if (await run(() => patch('/api/settings', { ...f, projectCategories }), '저장했어요.')) {
+    const subjects = f.subjects.split(',').map((x) => x.trim()).filter(Boolean);
+    if (await run(() => patch('/api/settings', { ...f, projectCategories, subjects, dailyStudyGoal: Number(f.dailyStudyGoal) }), '저장했어요.')) {
       await refresh();
       qc.invalidateQueries({ queryKey: ['week'] });
     }
@@ -89,6 +90,14 @@ function Preferences() {
           <Field label="기본 학기"><select className="select" value={f.defaultSemester} onChange={(e) => setF({ ...f, defaultSemester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
           <Field label="하루 시작 (빈 시간 계산)"><input className="input" type="time" value={f.dayStart} onChange={(e) => setF({ ...f, dayStart: e.target.value })} /></Field>
           <Field label="하루 끝"><input className="input" type="time" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
+        </div>
+        <div className="grid-2">
+          <Field label="하루 공부 목표" hint="공부 타이머와 오늘 화면에 쓰여요.">
+            <select className="select" value={f.dailyStudyGoal} onChange={(e) => setF({ ...f, dailyStudyGoal: Number(e.target.value) })}>
+              {[60, 90, 120, 180, 240, 300, 360, 480, 600].map((m) => <option key={m} value={m}>{m / 60}시간</option>)}
+            </select>
+          </Field>
+          <Field label="과목" hint="쉼표로 구분. 타이머 과목 버튼 순서예요."><input className="input" value={f.subjects} onChange={(e) => setF({ ...f, subjects: e.target.value })} /></Field>
         </div>
         <Field label="프로젝트 분류" hint="쉼표로 구분해요. 예: 학교, 개인, 가족"><input className="input" value={f.projectCategories} onChange={(e) => setF({ ...f, projectCategories: e.target.value })} /></Field>
         <div><button className="btn btn-primary">저장</button></div>
@@ -325,6 +334,9 @@ function Security() {
             ))}
           </div>
         )}
+      </Section>
+      <Section title="데이터 백업" desc="할 일, 일정, 성적, 메모, 공부 기록, 오답노트를 JSON 파일 하나로 내려받아요. 올린 파일 자체는 파일 메뉴에서 받아 주세요.">
+        <a className="btn" href="/api/export.json" download><Download /> 백업 파일 받기</a>
       </Section>
       <Section title="로그아웃">
         <button className="btn" onClick={async () => { await post('/api/auth/logout').catch(() => {}); window.location.href = '/'; }}><LogOut /> 이 기기에서 로그아웃</button>

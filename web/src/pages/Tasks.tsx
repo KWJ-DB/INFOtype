@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CheckSquare, Plus, Sparkles, Wand2 } from 'lucide-react';
+import { BookOpen, CheckSquare, Plus, Sparkles, Wand2 } from 'lucide-react';
+import { SplitDialog } from '../components/study';
 import { get, post } from '../lib/api';
 import { addDays, dday, longDate, todayKST } from '../lib/format';
 import type { Task } from '../lib/types';
@@ -17,6 +18,7 @@ export default function Tasks() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [creating, setCreating] = useState(params.get('new') === '1');
   const [planning, setPlanning] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const today = todayKST();
   const run = useAction();
   const invalidate = useInvalidateTime();
@@ -68,6 +70,7 @@ export default function Tasks() {
           <p>{unscheduled ? `시간이 정해지지 않은 할 일 ${unscheduled}개가 2주 안에 있어요.` : '날짜와 걸리는 시간을 적어 두면 빈 시간에 넣어 드려요.'}</p>
         </div>
         <div className="page-actions">
+          <button className="btn" onClick={() => setSplitting(true)}><BookOpen /> 분량 나누기</button>
           <button className="btn" onClick={() => setPlanning(true)}><Wand2 /> 역산 계획</button>
           <button className="btn" onClick={autoPlace} disabled={!unscheduled}><Sparkles /> 빈 시간에 배치</button>
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 할 일</button>
@@ -113,6 +116,7 @@ export default function Tasks() {
         />
       )}
       {planning && <PlanDialog onClose={() => setPlanning(false)} />}
+      {splitting && <SplitDialog onClose={() => setSplitting(false)} />}
     </div>
   );
 }

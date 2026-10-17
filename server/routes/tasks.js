@@ -6,6 +6,7 @@ import { addDays, isValidDate, todayKST } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
+import { nextOccurrence } from '../lib/study.js';
 import { busyForRange } from './schedule.js';
 
 const router = Router();
@@ -22,6 +23,8 @@ const taskSchema = z.object({
   project_id: zUuidOrNull.default(null),
   assessment_id: zUuidOrNull.default(null),
   deadline: z.union([z.literal(''), z.null(), zDate]).transform((v) => v || null).default(null),
+  recurrence: z.union([z.null(), z.literal(''), z.enum(['daily', 'weekdays', 'weekly', 'monthly'])]).transform((v) => v || null).default(null),
+  subtasks: z.array(z.object({ title: zText(200).min(1), done: z.boolean().default(false) })).max(50).default([]),
 });
 const patchSchema = taskSchema.partial();
 
@@ -47,9 +50,9 @@ router.post('/', async (req, res) => {
   const b = parse(taskSchema, req.body);
   await checkLinks(req.session.userId, b);
   const row = await one(
-    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now(),now()) RETURNING *`,
-    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline],
+    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks)],
   );
   res.status(201).json(row);
 });
@@ -57,11 +60,27 @@ router.post('/', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   const patch = parse(patchSchema, req.body);
   await checkLinks(req.session.userId, patch);
+  const before = await one('SELECT * FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!before) throw notFound('할 일을 찾을 수 없어요.');
   const { sql, values, count } = buildSet(patch, 3);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
   if (!row) throw notFound('할 일을 찾을 수 없어요.');
-  res.json(row);
+  // Completing a repeating task schedules its next occurrence (once).
+  let next = null;
+  if (row.recurrence && row.completed && !before.completed) {
+    const date = nextOccurrence(row.due_date, row.recurrence);
+    const exists = await one('SELECT id FROM tasks WHERE user_id=$1 AND title=$2 AND recurrence=$3 AND due_date=$4', [req.session.userId, row.title, row.recurrence, date]);
+    if (!exists) {
+      next = await one(
+        `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,recurrence,subtasks,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now(),now()) RETURNING *`,
+        [uuid(), req.session.userId, row.title, row.description, date, row.start_time, row.duration_minutes, row.category, row.priority, row.project_id, row.assessment_id, row.recurrence,
+          JSON.stringify((row.subtasks || []).map((/** @type {any} */ s) => ({ ...s, done: false })))],
+      );
+    }
+  }
+  res.json(next ? { ...row, next } : row);
 });
 
 router.delete('/:id', async (req, res) => {

@@ -31,6 +31,8 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     periods: DEFAULT_PERIODS,
     dailyKakao: false,
     dailyKakaoTime: '20:00',
+    dailyStudyGoal: 180,
+    subjects: ['국어', '수학', '영어', '과학', '사회', '정보'],
     ...s,
   };
 }
@@ -77,6 +79,8 @@ const settingsSchema = z
     periods: z.array(z.object({ period: zInt(1, 12), start: zTime, end: zTime })).max(12),
     dailyKakao: zBool,
     dailyKakaoTime: zTime,
+    dailyStudyGoal: zInt(10, 960),
+    subjects: z.array(zText(20).min(1)).max(20),
   })
   .partial()
   .refine((s) => !s.dayStart || !s.dayEnd || s.dayStart < s.dayEnd, '하루 시작 시간은 끝 시간보다 빨라야 해요.');
