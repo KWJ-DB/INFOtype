@@ -342,22 +342,6 @@ test('d-days keep a single pinned item', async () => {
   assert.equal(list[0].title, '수능');
 });
 
-test('wrong-answer notes follow spaced review', async () => {
-  const c = new Client(base);
-  await c.login();
-  const item = await c.post('/api/reviews', { kind: 'wrong', subject: '수학', front: '이차방정식 근의 공식 적용', reason: '부호 실수' });
-  assert.equal(item.status, 201);
-  assert.equal(item.data.next_review, addDays(todayKST(), 1));
-  assert.equal((await c.post('/api/reviews', { kind: 'card' })).status, 400);
-  const graded = await c.post(`/api/reviews/${item.data.id}/grade`, { remembered: true });
-  assert.equal(graded.data.stage, 1);
-  assert.equal(graded.data.next_review, addDays(todayKST(), 3));
-  const bulk = await c.post('/api/reviews', { items: [{ kind: 'card', deck: '영단어', front: 'abundant', back: '풍부한' }, { kind: 'card', deck: '영단어', front: 'scarce', back: '부족한' }] });
-  assert.equal(bulk.data.length, 2);
-  const summary = await c.get('/api/reviews/summary');
-  assert.equal(summary.data.card.active, 2);
-});
-
 test('split a workbook into daily tasks', async () => {
   const c = new Client(base);
   await c.login();
@@ -557,5 +541,33 @@ test('컴시간: EUC-KR search, section names (영어A/기가B) and changed less
   } finally {
     globalThis.fetch = original;
     await c.patch('/api/settings', { comciganCode: '' });
+  }
+});
+
+test('KakaoTalk messages carry a link back to the page', async () => {
+  const { siteLink } = await import('../server/routes/kakao.js');
+  const { saveIntegration } = await import('../server/lib/accounts.js');
+  assert.ok(siteLink('/assessments/abc').endsWith('/assessments/abc'));
+  assert.ok(siteLink('//evil.example').endsWith('/'));
+  assert.ok(!siteLink('https://evil.example').includes('evil'));
+
+  const c = new Client(base);
+  const userId = await c.login();
+  await saveIntegration(userId, 'kakao', { access_token: 'tok', expires_at: Date.now() + 3600_000 });
+  const original = globalThis.fetch;
+  /** @type {any} */
+  let sent = null;
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input, /** @type {any} */ init) => {
+    if (!String(input).startsWith('https://kapi.kakao.com/')) return original(input, init);
+    sent = JSON.parse(new URLSearchParams(String(init.body)).get('template_object') || '{}');
+    return new Response('{"result_code":0}', { headers: { 'content-type': 'application/json' } });
+  });
+  try {
+    const r = await c.post('/api/integrations/kakao/send', { text: '수행평가 공지', path: '/assessments/123' });
+    assert.equal(r.status, 200);
+    assert.ok(sent.link.web_url.endsWith('/assessments/123'));
+    assert.match(sent.text, /수행평가 공지\n\n바로가기 .*\/assessments\/123$/);
+  } finally {
+    globalThis.fetch = original;
   }
 });

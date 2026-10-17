@@ -8,7 +8,7 @@ import { Dialog, Field, useAction, useToast } from './ui';
  * Compose a notice and send it: system share sheet (KakaoTalk, 문자, 밴드 …),
  * clipboard, or the user's own KakaoTalk "나와의 채팅" to forward to family.
  */
-export function ShareDialog({ title, initial, files, onClose }: { title: string; initial: string; files?: File[]; onClose: () => void }) {
+export function ShareDialog({ title, initial, files, path, onClose }: { title: string; initial: string; files?: File[]; path?: string; onClose: () => void }) {
   const [text, setText] = useState(initial);
   const { me } = useSession();
   const toast = useToast();
@@ -33,7 +33,7 @@ export function ShareDialog({ title, initial, files, onClose }: { title: string;
       footer={
         <>
           <button className="btn" onClick={async () => { await navigator.clipboard.writeText(text); toast('복사했어요.'); }}><Copy /> 복사</button>
-          {kakao && <button className="btn" onClick={() => run(() => post('/api/integrations/kakao/send', { text }), '카카오톡 나와의 채팅으로 보냈어요.')}><MessageCircle /> 나에게 카톡</button>}
+          {kakao && <button className="btn" onClick={() => run(() => post('/api/integrations/kakao/send', { text, path: path ?? location.pathname }), '카카오톡 나와의 채팅으로 보냈어요.')}><MessageCircle /> 나에게 카톡</button>}
           {canShare && <button className="btn btn-primary" onClick={systemShare}><Share2 /> 공유</button>}
         </>
       }

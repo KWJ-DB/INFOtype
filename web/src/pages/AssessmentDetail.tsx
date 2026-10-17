@@ -131,7 +131,7 @@ export default function AssessmentDetail() {
       {editing && <AssessmentDialog assessment={a} onClose={() => setEditing(false)} />}
       {planning && <PlanDialog onClose={() => setPlanning(false)} initial={{ title: a.title, target_date: a.deadline ?? undefined, assessment_id: a.id, kind: a.kind === 'exam' ? 'exam' : 'performance' }} />}
       {splitting && <SplitDialog onClose={() => setSplitting(false)} initial={{ to: a.deadline ?? undefined, subject: a.subject || undefined, assessment_id: a.id }} />}
-      {sharing && <ShareDialog title={a.title} initial={noticeText} files={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDialog title={a.title} path={`/assessments/${a.id}`} initial={noticeText} files={sharing} onClose={() => setSharing(null)} />}
       {file && <FilePreview file={file} onClose={() => setFile(null)} />}
       {task && <TaskDialog task={task} onClose={() => setTask(null)} />}
     </div>

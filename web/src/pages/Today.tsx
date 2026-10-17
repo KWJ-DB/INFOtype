@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookX, CalendarClock, ClipboardList, Moon, Sparkles, Sun, Timer } from 'lucide-react';
+import { CalendarClock, ClipboardList, Moon, Sparkles, Sun, Timer } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { dday, diffDays, durationLabel, fromMinutes, greeting, longDate, shortDate, todayKST } from '../lib/format';
@@ -29,8 +29,6 @@ export default function Today() {
   const { data: ddays } = useDdays();
   const pinned = ddays?.find((x) => x.pinned && x.date >= today) ?? ddays?.find((x) => x.date >= today);
   const study = useQuery({ queryKey: ['study', 'stats'], queryFn: () => get<StudyStats>('/api/study/stats?days=14') });
-  const reviews = useQuery({ queryKey: ['reviews', 'summary'], queryFn: () => get<{ wrong: { due: number }; card: { due: number } }>('/api/reviews/summary') });
-  const reviewDue = (reviews.data?.wrong.due ?? 0) + (reviews.data?.card.due ?? 0);
 
   const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => get<Dashboard>('/api/dashboard') });
   const week = useQuery({ queryKey: ['week', today, 1], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${today}&days=1`) });
@@ -146,12 +144,6 @@ export default function Today() {
         </section>
 
         <div className="stack-lg">
-          {reviewDue > 0 && (
-            <Link to="/review" className="notice">
-              <BookX />
-              <span>오늘 복습할 오답·암기카드가 <b>{reviewDue}개</b> 있어요.</span>
-            </Link>
-          )}
           <section className="panel panel-flush">
             <div className="panel-head">
               <h2>할 일</h2>

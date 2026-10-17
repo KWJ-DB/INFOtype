@@ -22,7 +22,6 @@ const Mail = lazy(() => import('./pages/Mail'));
 const School = lazy(() => import('./pages/School'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
 const Study = lazy(() => import('./pages/Study'));
-const Review = lazy(() => import('./pages/Review'));
 
 function PageFallback() {
   return (
@@ -80,7 +79,6 @@ export function App() {
             <Route path="/schedule/*" element={<Schedule />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/study" element={<Study />} />
-            <Route path="/review" element={<Review />} />
             <Route path="/assessments" element={<Assessments />} />
             <Route path="/assessments/:id" element={<AssessmentDetail />} />
             <Route path="/projects" element={<Projects />} />

@@ -73,7 +73,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
         </div>
         <div>
           <h1>종이 울리기 전에, 오늘이 정리돼요.</h1>
-          <p>시간표, 수행평가, 공부 시간, 오답노트를 한곳에서. 빈 시간에는 할 일이 알아서 들어가요.</p>
+          <p>시간표, 수행평가, 공부 시간, 파일을 한곳에서. 빈 시간에는 할 일이 알아서 들어가요.</p>
         </div>
         <div className="bell">
           {BELL.map((b) => (

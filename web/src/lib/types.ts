@@ -442,26 +442,6 @@ export interface Dday {
   pinned: boolean;
 }
 
-export interface ReviewItem {
-  id: string;
-  kind: 'wrong' | 'card';
-  subject: string;
-  unit: string;
-  deck: string;
-  front: string;
-  back: string;
-  my_answer: string;
-  reason: string;
-  source: string;
-  image_file_id: string | null;
-  stage: number;
-  next_review: string;
-  last_reviewed: string | null;
-  review_count: number;
-  mastered: boolean;
-  created_at: string;
-}
-
 export interface DailyNote {
   date: string;
   note: { mood: number | null; reflection: string } | null;

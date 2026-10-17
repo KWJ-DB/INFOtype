@@ -349,7 +349,7 @@ function Security() {
           </div>
         )}
       </Section>
-      <Section title="데이터 백업" desc="할 일, 일정, 성적, 메모, 공부 기록, 오답노트를 JSON 파일 하나로 내려받아요. 올린 파일 자체는 파일 메뉴에서 받아 주세요.">
+      <Section title="데이터 백업" desc="할 일, 일정, 성적, 메모, 공부 기록을 JSON 파일 하나로 내려받아요. 올린 파일 자체는 파일 메뉴에서 받아 주세요.">
         <a className="btn" href="/api/export.json" download><Download /> 백업 파일 받기</a>
       </Section>
       <Section title="로그아웃">

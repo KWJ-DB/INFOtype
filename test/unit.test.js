@@ -107,7 +107,7 @@ test('mail html to text', () => {
   assert.equal(htmlToText('<p>안녕<br>하세요</p><script>x</script>&amp;'), '안녕\n하세요\n &');
 });
 
-import { nextOccurrence, nextReview, splitAmount } from '../server/lib/study.js';
+import { nextOccurrence, splitAmount } from '../server/lib/study.js';
 
 test('recurring task dates', () => {
   assert.equal(nextOccurrence('2026-10-16', 'daily'), '2026-10-17');
@@ -115,12 +115,6 @@ test('recurring task dates', () => {
   assert.equal(nextOccurrence('2026-10-16', 'weekly'), '2026-10-23');
   assert.equal(nextOccurrence('2026-01-31', 'monthly'), '2026-02-28');
   assert.equal(nextOccurrence('2026-12-15', 'monthly'), '2027-01-15');
-});
-
-test('spaced review schedule', () => {
-  assert.deepEqual(nextReview({ stage: 0 }, true, '2026-10-17'), { stage: 1, next_review: '2026-10-20', mastered: false });
-  assert.deepEqual(nextReview({ stage: 3 }, false, '2026-10-17'), { stage: 0, next_review: '2026-10-18', mastered: false });
-  assert.equal(nextReview({ stage: 4 }, true, '2026-10-17').mastered, true);
 });
 
 test('split pages over study days', () => {
