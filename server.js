@@ -1125,7 +1125,7 @@ app.get('/api/integrations/kakao/start',(req,res)=>{
 });
 app.get('/api/integrations/kakao/callback',asyncRoute(async(req,res)=>{
   if(!req.query.code||req.query.state!==req.session.kakaoOAuthState)return res.status(400).send('OAuth state mismatch. Return to INFOtype and retry.');delete req.session.kakaoOAuthState;
-  const body=new URLSearchParams({grant_type:'authorization_code',client_id:process.env.KAKAO_REST_API_KEY,redirect_uri:getKakaoRedirect(),code:String(req.query.code)});
+  const kakaoTokenParams={grant_type:'authorization_code',client_id:process.env.KAKAO_REST_API_KEY,redirect_uri:getKakaoRedirect(),code:String(req.query.code)};if(process.env.KAKAO_CLIENT_SECRET)kakaoTokenParams.client_secret=process.env.KAKAO_CLIENT_SECRET;const body=new URLSearchParams(kakaoTokenParams);
   const response=await fetch('https://kauth.kakao.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const tokens=await response.json();if(!response.ok)throw Object.assign(new Error('카카오 토큰 발급에 실패했습니다.'),{status:502});
   (await saveIntegration(req.session.userId,'kakao',{...tokens,expires_at:Date.now()+Number(tokens.expires_in||0)*1000}));res.redirect('/#integrations');
 }));
