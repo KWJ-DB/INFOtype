@@ -174,7 +174,25 @@ function renderSchedule() {
   const merged=[...all.map(t=>({time:t.start_time||'',title:t.title,source:'INFOtype',kind:'task',id:t.id,completed:t.completed})),...apple.map(e=>({time:e.time||'',title:e.title,source:e.calendarName||'Apple Calendar',kind:'apple',color:e.color})),...lessons.map(t=>({time:t.start_time||'',title:`${t.period}교시 · ${t.subject}`,source:'학교 시간표',kind:'school'})),...recurring.map(t=>({time:t.start_time||'',title:t.title,source:t.category||'반복 일정',kind:'recurring'})),...assessments.map(a=>({time:'',title:a.title,source:'수행평가 마감',kind:'assessment'})),...projects.map(p=>({time:'',title:p.title,source:'프로젝트 마감',kind:'project'}))].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
   const mergedList=merged.length?`<div class='stack-list'>${merged.map(it=>`<div class='list-row'><span class='status-pill ${it.kind==='apple'?'success':it.kind==='assessment'?'warning':it.kind==='school'?'':'success'}'>${esc(it.time||'종일')}</span><div class='list-row-main'><div class='list-row-title' ${it.color?`style='border-left:3px solid ${attr(it.color)};padding-left:8px'`:''}>${esc(it.title)}</div><div class='list-row-sub'>${esc(it.source)}</div></div>${it.kind==='task'?`<button class='btn btn-sm' data-action='edit-task' data-id='${attr(it.id)}'>수정</button>`:''}</div>`).join('')}</div>`:emptyState('아직 일정이 없어요','Apple 캘린더를 연결하거나 일정을 추가해 보세요.','일정 추가','open-task');
   const free=all.filter(t=>!t.start_time&&!t.completed).length;
-  return `${pageHeading('schedule',`<button class='btn' data-action='schedule-today'>오늘</button><button class='btn' data-action='apple-calendar-settings'>Apple 캘린더</button><button class='btn' data-action='schedule-fill'>빈 시간에 자동 배정</button><button class='btn btn-primary' data-action='open-task'>＋ 일정 추가</button>`)}<div class='dashboard-grid'>${panel('통합 타임테이블',`${fmtLongDate(date)} · INFOtype, Apple, 학교, 반복 일정과 마감을 한곳에서 확인해요.`,`<div class='toolbar'><div class='toolbar-left'><input class='control' style='max-width:190px' type='date' id='schedule-date' value='${attr(date)}'></div><div class='toolbar-right'><span class='status-pill'>${merged.length}개 항목</span></div></div>${mergedList}<div class='inline-note' style='margin-top:12px'>Apple 캘린더 ${state.appleCalendarConnected?'연결됨':'미연결'} · ${apple.length}개 일정 표시 · ${lessons.length}개 학교 교시 · ${recurring.length}개 반복 일정</div>`,{span:'span-8'})}${panel('시간 계획','완료되지 않은 INFOtype 할 일 기준',`<div class='grade-big-number'>${Math.floor(totalMinutes/60)}<span style='font-size:15px'>시간</span> ${totalMinutes%60}<span style='font-size:15px'>분</span></div><div class='inline-note' style='margin:14px 0'>${scheduled.length}개 할 일에 시간이 배정되어 있어요. Apple·학교·반복 일정은 빈 시간 계산에서 제외해요.</div><div class='security-item'><div class='security-icon'>◷</div><div class='security-copy'><strong>미배정 할 일</strong><p>${free}개 일정</p></div></div><div class='security-item'><div class='security-icon'></div><div class='security-copy'><strong>Apple 일정</strong><p>${apple.length}개 · 읽기 및 동기화</p></div></div><button class='btn btn-primary btn-full' data-action='schedule-fill'>빈 시간 계산하기</button>`,{span:'span-4'})}${panel('빠른 이동','일정과 연결 서비스를 빠르게 관리해요.',`<div class='action-row'><button class='btn' data-nav='calendar'>전체 캘린더</button><button class='btn' data-nav='school'>학교 시간표·급식</button><button class='btn' data-nav='assignments'>수행평가</button><button class='btn' data-nav='integrations'>Drive · 카카오톡</button></div>`,{span:'span-12'})}</div>`;
+  const nextFrom=nextMondayDate(),weekDays=Array.from({length:7},(_,i)=>{const d=new Date(nextFrom+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);return dateKST(d);});
+  const weeklyCards=weekDays.map(day=>{
+    const dayWd=new Date(day+'T12:00:00Z').getUTCDay();
+    const entries=[
+      ...state.data.tasks.filter(t=>t.due_date===day&&!t.completed).map(t=>({time:t.start_time||'',title:t.title,source:'할 일'})),
+      ...(state.appleEvents||[]).filter(e=>e.date===day).map(e=>({time:e.time||'',title:e.title,source:e.calendarName||'Apple Calendar'})),
+      ...(state.data.timetable||[]).filter(t=>Number(t.weekday)===dayWd).map(t=>({time:t.start_time||String(t.period)+'교시',title:t.subject,source:'학교 시간표'})),
+      ...(state.data.recurringEvents||[]).filter(t=>Number(t.weekday)===dayWd).map(t=>({time:t.start_time||'',title:t.title,source:t.category||'고정 일정'})),
+      ...state.data.assessments.filter(a=>a.deadline===day&&a.status!=='submitted').map(a=>({time:'',title:a.title,source:'수행평가'})),
+      ...state.data.projects.filter(p=>p.due_date===day&&p.status!=='done').map(p=>({time:'',title:p.title,source:'프로젝트 마감'}))
+    ].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
+    const schoolDay=(state.schoolWeek?.days||[]).find(d=>d.date===day);
+    const neisRows=(schoolDay?.rows||[]).slice().sort((a,b)=>a.period-b.period);
+    const meal=(state.mealWeek||[]).find(m=>m.date===day)?.meal;
+    entries.push(...neisRows.map(r=>({time:r.period+'교시',title:r.subject,source:'NEIS 학교 시간표'})));
+    if(meal?.rows?.length)entries.push({time:'점심',title:meal.rows.map(m=>m.menu).join(' · '),source:'학교 급식'});
+    return `<section class='panel span-12'><div class='panel-header'><div class='panel-heading-group'><h3 class='section-title'>${esc(fmtDate(day,{weekday:true}))}</h3><p class='panel-subtitle'>${day}</p></div><button class='btn btn-sm' data-action='schedule-set-date' data-date='${day}'>하루 보기</button></div>${entries.length?'<div class="stack-list">'+entries.map(e=>'<div class="list-row"><span class="status-pill">'+esc(e.time||'종일')+'</span><div class="list-row-main"><div class="list-row-title">'+esc(e.title)+'</div><div class="list-row-sub">'+esc(e.source)+'</div></div></div>').join('')+'</div>':emptyState('등록된 일정 없음','이 날짜에는 저장된 일정이 없어요.')}</section>`;
+  }).join('');
+  return `${pageHeading('schedule',`<button class='btn' data-action='schedule-today'>오늘</button><button class='btn' data-action='apple-calendar-settings'>Apple 캘린더</button><button class='btn' data-action='schedule-fill'>빈 시간에 자동 배정</button><button class='btn btn-primary' data-action='open-task'>＋ 일정 추가</button>`)}<div class='dashboard-grid'>${panel('주간 타임테이블',`학교 수업·학원·고정 일정·할 일을 한 주 단위로 확인해요. · ${weekDays[0]} – ${weekDays[6]}`,weeklyCards,{span:'span-12'})}${panel('통합 타임테이블',`${fmtLongDate(date)} · INFOtype, Apple, 학교, 반복 일정과 마감을 한곳에서 확인해요.`,`<div class='toolbar'><div class='toolbar-left'><input class='control' style='max-width:190px' type='date' id='schedule-date' value='${attr(date)}'></div><div class='toolbar-right'><span class='status-pill'>${merged.length}개 항목</span></div></div>${mergedList}<div class='inline-note' style='margin-top:12px'>Apple 캘린더 ${state.appleCalendarConnected?'연결됨':'미연결'} · ${apple.length}개 일정 표시 · ${lessons.length}개 학교 교시 · ${recurring.length}개 반복 일정</div>`,{span:'span-8'})}${panel('시간 계획','완료되지 않은 INFOtype 할 일 기준',`<div class='grade-big-number'>${Math.floor(totalMinutes/60)}<span style='font-size:15px'>시간</span> ${totalMinutes%60}<span style='font-size:15px'>분</span></div><div class='inline-note' style='margin:14px 0'>${scheduled.length}개 할 일에 시간이 배정되어 있어요. Apple·학교·반복 일정은 빈 시간 계산에서 제외해요.</div><div class='security-item'><div class='security-icon'>◷</div><div class='security-copy'><strong>미배정 할 일</strong><p>${free}개 일정</p></div></div><div class='security-item'><div class='security-icon'></div><div class='security-copy'><strong>Apple 일정</strong><p>${apple.length}개 · 읽기 및 동기화</p></div></div><button class='btn btn-primary btn-full' data-action='schedule-fill'>빈 시간 계산하기</button>`,{span:'span-4'})}${panel('빠른 이동','일정과 연결 서비스를 빠르게 관리해요.',`<div class='action-row'><button class='btn' data-nav='calendar'>전체 캘린더</button><button class='btn' data-nav='school'>학교 시간표·급식</button><button class='btn' data-nav='assignments'>수행평가</button><button class='btn' data-nav='integrations'>Drive · 카카오톡</button></div>`,{span:'span-12'})}</div>`;
 }
 function renderSchool() {
   const week=state.schoolWeek, meals=state.mealWeek||[], s=state.data.settings||{};
@@ -279,7 +297,11 @@ async function navigate(key) {
   if(key==='files'&&state.data?.integrations?.google)loadDriveFiles(true).catch(e=>toast(e.message,'error'));
   if((key==='assignments'||key==='projects')&&state.data?.integrations?.google)loadDriveFiles(false).then(()=>{if(state.view===key)renderView();}).catch(()=>{});
   if(key==='mail')loadMail(state.mailProvider,true).catch(e=>toast(e.message,'error'));
-  if(key==='schedule')loadAppleEvents(datePlusDaysFrom(state.scheduleDate,-14),datePlusDaysFrom(state.scheduleDate,60),true).catch(()=>{});
+  if(key==='schedule') {
+    loadAppleEvents(datePlusDaysFrom(state.scheduleDate,-14),datePlusDaysFrom(state.scheduleDate,60),true).catch(()=>{});
+    if(state.data?.settings?.schoolOfficeCode&&state.data?.settings?.schoolCode)fetchNextSchoolWeek({quiet:true}).catch(()=>{});
+  }
+  if(key==='school'&&state.data?.settings?.schoolOfficeCode&&state.data?.settings?.schoolCode)fetchNextSchoolWeek({quiet:true}).catch(()=>{});
   if(key==='calendar')loadAppleEvents(datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,-14),datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,60),true).catch(()=>{});
   if(key==='security') { try {state.data.passkeys=await api('/api/security/passkeys');renderView();} catch(e){toast(e.message,'error');} }
 }
@@ -393,12 +415,13 @@ function nextMondayDate() {
   d.setDate(d.getDate()+(((8-d.getDay())%7)||7));
   return dateKST(d);
 }
-async function fetchNextSchoolWeek() {
+async function fetchNextSchoolWeek({quiet=false}={}) {
   const from=nextMondayDate();
   try {
     const week=await api(`/api/school/week?from=${encodeURIComponent(from)}`);
-    const weekdays=week.days.filter(d=>{const n=new Date(`${d.date}T12:00:00Z`).getUTCDay();return n>=1&&n<=5;});
-    const meals=await Promise.all(weekdays.map(d=>api(`/api/school/meal?date=${encodeURIComponent(d.date)}`)));
+    const weekdays=(week.days||[]).filter(d=>{const n=new Date(`${d.date}T12:00:00Z`).getUTCDay();return n>=1&&n<=5;});
+    const mealResults=await Promise.allSettled(weekdays.map(d=>api(`/api/school/meal?date=${encodeURIComponent(d.date)}`)));
+    const meals=mealResults.map((result,i)=>result.status==='fulfilled'?result.value:{rows:[],message:result.reason?.message||'급식 정보를 불러오지 못했어요.',date:weekdays[i].date});
     const snapshotKey=`infotype-school-week-${state.user?.id||'account'}-${from}`;
     let previous=null;
     try { previous=JSON.parse(localStorage.getItem(snapshotKey)||'null'); } catch {}
@@ -412,9 +435,14 @@ async function fetchNextSchoolWeek() {
       }
     }
     try { localStorage.setItem(snapshotKey,JSON.stringify(week)); } catch {}
-    state.schoolWeek=week;state.mealWeek=weekdays.map((d,i)=>({...d,meal:meals[i]}));state.schoolChanges=changes;renderView();
-    toast('다음 주 시간표와 급식을 불러왔어요.','success');
-  } catch(e) { toast(e.message,'error');if(e.message.includes('설정')||e.message.includes('학년과 반'))openNeisModal(); }
+    state.schoolWeek=week;state.mealWeek=weekdays.map((d,i)=>({...d,meal:meals[i]}));state.schoolChanges=changes;
+    if(state.view==='school'||state.view==='schedule')renderView();
+    if(!quiet)toast('다음 주 시간표와 급식을 불러왔어요.','success');
+    return week;
+  } catch(e) {
+    if(!quiet){toast(e.message,'error');if(e.message.includes('설정')||e.message.includes('학년과 반'))openNeisModal();}
+    throw e;
+  }
 }
 async function uploadForm(form) {
   const files=[...(form.querySelector('input[type=file]')?.files||[])];if(!files.length){toast('업로드할 파일을 선택해 주세요.','error');return;}
@@ -582,6 +610,7 @@ document.addEventListener('click',async(e)=>{
       case 'toggle-task':{const t=state.data.tasks.find(x=>x.id===id);if(t){await api(`/api/tasks/${id}`,{method:'PATCH',body:{completed:!t.completed}});await refreshData({silent:true});}break;}
       case 'delete-task':if(confirm('이 일정을 삭제할까요?')){await api(`/api/tasks/${id}`,{method:'DELETE'});await refreshData({silent:true});toast('일정을 삭제했어요.','success');}break;
       case 'schedule-today':state.scheduleDate=dateKST();renderView();break;
+      case 'schedule-set-date':state.scheduleDate=String(button.dataset.date||dateKST());renderView();loadAppleEvents(datePlusDaysFrom(state.scheduleDate,-14),datePlusDaysFrom(state.scheduleDate,60),false).catch(()=>{});break;
       case 'schedule-fill':{const date=$('#schedule-date')?.value||state.scheduleDate;const result=await api('/api/tasks/schedule-fill',{method:'POST',body:{date}});await refreshData({silent:true});toast(result.message,result.scheduled?'success':'');break;}
       case 'open-project':openProjectModal();break;
       case 'edit-project':{const p=state.data.projects.find(x=>x.id===id);if(p)openProjectEdit(p);break;}
