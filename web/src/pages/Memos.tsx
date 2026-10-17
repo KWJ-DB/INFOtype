@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImageDown, Lightbulb, PenLine, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react';
-import { api, del, get, patch, post } from '../lib/api';
+import { del, get, patch, post } from '../lib/api';
+import { uploadToDrive } from '../lib/drive';
 import { relativeTime } from '../lib/format';
 import type { Drawing, Memo, MemoColor, Project } from '../lib/types';
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
@@ -112,11 +113,7 @@ export function MemoEditor({ memo, startDrawing, onClose, projectId }: { memo: M
   async function exportImage() {
     if (!drawing) return;
     const blob = await drawingToBlob(drawing);
-    const form = new FormData();
-    form.append('files', new File([blob], `${title || '그림 메모'}.png`, { type: 'image/png' }));
-    form.append('kind', 'drawing');
-    if (project) form.append('project_id', project);
-    await run(() => api('/api/files', { method: 'POST', body: form }), '그림을 파일로 저장했어요.');
+    await run(() => uploadToDrive(blob, `${title || '그림 메모'}.png`, { kind: 'drawing', ...(project ? { project_id: project } : {}) }), '그림을 구글 드라이브에 저장했어요.');
     qc.invalidateQueries({ queryKey: ['files'] });
   }
 

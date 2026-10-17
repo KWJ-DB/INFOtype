@@ -172,27 +172,100 @@ test('projects with dated logs, memos with drawings, search', async () => {
   assert.ok(found.data.some((/** @type {any} */ r) => r.type === 'project'));
 });
 
-test('assessments and file uploads (local storage)', async () => {
+/**
+ * A stand-in for Google Drive: records what the server asks Drive to do, so uploads,
+ * links and deletes can be checked without the network.
+ */
+async function fakeDrive(/** @type {string} */ userId) {
+  const { saveIntegration } = await import('../server/lib/accounts.js');
+  const drive = await import('../server/lib/drive.js');
+  await saveIntegration(userId, 'google', { access_token: 't', refresh_token: 'r', expiry_date: Date.now() + 3_600_000 });
+  /** @type {Record<string, any>} */
+  const files = {
+    f1: { id: 'f1', name: '보고서.pdf', mimeType: 'application/pdf', size: '1234', webViewLink: 'https://drive.google.com/file/d/f1/view', parents: ['folder1'] },
+    stray: { id: 'stray', name: '남의파일.txt', mimeType: 'text/plain', size: '5', webViewLink: 'https://drive.google.com/file/d/stray/view', parents: ['elsewhere'] },
+  };
+  /** @type {any[]} */
+  const calls = [];
+  drive.hooks.api = () => ({
+    files: {
+      create: async (/** @type {any} */ a) => (calls.push(['create', a.requestBody.name]), { data: { id: 'folder1' } }),
+      get: async (/** @type {any} */ a) => {
+        if (a.fileId === 'folder1') return { data: { id: 'folder1', trashed: false } };
+        if (!files[a.fileId]) throw Object.assign(new Error('File not found'), { code: 404 });
+        return { data: files[a.fileId] };
+      },
+      update: async (/** @type {any} */ a) => (calls.push(['trash', a.fileId]), { data: {} }),
+    },
+  });
+  drive.hooks.fetch = async (/** @type {any} */ url, /** @type {any} */ init) => {
+    calls.push(['session', String(url), init.headers, JSON.parse(init.body)]);
+    return new Response(null, { status: 200, headers: { location: 'https://www.googleapis.com/upload/drive/v3/files?upload_id=abc' } });
+  };
+  return calls;
+}
+
+test('files go straight to Google Drive: session, register, link, delete, legacy cleanup', async () => {
   const c = new Client(base);
-  await c.login();
+  const userId = await c.login();
   const a = await c.post('/api/assessments', { title: '프로그래밍 수행평가', subject: '정보', deadline: addDays(todayKST(), 10), report_required: true });
   assert.equal(a.status, 201);
-  const blocked = await c.patch(`/api/assessments/${a.data.id}`, { status: 'submitted' });
-  assert.equal(blocked.status, 400);
-  const form = new FormData();
-  form.append('files', new Blob(['hello 정보'], { type: 'text/plain' }), '보고서.txt');
-  form.append('assessment_id', a.data.id);
-  form.append('kind', 'report');
-  const up = await c.request('POST', '/api/files', form);
-  assert.equal(up.status, 201);
-  assert.equal(up.data.files[0].original_name, '보고서.txt');
-  const content = await c.get(`/api/files/${up.data.files[0].id}/content`);
-  assert.equal(content.data, 'hello 정보');
+
+  // Without Drive the upload is refused with a clear, actionable code.
+  const none = await c.post('/api/files/upload-session', { name: '보고서.pdf', mime: 'application/pdf', size: 1234 });
+  assert.equal(none.status, 409);
+  assert.equal(none.data.code, 'DRIVE_NOT_CONNECTED');
+  assert.equal((await c.get('/api/files/drive-status')).data.connected, false);
+
+  const calls = await fakeDrive(userId);
+  assert.equal((await c.get('/api/files/drive-status')).data.connected, true);
+
+  // 1) the server only creates an upload session; the browser sends the bytes to Drive
+  const session = await c.post('/api/files/upload-session', { name: '보고서.pdf', mime: 'application/pdf', size: 1234 });
+  assert.equal(session.status, 200);
+  assert.match(session.data.uploadUrl, /^https:\/\/www\.googleapis\.com\/upload\/drive\/v3\/files\?upload_id=/);
+  const made = calls.find((x) => x[0] === 'session');
+  assert.equal(made[2]['X-Upload-Content-Length'], '1234');
+  assert.ok(made[2].Origin, 'Origin is sent so the browser may PUT to the session URL');
+  assert.deepEqual(made[3].parents, ['folder1']);
+  assert.ok(calls.some((x) => x[0] === 'create' && x[1] === 'INFOtype'), 'the INFOtype folder is created once');
+
+  assert.equal((await c.post('/api/files/upload-session', { name: 'virus.exe', size: 2 })).status, 400);
+  assert.equal((await c.post('/api/files/upload-session', { name: 'huge.bin', size: 3 * 1024 * 1024 * 1024 })).status, 400);
+
+  // 2) after the upload the browser reports the Drive file id
+  const done = await c.post('/api/files/complete', { drive_file_id: 'f1', assessment_id: a.data.id, kind: 'report' });
+  assert.equal(done.status, 201);
+  assert.equal(done.data.original_name, '보고서.pdf');
+  assert.equal(done.data.drive_link, 'https://drive.google.com/file/d/f1/view');
+  assert.equal(done.data.legacy, false);
+  assert.equal((await c.post('/api/files/complete', { drive_file_id: 'f1', assessment_id: a.data.id, kind: 'report' })).status, 201, 'reporting twice does not duplicate');
+  assert.equal((await c.get(`/api/files?assessment=${a.data.id}`)).data.length, 1);
+  assert.equal((await c.post('/api/files/complete', { drive_file_id: 'stray' })).status, 400, 'only files in the INFOtype folder count');
+  assert.equal((await c.post('/api/files/complete', { drive_file_id: 'missing' })).status, 404);
   assert.equal((await c.patch(`/api/assessments/${a.data.id}`, { status: 'submitted' })).status, 200);
-  const exe = new FormData();
-  exe.append('files', new Blob(['MZ']), 'virus.exe');
-  assert.equal((await c.request('POST', '/api/files', exe)).status, 400);
-  assert.equal((await c.del(`/api/files/${up.data.files[0].id}`)).status, 200);
+
+  // a Drive file added by link is never trashed by INFOtype
+  const linked = await c.post('/api/files/link', { drive_file_id: 'stray' });
+  assert.equal(linked.status, 201);
+  assert.equal((await c.del(`/api/files/${linked.data.id}`)).status, 200);
+  assert.ok(!calls.some((x) => x[0] === 'trash' && x[1] === 'stray'));
+
+  // an uploaded one goes to the Drive trash
+  assert.equal((await c.del(`/api/files/${done.data.id}`)).status, 200);
+  assert.ok(calls.some((x) => x[0] === 'trash' && x[1] === 'f1'));
+
+  // old server-stored files can be listed and cleared without touching Drive entries
+  await pool.query(`INSERT INTO files(id,user_id,original_name,stored_name,storage_path,mime_type,size,created_at) VALUES(gen_random_uuid(),$1,'옛파일.txt','x','x','text/plain',10,now())`, [userId]);
+  await c.post('/api/files/link', { drive_file_id: 'f1' });
+  const legacy = await c.get('/api/files/legacy');
+  assert.equal(legacy.data.count, 1);
+  assert.equal((await c.del('/api/files/legacy')).data.removed, 1);
+  const left = await c.get('/api/files');
+  assert.equal(left.data.length, 1);
+  assert.equal(left.data[0].legacy, false);
+  const { hooks } = await import('../server/lib/drive.js');
+  hooks.fetch = (input, init) => globalThis.fetch(input, init);
 });
 
 test('calendar export and subscription feed', async () => {
