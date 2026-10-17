@@ -39,9 +39,9 @@ const DERIVED_RP_ID = new URL(BASE_URL).hostname.toLowerCase();
 // Be tolerant of common dashboard mistakes such as RP_ID="RP_ID infotype.netlify.app".
 const CONFIGURED_RP_ID = String(process.env.RP_ID || '').trim()
   .replace(/^["']|["']$/g, '')
-  .replace(/^RP_ID[\\s=:]+/i, '')
+  .replace(/^RP_ID[\s=:]+/i, '')
   .trim()
-  .split(/\\s+/)[0]
+  .split(/\s+/)[0]
   .toLowerCase();
 const RP_ID = CONFIGURED_RP_ID && /^[a-z0-9.-]+$/.test(CONFIGURED_RP_ID) &&
   (DERIVED_RP_ID === CONFIGURED_RP_ID || DERIVED_RP_ID.endsWith('.' + CONFIGURED_RP_ID))
