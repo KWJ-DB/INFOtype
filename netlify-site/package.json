@@ -1,0 +1,9 @@
+{
+  "name": "infotype-pages",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Pages entry: builds ../web into ./public and proxies /api to the Render API via Pages Functions.",
+  "scripts": {
+    "build": "npm --prefix ../web ci && npm --prefix ../web run build && node copy-dist.mjs"
+  }
+}

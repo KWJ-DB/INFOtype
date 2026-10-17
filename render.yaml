@@ -13,9 +13,9 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22"
-      - key: BASE_URL            # the web address people open, e.g. https://infotype.netlify.app
+      - key: BASE_URL            # the web address people open: https://infotype.pages.dev
         sync: false
-      - key: RP_ID               # hostname only, e.g. infotype.netlify.app
+      - key: RP_ID               # hostname only: infotype.pages.dev
         sync: false
       - key: SESSION_SECRET      # 32+ random characters
         sync: false

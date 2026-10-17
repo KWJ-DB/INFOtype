@@ -52,12 +52,19 @@ createdb infotype_test        # 또는 TEST_DATABASE_URL 지정
 npm run check                 # 서버 타입 검사 + 테스트 + 웹 타입 검사
 ```
 
-## 배포 (기존 구성 그대로: Netlify/Cloudflare + Render + Supabase)
+## 배포 (Cloudflare Pages + Render + Supabase)
 
-1. **Render (API)**: 기존 서비스 그대로 사용. Build `npm ci --omit=dev`(또는 `npm install`), Start `npm start`. 환경 변수는 `render.yaml` 참고. `BASE_URL`과 `RP_ID`는 사람들이 여는 웹 주소(Netlify 도메인)여야 합니다. 첫 배포 때 v2 마이그레이션이 자동으로 적용되며 기존 데이터(할 일·프로젝트·성적·파일·패스키)는 그대로 이어집니다. 예전 성적은 성적표로 옮겨집니다.
-2. **Netlify (웹)**: `netlify.toml`이 base `web`, publish `dist`로 바뀌었습니다. Render 주소가 `infotype-api.onrender.com`이 아니면 두 프록시 주소를 고쳐 주세요.
-3. **Cloudflare Workers를 쓰는 경우**: `wrangler.jsonc`의 `BACKEND_ORIGIN`만 맞추면 됩니다.
-4. 외부 연결 리디렉션 URI: `{BASE_URL}/api/integrations/google/callback`, `/gmail/callback`, `/kakao/callback`.
+웹은 **Cloudflare Pages(infotype.pages.dev)**, API는 **Render**, 데이터는 **Supabase**예요. 기존 설정을 그대로 두고 배포돼요.
+
+1. **Cloudflare Pages**: 지금 설정(루트 디렉터리 `netlify-site`, 빌드 명령 `npm run build`, 출력 디렉터리 `public`) 그대로 쓰면 돼요. `netlify-site`는 이제 `web`을 빌드해서 `public`으로 복사하고, `functions/`가 `/api`와 `/calendar/feed`를 Render로 넘겨요.
+   - Render 주소가 `https://infotype-api.onrender.com`이 아니면 Pages 환경 변수 `BACKEND_ORIGIN`에 실제 주소를 넣어 주세요.
+   - Node 22를 쓰도록 `.node-version`이 들어 있어요. 빌드가 Node 버전 때문에 실패하면 Pages 환경 변수 `NODE_VERSION=22`를 추가해 주세요.
+2. **Render (API)**: Build `npm ci --omit=dev`(또는 `npm install`), Start `npm start`. 환경 변수는 `render.yaml` 참고.
+   - `BASE_URL=https://infotype.pages.dev`, `RP_ID=infotype.pages.dev` (패스키는 이 주소에서만 동작해요. 미리보기 주소 `xxxx.infotype.pages.dev`에서는 로그인되지 않아요.)
+   - 첫 배포 때 v2 마이그레이션이 자동 적용되고 기존 데이터·패스키는 그대로 이어져요. 예전 성적은 성적표로 옮겨져요.
+3. 외부 연결 리디렉션 URI: `https://infotype.pages.dev/api/integrations/google/callback`, `/gmail/callback`, `/kakao/callback`.
+
+다른 호스팅: `netlify.toml`(Netlify), `Dockerfile`(API와 웹을 한 서버로)도 들어 있어요.
 
 ### 보안 메모
 
