@@ -542,18 +542,21 @@ test('KakaoTalk messages carry a link back to the page', async () => {
   const userId = await c.login();
   await saveIntegration(userId, 'kakao', { access_token: 'tok', expires_at: Date.now() + 3600_000 });
   const original = globalThis.fetch;
-  /** @type {any} */
-  let sent = null;
+  /** @type {any[]} */
+  const all = [];
   globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input, /** @type {any} */ init) => {
     if (!String(input).startsWith('https://kapi.kakao.com/')) return original(input, init);
-    sent = JSON.parse(new URLSearchParams(String(init.body)).get('template_object') || '{}');
+    all.push(JSON.parse(new URLSearchParams(String(init.body)).get('template_object') || '{}'));
     return new Response('{"result_code":0}', { headers: { 'content-type': 'application/json' } });
   });
   try {
     const r = await c.post('/api/integrations/kakao/send', { text: '수행평가 공지', path: '/assessments/123' });
     assert.equal(r.status, 200);
-    assert.ok(sent.link.web_url.endsWith('/assessments/123'));
-    assert.match(sent.text, /수행평가 공지\n\n바로가기 .*\/assessments\/123$/);
+    assert.equal(all[0].text, '수행평가 공지');
+    const last = all[all.length - 1];
+    assert.equal(last.text, 'INFOtype에서 자세히 보기');
+    assert.ok(last.link.web_url.endsWith('/assessments/123'));
+    assert.ok(all.every((m) => m.link.web_url.endsWith('/assessments/123') && m.text.length <= 200));
   } finally {
     globalThis.fetch = original;
   }
@@ -575,4 +578,19 @@ test('saving needs a recent passkey check once the account has a passkey', async
   assert.equal(opts.status, 200);
   assert.equal(opts.data.allowCredentials[0].id, 'cred-step-up');
   await pool.query(`DELETE FROM passkeys WHERE credential_id='cred-step-up'`);
+});
+
+test('daily Kakao summary covers tomorrow: school calendar, lessons, schedule, tasks, sessions', async () => {
+  const { dailySummary } = await import('../server/routes/kakao.js');
+  const c = new Client(base);
+  const userId = await c.login();
+  const tomorrow = addDays(todayKST(), 1);
+  await c.patch('/api/settings', { schoolGrade: '1', schoolClass: '1' });
+  await c.put('/api/timetable', { weekday: new Date(`${tomorrow}T12:00:00Z`).getUTCDay(), period: 1, subject: '영어A', start_time: null, end_time: null, room: '', grade_level: null, class_name: '', color: '' });
+  await c.post('/api/tasks', { title: '내일 제출 확인', due_date: tomorrow, start_time: '19:00' });
+  const text = await dailySummary(userId);
+  assert.match(text, /^내일\(/);
+  assert.match(text, /시간표\n· 1교시 영어A/);
+  assert.match(text, /할 일\n· 19:00 내일 제출 확인/);
+  assert.doesNotMatch(text, /\(주제\)|undefined/);
 });
