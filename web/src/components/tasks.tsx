@@ -13,7 +13,7 @@ export function useInvalidateTime() {
   const qc = useQueryClient();
   return () =>
     Promise.all(
-      ['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'plans'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
     );
 }
 

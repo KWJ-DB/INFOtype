@@ -1,16 +1,15 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
-import { blockTitle, type Block, type Day, type Lesson, type Period, type Plan, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
-import { Dialog, Empty, Field, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
+import { blockTitle, type Block, type Day, type Lesson, type Period, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
+import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
-import { PlanDialog } from '../components/plans';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
 const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
@@ -21,7 +20,6 @@ export default function Schedule() {
     { to: '/schedule/timetable', label: '고정 시간표' },
     { to: '/schedule/recurring', label: '반복 일정' },
     { to: '/schedule/changes', label: '이번 주 변동' },
-    { to: '/schedule/plans', label: '역산 계획' },
   ];
   return (
     <div className="page">
@@ -43,7 +41,6 @@ export default function Schedule() {
         <Route path="timetable" element={<TimetableEditor />} />
         <Route path="recurring" element={<RecurringList />} />
         <Route path="changes" element={<ChangesList />} />
-        <Route path="plans" element={<PlansList />} />
       </Routes>
     </div>
   );
@@ -548,43 +545,5 @@ function ChangeDialog({ change, onClose }: { change: Partial<WeekChange>; onClos
         </div>
       </form>
     </Dialog>
-  );
-}
-
-/* Plans ----------------------------------------------------------------------------- */
-function PlansList() {
-  const { data, isLoading } = useQuery({ queryKey: ['plans'], queryFn: () => get<Plan[]>('/api/plans') });
-  const [open, setOpen] = useState(false);
-  const run = useAction();
-  const confirm = useConfirm();
-  const invalidate = useInvalidateTime();
-  return (
-    <div className="stack">
-      <div className="between">
-        <p className="muted small">시험일이나 마감일을 정하면 준비 단계를 날짜별 할 일로 나눠 줘요.</p>
-        <button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}><Wand2 /> 새 계획</button>
-      </div>
-      {isLoading ? <Skeleton h={100} /> : !data?.length ? (
-        <div className="panel"><Empty icon={<Wand2 />} title="아직 계획이 없어요" action={<button className="btn btn-sm" onClick={() => setOpen(true)}>지필평가 출제 계획 만들기</button>}>예: 시험일만 정하면 원안 작성, 검토, 제출 마감이 할 일로 들어가요.</Empty></div>
-      ) : (
-        <div className="cards">
-          {data.map((p) => (
-            <div key={p.id} className="card">
-              <div className="between">
-                <h3 className="ellipsis">{p.title}</h3>
-                <button className="icon-btn sm" aria-label="계획 삭제" onClick={async () => {
-                  if (!(await confirm({ title: '계획을 삭제할까요?', body: '이 계획으로 만든 할 일도 함께 삭제돼요.', confirm: '삭제', danger: true }))) return;
-                  if (await run(() => del(`/api/plans/${p.id}`), '삭제했어요.')) invalidate();
-                }}><Trash2 /></button>
-              </div>
-              <div className="small muted">목표일 {longDate(p.target_date)}</div>
-              <Progress value={p.task_count ? ((p.done_count ?? 0) / p.task_count) * 100 : 0} />
-              <div className="card-foot"><span>{p.done_count}/{p.task_count} 단계 완료</span></div>
-            </div>
-          ))}
-        </div>
-      )}
-      {open && <PlanDialog onClose={() => setOpen(false)} />}
-    </div>
   );
 }

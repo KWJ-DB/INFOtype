@@ -97,21 +97,6 @@ test('timetable, weekly changes, free time and auto placement', async () => {
   assert.equal(placed.data.placed[0].start_time, '08:00');
 });
 
-test('backward plan creates dated tasks and deletes them together', async () => {
-  const c = new Client(base);
-  await c.login();
-  const templates = await c.get('/api/plans/templates');
-  const exam = templates.data.find((/** @type {any} */ t) => t.id === 'exam');
-  const target = addDays(todayKST(), 40);
-  const made = await c.post('/api/plans', { title: '2학기 기말 정보', target_date: target, template: 'exam', steps: exam.steps });
-  assert.equal(made.status, 201);
-  const tasks = (await c.get('/api/tasks')).data;
-  assert.equal(tasks.length, exam.steps.length);
-  assert.ok(tasks.some((/** @type {any} */ t) => t.due_date === addDays(target, -14) && t.title === '개념 1회독'));
-  await c.del(`/api/plans/${made.data.plan.id}`);
-  assert.equal((await c.get('/api/tasks')).data.length, 0);
-});
-
 test('gradebook end to end with rubric and CSV export', async () => {
   const c = new Client(base);
   await c.login();

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeGradebook, letterFor, normalizeCutoffs, itemMax } from '../server/lib/grading.js';
-import { autoPlace, freeSlots, mergeIntervals, resolvePlan } from '../server/lib/scheduler.js';
+import { autoPlace, freeSlots, mergeIntervals } from '../server/lib/scheduler.js';
 import { makeIcs, patchTaskIcs, foldIcs } from '../server/lib/ics.js';
 import { addDays, mondayOf, isValidDate } from '../server/lib/dates.js';
 import { normalizePhone } from '../server/routes/auth.js';
@@ -78,14 +78,6 @@ test('free slots and auto placement', () => {
   assert.deepEqual(placed.find((p) => p.id === 'urgent'), { id: 'urgent', date: '2026-10-19', start_time: '08:00' });
   assert.deepEqual(placed.find((p) => p.id === 'big'), { id: 'big', date: '2026-10-20', start_time: '10:00' });
   assert.deepEqual(unplaced, ['huge']);
-});
-
-test('backward plans pull late steps to today', () => {
-  const steps = resolvePlan('2026-10-30', [{ title: '원안', offset: -21, minutes: 60 }, { title: '검토', offset: -5, minutes: 30 }], '2026-10-17');
-  assert.equal(steps[0].due_date, '2026-10-17');
-  assert.equal(steps[0].late, true);
-  assert.equal(steps[1].due_date, '2026-10-25');
-  assert.equal(steps[1].late, false);
 });
 
 test('ICS generation and patching', () => {

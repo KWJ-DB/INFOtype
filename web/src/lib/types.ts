@@ -229,28 +229,6 @@ export interface AssessmentSession {
   done: boolean;
 }
 
-export interface Plan {
-  id: string;
-  title: string;
-  template: string;
-  target_date: string;
-  assessment_id: string | null;
-  task_count?: number;
-  done_count?: number;
-}
-
-export interface PlanStep {
-  title: string;
-  offset: number;
-  minutes: number;
-}
-
-export interface PlanTemplate {
-  id: string;
-  label: string;
-  steps: PlanStep[];
-}
-
 export interface RubricCriterion {
   criterion: string;
   levels: { label: string; points: number }[];

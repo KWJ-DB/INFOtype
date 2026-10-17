@@ -43,13 +43,12 @@ router.get('/:id', async (req, res) => {
   const userId = req.session.userId;
   const a = await one('SELECT * FROM assessments WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!a) throw notFound('평가를 찾을 수 없어요.');
-  const [files, tasks, plans, sessions] = await Promise.all([
+  const [files, tasks, sessions] = await Promise.all([
     many('SELECT * FROM files WHERE assessment_id=$1 AND user_id=$2 ORDER BY kind, created_at', [a.id, userId]),
     many('SELECT * FROM tasks WHERE assessment_id=$1 AND user_id=$2 ORDER BY due_date, start_time NULLS LAST', [a.id, userId]),
-    many('SELECT * FROM plans WHERE assessment_id=$1 AND user_id=$2 ORDER BY created_at', [a.id, userId]),
     many('SELECT id, session_no, date::text AS date, period, memo, done FROM assessment_sessions WHERE assessment_id=$1 AND user_id=$2 ORDER BY session_no, date', [a.id, userId]),
   ]);
-  res.json({ assessment: a, files: files.map(publicFile), tasks, plans, sessions });
+  res.json({ assessment: a, files: files.map(publicFile), tasks, sessions });
 });
 
 router.post('/', async (req, res) => {

@@ -8,7 +8,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
 import { comciganWeeks } from '../lib/comcigan.js';
 import { classTimetableSafe } from '../lib/neis.js';
-import { freeSlots, interval, PLAN_TEMPLATES, resolvePlan } from '../lib/scheduler.js';
+import { freeSlots, interval } from '../lib/scheduler.js';
 import { parse, z, zColor, zDate, zInt, zText, zTime, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { withDefaults } from './me.js';
 
@@ -337,69 +337,6 @@ router.get('/schedule/week', async (req, res) => {
   const to = addDays(from, span - 1);
   const { days } = await busyForRange(req.session.userId, from, to, { external: req.query.external !== '0' });
   res.json({ from, to, days });
-});
-
-// Backward plans (마감일 역산) -------------------------------------------------------
-router.get('/plans/templates', (_req, res) => {
-  res.json(Object.entries(PLAN_TEMPLATES).map(([id, t]) => ({ id, label: t.label, steps: t.steps })));
-});
-
-router.get('/plans', async (req, res) => {
-  res.json(
-    await many(
-      `SELECT p.*, count(t.id)::int AS task_count, count(t.id) FILTER (WHERE t.completed)::int AS done_count
-       FROM plans p LEFT JOIN tasks t ON t.plan_id=p.id WHERE p.user_id=$1 GROUP BY p.id ORDER BY p.target_date`,
-      [req.session.userId],
-    ),
-  );
-});
-
-const planSchema = z.object({
-  title: zTitle(160, '계획 이름'),
-  template: zText(40).default('custom'),
-  target_date: zDate,
-  assessment_id: zUuidOrNull.default(null),
-  category: zText(40).default('계획'),
-  steps: z
-    .array(z.object({ title: zTitle(160, '단계 이름'), offset: zInt(-365, 60), minutes: zInt(5, 1440).default(60) }))
-    .min(1, '단계를 하나 이상 넣어 주세요.')
-    .max(30),
-});
-
-/** Preview without saving: returns resolved dates. */
-router.post('/plans/preview', async (req, res) => {
-  const b = parse(planSchema, req.body);
-  res.json(resolvePlan(b.target_date, b.steps, todayKST()));
-});
-
-router.post('/plans', async (req, res) => {
-  const b = parse(planSchema, req.body);
-  const userId = req.session.userId;
-  if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
-  const resolved = resolvePlan(b.target_date, b.steps, todayKST());
-  const plan = await tx(async (client) => {
-    const p = await one(
-      'INSERT INTO plans(id,user_id,title,template,target_date,assessment_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
-      [uuid(), userId, b.title, b.template, b.target_date, b.assessment_id],
-      client,
-    );
-    for (const step of resolved) {
-      await exec(
-        `INSERT INTO tasks(id,user_id,title,description,due_date,duration_minutes,category,priority,assessment_id,plan_id,kind,created_at,updated_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'plan',now(),now())`,
-        [uuid(), userId, step.title, `${b.title} · 목표일 ${b.target_date}${step.late ? ` (원래 ${step.ideal_date})` : ''}`, step.due_date, step.duration_minutes, b.category,
-          step.late ? 'high' : 'normal', b.assessment_id, /** @type {any} */ (p).id],
-        client,
-      );
-    }
-    return p;
-  });
-  res.status(201).json({ plan, tasks: resolved });
-});
-
-router.delete('/plans/:id', async (req, res) => {
-  if (!(await exec('DELETE FROM plans WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('계획을 찾을 수 없어요.');
-  res.json({ ok: true });
 });
 
 export default router;
