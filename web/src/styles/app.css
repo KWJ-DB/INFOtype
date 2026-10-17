@@ -318,6 +318,8 @@ button.list-row:hover, a.list-row:hover { background: var(--surface-2); }
 .notice-warn svg { color: var(--warn); }
 .notice-change { background: var(--accent-soft, #e8f0ff); color: var(--ink); }
 .notice-change svg { color: var(--accent, #2f6df6); }
+.change-day + .change-day { margin-top: 6px; }
+.change-lines { margin: 2px 0 0; padding-left: 1.1em; display: grid; gap: 2px; }
 .tl-block.is-lunch { background: repeating-linear-gradient(135deg, transparent 0 7px, var(--sunken) 7px 14px); color: var(--faint); border-left-color: var(--line-strong); cursor: default; opacity: 0.9; }
 .tl-block.is-lunch strong { font-weight: 500; font-size: 12px; color: var(--muted); }
 .tl-block.has-session::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #e0662f; }

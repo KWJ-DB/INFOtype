@@ -97,6 +97,38 @@ test('timetable, weekly changes, free time and auto placement', async () => {
   assert.equal(placed.data.placed[0].start_time, '08:00');
 });
 
+test('휴강 empties the slot, 보강 moves the class to a free period, and 휴강 can be undone', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = mondayOf(addDays(todayKST(), 14));
+  const tuesday = addDays(monday, 1);
+  await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00' });
+  await c.put('/api/timetable', { weekday: 1, period: 1, subject: '정보' });
+  await c.put('/api/timetable', { weekday: 2, period: 5, subject: '체육' });
+
+  const cancel = await c.post('/api/weekly-schedule', { date: monday, title: '정보', category: '휴강', start_time: '08:40', end_time: '09:25' });
+  assert.equal(cancel.status, 201);
+  let day = (await c.get(`/api/schedule/week?from=${monday}&external=0`)).data.days[0];
+  const cancelled = day.blocks.find((/** @type {any} */ b) => b.kind === 'lesson' && b.period === 1);
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.cancelEntryId, cancel.data.id, 'the lesson points at the 휴강 entry that cancels it');
+  assert.ok(day.free.some(([s, e]) => s <= 8 * 60 + 40 && e >= 9 * 60 + 25), 'the emptied slot is free time');
+
+  const free = await c.get(`/api/schedule/free-periods?date=${tuesday}`);
+  assert.equal(free.status, 200);
+  assert.ok(!free.data.some((/** @type {any} */ p) => p.period === 5), 'a busy class period is not offered');
+  assert.ok(free.data.some((/** @type {any} */ p) => p.period === 1), 'an empty period is offered');
+
+  const makeup = await c.post('/api/weekly-schedule', { date: tuesday, title: '정보 보강', category: '보강', start_time: '08:40', end_time: '09:25', location: '과학실' });
+  assert.equal(makeup.status, 201);
+  const next = (await c.get(`/api/schedule/free-periods?date=${tuesday}`)).data;
+  assert.ok(!next.some((/** @type {any} */ p) => p.period === 1), 'the make-up period is taken now');
+
+  await c.del(`/api/weekly-schedule/${cancel.data.id}`);
+  day = (await c.get(`/api/schedule/week?from=${monday}&external=0`)).data.days[0];
+  assert.equal(day.blocks.find((/** @type {any} */ b) => b.kind === 'lesson' && b.period === 1).cancelled, false, 'deleting 휴강 brings the class back');
+});
+
 test('gradebook end to end with rubric and CSV export', async () => {
   const c = new Client(base);
   await c.login();

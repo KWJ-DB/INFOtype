@@ -14,7 +14,7 @@ import { withDefaults } from './me.js';
 
 const router = Router();
 
-export const EVENT_CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
+export const EVENT_CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '보강', '기타'];
 
 // Recurring weekly events (학원, 동아리, 고정 회의 …) ------------------------------
 const recurringSchema = z
@@ -199,7 +199,10 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     /** @type {any[]} */
     const allDay = [];
     const dayChanges = changes.filter((c) => c.date === date);
-    const cancels = dayChanges.filter((c) => c.category === '휴강' && c.start_time && c.end_time).map((c) => interval(c.start_time, c.end_time));
+    /** @type {{ id: string, iv: [number, number] }[]} */
+    const cancels = dayChanges
+      .filter((c) => c.category === '휴강' && c.start_time && c.end_time)
+      .map((c) => ({ id: c.id, iv: interval(c.start_time, c.end_time) }));
 
     const fromComci = Boolean(comci?.weeks.has(mondayOf(date)));
     const fromNeis = !fromComci && neisWeeks.has(mondayOf(date));
@@ -251,8 +254,9 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       const end = l.end_time || p?.end;
       if (!start) continue;
       const [s, e] = interval(start, end, 45);
-      const cancelled = cancels.some(([cs, ce]) => cs < e && ce > s);
-      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
+      const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
+      const cancelled = Boolean(cancelEntry);
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, cancelEntryId: cancelEntry?.id, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
     }
     // Lunch break between the morning and afternoon classes on school days.
     if (dayLessons.length && wd >= 1 && wd <= 5 && settings.lunchStart && settings.lunchEnd) {
@@ -329,6 +333,31 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
   }
   return { days, free, settings };
 }
+
+/**
+ * Class periods of one day that are free, for choosing where to move a 보강 (make-up class).
+ * A period is free when nothing busy overlaps its bell time; past periods of today are skipped.
+ */
+router.get('/schedule/free-periods', async (req, res) => {
+  if (!isValidDate(req.query.date)) throw badRequest('날짜를 확인해 주세요.');
+  const date = String(req.query.date);
+  const { days, settings } = await busyForRange(req.session.userId, date, date, { external: true });
+  const busy = (days[0]?.blocks ?? [])
+    .filter((/** @type {any} */ b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed))
+    .map((/** @type {any} */ b) => /** @type {[number, number]} */ ([b.start, b.end]));
+  const now = new Date();
+  const nowMin = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(now)) * 60 + now.getUTCMinutes();
+  const isToday = date === todayKST(settings.dayResetHour);
+  const out = [];
+  for (const p of settings.periods) {
+    if (!p.start || !p.end) continue;
+    const [s, e] = interval(p.start, p.end, 45);
+    if (isToday && e <= nowMin) continue;
+    if (busy.some(([bs, be]) => bs < e && be > s)) continue;
+    out.push({ period: p.period, start_time: p.start, end_time: p.end });
+  }
+  res.json(out);
+});
 
 /** Days in the coming two weeks where the school timetable differs from my usual one. */
 router.get('/schedule/changes', async (req, res) => {
