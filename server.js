@@ -240,13 +240,19 @@ async function fetchAppleCalendarText(input) {
 }
 function calendarItemIsAllDay(item) {
   const raw=String(item?.startDate?.toString?.()||item?.startDate||'').trim();
-  return !!(item?.startDate?.dateOnly===true || item?.startDate?.isDate===true || item?.startDate?.type==='DATE' || /^\d{8}$/.test(raw) || /^\d{4}-\d{2}-\d{2}$/.test(raw));
+  return !!(
+    item?.datetype==='date' || item?.datetype==='DATE' ||
+    item?.startDate?.dateOnly===true || item?.startDate?.isDate===true ||
+    item?.startDate?.type==='DATE' || item?.start?.dateOnly===true ||
+    /^\d{8}$/.test(raw) || /^\d{4}-\d{2}-\d{2}$/.test(raw)
+  );
 }
 function calendarItemDate(item,start) {
   const raw=String(item?.startDate?.toString?.()||item?.startDate||'').trim();
   if(calendarItemIsAllDay(item)) {
     const m=raw.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
     if(m)return m[1]+'-'+m[2]+'-'+m[3];
+    if(start instanceof Date&&!Number.isNaN(start.getTime()))return start.toISOString().slice(0,10);
   }
   return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(start);
 }
