@@ -422,7 +422,7 @@ async function submitForm(form) {
   switch(form.id){
     case 'icloud-mail-form': {await api('/api/integrations/icloud-mail',{method:'POST',body:{email:obj.email,appPassword:obj.appPassword}});await refreshData({silent:true});closeModal();toast('iCloud Mail을 연결했어요.','success');break;}
     case 'icloud-calendar-form': {const r=await api('/api/calendar/icloud/connect',{method:'POST',body:{email:obj.email,appPassword:obj.appPassword}});await refreshData({silent:true});closeModal();toast('비공개 iCloud 캘린더 연결 완료 · '+(r.calendar?.name||''),'success');break;}
-    case 'icloud-calendar-select-form': {const r=await api('/api/calendar/icloud/select',{method:'POST',body:{calendarUrl:obj.calendarUrl}});await refreshData({silent:true});closeModal();toast('캘린더 변경 완료 · '+r.calendarName,'success');break;}
+    case 'icloud-calendar-select-form': {const calendarUrls=fd.getAll('calendarUrls');const r=await api('/api/calendar/icloud/select',{method:'POST',body:{calendarUrls}});await refreshData({silent:true});closeModal();toast('iCloud 캘린더 '+r.selected+'개를 선택했어요.','success');if(state.view==='calendar')await syncAppleCalendar();break;}
     case 'apple-calendar-form': {await api('/api/calendar/apple-source',{method:'POST',body:{url:obj.url}});await refreshData({silent:true});closeModal();toast('Apple 캘린더를 연결했어요. 일정 동기화를 눌러 불러오세요.','success');break;}
     case 'recurring-event-form': {obj.weekday=Number(obj.weekday);await api('/api/recurring-events',{method:'POST',body:obj});await refreshData({silent:true});closeModal();toast('주간 반복 일정을 저장했어요.','success');break;}
     case 'task-form': {
