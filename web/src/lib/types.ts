@@ -117,6 +117,8 @@ export interface Block {
   location?: string;
   color?: string;
   cancelled?: boolean;
+  /** The 휴강 entry that cancels this lesson (delete it to bring the class back). */
+  cancelEntryId?: string;
   /** The school timetable differs from my usual one for this lesson. */
   changed?: boolean;
   was?: string;
@@ -142,6 +144,12 @@ export interface TimetableChange {
 
 export const changeText = (c: TimetableChange) =>
   c.type === 'removed' ? `${c.was} 수업 없음` : c.type === 'added' ? `${c.subject} 추가` : `${c.was} → ${c.subject}`;
+
+export interface FreePeriod {
+  period: number;
+  start_time: string;
+  end_time: string;
+}
 
 export interface Day {
   date: string;

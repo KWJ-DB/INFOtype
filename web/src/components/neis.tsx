@@ -57,9 +57,15 @@ export function TimetableChanges({ limit = 4 }: { limit?: number }) {
       <div className="stack-sm">
         <strong>바뀐 시간표</strong>
         {data.slice(0, limit).map((d) => (
-          <div key={d.date} className="small">
-            <b>{longDate(d.date)}</b>{' '}
-            {d.items.map((c) => `${c.period}교시 ${changeText(c)}`).join(' · ')}
+          <div key={d.date} className="change-day small">
+            <b>{longDate(d.date)}</b>
+            <ul className="change-lines">
+              {d.items.map((c) => (
+                <li key={`${c.period}-${c.type}`}>
+                  {c.period}교시 {changeText(c)}
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
         {data.length > limit && <span className="small muted">외 {data.length - limit}일</span>}

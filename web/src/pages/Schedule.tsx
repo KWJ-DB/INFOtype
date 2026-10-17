@@ -5,14 +5,14 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkl
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
-import { blockTitle, type Block, type Day, type Lesson, type Period, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
+import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Period, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
-const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
+const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '보강', '기타'];
 
 export default function Schedule() {
   const tabs = [
@@ -53,6 +53,7 @@ function WeekView() {
   const [external, setExternal] = useState(true);
   const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
   const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number } | null>(null);
+  const [classOpen, setClassOpen] = useState<{ date: string; weekday: number; block: Block } | null>(null);
   const [recurringOpen, setRecurringOpen] = useState<RecurringEvent | null>(null);
   const [changeOpen, setChangeOpen] = useState<Partial<WeekChange> | null>(null);
   const run = useAction();
@@ -76,7 +77,7 @@ function WeekView() {
   const onBlock = (b: Block, day: Day) => {
     if ((b.kind === 'session' || b.note) && b.assessmentId) return navigate(`/assessments/${b.assessmentId}`);
     if (b.kind === 'task') setTaskOpen({ task: tasks.data?.find((t) => t.id === b.id) ?? null });
-    else if (b.kind === 'lesson') setLessonOpen({ weekday: day.weekday, period: b.period ?? 1 });
+    else if (b.kind === 'lesson') setClassOpen({ date: day.date, weekday: day.weekday, block: b });
     else if (b.kind === 'recurring') setRecurringOpen(recurring.data?.find((r) => r.id === b.id) ?? null);
     else if (b.kind === 'change') setChangeOpen(changes.data?.find((c) => c.id === b.id) ?? null);
   };
@@ -163,6 +164,17 @@ function WeekView() {
 
       {taskOpen && <TaskDialog task={taskOpen.task} preset={taskOpen.preset} onClose={() => setTaskOpen(null)} />}
       {lessonOpen && <LessonDialog cell={lessonOpen} onClose={() => setLessonOpen(null)} />}
+      {classOpen && (
+        <ClassDialog
+          date={classOpen.date}
+          block={classOpen.block}
+          onClose={() => setClassOpen(null)}
+          onEditFixed={() => {
+            setLessonOpen({ weekday: classOpen.weekday, period: classOpen.block.period ?? 1 });
+            setClassOpen(null);
+          }}
+        />
+      )}
       {recurringOpen && <RecurringDialog event={recurringOpen} onClose={() => setRecurringOpen(null)} />}
       {changeOpen && <ChangeDialog change={changeOpen} onClose={() => setChangeOpen(null)} />}
     </div>
@@ -248,6 +260,109 @@ function FragmentRow({ p, byKey, onPick, subjects }: { p: Period; byKey: Map<str
         );
       })}
     </>
+  );
+}
+
+/** One class on one date: 휴강 empties its slot, 보강 moves it to a free period on another day. */
+function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; block: Block; onClose: () => void; onEditFixed: () => void }) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateTime();
+  const run = useAction();
+  const [moving, setMoving] = useState(false);
+  const [target, setTarget] = useState(date);
+  const free = useQuery({
+    queryKey: ['free-periods', target],
+    queryFn: () => get<FreePeriod[]>(`/api/schedule/free-periods?date=${target}`),
+    enabled: moving,
+  });
+  const clock = (n: number) => fromMinutes(n % 1440);
+  const from = clock(block.start ?? 0);
+  const to = clock(block.end ?? 0);
+  const options = (free.data ?? []).filter((p) => !(target === date && p.period === block.period));
+  const cancelBody = { date, title: block.title, category: '휴강', start_time: from, end_time: to, location: '' };
+
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ['changes'] });
+    await qc.invalidateQueries({ queryKey: ['timetable-changes'] });
+    await qc.invalidateQueries({ queryKey: ['free-periods'] });
+    await invalidate();
+    onClose();
+  };
+  async function cancelClass() {
+    if (await run(() => del(`/api/weekly-schedule/${block.cancelEntryId}`), '휴강을 취소했어요.')) done();
+  }
+  async function skip() {
+    if (await run(() => post('/api/weekly-schedule', cancelBody), '휴강으로 비웠어요.')) done();
+  }
+  async function moveTo(p: FreePeriod) {
+    const ok = await run(async () => {
+      if (!block.cancelled) await post('/api/weekly-schedule', cancelBody);
+      return post('/api/weekly-schedule', {
+        date: target,
+        title: `${block.title} 보강`,
+        category: '보강',
+        start_time: p.start_time,
+        end_time: p.end_time,
+        location: block.room ?? '',
+      });
+    }, `${shortDate(target)} ${p.period}교시로 옮겼어요.`);
+    if (ok) done();
+  }
+
+  return (
+    <Dialog title={block.title} onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>닫기</button>}>
+      <div className="stack">
+        <p className="small muted">
+          {longDate(date)}
+          {block.period ? ` · ${block.period}교시` : ''} · {from}–{to}
+        </p>
+        {block.cancelled ? (
+          <div className="notice notice-warn">
+            <span>휴강이에요. 이 시간은 비어 있어요.</span>
+          </div>
+        ) : null}
+        <div className="row-wrap">
+          {block.cancelled ? (
+            <button type="button" className="btn" onClick={cancelClass}>휴강 취소하기</button>
+          ) : (
+            <button type="button" className="btn" onClick={skip}>휴강으로 비우기</button>
+          )}
+        </div>
+        {!moving ? (
+          <div className="row-wrap">
+            <button type="button" className="btn btn-primary" onClick={() => setMoving(true)}>다른 날·시간에 보강하기</button>
+          </div>
+        ) : (
+          <div className="stack-sm">
+            <Field label="보강할 날짜">
+              <input className="input" type="date" value={target} min={todayKST()} onChange={(e) => setTarget(e.target.value)} />
+            </Field>
+            {free.isPending ? (
+              <p className="small muted">비는 교시를 찾는 중…</p>
+            ) : options.length ? (
+              <>
+                <span className="small muted">옮길 교시를 고르세요</span>
+                <div className="row-wrap">
+                  {options.map((p) => (
+                    <button key={p.period} type="button" className="btn btn-sm" onClick={() => moveTo(p)}>
+                      {p.period}교시 · {p.start_time}–{p.end_time}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="small muted">이 날은 비는 교시가 없어요. 다른 날짜를 고르세요.</p>
+            )}
+            <div className="row-wrap">
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setMoving(false)}>보강 취소</button>
+            </div>
+          </div>
+        )}
+        <div className="row-wrap">
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onEditFixed}>고정 시간표 수정</button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
