@@ -670,7 +670,7 @@ app.get('/api/weekly-schedule',async (req,res)=>{
 app.post('/api/weekly-schedule',async(req,res)=>{
   const b=req.body||{},title=String(b.title||'').trim(),date=String(b.date||''),start=String(b.start_time||''),end=String(b.end_time||'');
   if(!validDate(date)||!title)return res.status(400).json({error:'날짜와 일정 이름을 입력해 주세요.'});
-  if((start&&!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start))||(end&&!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end))||(start&&end&&start>=end))return res.status(400).json({error:'시작·종료 시간을 확인해 주세요.'});
+  if((start&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(start))||(end&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(end))||(start&&end&&start>=end))return res.status(400).json({error:'시작·종료 시간을 확인해 주세요.'});
   const id=uuid(),now=nowISO(),category=['학원','학교','개인','이동','기타'].includes(b.category)?b.category:'개인';
   await db.prepare('INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time,location,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
     .run(id,req.session.userId,date,title.slice(0,180),category,start,end,String(b.location||'').slice(0,180),now,now);
@@ -681,7 +681,7 @@ app.patch('/api/weekly-schedule/:id',async(req,res)=>{
   if(!old)return res.status(404).json({error:'주간 일정이 없어요.'});
   const b=req.body||{},date=String(b.date||old.date),title=String(b.title??old.title).trim(),start=String(b.start_time??old.start_time),end=String(b.end_time??old.end_time);
   if(!validDate(date)||!title)return res.status(400).json({error:'날짜와 일정 이름을 확인해 주세요.'});
-  if((start&&!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start))||(end&&!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end))||(start&&end&&start>=end))return res.status(400).json({error:'시작·종료 시간을 확인해 주세요.'});
+  if((start&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(start))||(end&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(end))||(start&&end&&start>=end))return res.status(400).json({error:'시작·종료 시간을 확인해 주세요.'});
   const category=['학원','학교','개인','이동','기타'].includes(b.category)?b.category:old.category;
   await db.prepare('UPDATE weekly_schedule_entries SET date=?,title=?,category=?,start_time=?,end_time=?,location=?,updated_at=? WHERE id=? AND user_id=?')
     .run(date,title.slice(0,180),category,start,end,String(b.location??old.location??'').slice(0,180),nowISO(),req.params.id,req.session.userId);
@@ -980,10 +980,10 @@ app.post('/api/calendar/import.ics',memoryUpload.single('calendar'),async (req,r
     const duration=Math.max(5,Math.min(1440,Math.round((end-d)/60000)));
     const uid=String(item.uid||'').trim();let id=uid?uidToTaskId[uid]:null;
     let existing=id?await db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,userId):null;
-    if(existing){await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?').run(String(item.summary).slice(0,220),String(item.description||'').slice(0,5000),date,/^\\d\\d:\\d\\d$/.test(String(time||''))?time:null,duration,nowISO(),existing.id,userId);updated++;continue;}
+    if(existing){await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?').run(String(item.summary).slice(0,220),String(item.description||'').slice(0,5000),date,/^\d\d:\d\d$/.test(String(time||''))?time:null,duration,nowISO(),existing.id,userId);updated++;continue;}
     id=uuid();const now=nowISO();
     await db.prepare('INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id,userId,String(item.summary).slice(0,220),String(item.description||'').slice(0,5000),date,/^\\d\\d:\\d\\d$/.test(String(time||''))?time:null,duration,'캘린더',false,'normal',now,now);
+      .run(id,userId,String(item.summary).slice(0,220),String(item.description||'').slice(0,5000),date,/^\d\d:\d\d$/.test(String(time||''))?time:null,duration,'캘린더',false,'normal',now,now);
     if(uid)uidToTaskId[uid]=id;imported++;
   }
   await saveIntegration(userId,'apple_ics_import',{uidToTaskId,lastImportAt:nowISO()});
