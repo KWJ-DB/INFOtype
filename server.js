@@ -741,7 +741,7 @@ app.post('/api/calendar/icloud/connect',asyncRoute(async(req,res)=>{
   const old=await getIntegration(req.session.userId,'apple_caldav');
   const calendars=opened.calendars.map(c=>({url:c.url,name:c.displayName||c.displayname||'iCloud 캘린더'}));
   const previous=(old?.selectedCalendarUrls||[old?.calendarUrl].filter(Boolean)).filter(url=>calendars.some(c=>c.url===url));
-  const selected=calendars.filter(c=>previous.includes(c.url));if(!selected.length)selected.push(calendars[0]);
+  const selected=calendars.filter(c=>previous.includes(c.url));if(!selected.length)selected.push(...calendars);
   await saveIntegration(req.session.userId,'apple_caldav',{...old,email,password,calendarUrl:selected[0].url,calendarName:selected[0].name,selectedCalendarUrls:selected.map(c=>c.url)});
   res.json({ok:true,calendar:selected,calendars});
 }));
