@@ -258,6 +258,8 @@ function applySearch() {
 }
 async function navigate(key) {
   if(!NAV[key])return;state.view=key;location.hash=key;$('#sidebar').classList.remove('is-open');renderView();
+  if(key==='schedule')loadAppleEvents(datePlusDaysFrom(state.scheduleDate,-14),datePlusDaysFrom(state.scheduleDate,60),true).catch(()=>{});
+  if(key==='calendar')loadAppleEvents(datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,-14),datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,60),true).catch(()=>{});
   if(key==='security') { try {state.data.passkeys=await api('/api/security/passkeys');renderView();} catch(e){toast(e.message,'error');} }
 }
 async function refreshData({silent=false}={}) {
@@ -273,7 +275,6 @@ async function loadAppleEvents(from=datePlus(-14),to=datePlus(60),rerender=true)
   } catch(e) { state.appleCalendarConnected=false; if(rerender)toast(e.message||'Apple 캘린더를 불러오지 못했어요.','error'); throw e; }
 }
 function datePlusDaysFrom(value,amount) { const d=new Date(`${value}T12:00:00+09:00`);d.setDate(d.getDate()+amount);return dateKST(d); }
-function datePlus(amount) { return datePlusDaysFrom(dateKST(),amount); }
 async function openAppleCalendarSettings() {
   try {
     const status=state.data.integrations.appleCalDav;
