@@ -3,6 +3,7 @@
   "name": "infotype",
   "main": "./cloudflare-worker.js",
   "compatibility_date": "2026-10-17",
+  "previews": {},
   "assets": {
     "directory": "./netlify-site/public/",
     "binding": "ASSETS",
