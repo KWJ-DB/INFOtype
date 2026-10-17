@@ -1,3 +1,4 @@
+import { startAuthentication } from '@simplewebauthn/browser';
 /** Thin fetch wrapper: JSON in/out, session cookie, CSRF header, Korean error messages. */
 
 let csrfToken = '';
@@ -13,7 +14,20 @@ export class ApiError extends Error {
 
 type Options = { method?: string; body?: unknown; signal?: AbortSignal };
 
-export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+let stepUp: Promise<void> | null = null;
+/** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
+function verifyPasskey() {
+  stepUp ??= (async () => {
+    const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
+    const response = await startAuthentication({ optionsJSON: options });
+    await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });
+  })().finally(() => {
+    stepUp = null;
+  });
+  return stepUp;
+}
+
+export async function api<T = unknown>(path: string, opts: Options = {}, retried = false): Promise<T> {
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
   const headers: Record<string, string> = { Accept: 'application/json' };
   let body: BodyInit | undefined;
@@ -40,6 +54,15 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
     const code = data && typeof data === 'object' && 'code' in data ? String((data as { code: string }).code) : undefined;
     if (res.status === 403 && code === 'CSRF') {
       await refreshCsrf();
+    }
+    if (res.status === 403 && code === 'PASSKEY_REQUIRED' && !retried) {
+      try {
+        await verifyPasskey();
+      } catch (error) {
+        const name = (error as { name?: string })?.name;
+        throw new ApiError(403, name === 'NotAllowedError' ? '키체인 확인이 취소되어 저장하지 않았어요.' : '키체인 확인을 하지 못했어요. 다시 시도해 주세요.', 'PASSKEY_REQUIRED');
+      }
+      return api<T>(path, opts, true);
     }
     if (res.status === 401 && code === 'AUTH_REQUIRED') window.dispatchEvent(new Event('infotype:signed-out'));
     throw new ApiError(res.status, message, code);
