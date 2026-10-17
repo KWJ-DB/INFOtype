@@ -346,3 +346,79 @@ test('saving works even if an old database kept a stale user_id foreign key', as
   assert.ok(after.status === 200 || after.status === 201, `saved (${after.status})`);
   await pool.query('DROP TABLE legacy_profiles CASCADE');
 });
+
+/** Fake NEIS: `rows[endpoint][classKey]` -> rows; records every request. */
+function fakeNeis(/** @type {Record<string, Record<string, any[]>>} */ data) {
+  const original = globalThis.fetch;
+  /** @type {URL[]} */
+  const seen = [];
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input, /** @type {any} */ init) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'open.neis.go.kr') return original(input, init);
+    seen.push(url);
+    const endpoint = url.pathname.split('/').pop() || '';
+    const p = url.searchParams;
+    const want = `${p.get('GRADE') || '*'}|${p.get('CLASS_NM') || '*'}|${p.get('TI_FROM_YMD')}`;
+    const rows = (data[endpoint] || {})[want] || (data[endpoint] || {})[`${p.get('GRADE') || '*'}|${p.get('CLASS_NM') || '*'}|*`] || [];
+    const body = rows.length ? { [endpoint]: [{ head: [] }, { row: rows }] } : { RESULT: { CODE: 'INFO-200', MESSAGE: '해당하는 데이터가 없습니다.' } };
+    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  });
+  return { seen, restore: () => { globalThis.fetch = original; } };
+}
+const lesson = (/** @type {string} */ ymd, /** @type {number} */ period, /** @type {string} */ subject, cls = '3') => ({ ALL_TI_YMD: ymd, PERIO: String(period), ITRT_CNTNT: subject, CLASS_NM: cls });
+
+test('NEIS timetable: class input is normalised and problems are explained', async () => {
+  const { cleanNumber, classTimetable, diagnoseTimetable } = await import('../server/lib/neis.js');
+  assert.equal(cleanNumber('3반'), '3');
+  assert.equal(cleanNumber(' 03 '), '3');
+  assert.equal(cleanNumber(10), '10');
+  assert.equal(cleanNumber(''), '');
+
+  const c = new Client(base);
+  const userId = await c.login();
+  const monday = mondayOf(addDays(todayKST(), 7));
+  const ymd = monday.replaceAll('-', '');
+  const school = { schoolOfficeCode: 'J10', schoolCode: '7010001', schoolName: '테스트고', schoolLevel: 'his', schoolGrade: '2', schoolClass: '3반' };
+
+  // "3반" works, and a school that stores "03" is found by the zero-padded retry
+  let fake = fakeNeis({ hisTimetable: { [`2|03|${ymd}`]: [lesson(ymd, 1, '국어', '03'), lesson(ymd, 2, '수학', '03')] } });
+  try {
+    const tt = await classTimetable(userId, school, monday, addDays(monday, 4));
+    assert.deepEqual(tt?.get(monday)?.map((l) => l.subject), ['국어', '수학']);
+    assert.ok(fake.seen.some((u) => u.searchParams.get('CLASS_NM') === '3') && fake.seen.some((u) => u.searchParams.get('CLASS_NM') === '03'));
+  } finally { fake.restore(); }
+
+  // data present, but no key -> only 5 rows: the report says so
+  fake = fakeNeis({ hisTimetable: { [`2|3|${ymd}`]: [1, 2, 3, 4, 5].map((n) => lesson(ymd, n, '국어')) } });
+  try {
+    const d = await diagnoseTimetable(userId, school, monday);
+    assert.equal(d.loaded, 5);
+    assert.match(d.advice, /인증키/);
+  } finally { fake.restore(); }
+
+  // my class is missing but others exist: list them
+  fake = fakeNeis({ hisTimetable: { [`2|*|${ymd}`]: [lesson(ymd, 1, '국어', '1'), lesson(ymd, 1, '국어', '2')] } });
+  try {
+    const d = await diagnoseTimetable(userId, { ...school, schoolClass: '9' }, monday);
+    assert.deepEqual(d.classes, ['1', '2']);
+    assert.match(d.advice, /1, 2반이 있어요/);
+  } finally { fake.restore(); }
+
+  // wrong school type: found under the middle-school endpoint
+  fake = fakeNeis({ misTimetable: { [`2|3|${ymd}`]: [lesson(ymd, 1, '국어')] } });
+  try {
+    const d = await diagnoseTimetable(userId, school, monday);
+    assert.equal(d.suggestLevel, 'mis');
+  } finally { fake.restore(); }
+
+  // nothing anywhere
+  fake = fakeNeis({});
+  try {
+    const d = await diagnoseTimetable(userId, school, monday);
+    assert.equal(d.loaded, 0);
+    assert.match(d.advice, /반 시간표가 없어요/);
+    const r = await c.get('/api/school/timetable/check');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.steps[0].ok, false, 'unconfigured school is reported first');
+  } finally { fake.restore(); }
+});
