@@ -7,6 +7,7 @@ import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
 import { Skeleton } from './components/ui';
 import { TimerProvider } from './components/timer';
+import OpenInBrowser from './pages/OpenInBrowser';
 
 const Today = lazy(() => import('./pages/Today'));
 const Schedule = lazy(() => import('./pages/Schedule'));
@@ -73,6 +74,9 @@ export function App() {
     window.addEventListener('infotype:signed-out', onOut);
     return () => window.removeEventListener('infotype:signed-out', onOut);
   }, [qc]);
+
+  // Opened from a KakaoTalk message: no sign-in needed to get there.
+  if (window.location.pathname === '/open') return <OpenInBrowser />;
 
   if (isLoading || locking) return <div className="main"><PageFallback /></div>;
   if (error) {

@@ -555,8 +555,8 @@ test('KakaoTalk messages carry a link back to the page', async () => {
     assert.equal(all[0].text, '수행평가 공지');
     const last = all[all.length - 1];
     assert.ok(last.text.startsWith('INFOtype에서 자세히 보기'));
-    assert.ok(last.link.web_url.endsWith('/assessments/123'));
-    assert.ok(all.every((m) => m.link.web_url.endsWith('/assessments/123') && m.text.length <= 200));
+    assert.ok(decodeURIComponent(last.link.web_url).endsWith('/open?to=/assessments/123'));
+    assert.ok(all.every((m) => m.link.web_url.includes('/open?to=') && m.text.length <= 200));
   } finally {
     globalThis.fetch = original;
   }
