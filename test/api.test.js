@@ -289,7 +289,7 @@ test('a day can end after midnight (07:00–02:00)', async () => {
 test('dashboard summary', async () => {
   const c = new Client(base);
   await c.login();
-  await c.post('/api/tasks', { title: '오늘 할 일', due_date: todayKST() });
+  await c.post('/api/tasks', { title: '오늘 할 일', due_date: todayKST(4) }); // the study day rolls over at 04:00
   const d = await c.get('/api/dashboard');
   assert.equal(d.status, 200);
   assert.equal(d.data.todayTasks.length, 1);
@@ -459,7 +459,9 @@ test('school timetable: keeps 영어A, flags changes, adds lunch; 수행평가 �
     const s2 = await c.post(`/api/assessments/${a.id}/sessions`, { date: addDays(monday, 1) });
     assert.deepEqual([s1.data.session_no, s2.data.session_no], [1, 2]);
     const again = (await c.get(`/api/schedule/week?from=${monday}&days=2&external=0`)).data.days;
-    assert.ok(again[0].blocks.some((/** @type {any} */ b) => b.kind === 'session' && b.title.includes('1차시') && b.start === 8 * 60 + 40));
+    // a session in a class period is shown on that lesson
+    assert.ok(again[0].blocks.some((/** @type {any} */ b) => b.kind === 'lesson' && b.period === 1 && String(b.note).includes('1차시')));
+    assert.ok(!again[0].blocks.some((/** @type {any} */ b) => b.kind === 'session'));
     assert.ok(again[1].allDay.some((/** @type {any} */ b) => b.kind === 'session' && b.title.includes('2차시')));
     await c.del(`/api/assessments/${a.id}/sessions/${s1.data.id}`);
     const detail = (await c.get(`/api/assessments/${a.id}`)).data;

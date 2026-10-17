@@ -28,7 +28,7 @@ export function ShareDialog({ title, initial, files, path, onClose }: { title: s
 
   return (
     <Dialog
-      title="공지 보내기"
+      title="공유하기"
       onClose={onClose}
       footer={
         <>

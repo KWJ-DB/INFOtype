@@ -24,7 +24,7 @@ export default function School() {
       <div className="page-head">
         <div>
           <h1>학교 정보</h1>
-          <p>{configured ? `${settings.schoolName ?? '연결된 학교'} · 나이스(NEIS) 공개 데이터` : '나이스(NEIS)에서 학사일정, 급식, 반 시간표를 가져와요.'}</p>
+          <p>{configured ? `${settings.schoolName ?? '연결된 학교'} · 나이스(NEIS) 공개 데이터` : '학사일정, 급식, 우리 반 시간표를 가져와요.'}</p>
         </div>
         {configured && <button className="btn" onClick={() => setChanging(true)}>학교 바꾸기</button>}
       </div>

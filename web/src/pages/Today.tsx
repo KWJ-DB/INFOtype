@@ -40,7 +40,7 @@ export default function Today() {
     if (b.kind === 'task') {
       const t = [...(d?.todayTasks ?? [])].find((x) => x.id === b.id);
       if (t) setEditing(t);
-    } else if (b.kind === 'session' && b.assessmentId) navigate(`/assessments/${b.assessmentId}`);
+    } else if ((b.kind === 'session' || b.note) && b.assessmentId) navigate(`/assessments/${b.assessmentId}`);
     else if (b.kind === 'lesson' || b.kind === 'recurring' || b.kind === 'change') navigate('/schedule');
   };
 
@@ -123,6 +123,9 @@ export default function Today() {
                     ))}
                   </div>
                 )}
+                {day.blocks.length === 0 && freeLeft === 0 ? (
+                  <Empty title="오늘 남은 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">이번 주 보기</Link>}>푹 쉬고 내일 봐요.</Empty>
+                ) : (
                 <div className="timeline" style={{ paddingTop: 8 }}>
                   <HourLabels range={range} scale={SCALE} />
                   <div className="timeline-track" style={{ height: (range.end - range.start) * SCALE }}>
@@ -137,7 +140,8 @@ export default function Today() {
                     />
                   </div>
                 </div>
-                {day.blocks.length === 0 && <p className="muted small" style={{ marginTop: 12 }}>오늘 등록된 수업이나 일정이 없어요. 일정·시간표에서 주간 시간표를 만들어 보세요.</p>}
+                )}
+                {day.blocks.length === 0 && freeLeft > 0 && <p className="muted small" style={{ marginTop: 12 }}>오늘은 수업이나 일정이 없어요. 빈 시간을 눌러 할 일을 넣어 보세요.</p>}
               </>
             )}
           </div>
