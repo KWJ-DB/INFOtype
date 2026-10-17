@@ -78,6 +78,7 @@ function WeekView() {
     if ((b.kind === 'session' || b.note) && b.assessmentId) return navigate(`/assessments/${b.assessmentId}`);
     if (b.kind === 'task') setTaskOpen({ task: tasks.data?.find((t) => t.id === b.id) ?? null });
     else if (b.kind === 'lesson') setClassOpen({ date: day.date, weekday: day.weekday, block: b });
+    else if (b.kind === 'recurring' && b.category === '학원') setClassOpen({ date: day.date, weekday: day.weekday, block: b });
     else if (b.kind === 'recurring') setRecurringOpen(recurring.data?.find((r) => r.id === b.id) ?? null);
     else if (b.kind === 'change') setChangeOpen(changes.data?.find((c) => c.id === b.id) ?? null);
   };
@@ -278,8 +279,11 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
   const clock = (n: number) => fromMinutes(n % 1440);
   const from = clock(block.start ?? 0);
   const to = clock(block.end ?? 0);
+  const isAcademy = block.kind === 'recurring';
   const options = (free.data ?? []).filter((p) => !(target === date && p.period === block.period));
+  const [slot, setSlot] = useState({ start: from, end: to });
   const cancelBody = { date, title: block.title, category: '휴강', start_time: from, end_time: to, location: '' };
+  const makeupCategory = isAcademy ? block.category ?? '학원' : '보강';
 
   const done = async () => {
     await qc.invalidateQueries({ queryKey: ['changes'] });
@@ -294,18 +298,18 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
   async function skip() {
     if (await run(() => post('/api/weekly-schedule', cancelBody), '휴강으로 비웠어요.')) done();
   }
-  async function moveTo(p: FreePeriod) {
+  async function moveTo(start_time: string, end_time: string, label: string) {
     const ok = await run(async () => {
       if (!block.cancelled) await post('/api/weekly-schedule', cancelBody);
       return post('/api/weekly-schedule', {
         date: target,
         title: `${block.title} 보강`,
-        category: '보강',
-        start_time: p.start_time,
-        end_time: p.end_time,
-        location: block.room ?? '',
+        category: makeupCategory,
+        start_time,
+        end_time,
+        location: block.room ?? block.location ?? '',
       });
-    }, `${shortDate(target)} ${p.period}교시로 옮겼어요.`);
+    }, `${shortDate(target)} ${label}로 옮겼어요.`);
     if (ok) done();
   }
 
@@ -337,14 +341,24 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
             <Field label="보강할 날짜">
               <input className="input" type="date" value={target} min={todayKST()} onChange={(e) => setTarget(e.target.value)} />
             </Field>
-            {free.isPending ? (
+            {isAcademy ? (
+              <>
+                <div className="grid-2">
+                  <Field label="시작"><input className="input" type="time" value={slot.start} onChange={(e) => setSlot({ ...slot, start: e.target.value })} /></Field>
+                  <Field label="끝"><input className="input" type="time" value={slot.end} onChange={(e) => setSlot({ ...slot, end: e.target.value })} /></Field>
+                </div>
+                <div className="row-wrap">
+                  <button type="button" className="btn btn-sm" disabled={!slot.start || !slot.end || slot.end <= slot.start} onClick={() => moveTo(slot.start, slot.end, `${slot.start}–${slot.end}`)}>이 시간으로 옮기기</button>
+                </div>
+              </>
+            ) : free.isPending ? (
               <p className="small muted">비는 교시를 찾는 중…</p>
             ) : options.length ? (
               <>
                 <span className="small muted">옮길 교시를 고르세요</span>
                 <div className="row-wrap">
                   {options.map((p) => (
-                    <button key={p.period} type="button" className="btn btn-sm" onClick={() => moveTo(p)}>
+                    <button key={p.period} type="button" className="btn btn-sm" onClick={() => moveTo(p.start_time, p.end_time, `${p.period}교시`)}>
                       {p.period}교시 · {p.start_time}–{p.end_time}
                     </button>
                   ))}
@@ -358,9 +372,11 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
             </div>
           </div>
         )}
-        <div className="row-wrap">
-          <button type="button" className="btn btn-sm btn-ghost" onClick={onEditFixed}>고정 시간표 수정</button>
-        </div>
+        {!isAcademy && (
+          <div className="row-wrap">
+            <button type="button" className="btn btn-sm btn-ghost" onClick={onEditFixed}>고정 시간표 수정</button>
+          </div>
+        )}
       </div>
     </Dialog>
   );

@@ -281,7 +281,9 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     for (const r of recurring.filter((x) => x.weekday === wd)) {
       const [s, e] = interval(r.start_time, r.end_time);
-      blocks.push({ kind: 'recurring', id: r.id, title: r.title, category: r.category, start: s, end: e, location: r.location, color: r.color });
+      // A 휴강 entry at the same time cancels this one date only (e.g. 학원 closed that day).
+      const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
+      blocks.push({ kind: 'recurring', id: r.id, title: r.title, category: r.category, start: s, end: e, location: r.location, color: r.color, cancelled: Boolean(cancelEntry), cancelEntryId: cancelEntry?.id });
     }
     for (const c of dayChanges) {
       if (c.category === '휴강') {

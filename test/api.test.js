@@ -124,6 +124,17 @@ test('휴강 empties the slot, 보강 moves the class to a free period, and 휴�
   const next = (await c.get(`/api/schedule/free-periods?date=${tuesday}`)).data;
   assert.ok(!next.some((/** @type {any} */ p) => p.period === 1), 'the make-up period is taken now');
 
+  // 학원 (recurring) can be cancelled for one date too
+  const academy = await c.post('/api/recurring-events', { title: '수학학원', weekday: 1, start_time: '17:00', end_time: '18:00', category: '학원' });
+  const off = await c.post('/api/weekly-schedule', { date: monday, title: '수학학원', category: '휴강', start_time: '17:00', end_time: '18:00' });
+  assert.equal(off.status, 201);
+  day = (await c.get(`/api/schedule/week?from=${monday}&external=0`)).data.days[0];
+  const acad = day.blocks.find((/** @type {any} */ b) => b.kind === 'recurring' && b.id === academy.data.id);
+  assert.equal(acad.cancelled, true, 'a 휴강 entry cancels the 학원 on that date');
+  assert.equal(acad.cancelEntryId, off.data.id);
+  await c.del(`/api/weekly-schedule/${off.data.id}`);
+  await c.del(`/api/recurring-events/${academy.data.id}`);
+
   await c.del(`/api/weekly-schedule/${cancel.data.id}`);
   day = (await c.get(`/api/schedule/week?from=${monday}&external=0`)).data.days[0];
   assert.equal(day.blocks.find((/** @type {any} */ b) => b.kind === 'lesson' && b.period === 1).cancelled, false, 'deleting 휴강 brings the class back');
