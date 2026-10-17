@@ -348,6 +348,7 @@ const upload = multer({
   },
 });
 const memoryUpload = multer({ storage:multer.memoryStorage(), limits:{fileSize:10*1024*1024,files:1} });
+const driveUpload = multer({ storage:multer.memoryStorage(), limits:{fileSize:100*1024*1024,files:1}, fileFilter:(req,file,cb)=>{const ext=path.extname(safeName(file.originalname)).toLowerCase();if(['.exe','.com','.dll','.msi','.dmg','.app','.apk','.scr'].includes(ext))return cb(Object.assign(new Error('실행 파일은 업로드할 수 없습니다.'),{status:400}));cb(null,true);} });
 const asyncRoute = (fn) => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 function csrfGuard(req,res,next) {
   if (['GET','HEAD','OPTIONS'].includes(req.method)) return next();
@@ -975,8 +976,47 @@ async function getAuthedDrive(userId) {
 app.get('/api/integrations/google/files',asyncRoute(async(req,res)=>{
   const drive=await getAuthedDrive(req.session.userId);const q=String(req.query.q||'').trim();
   const escapedQ=q.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-  const response=await drive.files.list({q:`trashed = false${q?` and name contains '${escapedQ}'`:''}`,pageSize:100,orderBy:'modifiedTime desc',fields:'files(id,name,mimeType,size,modifiedTime,webViewLink)'});
-  res.json({files:(response.data.files||[]).map(f=>({id:f.id,name:f.name,mimeType:f.mimeType,size:Number(f.size||0),modifiedTime:f.modifiedTime,webViewLink:f.webViewLink}))});
+  const response=await drive.files.list({q:`trashed = false${q?` and name contains '${escapedQ}'`:''}`,pageSize:100,orderBy:'modifiedTime desc',fields:'files(id,name,mimeType,size,modifiedTime,webViewLink,appProperties)'});
+  res.json({files:(response.data.files||[]).map(f=>({id:f.id,name:f.name,mimeType:f.mimeType,size:Number(f.size||0),modifiedTime:f.modifiedTime,webViewLink:f.webViewLink,assessmentId:f.appProperties?.infotypeAssessmentId||'',projectId:f.appProperties?.infotypeProjectId||''}))});
+}));
+// Drive-native file operations: uploaded bytes stay in memory only and are written directly to the user's Google Drive.
+app.post('/api/integrations/google/upload',driveUpload.single('file'),asyncRoute(async(req,res)=>{
+  if(!req.file)return res.status(400).json({error:'업로드할 파일을 선택해 주세요.'});
+  const drive=await getAuthedDrive(req.session.userId);
+  const appProperties={infotypeSource:'INFOtype'};
+  if(req.body.project_id)appProperties.infotypeProjectId=String(req.body.project_id).slice(0,120);
+  if(req.body.assessment_id)appProperties.infotypeAssessmentId=String(req.body.assessment_id).slice(0,120);
+  const created=await drive.files.create({
+    requestBody:{name:safeName(req.file.originalname),mimeType:req.file.mimetype||'application/octet-stream',appProperties},
+    media:{mimeType:req.file.mimetype||'application/octet-stream',body:Readable.from([req.file.buffer])},
+    fields:'id,name,mimeType,size,modifiedTime,webViewLink,appProperties'
+  });
+  res.status(201).json({file:{id:created.data.id,name:created.data.name,mimeType:created.data.mimeType,size:Number(created.data.size||req.file.size),modifiedTime:created.data.modifiedTime,webViewLink:created.data.webViewLink,assessmentId:created.data.appProperties?.infotypeAssessmentId,projectId:created.data.appProperties?.infotypeProjectId}});
+}));
+app.get('/api/integrations/google/files/:id/content',asyncRoute(async(req,res)=>{
+  const drive=await getAuthedDrive(req.session.userId);
+  const meta=await drive.files.get({fileId:String(req.params.id),fields:'id,name,mimeType'});
+  const name=safeName(meta.data.name||'download');
+  let stream;
+  let mime=meta.data.mimeType||'application/octet-stream';
+  if(mime==='application/vnd.google-apps.document'||mime==='application/vnd.google-apps.spreadsheet'||mime==='application/vnd.google-apps.presentation'){
+    let exportMime='application/pdf',ext='.pdf';
+    if(mime==='application/vnd.google-apps.spreadsheet'){exportMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';ext='.xlsx';}
+    if(mime==='application/vnd.google-apps.presentation'){exportMime='application/vnd.openxmlformats-officedocument.presentationml.presentation';ext='.pptx';}
+    stream=await drive.files.export({fileId:String(req.params.id),mimeType:exportMime},{responseType:'stream'});mime=exportMime;
+    res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(path.basename(name,path.extname(name))+ext)}`);
+  } else {
+    stream=await drive.files.get({fileId:String(req.params.id),alt:'media'},{responseType:'stream'});
+    const inline=/^(image\/(png|jpeg|gif|webp|avif)|application\/pdf|text\/plain)/i.test(mime)&&path.extname(name).toLowerCase()!=='.svg';
+    res.setHeader('Content-Disposition',`${inline?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`);
+  }
+  res.setHeader('Content-Type',mime);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, no-store');
+  stream.data.on('error',()=>{if(!res.headersSent)res.status(502);res.end();});stream.data.pipe(res);
+}));
+app.delete('/api/integrations/google/files/:id',asyncRoute(async(req,res)=>{
+  const drive=await getAuthedDrive(req.session.userId);
+  await drive.files.delete({fileId:String(req.params.id)});
+  res.json({ok:true});
 }));
 app.post('/api/integrations/google/import',asyncRoute(async(req,res)=>{
   const drive=await getAuthedDrive(req.session.userId);const fileId=String(req.body.fileId||'');if(!fileId)return res.status(400).json({error:'가져올 파일을 선택해 주세요.'});
