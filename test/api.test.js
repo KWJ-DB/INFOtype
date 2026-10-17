@@ -499,3 +499,18 @@ test('school timetable: keeps 영어A, flags changes, adds lunch; 수행평가 �
     fake.restore();
   }
 });
+
+test('my own section names apply to school lessons', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = mondayOf(addDays(todayKST(), 21));
+  const ymd = monday.replaceAll('-', '');
+  await c.patch('/api/settings', { schoolOfficeCode: 'J10', schoolCode: '7010010', schoolName: '테스트고', schoolLevel: 'his', schoolGrade: '1', schoolClass: '8', subjectAliases: { 기가: '기가A' } });
+  const fake = fakeNeis({ hisTimetable: { [`1|8|${ymd}`]: [lesson(ymd, 1, '기가', '8')] } });
+  try {
+    const day = (await c.get(`/api/schedule/week?from=${monday}&days=1&external=0`)).data.days[0];
+    assert.equal(day.blocks.find((/** @type {any} */ b) => b.kind === 'lesson').title, '기가A');
+  } finally {
+    fake.restore();
+  }
+});

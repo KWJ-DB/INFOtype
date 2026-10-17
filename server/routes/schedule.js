@@ -211,13 +211,16 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         const fixed = /** @type {any} */ (fixedDay.find((x) => x.period === n.period));
         // Same subject as my fixed timetable (영어A vs 영어): keep my name, room and times.
         const same = Boolean(fixed) && (fixed.subject === n.subject || baseSubject(fixed.subject) === baseSubject(n.subject));
+        // The school lists only the plain subject; my own section name (기가A, 영어B…) comes from my settings.
+        const alias = settings.subjectAliases?.[n.subject];
+        const shown = same ? fixed.subject : alias || n.subject;
         let changed = false;
         if (fixedDay.length && fromSchool.length) {
           if (!fixed) { changed = true; timetableChanges.push({ period: n.period, type: 'added', subject: n.subject, was: '' }); }
-          else if (!same) { changed = true; timetableChanges.push({ period: n.period, type: 'changed', subject: n.subject, was: fixed.subject }); }
+          else if (!same && baseSubject(fixed.subject) !== baseSubject(shown)) { changed = true; timetableChanges.push({ period: n.period, type: 'changed', subject: n.subject, was: fixed.subject }); }
         }
         return {
-          id: `neis-${date}-${n.period}`, period: n.period, subject: same ? fixed.subject : n.subject,
+          id: `neis-${date}-${n.period}`, period: n.period, subject: shown,
           start_time: same ? fixed.start_time : null, end_time: same ? fixed.end_time : null, room: same ? fixed.room : '',
           color: same ? fixed.color : '', grade_level: null, class_name: '', changed, was: changed && fixed ? fixed.subject : '',
         };

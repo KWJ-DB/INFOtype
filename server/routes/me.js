@@ -36,6 +36,7 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     dailyKakao: false,
     dailyKakaoTime: '20:00',
     dailyStudyGoal: 180,
+    subjectAliases: {},
     subjects: ['국어', '수학', '영어', '과학', '사회', '정보'],
     ...rest,
   };
@@ -87,6 +88,7 @@ const settingsSchema = z
     dailyStudyGoal: zInt(10, 960),
     dayResetHour: zInt(0, 6),
     subjects: z.array(zText(20).min(1)).max(20),
+    subjectAliases: z.record(zText(30).min(1), zText(30).min(1)).refine((o) => Object.keys(o).length <= 40, '너무 많아요.'),
   })
   .partial()
   .refine((s) => !s.dayStart || !s.dayEnd || s.dayStart !== s.dayEnd, '하루 시작과 끝 시간이 같아요.')

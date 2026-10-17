@@ -23,6 +23,7 @@ export interface Settings {
   dailyStudyGoal: number;
   dayResetHour: number;
   subjects: string[];
+  subjectAliases: Record<string, string>;
   lunchStart: string;
   lunchEnd: string;
 }
