@@ -6,6 +6,7 @@ import { uuid } from '../lib/crypto.js';
 import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
+import { comciganWeeks } from '../lib/comcigan.js';
 import { classTimetableSafe } from '../lib/neis.js';
 import { freeSlots, interval, PLAN_TEMPLATES, resolvePlan } from '../lib/scheduler.js';
 import { parse, z, zColor, zDate, zInt, zText, zTime, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
@@ -160,7 +161,7 @@ export const baseSubject = (/** @type {string} */ name) =>
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  const [lessons, recurring, changes, tasks, external, neisLessons, sessions] = await Promise.all([
+  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
@@ -174,6 +175,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
        WHERE s.user_id=$1 AND s.date BETWEEN $2 AND $3 ORDER BY s.date, s.period NULLS LAST`,
       [userId, from, to],
     ),
+    comciganWeeks(settings),
   ]);
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
   // other weeks fall back to the fixed timetable I entered.
@@ -199,13 +201,22 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const dayChanges = changes.filter((c) => c.date === date);
     const cancels = dayChanges.filter((c) => c.category === '휴강' && c.start_time && c.end_time).map((c) => interval(c.start_time, c.end_time));
 
-    const fromNeis = neisWeeks.has(mondayOf(date));
+    const fromComci = Boolean(comci?.weeks.has(mondayOf(date)));
+    const fromNeis = !fromComci && neisWeeks.has(mondayOf(date));
     const fixedDay = lessons.filter((x) => x.weekday === wd);
     /** @type {any[]} */
     const timetableChanges = [];
     /** @type {any[]} */
     let dayLessons;
-    if (fromNeis) {
+    if (fromComci) {
+      // 컴시간 already names my section (영어A…) and marks the lessons changed this week.
+      const day = comci?.days.get(date);
+      dayLessons = (day?.lessons ?? []).map((n) => {
+        if (n.changed) timetableChanges.push({ period: n.period, type: n.was ? 'changed' : 'added', subject: n.subject, was: n.was });
+        return { id: `comci-${date}-${n.period}`, period: n.period, subject: n.subject, start_time: null, end_time: null, room: '', color: '', grade_level: null, class_name: '', changed: n.changed, was: n.was };
+      });
+      for (const r of day?.removed ?? []) timetableChanges.push({ period: r.period, type: 'removed', subject: '', was: r.was });
+    } else if (fromNeis) {
       const fromSchool = neisLessons?.get(date) ?? [];
       dayLessons = fromSchool.map((n) => {
         const fixed = /** @type {any} */ (fixedDay.find((x) => x.period === n.period));
@@ -241,7 +252,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       if (!start) continue;
       const [s, e] = interval(start, end, 45);
       const cancelled = cancels.some(([cs, ce]) => cs < e && ce > s);
-      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
     }
     // Lunch break between the morning and afternoon classes on school days.
     if (dayLessons.length && wd >= 1 && wd <= 5 && settings.lunchStart && settings.lunchEnd) {

@@ -60,7 +60,7 @@ export function SchoolConnect({ onDone }: { onDone?: () => void }) {
   }
   async function save() {
     if (!picked) return;
-    const ok = await run(() => post('/api/school/settings', { schoolName: picked.name, schoolOfficeCode: picked.officeCode, schoolCode: picked.schoolCode, schoolLevel: picked.level, schoolGrade: grade, schoolClass: klass, ...(apiKey ? { apiKey } : {}) }), `${picked.name}을(를) 연결했어요.`);
+    const ok = await run(() => post('/api/school/settings', { schoolName: picked.name, schoolOfficeName: picked.officeName, schoolOfficeCode: picked.officeCode, schoolCode: picked.schoolCode, schoolLevel: picked.level, schoolGrade: grade, schoolClass: klass, ...(apiKey ? { apiKey } : {}) }), `${picked.name}을(를) 연결했어요.`);
     if (ok) {
       await refresh();
       await qc.invalidateQueries();

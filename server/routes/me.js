@@ -74,6 +74,8 @@ const settingsSchema = z
     schoolCode: zText(10),
     schoolGrade: zText(2),
     schoolClass: zText(10),
+    comciganCode: zText(10),
+    comciganName: zText(80),
     defaultSchoolYear: zInt(1, 12),
     defaultSemester: zInt(1, 2),
     dayStart: zTime,

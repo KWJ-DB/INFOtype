@@ -92,7 +92,7 @@ function WeekView() {
     }
   }
 
-  const usingNeis = days.some((d) => d.blocks.some((b) => b.kind === 'lesson' && b.source === '나이스'));
+  const usingNeis = days.some((d) => d.blocks.some((b) => b.kind === 'lesson' && (b.source === '나이스' || b.source === '컴시간')));
   return (
     <div className="stack">
       <NeisNotice />

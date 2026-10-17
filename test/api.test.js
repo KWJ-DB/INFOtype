@@ -514,3 +514,48 @@ test('my own section names apply to school lessons', async () => {
     fake.restore();
   }
 });
+
+test('컴시간: EUC-KR search, section names (영어A/기가B) and changed lessons', async () => {
+  const { encodeEucKr, parseWeek } = await import('../server/lib/comcigan.js');
+  assert.equal(encodeEucKr('경신'), '%B0%E6%BD%C5');
+
+  const names = [35, '국어', '국어A', '국어B', '문해력', '도덕', '사회', '사회A', '사회B', '사회C', '역사', '역사A', '역사B', '수학', '과학', '과학A', '과학B', '기가A', '기가B', '정보', '체육', '체육A', '체육B', '음악', '음악실', '미술', '영어', '영어A', '영어B', '영어C', '원어민', '한문', '중국어', '진로', '스포츠', '주제'];
+  const regularDays = [[5, [6, 26042, 18030, 33050, 14023, 19033, 19033], [6, 21036, 26042, 5008, 1001, 13016, 24038], [6, 1001, 5008, 14023, 21036, 26042, 13016], [6, 17029, 13016, 22034, 1002, 6010, 14023], [6, 13016, 30047, 25040, 1002, 14023, 6010]]];
+  const week = (/** @type {string} */ start, /** @type {any} */ days) => ({ 분리: 1000, 시작일: start, 자료492: names, 자료481: [3, [1, ...regularDays]], 자료147: [3, [1, days]] });
+  // Tuesday periods 4–5 changed (기본: 국어,수학 → 수학,국어), period 6 removed
+  const changedDays = [5, [6, 26042, 18030, 33050, 14023, 19033, 19033], [6, 21036, 26042, 5008, '>13016', '>1001', '>0'], regularDays[0][3], regularDays[0][4], regularDays[0][5]];
+  const parsed = parseWeek(week('2026-10-19', changedDays), 1, 1);
+  assert.ok(parsed);
+  const mon = parsed.days.get('2026-10-19');
+  assert.deepEqual(mon?.lessons.map((l) => l.subject), ['영어', '기가B', '진로', '과학', '정보', '정보']);
+  const tue = parsed.days.get('2026-10-20');
+  assert.deepEqual(tue?.lessons.filter((l) => l.changed).map((l) => [l.period, l.subject, l.was]), [[4, '수학', '국어'], [5, '국어', '수학']]);
+  assert.deepEqual(tue?.removed, [{ period: 6, was: '음악실' }]);
+  assert.equal(parseWeek(week('2026-10-19', changedDays), 1, 9), null);
+
+  // end to end: lessons come from 컴시간 and flag the changes
+  const c = new Client(base);
+  await c.login();
+  const monday = '2026-10-19';
+  await c.patch('/api/settings', { comciganCode: '47675', schoolGrade: '1', schoolClass: '1' });
+  const original = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input, /** @type {any} */ init) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'comci.net') return original(input, init);
+    if (url.pathname === '/st') return new Response("<script>url:'./36179?17384l' sc_data('73629_',storage.sc,r,'0')</script>");
+    const token = Buffer.from(url.search.slice(1), 'base64').toString();
+    const body = token.endsWith('_0_1') ? week('2026-10-19', changedDays) : week('2026-10-26', regularDays[0]);
+    return new Response(JSON.stringify(body) + '\u0000\u0000');
+  });
+  try {
+    const res = await c.get(`/api/schedule/week?from=${monday}&days=2&external=0`);
+    const tueDay = res.data.days[1];
+    const lessons = tueDay.blocks.filter((/** @type {any} */ b) => b.kind === 'lesson');
+    assert.equal(lessons[0].source, '컴시간');
+    assert.deepEqual(tueDay.timetableChanges.map((/** @type {any} */ x) => [x.period, x.type]), [[4, 'changed'], [5, 'changed'], [6, 'removed']]);
+    assert.equal(lessons.find((/** @type {any} */ b) => b.period === 4).was, '국어');
+  } finally {
+    globalThis.fetch = original;
+    await c.patch('/api/settings', { comciganCode: '' });
+  }
+});
