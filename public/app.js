@@ -446,6 +446,41 @@ async function loadSTL(url) {
     const animate=()=>{if(!$('#stl-stage')){observer.disconnect();controls.dispose();return;}state.previewAnimation=requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);};animate();
   }catch(e){const stage=$('#stl-stage');if(stage)stage.innerHTML=`<div class="empty-state"><strong>STL 미리보기를 열 수 없어요.</strong><p>${esc(e.message||'WebGL 또는 모델 형식을 확인해 주세요.')}</p></div>`;}
 }
+async function loadDriveFiles(rerender=true) {
+  if(!state.data?.integrations?.google){state.driveFiles=[];if(rerender&&state.view==='files')renderView();return [];}
+  const result=await api('/api/integrations/google/files');state.driveFiles=result.files||[];
+  if(rerender&&state.view==='files')renderView();
+  return state.driveFiles;
+}
+async function previewDriveFile(id) {
+  const file=(state.driveFiles||[]).find(f=>f.id===id);if(!file)return;
+  const url='/api/integrations/google/files/'+encodeURIComponent(file.id)+'/content';
+  const kind=driveFileKind(file);
+  if(kind==='image'){openModal(file.name,'<div class="file-preview-toolbar"><span class="status-pill">Google Drive · '+bytesLabel(file.size)+'</span><a class="btn btn-sm" href="'+url+'" download>다운로드</a><a class="btn btn-sm" href="'+attr(file.webViewLink||'#')+'" target="_blank" rel="noopener">Drive에서 열기</a></div><img class="image-preview" src="'+url+'" alt="'+attr(file.name)+'">',{wide:true});return;}
+  if(kind==='pdf'){openModal(file.name,'<div class="file-preview-toolbar"><a class="btn btn-sm" href="'+url+'" target="_blank" rel="noopener">새 탭에서 열기</a><a class="btn btn-sm" href="'+url+'" download>다운로드</a></div><iframe title="PDF 미리보기" src="'+url+'" style="width:100%;height:68vh;border:1px solid #eee;border-radius:10px"></iframe>',{wide:true});return;}
+  if(kind==='code'){openModal(file.name,'<div class="file-preview-toolbar"><span class="status-pill">Drive 원본 · '+bytesLabel(file.size)+'</span><a class="btn btn-sm" href="'+url+'" download>다운로드</a></div><pre class="code-preview" id="drive-code-preview">불러오는 중…</pre>',{wide:true});try{const r=await fetch(url,{credentials:'same-origin'});$('#drive-code-preview').textContent=await r.text();}catch{$('#drive-code-preview').textContent='미리보기를 열 수 없습니다.';}return;}
+  if(kind==='stl'){openModal(file.name,'<div class="file-preview-toolbar"><span class="status-pill">STL · '+bytesLabel(file.size)+'</span><a class="btn btn-sm" href="'+url+'" download>다운로드</a></div><div id="stl-stage" class="stl-stage"><div class="view-loading">STL 모델을 불러오는 중이에요.</div></div>',{wide:true});loadSTL(url);return;}
+  openModal(file.name,'<div class="empty-state"><span class="empty-symbol">Drive</span><strong>'+esc(file.name)+'</strong><p>'+bytesLabel(file.size)+' · 원본은 Google Drive에 있어요.</p><div class="action-row"><a class="btn btn-primary" href="'+url+'" download>다운로드</a><a class="btn" href="'+attr(file.webViewLink||'#')+'" target="_blank" rel="noopener">Drive에서 열기</a></div></div>',{wide:true});
+}
+async function loadMail(provider=state.mailProvider,rerender=true) {
+  state.mailProvider=provider;
+  const connected=provider==='gmail'?state.data?.integrations?.gmail:state.data?.integrations?.icloudMail;
+  if(!connected){state.mailMessages=[];state.mailLoaded=true;if(rerender&&state.view==='mail')renderView();return [];}
+  const result=await api(provider==='gmail'?'/api/integrations/gmail/messages':'/api/integrations/icloud-mail/messages');
+  state.mailMessages=result.messages||[];state.mailLoaded=true;
+  if(rerender&&state.view==='mail')renderView();
+  return state.mailMessages;
+}
+function openIcloudMailModal() {
+  openModal('iCloud Mail 연결','<div class="inline-note">Apple ID 비밀번호 대신 Apple 계정에서 만든 앱 전용 암호를 사용해요. 메일은 읽기 전용으로 표시합니다.</div><form id="icloud-mail-connect-form" class="form-grid" style="margin-top:14px"><div class="form-field full"><label for="icloud-mail-email">iCloud 이메일</label><input class="control" id="icloud-mail-email" name="email" type="email" required placeholder="name@icloud.com"></div><div class="form-field full"><label for="icloud-mail-password">앱 전용 암호</label><input class="control" id="icloud-mail-password" name="appPassword" type="password" required autocomplete="off" placeholder="xxxx-xxxx-xxxx-xxxx"></div><div class="form-field full form-actions"><button class="btn" type="button" data-action="modal-close">취소</button><button class="btn btn-primary" type="submit">메일 연결</button></div></form>',{type:'icloud-mail-connect'});
+}
+function renderMail() {
+  const provider=state.mailProvider,connected=provider==='gmail'?Boolean(state.data.integrations.gmail):Boolean(state.data.integrations.icloudMail);
+  const messages=state.mailMessages||[];
+  const tabs='<div class="action-row"><button class="btn '+(provider==='gmail'?'btn-primary':'')+'" data-action="mail-provider-gmail">Gmail '+(state.data.integrations.gmail?'✓':'')+'</button><button class="btn '+(provider==='icloud'?'btn-primary':'')+'" data-action="mail-provider-icloud">iCloud Mail '+(state.data.integrations.icloudMail?'✓':'')+'</button></div>';
+  const rows=messages.length?'<div class="stack-list">'+messages.map(m=>'<button class="list-row" style="width:100%;text-align:left" type="button" data-action="open-mail-message" data-id="'+attr(m.id)+'"><span class="status-pill '+(m.unread?'warning':'')+'">'+(m.unread?'안 읽음':'메일')+'</span><div class="list-row-main"><div class="list-row-title">'+esc(m.subject||'(제목 없음)')+'</div><div class="list-row-sub">'+esc(m.from||'보낸 사람 미상')+' · '+esc(m.date?new Date(m.date).toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'short'}):'날짜 미상')+'</div><p class="panel-subtitle">'+esc(m.snippet||'미리보기 없음')+'</p></div><span>›</span></button>').join('')+'</div>':emptyState(connected?'표시할 메일이 없어요.':'메일 계정을 연결해 주세요.',connected?'새로고침하거나 다른 메일함을 선택해 보세요.':'연결 후 최근 메일을 이 탭에서 확인할 수 있어요.',provider==='gmail'?'Gmail 연결':'iCloud Mail 연결',provider==='gmail'?'connect-gmail':'connect-icloud-mail');
+  return pageHeading('mail','<button class="btn" data-action="mail-refresh">↻ 새로고침</button><button class="btn btn-primary" data-action="'+(provider==='gmail'?'connect-gmail':'connect-icloud-mail')+'">'+(connected?'계정 다시 연결':provider==='gmail'?'Gmail 연결':'iCloud Mail 연결')+'</button>')+'<div class="dashboard-grid">'+panel('메일함','메일은 외부 계정에서 실시간으로 불러오며 INFOtype 파일 저장소에 복사하지 않아요.',tabs+'<div class="toolbar"><span class="status-pill">'+(connected?'연결됨':'연결 필요')+' · '+messages.length+'개 메일</span><span class="panel-subtitle">최근 메일 미리보기</span></div>'+rows,{span:'span-12'})+panel('개인정보와 권한','메일은 읽기 전용으로 연결됩니다.', '<div class="security-item"><span class="security-icon">G</span><div class="security-copy"><strong>Gmail</strong><p>Google OAuth · 읽기 전용 권한</p></div><span class="status-pill '+(state.data.integrations.gmail?'success':'warning')+'">'+(state.data.integrations.gmail?'연결됨':'미연결')+'</span></div><div class="security-item"><span class="security-icon">✉</span><div class="security-copy"><strong>iCloud Mail</strong><p>IMAP SSL · 앱 전용 암호</p></div><span class="status-pill '+(state.data.integrations.icloudMail?'success':'warning')+'">'+(state.data.integrations.icloudMail?'연결됨':'미연결')+'</span></div><div class="inline-note">메일 본문 전체와 첨부 파일은 자동 저장하지 않아요. 이 화면은 최근 메일 목록과 미리보기 정보만 요청합니다.</div>',{span:'span-12'})+'</div>';
+}
 async function loadGoogleFiles() {
   try {const result=await api('/api/integrations/google/files');state.googleFiles=result.files||[];const content=state.googleFiles.length?`<div class="stack-list">${state.googleFiles.map(f=>`<div class="list-row"><span class="security-icon">${f.mimeType?.includes('image')?'▧':'▤'}</span><div class="list-row-main"><div class="list-row-title">${esc(f.name)}</div><div class="list-row-sub">${esc(f.mimeType||'파일')} · ${bytesLabel(f.size)}</div></div><button class="btn btn-sm btn-primary" data-action="import-google-file" data-id="${attr(f.id)}">가져오기</button></div>`).join('')}</div>`:emptyState('Drive에 파일이 없어요','가져올 수 있는 파일이 보이지 않아요.');openModal('Google Drive 파일',content,{wide:true});}
   catch(e){toast(e.message,'error');}
