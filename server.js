@@ -1044,7 +1044,7 @@ app.get('/api/integrations/gmail/start',asyncRoute(async(req,res)=>{
 }));
 app.get('/api/integrations/gmail/callback',asyncRoute(async(req,res)=>{
   if(!req.query.code||!req.query.state||req.query.state!==req.session.gmailOAuthState)return res.status(400).send('Gmail OAuth state mismatch. Return to INFOtype and retry.');
-  delete req.session.gmailOAuthState;const client=getGoogleClient(gmailRedirect());const result=await client.getToken(String(req.query.code));await saveIntegration(req.session.userId,'gmail',result.tokens);res.redirect('/#integrations');
+  delete req.session.gmailOAuthState;const client=getGoogleClient(gmailRedirect());const result=await client.getToken(String(req.query.code));await saveIntegration(req.session.userId,'gmail',result.tokens);res.redirect('/#mail');
 }));
 async function getAuthedGmail(userId){
   const tokens=await getIntegration(userId,'gmail');if(!tokens)throw Object.assign(new Error('Gmail을 먼저 연결해 주세요.'),{status:400});
