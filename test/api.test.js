@@ -97,21 +97,6 @@ test('timetable, weekly changes, free time and auto placement', async () => {
   assert.equal(placed.data.placed[0].start_time, '08:00');
 });
 
-test('backward plan creates dated tasks and deletes them together', async () => {
-  const c = new Client(base);
-  await c.login();
-  const templates = await c.get('/api/plans/templates');
-  const exam = templates.data.find((/** @type {any} */ t) => t.id === 'exam');
-  const target = addDays(todayKST(), 40);
-  const made = await c.post('/api/plans', { title: '2학기 기말 정보', target_date: target, template: 'exam', steps: exam.steps });
-  assert.equal(made.status, 201);
-  const tasks = (await c.get('/api/tasks')).data;
-  assert.equal(tasks.length, exam.steps.length);
-  assert.ok(tasks.some((/** @type {any} */ t) => t.due_date === addDays(target, -14) && t.title === '개념 1회독'));
-  await c.del(`/api/plans/${made.data.plan.id}`);
-  assert.equal((await c.get('/api/tasks')).data.length, 0);
-});
-
 test('gradebook end to end with rubric and CSV export', async () => {
   const c = new Client(base);
   await c.login();
@@ -342,22 +327,6 @@ test('d-days keep a single pinned item', async () => {
   assert.equal(list[0].title, '수능');
 });
 
-test('wrong-answer notes follow spaced review', async () => {
-  const c = new Client(base);
-  await c.login();
-  const item = await c.post('/api/reviews', { kind: 'wrong', subject: '수학', front: '이차방정식 근의 공식 적용', reason: '부호 실수' });
-  assert.equal(item.status, 201);
-  assert.equal(item.data.next_review, addDays(todayKST(), 1));
-  assert.equal((await c.post('/api/reviews', { kind: 'card' })).status, 400);
-  const graded = await c.post(`/api/reviews/${item.data.id}/grade`, { remembered: true });
-  assert.equal(graded.data.stage, 1);
-  assert.equal(graded.data.next_review, addDays(todayKST(), 3));
-  const bulk = await c.post('/api/reviews', { items: [{ kind: 'card', deck: '영단어', front: 'abundant', back: '풍부한' }, { kind: 'card', deck: '영단어', front: 'scarce', back: '부족한' }] });
-  assert.equal(bulk.data.length, 2);
-  const summary = await c.get('/api/reviews/summary');
-  assert.equal(summary.data.card.active, 2);
-});
-
 test('split a workbook into daily tasks', async () => {
   const c = new Client(base);
   await c.login();
@@ -497,6 +466,94 @@ test('school timetable: keeps 영어A, flags changes, adds lunch; 수행평가 �
     assert.deepEqual(detail.sessions.map((/** @type {any} */ x) => x.session_no), [1]);
   } finally {
     fake.restore();
+  }
+});
+
+test('my own section names apply to school lessons', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = mondayOf(addDays(todayKST(), 21));
+  const ymd = monday.replaceAll('-', '');
+  await c.patch('/api/settings', { schoolOfficeCode: 'J10', schoolCode: '7010010', schoolName: '테스트고', schoolLevel: 'his', schoolGrade: '1', schoolClass: '8', subjectAliases: { 기가: '기가A' } });
+  const fake = fakeNeis({ hisTimetable: { [`1|8|${ymd}`]: [lesson(ymd, 1, '기가', '8')] } });
+  try {
+    const day = (await c.get(`/api/schedule/week?from=${monday}&days=1&external=0`)).data.days[0];
+    assert.equal(day.blocks.find((/** @type {any} */ b) => b.kind === 'lesson').title, '기가A');
+  } finally {
+    fake.restore();
+  }
+});
+
+test('컴시간: EUC-KR search, section names (영어A/기가B) and changed lessons', async () => {
+  const { encodeEucKr, parseWeek } = await import('../server/lib/comcigan.js');
+  assert.equal(encodeEucKr('경신'), '%B0%E6%BD%C5');
+
+  const names = [35, '국어', '국어A', '국어B', '문해력', '도덕', '사회', '사회A', '사회B', '사회C', '역사', '역사A', '역사B', '수학', '과학', '과학A', '과학B', '기가A', '기가B', '정보', '체육', '체육A', '체육B', '음악', '음악실', '미술', '영어', '영어A', '영어B', '영어C', '원어민', '한문', '중국어', '진로', '스포츠', '주제'];
+  const regularDays = [[5, [6, 26042, 18030, 33050, 14023, 19033, 19033], [6, 21036, 26042, 5008, 1001, 13016, 24038], [6, 1001, 5008, 14023, 21036, 26042, 13016], [6, 17029, 13016, 22034, 1002, 6010, 14023], [6, 13016, 30047, 25040, 1002, 14023, 6010]]];
+  const week = (/** @type {string} */ start, /** @type {any} */ days) => ({ 분리: 1000, 시작일: start, 자료492: names, 자료481: [3, [1, ...regularDays]], 자료147: [3, [1, days]] });
+  // Tuesday periods 4–5 changed (기본: 국어,수학 → 수학,국어), period 6 removed
+  const changedDays = [5, [6, 26042, 18030, 33050, 14023, 19033, 19033], [6, 21036, 26042, 5008, '>13016', '>1001', '>0'], regularDays[0][3], regularDays[0][4], regularDays[0][5]];
+  const parsed = parseWeek(week('2026-10-19', changedDays), 1, 1);
+  assert.ok(parsed);
+  const mon = parsed.days.get('2026-10-19');
+  assert.deepEqual(mon?.lessons.map((l) => l.subject), ['영어', '기가B', '진로', '과학', '정보', '정보']);
+  const tue = parsed.days.get('2026-10-20');
+  assert.deepEqual(tue?.lessons.filter((l) => l.changed).map((l) => [l.period, l.subject, l.was]), [[4, '수학', '국어'], [5, '국어', '수학']]);
+  assert.deepEqual(tue?.removed, [{ period: 6, was: '음악실' }]);
+  assert.equal(parseWeek(week('2026-10-19', changedDays), 1, 9), null);
+
+  // end to end: lessons come from 컴시간 and flag the changes
+  const c = new Client(base);
+  await c.login();
+  const monday = '2026-10-19';
+  await c.patch('/api/settings', { comciganCode: '47675', schoolGrade: '1', schoolClass: '1' });
+  const original = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input, /** @type {any} */ init) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'comci.net') return original(input, init);
+    if (url.pathname === '/st') return new Response("<script>url:'./36179?17384l' sc_data('73629_',storage.sc,r,'0')</script>");
+    const token = Buffer.from(url.search.slice(1), 'base64').toString();
+    const body = token.endsWith('_0_1') ? week('2026-10-19', changedDays) : week('2026-10-26', regularDays[0]);
+    return new Response(JSON.stringify(body) + '\u0000\u0000');
+  });
+  try {
+    const res = await c.get(`/api/schedule/week?from=${monday}&days=2&external=0`);
+    const tueDay = res.data.days[1];
+    const lessons = tueDay.blocks.filter((/** @type {any} */ b) => b.kind === 'lesson');
+    assert.equal(lessons[0].source, '컴시간');
+    assert.deepEqual(tueDay.timetableChanges.map((/** @type {any} */ x) => [x.period, x.type]), [[4, 'changed'], [5, 'changed'], [6, 'removed']]);
+    assert.equal(lessons.find((/** @type {any} */ b) => b.period === 4).was, '국어');
+  } finally {
+    globalThis.fetch = original;
+    await c.patch('/api/settings', { comciganCode: '' });
+  }
+});
+
+test('KakaoTalk messages carry a link back to the page', async () => {
+  const { siteLink } = await import('../server/routes/kakao.js');
+  const { saveIntegration } = await import('../server/lib/accounts.js');
+  assert.ok(siteLink('/assessments/abc').endsWith('/assessments/abc'));
+  assert.ok(siteLink('//evil.example').endsWith('/'));
+  assert.ok(!siteLink('https://evil.example').includes('evil'));
+
+  const c = new Client(base);
+  const userId = await c.login();
+  await saveIntegration(userId, 'kakao', { access_token: 'tok', expires_at: Date.now() + 3600_000 });
+  const original = globalThis.fetch;
+  /** @type {any} */
+  let sent = null;
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input, /** @type {any} */ init) => {
+    if (!String(input).startsWith('https://kapi.kakao.com/')) return original(input, init);
+    sent = JSON.parse(new URLSearchParams(String(init.body)).get('template_object') || '{}');
+    return new Response('{"result_code":0}', { headers: { 'content-type': 'application/json' } });
+  });
+  try {
+    const r = await c.post('/api/integrations/kakao/send', { text: '수행평가 공지', path: '/assessments/123' });
+    assert.equal(r.status, 200);
+    assert.ok(sent.link.web_url.endsWith('/assessments/123'));
+    assert.match(sent.text, /수행평가 공지\n\n바로가기 .*\/assessments\/123$/);
+  } finally {
+    globalThis.fetch = original;
   }
 });
 

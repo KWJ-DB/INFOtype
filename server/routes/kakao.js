@@ -55,9 +55,21 @@ async function accessToken(/** @type {string} */ userId) {
 }
 
 /** Send a text message to the user's own KakaoTalk "나와의 채팅". */
-export async function sendKakaoMemo(/** @type {string} */ userId, /** @type {string} */ text) {
+/** A page of the site to open from the message ("/assessments/…"); anything else falls back to the home page. */
+export function siteLink(/** @type {string | undefined} */ path) {
+  const p = typeof path === 'string' && /^\/(?!\/)[\w\-./?=&%]*$/.test(path) ? path : '/';
+  return `${config.baseUrl}${p}`;
+}
+
+/**
+ * Send to my own KakaoTalk (나와의 채팅). The message carries a button and the address itself, so it
+ * opens the right page in INFOtype. (The site domain must be registered in the Kakao app: 플랫폼 → Web.)
+ */
+export async function sendKakaoMemo(/** @type {string} */ userId, /** @type {string} */ text, /** @type {string | undefined} */ path = '/') {
   const token = await accessToken(userId);
-  const template = { object_type: 'text', text: text.slice(0, 1000), link: { web_url: config.baseUrl, mobile_web_url: config.baseUrl }, button_title: 'INFOtype 열기' };
+  const url = siteLink(path);
+  const footer = `\n\n바로가기 ${url}`;
+  const template = { object_type: 'text', text: text.slice(0, 1000 - footer.length) + footer, link: { web_url: url, mobile_web_url: url }, button_title: 'INFOtype에서 보기' };
   const r = await fetch('https://kapi.kakao.com/v2/api/talk/memo/default/send', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
@@ -106,13 +118,16 @@ export async function dailySummary(/** @type {string} */ userId) {
 }
 
 router.post('/kakao/test', sendLimiter, async (req, res) => {
-  await sendKakaoMemo(req.session.userId, await dailySummary(req.session.userId));
+  await sendKakaoMemo(req.session.userId, await dailySummary(req.session.userId), '/');
   res.json({ ok: true });
 });
 
 router.post('/kakao/send', sendLimiter, async (req, res) => {
-  const { text } = parse(z.object({ text: z.string().trim().min(1, '보낼 내용을 입력해 주세요.').max(1000, '1000자 이하로 줄여 주세요.') }), req.body);
-  await sendKakaoMemo(req.session.userId, text);
+  const { text, path } = parse(
+    z.object({ text: z.string().trim().min(1, '보낼 내용을 입력해 주세요.').max(900, '900자 이하로 줄여 주세요.'), path: z.string().max(200).optional() }),
+    req.body,
+  );
+  await sendKakaoMemo(req.session.userId, text, path);
   res.json({ ok: true });
 });
 

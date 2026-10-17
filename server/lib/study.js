@@ -1,23 +1,6 @@
 // @ts-check
 import { addDays, weekdayOf } from './dates.js';
 
-/** Days until the next review for each stage (1 → 3 → 7 → 14 → 30 → done). */
-export const REVIEW_INTERVALS = [1, 3, 7, 14, 30];
-
-/**
- * Leitner-style scheduling: "알아요" moves up a stage, "몰라요" goes back to stage 0.
- * Passing the last stage marks the item mastered.
- * @param {{ stage: number }} item
- * @param {boolean} remembered
- * @param {string} today
- */
-export function nextReview(item, remembered, today) {
-  if (!remembered) return { stage: 0, next_review: addDays(today, 1), mastered: false };
-  const stage = Math.min(item.stage + 1, REVIEW_INTERVALS.length);
-  if (stage >= REVIEW_INTERVALS.length) return { stage, next_review: addDays(today, 60), mastered: true };
-  return { stage, next_review: addDays(today, REVIEW_INTERVALS[stage]), mastered: false };
-}
-
 /**
  * Next occurrence date for a recurring task.
  * @param {string} date current due date

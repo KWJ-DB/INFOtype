@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { exec } from '../db/pool.js';
 import { getUser, saveIntegration, saveSettings, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
+import { clearComciganCache, searchSchools } from '../lib/comcigan.js';
 import { classTimetable, cleanNumber, clearTimetableCache, compact, expand, neis, neisKey } from '../lib/neis.js';
 import { withDefaults } from './me.js';
 import { addDays, isValidDate, mondayOf, todayKST, weekdayOf } from '../lib/dates.js';
@@ -33,11 +34,35 @@ router.get('/search', async (req, res) => {
   );
 });
 
+/** Find my school on 컴시간 by name (and region) and remember its code. */
+async function linkComcigan(/** @type {string} */ userId) {
+  const user = await getUser(userId);
+  const s = userSettings(user);
+  const name = String(s.schoolName || '');
+  if (!name) return null;
+  const hits = (await searchSchools(name)).filter((h) => h.name === name);
+  const office = String(s.schoolOfficeName || '');
+  const best = hits.length === 1 ? hits[0] : hits.find((h) => office.startsWith(h.region.slice(0, 2)));
+  if (!best) return null;
+  await saveSettings(userId, { ...s, comciganCode: best.code, comciganName: best.name });
+  clearComciganCache();
+  return { name: best.name, region: best.region };
+}
+
+router.post('/comcigan/link', async (req, res) => {
+  const linked = await linkComcigan(req.session.userId).catch(() => {
+    throw upstream('컴시간에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  });
+  if (!linked) throw badRequest('컴시간에서 우리 학교를 찾지 못했어요. 학교 이름을 확인해 주세요.');
+  res.json({ ok: true, ...linked });
+});
+
 router.post('/settings', async (req, res) => {
   const b = parse(
     z.object({
       schoolName: zText(80),
       schoolOfficeCode: zText(10),
+      schoolOfficeName: zText(40).default(''),
       schoolCode: zText(10),
       schoolLevel: z.enum(['els', 'mis', 'his']),
       schoolGrade: zText(2).default(''),
@@ -51,7 +76,10 @@ router.post('/settings', async (req, res) => {
   await saveSettings(req.session.userId, { ...userSettings(user), ...settings });
   if (apiKey) await saveIntegration(req.session.userId, 'neis', { apiKey });
   clearTimetableCache(req.session.userId);
-  res.json({ ok: true, apiKeySaved: Boolean(apiKey || (await neisKey(req.session.userId))) });
+  clearComciganCache();
+  // Link 컴시간 for the same school when it can be found unambiguously (it has the A/B sections).
+  const comcigan = await linkComcigan(req.session.userId).catch(() => null);
+  res.json({ ok: true, comcigan, apiKeySaved: Boolean(apiKey || (await neisKey(req.session.userId))) });
 });
 
 /** Connection status for the school screens (is a NEIS key set?). */
@@ -59,6 +87,7 @@ router.get('/status', async (req, res) => {
   const s = withDefaults(userSettings(await getUser(req.session.userId)));
   res.json({
     configured: Boolean(s.schoolOfficeCode && s.schoolCode),
+    comcigan: Boolean(s.comciganCode),
     hasKey: Boolean(await neisKey(req.session.userId)),
     grade: String(s.schoolGrade || s.defaultSchoolYear || ''),
     class: String(s.schoolClass || ''),

@@ -6,7 +6,7 @@ import { uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, studyDate, todayKST } from '../lib/dates.js';
 import { withDefaults } from './me.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { nextReview, splitAmount } from '../lib/study.js';
+import { splitAmount } from '../lib/study.js';
 import { parse, z, zBool, zDate, zInt, zText, zTitle, zUuidOrNull } from '../lib/validate.js';
 
 const router = Router();
@@ -107,102 +107,6 @@ router.patch('/ddays/:id', async (req, res) => {
 });
 router.delete('/ddays/:id', async (req, res) => {
   if (!(await exec('DELETE FROM ddays WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('D-day를 찾을 수 없어요.');
-  res.json({ ok: true });
-});
-
-/* Wrong-answer notes & flashcards ----------------------------------------------- */
-const reviewSchema = z.object({
-  kind: z.enum(['wrong', 'card']).default('wrong'),
-  subject: zText(40).default(''),
-  unit: zText(80).default(''),
-  deck: zText(60).default(''),
-  front: zText(5000).default(''),
-  back: zText(5000).default(''),
-  my_answer: zText(1000).default(''),
-  reason: zText(2000).default(''),
-  source: zText(200).default(''),
-  image_file_id: zUuidOrNull.default(null),
-  mastered: z.boolean().default(false),
-});
-
-async function checkImage(/** @type {string} */ userId, /** @type {string | null | undefined} */ fileId) {
-  if (fileId && !(await one('SELECT 1 FROM files WHERE id=$1 AND user_id=$2', [fileId, userId]))) throw badRequest('사진 파일을 찾을 수 없어요.');
-}
-
-router.get('/reviews', async (req, res) => {
-  const params = /** @type {unknown[]} */ ([req.session.userId]);
-  let where = 'user_id=$1';
-  if (req.query.kind === 'wrong' || req.query.kind === 'card') where += ` AND kind=$${params.push(req.query.kind)}`;
-  if (typeof req.query.subject === 'string' && req.query.subject) where += ` AND subject=$${params.push(req.query.subject)}`;
-  if (req.query.due === '1') where += ` AND mastered=false AND next_review <= $${params.push(todayKST())}`;
-  res.json(await many(`SELECT * FROM review_items WHERE ${where} ORDER BY mastered, next_review, created_at DESC LIMIT 1000`, params));
-});
-
-router.get('/reviews/summary', async (req, res) => {
-  const today = todayKST();
-  const rows = await many(
-    `SELECT kind, count(*) FILTER (WHERE mastered=false AND next_review <= $2)::int AS due,
-            count(*) FILTER (WHERE mastered=false)::int AS active, count(*) FILTER (WHERE mastered)::int AS mastered
-     FROM review_items WHERE user_id=$1 GROUP BY kind`,
-    [req.session.userId, today],
-  );
-  const pick = (/** @type {string} */ k) => rows.find((r) => r.kind === k) ?? { due: 0, active: 0, mastered: 0 };
-  res.json({ wrong: pick('wrong'), card: pick('card') });
-});
-
-router.post('/reviews', async (req, res) => {
-  const list = Array.isArray(req.body?.items) ? req.body.items : [req.body];
-  const items = parse(z.array(reviewSchema).min(1).max(500), list);
-  for (const b of items) {
-    if (!b.front.trim() && !b.image_file_id) throw badRequest(b.kind === 'card' ? '카드 앞면을 입력해 주세요.' : '문제 내용이나 사진을 넣어 주세요.');
-    await checkImage(req.session.userId, b.image_file_id);
-  }
-  const today = todayKST();
-  const rows = await tx(async (client) => {
-    const out = [];
-    for (const b of items) {
-      out.push(
-        await one(
-          `INSERT INTO review_items(id,user_id,kind,subject,unit,deck,front,back,my_answer,reason,source,image_file_id,next_review)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-          [uuid(), req.session.userId, b.kind, b.subject, b.unit, b.deck, b.front, b.back, b.my_answer, b.reason, b.source, b.image_file_id, addDays(today, 1)],
-          client,
-        ),
-      );
-    }
-    return out;
-  });
-  res.status(201).json(rows.length === 1 ? rows[0] : rows);
-});
-
-router.patch('/reviews/:id', async (req, res) => {
-  const b = parse(reviewSchema.partial(), req.body);
-  await checkImage(req.session.userId, b.image_file_id);
-  const { sql, values, count } = buildSet(b, 3);
-  if (!count) throw badRequest('바꿀 내용이 없어요.');
-  const row = await one(`UPDATE review_items SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
-  if (!row) throw notFound('항목을 찾을 수 없어요.');
-  res.json(row);
-});
-
-/** Record a review result and schedule the next one. */
-router.post('/reviews/:id/grade', async (req, res) => {
-  const { remembered } = parse(z.object({ remembered: zBool }), req.body);
-  const item = await one('SELECT * FROM review_items WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
-  if (!item) throw notFound('항목을 찾을 수 없어요.');
-  const today = todayKST();
-  const next = nextReview(/** @type {any} */ (item), remembered, today);
-  res.json(
-    await one(
-      `UPDATE review_items SET stage=$3, next_review=$4, mastered=$5, last_reviewed=$6, review_count=review_count+1, updated_at=now()
-       WHERE id=$1 AND user_id=$2 RETURNING *`,
-      [item.id, req.session.userId, next.stage, next.next_review, next.mastered, today],
-    ),
-  );
-});
-
-router.delete('/reviews/:id', async (req, res) => {
-  if (!(await exec('DELETE FROM review_items WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('항목을 찾을 수 없어요.');
   res.json({ ok: true });
 });
 

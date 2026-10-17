@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Camera, CheckCircle2, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Camera, CheckCircle2, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { dday, longDate, shortDate, todayKST } from '../lib/format';
-import type { Assessment, AssessmentSession, FileItem, Plan, Task } from '../lib/types';
+import type { Assessment, AssessmentSession, FileItem, Task } from '../lib/types';
 import { Dialog, Empty, Field, Menu, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
 import { contentUrl, FileCard, FilePreview, fileKind, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
-import { PlanDialog } from '../components/plans';
 import { ShareDialog } from '../components/share';
 import { SplitDialog } from '../components/study';
 import { AssessmentDialog, KIND_LABEL } from './Assessments';
 
-type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; plans: Plan[]; sessions: AssessmentSession[] };
+type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; sessions: AssessmentSession[] };
 
 export default function AssessmentDetail() {
   const { id = '' } = useParams();
@@ -23,7 +22,6 @@ export default function AssessmentDetail() {
   const confirm = useConfirm();
   const invalidate = useInvalidateTime();
   const [editing, setEditing] = useState(false);
-  const [planning, setPlanning] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [sharing, setSharing] = useState<File[] | null>(null);
   const [file, setFile] = useState<FileItem | null>(null);
@@ -114,11 +112,10 @@ export default function AssessmentDetail() {
           <div className="panel-head">
             <div>
               <h2>준비 단계</h2>
-              <p className="tiny muted">{data.tasks.length ? `${data.tasks.filter((t) => t.completed).length}/${data.tasks.length} 완료` : '마감일에서 거꾸로 할 일을 만들 수 있어요'}</p>
+              <p className="tiny muted">{data.tasks.length ? `${data.tasks.filter((t) => t.completed).length}/${data.tasks.length} 완료` : '준비할 일을 적어 두면 빈 시간에 넣어 드려요'}</p>
             </div>
             <div className="row">
               <button className="btn btn-sm" onClick={() => setSplitting(true)} title="문제집·강의를 날짜별로 나눠요"><BookOpen /> 분량</button>
-              <button className="btn btn-sm" onClick={() => setPlanning(true)} disabled={!a.deadline} title={a.deadline ? '' : '마감일을 먼저 정해 주세요'}><Wand2 /> 거꾸로 계획</button>
             </div>
           </div>
           {data.tasks.length > 0 && <div className="panel-body" style={{ paddingBottom: 8 }}><Progress value={(data.tasks.filter((t) => t.completed).length / data.tasks.length) * 100} /></div>}
@@ -129,9 +126,8 @@ export default function AssessmentDetail() {
       </div>
 
       {editing && <AssessmentDialog assessment={a} onClose={() => setEditing(false)} />}
-      {planning && <PlanDialog onClose={() => setPlanning(false)} initial={{ title: a.title, target_date: a.deadline ?? undefined, assessment_id: a.id, kind: a.kind === 'exam' ? 'exam' : 'performance' }} />}
       {splitting && <SplitDialog onClose={() => setSplitting(false)} initial={{ to: a.deadline ?? undefined, subject: a.subject || undefined, assessment_id: a.id }} />}
-      {sharing && <ShareDialog title={a.title} initial={noticeText} files={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDialog title={a.title} path={`/assessments/${a.id}`} initial={noticeText} files={sharing} onClose={() => setSharing(null)} />}
       {file && <FilePreview file={file} onClose={() => setFile(null)} />}
       {task && <TaskDialog task={task} onClose={() => setTask(null)} />}
     </div>

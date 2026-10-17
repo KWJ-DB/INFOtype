@@ -6,8 +6,9 @@ import { uuid } from '../lib/crypto.js';
 import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
+import { comciganWeeks } from '../lib/comcigan.js';
 import { classTimetableSafe } from '../lib/neis.js';
-import { freeSlots, interval, PLAN_TEMPLATES, resolvePlan } from '../lib/scheduler.js';
+import { freeSlots, interval } from '../lib/scheduler.js';
 import { parse, z, zColor, zDate, zInt, zText, zTime, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { withDefaults } from './me.js';
 
@@ -160,7 +161,7 @@ export const baseSubject = (/** @type {string} */ name) =>
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  const [lessons, recurring, changes, tasks, external, neisLessons, sessions] = await Promise.all([
+  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
@@ -174,6 +175,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
        WHERE s.user_id=$1 AND s.date BETWEEN $2 AND $3 ORDER BY s.date, s.period NULLS LAST`,
       [userId, from, to],
     ),
+    comciganWeeks(settings),
   ]);
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
   // other weeks fall back to the fixed timetable I entered.
@@ -199,25 +201,37 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const dayChanges = changes.filter((c) => c.date === date);
     const cancels = dayChanges.filter((c) => c.category === '휴강' && c.start_time && c.end_time).map((c) => interval(c.start_time, c.end_time));
 
-    const fromNeis = neisWeeks.has(mondayOf(date));
+    const fromComci = Boolean(comci?.weeks.has(mondayOf(date)));
+    const fromNeis = !fromComci && neisWeeks.has(mondayOf(date));
     const fixedDay = lessons.filter((x) => x.weekday === wd);
     /** @type {any[]} */
     const timetableChanges = [];
     /** @type {any[]} */
     let dayLessons;
-    if (fromNeis) {
+    if (fromComci) {
+      // 컴시간 already names my section (영어A…) and marks the lessons changed this week.
+      const day = comci?.days.get(date);
+      dayLessons = (day?.lessons ?? []).map((n) => {
+        if (n.changed) timetableChanges.push({ period: n.period, type: n.was ? 'changed' : 'added', subject: n.subject, was: n.was });
+        return { id: `comci-${date}-${n.period}`, period: n.period, subject: n.subject, start_time: null, end_time: null, room: '', color: '', grade_level: null, class_name: '', changed: n.changed, was: n.was };
+      });
+      for (const r of day?.removed ?? []) timetableChanges.push({ period: r.period, type: 'removed', subject: '', was: r.was });
+    } else if (fromNeis) {
       const fromSchool = neisLessons?.get(date) ?? [];
       dayLessons = fromSchool.map((n) => {
         const fixed = /** @type {any} */ (fixedDay.find((x) => x.period === n.period));
         // Same subject as my fixed timetable (영어A vs 영어): keep my name, room and times.
         const same = Boolean(fixed) && (fixed.subject === n.subject || baseSubject(fixed.subject) === baseSubject(n.subject));
+        // The school lists only the plain subject; my own section name (기가A, 영어B…) comes from my settings.
+        const alias = settings.subjectAliases?.[n.subject];
+        const shown = same ? fixed.subject : alias || n.subject;
         let changed = false;
         if (fixedDay.length && fromSchool.length) {
           if (!fixed) { changed = true; timetableChanges.push({ period: n.period, type: 'added', subject: n.subject, was: '' }); }
-          else if (!same) { changed = true; timetableChanges.push({ period: n.period, type: 'changed', subject: n.subject, was: fixed.subject }); }
+          else if (!same && baseSubject(fixed.subject) !== baseSubject(shown)) { changed = true; timetableChanges.push({ period: n.period, type: 'changed', subject: n.subject, was: fixed.subject }); }
         }
         return {
-          id: `neis-${date}-${n.period}`, period: n.period, subject: same ? fixed.subject : n.subject,
+          id: `neis-${date}-${n.period}`, period: n.period, subject: shown,
           start_time: same ? fixed.start_time : null, end_time: same ? fixed.end_time : null, room: same ? fixed.room : '',
           color: same ? fixed.color : '', grade_level: null, class_name: '', changed, was: changed && fixed ? fixed.subject : '',
         };
@@ -238,7 +252,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       if (!start) continue;
       const [s, e] = interval(start, end, 45);
       const cancelled = cancels.some(([cs, ce]) => cs < e && ce > s);
-      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
     }
     // Lunch break between the morning and afternoon classes on school days.
     if (dayLessons.length && wd >= 1 && wd <= 5 && settings.lunchStart && settings.lunchEnd) {
@@ -323,69 +337,6 @@ router.get('/schedule/week', async (req, res) => {
   const to = addDays(from, span - 1);
   const { days } = await busyForRange(req.session.userId, from, to, { external: req.query.external !== '0' });
   res.json({ from, to, days });
-});
-
-// Backward plans (마감일 역산) -------------------------------------------------------
-router.get('/plans/templates', (_req, res) => {
-  res.json(Object.entries(PLAN_TEMPLATES).map(([id, t]) => ({ id, label: t.label, steps: t.steps })));
-});
-
-router.get('/plans', async (req, res) => {
-  res.json(
-    await many(
-      `SELECT p.*, count(t.id)::int AS task_count, count(t.id) FILTER (WHERE t.completed)::int AS done_count
-       FROM plans p LEFT JOIN tasks t ON t.plan_id=p.id WHERE p.user_id=$1 GROUP BY p.id ORDER BY p.target_date`,
-      [req.session.userId],
-    ),
-  );
-});
-
-const planSchema = z.object({
-  title: zTitle(160, '계획 이름'),
-  template: zText(40).default('custom'),
-  target_date: zDate,
-  assessment_id: zUuidOrNull.default(null),
-  category: zText(40).default('계획'),
-  steps: z
-    .array(z.object({ title: zTitle(160, '단계 이름'), offset: zInt(-365, 60), minutes: zInt(5, 1440).default(60) }))
-    .min(1, '단계를 하나 이상 넣어 주세요.')
-    .max(30),
-});
-
-/** Preview without saving: returns resolved dates. */
-router.post('/plans/preview', async (req, res) => {
-  const b = parse(planSchema, req.body);
-  res.json(resolvePlan(b.target_date, b.steps, todayKST()));
-});
-
-router.post('/plans', async (req, res) => {
-  const b = parse(planSchema, req.body);
-  const userId = req.session.userId;
-  if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
-  const resolved = resolvePlan(b.target_date, b.steps, todayKST());
-  const plan = await tx(async (client) => {
-    const p = await one(
-      'INSERT INTO plans(id,user_id,title,template,target_date,assessment_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
-      [uuid(), userId, b.title, b.template, b.target_date, b.assessment_id],
-      client,
-    );
-    for (const step of resolved) {
-      await exec(
-        `INSERT INTO tasks(id,user_id,title,description,due_date,duration_minutes,category,priority,assessment_id,plan_id,kind,created_at,updated_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'plan',now(),now())`,
-        [uuid(), userId, step.title, `${b.title} · 목표일 ${b.target_date}${step.late ? ` (원래 ${step.ideal_date})` : ''}`, step.due_date, step.duration_minutes, b.category,
-          step.late ? 'high' : 'normal', b.assessment_id, /** @type {any} */ (p).id],
-        client,
-      );
-    }
-    return p;
-  });
-  res.status(201).json({ plan, tasks: resolved });
-});
-
-router.delete('/plans/:id', async (req, res) => {
-  if (!(await exec('DELETE FROM plans WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('계획을 찾을 수 없어요.');
-  res.json({ ok: true });
 });
 
 export default router;
