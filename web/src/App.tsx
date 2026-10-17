@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
+import { post } from './lib/api';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
 import { Skeleton } from './components/ui';
@@ -23,6 +24,23 @@ const School = lazy(() => import('./pages/School'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
 const Study = lazy(() => import('./pages/Study'));
 
+/** Each visit (new tab, reopened home-screen app) starts signed out; a reload in the same tab does not. */
+const UNLOCK_KEY = 'infotype.unlocked';
+const isUnlocked = () => {
+  try {
+    return sessionStorage.getItem(UNLOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const markUnlocked = () => {
+  try {
+    sessionStorage.setItem(UNLOCK_KEY, '1');
+  } catch {
+    /* private mode: sign-in still works, it is just asked again on reload */
+  }
+};
+
 function PageFallback() {
   return (
     <div className="page" aria-busy="true">
@@ -36,6 +54,19 @@ export function App() {
   const { data: me, isLoading, error, refetch } = useMeQuery();
   const qc = useQueryClient();
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
+  const [locking, setLocking] = useState(() => !isUnlocked());
+
+  useEffect(() => {
+    if (!locking || isLoading) return;
+    if (!me || me.passkeyCount === 0) return setLocking(false);
+    // Signed in from an earlier visit: sign out so this visit asks again.
+    post('/api/auth/logout')
+      .catch(() => undefined)
+      .finally(() => {
+        qc.setQueryData(['me'], null);
+        setLocking(false);
+      });
+  }, [locking, isLoading, me, qc]);
 
   useEffect(() => {
     const onOut = () => qc.setQueryData(['me'], null);
@@ -43,7 +74,7 @@ export function App() {
     return () => window.removeEventListener('infotype:signed-out', onOut);
   }, [qc]);
 
-  if (isLoading) return <div className="main"><PageFallback /></div>;
+  if (isLoading || locking) return <div className="main"><PageFallback /></div>;
   if (error) {
     return (
       <div className="auth-form" style={{ minHeight: '100dvh' }}>
@@ -60,6 +91,7 @@ export function App() {
       <AuthPage
         needsPasskey={Boolean(me && me.passkeyCount === 0)}
         onSignedIn={async (origin) => {
+          markUnlocked();
           setReveal(origin);
           await qc.invalidateQueries();
           await refetch();
