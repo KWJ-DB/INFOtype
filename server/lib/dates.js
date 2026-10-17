@@ -47,8 +47,21 @@ export const toMinutes = (/** @type {string} */ hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
 };
-export const fromMinutes = (/** @type {number} */ total) =>
-  `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+export const fromMinutes = (/** @type {number} */ total) =>   {
+  const m = ((Math.round(total) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Minutes for the user's day window. An end at or before the start runs past
+ * midnight (e.g. 07:00–02:00 → [420, 1560]).
+ */
+export function dayWindow(/** @type {string} */ start, /** @type {string} */ end) {
+  const s = toMinutes(start);
+  let e = toMinutes(end);
+  if (e <= s) e += 1440;
+  return { start: s, end: e, overnight: e > 1440 };
+}
 
 export function* dateRange(/** @type {string} */ from, /** @type {string} */ to) {
   for (let d = from; d <= to; d = addDays(d, 1)) yield d;

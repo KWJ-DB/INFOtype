@@ -208,6 +208,26 @@ test('calendar export and subscription feed', async () => {
   assert.equal((await anon.get('/calendar/feed/not-a-real-token-123456789.ics')).status, 404);
 });
 
+test('a day can end after midnight (07:00–02:00)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = await c.patch('/api/settings', { dayStart: '07:00', dayEnd: '02:00', dayResetHour: 1 });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.settings.dayEnd, '02:00');
+  assert.equal(r.data.settings.dayResetHour, 2, 'the day must not roll over before it ends');
+  assert.equal((await c.patch('/api/settings', { dayEnd: '07:00' })).status, 400);
+
+  const day = addDays(todayKST(), 14);
+  await c.post('/api/tasks', { title: '야간 공부', due_date: day, start_time: '01:00', duration_minutes: 30 });
+  const week = await c.get(`/api/schedule/week?from=${day}&days=1&external=0`);
+  const d = week.data.days[0];
+  const task = d.blocks.find((/** @type {any} */ b) => b.kind === 'task');
+  assert.equal(task.start, 25 * 60, '01:00 is the late night of that day');
+  const last = d.free[d.free.length - 1];
+  assert.equal(last[1], 26 * 60, 'free time runs until 02:00');
+  await c.patch('/api/settings', { dayStart: '07:00', dayEnd: '23:59', dayResetHour: 4 });
+});
+
 test('dashboard summary', async () => {
   const c = new Client(base);
   await c.login();

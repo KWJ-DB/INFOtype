@@ -41,6 +41,8 @@ export function rangeFor(days: Day[], settings: Settings, now?: number) {
       start = Math.min(start, b.start);
       end = Math.max(end, b.end);
     }
+    // Free time can run past midnight when the day ends late (e.g. until 02:00).
+    for (const [, e] of d.free ?? []) end = Math.max(end, e);
   }
   if (now != null) {
     start = Math.min(start, now - 30);
