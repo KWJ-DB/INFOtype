@@ -23,6 +23,8 @@ export interface Settings {
   periods: Period[];
   dailyKakao: boolean;
   dailyKakaoTime: string;
+  dailyStudyGoal: number;
+  subjects: string[];
 }
 
 export type IntegrationKey = 'google' | 'gmail' | 'icloud_mail' | 'kakao' | 'neis' | 'apple_calendar' | 'apple_caldav' | 'apple_ics_import';
@@ -56,7 +58,11 @@ export interface Task {
   assessment_id: string | null;
   plan_id: string | null;
   kind: string;
+  recurrence: Recurrence | null;
+  subtasks: { title: string; done: boolean }[];
 }
+
+export type Recurrence = 'daily' | 'weekdays' | 'weekly' | 'monthly';
 
 export interface Lesson {
   id: string;
@@ -370,4 +376,68 @@ export interface Passkey {
   backed_up: boolean;
   created_at: string;
   last_used_at: string | null;
+}
+
+export interface StudySession {
+  id: string;
+  subject: string;
+  task_id: string | null;
+  started_at: string;
+  ended_at: string;
+  minutes: number;
+  date: string;
+  mode: 'stopwatch' | 'pomodoro' | 'manual';
+}
+
+export interface StudyStats {
+  today: string;
+  todayMinutes: number;
+  goalMinutes: number;
+  todaySubjects: { subject: string; minutes: number }[];
+  weekSubjects: { subject: string; minutes: number }[];
+  weekMinutes: number;
+  days: { date: string; minutes: number }[];
+  streak: number;
+}
+
+export interface Dday {
+  id: string;
+  title: string;
+  date: string;
+  pinned: boolean;
+}
+
+export interface ReviewItem {
+  id: string;
+  kind: 'wrong' | 'card';
+  subject: string;
+  unit: string;
+  deck: string;
+  front: string;
+  back: string;
+  my_answer: string;
+  reason: string;
+  source: string;
+  image_file_id: string | null;
+  stage: number;
+  next_review: string;
+  last_reviewed: string | null;
+  review_count: number;
+  mastered: boolean;
+  created_at: string;
+}
+
+export interface DailyNote {
+  date: string;
+  note: { mood: number | null; reflection: string } | null;
+  done: { id: string; title: string }[];
+  open: { id: string; title: string; due_date: string }[];
+  studyMinutes: number;
+}
+
+export interface QuickLink {
+  id: string;
+  title: string;
+  url: string;
+  sort: number;
 }

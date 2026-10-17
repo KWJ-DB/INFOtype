@@ -45,6 +45,7 @@ export default function Grades() {
         </div>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 성적표 만들기</button>
       </div>
+      {data && <GradeTrend books={data} />}
       {isLoading ? <Skeleton h={160} /> : !data?.length ? (
         <div className="panel">
           <Empty icon={<Table2 />} title="성적표가 없어요" action={<button className="btn btn-sm" onClick={() => setCreating(true)}>성적표 만들기</button>}>
@@ -116,5 +117,38 @@ function NewGradebook({ onClose }: { onClose: () => void }) {
         </Field>
       </form>
     </Dialog>
+  );
+}
+
+/** Average percent per term across this user's gradebooks (성적 추이). */
+export function GradeTrend({ books }: { books: Gradebook[] }) {
+  const terms = new Map<string, number[]>();
+  for (const b of books) {
+    const avg = b.summary?.average;
+    if (avg == null || !b.weightSum) continue;
+    const key = `${b.school_year}-${b.semester}`;
+    terms.set(key, [...(terms.get(key) ?? []), (avg / b.weightSum) * 100]);
+  }
+  const points = [...terms.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => ({ label: `${k.split('-')[0]}-${k.split('-')[1]}`, value: v.reduce((s, x) => s + x, 0) / v.length }));
+  if (points.length < 2) return null;
+  const W = 600, H = 160, pad = 28;
+  const min = Math.max(0, Math.floor(Math.min(...points.map((p) => p.value)) / 10) * 10 - 5);
+  const max = Math.min(100, Math.ceil(Math.max(...points.map((p) => p.value)) / 10) * 10 + 5);
+  const x = (i: number) => pad + (i * (W - pad * 2)) / (points.length - 1);
+  const y = (v: number) => H - pad - ((v - min) / Math.max(1, max - min)) * (H - pad * 2);
+  return (
+    <section className="panel panel-pad stack-sm">
+      <h2 style={{ fontSize: 15.5 }}>학기별 평균 추이</h2>
+      <svg className="trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={points.map((p) => `${p.label}학기 ${p.value.toFixed(1)}점`).join(', ')}>
+        <path className="line" d={points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.value)}`).join(' ')} />
+        {points.map((p, i) => (
+          <g key={p.label}>
+            <circle cx={x(i)} cy={y(p.value)} r={4.5} />
+            <text x={x(i)} y={y(p.value) - 10} textAnchor="middle" style={{ fill: 'var(--ink)', fontWeight: 650 }}>{p.value.toFixed(1)}</text>
+            <text x={x(i)} y={H - 6} textAnchor="middle">{p.label.replace('-', '학년 ')}학기</text>
+          </g>
+        ))}
+      </svg>
+    </section>
   );
 }

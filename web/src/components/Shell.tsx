@@ -3,8 +3,9 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
-  School, Search, Settings, Table2,
+  School, Search, Settings, Table2, Timer, BookX,
 } from 'lucide-react';
+import { MiniTimer } from './timer';
 import { get } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Task } from '../lib/types';
@@ -24,6 +25,13 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/', label: '오늘', icon: <Home />, end: true },
         { to: '/schedule', label: '일정·시간표', icon: <CalendarRange /> },
         { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
+      ],
+    },
+    {
+      group: '공부',
+      items: [
+        { to: '/study', label: '공부 타이머', icon: <Timer /> },
+        { to: '/review', label: '오답·암기', icon: <BookX /> },
       ],
     },
     {
@@ -77,6 +85,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const initials = (me.name || 'IT').slice(0, me.name && /[가-힣]/.test(me.name) ? 1 : 2);
   const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2], nav[1].items[0]], [nav]);
+  const { data: reviewSummary } = useQuery({ queryKey: ['reviews', 'summary'], queryFn: () => get<{ wrong: { due: number }; card: { due: number } }>('/api/reviews/summary'), staleTime: 60_000 });
+  const reviewDue = (reviewSummary?.wrong.due ?? 0) + (reviewSummary?.card.due ?? 0);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
@@ -98,6 +108,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {item.icon}
                 {item.label}
                 {item.to === '/tasks' && openToday && openToday.length > 0 && <span className="nav-badge">{openToday.length}</span>}
+                {item.to === '/review' && reviewDue > 0 && <span className="nav-badge">{reviewDue}</span>}
               </NavLink>
             ))}
           </div>
@@ -166,6 +177,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </Dialog>
       )}
+      <MiniTimer />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
   );

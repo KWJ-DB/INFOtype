@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Flag, Link2, Trash2 } from 'lucide-react';
+import { Check, Clock, Flag, Link2, ListChecks, Play, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { del, patch, post } from '../lib/api';
 import { dday, durationLabel, shortDate, todayKST } from '../lib/format';
-import type { Task } from '../lib/types';
+import type { Recurrence, Task } from '../lib/types';
+import { useTimer } from './timer';
+import { useSession } from '../lib/session';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
 
 /** Invalidate every query that can show tasks or time. */
@@ -22,13 +24,16 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const done = optimistic ?? task.completed;
   const today = todayKST();
   const overdue = !done && task.due_date < today;
+  const { running, start } = useTimer();
+  const { settings } = useSession();
+  const subs = task.subtasks ?? [];
   async function toggle() {
     setOptimistic(!done);
     try {
-      await patch(`/api/tasks/${task.id}`, { completed: !done });
+      const r = await patch<Task & { next?: Task }>(`/api/tasks/${task.id}`, { completed: !done });
       await invalidate();
       if (!done) {
-        toast('완료했어요.', 'ok', {
+        toast(r.next ? `완료! 다음은 ${shortDate(r.next.due_date)}에 다시 나와요.` : '완료했어요.', 'ok', {
           label: '되돌리기',
           run: async () => {
             await patch(`/api/tasks/${task.id}`, { completed: false });
@@ -71,12 +76,23 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
             </span>
           )}
           {task.category && task.category !== '할 일' && <span>{task.category}</span>}
+          {task.recurrence && <span className="row" style={{ gap: 3 }}><Repeat size={12} />{RECURRENCE_LABEL[task.recurrence]}</span>}
+          {subs.length > 0 && <span className="row" style={{ gap: 3 }}><ListChecks size={12} />{subs.filter((s) => s.done).length}/{subs.length}</span>}
           {(task.project_id || task.assessment_id) && <Link2 size={12} />}
         </span>
       </button>
+      {!done && !running && (
+        <button className="icon-btn sm task-play" aria-label={`${task.title} 공부 시작`} title="이 할 일로 타이머 시작" onClick={() => {
+          const subject = settings.subjects.find((s) => task.category.includes(s) || task.title.includes(s)) ?? task.category ?? '';
+          start({ subject, mode: 'stopwatch', taskId: task.id, taskTitle: task.title });
+          toast(`‘${task.title}’ 타이머를 시작했어요.`);
+        }}><Play /></button>
+      )}
     </div>
   );
 }
+
+export const RECURRENCE_LABEL: Record<Recurrence, string> = { daily: '매일', weekdays: '평일', weekly: '매주', monthly: '매달' };
 
 type Draft = Partial<Task> & { title: string };
 
@@ -110,6 +126,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       project_id: d.project_id ?? null,
       assessment_id: d.assessment_id ?? null,
       deadline: d.deadline ?? null,
+      recurrence: d.recurrence ?? null,
+      subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
     };
     const ok = await run(() => (task ? patch(`/api/tasks/${task.id}`, body) : post('/api/tasks', body)), task ? '저장했어요.' : '할 일을 추가했어요.');
     if (ok) {
@@ -177,6 +195,26 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
           <Field label="마감일" hint="날짜와 다르면 마감을 따로 표시해요.">
             <input className="input" type="date" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} />
           </Field>
+        </div>
+        <div className="grid-2">
+          <Field label="반복" hint="완료하면 다음 날짜에 새로 만들어져요.">
+            <select className="select" value={d.recurrence ?? ''} onChange={(e) => set('recurrence', (e.target.value || null) as Recurrence | null)}>
+              <option value="">반복 안 함</option>
+              {Object.entries(RECURRENCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div className="stack-sm">
+          <span className="label">체크리스트</span>
+          {(d.subtasks ?? []).map((s, i) => (
+            <div key={i} className="row">
+              <input type="checkbox" checked={s.done} onChange={(e) => set('subtasks', (d.subtasks ?? []).map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)))} aria-label="완료" style={{ width: 18, height: 18, accentColor: 'var(--ink)' }} />
+              <input className="input input-sm grow" value={s.title} onChange={(e) => set('subtasks', (d.subtasks ?? []).map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} placeholder="세부 항목" maxLength={200}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); set('subtasks', [...(d.subtasks ?? []), { title: '', done: false }]); } }} />
+              <button type="button" className="icon-btn sm" onClick={() => set('subtasks', (d.subtasks ?? []).filter((_, j) => j !== i))} aria-label="항목 삭제"><X /></button>
+            </div>
+          ))}
+          <button type="button" className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }} onClick={() => set('subtasks', [...(d.subtasks ?? []), { title: '', done: false }])}><Plus /> 항목 추가</button>
         </div>
         <Field label="메모">
           <textarea className="textarea" value={d.description ?? ''} onChange={(e) => set('description', e.target.value)} rows={3} />
