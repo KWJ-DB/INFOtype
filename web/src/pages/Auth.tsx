@@ -8,8 +8,12 @@ import { Field, useToast } from '../components/ui';
 type Status = { registrationOpen: boolean; setupSecretConfigured: boolean; rpId: string; secureOrigin: boolean; csrfToken: string };
 type Origin = { x: number; y: number };
 
+/** KakaoTalk, Instagram, Facebook and LINE open links in their own browser, which cannot use passkeys. */
+export const inAppBrowser = () => typeof navigator !== 'undefined' && /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
+
 export function passkeyError(error: unknown) {
   const e = error as { name?: string; message?: string };
+  if (e?.name === 'NotAllowedError' && inAppBrowser()) return '카카오톡 안의 브라우저에서는 패스키를 쓸 수 없어요. 오른쪽 아래 ⋯ 메뉴에서 "다른 브라우저로 열기"(Safari)를 눌러 주세요.';
   if (e?.name === 'NotAllowedError') return '패스키 확인이 취소되었거나 시간이 지났어요.';
   if (e?.name === 'InvalidStateError') return '이 기기에는 이미 패스키가 등록되어 있어요.';
   if (e?.name === 'SecurityError') return '이 주소에서는 패스키를 쓸 수 없어요. HTTPS 주소와 서버의 RP_ID 설정을 확인해 주세요.';

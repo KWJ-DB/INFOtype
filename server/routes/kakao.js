@@ -90,7 +90,7 @@ export async function sendKakaoMemo(/** @type {string} */ userId, /** @type {str
   const token = await accessToken(userId);
   const url = siteLink(path);
   const parts = splitForKakao(text);
-  parts.push('INFOtype에서 자세히 보기');
+  parts.push('INFOtype에서 자세히 보기\n카톡 안에서 열리면 ⋯ 메뉴 → 다른 브라우저로 열기 (패스키는 Safari에서)');
   for (const [i, part] of parts.entries()) {
     const last = i === parts.length - 1;
     const template = { object_type: 'text', text: part, link: { web_url: url, mobile_web_url: url }, button_title: last ? 'INFOtype 열기' : '다음' };
