@@ -862,8 +862,15 @@ app.post('/api/calendar/icloud/sync',asyncRoute(async(req,res)=>{
         if(!task){delete uidToTaskId[mapKey];delete snapshots[mapKey];continue;}
         const local=taskSyncShape(task),baseline=snapshots[mapKey];
         if(!baseline){
-          await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?').run(remote.title,remote.description,remote.date,remote.time||null,remote.duration,nowISO(),task.id,userId);
-          taskById.set(task.id,{...task,title:remote.title,description:remote.description,due_date:remote.date,start_time:remote.time||null,duration_minutes:remote.duration});snapshots[mapKey]=remote;updated++;
+          const localChangedSinceLastSync=!!saved.lastSyncAt&&!!task.updated_at&&Date.parse(task.updated_at)>Date.parse(saved.lastSyncAt);
+          if(localChangedSinceLastSync){
+            const response=await opened.client.updateCalendarObject({calendarObject:{...object,data:patchTaskIcs(object.data,task)}});
+            if(response&&response.ok===false)throw Object.assign(new Error('iCloud 일정 수정이 거부되었습니다.'),{status:502});
+            snapshots[mapKey]=local;exported++;
+          }else{
+            await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?').run(remote.title,remote.description,remote.date,remote.time||null,remote.duration,nowISO(),task.id,userId);
+            taskById.set(task.id,{...task,title:remote.title,description:remote.description,due_date:remote.date,start_time:remote.time||null,duration_minutes:remote.duration});snapshots[mapKey]=remote;updated++;
+          }
         }else{
           const localChanged=!sameSyncShape(local,baseline),remoteChanged=!sameSyncShape(remote,baseline);
           if(remoteChanged){
