@@ -691,7 +691,10 @@ async function fetchNeis(userId, kind, date) {
   const endpoint=kind==='meal'?'mealServiceDietInfo':`${settings.schoolLevel||'mis'}Timetable`;
   const url=new URL(`https://open.neis.go.kr/hub/${endpoint}`);url.searchParams.set('KEY',apiKey);url.searchParams.set('Type','json');url.searchParams.set('pIndex','1');url.searchParams.set('pSize','100');url.searchParams.set('ATPT_OFCDC_SC_CODE',settings.schoolOfficeCode);url.searchParams.set('SD_SCHUL_CODE',settings.schoolCode);
   if(kind==='meal'){url.searchParams.set('MLSV_YMD',date.replaceAll('-',''));url.searchParams.set('MMEAL_SC_CODE','2');}
-  else {url.searchParams.set('ALL_TI_YMD',date.replaceAll('-',''));if(settings.schoolGrade)url.searchParams.set('GRADE',settings.schoolGrade);if(settings.schoolClass)url.searchParams.set('CLASS_NM',settings.schoolClass);}
+  else {
+    if(!settings.schoolGrade||!settings.schoolClass) throw Object.assign(new Error('시간표를 정확히 조회하려면 학교 설정에서 학년과 반을 입력해 주세요.'),{status:400});
+    url.searchParams.set('ALL_TI_YMD',date.replaceAll('-',''));url.searchParams.set('GRADE',settings.schoolGrade);url.searchParams.set('CLASS_NM',settings.schoolClass);
+  }
   const response=await fetch(url);if(!response.ok)throw Object.assign(new Error(`NEIS 응답 오류 (${response.status})`),{status:502});const data=await response.json();
   const key=kind==='meal'?'mealServiceDietInfo':`${settings.schoolLevel||'mis'}Timetable`;const rows=data?.[key]?.[1]?.row||[];
   if(rows.length===0&&data?.RESULT?.MESSAGE)return { rows:[],message:data.RESULT.MESSAGE };
