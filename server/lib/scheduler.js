@@ -93,21 +93,8 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
 
 /** Backward-planning templates (마감일 역산). offset = days relative to the target date. */
 export const PLAN_TEMPLATES = /** @type {const} */ ({
-  'exam-teacher': {
-    label: '지필평가 출제 (교사)',
-    steps: [
-      { title: '출제 계획·이원목적분류표 작성', offset: -28, minutes: 90 },
-      { title: '문항 원안 작성', offset: -21, minutes: 180 },
-      { title: '원안 제출', offset: -14, minutes: 30 },
-      { title: '동료 교차 검토', offset: -10, minutes: 60 },
-      { title: '수정본 최종 제출', offset: -7, minutes: 60 },
-      { title: '인쇄본 검수·보안 점검', offset: -3, minutes: 45 },
-      { title: '시험 시행', offset: 0, minutes: 50 },
-      { title: '채점·이의신청 처리', offset: 3, minutes: 120 },
-    ],
-  },
-  'exam-student': {
-    label: '시험 공부 (학생)',
+  exam: {
+    label: '시험 공부',
     steps: [
       { title: '시험 범위·자료 정리', offset: -21, minutes: 60 },
       { title: '개념 1회독', offset: -14, minutes: 120 },
@@ -116,18 +103,8 @@ export const PLAN_TEMPLATES = /** @type {const} */ ({
       { title: '최종 점검', offset: -1, minutes: 60 },
     ],
   },
-  'performance-teacher': {
-    label: '수행평가 운영 (교사)',
-    steps: [
-      { title: '평가 계획·루브릭 확정', offset: -14, minutes: 90 },
-      { title: '학생 공지', offset: -10, minutes: 20 },
-      { title: '수행평가 실시', offset: 0, minutes: 50 },
-      { title: '채점', offset: 3, minutes: 120 },
-      { title: '결과 입력·공개', offset: 7, minutes: 45 },
-    ],
-  },
-  'performance-student': {
-    label: '수행평가 준비 (학생)',
+  performance: {
+    label: '수행평가 준비',
     steps: [
       { title: '공지 확인·계획 세우기', offset: -10, minutes: 30 },
       { title: '자료 조사', offset: -7, minutes: 90 },

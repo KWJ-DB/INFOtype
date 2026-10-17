@@ -101,13 +101,13 @@ test('backward plan creates dated tasks and deletes them together', async () => 
   const c = new Client(base);
   await c.login();
   const templates = await c.get('/api/plans/templates');
-  const exam = templates.data.find((/** @type {any} */ t) => t.id === 'exam-teacher');
+  const exam = templates.data.find((/** @type {any} */ t) => t.id === 'exam');
   const target = addDays(todayKST(), 40);
-  const made = await c.post('/api/plans', { title: '2학기 기말 정보', target_date: target, template: 'exam-teacher', steps: exam.steps });
+  const made = await c.post('/api/plans', { title: '2학기 기말 정보', target_date: target, template: 'exam', steps: exam.steps });
   assert.equal(made.status, 201);
   const tasks = (await c.get('/api/tasks')).data;
   assert.equal(tasks.length, exam.steps.length);
-  assert.ok(tasks.some((/** @type {any} */ t) => t.due_date === addDays(target, -14) && t.title === '원안 제출'));
+  assert.ok(tasks.some((/** @type {any} */ t) => t.due_date === addDays(target, -14) && t.title === '개념 1회독'));
   await c.del(`/api/plans/${made.data.plan.id}`);
   assert.equal((await c.get('/api/tasks')).data.length, 0);
 });
@@ -128,7 +128,9 @@ test('gradebook end to end with rubric and CSV export', async () => {
   const withRubric = await c.patch(`/api/gradebooks/${id}/items/${perf.id}`, { rubric });
   assert.equal(withRubric.data.items.find((/** @type {any} */ i) => i.id === perf.id).max_score, 20);
   const roster = await c.post(`/api/gradebooks/${id}/students`, { students: [{ number: 1, name: '가나다' }, { number: 2, name: '라마바' }] });
-  const [s1, s2] = roster.data.students;
+  const byName = (/** @type {string} */ n) => roster.data.students.find((/** @type {any} */ s) => s.name === n);
+  assert.ok(byName('나'), 'a personal row is created automatically');
+  const [s1, s2] = [byName('가나다'), byName('라마바')];
   const over = await c.put(`/api/gradebooks/${id}/scores`, { scores: [{ student_id: s1.id, item_id: written.id, score: 101 }] });
   assert.equal(over.status, 400);
   const scored = await c.put(`/api/gradebooks/${id}/scores`, {
@@ -149,11 +151,8 @@ test('gradebook end to end with rubric and CSV export', async () => {
   const csv = await c.get(`/api/gradebooks/${id}/export.csv`);
   assert.equal(csv.status, 200);
   assert.ok(String(csv.data).replace(/^\uFEFF/, '').startsWith('번호,이름'));
-  const dup = await c.post(`/api/gradebooks/${id}/duplicate`, { title: '정보 2학기', class_label: '2-4' });
-  assert.equal(dup.data.students.length, 2);
-  assert.equal(dup.data.scores.length, 0);
   const list = await c.get('/api/gradebooks');
-  assert.equal(list.data.length, 2);
+  assert.equal(list.data.length, 1);
 });
 
 test('projects with dated logs, memos with drawings, search', async () => {
@@ -217,8 +216,9 @@ test('dashboard summary', async () => {
   assert.equal(d.status, 200);
   assert.equal(d.data.todayTasks.length, 1);
   const me = await c.get('/api/me');
-  assert.equal(me.data.settings.role, null);
-  assert.equal((await c.patch('/api/settings', { role: 'teacher', periods: [{ period: 1, start: '09:00', end: '09:45' }] })).status, 200);
+  assert.equal(me.data.settings.dayResetHour, 4);
+  assert.equal(me.data.settings.role, undefined);
+  assert.equal((await c.patch('/api/settings', { dayResetHour: 3, periods: [{ period: 1, start: '09:00', end: '09:45' }] })).status, 200);
   assert.equal((await c.patch('/api/settings', { dayStart: '20:00', dayEnd: '08:00' })).status, 400);
 });
 

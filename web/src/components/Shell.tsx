@@ -16,8 +16,6 @@ import { CommandPalette } from './CommandPalette';
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
 
 export function useNav(): { group: string; items: NavItem[] }[] {
-  const { settings } = useSession();
-  const teacher = settings.role !== 'student';
   return [
     {
       group: '하루',
@@ -37,8 +35,8 @@ export function useNav(): { group: string; items: NavItem[] }[] {
     {
       group: '학교',
       items: [
-        { to: '/assessments', label: teacher ? '평가 운영' : '수행평가·시험', icon: <ClipboardList /> },
-        { to: '/grades', label: teacher ? '성적 관리' : '내 성적', icon: <Table2 /> },
+        { to: '/assessments', label: '수행평가·시험', icon: <ClipboardList /> },
+        { to: '/grades', label: '내 성적', icon: <Table2 /> },
         { to: '/school', label: '학교 정보', icon: <School /> },
       ],
     },

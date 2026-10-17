@@ -6,7 +6,8 @@ import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import type { Block, Day, Lesson, Period, Plan, RecurringEvent, Task, WeekChange } from '../lib/types';
-import { Dialog, Empty, Field, gradeClass, Progress, Skeleton, subjectClass, useAction, useConfirm } from '../components/ui';
+import { Dialog, Empty, Field, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
+import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
 import { PlanDialog } from '../components/plans';
@@ -105,11 +106,12 @@ function WeekView() {
       </div>
       <div className="between" style={{ flexWrap: 'wrap' }}>
         <div className="legend">
-          {settings.timetableColorBy === 'grade' ? (
-            [1, 2, 3].map((g) => <span key={g} className={gradeClass(g)}><i className="dot" />{g}학년</span>)
-          ) : (
-            <span>과목별 색상</span>
-          )}
+          {[...new Set(visible.flatMap((d) => d.blocks.filter((b) => b.kind === 'lesson').map((b) => b.title)))].map((s) => (
+            <span key={s}><i className="dot" style={{ background: subjectColor(settings.subjects, s) }} />{s}</span>
+          ))}
+          {[...new Map(visible.flatMap((d) => [...d.blocks, ...d.allDay]).filter((b) => b.kind === 'external').map((b) => [b.source, b.color])).entries()].map(([src, c]) => (
+            <span key={src}><i className="dot" style={{ background: c || '#8e8e93', borderRadius: 2 }} />{src}</span>
+          ))}
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
           <span><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
         </div>
@@ -133,7 +135,7 @@ function WeekView() {
             {visible.map((d) => (
               <div key={d.date} className="week-allday">
                 {d.allDay.map((b) => (
-                  <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={b.title}>
+                  <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={b.title} style={b.kind === 'external' ? { boxShadow: `inset 3px 0 0 ${b.color || '#8e8e93'}` } : undefined}>
                     {b.title}
                   </button>
                 ))}
@@ -180,9 +182,9 @@ function TimetableEditor() {
   const periods = Array.from({ length: maxPeriod }, (_, i) => settings.periods.find((p) => p.period === i + 1) ?? { period: i + 1, start: '', end: '' });
   const byKey = new Map((lessons ?? []).map((l) => [`${l.weekday}-${l.period}`, l]));
   const classes = useMemo(() => {
-    const set = new Map<string, number>();
-    for (const l of lessons ?? []) set.set(`${l.grade_level ?? ''}|${l.class_name}|${l.subject}`, (set.get(`${l.grade_level ?? ''}|${l.class_name}|${l.subject}`) ?? 0) + 1);
-    return [...set.entries()];
+    const count = new Map<string, number>();
+    for (const l of lessons ?? []) count.set(l.subject, (count.get(l.subject) ?? 0) + 1);
+    return [...count.entries()].sort((a, b) => b[1] - a[1]);
   }, [lessons]);
 
   return (
@@ -197,7 +199,7 @@ function TimetableEditor() {
             <div className="tt-h" />
             {[1, 2, 3, 4, 5].map((w) => <div key={w} className="tt-h">{WEEKDAYS[w]}</div>)}
             {periods.map((p) => (
-              <FragmentRow key={p.period} p={p} byKey={byKey} onPick={setCell} colorBy={settings.timetableColorBy} />
+              <FragmentRow key={p.period} p={p} byKey={byKey} onPick={setCell} subjects={settings.subjects} />
             ))}
           </div>
         )}
@@ -206,10 +208,7 @@ function TimetableEditor() {
         <div className="panel panel-pad stack-sm">
           <h3>주간 수업 시수</h3>
           <div className="row-wrap">
-            {classes.map(([key, n]) => {
-              const [g, c, s] = key.split('|');
-              return <span key={key} className={`badge ${settings.timetableColorBy === 'grade' ? gradeClass(Number(g) || null) : subjectClass(s)}`}>{[g && `${g}학년`, c, s].filter(Boolean).join(' ')} · {n}시간</span>;
-            })}
+            {classes.map(([s, n]) => <span key={s} className="badge tinted" style={tint(subjectColor(settings.subjects, s))}>{s} · {n}시간</span>)}
           </div>
         </div>
       )}
@@ -219,7 +218,7 @@ function TimetableEditor() {
   );
 }
 
-function FragmentRow({ p, byKey, onPick, colorBy }: { p: Period; byKey: Map<string, Lesson>; onPick: (c: { weekday: number; period: number }) => void; colorBy: 'grade' | 'subject' }) {
+function FragmentRow({ p, byKey, onPick, subjects }: { p: Period; byKey: Map<string, Lesson>; onPick: (c: { weekday: number; period: number }) => void; subjects: string[] }) {
   return (
     <>
       <div className="tt-p"><b>{p.period}교시</b>{p.start && <span className="num">{p.start}</span>}</div>
@@ -227,11 +226,11 @@ function FragmentRow({ p, byKey, onPick, colorBy }: { p: Period; byKey: Map<stri
         const l = byKey.get(`${w}-${p.period}`);
         return (
           <div key={w}>
-            <button className={`tt-cell ${l ? `filled ${colorBy === 'grade' ? gradeClass(l.grade_level) : subjectClass(l.subject)}` : ''}`} onClick={() => onPick({ weekday: w, period: p.period })} aria-label={`${WEEKDAYS[w]}요일 ${p.period}교시 ${l ? l.subject : '비어 있음'}`}>
+            <button className={`tt-cell ${l ? 'filled' : ''}`} style={l ? tint(subjectColor(subjects, l.subject)) : undefined} onClick={() => onPick({ weekday: w, period: p.period })} aria-label={`${WEEKDAYS[w]}요일 ${p.period}교시 ${l ? l.subject : '비어 있음'}`}>
               {l ? (
                 <>
                   <strong className="ellipsis">{l.subject}</strong>
-                  <small className="ellipsis">{[l.grade_level && `${l.grade_level}학년`, l.class_name, l.room].filter(Boolean).join(' ')}</small>
+                  {l.room && <small className="ellipsis">{l.room}</small>}
                 </>
               ) : <span className="plus">+</span>}
             </button>
@@ -248,13 +247,11 @@ function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: numb
   const existing = lessons?.find((l) => l.weekday === cell.weekday && l.period === cell.period);
   const recent = useMemo(() => {
     const seen = new Map<string, Lesson>();
-    for (const l of lessons ?? []) seen.set(`${l.subject}|${l.grade_level}|${l.class_name}`, l);
+    for (const l of lessons ?? []) seen.set(l.subject, l);
     return [...seen.values()].slice(0, 8);
   }, [lessons]);
   const [f, setF] = useState({
     subject: existing?.subject ?? '',
-    grade_level: existing?.grade_level ?? '',
-    class_name: existing?.class_name ?? '',
     room: existing?.room ?? '',
     start_time: existing?.start_time ?? '',
     end_time: existing?.end_time ?? '',
@@ -270,7 +267,7 @@ function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: numb
   };
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (await run(() => put('/api/timetable', { ...cell, ...f, grade_level: f.grade_level === '' ? null : Number(f.grade_level) }), '시간표를 저장했어요.')) done();
+    if (await run(() => put('/api/timetable', { ...cell, ...f }), '시간표를 저장했어요.')) done();
   }
   return (
     <Dialog
@@ -288,8 +285,8 @@ function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: numb
         {recent.length > 0 && !existing && (
           <div className="row-wrap">
             {recent.map((l) => (
-              <button type="button" key={l.id} className={`badge ${gradeClass(l.grade_level)}`} style={{ border: 0, cursor: 'pointer' }} onClick={() => setF((x) => ({ ...x, subject: l.subject, grade_level: l.grade_level ?? '', class_name: l.class_name, room: l.room }))}>
-                {[l.grade_level && `${l.grade_level}학년`, l.class_name, l.subject].filter(Boolean).join(' ')}
+              <button type="button" key={l.id} className="badge tinted" style={{ border: 0, cursor: 'pointer', ...tint(subjectColor(settings.subjects, l.subject)) }} onClick={() => setF((x) => ({ ...x, subject: l.subject, room: l.room }))}>
+                {l.subject}
               </button>
             ))}
           </div>
@@ -297,16 +294,7 @@ function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: numb
         <Field label="과목">
           <input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} placeholder="예: 정보" />
         </Field>
-        <div className="grid-3">
-          <Field label="학년">
-            <select className="select" value={f.grade_level} onChange={(e) => setF({ ...f, grade_level: e.target.value === '' ? '' : Number(e.target.value) })}>
-              <option value="">없음</option>
-              {[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}학년</option>)}
-            </select>
-          </Field>
-          <Field label="반">
-            <input className="input" value={f.class_name} onChange={(e) => setF({ ...f, class_name: e.target.value })} placeholder="3반" maxLength={40} />
-          </Field>
+        <div className="grid-2">
           <Field label="교실">
             <input className="input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} placeholder="컴퓨터실" maxLength={80} />
           </Field>

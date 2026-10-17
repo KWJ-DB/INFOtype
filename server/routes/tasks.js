@@ -8,6 +8,8 @@ import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '
 import { autoPlace } from '../lib/scheduler.js';
 import { nextOccurrence } from '../lib/study.js';
 import { busyForRange } from './schedule.js';
+import { withDefaults } from './me.js';
+import { getUser, userSettings } from '../lib/accounts.js';
 
 const router = Router();
 
@@ -94,7 +96,7 @@ router.delete('/:id', async (req, res) => {
  */
 router.post('/auto-place', async (req, res) => {
   const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional() }), req.body);
-  const today = todayKST();
+  const today = todayKST(withDefaults(userSettings(await getUser(req.session.userId))).dayResetHour);
   const from = body.from && body.from > today ? body.from : today;
   const to = body.to ?? addDays(from, 6);
   if (to < from || to > addDays(from, 31)) throw badRequest('기간은 최대 한 달까지 고를 수 있어요.');

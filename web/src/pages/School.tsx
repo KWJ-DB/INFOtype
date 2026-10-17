@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, School as SchoolIcon, Search, Utensils } from 'lucide-react';
 import { get, post } from '../lib/api';
@@ -47,7 +48,7 @@ export function SchoolConnect({ onDone }: { onDone?: () => void }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SchoolHit[] | null>(null);
   const [picked, setPicked] = useState<SchoolHit | null>(null);
-  const [grade, setGrade] = useState(settings.schoolGrade ?? '');
+  const [grade, setGrade] = useState(settings.schoolGrade || String(settings.defaultSchoolYear || ''));
   const [klass, setKlass] = useState(settings.schoolClass ?? '');
   const [apiKey, setApiKey] = useState('');
   async function search(e: FormEvent) {
@@ -101,7 +102,12 @@ function AcademicCalendar() {
   const to = addDays(addDays(`${from.slice(0, 7)}-01`, 62).slice(0, 7) + '-01', -1);
   const run = useAction();
   const invalidate = useInvalidateTime();
-  const { data, isLoading, error } = useQuery({ queryKey: ['neis-calendar', from], queryFn: () => get<Event[]>(`/api/school/calendar?from=${from}&to=${to}`) });
+  const { settings } = useSession();
+  const myGrade = Number(settings.schoolGrade || settings.defaultSchoolYear) || 0;
+  const query = useQuery({ queryKey: ['neis-calendar', from], queryFn: () => get<Event[]>(`/api/school/calendar?from=${from}&to=${to}`) });
+  const { isLoading, error } = query;
+  // Only events for my grade (or the whole school).
+  const data = query.data?.filter((e) => !myGrade || !e.grades.length || e.grades.length >= 6 || e.grades.includes(myGrade));
   const shiftMonth = (n: number) => {
     const [y, m] = from.split('-').map(Number);
     const d = new Date(Date.UTC(y, m - 1 + n, 1));
@@ -125,7 +131,7 @@ function AcademicCalendar() {
                 </div>
                 <div className="grow">
                   <div className="title">{e.title}</div>
-                  <div className="meta">{[e.holiday ? '휴업일' : '', e.grades.length && e.grades.length < 6 ? `${e.grades.join('·')}학년` : '', e.detail].filter(Boolean).join(' · ')}</div>
+                  <div className="meta">{[e.holiday ? '휴업일' : '', e.detail].filter(Boolean).join(' · ')}</div>
                 </div>
                 {e.date >= today && (
                   <button className="btn btn-sm btn-ghost" title="이 날 일정 변동으로 추가" onClick={async () => { if (await run(() => post('/api/weekly-schedule', { date: e.date, title: e.title, category: '학교' }), '일정에 추가했어요.')) invalidate(); }}>
@@ -169,8 +175,8 @@ function Meals() {
 
 function ClassTimetable() {
   const { settings } = useSession();
-  const [grade, setGrade] = useState(settings.schoolGrade || '1');
-  const [klass, setKlass] = useState(settings.schoolClass || '1');
+  const grade = settings.schoolGrade || String(settings.defaultSchoolYear || '');
+  const klass = settings.schoolClass || '';
   const [from, setFrom] = useState(() => mondayOf(todayKST()));
   const { data, isLoading, error } = useQuery({ queryKey: ['neis-tt', grade, klass, from], queryFn: () => get<Week>(`/api/school/timetable?grade=${grade}&class=${klass}&from=${from}`), enabled: Boolean(grade && klass) });
   const maxPeriod = Math.max(6, ...(data?.days.flatMap((d) => d.lessons.map((l) => l.period)) ?? []));
@@ -182,8 +188,8 @@ function ClassTimetable() {
           <span className="strong num">{shortDate(from)} 주</span>
           <button className="icon-btn" onClick={() => setFrom(addDays(from, 7))} aria-label="다음 주"><ChevronRight /></button>
         </div>
-        <label className="row small">학년 <input className="input input-sm" style={{ width: 56 }} value={grade} onChange={(e) => setGrade(e.target.value)} /></label>
-        <label className="row small">반 <input className="input input-sm" style={{ width: 56 }} value={klass} onChange={(e) => setKlass(e.target.value)} /></label>
+        <span className="badge">{grade}학년 {klass}반</span>
+        <Link to="/settings/preferences" className="tiny muted">학년·반 바꾸기</Link>
       </div>
       {isLoading ? <Skeleton h={300} /> : error ? <div className="panel"><Empty title="시간표를 불러오지 못했어요">{(error as Error).message}</Empty></div> : data && (
         <div className="week-scroll">

@@ -28,11 +28,11 @@ function originOf(el: HTMLElement | null): Origin {
 }
 
 const BELL = [
-  { t: '08:40', label: '2학년 3반 정보', g: 'g2' },
-  { t: '09:40', label: '1학년 1반 정보', g: 'g1' },
-  { t: '10:40', label: '빈 시간 · 채점 50분', g: '' },
-  { t: '11:40', label: '3학년 2반 인공지능', g: 'g3' },
-  { t: '13:30', label: '교과 협의회', g: '' },
+  { t: '08:40', label: '1교시 수학', color: '#12a37a' },
+  { t: '09:40', label: '2교시 영어', color: '#d9465f' },
+  { t: '10:40', label: '3교시 과학', color: '#e0912b' },
+  { t: '12:30', label: '빈 시간 · 영단어 30분', color: '' },
+  { t: '22:00', label: '수학 쎈 p.120–128', color: '#2f6feb' },
 ];
 
 export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin) => Promise<void> }) {
@@ -73,13 +73,13 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
         </div>
         <div>
           <h1>종이 울리기 전에, 오늘이 정리돼요.</h1>
-          <p>시간표, 평가, 성적, 프로젝트 기록과 파일을 한곳에서. 빈 시간에는 할 일이 알아서 들어가요.</p>
+          <p>시간표, 수행평가, 공부 시간, 오답노트를 한곳에서. 빈 시간에는 할 일이 알아서 들어가요.</p>
         </div>
         <div className="bell">
           {BELL.map((b) => (
             <div className="bell-row" key={b.t}>
               <span>{b.t}</span>
-              <span className={`bell-bar ${b.g}`}>{b.label}</span>
+              <span className="bell-bar" style={b.color ? { background: b.color, color: '#fff' } : undefined}>{b.label}</span>
             </div>
           ))}
         </div>

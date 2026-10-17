@@ -6,8 +6,9 @@ import { deleteIntegration, getIntegration, saveIntegration } from '../lib/accou
 import { randomToken, uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, todayKST } from '../lib/dates.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
-import { calendarName, externalEvents, fetchAppleText, normalizeAppleUrl, openCalDav, PALETTE } from '../lib/external-calendar.js';
-import { makeIcs, makeTaskIcs, normalizeEvent, patchTaskIcs } from '../lib/ics.js';
+import { calendarColor, calendarName, externalEvents, fetchAppleText, normalizeAppleUrl, openCalDav } from '../lib/external-calendar.js';
+import { syncIcloud } from '../lib/icloud-sync.js';
+import { makeIcs, normalizeEvent } from '../lib/ics.js';
 import { config } from '../config.js';
 import { parse, z } from '../lib/validate.js';
 import { smallUpload } from '../middleware.js';
@@ -125,7 +126,7 @@ router.post('/icloud', async (req, res) => {
   } catch {
     throw badRequest('iCloud에 연결하지 못했어요. Apple ID와 앱 전용 암호를 확인해 주세요.');
   }
-  const calendars = opened.calendars.map((c, i) => ({ url: c.url, name: calendarName(c), color: PALETTE[i % PALETTE.length] }));
+  const calendars = opened.calendars.map((c, i) => ({ url: c.url, name: calendarName(c), color: calendarColor(c, i) }));
   await saveIntegration(req.session.userId, 'apple_caldav', { email: b.email, password: b.appPassword, selectedCalendarUrls: calendars.map((c) => c.url), writeCalendarUrl: calendars[0]?.url });
   res.json({ ok: true, calendars });
 });
@@ -136,18 +137,18 @@ router.get('/icloud', async (req, res) => {
   let calendars = [];
   try {
     const opened = await openCalDav(saved.email, saved.password);
-    calendars = opened.calendars.map((c, i) => ({ url: c.url, name: calendarName(c), color: PALETTE[i % PALETTE.length] }));
+    calendars = opened.calendars.map((c, i) => ({ url: c.url, name: calendarName(c), color: calendarColor(c, i) }));
   } catch {
     throw upstream('iCloud에 연결하지 못했어요. 앱 전용 암호가 만료되었는지 확인해 주세요.');
   }
-  res.json({ connected: true, email: saved.email, calendars, selected: saved.selectedCalendarUrls || [], writeCalendarUrl: saved.writeCalendarUrl || null, lastSyncAt: saved.lastSyncAt || null });
+  res.json({ connected: true, email: saved.email, calendars, selected: saved.selectedCalendarUrls || [], writeCalendarUrl: saved.writeCalendarUrl || null, lastSyncAt: saved.lastSyncAt || null, lastSyncStats: saved.lastSyncStats || null, autoSync: saved.autoSync !== false });
 });
 
 router.patch('/icloud', async (req, res) => {
-  const b = parse(z.object({ selected: z.array(z.string().url()).max(50), writeCalendarUrl: z.string().url().nullable().optional() }), req.body);
+  const b = parse(z.object({ selected: z.array(z.string().url()).max(50), writeCalendarUrl: z.string().url().nullable().optional(), autoSync: z.boolean().optional() }), req.body);
   const saved = await getIntegration(req.session.userId, 'apple_caldav');
   if (!saved?.email) throw badRequest('iCloud 캘린더를 먼저 연결해 주세요.');
-  await saveIntegration(req.session.userId, 'apple_caldav', { ...saved, selectedCalendarUrls: b.selected, writeCalendarUrl: b.writeCalendarUrl ?? saved.writeCalendarUrl });
+  await saveIntegration(req.session.userId, 'apple_caldav', { ...saved, selectedCalendarUrls: b.selected, writeCalendarUrl: b.writeCalendarUrl ?? saved.writeCalendarUrl, autoSync: b.autoSync ?? saved.autoSync ?? true });
   res.json({ ok: true });
 });
 
@@ -156,73 +157,19 @@ router.delete('/icloud', async (req, res) => {
   res.json({ ok: true });
 });
 
-/**
- * Push open INFOtype tasks (today onward) to the chosen iCloud calendar and keep
- * them updated. Remote copies are written with stable UIDs; changes made in
- * iCloud to those events are pulled back.
- */
+/** Run the two-way iCloud sync now. */
 router.post('/icloud/sync', async (req, res) => {
-  const userId = req.session.userId;
-  const saved = await getIntegration(userId, 'apple_caldav');
+  const saved = await getIntegration(req.session.userId, 'apple_caldav');
   if (!saved?.email) throw badRequest('iCloud 캘린더를 먼저 연결해 주세요.');
-  let opened;
+  let r;
   try {
-    opened = await openCalDav(saved.email, saved.password);
-  } catch {
-    throw upstream('iCloud에 연결하지 못했어요.');
+    r = await syncIcloud(req.session.userId);
+  } catch (error) {
+    throw upstream(`iCloud와 동기화하지 못했어요. ${/** @type {Error} */ (error).message}`);
   }
-  const target = opened.calendars.find((c) => c.url === saved.writeCalendarUrl) || opened.calendars[0];
-  if (!target) throw notFound('쓸 수 있는 iCloud 캘린더가 없어요.');
-  const today = todayKST();
-  const objects = await opened.client.fetchCalendarObjects({ calendar: target }).catch(() => []);
-  /** @type {Map<string, any>} */
-  const remote = new Map();
-  for (const object of objects) {
-    if (!object?.data) continue;
-    try {
-      for (const item of Object.values(ical.parseICS(object.data))) {
-        if (item.type === 'VEVENT' && String(item.uid || '').startsWith('infotype-task-')) remote.set(String(item.uid), { object, item });
-      }
-    } catch {
-      /* skip unreadable objects */
-    }
-  }
-  const snapshots = { ...(saved.snapshots || {}) };
-  const tasks = await many('SELECT * FROM tasks WHERE user_id=$1 AND due_date >= $2 AND completed=false', [userId, addDays(today, -1)]);
-  let created = 0;
-  let pushed = 0;
-  let pulled = 0;
-  const shape = (/** @type {any} */ t) => JSON.stringify([t.title, t.description || '', t.due_date, t.start_time || '', Number(t.duration_minutes) || 30]);
-  for (const task of tasks) {
-    const uid = `infotype-task-${task.id}@infotype.app`;
-    const existing = remote.get(uid);
-    const local = shape(task);
-    if (!existing) {
-      const r = await opened.client.createCalendarObject({ calendar: target, filename: `infotype-${task.id}.ics`, iCalString: makeTaskIcs(/** @type {any} */ (task), uid) });
-      if (r && r.ok === false) throw upstream('iCloud에 일정을 저장하지 못했어요.');
-      snapshots[uid] = local;
-      created++;
-      continue;
-    }
-    const e = normalizeEvent(existing.item);
-    if (!e) continue;
-    const remoteShape = JSON.stringify([e.title, e.description, e.date, e.time || '', e.allDay ? Number(task.duration_minutes) || 30 : e.duration]);
-    const base = snapshots[uid];
-    if (base && remoteShape !== base && local === base) {
-      await exec('UPDATE tasks SET title=$1, description=$2, due_date=$3, start_time=$4, duration_minutes=$5, updated_at=now() WHERE id=$6', [
-        e.title, e.description, e.date, e.time || null, e.allDay ? task.duration_minutes : Math.min(1440, e.duration), task.id,
-      ]);
-      snapshots[uid] = remoteShape;
-      pulled++;
-    } else if (local !== base) {
-      const r = await opened.client.updateCalendarObject({ calendarObject: { ...existing.object, data: patchTaskIcs(existing.object.data, task) } });
-      if (r && r.ok === false) throw upstream('iCloud 일정을 고치지 못했어요.');
-      snapshots[uid] = local;
-      pushed++;
-    }
-  }
-  await saveIntegration(userId, 'apple_caldav', { ...saved, snapshots, lastSyncAt: new Date().toISOString() });
-  res.json({ created, pushed, pulled, message: `iCloud 동기화 완료 · 새로 ${created}개 · 보냄 ${pushed}개 · 받아옴 ${pulled}개` });
+  if ('skipped' in r) return res.json({ message: '이미 동기화하고 있어요. 잠시 후 다시 확인해 주세요.' });
+  const s = /** @type {any} */ (r);
+  res.json({ ...s, message: `iCloud 동기화 완료 · 보냄 ${s.created + s.pushed} · 받아옴 ${s.pulled} · 정리 ${s.removedRemote + s.removedLocal}` });
 });
 
 export default router;

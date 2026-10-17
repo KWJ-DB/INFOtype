@@ -132,3 +132,13 @@ test('split pages over study days', () => {
   assert.equal(parts[4].to, 52);
   assert.equal(splitAmount({ from: '2026-10-19', to: '2026-10-25', start: 1, end: 3, weekdays: [1, 2, 3, 4, 5] }).length, 3);
 });
+
+import { studyDate } from '../server/lib/dates.js';
+
+test('late-night study counts toward the previous day', () => {
+  // 01:30 KST on 10/18 is 16:30 UTC on 10/17.
+  const lateNight = new Date('2026-10-17T16:30:00Z');
+  assert.equal(studyDate(lateNight, 0), '2026-10-18');
+  assert.equal(studyDate(lateNight, 4), '2026-10-17');
+  assert.equal(studyDate(new Date('2026-10-17T20:00:00Z'), 4), '2026-10-18'); // 05:00 KST is a new day
+});

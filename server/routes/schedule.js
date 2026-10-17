@@ -192,7 +192,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     for (const c of dayChanges) {
       if (c.category === '휴강') {
-        blocks.push({ kind: 'change', id: c.id, title: c.title, category: c.category, start: c.start_time ? toMinutes(c.start_time) : null, end: c.end_time ? toMinutes(c.end_time) : null, cancelled: true });
+        // Shown through the cancelled lesson itself; listed with the day's notes.
+        allDay.push({ kind: 'change', id: c.id, title: c.title, category: c.category });
         continue;
       }
       if (!c.start_time) {
@@ -221,14 +222,14 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
 
     blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
     const busy = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => /** @type {[number, number]} */ ([b.start, b.end]));
-    const today = todayKST();
+    const today = todayKST(settings.dayResetHour);
     let windowStart = dayStart;
     if (date === today) {
       const now = new Date();
       const nowMin = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(now)) * 60 + now.getUTCMinutes();
       windowStart = Math.max(dayStart, Math.ceil(nowMin / 5) * 5);
     }
-    const slots = date < today ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
+    const slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
     free[date] = slots;
     days.push({ date, weekday: wd, blocks, allDay, free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
   }

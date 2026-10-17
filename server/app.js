@@ -9,7 +9,8 @@ import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
-import { csrfGuard, requireAuth, requestLog } from './middleware.js';
+import { csrfGuard, icloudAutoSync, requireAuth, requestLog } from './middleware.js';
+import { scheduleIcloudSync } from './lib/icloud-sync.js';
 
 import authRoutes, { passkeyAccountRoutes } from './routes/auth.js';
 import meRoutes from './routes/me.js';
@@ -87,6 +88,7 @@ export function createApp() {
 
   // Everything else requires a signed-in session and a CSRF token on writes.
   app.use('/api', requireAuth, csrfGuard);
+  if (!config.isTest) app.use(icloudAutoSync((userId) => scheduleIcloudSync(userId)));
   app.use('/api', passkeyAccountRoutes);
   app.use('/api', meRoutes);
   app.use('/api/tasks', taskRoutes);

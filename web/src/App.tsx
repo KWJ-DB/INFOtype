@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
-import { Onboarding } from './pages/Onboarding';
 import { Skeleton } from './components/ui';
 import { TimerProvider } from './components/timer';
 
@@ -74,7 +73,6 @@ export function App() {
     <SessionProvider me={me}>
       <TimerProvider>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
-      {!me.settings.role && <Onboarding />}
       <Shell>
         <Suspense fallback={<PageFallback />}>
           <Routes>
