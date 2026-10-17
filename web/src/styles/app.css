@@ -320,6 +320,7 @@ button.list-row:hover, a.list-row:hover { background: var(--surface-2); }
 .notice-change svg { color: var(--accent, #2f6df6); }
 .tl-block.is-lunch { background: repeating-linear-gradient(135deg, transparent 0 7px, var(--sunken) 7px 14px); color: var(--faint); border-left-color: var(--line-strong); cursor: default; opacity: 0.9; }
 .tl-block.is-lunch strong { font-weight: 500; font-size: 12px; color: var(--muted); }
+.tl-block.has-session::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #e0662f; }
 .tl-block.is-changed { box-shadow: inset 0 0 0 2px var(--warn, #d9822b); }
 
 /* ---------------------------------------------------------------------------

@@ -74,7 +74,7 @@ function WeekView() {
 
   const navigate = useNavigate();
   const onBlock = (b: Block, day: Day) => {
-    if (b.kind === 'session' && b.assessmentId) navigate(`/assessments/${b.assessmentId}`);
+    if ((b.kind === 'session' || b.note) && b.assessmentId) return navigate(`/assessments/${b.assessmentId}`);
     if (b.kind === 'task') setTaskOpen({ task: tasks.data?.find((t) => t.id === b.id) ?? null });
     else if (b.kind === 'lesson') setLessonOpen({ weekday: day.weekday, period: b.period ?? 1 });
     else if (b.kind === 'recurring') setRecurringOpen(recurring.data?.find((r) => r.id === b.id) ?? null);
@@ -109,9 +109,6 @@ function WeekView() {
       </div>
       <div className="between" style={{ flexWrap: 'wrap' }}>
         <div className="legend">
-          {[...new Set(visible.flatMap((d) => d.blocks.filter((b) => b.kind === 'lesson').map((b) => b.title)))].map((s) => (
-            <span key={s}><i className="dot" style={{ background: subjectColor(settings.subjects, s) }} />{s}</span>
-          ))}
           {[...new Map(visible.flatMap((d) => [...d.blocks, ...d.allDay]).filter((b) => b.kind === 'external').map((b) => [b.source, b.color])).entries()].map(([src, c]) => (
             <span key={src}><i className="dot" style={{ background: c || '#8e8e93', borderRadius: 2 }} />{src}</span>
           ))}

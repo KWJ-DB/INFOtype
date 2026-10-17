@@ -260,9 +260,15 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       if (le > ls) blocks.push({ kind: 'lunch', id: `lunch-${date}`, title: '점심시간', start: ls, end: le });
     }
     for (const x of sessions.filter((q) => q.date === date)) {
-      const label = `${x.subject ? `${x.subject} ` : ''}${x.title} ${x.session_no}차시`;
+      const label = `${x.subject && !x.title.startsWith(x.subject) ? `${x.subject} ` : ''}${x.title} ${x.session_no}차시`;
       const bell = x.period ? periodTimes.get(x.period) : null;
-      if (bell) {
+      // A session held in a class period is shown on that lesson rather than on top of it.
+      const lessonThen = x.period ? blocks.find((b) => b.kind === 'lesson' && b.period === x.period && !b.cancelled) : null;
+      if (lessonThen) {
+        lessonThen.note = label;
+        lessonThen.assessmentId = x.assessment_id;
+        lessonThen.sessionDone = x.done;
+      } else if (bell) {
         const [s, e] = interval(bell.start, bell.end, 45);
         blocks.push({ kind: 'session', id: x.id, title: label, start: s, end: e, period: x.period, completed: x.done, assessmentId: x.assessment_id });
       } else {

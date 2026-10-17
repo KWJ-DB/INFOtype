@@ -121,6 +121,9 @@ export interface Block {
   changed?: boolean;
   was?: string;
   assessmentId?: string;
+  /** 수행평가 차시 held in this lesson. */
+  note?: string;
+  sessionDone?: boolean;
   completed?: boolean;
   priority?: Priority;
   source?: string;

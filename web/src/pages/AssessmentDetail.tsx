@@ -68,7 +68,7 @@ export default function AssessmentDetail() {
           <p>{[a.subject, `${a.school_year}학년 ${a.semester}학기`, a.weight ? `반영 ${a.weight}%` : ''].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="page-actions">
-          <button className="btn" onClick={openShare}><Share2 /> 공지 보내기</button>
+          <button className="btn" onClick={openShare}><Share2 /> 공유</button>
           <button className={`btn ${done ? '' : 'btn-primary'}`} onClick={async () => {
             if (await run(() => patch(`/api/assessments/${a.id}`, { status: done ? 'in_progress' : 'submitted', progress: done ? a.progress : 100 }), done ? '다시 진행 중으로 바꿨어요.' : '제출 완료로 표시했어요.')) refresh();
           }}>
