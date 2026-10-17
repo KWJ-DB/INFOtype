@@ -7,6 +7,8 @@ process.env.INITIAL_REGISTRATION_SECRET = 'test-setup-secret';
 process.env.BASE_URL = 'http://localhost:5173';
 process.env.LOCAL_STORAGE_DIR = new URL('../data/test-uploads', import.meta.url).pathname;
 process.env.SUPABASE_URL = '';
+process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
 
 const { pool } = await import('../server/db/pool.js');
 const { migrate } = await import('../server/db/migrate.js');

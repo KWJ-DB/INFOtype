@@ -173,12 +173,12 @@ function Connections() {
   };
 
   const rows: { key: IntegrationKey; icon: string; title: string; desc: string; connect: () => void; disconnect: string; extra?: ReactNode }[] = [
-    { key: 'google', icon: 'D', title: 'Google Drive', desc: '개인 Drive 파일을 보고 가져오기, 올린 파일의 사본 저장', connect: () => oauth('google'), disconnect: '/api/integrations/google' },
+    { key: 'google', icon: 'D', title: 'Google Drive', desc: '파일 저장소. 파일을 브라우저에서 내 드라이브(INFOtype 폴더)로 바로 올리고, 드라이브 앱에서 열어요', connect: () => oauth('google'), disconnect: '/api/integrations/google' },
     { key: 'gmail', icon: 'G', title: 'Gmail', desc: '받은 메일 읽기 (읽기 전용)', connect: () => oauth('gmail'), disconnect: '/api/integrations/gmail' },
     { key: 'icloud_mail', icon: '@', title: 'iCloud 메일', desc: 'Apple 앱 전용 암호로 받은 메일 읽기', connect: () => setForm('icloud_mail'), disconnect: '/api/integrations/icloud-mail' },
     { key: 'apple_caldav', icon: '31', title: 'iCloud 캘린더', desc: '비공개 캘린더를 시간표에 겹쳐 보고, 할 일을 캘린더로 보내기', connect: () => setForm('apple_caldav'), disconnect: '/api/calendar/icloud', extra: c('apple_caldav') ? <IcloudCalendarPanel /> : null },
     { key: 'apple_calendar', icon: '⧉', title: 'Apple 공개 캘린더', desc: '공개로 공유한 iCloud 캘린더 링크 구독', connect: () => setForm('apple_calendar'), disconnect: '/api/calendar/apple-source' },
-    { key: 'kakao', icon: 'K', title: '카카오톡', desc: '나와의 채팅으로 매일 알림·공지 보내기', connect: () => oauth('kakao'), disconnect: '/api/integrations/kakao' },
+    { key: 'kakao', icon: 'K', title: '카카오톡', desc: '연결한 카카오 계정의 "나와의 채팅"으로 매일 알림 보내기 (그 계정에 연결된 전화번호의 카카오톡으로 와요)', connect: () => oauth('kakao'), disconnect: '/api/integrations/kakao' },
   ];
 
   return (

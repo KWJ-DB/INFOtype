@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookX, Check, Layers, Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import { api, del, get, patch, post } from '../lib/api';
+import { del, get, patch, post } from '../lib/api';
+import { uploadToDrive } from '../lib/drive';
 import { useSession } from '../lib/session';
 import { dday, shortDate, todayKST } from '../lib/format';
-import type { FileItem, ReviewItem } from '../lib/types';
+import type { ReviewItem } from '../lib/types';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm } from '../components/ui';
 
 type Tab = 'today' | 'wrong' | 'card';
@@ -166,11 +167,8 @@ function ItemDialog({ item, kind, onClose }: { item: ReviewItem | null; kind: 'w
 
   async function upload(file: File) {
     setUploading(true);
-    const form = new FormData();
-    form.append('files', file, file.name);
-    form.append('kind', 'photo');
-    const r = await run(() => api<{ files: FileItem[] }>('/api/files', { method: 'POST', body: form }));
-    if (r) setF((x) => ({ ...x, image_file_id: r.files[0].id }));
+    const r = await run(() => uploadToDrive(file, file.name, { kind: 'photo' }));
+    if (r) setF((x) => ({ ...x, image_file_id: r.id }));
     setUploading(false);
   }
   async function save(e: FormEvent) {

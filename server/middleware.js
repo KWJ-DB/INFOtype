@@ -57,7 +57,7 @@ export const sendLimiter = rateLimit({
   message: { error: '너무 자주 보내고 있어요. 잠시 후 다시 시도해 주세요.' },
 });
 
-const BLOCKED_EXT = new Set(['.exe', '.com', '.dll', '.msi', '.dmg', '.app', '.apk', '.scr', '.bat', '.cmd', '.ps1', '.vbs']);
+export const BLOCKED_EXT = new Set(['.exe', '.com', '.dll', '.msi', '.dmg', '.app', '.apk', '.scr', '.bat', '.cmd', '.ps1', '.vbs']);
 
 export const safeName = (/** @type {string} */ name) =>
   path.basename(String(name || 'file')).normalize('NFC').replace(/[\x00-\x1f\x7f/\\]/g, '').slice(0, 180) || 'file';

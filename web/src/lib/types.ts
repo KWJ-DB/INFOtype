@@ -172,7 +172,10 @@ export interface FileItem {
   folder: string;
   created_at: string;
   extension: string;
-  drive_synced: boolean;
+  drive_link: string;
+  /** Old file stored on the server rather than in Drive. */
+  legacy: boolean;
+  drive_owned: boolean;
 }
 
 export type AssessmentKind = 'performance' | 'exam' | 'other';

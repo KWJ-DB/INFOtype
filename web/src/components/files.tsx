@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, Pencil, Share2, Trash2, UploadCloud } from 'lucide-react';
-import { api, del, patch } from '../lib/api';
+import { Link } from 'react-router-dom';
+import { Download, ExternalLink, HardDrive, Pencil, Share2, Trash2, UploadCloud } from 'lucide-react';
+import { del, patch } from '../lib/api';
+import { uploadToDrive, useDriveStatus } from '../lib/drive';
 import { bytes, relativeTime } from '../lib/format';
 import type { FileItem } from '../lib/types';
 import { Dialog, Field, Skeleton, useAction, useConfirm, useToast } from './ui';
@@ -37,32 +39,47 @@ export function FileCard({ file, onOpen }: { file: FileItem; onOpen: (f: FileIte
   );
 }
 
-/** Drop zone + picker that uploads to /api/files with optional links. */
+/** Drop zone + picker. Files go straight from the browser to Google Drive. */
 export function Uploader({ links, onDone, label, accept, compact }: { links?: Record<string, string>; onDone?: (files: FileItem[]) => void; label?: ReactNode; accept?: string; compact?: boolean }) {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const qc = useQueryClient();
+  const drive = useDriveStatus();
   async function send(list: FileList | File[]) {
     const files = [...list];
     if (!files.length) return;
-    const form = new FormData();
-    for (const f of files) form.append('files', f, f.name);
-    for (const [k, v] of Object.entries(links ?? {})) form.append(k, v);
-    setBusy(files.length > 1 ? `${files.length}개 올리는 중…` : `${files[0].name} 올리는 중…`);
+    const done: FileItem[] = [];
     try {
-      const r = await api<{ files: FileItem[]; warnings: string[] }>('/api/files', { method: 'POST', body: form });
-      toast(`${r.files.length}개 파일을 올렸어요.`);
-      for (const w of r.warnings) toast(w, 'error');
-      await Promise.all(['files', 'project', 'assessment', 'assessments', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
-      onDone?.(r.files);
+      for (const [i, f] of files.entries()) {
+        const prefix = files.length > 1 ? `(${i + 1}/${files.length}) ` : '';
+        setBusy(`${prefix}${f.name} 드라이브에 올리는 중…`);
+        done.push(await uploadToDrive(f, f.name, links, (pct) => setBusy(`${prefix}${f.name} ${pct}%`)));
+      }
+      toast(`${done.length}개 파일을 구글 드라이브에 올렸어요.`);
     } catch (error) {
       toast((error as Error).message, 'error');
+      if ((error as { code?: string }).code === 'DRIVE_NOT_CONNECTED') qc.invalidateQueries({ queryKey: ['drive-status'] });
     } finally {
       setBusy(null);
       if (input.current) input.current.value = '';
+      if (done.length) {
+        await Promise.all(['files', 'project', 'assessment', 'assessments', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+        onDone?.(done);
+      }
     }
+  }
+  if (drive.data && !drive.data.connected) {
+    return (
+      <div className="drop" style={compact ? { padding: 12 } : undefined}>
+        <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+          <HardDrive size={18} />
+          <span>파일은 구글 드라이브에 저장돼요. 먼저 연결해 주세요.</span>
+          <Link to="/settings/connections" className="btn btn-sm btn-primary">드라이브 연결</Link>
+        </div>
+      </div>
+    );
   }
   return (
     <div
@@ -138,7 +155,7 @@ export function FilePreview({ file, onClose, projects }: { file: FileItem; onClo
       footer={
         <>
           <button className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => {
-            if (!(await confirm({ title: '파일을 삭제할까요?', body: file.original_name, confirm: '삭제', danger: true }))) return;
+            if (!(await confirm({ title: '파일을 삭제할까요?', body: file.drive_owned ? `${file.original_name} — 구글 드라이브 휴지통으로 옮겨져요.` : file.original_name, confirm: '삭제', danger: true }))) return;
             if (await run(() => del(`/api/files/${file.id}`), '삭제했어요.')) {
               await refresh();
               onClose();
@@ -146,7 +163,14 @@ export function FilePreview({ file, onClose, projects }: { file: FileItem; onClo
           }}><Trash2 /> 삭제</button>
           <button className="btn" onClick={() => setRenaming(true)}><Pencil /> 이름·연결</button>
           {'share' in navigator && <button className="btn" onClick={share}><Share2 /> 공유</button>}
-          <a className="btn btn-primary" href={contentUrl(file, true)}><Download /> 내려받기</a>
+          {file.drive_link ? (
+            <>
+              <a className="btn" href={contentUrl(file, true)}><Download /> 내려받기</a>
+              <a className="btn btn-primary" href={file.drive_link} target="_blank" rel="noreferrer"><ExternalLink /> 드라이브에서 열기</a>
+            </>
+          ) : (
+            <a className="btn btn-primary" href={contentUrl(file, true)}><Download /> 내려받기</a>
+          )}
         </>
       }
     >
@@ -162,9 +186,9 @@ export function FilePreview({ file, onClose, projects }: { file: FileItem; onClo
               <StlViewer url={contentUrl(file)} />
             </Suspense>
           )}
-          {kind === 'other' && <div className="empty"><strong>미리보기를 지원하지 않는 형식이에요</strong><p>내려받아서 열어 주세요.</p></div>}
+          {kind === 'other' && <div className="empty"><strong>미리보기를 지원하지 않는 형식이에요</strong><p>{file.drive_link ? '구글 드라이브에서 열어 주세요.' : '내려받아서 열어 주세요.'}</p></div>}
         </div>
-        <div className="small muted">{bytes(file.size)} · {relativeTime(file.created_at)}{file.drive_synced ? ' · Google Drive에 사본 있음' : ''}</div>
+        <div className="small muted">{bytes(file.size)} · {relativeTime(file.created_at)}{file.legacy ? ' · 예전 서버 파일' : ' · 구글 드라이브에 저장됨'}</div>
         {renaming && (
           <form className="panel panel-pad stack" onSubmit={async (e) => {
             e.preventDefault();
