@@ -630,7 +630,7 @@ document.addEventListener('click',async(e)=>{
       case 'disconnect-gmail':if(confirm('Gmail 연결을 해제할까요?')){await api('/api/integrations/gmail',{method:'DELETE'});await refreshData({silent:true});await loadMail('gmail',true);toast('Gmail 연결을 해제했어요.','success');}break;
       case 'connect-icloud-mail':openIcloudMailModal();break;
       case 'disconnect-icloud-mail':if(confirm('iCloud Mail 연결을 해제할까요?')){await api('/api/integrations/icloud-mail',{method:'DELETE'});await refreshData({silent:true});await loadMail('icloud',true);toast('iCloud Mail 연결을 해제했어요.','success');}break;
-      case 'open-mail-message':{const m=state.mailMessages.find(x=>x.id===id);if(m){const url=state.mailProvider==='gmail'?'https://mail.google.com/mail/u/0/#all/'+encodeURIComponent(m.id):'';openModal(m.subject||'메일 보기','<div class="security-item"><div class="security-copy"><strong>'+esc(m.from||'보낸 사람 미상')+'</strong><p>'+esc(m.date||'')+'</p></div></div><div class="inline-note" style="white-space:pre-wrap;margin-top:12px">'+esc(m.snippet||'메일 미리보기가 없어요.')+'</div>'+(url?'<div class="form-actions"><a class="btn btn-primary" href="'+url+'" target="_blank" rel="noopener">Gmail에서 전체 메일 열기</a></div>':'<p class="form-help">iCloud 메일 본문 전체 보기는 현재 연결 기능에서 지원하지 않고 목록 미리보기만 표시합니다.</p>'),{wide:true});}break;}
+      case 'open-mail-message':{const m=state.mailMessages.find(x=>x.id===id);if(m){const url=state.mailProvider==='gmail'?'https://mail.google.com/mail/u/0/#all/'+encodeURIComponent(m.id):'';if(state.mailProvider==='gmail'){try{const detail=await api('/api/integrations/gmail/messages/'+encodeURIComponent(m.id));openModal(m.subject||'메일 보기','<div class="security-item"><div class="security-copy"><strong>'+esc(detail.from||m.from||'보낸 사람 미상')+'</strong><p>'+esc(detail.date||m.date||'')+'</p></div></div><div class="inline-note" style="white-space:pre-wrap;margin-top:12px;max-height:55vh;overflow:auto">'+esc(detail.body||detail.snippet||m.snippet||'본문이 비어 있어요.')+'</div><div class="form-actions"><a class="btn btn-primary" href="'+url+'" target="_blank" rel="noopener">Gmail에서 열기</a></div>',{wide:true});}catch(e){toast(e.message,'error');}}else{openModal(m.subject||'메일 보기','<div class="security-item"><div class="security-copy"><strong>'+esc(m.from||'보낸 사람 미상')+'</strong><p>'+esc(m.date||'')+'</p></div></div><div class="inline-note" style="white-space:pre-wrap;margin-top:12px">'+esc(m.snippet||'미리보기가 없어요.')+'</div><p class="form-help">iCloud Mail은 현재 목록 미리보기만 표시합니다.</p>',{wide:true});}}break;}
       case 'connect-google':location.href='/api/integrations/google/start';break;
       case 'google-files':await loadGoogleFiles();break;
       case 'import-google-file':{const file=state.googleFiles.find(f=>f.id===id);if(!file)break;const result=await api('/api/integrations/google/import',{method:'POST',body:{fileId:id}});await refreshData({silent:true});closeModal();toast(`${result.original_name||file.name} 파일을 보관함에 복사했어요.`,'success');break;}
@@ -657,6 +657,20 @@ $('#refresh-app').addEventListener('click',()=>refreshData().then(()=>toast('정
 $('#mobile-menu').addEventListener('click',()=>openNavModal());
 $('#global-search').addEventListener('input',e=>{state.search=e.target.value;applySearch();});
 
+view.addEventListener('change',e=>{
+  if(e.target.id!=='drive-file-filter')return;
+  const q=($('#drive-file-search')?.value||'').toLowerCase();let files=[...(state.driveFiles||[])];
+  if(e.target.value!=='all')files=files.filter(f=>driveFileKind(f)===e.target.value);
+  files=files.filter(f=>f.name.toLowerCase().includes(q));
+  const area=$('#drive-file-grid-area');if(area)area.innerHTML=files.length?'<div class="stack-list">'+files.map(f=>'<div class="list-row"><div class="list-row-main"><div class="list-row-title">'+esc(f.name)+'</div><div class="list-row-sub">'+bytesLabel(f.size)+'</div></div><button class="btn btn-sm" data-action="preview-drive-file" data-id="'+attr(f.id)+'">미리보기</button><a class="btn btn-sm" href="/api/integrations/google/files/'+encodeURIComponent(f.id)+'/content" download>다운로드</a></div>').join('')+'</div>':emptyState('검색 결과가 없어요','검색어 또는 파일 종류를 바꿔 보세요.');
+});
+view.addEventListener('input',e=>{
+  if(e.target.id!=='drive-file-search')return;
+  const q=e.target.value.toLowerCase(),kind=$('#drive-file-filter')?.value||'all';let files=[...(state.driveFiles||[])];
+  if(kind!=='all')files=files.filter(f=>driveFileKind(f)===kind);
+  files=files.filter(f=>f.name.toLowerCase().includes(q));
+  const area=$('#drive-file-grid-area');if(area)area.innerHTML=files.length?'<div class="stack-list">'+files.map(f=>'<div class="list-row"><div class="list-row-main"><div class="list-row-title">'+esc(f.name)+'</div><div class="list-row-sub">'+bytesLabel(f.size)+'</div></div><button class="btn btn-sm" data-action="preview-drive-file" data-id="'+attr(f.id)+'">미리보기</button><a class="btn btn-sm" href="/api/integrations/google/files/'+encodeURIComponent(f.id)+'/content" download>다운로드</a></div>').join('')+'</div>':emptyState('검색 결과가 없어요','검색어 또는 파일 종류를 바꿔 보세요.');
+});
 view.addEventListener('change',async(e)=>{
   if(e.target.id==='schedule-date'){state.scheduleDate=e.target.value||dateKST();loadAppleEvents(datePlusDaysFrom(state.scheduleDate,-14),datePlusDaysFrom(state.scheduleDate,60),false).catch(()=>{});renderView();}
   if(e.target.id==='grade-year'||e.target.id==='grade-semester'){
