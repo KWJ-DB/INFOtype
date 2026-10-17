@@ -1,0 +1,14 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "infotype",
+  "main": "./cloudflare-worker.js",
+  "compatibility_date": "2026-10-17",
+  "assets": {
+    "directory": "./netlify-site/public/",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/calendar/feed/*"
+    ]
+  }
+}
