@@ -278,7 +278,6 @@ async function navigate(key) {
   if(!NAV[key])return;state.view=key;location.hash=key;$('#sidebar').classList.remove('is-open');renderView();
   if(key==='files'&&state.data?.integrations?.google)loadDriveFiles(true).catch(e=>toast(e.message,'error'));
   if((key==='assignments'||key==='projects')&&state.data?.integrations?.google)loadDriveFiles(false).then(()=>{if(state.view===key)renderView();}).catch(()=>{});
-  if(key==='assignments'&&state.data?.integrations?.google)loadDriveFiles(false).catch(()=>{});
   if(key==='mail')loadMail(state.mailProvider,true).catch(e=>toast(e.message,'error'));
   if(key==='schedule')loadAppleEvents(datePlusDaysFrom(state.scheduleDate,-14),datePlusDaysFrom(state.scheduleDate,60),true).catch(()=>{});
   if(key==='calendar')loadAppleEvents(datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,-14),datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,60),true).catch(()=>{});
