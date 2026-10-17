@@ -159,24 +159,32 @@ router.get('/meals', async (req, res) => {
   );
 });
 
+/** 학사일정 (academic calendar) for a range, filtered to my grade. Shared by the calendar screen and the daily message. */
+export async function academicEvents(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to) {
+  const user = await getUser(userId);
+  const s = withDefaults(userSettings(user));
+  if (!s.schoolOfficeCode || !s.schoolCode) return [];
+  const rows = await neis('SchoolSchedule', { ATPT_OFCDC_SC_CODE: s.schoolOfficeCode, SD_SCHUL_CODE: s.schoolCode, AA_FROM_YMD: compact(from), AA_TO_YMD: compact(to) }, await neisKey(userId));
+  const myGrade = Number(String(s.schoolGrade || '').replace(/\D/g, '')) || 0;
+  return rows
+    .filter((r) => r.EVENT_NM && r.EVENT_NM !== '토요휴업일')
+    .map((r) => ({
+      date: expand(r.AA_YMD),
+      title: r.EVENT_NM,
+      detail: r.EVENT_CNTNT || '',
+      holiday: r.SBTR_DD_SC_NM === '휴업일' || r.SBTR_DD_SC_NM === '공휴일',
+      grades: ['ONE', 'TW', 'THREE', 'FR', 'FIV', 'SIX'].map((k, i) => (r[`${k}_GRADE_EVENT_YN`] === 'Y' ? i + 1 : 0)).filter(Boolean),
+    }))
+    .filter((e) => !myGrade || !e.grades.length || e.grades.includes(myGrade));
+}
+
 /** 학사일정 (academic calendar) for a range, default: this month ±. */
 router.get('/calendar', async (req, res) => {
-  const { s, key } = await schoolContext(req.session.userId);
+  await schoolContext(req.session.userId);
   const today = todayKST();
   const from = isValidDate(req.query.from) ? String(req.query.from) : `${today.slice(0, 7)}-01`;
   const to = isValidDate(req.query.to) ? String(req.query.to) : addDays(from, 92);
-  const rows = await neis('SchoolSchedule', { ATPT_OFCDC_SC_CODE: s.schoolOfficeCode, SD_SCHUL_CODE: s.schoolCode, AA_FROM_YMD: compact(from), AA_TO_YMD: compact(to) }, key);
-  res.json(
-    rows
-      .filter((r) => r.EVENT_NM && r.EVENT_NM !== '토요휴업일')
-      .map((r) => ({
-        date: expand(r.AA_YMD),
-        title: r.EVENT_NM,
-        detail: r.EVENT_CNTNT || '',
-        holiday: r.SBTR_DD_SC_NM === '휴업일' || r.SBTR_DD_SC_NM === '공휴일',
-        grades: ['ONE', 'TW', 'THREE', 'FR', 'FIV', 'SIX'].map((k, i) => (r[`${k}_GRADE_EVENT_YN`] === 'Y' ? i + 1 : 0)).filter(Boolean),
-      })),
-  );
+  res.json(await academicEvents(req.session.userId, from, to));
 });
 
 export default router;

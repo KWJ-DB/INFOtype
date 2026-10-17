@@ -177,3 +177,14 @@ test('calendar events spanning several days and repeating events are expanded', 
   ]);
   assert.equal(new Set(academy.map((e) => e.uid)).size, 3, 'each occurrence has its own id');
 });
+
+test('Kakao text is split under the 200-character limit without cutting lines', async () => {
+  const { splitForKakao, KAKAO_TEXT_MAX } = await import('../server/routes/kakao.js');
+  const lines = Array.from({ length: 30 }, (_, i) => `· ${i}교시 과목 이름 ${'가'.repeat(12)}`);
+  const parts = splitForKakao(['내일 정리', '', '시간표', ...lines].join('\n'));
+  assert.ok(parts.length > 1);
+  for (const p of parts) assert.ok(p.length <= KAKAO_TEXT_MAX, `part too long: ${p.length}`);
+  assert.equal(parts.join('\n').replace(/\n+/g, '\n'), ['내일 정리', '', '시간표', ...lines].join('\n').replace(/\n+/g, '\n'));
+  assert.deepEqual(splitForKakao('짧은 글'), ['짧은 글']);
+  assert.ok(splitForKakao('가'.repeat(500)).every((p) => p.length <= KAKAO_TEXT_MAX));
+});
