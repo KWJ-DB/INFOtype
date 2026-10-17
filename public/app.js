@@ -10,7 +10,7 @@ const state = {
   csrfToken: '', user: null, data: null, view: 'dashboard', search: '',
   calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   calendarSelected: dateKST(), scheduleDate: dateKST(), schoolFetched: null, mealFetched: null, schoolWeek: null, mealWeek: null, schoolChanges: null, appleEvents: [], appleCalendars: [], appleCalendarConnected: false, appleCalendarSync: null,
-  googleFiles: [], previewRenderer: null, previewAnimation: null, currentModal: null,
+  googleFiles: [], driveFiles: [], mailMessages: [], mailProvider: 'gmail', mailLoaded: false, previewRenderer: null, previewAnimation: null, currentModal: null,
 };
 const NAV = {
   dashboard: ['대시보드', 'TODAY · YOUR PERSONAL OVERVIEW', '오늘 해야 할 일부터 마감이 가까운 일까지 한눈에 확인해요.'],
@@ -18,7 +18,8 @@ const NAV = {
   school: ['학교 시간표 · 급식', 'SCHOOL LIFE', '학교 시간표와 급식 정보를 연결하거나 직접 정리할 수 있어요.'],
   assignments: ['수행평가', 'ASSESSMENTS & DEADLINES', '제출 마감, 진행률, 반영 비율과 보고서 첨부를 관리해요.'],
   projects: ['프로젝트', 'PROJECT SPACE', '시작일을 기준으로 경과 일수를 계산하고 매일 기록을 남겨요.'],
-  files: ['파일 보관함', 'FILES & PREVIEW', '사진, 문서, STL, 코드 파일을 저장하고 미리 볼 수 있어요.'],
+  files: ['파일 · Google Drive', 'DRIVE NATIVE FILES', '파일은 Google Drive에 바로 저장하고 원본을 직접 불러와요.'],
+  mail: ['메일함', 'MAIL INBOX', 'Gmail과 iCloud 메일을 한곳에서 확인해요.'],
   grades: ['성적 분석', 'GRADE CALCULATOR', '학년과 학기별 필기·수행 반영 비율로 성적을 계산해요.'],
   calendar: ['캘린더', 'CALENDAR', '일정과 마감일을 월간 보기로 확인하고 Apple 캘린더로 내보내요.'],
   integrations: ['연결된 서비스', 'CONNECTED SERVICES', '외부 계정을 공식 인증 흐름으로 연결하고 알림을 설정해요.'],
@@ -246,7 +247,7 @@ function renderView() {
   let html='';
   switch(state.view){
     case 'dashboard':html=renderDashboard();break;case 'schedule':html=renderSchedule();break;case 'school':html=renderSchool();break;
-    case 'assignments':html=renderAssignments();break;case 'projects':html=renderProjects();break;case 'files':html=renderFiles();break;
+    case 'assignments':html=renderAssignments();break;case 'projects':html=renderProjects();break;case 'files':html=renderFiles();break;case 'mail':html=renderMail();break;
     case 'grades':html=renderGrades();break;case 'calendar':html=renderCalendar();break;case 'integrations':html=renderIntegrations();break;case 'security':html=renderSecurity();break;
     default:state.view='dashboard';html=renderDashboard();
   }
