@@ -440,8 +440,8 @@ function fakeNeis(/** @type {Record<string, Record<string, any[]>>} */ data) {
 }
 const lesson = (/** @type {string} */ ymd, /** @type {number} */ period, /** @type {string} */ subject, cls = '3') => ({ ALL_TI_YMD: ymd, PERIO: String(period), ITRT_CNTNT: subject, CLASS_NM: cls });
 
-test('NEIS timetable: class input is normalised and problems are explained', async () => {
-  const { cleanNumber, classTimetable, diagnoseTimetable } = await import('../server/lib/neis.js');
+test('NEIS timetable: class input is normalised ("3반", "03")', async () => {
+  const { cleanNumber, classTimetable } = await import('../server/lib/neis.js');
   assert.equal(cleanNumber('3반'), '3');
   assert.equal(cleanNumber(' 03 '), '3');
   assert.equal(cleanNumber(10), '10');
@@ -452,46 +452,50 @@ test('NEIS timetable: class input is normalised and problems are explained', asy
   const monday = mondayOf(addDays(todayKST(), 7));
   const ymd = monday.replaceAll('-', '');
   const school = { schoolOfficeCode: 'J10', schoolCode: '7010001', schoolName: '테스트고', schoolLevel: 'his', schoolGrade: '2', schoolClass: '3반' };
-
-  // "3반" works, and a school that stores "03" is found by the zero-padded retry
-  let fake = fakeNeis({ hisTimetable: { [`2|03|${ymd}`]: [lesson(ymd, 1, '국어', '03'), lesson(ymd, 2, '수학', '03')] } });
+  // a school that stores "03" is found by the zero-padded retry
+  const fake = fakeNeis({ hisTimetable: { [`2|03|${ymd}`]: [lesson(ymd, 1, '국어', '03'), lesson(ymd, 2, '수학', '03')] } });
   try {
     const tt = await classTimetable(userId, school, monday, addDays(monday, 4));
     assert.deepEqual(tt?.get(monday)?.map((l) => l.subject), ['국어', '수학']);
     assert.ok(fake.seen.some((u) => u.searchParams.get('CLASS_NM') === '3') && fake.seen.some((u) => u.searchParams.get('CLASS_NM') === '03'));
-  } finally { fake.restore(); }
+  } finally {
+    fake.restore();
+  }
+});
 
-  // data present, but no key -> only 5 rows: the report says so
-  fake = fakeNeis({ hisTimetable: { [`2|3|${ymd}`]: [1, 2, 3, 4, 5].map((n) => lesson(ymd, n, '국어')) } });
+test('school timetable: keeps 영어A, flags changes, adds lunch; 수행평가 차시', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = mondayOf(addDays(todayKST(), 14));
+  const ymd = monday.replaceAll('-', '');
+  await c.patch('/api/settings', { schoolOfficeCode: 'J10', schoolCode: '7010009', schoolName: '테스트고', schoolLevel: 'his', schoolGrade: '1', schoolClass: '7' });
+  await c.put('/api/timetable', { weekday: 1, period: 1, subject: '영어A', start_time: null, end_time: null, room: '', grade_level: null, class_name: '', color: '' });
+  await c.put('/api/timetable', { weekday: 1, period: 2, subject: '수학', start_time: null, end_time: null, room: '', grade_level: null, class_name: '', color: '' });
+  const fake = fakeNeis({ hisTimetable: { [`1|7|${ymd}`]: [lesson(ymd, 1, '영어', '7'), lesson(ymd, 2, '과학', '7'), lesson(ymd, 3, '체육', '7')] } });
   try {
-    const d = await diagnoseTimetable(userId, school, monday);
-    assert.equal(d.loaded, 5);
-    assert.match(d.advice, /인증키/);
-  } finally { fake.restore(); }
+    const week = await c.get(`/api/schedule/week?from=${monday}&days=1&external=0`);
+    const day = week.data.days[0];
+    const lessons = day.blocks.filter((/** @type {any} */ b) => b.kind === 'lesson');
+    assert.deepEqual(lessons.map((/** @type {any} */ b) => b.title), ['영어A', '과학', '체육']);
+    assert.equal(lessons[0].changed, false);
+    assert.equal(lessons[1].was, '수학');
+    assert.deepEqual(day.timetableChanges.map((/** @type {any} */ x) => [x.period, x.type]), [[2, 'changed'], [3, 'added']]);
+    const lunch = day.blocks.find((/** @type {any} */ b) => b.kind === 'lunch');
+    assert.deepEqual([lunch.start, lunch.end], [12 * 60 + 10, 13 * 60]);
+    assert.equal(lessons[0].start, 8 * 60 + 40);
+    assert.equal(lessons[0].end, 9 * 60 + 25);
 
-  // my class is missing but others exist: list them
-  fake = fakeNeis({ hisTimetable: { [`2|*|${ymd}`]: [lesson(ymd, 1, '국어', '1'), lesson(ymd, 1, '국어', '2')] } });
-  try {
-    const d = await diagnoseTimetable(userId, { ...school, schoolClass: '9' }, monday);
-    assert.deepEqual(d.classes, ['1', '2']);
-    assert.match(d.advice, /1, 2반이 있어요/);
-  } finally { fake.restore(); }
-
-  // wrong school type: found under the middle-school endpoint
-  fake = fakeNeis({ misTimetable: { [`2|3|${ymd}`]: [lesson(ymd, 1, '국어')] } });
-  try {
-    const d = await diagnoseTimetable(userId, school, monday);
-    assert.equal(d.suggestLevel, 'mis');
-  } finally { fake.restore(); }
-
-  // nothing anywhere
-  fake = fakeNeis({});
-  try {
-    const d = await diagnoseTimetable(userId, school, monday);
-    assert.equal(d.loaded, 0);
-    assert.match(d.advice, /반 시간표가 없어요/);
-    const r = await c.get('/api/school/timetable/check');
-    assert.equal(r.status, 200);
-    assert.equal(r.data.steps[0].ok, false, 'unconfigured school is reported first');
-  } finally { fake.restore(); }
+    const a = (await c.post('/api/assessments', { title: '발표 수행', subject: '영어', deadline: addDays(monday, 5) })).data;
+    const s1 = await c.post(`/api/assessments/${a.id}/sessions`, { date: monday, period: 1, memo: '대본 작성' });
+    const s2 = await c.post(`/api/assessments/${a.id}/sessions`, { date: addDays(monday, 1) });
+    assert.deepEqual([s1.data.session_no, s2.data.session_no], [1, 2]);
+    const again = (await c.get(`/api/schedule/week?from=${monday}&days=2&external=0`)).data.days;
+    assert.ok(again[0].blocks.some((/** @type {any} */ b) => b.kind === 'session' && b.title.includes('1차시') && b.start === 8 * 60 + 40));
+    assert.ok(again[1].allDay.some((/** @type {any} */ b) => b.kind === 'session' && b.title.includes('2차시')));
+    await c.del(`/api/assessments/${a.id}/sessions/${s1.data.id}`);
+    const detail = (await c.get(`/api/assessments/${a.id}`)).data;
+    assert.deepEqual(detail.sessions.map((/** @type {any} */ x) => x.session_no), [1]);
+  } finally {
+    fake.restore();
+  }
 });

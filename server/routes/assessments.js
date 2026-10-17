@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { buildSet, exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { parse, z, zDateOrNull, zInt, zNum, zText, zTitle } from '../lib/validate.js';
+import { parse, z, zDate, zDateOrNull, zInt, zNum, zText, zTitle } from '../lib/validate.js';
 import { publicFile } from './files.js';
 
 const router = Router();
@@ -43,12 +43,13 @@ router.get('/:id', async (req, res) => {
   const userId = req.session.userId;
   const a = await one('SELECT * FROM assessments WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!a) throw notFound('평가를 찾을 수 없어요.');
-  const [files, tasks, plans] = await Promise.all([
+  const [files, tasks, plans, sessions] = await Promise.all([
     many('SELECT * FROM files WHERE assessment_id=$1 AND user_id=$2 ORDER BY kind, created_at', [a.id, userId]),
     many('SELECT * FROM tasks WHERE assessment_id=$1 AND user_id=$2 ORDER BY due_date, start_time NULLS LAST', [a.id, userId]),
     many('SELECT * FROM plans WHERE assessment_id=$1 AND user_id=$2 ORDER BY created_at', [a.id, userId]),
+    many('SELECT id, session_no, date::text AS date, period, memo, done FROM assessment_sessions WHERE assessment_id=$1 AND user_id=$2 ORDER BY session_no, date', [a.id, userId]),
   ]);
-  res.json({ assessment: a, files: files.map(publicFile), tasks, plans });
+  res.json({ assessment: a, files: files.map(publicFile), tasks, plans, sessions });
 });
 
 router.post('/', async (req, res) => {
@@ -78,6 +79,49 @@ router.patch('/:id', async (req, res) => {
   const { sql, values, count } = buildSet(full, 3);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   res.json(await one(`UPDATE assessments SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [old.id, req.session.userId, ...values]));
+});
+
+const sessionSchema = z.object({
+  date: zDate,
+  period: z.union([z.null(), zInt(1, 12)]).default(null),
+  memo: zText(300).default(''),
+  done: z.boolean().default(false),
+});
+
+router.post('/:id/sessions', async (req, res) => {
+  const b = parse(sessionSchema, req.body);
+  const a = await one('SELECT id FROM assessments WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!a) throw notFound('평가를 찾을 수 없어요.');
+  const next = await one('SELECT COALESCE(max(session_no),0)+1 AS n FROM assessment_sessions WHERE assessment_id=$1', [a.id]);
+  res.status(201).json(
+    await one(
+      `INSERT INTO assessment_sessions(id,user_id,assessment_id,session_no,date,period,memo,done)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, session_no, date::text AS date, period, memo, done`,
+      [uuid(), req.session.userId, a.id, Number(next?.n || 1), b.date, b.period, b.memo, b.done],
+    ),
+  );
+});
+
+router.patch('/:id/sessions/:sid', async (req, res) => {
+  const patch = parse(sessionSchema.partial(), req.body);
+  const { sql, values, count } = buildSet(patch, 4);
+  if (!count) throw badRequest('바꿀 내용이 없어요.');
+  const row = await one(
+    `UPDATE assessment_sessions SET ${sql} WHERE id=$1 AND assessment_id=$2 AND user_id=$3 RETURNING id, session_no, date::text AS date, period, memo, done`,
+    [req.params.sid, req.params.id, req.session.userId, ...values],
+  );
+  if (!row) throw notFound('차시를 찾을 수 없어요.');
+  res.json(row);
+});
+
+router.delete('/:id/sessions/:sid', async (req, res) => {
+  if (!(await exec('DELETE FROM assessment_sessions WHERE id=$1 AND assessment_id=$2 AND user_id=$3', [req.params.sid, req.params.id, req.session.userId]))) throw notFound('차시를 찾을 수 없어요.');
+  // Keep the numbering gap-free.
+  await exec(
+    `UPDATE assessment_sessions s SET session_no=r.n FROM (SELECT id, row_number() OVER (ORDER BY session_no, date) AS n FROM assessment_sessions WHERE assessment_id=$1) r WHERE s.id=r.id`,
+    [req.params.id],
+  );
+  res.json({ ok: true });
 });
 
 router.delete('/:id', async (req, res) => {

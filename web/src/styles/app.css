@@ -316,6 +316,11 @@ button.list-row:hover, a.list-row:hover { background: var(--surface-2); }
 .notice svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--muted); }
 .notice-warn { background: var(--warn-soft); color: var(--warn); }
 .notice-warn svg { color: var(--warn); }
+.notice-change { background: var(--accent-soft, #e8f0ff); color: var(--ink); }
+.notice-change svg { color: var(--accent, #2f6df6); }
+.tl-block.is-lunch { background: repeating-linear-gradient(135deg, transparent 0 7px, var(--sunken) 7px 14px); color: var(--faint); border-left-color: var(--line-strong); cursor: default; opacity: 0.9; }
+.tl-block.is-lunch strong { font-weight: 500; font-size: 12px; color: var(--muted); }
+.tl-block.is-changed { box-shadow: inset 0 0 0 2px var(--warn, #d9822b); }
 
 /* ---------------------------------------------------------------------------
    Floating layers

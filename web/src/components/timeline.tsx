@@ -6,6 +6,8 @@ import { subjectColor, tint } from '../lib/colors';
 /** Colour for a block: lessons and subject tasks by subject, external events by their calendar colour. */
 export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'external') return b.color || '#8e8e93';
+  if (b.kind === 'lunch') return '#a3a8b0';
+  if (b.kind === 'session') return '#e0662f';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
   if (b.kind === 'task') {
     const s = settings.subjects.find((x) => b.title.includes(x) || (b.category ?? '').includes(x));
@@ -16,7 +18,9 @@ export function blockColor(b: Block, settings: Settings) {
 }
 
 export function blockLabel(b: Block) {
-  if (b.kind === 'lesson') return [b.period ? `${b.period}교시` : '', b.room].filter(Boolean).join(' · ');
+  if (b.kind === 'lesson') return [b.period ? `${b.period}교시` : '', b.changed ? (b.was ? `${b.was}에서 변경` : '시간표 변경') : '', b.room].filter(Boolean).join(' · ');
+  if (b.kind === 'lunch') return '';
+  if (b.kind === 'session') return '수행평가';
   if (b.kind === 'external') return b.source ?? '';
   if (b.kind === 'task') return '할 일';
   return [b.category, b.location].filter(Boolean).join(' · ');
@@ -78,12 +82,14 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNo
           b.completed ? 'is-done' : '',
           b.cancelled ? 'is-cancelled' : '',
           b.kind === 'external' ? 'is-external' : '',
+          b.kind === 'lunch' ? 'is-lunch' : '',
+          b.changed ? 'is-changed' : '',
         ].join(' ');
         const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' ? tint(color) : {}) };
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
-          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
+          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} disabled={b.kind === 'lunch'} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
             {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : <strong className="ellipsis">{blockTitle(b)}</strong>}
             {h >= 34 && !b.cancelled && (
               <small className="ellipsis">

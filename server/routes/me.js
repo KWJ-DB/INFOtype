@@ -9,13 +9,13 @@ import { parse, z, zBool, zInt, zText, zTime } from '../lib/validate.js';
 const router = Router();
 
 export const DEFAULT_PERIODS = [
-  { period: 1, start: '08:40', end: '09:30' },
-  { period: 2, start: '09:40', end: '10:30' },
-  { period: 3, start: '10:40', end: '11:30' },
-  { period: 4, start: '11:40', end: '12:30' },
-  { period: 5, start: '13:30', end: '14:20' },
-  { period: 6, start: '14:30', end: '15:20' },
-  { period: 7, start: '15:30', end: '16:20' },
+  { period: 1, start: '08:40', end: '09:25' },
+  { period: 2, start: '09:35', end: '10:20' },
+  { period: 3, start: '10:30', end: '11:15' },
+  { period: 4, start: '11:25', end: '12:10' },
+  { period: 5, start: '13:00', end: '13:45' },
+  { period: 6, start: '13:55', end: '14:40' },
+  { period: 7, start: '14:50', end: '15:35' },
 ];
 
 /** @returns {Record<string, any>} */
@@ -31,6 +31,8 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     dayResetHour: 4,
     projectCategories: ['학교', '개인', '가족'],
     periods: DEFAULT_PERIODS,
+    lunchStart: '12:10',
+    lunchEnd: '13:00',
     dailyKakao: false,
     dailyKakaoTime: '20:00',
     dailyStudyGoal: 180,
@@ -78,6 +80,8 @@ const settingsSchema = z
     timetableColorBy: z.enum(['grade', 'subject']),
     projectCategories: z.array(zText(20).min(1)).min(1).max(12),
     periods: z.array(z.object({ period: zInt(1, 12), start: zTime, end: zTime })).max(12),
+    lunchStart: zTime,
+    lunchEnd: zTime,
     dailyKakao: zBool,
     dailyKakaoTime: zTime,
     dailyStudyGoal: zInt(10, 960),

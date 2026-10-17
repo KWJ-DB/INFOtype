@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Camera, CheckCircle2, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react';
-import { del, get, patch } from '../lib/api';
-import { dday, longDate } from '../lib/format';
-import type { Assessment, FileItem, Plan, Task } from '../lib/types';
-import { Empty, Menu, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
+import { ArrowLeft, BookOpen, Camera, CheckCircle2, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react';
+import { del, get, patch, post } from '../lib/api';
+import { dday, longDate, shortDate, todayKST } from '../lib/format';
+import type { Assessment, AssessmentSession, FileItem, Plan, Task } from '../lib/types';
+import { Dialog, Empty, Field, Menu, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
 import { contentUrl, FileCard, FilePreview, fileKind, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { PlanDialog } from '../components/plans';
@@ -13,7 +13,7 @@ import { ShareDialog } from '../components/share';
 import { SplitDialog } from '../components/study';
 import { AssessmentDialog, KIND_LABEL } from './Assessments';
 
-type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; plans: Plan[] };
+type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; plans: Plan[]; sessions: AssessmentSession[] };
 
 export default function AssessmentDetail() {
   const { id = '' } = useParams();
@@ -100,6 +100,7 @@ export default function AssessmentDetail() {
               <Uploader links={{ assessment_id: a.id, kind: 'notice' }} accept="image/*,application/pdf" compact label={<><Camera size={16} /> 공지 사진을 찍거나 끌어다 놓기</>} />
             </div>
           </section>
+          {a.kind !== 'exam' && <Sessions assessment={a} sessions={data.sessions ?? []} onChange={refresh} />}
           <section className="panel">
             <div className="panel-head"><h2>보고서·제출 파일</h2>{a.report_required && !others.length && <span className="badge badge-warn">보고서 필요</span>}</div>
             <div className="panel-body stack">
@@ -134,5 +135,65 @@ export default function AssessmentDetail() {
       {file && <FilePreview file={file} onClose={() => setFile(null)} />}
       {task && <TaskDialog task={task} onClose={() => setTask(null)} />}
     </div>
+  );
+}
+
+/** 수행평가가 여러 차시에 걸쳐 진행될 때, 차시마다 날짜·교시를 기록해요. */
+function Sessions({ assessment, sessions, onChange }: { assessment: Assessment; sessions: AssessmentSession[]; onChange: () => Promise<unknown> }) {
+  const run = useAction();
+  const [adding, setAdding] = useState(false);
+  const doneCount = sessions.filter((x) => x.done).length;
+  return (
+    <section className="panel panel-flush">
+      <div className="panel-head">
+        <div>
+          <h2>차시</h2>
+          <p className="tiny muted">{sessions.length ? `${doneCount}/${sessions.length}차시 마침` : '여러 수업 시간에 나눠 하는 평가면 차시를 추가하세요'}</p>
+        </div>
+        <button className="btn btn-sm" onClick={() => setAdding(true)}><Plus /> 차시 추가</button>
+      </div>
+      {sessions.map((x) => (
+        <div key={x.id} className="list-row">
+          <label className="check">
+            <input type="checkbox" checked={x.done} onChange={async (e) => { if (await run(() => patch(`/api/assessments/${assessment.id}/sessions/${x.id}`, { done: e.target.checked }))) onChange(); }} aria-label={`${x.session_no}차시 완료`} />
+          </label>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <strong>{x.session_no}차시</strong>
+            <div className="small muted">{shortDate(x.date)}{x.period ? ` · ${x.period}교시` : ''}{x.memo ? ` · ${x.memo}` : ''}</div>
+          </div>
+          <button className="icon-btn sm" aria-label={`${x.session_no}차시 삭제`} onClick={async () => { if (await run(() => del(`/api/assessments/${assessment.id}/sessions/${x.id}`))) onChange(); }}><Trash2 /></button>
+        </div>
+      ))}
+      {adding && <SessionDialog assessment={assessment} next={sessions.length + 1} onClose={() => setAdding(false)} onSaved={onChange} />}
+    </section>
+  );
+}
+
+function SessionDialog({ assessment, next, onClose, onSaved }: { assessment: Assessment; next: number; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const run = useAction();
+  const [date, setDate] = useState(todayKST());
+  const [period, setPeriod] = useState('');
+  const [memo, setMemo] = useState('');
+  async function save() {
+    if (await run(() => post(`/api/assessments/${assessment.id}/sessions`, { date, period: period ? Number(period) : null, memo }), `${next}차시를 추가했어요.`)) {
+      await onSaved();
+      onClose();
+    }
+  }
+  return (
+    <Dialog title={`${next}차시 추가`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" onClick={save}>추가</button></>}>
+      <div className="stack">
+        <div className="grid-2">
+          <Field label="날짜"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="교시" hint="시간표에 표시돼요">
+            <select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
+              <option value="">정하지 않음</option>
+              {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}교시</option>)}
+            </select>
+          </Field>
+        </div>
+        <Field label="메모"><input className="input" value={memo} maxLength={300} placeholder="예: 대본 쓰기, 발표 연습" onChange={(e) => setMemo(e.target.value)} /></Field>
+      </div>
+    </Dialog>
   );
 }

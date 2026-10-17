@@ -23,6 +23,8 @@ export interface Settings {
   dailyStudyGoal: number;
   dayResetHour: number;
   subjects: string[];
+  lunchStart: string;
+  lunchEnd: string;
 }
 
 export type IntegrationKey = 'google' | 'gmail' | 'icloud_mail' | 'kakao' | 'neis' | 'apple_calendar' | 'apple_caldav' | 'apple_ics_import';
@@ -101,7 +103,7 @@ export const blockTitle = (b: { title: string; dayIndex?: number; dayCount?: num
   b.dayCount && b.dayCount > 1 ? `${b.title} (${b.dayIndex}/${b.dayCount}일)` : b.title;
 
 export interface Block {
-  kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external';
+  kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external' | 'lunch' | 'session';
   id: string;
   title: string;
   start: number | null;
@@ -114,6 +116,10 @@ export interface Block {
   location?: string;
   color?: string;
   cancelled?: boolean;
+  /** The school timetable differs from my usual one for this lesson. */
+  changed?: boolean;
+  was?: string;
+  assessmentId?: string;
   completed?: boolean;
   priority?: Priority;
   source?: string;
@@ -123,11 +129,22 @@ export interface Block {
   dayCount?: number;
 }
 
+export interface TimetableChange {
+  period: number;
+  type: 'changed' | 'added' | 'removed';
+  subject: string;
+  was: string;
+}
+
+export const changeText = (c: TimetableChange) =>
+  c.type === 'removed' ? `${c.was} 수업 없음` : c.type === 'added' ? `${c.subject} 추가` : `${c.was} → ${c.subject}`;
+
 export interface Day {
   date: string;
   weekday: number;
   blocks: Block[];
   allDay: Block[];
+  timetableChanges: TimetableChange[];
   free: [number, number][];
   freeMinutes: number;
 }
@@ -200,6 +217,15 @@ export interface Assessment {
   notice_count?: number;
   task_count?: number;
   task_done?: number;
+}
+
+export interface AssessmentSession {
+  id: string;
+  session_no: number;
+  date: string;
+  period: number | null;
+  memo: string;
+  done: boolean;
 }
 
 export interface Plan {

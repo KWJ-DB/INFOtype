@@ -146,6 +146,10 @@ router.delete('/timetable', async (req, res) => {
 
 // Week view + free time ---------------------------------------------------------
 
+/** "영어A", "영어 Ⅱ", "수학1" → "영어", "수학": the subject without its section/level suffix. */
+export const baseSubject = (/** @type {string} */ name) =>
+  String(name || '').replace(/[\s()（）]/g, '').replace(/[A-Za-zⅠⅡⅢⅣⅤ0-9]+$/u, '') || String(name || '').trim();
+
 /**
  * Everything that occupies time between `from` and `to`, plus free windows per day.
  * @param {string} userId
@@ -156,13 +160,20 @@ router.delete('/timetable', async (req, res) => {
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  const [lessons, recurring, changes, tasks, external, neisLessons] = await Promise.all([
+  const [lessons, recurring, changes, tasks, external, neisLessons, sessions] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
     many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 ORDER BY start_time NULLS LAST', [userId, from, to]),
     opts.external === false ? Promise.resolve([]) : externalEvents(userId, from, addDays(to, 1)),
     classTimetableSafe(userId, settings, mondayOf(from), addDays(mondayOf(to), 4)),
+    many(
+      `SELECT s.id, s.session_no, s.date::text AS date, s.period, s.memo, s.done, a.id AS assessment_id, a.title, a.subject,
+         (SELECT count(*)::int FROM assessment_sessions x WHERE x.assessment_id=a.id) AS total
+       FROM assessment_sessions s JOIN assessments a ON a.id=s.assessment_id
+       WHERE s.user_id=$1 AND s.date BETWEEN $2 AND $3 ORDER BY s.date, s.period NULLS LAST`,
+      [userId, from, to],
+    ),
   ]);
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
   // other weeks fall back to the fixed timetable I entered.
@@ -189,20 +200,60 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const cancels = dayChanges.filter((c) => c.category === '휴강' && c.start_time && c.end_time).map((c) => interval(c.start_time, c.end_time));
 
     const fromNeis = neisWeeks.has(mondayOf(date));
-    const dayLessons = fromNeis
-      ? (neisLessons?.get(date) ?? []).map((n) => {
-          const fixed = lessons.find((x) => x.weekday === wd && x.period === n.period);
-          return { id: `neis-${date}-${n.period}`, period: n.period, subject: n.subject, start_time: fixed?.subject === n.subject ? fixed.start_time : null, end_time: fixed?.subject === n.subject ? fixed.end_time : null, room: fixed?.subject === n.subject ? fixed.room : '', color: '', grade_level: null, class_name: '' };
-        })
-      : lessons.filter((x) => x.weekday === wd);
+    const fixedDay = lessons.filter((x) => x.weekday === wd);
+    /** @type {any[]} */
+    const timetableChanges = [];
+    /** @type {any[]} */
+    let dayLessons;
+    if (fromNeis) {
+      const fromSchool = neisLessons?.get(date) ?? [];
+      dayLessons = fromSchool.map((n) => {
+        const fixed = /** @type {any} */ (fixedDay.find((x) => x.period === n.period));
+        // Same subject as my fixed timetable (영어A vs 영어): keep my name, room and times.
+        const same = Boolean(fixed) && (fixed.subject === n.subject || baseSubject(fixed.subject) === baseSubject(n.subject));
+        let changed = false;
+        if (fixedDay.length && fromSchool.length) {
+          if (!fixed) { changed = true; timetableChanges.push({ period: n.period, type: 'added', subject: n.subject, was: '' }); }
+          else if (!same) { changed = true; timetableChanges.push({ period: n.period, type: 'changed', subject: n.subject, was: fixed.subject }); }
+        }
+        return {
+          id: `neis-${date}-${n.period}`, period: n.period, subject: same ? fixed.subject : n.subject,
+          start_time: same ? fixed.start_time : null, end_time: same ? fixed.end_time : null, room: same ? fixed.room : '',
+          color: same ? fixed.color : '', grade_level: null, class_name: '', changed, was: changed && fixed ? fixed.subject : '',
+        };
+      });
+      if (fixedDay.length && fromSchool.length) {
+        for (const f of fixedDay) {
+          if (!fromSchool.some((n) => n.period === f.period)) timetableChanges.push({ period: f.period, type: 'removed', subject: '', was: f.subject });
+        }
+      }
+    } else {
+      dayLessons = fixedDay.map((l) => ({ ...l, changed: false, was: '' }));
+    }
+    timetableChanges.sort((a, b) => a.period - b.period);
     for (const l of dayLessons) {
       const p = periodTimes.get(l.period);
       const start = l.start_time || p?.start;
       const end = l.end_time || p?.end;
       if (!start) continue;
-      const [s, e] = interval(start, end, 50);
+      const [s, e] = interval(start, end, 45);
       const cancelled = cancels.some(([cs, ce]) => cs < e && ce > s);
-      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromNeis ? '나이스' : '' });
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, source: fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
+    }
+    // Lunch break between the morning and afternoon classes on school days.
+    if (dayLessons.length && wd >= 1 && wd <= 5 && settings.lunchStart && settings.lunchEnd) {
+      const [ls, le] = interval(settings.lunchStart, settings.lunchEnd);
+      if (le > ls) blocks.push({ kind: 'lunch', id: `lunch-${date}`, title: '점심시간', start: ls, end: le });
+    }
+    for (const x of sessions.filter((q) => q.date === date)) {
+      const label = `${x.subject ? `${x.subject} ` : ''}${x.title} ${x.session_no}차시`;
+      const bell = x.period ? periodTimes.get(x.period) : null;
+      if (bell) {
+        const [s, e] = interval(bell.start, bell.end, 45);
+        blocks.push({ kind: 'session', id: x.id, title: label, start: s, end: e, period: x.period, completed: x.done, assessmentId: x.assessment_id });
+      } else {
+        allDay.push({ kind: 'session', id: x.id, title: label, completed: x.done, assessmentId: x.assessment_id });
+      }
     }
     for (const r of recurring.filter((x) => x.weekday === wd)) {
       const [s, e] = interval(r.start_time, r.end_time);
@@ -254,10 +305,17 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     const slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
     free[date] = slots;
-    days.push({ date, weekday: wd, blocks, allDay, free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
+    days.push({ date, weekday: wd, blocks, allDay, timetableChanges, free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
   }
   return { days, free, settings };
 }
+
+/** Days in the coming two weeks where the school timetable differs from my usual one. */
+router.get('/schedule/changes', async (req, res) => {
+  const from = todayKST();
+  const { days } = await busyForRange(req.session.userId, from, addDays(from, 13), { external: false });
+  res.json(days.filter((d) => d.timetableChanges.length).map((d) => ({ date: d.date, weekday: d.weekday, items: d.timetableChanges })));
+});
 
 router.get('/schedule/week', async (req, res) => {
   const from = isValidDate(req.query.from) ? String(req.query.from) : mondayOf(todayKST());

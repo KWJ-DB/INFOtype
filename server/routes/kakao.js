@@ -7,6 +7,7 @@ import { randomToken } from '../lib/crypto.js';
 import { addDays, todayKST } from '../lib/dates.js';
 import { badRequest, unavailable, upstream } from '../lib/errors.js';
 import { parse, z } from '../lib/validate.js';
+import { busyForRange } from './schedule.js';
 import { sendLimiter } from '../middleware.js';
 
 const router = Router();
@@ -77,6 +78,22 @@ export async function dailySummary(/** @type {string} */ userId) {
     many(`SELECT title, subject, deadline FROM assessments WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 7)]),
   ]);
   const lines = [`INFOtype · 내일(${tomorrow.slice(5).replace('-', '/')}) 미리보기`];
+  const day = (await busyForRange(userId, tomorrow, tomorrow, { external: false }).catch(() => null))?.days[0];
+  if (day?.timetableChanges.length) {
+    lines.push('', '바뀐 시간표');
+    for (const c of day.timetableChanges) {
+      lines.push(`· ${c.period}교시 ${c.type === 'removed' ? `${c.was} 없음` : c.was ? `${c.was} → ${c.subject}` : `${c.subject} 추가`}`);
+    }
+  }
+  const sessions = await many(
+    `SELECT a.title, a.subject, s.session_no, s.period FROM assessment_sessions s JOIN assessments a ON a.id=s.assessment_id
+     WHERE s.user_id=$1 AND s.date=$2 AND NOT s.done ORDER BY s.period NULLS LAST`,
+    [userId, tomorrow],
+  );
+  if (sessions.length) {
+    lines.push('', '수행평가 차시');
+    for (const x of sessions) lines.push(`· ${x.period ? `${x.period}교시 ` : ''}${x.subject ? `${x.subject} ` : ''}${x.title} ${x.session_no}차시`);
+  }
   if (tasks.length) {
     lines.push('', '할 일');
     for (const t of tasks.slice(0, 10)) lines.push(`· ${t.start_time ? `${t.start_time} ` : ''}${t.title}`);

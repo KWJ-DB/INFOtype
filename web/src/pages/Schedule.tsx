@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
@@ -11,7 +11,7 @@ import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
 import { PlanDialog } from '../components/plans';
-import { NeisCheckButton, NeisNotice, useSchoolStatus } from '../components/neis';
+import { NeisNotice, TimetableChanges } from '../components/neis';
 
 const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '기타'];
 
@@ -75,7 +75,9 @@ function WeekView() {
   const freeTotal = visible.reduce((s, d) => s + d.freeMinutes, 0);
   const today = todayKST();
 
+  const navigate = useNavigate();
   const onBlock = (b: Block, day: Day) => {
+    if (b.kind === 'session' && b.assessmentId) navigate(`/assessments/${b.assessmentId}`);
     if (b.kind === 'task') setTaskOpen({ task: tasks.data?.find((t) => t.id === b.id) ?? null });
     else if (b.kind === 'lesson') setLessonOpen({ weekday: day.weekday, period: b.period ?? 1 });
     else if (b.kind === 'recurring') setRecurringOpen(recurring.data?.find((r) => r.id === b.id) ?? null);
@@ -90,12 +92,11 @@ function WeekView() {
     }
   }
 
-  const neisStatus = useSchoolStatus();
   const usingNeis = days.some((d) => d.blocks.some((b) => b.kind === 'lesson' && b.source === '나이스'));
   return (
     <div className="stack">
       <NeisNotice />
-      {neisStatus.data?.configured && neisStatus.data.class && <div><NeisCheckButton /></div>}
+      <TimetableChanges />
       <div className="between" style={{ flexWrap: 'wrap' }}>
         <div className="row">
           <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
@@ -118,7 +119,7 @@ function WeekView() {
             <span key={src}><i className="dot" style={{ background: c || '#8e8e93', borderRadius: 2 }} />{src}</span>
           ))}
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
-          {usingNeis && <span className="badge badge-outline">수업: 나이스 우리 반 시간표</span>}
+          {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
           <span><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
         </div>
         <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
@@ -134,7 +135,7 @@ function WeekView() {
               <div key={d.date} className={`week-head ${d.date === today ? 'is-today' : ''}`}>
                 <span>{WEEKDAYS[d.weekday]}</span>
                 <b>{Number(d.date.slice(8))}</b>
-                <small>{d.freeMinutes ? `빈 ${durationLabel(d.freeMinutes)}` : ''}</small>
+                <small>{d.timetableChanges?.length ? '시간표 변경' : d.freeMinutes ? `빈 ${durationLabel(d.freeMinutes)}` : ''}</small>
               </div>
             ))}
             <div className="week-allday" style={{ borderLeft: 0 }}><span className="tiny faint">종일</span></div>
@@ -332,12 +333,14 @@ function BellDialog({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<Period[]>(settings.periods.length ? settings.periods : [{ period: 1, start: '09:00', end: '09:50' }]);
   const [dayStart, setDayStart] = useState(settings.dayStart);
   const [dayEnd, setDayEnd] = useState(settings.dayEnd);
+  const [lunchStart, setLunchStart] = useState(settings.lunchStart);
+  const [lunchEnd, setLunchEnd] = useState(settings.lunchEnd);
   const run = useAction();
   const invalidate = useInvalidateTime();
   const set = (i: number, k: 'start' | 'end', v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   async function save() {
     const periods = rows.filter((r) => r.start && r.end).map((r, i) => ({ ...r, period: i + 1 }));
-    if (await run(() => patch('/api/settings', { periods, dayStart, dayEnd }), '교시 시간을 저장했어요.')) {
+    if (await run(() => patch('/api/settings', { periods, dayStart, dayEnd, lunchStart, lunchEnd }), '교시 시간을 저장했어요.')) {
       await refresh();
       await invalidate();
       onClose();
@@ -358,9 +361,13 @@ function BellDialog({ onClose }: { onClose: () => void }) {
         <button className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }} onClick={() => {
           const last = rows[rows.length - 1];
           const start = last ? fromMinutes(Math.min(1430, Number(last.end.slice(0, 2)) * 60 + Number(last.end.slice(3)) + 10)) : '09:00';
-          const end = fromMinutes(Math.min(1439, Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + 50));
+          const end = fromMinutes(Math.min(1439, Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + 45));
           setRows([...rows, { period: rows.length + 1, start, end }]);
         }}><Plus /> 교시 추가</button>
+        <div className="grid-2">
+          <Field label="점심 시작"><input className="input" type="time" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} /></Field>
+          <Field label="점심 끝" hint="수업이 있는 평일에 쉬는 시간으로 표시돼요"><input className="input" type="time" value={lunchEnd} onChange={(e) => setLunchEnd(e.target.value)} /></Field>
+        </div>
         <div className="grid-2">
           <Field label="하루 시작" hint="빈 시간 계산 범위">
             <input className="input" type="time" value={dayStart} onChange={(e) => setDayStart(e.target.value)} />
