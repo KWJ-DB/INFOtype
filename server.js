@@ -238,14 +238,30 @@ async function fetchAppleCalendarText(input) {
   }
   throw Object.assign(new Error('Apple 캘린더를 불러오지 못했어요.'),{status:502});
 }
+function calendarItemIsAllDay(item) {
+  const raw=String(item?.startDate?.toString?.()||item?.startDate||'').trim();
+  return !!(item?.startDate?.dateOnly===true || item?.startDate?.isDate===true || item?.startDate?.type==='DATE' || /^\d{8}$/.test(raw) || /^\d{4}-\d{2}-\d{2}$/.test(raw));
+}
+function calendarItemDate(item,start) {
+  const raw=String(item?.startDate?.toString?.()||item?.startDate||'').trim();
+  if(calendarItemIsAllDay(item)) {
+    const m=raw.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
+    if(m)return m[1]+'-'+m[2]+'-'+m[3];
+  }
+  return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(start);
+}
+function calendarItemTime(item,start) {
+  if(calendarItemIsAllDay(item))return '';
+  return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
+}
 async function parseAppleCalendar(userId,fromDate,toDate) {
   const stored=await getIntegration(userId,'apple_calendar');if(!stored?.url)return {connected:false,events:[]};
   const parsed=ical.parseICS(await fetchAppleCalendarText(stored.url)),events=[];
   for(const item of Object.values(parsed)){
     if(item.type!=='VEVENT'||!item.start||!item.summary)continue;
     const start=item.start instanceof Date?item.start:new Date(item.start);if(Number.isNaN(start.getTime()))continue;
-    const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(start);if(date<fromDate||date>toDate)continue;
-    const time=item.startDate?.dateOnly?'':new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
+    const date=calendarItemDate(item,start);if(date<fromDate||date>toDate)continue;
+    const time=calendarItemTime(item,start);
     const end=item.end?(item.end instanceof Date?item.end:new Date(item.end)):null;
     events.push({uid:String(item.uid||item.id||date+'-'+item.summary).slice(0,500),title:String(item.summary).slice(0,220),description:String(item.description||'').slice(0,2000),date,time,endTime:end&&!Number.isNaN(end.getTime())?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(end):'',endDate:end&&!Number.isNaN(end.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(end):date});
   }
@@ -674,72 +690,63 @@ app.post('/api/calendar/icloud/connect',asyncRoute(async(req,res)=>{
   if(!opened.calendars.length)return res.status(400).json({error:'iCloud 캘린더를 찾을 수 없어요.'});
   const old=await getIntegration(req.session.userId,'apple_caldav');
   const calendars=opened.calendars.map(c=>({url:c.url,name:c.displayName||c.displayname||'iCloud 캘린더'}));
-  const selected=calendars.find(c=>c.url===old?.calendarUrl)||calendars[0];
-  await saveIntegration(req.session.userId,'apple_caldav',{email,password,calendarUrl:selected.url,calendarName:selected.name});
+  const previous=(old?.selectedCalendarUrls||[old?.calendarUrl].filter(Boolean)).filter(url=>calendars.some(c=>c.url===url));
+  const selected=calendars.filter(c=>previous.includes(c.url));if(!selected.length)selected.push(calendars[0]);
+  await saveIntegration(req.session.userId,'apple_caldav',{...old,email,password,calendarUrl:selected[0].url,calendarName:selected[0].name,selectedCalendarUrls:selected.map(c=>c.url)});
   res.json({ok:true,calendar:selected,calendars});
 }));
 app.get('/api/calendar/icloud/calendars',asyncRoute(async(req,res)=>{
   const saved=await getIntegration(req.session.userId,'apple_caldav');
   if(!saved?.email)return res.status(400).json({error:'iCloud 캘린더를 먼저 연결해 주세요.'});
   const opened=await openIcloudCalDav(saved.email,saved.password);
-  res.json({calendars:opened.calendars.map(c=>({url:c.url,name:c.displayName||c.displayname||'iCloud 캘린더'})),selected:saved.calendarUrl});
-}));
-app.post('/api/calendar/icloud/sync',asyncRoute(async(req,res)=>{
-  const userId=req.session.userId;
-  const saved=await getIntegration(userId,'apple_caldav');
-  if(!saved?.email||!saved?.calendarUrl)return res.status(400).json({error:'비공개 iCloud 캘린더를 먼저 연결하고 캘린더를 선택해 주세요.'});
-  let opened;
-  try { opened=await openIcloudCalDav(saved.email,saved.password); }
-  catch(e) { return res.status(502).json({error:'iCloud에 연결하지 못했어요. 앱 전용 암호나 네트워크를 확인해 주세요.'}); }
-  const calendar=opened.calendars.find(c=>c.url===saved.calendarUrl);
-  if(!calendar)return res.status(400).json({error:'선택한 iCloud 캘린더를 찾을 수 없어요. 캘린더를 다시 선택해 주세요.'});
-  let objects;
-  try { objects=await opened.client.fetchCalendarObjects({calendar}); }
-  catch(e) { return res.status(502).json({error:'iCloud 일정 목록을 읽지 못했어요. 잠시 후 다시 시도해 주세요.'}); }
-  const uidToTaskId={...(saved.uidToTaskId||{})};
-  let imported=0,updated=0,skipped=0;
-  for(const object of (objects||[])){
-    if(!object?.data)continue;
-    let parsed;
-    try{parsed=ical.parseICS(object.data);}catch{skipped++;continue;}
-    for(const item of Object.values(parsed)){
-      if(item.type!=='VEVENT'||!item.start||!item.summary)continue;
-      const start=item.start instanceof Date?item.start:new Date(item.start);
-      if(Number.isNaN(start.getTime())){skipped++;continue;}
-      const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(start);
-      const time=item.startDate?.dateOnly?null:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(start);
-      const finish=item.end?(item.end instanceof Date?item.end:new Date(item.end)):new Date(start.getTime()+1800000);
-      const duration=Math.max(5,Math.min(1440,Math.round((finish-start)/60000)));
-      const uid=String(item.uid||'').trim();
-      if(!uid){skipped++;continue;}
-      const id=uidToTaskId[uid];
-      const existing=id?await db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,userId):null;
-      const title=String(item.summary).slice(0,220),description=String(item.description||'').slice(0,5000);
-      const validTime=/^\d\d:\d\d$/.test(String(time||''))?time:null;
-      if(existing){
-        await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?')
-          .run(title,description,date,validTime,duration,nowISO(),existing.id,userId);
-        updated++;
-      }else{
-        const taskId=uuid(),now=nowISO();
-        await db.prepare('INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(taskId,userId,title,description,date,validTime,duration,'iCloud 캘린더',false,'normal',now,now);
-        uidToTaskId[uid]=taskId;imported++;
+  const selected=new Set(saved.selectedCalendarUrls||[saved.calendarUrl].filter(Boolean));
+  const palette=['#3478f6','#e05252','#25a56a','#a15dapp.post('/api/calendar/icloud/sync',asyncRoute(async(req,res)=>{
+  const userId=req.session.userId,saved=await getIntegration(userId,'apple_caldav');
+  if(!saved?.email)return res.status(400).json({error:'비공개 iCloud 캘린더를 먼저 연결해 주세요.'});
+  let opened;try{opened=await openIcloudCalDav(saved.email,saved.password);}catch(e){return res.status(502).json({error:'iCloud에 연결하지 못했어요. 앱 전용 암호나 네트워크를 확인해 주세요.'});}
+  const selectedUrls=new Set(saved.selectedCalendarUrls||[saved.calendarUrl].filter(Boolean));
+  if(!selectedUrls.size)return res.status(400).json({error:'캘린더 선택에서 하나 이상 선택해 주세요.'});
+  const uidToTaskId={...(saved.uidToTaskId||{})};let imported=0,updated=0,skipped=0,calendarsProcessed=0;
+  for(const calendar of opened.calendars){
+    if(!selectedUrls.has(calendar.url))continue;calendarsProcessed++;
+    let objects;try{objects=await opened.client.fetchCalendarObjects({calendar});}catch(e){skipped++;continue;}
+    for(const object of objects||[]){
+      if(!object?.data)continue;let parsed;try{parsed=ical.parseICS(object.data);}catch{skipped++;continue;}
+      for(const item of Object.values(parsed)){
+        if(item.type!=='VEVENT'||!item.start||!item.summary)continue;
+        const start=item.start instanceof Date?item.start:new Date(item.start);if(Number.isNaN(start.getTime())){skipped++;continue;}
+        const date=calendarItemDate(item,start),time=calendarItemIsAllDay(item)?null:calendarItemTime(item,start);
+        const finish=item.end?(item.end instanceof Date?item.end:new Date(item.end)):new Date(start.getTime()+1800000);
+        const duration=calendarItemIsAllDay(item)?null:Math.max(5,Math.min(1440,Math.round((finish-start)/60000)));
+        const uid=String(item.uid||'').trim();if(!uid){skipped++;continue;}
+        const mapKey=calendar.url+'|'+uid,id=uidToTaskId[mapKey];
+        const existing=id?await db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,userId):null;
+        const title=String(item.summary).slice(0,220),description=String(item.description||'').slice(0,5000);
+        if(existing){
+          await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?')
+            .run(title,description,date,time,duration,nowISO(),existing.id,userId);updated++;
+        }else{
+          const taskId=uuid(),now=nowISO();
+          await db.prepare('INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+            .run(taskId,userId,title,description,date,time,duration,'iCloud 캘린더 · '+String(calendar.displayName||calendar.displayname||'일정').slice(0,60),false,'normal',now,now);
+          uidToTaskId[mapKey]=taskId;imported++;
+        }
       }
     }
   }
   await saveIntegration(userId,'apple_caldav',{...saved,uidToTaskId,lastSyncAt:nowISO(),lastSyncImported:imported,lastSyncUpdated:updated});
-  res.json({ok:true,imported,updated,skipped,calendarName:calendar.displayName||calendar.displayname||'iCloud 캘린더',message:'iCloud에서 '+imported+'개 일정을 추가하고 '+updated+'개 일정을 갱신했어요. INFOtype에서 삭제한 일정은 iCloud에서 삭제하지 않았어요.'});
+  res.json({ok:true,imported,updated,skipped,calendarsProcessed,message:calendarsProcessed+'개 캘린더에서 '+imported+'개 일정을 추가하고 '+updated+'개 일정을 갱신했어요. 종일 일정은 시간이 비어 있게 저장했어요.'});
 }));
 app.post('/api/calendar/icloud/select',asyncRoute(async(req,res)=>{
   const saved=await getIntegration(req.session.userId,'apple_caldav');
   if(!saved?.email)return res.status(400).json({error:'iCloud 캘린더를 먼저 연결해 주세요.'});
+  const urls=Array.isArray(req.body.calendarUrls)?req.body.calendarUrls.map(String):[String(req.body.calendarUrl||'')].filter(Boolean);
+  if(!urls.length)return res.status(400).json({error:'캘린더를 하나 이상 선택해 주세요.'});
   const opened=await openIcloudCalDav(saved.email,saved.password);
-  const c=opened.calendars.find(x=>x.url===String(req.body.calendarUrl||''));
-  if(!c)return res.status(400).json({error:'캘린더를 찾을 수 없어요.'});
-  const name=c.displayName||c.displayname||'iCloud 캘린더';
-  await saveIntegration(req.session.userId,'apple_caldav',{...saved,calendarUrl:c.url,calendarName:name});
-  res.json({ok:true,calendarName:name});
+  const selected=opened.calendars.filter(c=>urls.includes(c.url));
+  if(selected.length!==new Set(urls).size)return res.status(400).json({error:'선택한 캘린더 중 찾을 수 없는 항목이 있어요.'});
+  await saveIntegration(req.session.userId,'apple_caldav',{...saved,calendarUrl:selected[0].url,calendarName:selected[0].displayName||selected[0].displayname||'iCloud 캘린더',selectedCalendarUrls:selected.map(c=>c.url)});
+  res.json({ok:true,selected:selected.length});
 }));
 app.delete('/api/calendar/icloud/connect',async(req,res)=>{
   await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'apple_caldav');
@@ -767,8 +774,8 @@ app.post('/api/calendar/import.ics',memoryUpload.single('calendar'),async (req,r
   for(const item of Object.values(events)){
     if(item.type!=='VEVENT'||!item.start||!item.summary)continue;
     const d=item.start instanceof Date?item.start:new Date(item.start);if(Number.isNaN(d.getTime()))continue;
-    const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
-    const time=item.startDate?.dateOnly?null:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
+    const date=calendarItemDate(item,d);
+    const time=calendarItemIsAllDay(item)?null:calendarItemTime(item,d);
     const end=item.end?(item.end instanceof Date?item.end:new Date(item.end)):new Date(d.getTime()+1800000);
     const duration=Math.max(5,Math.min(1440,Math.round((end-d)/60000)));
     const uid=String(item.uid||'').trim();let id=uid?uidToTaskId[uid]:null;
