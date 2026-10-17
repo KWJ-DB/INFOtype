@@ -275,6 +275,9 @@ function applySearch() {
 }
 async function navigate(key) {
   if(!NAV[key])return;state.view=key;location.hash=key;$('#sidebar').classList.remove('is-open');renderView();
+  if(key==='files'&&state.data?.integrations?.google)loadDriveFiles(true).catch(e=>toast(e.message,'error'));
+  if(key==='assignments'&&state.data?.integrations?.google)loadDriveFiles(false).catch(()=>{});
+  if(key==='mail')loadMail(state.mailProvider,true).catch(e=>toast(e.message,'error'));
   if(key==='schedule')loadAppleEvents(datePlusDaysFrom(state.scheduleDate,-14),datePlusDaysFrom(state.scheduleDate,60),true).catch(()=>{});
   if(key==='calendar')loadAppleEvents(datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,-14),datePlusDaysFrom(`${state.calendarMonth.getFullYear()}-${String(state.calendarMonth.getMonth()+1).padStart(2,'0')}-01`,60),true).catch(()=>{});
   if(key==='security') { try {state.data.passkeys=await api('/api/security/passkeys');renderView();} catch(e){toast(e.message,'error');} }
@@ -549,11 +552,15 @@ async function submitForm(form) {
       await loadAppleEvents(datePlus(-14),datePlus(60),false);await refreshData({silent:true});closeModal();
       toast(`${result.selected}개 캘린더를 선택했어요.`,'success');break;
     }
+    case 'icloud-mail-connect-form': {
+      const result=await api('/api/integrations/icloud-mail',{method:'POST',body:obj});
+      await refreshData({silent:true});closeModal();state.mailProvider='icloud';await loadMail('icloud',true);toast('iCloud Mail을 연결했어요.','success');break;
+    }
     case 'file-upload-form': await uploadForm(form);break;
     case 'assessment-upload-form': {
-      const f=form.querySelector('input[type=file]').files;if(!f?.length){toast('첨부할 파일을 선택해 주세요.','error');return;}
-      const uploadData=new FormData();for(const file of f)uploadData.append('files',file);uploadData.append('assessment_id',id);
-      try {const result=await api('/api/files',{method:'POST',body:uploadData});await refreshData({silent:true});closeModal();toast(`${result.files.length}개 자료를 수행평가에 첨부했어요.`,'success');}
+      const f=[...(form.querySelector('input[type=file]')?.files||[])];if(!f.length){toast('첨부할 파일을 선택해 주세요.','error');return;}
+      if(!state.data.integrations.google){toast('수행평가 자료를 Drive에 저장하려면 Google Drive를 먼저 연결해 주세요.','error');location.href='/api/integrations/google/start';return;}
+      try {for(const file of f){const uploadData=new FormData();uploadData.append('file',file);uploadData.append('assessment_id',id);await api('/api/integrations/google/upload',{method:'POST',body:uploadData});}await loadDriveFiles(false);closeModal();toast(f.length+'개 자료를 Google Drive에 저장했어요.','success');}
       catch(e){toast(e.message,'error');}break;
     }
     case 'calendar-import-form': {
@@ -586,7 +593,7 @@ document.addEventListener('click',async(e)=>{
       case 'edit-assessment':{const a=state.data.assessments.find(x=>x.id===id);if(a)openAssessmentModal(a);break;}
       case 'assessment-progress':{const a=state.data.assessments.find(x=>x.id===id);if(a) {await api(`/api/assessments/${id}`,{method:'PATCH',body:{progress:Math.min(100,Number(a.progress)+10)}});await refreshData({silent:true});}break;}
       case 'assessment-upload':{const a=state.data.assessments.find(x=>x.id===id);if(a)openAssessmentUpload(a);break;}
-      case 'assessment-submit':{const a=state.data.assessments.find(x=>x.id===id);if(!a)break;const attached=state.data.files.some(f=>f.assessment_id===id);if(a.report_required&&!attached){toast('보고서 필수 항목이에요. 먼저 파일을 첨부해 주세요.','error');openAssessmentUpload(a);break;}if(confirm('이 수행평가를 제출 완료로 처리할까요?')){await api(`/api/assessments/${id}`,{method:'PATCH',body:{status:'submitted',progress:100}});await refreshData({silent:true});toast('제출 완료로 처리했어요.','success');}break;}
+      case 'assessment-submit':{const a=state.data.assessments.find(x=>x.id===id);if(!a)break;let attached=state.data.files.some(f=>f.assessment_id===id);if(!attached&&state.data.integrations.google){try{const d=await api('/api/integrations/google/files');attached=d.files.some(f=>f.assessmentId===id);}catch{}}if(a.report_required&&!attached){toast('보고서 필수 항목이에요. 먼저 파일을 첨부해 주세요.','error');openAssessmentUpload(a);break;}if(confirm('이 수행평가를 제출 완료로 처리할까요?')){await api(`/api/assessments/${id}`,{method:'PATCH',body:{status:'submitted',progress:100}});await refreshData({silent:true});toast('제출 완료로 처리했어요.','success');}break;}
       case 'delete-assessment':if(confirm('수행평가를 삭제할까요? 첨부 파일은 보관함에 남아요.')){await api(`/api/assessments/${id}`,{method:'DELETE'});await refreshData({silent:true});closeModal();toast('수행평가를 삭제했어요.','success');}break;
       case 'open-grade':openGradeModal();break;
       case 'delete-grade':if(confirm('이 과목 성적 기록을 삭제할까요?')){await api(`/api/grades/${id}`,{method:'DELETE'});await refreshData({silent:true});toast('성적을 삭제했어요.','success');}break;
@@ -613,6 +620,17 @@ document.addEventListener('click',async(e)=>{
       case 'disconnect-apple-calendar':if(confirm('Apple 캘린더 연결을 해제할까요? INFOtype의 일정은 삭제되지 않아요.')){await api('/api/calendar/icloud/connect',{method:'DELETE',body:{}});state.appleEvents=[];state.appleCalendarConnected=false;await refreshData({silent:true});closeModal();toast('Apple 캘린더 연결을 해제했어요.','success');}break;
       case 'copy-calendar-feed':{const input=$('#calendar-feed-url');if(input){await navigator.clipboard.writeText(input.value);toast('구독 URL을 복사했어요.','success');}break;}
       case 'rotate-calendar-feed':if(confirm('기존 Apple 캘린더 구독 주소는 더 이상 작동하지 않아요. 주소를 재발급할까요?')){const r=await api('/api/calendar/feed-token/rotate',{method:'POST',body:{}});const input=$('#calendar-feed-url');if(input)input.value=r.url;toast('구독 주소를 재발급했어요.','success');}break;
+      case 'refresh-drive-files':await loadDriveFiles(true);toast('Google Drive 목록을 새로고침했어요.','success');break;
+      case 'preview-drive-file':await previewDriveFile(id);break;
+      case 'delete-drive-file':if(confirm('Google Drive 원본 파일을 영구 삭제할까요?')){await api('/api/integrations/google/files/'+encodeURIComponent(id),{method:'DELETE'});await loadDriveFiles(true);toast('Drive에서 파일을 삭제했어요.','success');}break;
+      case 'mail-provider-gmail':state.mailProvider='gmail';await loadMail('gmail',true);break;
+      case 'mail-provider-icloud':state.mailProvider='icloud';await loadMail('icloud',true);break;
+      case 'mail-refresh':await loadMail(state.mailProvider,true);toast('메일함을 새로고침했어요.','success');break;
+      case 'connect-gmail':location.href='/api/integrations/gmail/start';break;
+      case 'disconnect-gmail':if(confirm('Gmail 연결을 해제할까요?')){await api('/api/integrations/gmail',{method:'DELETE'});await refreshData({silent:true});await loadMail('gmail',true);toast('Gmail 연결을 해제했어요.','success');}break;
+      case 'connect-icloud-mail':openIcloudMailModal();break;
+      case 'disconnect-icloud-mail':if(confirm('iCloud Mail 연결을 해제할까요?')){await api('/api/integrations/icloud-mail',{method:'DELETE'});await refreshData({silent:true});await loadMail('icloud',true);toast('iCloud Mail 연결을 해제했어요.','success');}break;
+      case 'open-mail-message':{const m=state.mailMessages.find(x=>x.id===id);if(m){const url=state.mailProvider==='gmail'?'https://mail.google.com/mail/u/0/#all/'+encodeURIComponent(m.id):'';openModal(m.subject||'메일 보기','<div class="security-item"><div class="security-copy"><strong>'+esc(m.from||'보낸 사람 미상')+'</strong><p>'+esc(m.date||'')+'</p></div></div><div class="inline-note" style="white-space:pre-wrap;margin-top:12px">'+esc(m.snippet||'메일 미리보기가 없어요.')+'</div>'+(url?'<div class="form-actions"><a class="btn btn-primary" href="'+url+'" target="_blank" rel="noopener">Gmail에서 전체 메일 열기</a></div>':'<p class="form-help">iCloud 메일 본문 전체 보기는 현재 연결 기능에서 지원하지 않고 목록 미리보기만 표시합니다.</p>'),{wide:true});}break;}
       case 'connect-google':location.href='/api/integrations/google/start';break;
       case 'google-files':await loadGoogleFiles();break;
       case 'import-google-file':{const file=state.googleFiles.find(f=>f.id===id);if(!file)break;const result=await api('/api/integrations/google/import',{method:'POST',body:{fileId:id}});await refreshData({silent:true});closeModal();toast(`${result.original_name||file.name} 파일을 보관함에 복사했어요.`,'success');break;}
@@ -645,7 +663,7 @@ view.addEventListener('change',async(e)=>{
     const year=Number($('#grade-year').value),semester=Number($('#grade-semester').value);await api('/api/settings',{method:'PATCH',body:{defaultSchoolYear:year,defaultSemester:semester}});state.data.settings.defaultSchoolYear=year;state.data.settings.defaultSemester=semester;renderView();
   }
   if(e.target.id==='file-filter'||e.target.id==='file-sort'){
-    let files=[...state.data.files];if(e.target.id==='file-filter')state.fileFilter=e.target.value;else state.fileSort=e.target.value;
+    let files=[...state.data.files];if(e.target.id==='drive-file-filter'){const q=($('#drive-file-search')?.value||'').toLowerCase();let files=[...(state.driveFiles||[])];if(e.target.value!=='all')files=files.filter(f=>driveFileKind(f)===e.target.value);files=files.filter(f=>f.name.toLowerCase().includes(q));const area=$('#drive-file-grid-area');if(area)area.innerHTML=files.length?'<div class="stack-list">'+files.map(f=>'<div class="list-row"><div class="list-row-main"><div class="list-row-title">'+esc(f.name)+'</div><div class="list-row-sub">'+bytesLabel(f.size)+'</div></div><button class="btn btn-sm" data-action="preview-drive-file" data-id="'+attr(f.id)+'">미리보기</button><a class="btn btn-sm" href="/api/integrations/google/files/'+encodeURIComponent(f.id)+'/content" download>다운로드</a></div>').join('')+'</div>':emptyState('검색 결과가 없어요','검색어 또는 파일 종류를 바꿔 보세요.');return;}else if(e.target.id==='file-filter')state.fileFilter=e.target.value;else state.fileSort=e.target.value;
     if(state.fileFilter&&state.fileFilter!=='all')files=files.filter(f=>fileKind(f)===state.fileFilter);
     if(state.fileSort==='name')files.sort((a,b)=>a.original_name.localeCompare(b.original_name));else if(state.fileSort==='size')files.sort((a,b)=>b.size-a.size);else files.sort((a,b)=>b.created_at.localeCompare(a.created_at));
     const area=$('#file-grid-area');if(area)area.innerHTML=files.length?`<div class="file-grid">${files.map(fileCard).join('')}</div>`:emptyState('해당 유형의 파일이 없어요','필터를 바꾸거나 새 파일을 업로드해 보세요.');
