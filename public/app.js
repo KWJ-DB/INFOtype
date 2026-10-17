@@ -9,7 +9,7 @@ const modalBody = $('#modal-body');
 const state = {
   csrfToken: '', user: null, data: null, view: 'dashboard', search: '',
   calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-  calendarSelected: dateKST(), scheduleDate: dateKST(), schoolFetched: null, mealFetched: null,
+  calendarSelected: dateKST(), scheduleDate: dateKST(), schoolFetched: null, mealFetched: null, schoolWeek: null, mealWeek: null,
   googleFiles: [], previewRenderer: null, previewAnimation: null, currentModal: null,
 };
 const NAV = {
@@ -169,12 +169,19 @@ function renderSchedule() {
   return `${pageHeading('schedule',`<button class="btn" data-action="schedule-today">오늘</button><button class="btn" data-action="schedule-fill">빈 시간에 자동 배정</button><button class="btn btn-primary" data-action="open-task">＋ 일정 추가</button>`)}<div class="dashboard-grid">${panel('날짜별 일정','미배정 일정은 자동 배정 기능으로 빈 시간에 넣을 수 있어요.',`<div class="toolbar"><div class="toolbar-left"><input class="control" style="max-width:190px" type="date" id="schedule-date" value="${attr(state.scheduleDate)}"></div><div class="toolbar-right"><span class="status-pill">${all.length}개 일정</span></div></div>${list}`,{span:'span-8'})}${panel('시간 계획','예상 소요시간을 합산했어요.',`<div class="grade-big-number">${Math.floor(totalMinutes/60)}<span style="font-size:15px">시간</span> ${totalMinutes%60}<span style="font-size:15px">분</span></div><div class="inline-note" style="margin:14px 0">${scheduled.length}개 일정에 시간이 배정되어 있어요. 자동 배정은 오전 7시부터 오후 10시 사이의 빈 시간에 배치해요.</div><div class="security-item"><div class="security-icon">◷</div><div class="security-copy"><strong>아직 시간 미배정</strong><p>${free}개 일정 · 우선순위와 입력 순서를 고려해 배정</p></div></div><div class="security-item"><div class="security-icon">✓</div><div class="security-copy"><strong>완료한 일정</strong><p>${all.filter(t=>t.completed).length}개 완료</p></div></div><button class="btn btn-primary btn-full" data-action="schedule-fill">빈 시간 계산하기</button>`,{span:'span-4'})}${panel('타임테이블 사용 방법','일정에 필요한 시간을 먼저 입력해 주세요.',`<div class="stack-list"><div class="list-row"><span class="security-icon">1</span><div class="list-row-main"><div class="list-row-title">할 일과 소요시간 입력</div><div class="list-row-sub">예: 수학 오답 정리 · 35분</div></div></div><div class="list-row"><span class="security-icon">2</span><div class="list-row-main"><div class="list-row-title">원하는 날짜 선택</div><div class="list-row-sub">같은 날짜의 고정 일정은 유지돼요.</div></div></div><div class="list-row"><span class="security-icon">3</span><div class="list-row-main"><div class="list-row-title">빈 시간 자동 배정</div><div class="list-row-sub">충분한 시간이 없으면 미배정으로 남겨요.</div></div></div></div>`,{span:'span-12'})}</div>`;
 }
 function renderSchool() {
-  const days=['일','월','화','수','목','금','토'];const lessons=state.data.timetable||[];const daily=state.schoolFetched?.rows||[];
-  const cols=[1,2,3,4,5].map((wd)=>`<div class="timetable-day"><div class="timetable-day-name">${days[wd]}</div>${Array.from({length:8},(_,i)=>{const period=i+1;const l=lessons.find(x=>Number(x.weekday)===wd&&Number(x.period)===period);return `<button type="button" class="timetable-lesson" data-action="open-timetable" data-weekday="${wd}" data-period="${period}" title="과목 추가 또는 수정"><small>${period}교시</small><strong>${esc(l?.subject||'＋')}</strong>${l?.start_time?`<small>${esc(l.start_time)}</small>`:''}</button>`;}).join('')}</div>`).join('');
-  const neis=state.schoolFetched?`<div class="stack-list">${daily.length?daily.sort((a,b)=>a.period-b.period).map(t=>`<div class="list-row"><span class="status-pill">${t.period}교시</span><div class="list-row-main"><div class="list-row-title">${esc(t.subject)}</div><div class="list-row-sub">${esc(t.date||'')} ${esc(t.className||'')}</div></div></div>`).join(''):emptyState('해당 날짜 시간표가 없어요',state.schoolFetched.message||'학교 정보와 날짜를 확인해 주세요.')}</div>`:emptyState('NEIS 시간표를 가져오세요','교육청 코드, 학교 코드, 인증키를 연결하면 실제 시간표를 확인할 수 있어요.','NEIS에서 불러오기','fetch-neis-timetable');
-  const meal=state.mealFetched?`<div class="meal-card"><div class="meal-date"><span class="meal-date-day">${esc(state.data.today.slice(-2))}</span><span class="meal-date-month">${esc(state.data.today.slice(0,7))}</span></div><div class="meal-content"><h3 class="meal-title">오늘의 중식</h3><p class="meal-menu">${esc(state.mealFetched.rows?.[0]?.menu||state.mealFetched.message||'등록된 급식 정보가 없어요.')}</p><p class="meal-allergens">${esc(state.mealFetched.rows?.[0]?.calories||'NEIS 급식 데이터')}</p></div></div>`:`<div class="inline-note">학교 코드를 설정한 뒤 급식 정보를 불러올 수 있어요.</div>`;
-  const s=state.data.settings||{};
-  return `${pageHeading('school',`<button class="btn" data-action="open-neis-settings">학교 정보 설정</button><button class="btn btn-primary" data-action="fetch-neis-timetable">NEIS 시간표 불러오기</button>`)}<div class="dashboard-grid">${panel('내 시간표','요일과 교시를 눌러 직접 편집할 수 있어요.',`<div class="toolbar"><span class="status-pill">직접 입력한 시간표</span><span class="school-day-label">총 ${lessons.length}개 교시 저장</span></div><div class="timetable-edit">${cols}</div>`,{span:'span-8'})}${panel('오늘의 급식','NEIS 급식 서비스에서 중식 메뉴를 조회해요.',`${meal}<div class="action-row" style="margin-top:14px"><button class="btn btn-primary" data-action="fetch-meal">급식 새로고침</button><button class="btn" data-action="open-neis-settings">학교 코드 설정</button></div>`,{span:'span-4'})}${panel('NEIS 실시간 조회',`설정 학교: ${esc(s.schoolName||'미설정')}`,neis,{span:'span-6',action:`<button class="btn btn-sm" data-action="fetch-neis-timetable">조회</button>`})}${panel('학교 연결 상태','학사 정보는 학교별 API 코드가 필요해요.',`<div class="security-item"><span class="security-icon">▦</span><div class="security-copy"><strong>${esc(s.schoolName||'학교 이름 미설정')}</strong><p>${esc(({els:'초등학교',mis:'중학교',his:'고등학교'}[s.schoolLevel]||'학교 종류 미설정'))} · ${esc(s.schoolOfficeCode||'교육청 코드 미설정')} · ${esc(s.schoolCode||'학교 코드 미설정')}</p></div><button class="btn btn-sm" data-action="open-neis-settings">수정</button></div><div class="inline-note">학교마다 교육청 코드·학교 코드·학년·반이 다르므로 임의의 시간표나 급식을 실제 정보로 표시하지 않아요.</div>`,{span:'span-6'})}</div>`;
+  const week=state.schoolWeek, meals=state.mealWeek||[], baseline=state.data.timetable||[], s=state.data.settings||{};
+  const dayRows=week?(week.days||[]).filter(d=>{const n=new Date(`${d.date}T12:00:00Z`).getUTCDay();return n>=1&&n<=5;}):[];
+  const cards=dayRows.map(day=>{
+    const wd=new Date(`${day.date}T12:00:00Z`).getUTCDay(), rows=[...(day.rows||[])].sort((a,b)=>a.period-b.period), meal=meals.find(m=>m.date===day.date)?.meal;
+    const lessons=rows.length?rows.map(r=>{const normal=baseline.find(x=>Number(x.weekday)===wd&&Number(x.period)===Number(r.period));const changed=normal&&String(normal.subject||'').trim()!==String(r.subject||'').trim();return `<div class='list-row'><span class='status-pill ${changed?'warning':''}'>${r.period}교시</span><div class='list-row-main'><div class='list-row-title'>${esc(r.subject)} ${changed?'<span class="status-pill warning">변경</span>':''}</div><div class='list-row-sub'>${esc(r.className||'')} · ${esc(r.date||'')}</div></div></div>`;}).join(''):`<div class='inline-note'>${esc(day.message||'등록된 시간표가 없어요.')}</div>`;
+    const menu=meal?.rows?.length?meal.rows.map(x=>x.menu).join('\n'):(meal?.message||'등록된 급식 정보가 없어요.');
+    return `<section class='panel span-12'><div class='panel-header'><div class='panel-heading-group'><h2 class='section-title'>${esc(fmtDate(day.date,{weekday:true}))}</h2><p class='panel-subtitle'>${esc(day.date)}</p></div></div><div class='dashboard-grid'><div class='span-6'><h3 class='assessment-title'>시간표</h3><div class='stack-list'>${lessons}</div></div><div class='span-6'><h3 class='assessment-title'>급식 · 중식</h3><div class='meal-card'><div class='meal-content'><p class='meal-menu'>${esc(menu)}</p><p class='meal-allergens'>${esc(meal?.rows?.[0]?.calories||'')}</p></div></div></div></div></section>`;
+  }).join('');
+  const changes=[];
+  for(const day of dayRows){const wd=new Date(`${day.date}T12:00:00Z`).getUTCDay();for(const r of day.rows||[]){const normal=baseline.find(x=>Number(x.weekday)===wd&&Number(x.period)===Number(r.period));if(normal&&String(normal.subject||'').trim()!==String(r.subject||'').trim())changes.push({date:day.date,period:r.period,old:normal.subject,new:r.subject});}}
+  const changedHTML=changes.length?`<div class='stack-list'>${changes.map(c=>`<div class='list-row'><span class='status-pill warning'>변경</span><div class='list-row-main'><div class='list-row-title'>${esc(fmtDate(c.date,{weekday:true}))} · ${c.period}교시</div><div class='list-row-sub'><s>${esc(c.old)}</s> → <strong>${esc(c.new)}</strong></div></div></div>`).join('')}</div>`:emptyState('확인된 변경 시간표가 없어요.',week?'저장된 기본 시간표와 비교해 다른 과목이 없어요.':'다음 주를 조회하면 저장된 기본 시간표와 비교해 변경 항목을 따로 보여줘요.');
+  const content=week?(changes.length||dayRows.length?cards:emptyState('다음 주 시간표가 없어요','학교 설정과 날짜를 확인해 주세요.')):emptyState('다음 주 시간표와 급식을 확인하세요','학교 정보, 학년, 반을 설정한 뒤 조회하면 월요일부터 금요일까지 보여줘요.','다음 주 불러오기','fetch-next-school-week');
+  return `${pageHeading('school',`<button class='btn' data-action='open-neis-settings'>학교 정보 설정</button><button class='btn btn-primary' data-action='fetch-next-school-week'>다음 주 급식·시간표 조회</button>`)}<div class='dashboard-grid'>${panel('다음 주 학교 일정','월요일부터 금요일까지 날짜별 시간표와 중식을 함께 확인해요.',content,{span:'span-12'})}${panel('변경 시간표','저장된 기본 시간표와 NEIS 다음 주 시간표를 비교해 변경된 과목만 따로 표시해요.',changedHTML,{span:'span-12'})}${panel('학교 연결 상태',`설정 학교: ${esc(s.schoolName||'미설정')}`,`<div class='security-item'><span class='security-icon'>▦</span><div class='security-copy'><strong>${esc(s.schoolName||'학교 이름 미설정')}</strong><p>${esc(({els:'초등학교',mis:'중학교',his:'고등학교'}[s.schoolLevel]||'학교 종류 미설정'))} · ${esc(s.schoolOfficeCode||'교육청 코드 미설정')} · ${esc(s.schoolCode||'학교 코드 미설정')} · ${esc(s.schoolGrade||'학년 미설정')}학년 ${esc(s.schoolClass||'반 미설정')}반</p></div><button class='btn btn-sm' data-action='open-neis-settings'>수정</button></div><div class='inline-note'>변경 비교는 저장된 기본 시간표 기준이에요. 기본 시간표가 비어 있으면 변경 여부를 판별할 수 없어요.</div>`,{span:'span-12'})}</div>`;
 }
 function renderAssignments() {
   const list=state.data.assessments;const active=list.filter(a=>a.status!=='submitted');const submitted=list.filter(a=>a.status==='submitted');
@@ -314,6 +321,21 @@ async function fetchNeis(kind) {
   try {const result=await api(`/api/school/${kind==='meal'?'meal':'timetable'}?date=${encodeURIComponent(date)}`);if(kind==='meal')state.mealFetched=result;else state.schoolFetched=result;renderView();toast(kind==='meal'?'급식 정보를 불러왔어요.':'시간표 정보를 불러왔어요.','success');}
   catch(e){toast(e.message,'error');if(e.message.includes('설정이 필요'))openNeisModal();}
 }
+function nextMondayDate() {
+  const d=new Date(`${dateKST()}T12:00:00+09:00`);
+  d.setDate(d.getDate()+(((8-d.getDay())%7)||7));
+  return dateKST(d);
+}
+async function fetchNextSchoolWeek() {
+  const from=nextMondayDate();
+  try {
+    const week=await api(`/api/school/week?from=${encodeURIComponent(from)}`);
+    const weekdays=week.days.filter(d=>{const n=new Date(`${d.date}T12:00:00Z`).getUTCDay();return n>=1&&n<=5;});
+    const meals=await Promise.all(weekdays.map(d=>api(`/api/school/meal?date=${encodeURIComponent(d.date)}`)));
+    state.schoolWeek=week;state.mealWeek=weekdays.map((d,i)=>({...d,meal:meals[i]}));renderView();
+    toast('다음 주 시간표와 급식을 불러왔어요.','success');
+  } catch(e) { toast(e.message,'error');if(e.message.includes('설정')||e.message.includes('학년과 반'))openNeisModal(); }
+}
 async function uploadForm(form) {
   const files=form.querySelector('input[type=file]')?.files;if(!files?.length){toast('업로드할 파일을 선택해 주세요.','error');return;}
   const body=new FormData(form);const btn=form.querySelector('button[type=submit]');if(btn){btn.disabled=true;btn.textContent='업로드 중…';}
@@ -441,6 +463,7 @@ document.addEventListener('click',async(e)=>{
       case 'open-neis-settings':openNeisModal();break;
       case 'fetch-neis-timetable':await fetchNeis('timetable');break;
       case 'fetch-meal':await fetchNeis('meal');break;
+      case 'fetch-next-school-week':await fetchNextSchoolWeek();break;
       case 'upload-files':if(state.view!=='files')await navigate('files');setTimeout(()=>$('#file-input')?.click(),30);break;
       case 'preview-file':{const f=state.data.files.find(x=>x.id===id);if(f)await previewFile(f);break;}
       case 'delete-file':if(confirm('이 파일을 영구 삭제할까요?')){await api(`/api/files/${id}`,{method:'DELETE'});await refreshData({silent:true});closeModal();toast('파일을 삭제했어요.','success');}break;
