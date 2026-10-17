@@ -712,19 +712,28 @@ app.get('/api/calendar/apple-events',asyncRoute(async(req,res)=>{
   res.json(await parseAppleCalendar(req.session.userId,from,to));
 }));
 function datePlusDays(date,days){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+
 app.post('/api/calendar/import.ics',memoryUpload.single('calendar'),async (req,res)=>{
   if(!req.file)return res.status(400).json({error:'.ics 파일을 선택해 주세요.'});
   let events;try{events=ical.parseICS(req.file.buffer.toString('utf8'));}catch{return res.status(400).json({error:'캘린더 파일을 읽을 수 없습니다.'});}
-  const userId=req.session.userId;let count=0;
+  const userId=req.session.userId;const saved=await getIntegration(userId,'apple_ics_import')||{};const uidToTaskId={...(saved.uidToTaskId||{})};let imported=0,updated=0,skipped=0;
   for(const item of Object.values(events)){
     if(item.type!=='VEVENT'||!item.start||!item.summary)continue;
     const d=item.start instanceof Date?item.start:new Date(item.start);if(Number.isNaN(d.getTime()))continue;
     const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
-    const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
-    const id=uuid(),now=nowISO();(await db.prepare('INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id,userId,String(item.summary).slice(0,220),String(item.description||'').slice(0,5000),date,/^\d\d:\d\d$/.test(time)?time:null,30,'캘린더',false,'normal',now,now));count++;
+    const time=item.startDate?.dateOnly?null:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
+    const end=item.end?(item.end instanceof Date?item.end:new Date(item.end)):new Date(d.getTime()+1800000);
+    const duration=Math.max(5,Math.min(1440,Math.round((end-d)/60000)));
+    const uid=String(item.uid||'').trim();let id=uid?uidToTaskId[uid]:null;
+    let existing=id?await db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,userId):null;
+    if(existing){await db.prepare('UPDATE tasks SET title=?,description=?,due_date=?,start_time=?,duration_minutes=?,updated_at=? WHERE id=? AND user_id=?').run(String(item.summary).slice(0,220),String(item.description||'').slice(0,5000),date,/^\\d\\d:\\d\\d$/.test(String(time||''))?time:null,duration,nowISO(),existing.id,userId);updated++;continue;}
+    id=uuid();const now=nowISO();
+    await db.prepare('INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id,userId,String(item.summary).slice(0,220),String(item.description||'').slice(0,5000),date,/^\\d\\d:\\d\\d$/.test(String(time||''))?time:null,duration,'캘린더',false,'normal',now,now);
+    if(uid)uidToTaskId[uid]=id;imported++;
   }
-  res.json({ok:true,imported:count});
+  await saveIntegration(userId,'apple_ics_import',{uidToTaskId,lastImportAt:nowISO()});
+  res.json({ok:true,imported,updated,skipped});
 });
 
 // Google Drive OAuth and imports
