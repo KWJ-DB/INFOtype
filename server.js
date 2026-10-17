@@ -745,7 +745,7 @@ app.post('/api/calendar/icloud/sync',asyncRoute(async(req,res)=>{
         const start=item.start instanceof Date?item.start:new Date(item.start);if(Number.isNaN(start.getTime())){skipped++;continue;}
         const date=calendarItemDate(item,start),time=calendarItemIsAllDay(item)?null:calendarItemTime(item,start);
         const finish=item.end?(item.end instanceof Date?item.end:new Date(item.end)):new Date(start.getTime()+1800000);
-        const duration=calendarItemIsAllDay(item)?null:Math.max(5,Math.min(1440,Math.round((finish-start)/60000)));
+        const duration=calendarItemIsAllDay(item)?1440:Math.max(5,Math.min(1440,Math.round((finish-start)/60000)));
         const uid=String(item.uid||'').trim();if(!uid){skipped++;continue;}
         const mapKey=calendar.url+'|'+uid,id=uidToTaskId[mapKey];
         const existing=id?await db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,userId):null;
