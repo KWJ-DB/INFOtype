@@ -10,8 +10,7 @@ import { deleteIntegration, getIntegration, saveIntegration } from '../lib/accou
 import { randomToken } from '../lib/crypto.js';
 import { badRequest, unavailable } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
-import { safeName, upload } from '../middleware.js';
-import { publicFile, storeFile } from './files.js';
+import { safeName } from '../middleware.js';
 
 const router = Router();
 export const googleCallbacks = Router();
@@ -62,7 +61,7 @@ router.delete('/google', async (req, res) => {
   res.json({ ok: true });
 });
 
-const GOOGLE_EXPORTS = /** @type {Record<string, [string, string]>} */ ({
+export const GOOGLE_EXPORTS = /** @type {Record<string, [string, string]>} */ ({
   'application/vnd.google-apps.document': ['application/pdf', '.pdf'],
   'application/vnd.google-apps.spreadsheet': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xlsx'],
   'application/vnd.google-apps.presentation': ['application/vnd.openxmlformats-officedocument.presentationml.presentation', '.pptx'],
@@ -71,20 +70,6 @@ const GOOGLE_EXPORTS = /** @type {Record<string, [string, string]>} */ ({
 
 async function drive(/** @type {string} */ userId) {
   return googleDrive({ version: 'v3', auth: await authedClient(userId, 'google') });
-}
-
-/** Copy an uploaded file to the user's Drive when connected. */
-export async function mirrorToDrive(/** @type {string} */ userId, /** @type {any} */ file, /** @type {Buffer} */ buffer) {
-  if (!(await getIntegration(userId, 'google'))) return { skipped: true };
-  const d = await drive(userId);
-  const created = await d.files.create({
-    requestBody: { name: file.original_name, mimeType: file.mime_type, appProperties: { infotypeFileId: String(file.id) } },
-    media: { mimeType: file.mime_type, body: Readable.from([buffer]) },
-    fields: 'id',
-  });
-  await exec('UPDATE files SET google_drive_file_id=$1 WHERE id=$2', [created.data.id, file.id]);
-  file.google_drive_file_id = created.data.id;
-  return { synced: true };
 }
 
 router.get('/google/files', async (req, res) => {
@@ -107,17 +92,6 @@ router.get('/google/files', async (req, res) => {
   });
 });
 
-router.post('/google/upload', upload.single('file'), async (req, res) => {
-  if (!req.file) throw badRequest('올릴 파일을 선택해 주세요.');
-  const d = await drive(req.session.userId);
-  const created = await d.files.create({
-    requestBody: { name: safeName(req.file.originalname), mimeType: req.file.mimetype, appProperties: { infotypeSource: 'INFOtype' } },
-    media: { mimeType: req.file.mimetype, body: Readable.from([req.file.buffer]) },
-    fields: 'id,name,mimeType,size,modifiedTime,webViewLink',
-  });
-  res.status(201).json(created.data);
-});
-
 router.get('/google/files/:id/content', async (req, res) => {
   const d = await drive(req.session.userId);
   const id = String(req.params.id);
@@ -135,33 +109,6 @@ router.get('/google/files/:id/content', async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename)}`);
   /** @type {any} */ (stream.data).on('error', () => res.destroy()).pipe(res);
-});
-
-/** Copy a Drive file into INFOtype storage (Google Docs are exported). */
-router.post('/google/import', async (req, res) => {
-  const fileId = String(req.body?.fileId || '');
-  if (!fileId) throw badRequest('가져올 파일을 선택해 주세요.');
-  const d = await drive(req.session.userId);
-  const meta = await d.files.get({ fileId, fields: 'id,name,mimeType,size' });
-  const exp = GOOGLE_EXPORTS[meta.data.mimeType || ''];
-  if (!exp && meta.data.mimeType?.startsWith('application/vnd.google-apps.')) throw badRequest('이 형식의 Google 파일은 가져올 수 없어요.');
-  const stream = exp
-    ? await d.files.export({ fileId, mimeType: exp[0] }, { responseType: 'stream' })
-    : await d.files.get({ fileId, alt: 'media' }, { responseType: 'stream' });
-  const chunks = [];
-  let total = 0;
-  for await (const chunk of /** @type {any} */ (stream.data)) {
-    total += chunk.length;
-    if (total > config.storage.maxFileBytes) throw badRequest('파일이 너무 커서 가져올 수 없어요.');
-    chunks.push(chunk);
-  }
-  const base = safeName(meta.data.name || 'drive-file');
-  const name = exp ? `${path.basename(base, path.extname(base))}${exp[1]}` : base;
-  const record = await storeFile(req.session.userId, { buffer: Buffer.concat(chunks), name, mime: exp ? exp[0] : meta.data.mimeType || undefined }, {
-    project_id: req.body?.project_id || null,
-  });
-  await exec('UPDATE files SET google_drive_file_id=$1 WHERE id=$2', [fileId, record?.id]);
-  res.status(201).json(publicFile({ ...record, google_drive_file_id: fileId }));
 });
 
 export default router;
