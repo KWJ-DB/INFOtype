@@ -490,6 +490,32 @@ app.post('/api/tasks/schedule-fill',async (req,res)=>{
   const lessons=await db.prepare('SELECT * FROM timetable WHERE user_id=? AND weekday=?').all(userId,weekdayIndex);
   for(const lesson of lessons){if(!lesson.start_time||!lesson.end_time)continue;const [sh,sm]=lesson.start_time.split(':').map(Number),[eh,em]=lesson.end_time.split(':').map(Number);if(eh*60+em>sh*60+sm)occupied.push([sh*60+sm,eh*60+em]);}
   try{const apple=await parseAppleCalendar(userId,date,date);for(const event of apple.events){if(!event.time)continue;const [sh,sm]=event.time.split(':').map(Number);const [eh,em]=(event.endTime&&event.endTime>event.time?event.endTime:event.time).split(':').map(Number);occupied.push([sh*60+sm,event.endTime&&event.endTime>event.time?eh*60+em:sh*60+sm+60]);}}catch(error){console.warn('[INFOtype Apple calendar scheduling]',error.message);}
+  try{
+    const privateCal=await getIntegration(userId,'apple_caldav');
+    if(privateCal?.email){
+      const opened=await openIcloudCalDav(privateCal.email,privateCal.password);
+      const selectedUrls=new Set(privateCal.selectedCalendarUrls||[privateCal.calendarUrl].filter(Boolean));
+      for(const calendar of opened.calendars){
+        if(!selectedUrls.has(calendar.url))continue;
+        const objects=await opened.client.fetchCalendarObjects({calendar});
+        for(const object of objects||[]){
+          if(!object?.data)continue;
+          let parsed;try{parsed=ical.parseICS(object.data);}catch(error){continue;}
+          for(const event of Object.values(parsed)){
+            if(event.type!=='VEVENT'||!event.start)continue;
+            const start=event.start instanceof Date?event.start:new Date(event.start);
+            if(Number.isNaN(start.getTime())||calendarItemDate(event,start)!==date||calendarItemIsAllDay(event))continue;
+            const time=calendarItemTime(event,start);if(!time)continue;
+            const finish=event.end?(event.end instanceof Date?event.end:new Date(event.end)):new Date(start.getTime()+3600000);
+            const endTime=calendarItemTime({datetype:'date-time'},finish);
+            const [sh,sm]=time.split(':').map(Number),[eh,em]=endTime.split(':').map(Number);
+            const startMinute=sh*60+sm,endMinute=eh*60+em;
+            occupied.push([startMinute,endMinute>startMinute?endMinute:startMinute+60]);
+          }
+        }
+      }
+    }
+  }catch(error){console.warn('[INFOtype private iCloud scheduling]',error.message);}
   occupied.sort((a,b)=>a[0]-b[0]);
   const free=[]; let cursor=7*60; const endDay=22*60;
   for(const [s,e] of occupied){if(s>cursor)free.push([cursor,s]);cursor=Math.max(cursor,e);}if(cursor<endDay)free.push([cursor,endDay]);
