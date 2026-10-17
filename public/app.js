@@ -9,7 +9,7 @@ const modalBody = $('#modal-body');
 const state = {
   csrfToken: '', user: null, data: null, view: 'dashboard', search: '',
   calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-  calendarSelected: dateKST(), scheduleDate: dateKST(), schoolFetched: null, mealFetched: null, schoolWeek: null, mealWeek: null,
+  calendarSelected: dateKST(), scheduleDate: dateKST(), schoolFetched: null, mealFetched: null, schoolWeek: null, mealWeek: null, schoolChanges: null,
   googleFiles: [], previewRenderer: null, previewAnimation: null, currentModal: null,
 };
 const NAV = {
@@ -177,9 +177,8 @@ function renderSchool() {
     const menu=meal?.rows?.length?meal.rows.map(x=>x.menu).join('\n'):(meal?.message||'등록된 급식 정보가 없어요.');
     return `<section class='panel span-12'><div class='panel-header'><div class='panel-heading-group'><h2 class='section-title'>${esc(fmtDate(day.date,{weekday:true}))}</h2><p class='panel-subtitle'>${esc(day.date)}</p></div></div><div class='dashboard-grid'><div class='span-6'><h3 class='assessment-title'>시간표</h3><div class='stack-list'>${lessons}</div></div><div class='span-6'><h3 class='assessment-title'>급식 · 중식</h3><div class='meal-card'><div class='meal-content'><p class='meal-menu'>${esc(menu)}</p><p class='meal-allergens'>${esc(meal?.rows?.[0]?.calories||'')}</p></div></div></div></div></section>`;
   }).join('');
-  const changes=[];
-  for(const day of dayRows){const wd=new Date(`${day.date}T12:00:00Z`).getUTCDay();for(const r of day.rows||[]){const normal=baseline.find(x=>Number(x.weekday)===wd&&Number(x.period)===Number(r.period));if(normal&&String(normal.subject||'').trim()!==String(r.subject||'').trim())changes.push({date:day.date,period:r.period,old:normal.subject,new:r.subject});}}
-  const changedHTML=changes.length?`<div class='stack-list'>${changes.map(c=>`<div class='list-row'><span class='status-pill warning'>변경</span><div class='list-row-main'><div class='list-row-title'>${esc(fmtDate(c.date,{weekday:true}))} · ${c.period}교시</div><div class='list-row-sub'><s>${esc(c.old)}</s> → <strong>${esc(c.new)}</strong></div></div></div>`).join('')}</div>`:emptyState('확인된 변경 시간표가 없어요.',week?'저장된 기본 시간표와 비교해 다른 과목이 없어요.':'다음 주를 조회하면 저장된 기본 시간표와 비교해 변경 항목을 따로 보여줘요.');
+  const changes=state.schoolChanges||[];
+  const changedHTML=changes.length?`<div class='stack-list'>${changes.map(c=>`<div class='list-row'><span class='status-pill warning'>변경</span><div class='list-row-main'><div class='list-row-title'>${esc(fmtDate(c.date,{weekday:true}))} · ${c.period}교시</div><div class='list-row-sub'><s>${esc(c.old)}</s> → <strong>${esc(c.new)}</strong></div></div></div>`).join('')}</div>`:emptyState('아직 발견된 변경 시간표가 없어요.',week?(changes.length===0?'이 날짜를 처음 조회했거나 이전 조회와 과목 차이가 없어요. 다시 조회하면 이전 결과와 비교해 변경된 과목을 따로 표시해요.':'변경 없음'):'다음 주를 조회하면 이전에 확인한 시간표와 비교해 변경 항목을 따로 보여줘요.');
   const content=week?(changes.length||dayRows.length?cards:emptyState('다음 주 시간표가 없어요','학교 설정과 날짜를 확인해 주세요.')):emptyState('다음 주 시간표와 급식을 확인하세요','학교 정보, 학년, 반을 설정한 뒤 조회하면 월요일부터 금요일까지 보여줘요.','다음 주 불러오기','fetch-next-school-week');
   return `${pageHeading('school',`<button class='btn' data-action='open-neis-settings'>학교 정보 설정</button><button class='btn btn-primary' data-action='fetch-next-school-week'>다음 주 급식·시간표 조회</button>`)}<div class='dashboard-grid'>${panel('다음 주 학교 일정','월요일부터 금요일까지 날짜별 시간표와 중식을 함께 확인해요.',content,{span:'span-12'})}${panel('변경 시간표','저장된 기본 시간표와 NEIS 다음 주 시간표를 비교해 변경된 과목만 따로 표시해요.',changedHTML,{span:'span-12'})}${panel('학교 연결 상태',`설정 학교: ${esc(s.schoolName||'미설정')}`,`<div class='security-item'><span class='security-icon'>▦</span><div class='security-copy'><strong>${esc(s.schoolName||'학교 이름 미설정')}</strong><p>${esc(({els:'초등학교',mis:'중학교',his:'고등학교'}[s.schoolLevel]||'학교 종류 미설정'))} · ${esc(s.schoolOfficeCode||'교육청 코드 미설정')} · ${esc(s.schoolCode||'학교 코드 미설정')} · ${esc(s.schoolGrade||'학년 미설정')}학년 ${esc(s.schoolClass||'반 미설정')}반</p></div><button class='btn btn-sm' data-action='open-neis-settings'>수정</button></div><div class='inline-note'>변경 비교는 저장된 기본 시간표 기준이에요. 기본 시간표가 비어 있으면 변경 여부를 판별할 수 없어요.</div>`,{span:'span-12'})}</div>`;
 }
@@ -332,7 +331,20 @@ async function fetchNextSchoolWeek() {
     const week=await api(`/api/school/week?from=${encodeURIComponent(from)}`);
     const weekdays=week.days.filter(d=>{const n=new Date(`${d.date}T12:00:00Z`).getUTCDay();return n>=1&&n<=5;});
     const meals=await Promise.all(weekdays.map(d=>api(`/api/school/meal?date=${encodeURIComponent(d.date)}`)));
-    state.schoolWeek=week;state.mealWeek=weekdays.map((d,i)=>({...d,meal:meals[i]}));renderView();
+    const snapshotKey=`infotype-school-week-${state.user?.id||'account'}-${from}`;
+    let previous=null;
+    try { previous=JSON.parse(localStorage.getItem(snapshotKey)||'null'); } catch {}
+    const changes=[];
+    if(previous?.days) {
+      const prior=new Map();
+      for(const day of previous.days||[]) for(const row of day.rows||[]) prior.set(`${day.date}-${row.period}`,row);
+      for(const day of week.days||[]) for(const row of day.rows||[]) {
+        const old=prior.get(`${day.date}-${row.period}`);
+        if(old&&String(old.subject||'').trim()!==String(row.subject||'').trim()) changes.push({date:day.date,period:row.period,old:old.subject,new:row.subject});
+      }
+    }
+    try { localStorage.setItem(snapshotKey,JSON.stringify(week)); } catch {}
+    state.schoolWeek=week;state.mealWeek=weekdays.map((d,i)=>({...d,meal:meals[i]}));state.schoolChanges=changes;renderView();
     toast('다음 주 시간표와 급식을 불러왔어요.','success');
   } catch(e) { toast(e.message,'error');if(e.message.includes('설정')||e.message.includes('학년과 반'))openNeisModal(); }
 }
