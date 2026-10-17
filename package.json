@@ -28,6 +28,7 @@
     "pg": "^8.13.1",
     "connect-pg-simple": "^10.0.0",
     "express-async-errors": "^3.1.1",
-    "imapflow": "^1.0.181"
+    "imapflow": "^1.0.181",
+    "tsdav": "^2.2.2"
   }
 }

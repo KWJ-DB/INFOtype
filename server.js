@@ -17,6 +17,7 @@ const cron = require('node-cron');
 const ical = require('node-ical');
 const { google } = require('googleapis');
 const { ImapFlow } = require('imapflow');
+const { createDAVClient } = require('tsdav');
 const { rateLimit } = require('express-rate-limit');
 const {
   generateRegistrationOptions,
@@ -421,7 +422,7 @@ app.get('/api/bootstrap', async (req,res)=>{
   const todayTasks=tasks.filter(t=>t.due_date===today && !t.completed);
   const activeProjects=projects.filter(p=>p.status==='active');
   const progressAverage=assessments.length?Math.round(assessments.reduce((s,a)=>s+a.progress,0)/assessments.length):0;
-  const tokens={google:!!(await getIntegration(userId,'google')),gmail:!!(await getIntegration(userId,'gmail')),icloudMail:!!(await getIntegration(userId,'icloud_mail')),kakao:!!(await getIntegration(userId,'kakao')),neis:!!(await getIntegration(userId,'neis')),appleCalendar:!!(await getIntegration(userId,'apple_calendar'))};
+  const tokens={google:!!(await getIntegration(userId,'google')),gmail:!!(await getIntegration(userId,'gmail')),icloudMail:!!(await getIntegration(userId,'icloud_mail')),kakao:!!(await getIntegration(userId,'kakao')),neis:!!(await getIntegration(userId,'neis')),appleCalendar:!!(await getIntegration(userId,'apple_calendar')),appleCalDav:!!(await getIntegration(userId,'apple_caldav'))};
   const projectLogsToday=(await db.prepare('SELECT DISTINCT project_id FROM project_logs WHERE user_id=? AND log_date=?').all(userId,today)).map(r=>r.project_id);
   res.json({today,tomorrow,settings,tasks,projects,assessments,grades,files,timetable,recurringEvents,passkeys,projectLogsToday,integrations:tokens,
     summary:{fileCount:(await db.prepare('SELECT count(*) c FROM files WHERE user_id=?').get(userId)).c,tomorrowCount:tomorrowTasks.length,todayCount:todayTasks.length,activeProjects:activeProjects.length,assessmentProgress:progressAverage,upcomingDeadlines:assessments.filter(a=>a.deadline>=today && a.status!=='submitted').length}});
@@ -658,6 +659,46 @@ app.get('/calendar/feed/:token.ics',async (req,res)=>{
   const user=(await db.prepare('SELECT id FROM users WHERE calendar_token=?').get(req.params.token));if(!user)return res.status(404).send('Not found');
   res.setHeader('Content-Type','text/calendar; charset=utf-8');res.setHeader('Cache-Control','private, max-age=300');res.send(makeICS((await buildCalendarEvents(user.id,'2000-01-01','2099-12-31'))));
 });
+
+async function openIcloudCalDav(email,password) {
+  const client = await createDAVClient({serverUrl:'https://caldav.icloud.com',credentials:{username:email,password},authMethod:'Basic',defaultAccountType:'caldav'});
+  const calendars = await client.fetchCalendars();
+  return {client,calendars};
+}
+app.post('/api/calendar/icloud/connect',asyncRoute(async(req,res)=>{
+  const email=String(req.body.email||'').trim().toLowerCase();
+  const password=String(req.body.appPassword||'').replace(/[\s-]/g,'');
+  if(!email||password.length<8)return res.status(400).json({error:'iCloud 이메일과 앱 전용 암호를 확인해 주세요.'});
+  let opened;
+  try { opened=await openIcloudCalDav(email,password); } catch(e) { return res.status(400).json({error:'iCloud 연결 실패. Apple 앱 전용 암호를 확인해 주세요.'}); }
+  if(!opened.calendars.length)return res.status(400).json({error:'iCloud 캘린더를 찾을 수 없어요.'});
+  const old=await getIntegration(req.session.userId,'apple_caldav');
+  const calendars=opened.calendars.map(c=>({url:c.url,name:c.displayName||c.displayname||'iCloud 캘린더'}));
+  const selected=calendars.find(c=>c.url===old?.calendarUrl)||calendars[0];
+  await saveIntegration(req.session.userId,'apple_caldav',{email,password,calendarUrl:selected.url,calendarName:selected.name});
+  res.json({ok:true,calendar:selected,calendars});
+}));
+app.get('/api/calendar/icloud/calendars',asyncRoute(async(req,res)=>{
+  const saved=await getIntegration(req.session.userId,'apple_caldav');
+  if(!saved?.email)return res.status(400).json({error:'iCloud 캘린더를 먼저 연결해 주세요.'});
+  const opened=await openIcloudCalDav(saved.email,saved.password);
+  res.json({calendars:opened.calendars.map(c=>({url:c.url,name:c.displayName||c.displayname||'iCloud 캘린더'})),selected:saved.calendarUrl});
+}));
+app.post('/api/calendar/icloud/select',asyncRoute(async(req,res)=>{
+  const saved=await getIntegration(req.session.userId,'apple_caldav');
+  if(!saved?.email)return res.status(400).json({error:'iCloud 캘린더를 먼저 연결해 주세요.'});
+  const opened=await openIcloudCalDav(saved.email,saved.password);
+  const c=opened.calendars.find(x=>x.url===String(req.body.calendarUrl||''));
+  if(!c)return res.status(400).json({error:'캘린더를 찾을 수 없어요.'});
+  const name=c.displayName||c.displayname||'iCloud 캘린더';
+  await saveIntegration(req.session.userId,'apple_caldav',{...saved,calendarUrl:c.url,calendarName:name});
+  res.json({ok:true,calendarName:name});
+}));
+app.delete('/api/calendar/icloud/connect',async(req,res)=>{
+  await db.prepare('DELETE FROM integrations WHERE user_id=? AND provider=?').run(req.session.userId,'apple_caldav');
+  res.json({ok:true});
+});
+
 app.post('/api/calendar/apple-source',asyncRoute(async(req,res)=>{
   const url=normalizeAppleCalendarUrl(req.body.url);await fetchAppleCalendarText(url);
   await saveIntegration(req.session.userId,'apple_calendar',{url});res.json({ok:true,connected:true});
