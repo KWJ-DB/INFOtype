@@ -221,14 +221,13 @@ video {
   width: 37px;
   height: 37px;
   place-items: center;
-  color: #fff;
-  background: #19191c;
+  color: #19191c;
+  background: transparent;
   border-radius: 12px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.13);
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: -0.08em;
+  box-shadow: none;
+  overflow: hidden;
 }
+.brand-mark svg { display:block; width:100%; height:100%; }
 
 .brand-name {
   display: block;
