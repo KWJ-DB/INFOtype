@@ -11,6 +11,7 @@ import { Empty, Progress, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { DayColumn, HourLabels, rangeFor, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
+import { TimetableChanges } from '../components/neis';
 
 const SCALE = 1.15;
 
@@ -41,7 +42,8 @@ export default function Today() {
     if (b.kind === 'task') {
       const t = [...(d?.todayTasks ?? [])].find((x) => x.id === b.id);
       if (t) setEditing(t);
-    } else if (b.kind === 'lesson' || b.kind === 'recurring' || b.kind === 'change') navigate('/schedule');
+    } else if (b.kind === 'session' && b.assessmentId) navigate(`/assessments/${b.assessmentId}`);
+    else if (b.kind === 'lesson' || b.kind === 'recurring' || b.kind === 'change') navigate('/schedule');
   };
 
   const nextLesson = day?.blocks.find((b) => b.kind === 'lesson' && !b.cancelled && (b.end ?? 0) > now);
@@ -89,6 +91,8 @@ export default function Today() {
           </div>
         </div>
       </header>
+
+      <TimetableChanges limit={3} />
 
       <div className="layout-2">
         <section className="panel" aria-labelledby="tl-title">
