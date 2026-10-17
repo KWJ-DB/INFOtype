@@ -229,7 +229,7 @@ function renderIntegrations() {
   const d=state.data,connected=d.integrations,settings=d.settings||{};
   const status=yes=>`<span class='status-pill ${yes?'success':'warning'}'>${yes?'연결됨':'설정 필요'}</span>`;
   return `${pageHeading('integrations',`<button class='btn' data-nav='security'>보안 설정</button>`)}<div class='dashboard-grid'>
-  ${panel('Apple Calendar','타임테이블과 캘린더에서 Apple 일정을 함께 보고 양방향으로 동기화해요.',`<div class='integration-card'><span class='integration-mark'></span><div class='integration-copy'><div class='integration-title'>Apple Calendar · iCloud</div><div class='integration-subtitle'>여러 캘린더 선택 · 일정 가져오기 · INFOtype 일정 내보내기</div></div>${status(connected.appleCalDav)}</div><div class='form-actions'><button class='btn btn-primary' data-action='apple-calendar-settings'>${connected.appleCalDav?'캘린더 설정':'Apple 캘린더 연결'}</button>${connected.appleCalDav?`<button class='btn' data-action='apple-calendar-sync'>지금 동기화</button>`:''}<button class='btn' data-action='calendar-feed'>Apple 구독 피드</button></div><p class='form-help'>iCloud 이메일과 Apple 앱 전용 암호가 필요해요. 동기화 대상 캘린더를 모두 선택할 수 있어요. 구독 피드는 Apple 쪽에서 INFOtype 일정을 읽는 별도 방식이에요.</p>`,{span:'span-6'})}
+  ${panel('Apple Calendar','Apple 일정은 타임테이블과 월간 캘린더에 함께 표시해요.',`<div class='integration-card'><span class='integration-mark'></span><div class='integration-copy'><div class='integration-title'>iCloud 직접 동기화</div><div class='integration-subtitle'>여러 캘린더 선택 · Apple↔INFOtype 일정 동기화</div></div>${status(connected.appleCalDav)}</div><div class='form-actions'><button class='btn btn-primary' data-action='apple-calendar-settings'>${connected.appleCalDav?'캘린더 선택':'iCloud 연결'}</button>${connected.appleCalDav?`<button class='btn' data-action='apple-calendar-sync'>지금 동기화</button>`:''}</div><div class='integration-card' style='margin-top:12px'><span class='integration-mark'>↗</span><div class='integration-copy'><div class='integration-title'>공개 캘린더 구독</div><div class='integration-subtitle'>구독 URL에서 일정 읽기 전용 가져오기</div></div>${status(connected.appleCalendar)}</div><div class='form-actions'><button class='btn' data-action='apple-source-connect'>${connected.appleCalendar?'구독 URL 변경':'구독 URL 연결'}</button>${connected.appleCalendar?`<button class='btn btn-danger' data-action='disconnect-apple-source'>연결 해제</button>`:''}<button class='btn' data-action='calendar-feed'>INFOtype 일정 피드</button></div><p class='form-help'>비공개 iCloud는 앱 전용 암호를 사용하는 직접 동기화, 공개 .ics URL은 읽기 전용이에요. 두 소스를 함께 표시할 수 있어요.</p>`,{span:'span-6'})}
   ${panel('Google Drive','Drive 파일을 INFOtype로 가져오고 업로드 파일을 Drive에 복사해요.',`<div class='integration-card'><span class='integration-mark'>G</span><div class='integration-copy'><div class='integration-title'>Google Drive</div><div class='integration-subtitle'>Drive에서 가져오기 · INFOtype 업로드 파일 Drive 사본 저장</div></div>${status(connected.google)}</div><div class='form-actions'>${connected.google?`<button class='btn btn-primary' data-action='google-files'>Drive 파일 가져오기</button><button class='btn btn-danger' data-action='disconnect-google'>연결 해제</button>`:`<button class='btn btn-primary' data-action='connect-google'>Google Drive 연결</button>`}</div><p class='form-help'>Drive 연결 후 목록에서 필요한 파일을 골라 가져오세요. 사이트에 업로드한 파일은 Drive 연결이 유효하면 사본을 저장해요. OAuth 동의 화면과 리디렉션 URI 설정이 필요할 수 있어요.</p>`,{span:'span-6'})}
   ${panel('카카오톡','본인 나와의 채팅으로 테스트 메시지와 다음 날 일정 요약을 보내요.',`<div class='integration-card'><span class='integration-mark'>K</span><div class='integration-copy'><div class='integration-title'>카카오톡 알림</div><div class='integration-subtitle'>일정 · 수행평가 · 마감 요약</div></div>${status(connected.kakao)}</div><div class='form-actions'>${connected.kakao?`<button class='btn btn-primary' data-action='test-kakao'>테스트 메시지 보내기</button><button class='btn btn-danger' data-action='disconnect-kakao'>연결 해제</button>`:`<button class='btn btn-primary' data-action='connect-kakao'>카카오톡 연결</button>`}</div><form id='daily-kakao-form' class='form-grid' style='margin-top:15px'><div class='form-field full'><label class='checkbox-line'><input type='checkbox' name='dailyKakao' ${settings.dailyKakao?'checked':''}> 매일 다음 날 일정 요약 받기</label></div><div class='form-field'><label for='dailyKakaoTime'>알림 시간 (한국 시간)</label><input id='dailyKakaoTime' name='dailyKakaoTime' class='control' type='time' value='${attr(settings.dailyKakaoTime||'20:00')}'></div><div class='form-field' style='align-content:end'><button class='btn btn-primary' type='submit'>알림 설정 저장</button></div></form><p class='form-help'>카카오 개발자 앱에서 카카오 로그인, talk_message 권한, 리디렉션 URI와 서버 키 설정이 필요해요. 개인 나와의 채팅으로만 전송해요.</p>`,{span:'span-6'})}
   ${panel('학교 급식 · 시간표','NEIS 교육정보',`<div class='integration-card'><span class='integration-mark'>▦</span><div class='integration-copy'><div class='integration-title'>NEIS</div><div class='integration-subtitle'>학교·학년·반 기준 시간표와 급식</div></div>${status(Boolean(connected.neis))}</div><div class='form-actions'><button class='btn btn-primary' data-action='open-neis-settings'>학교 정보 설정</button><button class='btn' data-nav='school'>주간 시간표</button></div>`,{span:'span-6'})}
@@ -267,14 +267,25 @@ async function refreshData({silent=false}={}) {
   catch(e){if(!silent)toast(e.message,'error');throw e;}
 }
 async function loadAppleEvents(from=datePlus(-14),to=datePlus(60),rerender=true) {
-  try {
-    const data=await api(`/api/calendar/icloud/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
-    state.appleEvents=data.events||[];state.appleCalendarConnected=Boolean(data.connected);
-    if(rerender&&['schedule','calendar'].includes(state.view))renderView();
-    return state.appleEvents;
-  } catch(e) { state.appleCalendarConnected=false; if(rerender)toast(e.message||'Apple 캘린더를 불러오지 못했어요.','error'); throw e; }
+  const [privateResult,publicResult]=await Promise.allSettled([
+    api(`/api/calendar/icloud/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+    api(`/api/calendar/apple-events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
+  ]);
+  const privateData=privateResult.status==='fulfilled'?privateResult.value:{connected:false,events:[]};
+  const publicData=publicResult.status==='fulfilled'?publicResult.value:{connected:false,events:[]};
+  state.appleEvents=[
+    ...(privateData.events||[]).map(e=>({...e,sourceType:'icloud'})),
+    ...(publicData.events||[]).map(e=>({...e,calendarName:e.calendarName||'Apple 구독 캘린더',color:e.color||'#159eae',sourceType:'feed'}))
+  ];
+  state.appleCalendarConnected=Boolean(privateData.connected||publicData.connected);
+  if(rerender&&['schedule','calendar'].includes(state.view))renderView();
+  if(privateResult.status==='rejected'&&publicResult.status==='rejected')throw privateResult.reason;
+  return state.appleEvents;
 }
 function datePlusDaysFrom(value,amount) { const d=new Date(`${value}T12:00:00+09:00`);d.setDate(d.getDate()+amount);return dateKST(d); }
+function openAppleSourceModal() {
+  openModal('Apple 캘린더 구독 URL',`<div class='inline-note'>공개 구독 링크(.ics 또는 webcal)를 연결하면 일정만 읽어와 타임테이블과 캘린더에 표시해요. 비공개 iCloud 캘린더의 양방향 동기화는 아래 iCloud 연결 기능을 사용해 주세요.</div><form id='apple-source-form' class='form-grid' style='margin-top:14px'><div class='form-field full'><label for='apple-source-url'>캘린더 구독 URL</label><input class='control' id='apple-source-url' name='url' type='url' required placeholder='https://…/calendar.ics'></div><div class='form-field full form-actions'><button class='btn' type='button' data-action='modal-close'>취소</button><button class='btn btn-primary' type='submit'>연결하고 일정 불러오기</button></div></form>`,{type:'apple-source'});
+}
 async function openAppleCalendarSettings() {
   try {
     const status=state.data.integrations.appleCalDav;
@@ -465,6 +476,11 @@ async function submitForm(form) {
     case 'daily-kakao-form': {
       obj.dailyKakao=fd.has('dailyKakao');await api('/api/settings',{method:'PATCH',body:obj});await refreshData({silent:true});toast('알림 설정을 저장했어요.','success');break;
     }
+    case 'apple-source-form': {
+      await api('/api/calendar/apple-source',{method:'POST',body:obj});
+      await refreshData({silent:true});closeModal();await loadAppleEvents(datePlus(-14),datePlus(60),false);
+      toast('Apple 구독 캘린더를 연결했어요.','success');renderView();break;
+    }
     case 'icloud-connect-form': {
       const result=await api('/api/calendar/icloud/connect',{method:'POST',body:obj});
       await refreshData({silent:true});closeModal();state.data.integrations.appleCalDav=true;
@@ -535,6 +551,8 @@ document.addEventListener('click',async(e)=>{
       case 'import-ics':openModal('캘린더 가져오기',`<form id="calendar-import-form" class="dropzone" enctype="multipart/form-data"><span class="dropzone-icon">▦</span><h3>Apple 캘린더 또는 다른 앱의 .ics 파일</h3><p>가져온 일정은 INFOtype에 새 할 일로 추가돼요.</p><input name="calendar" type="file" accept=".ics,text/calendar" required><div class="form-actions"><button class="btn" type="button" data-action="modal-close">취소</button><button class="btn btn-primary" type="submit">가져오기</button></div></form>`,{type:'calendar-import'});break;
       case 'calendar-feed':openCalendarFeed();break;
       case 'apple-calendar-settings':await openAppleCalendarSettings();break;
+      case 'apple-source-connect':openAppleSourceModal();break;
+      case 'disconnect-apple-source':if(confirm('공개 캘린더 구독 연결을 해제할까요? 이미 가져온 일정은 INFOtype에 남아 있어요.')){await api('/api/calendar/apple-source',{method:'DELETE',body:{}});await refreshData({silent:true});await loadAppleEvents(datePlus(-14),datePlus(60),false);toast('공개 캘린더 연결을 해제했어요.','success');}break;
       case 'apple-calendar-sync':{button.disabled=true;try{const r=await api('/api/calendar/icloud/sync',{method:'POST',body:{}});state.appleCalendarSync=r;await refreshData({silent:true});await loadAppleEvents(datePlus(-14),datePlus(60),false);toast(r.message||'Apple 캘린더 동기화를 완료했어요.','success');if(state.currentModal==='icloud-select')await openAppleCalendarSettings();else renderView();}finally{button.disabled=false;}break;}
       case 'disconnect-apple-calendar':if(confirm('Apple 캘린더 연결을 해제할까요? INFOtype의 일정은 삭제되지 않아요.')){await api('/api/calendar/icloud/connect',{method:'DELETE',body:{}});state.appleEvents=[];state.appleCalendarConnected=false;await refreshData({silent:true});closeModal();toast('Apple 캘린더 연결을 해제했어요.','success');}break;
       case 'copy-calendar-feed':{const input=$('#calendar-feed-url');if(input){await navigator.clipboard.writeText(input.value);toast('구독 URL을 복사했어요.','success');}break;}
