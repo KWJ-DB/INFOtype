@@ -1,0 +1,12 @@
+node_modules/
+web/node_modules/
+web/dist/
+data/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+test-results/
+netlify-site/public/

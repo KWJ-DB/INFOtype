@@ -1,0 +1,120 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Table2 } from 'lucide-react';
+import { get, post } from '../lib/api';
+import { useSession } from '../lib/session';
+import { relativeTime } from '../lib/format';
+import type { Gradebook, GradebookFull, Scale } from '../lib/types';
+import { Dialog, Empty, Field, Skeleton, useAction } from '../components/ui';
+
+export const LETTER_COLORS: Record<string, string> = { A: 'var(--g1)', B: 'var(--g2)', C: 'var(--faint)', D: 'var(--warn)', E: 'var(--g3)', P: 'var(--g1)', F: 'var(--g3)' };
+
+export function Distribution({ dist }: { dist: Record<string, number> }) {
+  const total = Object.values(dist).reduce((a, b) => a + b, 0);
+  if (!total) return <div className="distribution" />;
+  return (
+    <div className="stack-sm" style={{ gap: 4 }}>
+      <div className="distribution" role="img" aria-label={Object.entries(dist).map(([k, v]) => `${k} ${v}명`).join(', ')}>
+        {Object.entries(dist).map(([k, v]) => v > 0 && <i key={k} style={{ width: `${(v / total) * 100}%`, background: LETTER_COLORS[k] }} />)}
+      </div>
+      <div className="row-wrap tiny muted" style={{ gap: 10 }}>
+        {Object.entries(dist).map(([k, v]) => <span key={k}>{k} {v}</span>)}
+      </div>
+    </div>
+  );
+}
+
+export default function Grades() {
+  const { settings } = useSession();
+  const teacher = settings.role !== 'student';
+  const [creating, setCreating] = useState(false);
+  const { data, isLoading } = useQuery({ queryKey: ['gradebooks'], queryFn: () => get<Gradebook[]>('/api/gradebooks') });
+  const terms = new Map<string, Gradebook[]>();
+  for (const b of data ?? []) {
+    const k = `${b.school_year}학년 ${b.semester}학기`;
+    terms.set(k, [...(terms.get(k) ?? []), b]);
+  }
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>{teacher ? '성적 관리' : '내 성적'}</h1>
+          <p>평가 항목과 반영 비율, 루브릭을 정하면 환산 점수와 성취도(A–E)를 바로 계산해요.</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 성적표 만들기</button>
+      </div>
+      {isLoading ? <Skeleton h={160} /> : !data?.length ? (
+        <div className="panel">
+          <Empty icon={<Table2 />} title="성적표가 없어요" action={<button className="btn btn-sm" onClick={() => setCreating(true)}>성적표 만들기</button>}>
+            {teacher ? '반별로 성적표를 만들고 학생 명단을 붙여 넣으세요. 다른 반은 복제하면 항목이 그대로 따라와요.' : '과목마다 성적표를 만들어 지필·수행 점수를 넣으면 환산 점수가 계산돼요.'}
+          </Empty>
+        </div>
+      ) : (
+        [...terms.entries()].map(([term, books]) => (
+          <section key={term} className="stack">
+            <h2 style={{ fontSize: 15 }} className="muted">{term}</h2>
+            <div className="cards">
+              {books.map((b) => (
+                <Link key={b.id} to={`/grades/${b.id}`} className="card">
+                  <div className="between">
+                    <span className="badge">{b.subject || '과목 미정'}</span>
+                    {b.weightSum !== 100 && <span className="badge badge-warn">비율 합 {b.weightSum}%</span>}
+                  </div>
+                  <h3>{b.title}{b.class_label ? ` · ${b.class_label}` : ''}</h3>
+                  <div className="row-wrap small muted" style={{ gap: 14 }}>
+                    <span>{teacher ? `학생 ${b.student_count}명` : ''}</span>
+                    <span>항목 {b.item_count}개</span>
+                    {b.summary?.average != null && <span>평균 <b className="num" style={{ color: 'var(--ink)' }}>{b.summary.average}</b></span>}
+                  </div>
+                  {b.distribution && <Distribution dist={b.distribution} />}
+                  <div className="card-foot"><span>{relativeTime(b.updated_at)} 수정</span><span>{b.scale}</span></div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))
+      )}
+      {creating && <NewGradebook onClose={() => setCreating(false)} />}
+    </div>
+  );
+}
+
+function NewGradebook({ onClose }: { onClose: () => void }) {
+  const { settings } = useSession();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const run = useAction();
+  const [f, setF] = useState({ title: '', subject: '', class_label: '', school_year: settings.defaultSchoolYear, semester: settings.defaultSemester, scale: 'A-E' as Scale, preset: 'written-performance' });
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const r = await run(() => post<GradebookFull>('/api/gradebooks', { ...f, title: f.title || f.subject }), '성적표를 만들었어요.');
+    if (r) {
+      qc.invalidateQueries({ queryKey: ['gradebooks'] });
+      navigate(`/grades/${r.book.id}`);
+    }
+  }
+  return (
+    <Dialog title="성적표 만들기" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="book-form">만들기</button></>}>
+      <form id="book-form" className="stack" onSubmit={save}>
+        <div className="grid-2">
+          <Field label="과목"><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} placeholder="정보" /></Field>
+          <Field label="반 (선택)"><input className="input" value={f.class_label} onChange={(e) => setF({ ...f, class_label: e.target.value })} maxLength={80} placeholder="2-3" /></Field>
+        </div>
+        <Field label="성적표 이름" hint="비우면 과목 이름을 써요."><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={120} placeholder={f.subject || '2학기 정보'} /></Field>
+        <div className="grid-3">
+          <Field label="학년"><select className="select" value={f.school_year} onChange={(e) => setF({ ...f, school_year: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
+          <Field label="학기"><select className="select" value={f.semester} onChange={(e) => setF({ ...f, semester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
+          <Field label="성취도"><select className="select" value={f.scale} onChange={(e) => setF({ ...f, scale: e.target.value as Scale })}><option value="A-E">A–E (5단계)</option><option value="A-C">A–C (3단계)</option><option value="P/F">P/F</option></select></Field>
+        </div>
+        <Field label="시작 항목">
+          <select className="select" value={f.preset} onChange={(e) => setF({ ...f, preset: e.target.value })}>
+            <option value="written-performance">지필 60% + 수행 40%</option>
+            <option value="blank">비어 있는 성적표</option>
+          </select>
+        </Field>
+      </form>
+    </Dialog>
+  );
+}

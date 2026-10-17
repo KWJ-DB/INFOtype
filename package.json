@@ -1,34 +1,50 @@
 {
-  "name": "infotype-personal-workspace",
-  "version": "1.0.0",
+  "name": "infotype",
+  "version": "2.0.0",
   "private": true,
-  "description": "INFOtype personal workspace with Supabase PostgreSQL and Storage backend",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js",
-    "check": "node --check server.js && node --check public/app.js && node --check netlify-site/public/app.js"
-  },
+  "description": "INFOtype — 수업·평가·일정·프로젝트·파일을 한곳에서 관리하는 개인 워크스페이스",
+  "type": "module",
+  "main": "server/index.js",
   "engines": {
     "node": ">=20.11"
   },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "concurrently -k -n api,web -c gray,blue \"node --watch-path=server server/index.js\" \"npm --prefix web run dev\"",
+    "dev:api": "node --watch-path=server server/index.js",
+    "build": "npm --prefix web ci && npm --prefix web run build",
+    "migrate": "node server/db/migrate-cli.js",
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
+    "typecheck": "tsc -p jsconfig.json",
+    "check": "npm run typecheck && npm test && npm --prefix web run typecheck"
+  },
   "dependencies": {
-    "@simplewebauthn/browser": "^13.1.2",
-    "@simplewebauthn/server": "^13.1.2",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "express-rate-limit": "^7.5.0",
-    "express-session": "^1.18.1",
-    "googleapis": "^144.0.0",
-    "helmet": "^8.0.0",
-    "multer": "^2.0.2",
-    "node-cron": "^3.0.3",
-    "node-ical": "^0.20.1",
-    "three": "^0.172.0",
-    "pg": "^8.13.1",
+    "@googleapis/drive": "^20.0.0",
+    "@googleapis/gmail": "^16.0.0",
+    "@simplewebauthn/server": "^13.2.2",
     "connect-pg-simple": "^10.0.0",
-    "express-async-errors": "^3.1.1",
-    "imapflow": "^1.0.181",
-    "tsdav": "^2.2.2"
+    "dotenv": "^16.5.0",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.1",
+    "express-session": "^1.18.2",
+    "google-auth-library": "10.5.0",
+    "helmet": "^8.1.0",
+    "imapflow": "^1.0.191",
+    "multer": "^2.0.2",
+    "node-cron": "^4.2.1",
+    "node-ical": "^0.21.0",
+    "pg": "^8.16.3",
+    "pino": "^9.7.0",
+    "tsdav": "^2.1.5",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/express-session": "^1.18.2",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^22.16.5",
+    "@types/pg": "^8.15.4",
+    "concurrently": "^9.2.0",
+    "typescript": "^5.8.3"
   }
 }

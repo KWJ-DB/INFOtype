@@ -1,0 +1,79 @@
+// @ts-check
+import { one, exec, many } from '../db/pool.js';
+import { decryptJSON, encryptJSON, decryptText } from './crypto.js';
+
+/** Providers whose credentials live encrypted in public.integrations. */
+export const PROVIDERS = ['google', 'gmail', 'icloud_mail', 'kakao', 'neis', 'apple_calendar', 'apple_caldav', 'apple_ics_import'];
+
+/** @returns {Promise<any | null>} decrypted credentials */
+export async function getIntegration(/** @type {string} */ userId, /** @type {string} */ provider) {
+  const row = await one('SELECT tokens_enc FROM integrations WHERE user_id=$1 AND provider=$2', [userId, provider]);
+  if (!row) return null;
+  try {
+    return decryptJSON(row.tokens_enc);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveIntegration(/** @type {string} */ userId, /** @type {string} */ provider, /** @type {unknown} */ data) {
+  await exec(
+    `INSERT INTO integrations(user_id, provider, tokens_enc, updated_at) VALUES($1,$2,$3,now())
+     ON CONFLICT(user_id, provider) DO UPDATE SET tokens_enc=excluded.tokens_enc, updated_at=excluded.updated_at`,
+    [userId, provider, encryptJSON(data)],
+  );
+}
+
+export async function deleteIntegration(/** @type {string} */ userId, /** @type {string} */ provider) {
+  await exec('DELETE FROM integrations WHERE user_id=$1 AND provider=$2', [userId, provider]);
+}
+
+/** Which providers are connected, without decrypting anything. */
+export async function integrationStatus(/** @type {string} */ userId) {
+  const rows = await many('SELECT provider, updated_at FROM integrations WHERE user_id=$1', [userId]);
+  const map = new Map(rows.map((r) => [r.provider, r.updated_at]));
+  return Object.fromEntries(PROVIDERS.map((p) => [p, map.has(p) ? { connected: true, updatedAt: map.get(p) } : { connected: false }]));
+}
+
+export async function getUser(/** @type {string} */ userId) {
+  return one('SELECT * FROM users WHERE id=$1', [userId]);
+}
+
+export function userSettings(/** @type {any} */ user) {
+  const raw = user?.settings_json;
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  return raw;
+}
+
+export async function saveSettings(/** @type {string} */ userId, /** @type {Record<string, unknown>} */ settings) {
+  await exec('UPDATE users SET settings_json=$1 WHERE id=$2', [JSON.stringify(settings), userId]);
+}
+
+export function maskPhone(/** @type {string} */ phone) {
+  const s = String(phone || '');
+  if (s.length < 8) return '등록된 번호';
+  const local = s.startsWith('+82') ? `0${s.slice(3)}` : s;
+  return `${local.slice(0, 3)}-••••-${local.slice(-4)}`;
+}
+
+export function userPhone(/** @type {any} */ user) {
+  try {
+    return decryptText(user.phone_enc);
+  } catch {
+    return '';
+  }
+}
+
+/** Throws unless the row exists and belongs to the user. */
+export async function owned(/** @type {string} */ table, /** @type {string} */ id, /** @type {string} */ userId) {
+  if (!/^[a-z_]+$/.test(table)) throw new Error('bad table');
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return undefined;
+  return one(`SELECT * FROM ${table} WHERE id=$1 AND user_id=$2`, [id, userId]);
+}

@@ -1,0 +1,108 @@
+// @ts-check
+import { Router } from 'express';
+import { buildSet, exec, many, one, tx } from '../db/pool.js';
+import { uuid } from '../lib/crypto.js';
+import { addDays, isValidDate, todayKST } from '../lib/dates.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
+import { autoPlace } from '../lib/scheduler.js';
+import { busyForRange } from './schedule.js';
+
+const router = Router();
+
+const taskSchema = z.object({
+  title: zTitle(220, '할 일'),
+  description: zText(5000).default(''),
+  due_date: zDate.default(() => todayKST()),
+  start_time: zTimeOrNull.default(null),
+  duration_minutes: zInt(5, 1440).default(30),
+  category: zText(40).default('할 일'),
+  priority: z.enum(['low', 'normal', 'high']).default('normal'),
+  completed: z.boolean().default(false),
+  project_id: zUuidOrNull.default(null),
+  assessment_id: zUuidOrNull.default(null),
+  deadline: z.union([z.literal(''), z.null(), zDate]).transform((v) => v || null).default(null),
+});
+const patchSchema = taskSchema.partial();
+
+/** Ensure linked project/assessment belong to the user. */
+async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?: string | null, assessment_id?: string | null }} */ b) {
+  if (b.project_id && !(await one('SELECT 1 FROM projects WHERE id=$1 AND user_id=$2', [b.project_id, userId]))) throw badRequest('연결할 프로젝트를 찾을 수 없어요.');
+  if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
+}
+
+router.get('/', async (req, res) => {
+  const from = isValidDate(req.query.from) ? String(req.query.from) : null;
+  const to = isValidDate(req.query.to) ? String(req.query.to) : null;
+  const params = [req.session.userId];
+  let where = 'user_id=$1';
+  if (from) where += ` AND due_date >= $${params.push(from)}`;
+  if (to) where += ` AND due_date <= $${params.push(to)}`;
+  if (req.query.open === '1') where += ' AND completed=false';
+  if (typeof req.query.project === 'string') where += ` AND project_id = $${params.push(req.query.project)}`;
+  res.json(await many(`SELECT * FROM tasks WHERE ${where} ORDER BY due_date, start_time NULLS LAST, created_at LIMIT 1000`, params));
+});
+
+router.post('/', async (req, res) => {
+  const b = parse(taskSchema, req.body);
+  await checkLinks(req.session.userId, b);
+  const row = await one(
+    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline],
+  );
+  res.status(201).json(row);
+});
+
+router.patch('/:id', async (req, res) => {
+  const patch = parse(patchSchema, req.body);
+  await checkLinks(req.session.userId, patch);
+  const { sql, values, count } = buildSet(patch, 3);
+  if (!count) throw badRequest('바꿀 내용이 없어요.');
+  const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
+  if (!row) throw notFound('할 일을 찾을 수 없어요.');
+  res.json(row);
+});
+
+router.delete('/:id', async (req, res) => {
+  if (!(await exec('DELETE FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('할 일을 찾을 수 없어요.');
+  res.json({ ok: true });
+});
+
+/**
+ * Auto-place unscheduled open tasks into free time.
+ * Considers tasks due between `from` and `to` (default: today … +6 days).
+ */
+router.post('/auto-place', async (req, res) => {
+  const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional() }), req.body);
+  const today = todayKST();
+  const from = body.from && body.from > today ? body.from : today;
+  const to = body.to ?? addDays(from, 6);
+  if (to < from || to > addDays(from, 31)) throw badRequest('기간은 최대 한 달까지 고를 수 있어요.');
+  const userId = req.session.userId;
+  const params = /** @type {unknown[]} */ ([userId, from, to]);
+  let extra = '';
+  if (body.ids?.length) extra = ` AND id = ANY($${params.push(body.ids)}::uuid[])`;
+  const tasks = await many(`SELECT id, COALESCE(deadline, due_date)::text AS due_date, duration_minutes, priority FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND due_date BETWEEN $2 AND $3${extra}`, params);
+  if (!tasks.length) return res.json({ placed: [], unplaced: [], message: '시간을 정할 할 일이 없어요.' });
+  const { free } = await busyForRange(userId, from, to);
+  const result = autoPlace(/** @type {any[]} */ (tasks), free);
+  await tx(async (client) => {
+    for (const p of result.placed) {
+      await exec(
+        `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, updated_at=now()
+         WHERE id=$3 AND user_id=$4`,
+        [p.date, p.start_time, p.id, userId],
+        client,
+      );
+    }
+  });
+  res.json({
+    ...result,
+    message: result.placed.length
+      ? `${result.placed.length}개 할 일을 빈 시간에 배치했어요.${result.unplaced.length ? ` ${result.unplaced.length}개는 시간이 부족해요.` : ''}`
+      : '빈 시간이 부족해 배치하지 못했어요.',
+  });
+});
+
+export default router;

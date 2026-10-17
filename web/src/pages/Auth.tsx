@@ -1,0 +1,237 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { Fingerprint, Info, KeyRound } from 'lucide-react';
+import { get, post, setCsrf } from '../lib/api';
+import { Field, useToast } from '../components/ui';
+
+type Status = { registrationOpen: boolean; setupSecretConfigured: boolean; rpId: string; secureOrigin: boolean; csrfToken: string };
+type Origin = { x: number; y: number };
+
+export function passkeyError(error: unknown) {
+  const e = error as { name?: string; message?: string };
+  if (e?.name === 'NotAllowedError') return '패스키 확인이 취소되었거나 시간이 지났어요.';
+  if (e?.name === 'InvalidStateError') return '이 기기에는 이미 패스키가 등록되어 있어요.';
+  if (e?.name === 'SecurityError') return '이 주소에서는 패스키를 쓸 수 없어요. HTTPS 주소와 서버의 RP_ID 설정을 확인해 주세요.';
+  return e?.message || '패스키를 처리하지 못했어요.';
+}
+
+export async function createPasskey(name?: string) {
+  const options = await post<Parameters<typeof startRegistration>[0]['optionsJSON']>('/api/auth/passkey/register/options');
+  const response = await startRegistration({ optionsJSON: options });
+  return post('/api/auth/passkey/register/verify', { response, name });
+}
+
+function originOf(el: HTMLElement | null): Origin {
+  const r = el?.getBoundingClientRect();
+  return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: innerWidth / 2, y: innerHeight / 2 };
+}
+
+const BELL = [
+  { t: '08:40', label: '2학년 3반 정보', g: 'g2' },
+  { t: '09:40', label: '1학년 1반 정보', g: 'g1' },
+  { t: '10:40', label: '빈 시간 · 채점 50분', g: '' },
+  { t: '11:40', label: '3학년 2반 인공지능', g: 'g3' },
+  { t: '13:30', label: '교과 협의회', g: '' },
+];
+
+export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin) => Promise<void> }) {
+  const toast = useToast();
+  const { data: status } = useQuery({ queryKey: ['auth-status'], queryFn: () => get<Status>('/api/auth/status') });
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [busy, setBusy] = useState(false);
+  const loginBtn = useRef<HTMLButtonElement>(null);
+  const supported = typeof window !== 'undefined' && browserSupportsWebAuthn();
+
+  useEffect(() => {
+    if (status) setCsrf(status.csrfToken);
+  }, [status]);
+
+  async function login() {
+    setBusy(true);
+    try {
+      const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
+      const response = await startAuthentication({ optionsJSON: options });
+      const result = await post<{ csrfToken: string }>('/api/auth/passkey/verify', { response });
+      setCsrf(result.csrfToken);
+      await onSignedIn(originOf(loginBtn.current));
+    } catch (error) {
+      toast(passkeyError(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth">
+      <section className="auth-art" aria-hidden="true">
+        <div>
+          <div className="brand" style={{ padding: 0, color: 'inherit' }}>
+            <img className="brand-mark" src="/favicon.svg" alt="" style={{ filter: 'invert(1) hue-rotate(180deg)' }} />
+            INFOtype
+          </div>
+        </div>
+        <div>
+          <h1>종이 울리기 전에, 오늘이 정리돼요.</h1>
+          <p>시간표, 평가, 성적, 프로젝트 기록과 파일을 한곳에서. 빈 시간에는 할 일이 알아서 들어가요.</p>
+        </div>
+        <div className="bell">
+          {BELL.map((b) => (
+            <div className="bell-row" key={b.t}>
+              <span>{b.t}</span>
+              <span className={`bell-bar ${b.g}`}>{b.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="auth-form">
+        <div className="auth-form-inner">
+          {needsPasskey ? (
+            <PasskeySetup onDone={(o) => onSignedIn(o)} />
+          ) : mode === 'login' ? (
+            <>
+              <div className="stack-sm">
+                <h1>다시 오셨네요</h1>
+                <p className="muted">이 기기의 Face ID, 지문 또는 화면 잠금으로 로그인해요.</p>
+              </div>
+              {!supported && (
+                <div className="notice notice-warn">
+                  <Info />
+                  <span>이 브라우저는 패스키를 지원하지 않아요. Safari, Chrome, Edge 최신 버전에서 열어 주세요.</span>
+                </div>
+              )}
+              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={login} disabled={busy || !supported}>
+                {busy && <span className="key-pulse" />}
+                <Fingerprint /> {busy ? '기기에서 확인하는 중…' : '패스키로 로그인'}
+              </button>
+              {status?.registrationOpen && (
+                <>
+                  <div className="divider">처음이신가요</div>
+                  <button className="btn btn-block" onClick={() => setMode('register')}>
+                    계정 만들기
+                  </button>
+                </>
+              )}
+              <p className="tiny faint">비밀번호를 저장하지 않아요. 로그인 정보는 기기의 패스키(iCloud 키체인, Google 비밀번호 관리자 등)에 보관돼요.</p>
+            </>
+          ) : (
+            <Register status={status} onBack={() => setMode('login')} />
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ name: '', phone: '', dob: '', setupSecret: '', agreeTerms: false, noticeConsent: false });
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await post<{ csrfToken: string }>('/api/auth/register', form);
+      setCsrf(r.csrfToken);
+      window.location.reload();
+    } catch (error) {
+      toast((error as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={submit}>
+      <div className="stack-sm">
+        <h1>계정 만들기</h1>
+        <p className="muted">한 번만 등록하면, 다음부터는 패스키로 바로 들어와요.</p>
+      </div>
+      {status && !status.setupSecretConfigured && (
+        <div className="notice notice-warn">
+          <Info />
+          <span>서버에 등록 보안키(INITIAL_REGISTRATION_SECRET)가 아직 설정되지 않았어요.</span>
+        </div>
+      )}
+      <Field label="이름">
+        <input className="input" value={form.name} onChange={set('name')} autoComplete="name" required maxLength={40} />
+      </Field>
+      <div className="grid-2">
+        <Field label="휴대전화 번호">
+          <input className="input" value={form.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel" placeholder="010-1234-5678" required />
+        </Field>
+        <Field label="생년월일">
+          <input className="input" type="date" value={form.dob} onChange={set('dob')} autoComplete="bday" required />
+        </Field>
+      </div>
+      <Field label="등록 보안키" hint="서버를 설정할 때 정한 키예요. 다른 사람이 계정을 만들지 못하게 막아요.">
+        <input className="input" type="password" value={form.setupSecret} onChange={set('setupSecret')} autoComplete="off" required />
+      </Field>
+      <div className="stack-sm">
+        <label className="check">
+          <input type="checkbox" checked={form.agreeTerms} onChange={set('agreeTerms')} required />
+          <span>
+            개인정보 수집·이용에 동의해요 <span className="muted">(필수)</span>
+            <span className="tiny muted" style={{ display: 'block' }}>
+              전화번호는 암호화하고 생년월일은 되돌릴 수 없는 형태로만 보관해요.
+            </span>
+          </span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={form.noticeConsent} onChange={set('noticeConsent')} />
+          <span>
+            일정 알림·공지 수신에 동의해요 <span className="muted">(선택)</span>
+          </span>
+        </label>
+      </div>
+      <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
+        {busy ? '확인하는 중…' : '다음: 패스키 만들기'}
+      </button>
+      <button type="button" className="btn btn-ghost" onClick={onBack}>
+        이미 계정이 있어요
+      </button>
+    </form>
+  );
+}
+
+function PasskeySetup({ onDone }: { onDone: (o: Origin) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  async function create() {
+    setBusy(true);
+    try {
+      await createPasskey();
+      onDone(originOf(btn.current));
+    } catch (error) {
+      toast(passkeyError(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack">
+      <div className="stack-sm">
+        <h1>패스키를 만들어 주세요</h1>
+        <p className="muted">마지막 단계예요. 이 기기의 생체 인증으로 로그인 키를 만들어요. iCloud 키체인에 저장하면 iPhone, iPad, Mac에서 함께 쓸 수 있어요.</p>
+      </div>
+      <button ref={btn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={create} disabled={busy}>
+        {busy && <span className="key-pulse" />}
+        <KeyRound /> {busy ? '기기에서 확인하는 중…' : '패스키 만들기'}
+      </button>
+      <button
+        className="btn btn-ghost"
+        onClick={async () => {
+          await post('/api/auth/logout').catch(() => {});
+          window.location.reload();
+        }}
+      >
+        나중에 하기 (로그아웃)
+      </button>
+    </div>
+  );
+}

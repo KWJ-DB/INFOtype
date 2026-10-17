@@ -1,0 +1,67 @@
+/** Thin fetch wrapper: JSON in/out, session cookie, CSRF header, Korean error messages. */
+
+let csrfToken = '';
+export const setCsrf = (token: string | undefined) => {
+  if (token) csrfToken = token;
+};
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
+    super(message);
+  }
+}
+
+type Options = { method?: string; body?: unknown; signal?: AbortSignal };
+
+export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+  const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  let body: BodyInit | undefined;
+  if (opts.body instanceof FormData) body = opts.body;
+  else if (opts.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(opts.body);
+  }
+  if (method !== 'GET') {
+    if (!csrfToken) await refreshCsrf();
+    headers['X-CSRF-Token'] = csrfToken;
+  }
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal });
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') throw error;
+    throw new ApiError(0, '네트워크에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.');
+  }
+  const type = res.headers.get('content-type') ?? '';
+  const data = type.includes('application/json') ? await res.json().catch(() => null) : await res.text();
+  if (!res.ok) {
+    const message = (data && typeof data === 'object' && 'error' in data ? String((data as { error: string }).error) : '') || `요청을 처리하지 못했어요. (${res.status})`;
+    const code = data && typeof data === 'object' && 'code' in data ? String((data as { code: string }).code) : undefined;
+    if (res.status === 403 && code === 'CSRF') {
+      await refreshCsrf();
+    }
+    if (res.status === 401 && code === 'AUTH_REQUIRED') window.dispatchEvent(new Event('infotype:signed-out'));
+    throw new ApiError(res.status, message, code);
+  }
+  return data as T;
+}
+
+export async function refreshCsrf() {
+  const r = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+  const d = await r.json();
+  csrfToken = d.csrfToken;
+}
+
+export const get = <T>(path: string) => api<T>(path);
+export const post = <T>(path: string, body: unknown = {}) => api<T>(path, { method: 'POST', body });
+export const put = <T>(path: string, body: unknown = {}) => api<T>(path, { method: 'PUT', body });
+export const patch = <T>(path: string, body: unknown = {}) => api<T>(path, { method: 'PATCH', body });
+export const del = <T>(path: string) => api<T>(path, { method: 'DELETE' });
+
+export const qs = (params: Record<string, string | number | boolean | undefined | null>) => {
+  const s = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') s.set(k, String(v));
+  const str = s.toString();
+  return str ? `?${str}` : '';
+};

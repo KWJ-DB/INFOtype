@@ -1,0 +1,240 @@
+// @ts-check
+import { Router } from 'express';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from '@simplewebauthn/server';
+import { config } from '../config.js';
+import { exec, many, one } from '../db/pool.js';
+import { dobHash, encryptText, phoneHash, randomToken, safeEqual, uuid } from '../lib/crypto.js';
+import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized, unavailable } from '../lib/errors.js';
+import { getUser } from '../lib/accounts.js';
+import { parse, z, zDate, zText } from '../lib/validate.js';
+import { authLimiter, ensureCsrf } from '../middleware.js';
+
+const router = Router();
+
+/** Normalise Korean and international numbers to E.164. */
+export function normalizePhone(/** @type {string} */ input) {
+  let n = String(input || '').replace(/[\s().-]/g, '');
+  if (/^10\d{7,8}$/.test(n)) n = `+82${n}`;
+  if (/^01[016789]\d{7,8}$/.test(n)) n = `+82${n.slice(1)}`;
+  if (/^82\d+$/.test(n)) n = `+${n}`;
+  if (!/^\+[1-9]\d{7,14}$/.test(n)) throw badRequest('휴대전화 번호를 확인해 주세요. 예: 010-1234-5678');
+  return n;
+}
+
+const regenerate = (/** @type {import('express').Request} */ req) =>
+  new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve(undefined))));
+
+async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId) {
+  await regenerate(req);
+  req.session.userId = userId;
+  req.session.csrfToken = randomToken();
+  return req.session.csrfToken;
+}
+
+const passkeyRows = (/** @type {string} */ userId) =>
+  many('SELECT id, name, credential_id, device_type, backed_up, created_at, last_used_at, transports_json FROM passkeys WHERE user_id=$1 ORDER BY created_at', [userId]);
+
+router.get('/csrf', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ csrfToken: ensureCsrf(req) });
+});
+
+router.get('/status', async (req, res) => {
+  const users = Number((await one('SELECT count(*)::int AS c FROM users'))?.c || 0);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    authenticated: Boolean(req.session.userId),
+    registrationOpen: users === 0 || config.allowAdditionalUsers,
+    setupSecretConfigured: Boolean(config.initialRegistrationSecret),
+    rpId: config.rpId,
+    secureOrigin: config.baseUrl.startsWith('https://') || config.baseUrl.startsWith('http://localhost'),
+    csrfToken: ensureCsrf(req),
+  });
+});
+
+const registerSchema = z.object({
+  name: zText(40).min(1, '이름을 입력해 주세요.'),
+  phone: z.string().min(1, '휴대전화 번호를 입력해 주세요.'),
+  dob: zDate,
+  setupSecret: z.string().min(1, '등록 보안키를 입력해 주세요.'),
+  agreeTerms: z.literal(true, { errorMap: () => ({ message: '개인정보 처리에 동의해 주세요.' }) }),
+  noticeConsent: z.boolean().default(false),
+});
+
+router.post('/register', authLimiter, async (req, res) => {
+  const body = parse(registerSchema, req.body);
+  if (!config.initialRegistrationSecret) throw unavailable('서버에 INITIAL_REGISTRATION_SECRET이 설정되지 않았어요.');
+  if (!safeEqual(body.setupSecret, config.initialRegistrationSecret)) throw new HttpError(401, '등록 보안키가 올바르지 않아요.');
+  if (body.dob > new Date().toISOString().slice(0, 10)) throw badRequest('생년월일을 확인해 주세요.');
+  const phone = normalizePhone(body.phone);
+  const hash = phoneHash(phone);
+  const dobDigest = dobHash(body.dob);
+
+  let user = await one('SELECT * FROM users WHERE phone_hash=$1', [hash]);
+  if (user) {
+    const keys = Number((await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [user.id]))?.c || 0);
+    if (keys > 0) throw conflict('이미 패스키가 등록된 계정이에요. 패스키로 로그인해 주세요.');
+    if (user.dob_hash && user.dob_hash !== dobDigest) throw new HttpError(401, '휴대전화 번호 또는 생년월일을 확인해 주세요.');
+    await exec('UPDATE users SET dob_hash=$1, display_name=$2, notice_consent=$3, consent_at=now() WHERE id=$4', [dobDigest, body.name, body.noticeConsent, user.id]);
+  } else {
+    const total = Number((await one('SELECT count(*)::int AS c FROM users'))?.c || 0);
+    if (total > 0 && !config.allowAdditionalUsers) throw forbidden('이미 계정이 만들어졌어요. 등록된 패스키로 로그인해 주세요.');
+    const id = uuid();
+    await exec(
+      `INSERT INTO users(id, phone_hash, phone_enc, dob_hash, display_name, notice_consent, consent_at, settings_json, calendar_token, created_at)
+       VALUES($1,$2,$3,$4,$5,$6,now(),'{}',$7,now())`,
+      [id, hash, encryptText(phone), dobDigest, body.name, body.noticeConsent, randomToken()],
+    );
+    user = await getUser(id);
+  }
+  const csrfToken = await signIn(req, /** @type {any} */ (user).id);
+  res.status(201).json({ ok: true, passkeyRequired: true, csrfToken });
+});
+
+// Passkey sign-in ---------------------------------------------------------------
+router.post('/passkey/options', authLimiter, async (req, res) => {
+  const options = await generateAuthenticationOptions({ rpID: config.rpId, userVerification: 'required', allowCredentials: [], timeout: 60_000 });
+  req.session.webauthn = { challenge: options.challenge, mode: 'authentication' };
+  res.json(options);
+});
+
+router.post('/passkey/verify', authLimiter, async (req, res) => {
+  const response = req.body?.response;
+  const pending = req.session.webauthn;
+  if (!pending || pending.mode !== 'authentication' || !response?.id) throw badRequest('인증 요청이 만료되었어요. 다시 시도해 주세요.');
+  delete req.session.webauthn;
+  const passkey = await one('SELECT * FROM passkeys WHERE credential_id=$1', [response.id]);
+  if (!passkey) throw unauthorized('이 기기의 패스키가 INFOtype에 등록되어 있지 않아요.');
+  let result;
+  try {
+    result = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: pending.challenge,
+      expectedOrigin: config.baseUrl,
+      expectedRPID: config.rpId,
+      requireUserVerification: true,
+      credential: {
+        id: passkey.credential_id,
+        publicKey: Buffer.from(passkey.public_key, 'base64url'),
+        counter: Number(passkey.counter),
+        transports: Array.isArray(passkey.transports_json) ? passkey.transports_json : [],
+      },
+    });
+  } catch {
+    throw unauthorized('패스키를 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+  if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
+  await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
+  const user = await getUser(passkey.user_id);
+  const csrfToken = await signIn(req, passkey.user_id);
+  res.json({ ok: true, csrfToken, name: user?.display_name || '' });
+});
+
+router.post('/logout', (req, res, next) => {
+  const sent = req.get('x-csrf-token');
+  if (req.session.userId && (!sent || sent !== req.session.csrfToken)) return next(new HttpError(403, '보안 토큰이 만료되었어요.'));
+  req.session.destroy(() => {
+    res.clearCookie('infotype.sid');
+    res.json({ ok: true });
+  });
+});
+
+if (config.isTest) {
+  // Test-only sign-in. Never mounted outside NODE_ENV=test.
+  router.post('/test-login', async (req, res) => {
+    let id = req.body?.userId;
+    if (!id) {
+      id = uuid();
+      await exec(`INSERT INTO users(id, phone_hash, phone_enc, display_name, settings_json, calendar_token) VALUES($1,$2,$3,$4,'{}',$5)`, [
+        id, `test-${id}`, encryptText('+821000000000'), '테스트', randomToken(),
+      ]);
+    }
+    res.json({ csrfToken: await signIn(req, id), userId: id });
+  });
+}
+
+export default router;
+
+// Signed-in passkey management (mounted behind requireAuth + CSRF) ---------------
+export const passkeyAccountRoutes = Router();
+
+passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => {
+  const user = await getUser(req.session.userId);
+  if (!user) throw unauthorized();
+  const existing = await passkeyRows(user.id);
+  const options = await generateRegistrationOptions({
+    rpName: config.rpName,
+    rpID: config.rpId,
+    userID: new TextEncoder().encode(user.id),
+    userName: user.display_name ? `${user.display_name} · INFOtype` : `infotype-${user.id.slice(0, 8)}`,
+    userDisplayName: user.display_name || 'INFOtype 계정',
+    attestationType: 'none',
+    authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    excludeCredentials: existing.map((p) => ({ id: p.credential_id, transports: Array.isArray(p.transports_json) ? p.transports_json : [] })),
+    timeout: 60_000,
+    supportedAlgorithmIDs: [-7, -257],
+  });
+  req.session.webauthn = { challenge: options.challenge, mode: 'registration' };
+  res.json(options);
+});
+
+passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
+  const pending = req.session.webauthn;
+  if (!pending || pending.mode !== 'registration') throw badRequest('패스키 등록 요청이 만료되었어요. 다시 시도해 주세요.');
+  delete req.session.webauthn;
+  let verification;
+  try {
+    verification = await verifyRegistrationResponse({
+      response: req.body?.response,
+      expectedChallenge: pending.challenge,
+      expectedOrigin: config.baseUrl,
+      expectedRPID: config.rpId,
+      requireUserVerification: true,
+    });
+  } catch {
+    throw badRequest('패스키 등록을 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+  if (!verification.verified || !verification.registrationInfo) throw badRequest('패스키 등록을 확인하지 못했어요.');
+  const info = verification.registrationInfo;
+  const name = z.string().trim().max(40).catch('').parse(req.body?.name) || guessDeviceName(req.get('user-agent'));
+  await exec(
+    `INSERT INTO passkeys(id, user_id, name, credential_id, public_key, counter, transports_json, device_type, backed_up, created_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now())`,
+    [uuid(), req.session.userId, name, info.credential.id, Buffer.from(info.credential.publicKey).toString('base64url'), Number(info.credential.counter || 0),
+      JSON.stringify(info.credential.transports || []), info.credentialDeviceType || null, Boolean(info.credentialBackedUp)],
+  );
+  res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
+});
+
+passkeyAccountRoutes.get('/security/passkeys', async (req, res) => {
+  res.json(await passkeyRows(req.session.userId));
+});
+
+passkeyAccountRoutes.patch('/security/passkeys/:id', async (req, res) => {
+  const { name } = parse(z.object({ name: zText(40) }), req.body);
+  const n = await exec('UPDATE passkeys SET name=$1 WHERE id=$2 AND user_id=$3', [name, req.params.id, req.session.userId]);
+  if (!n) throw notFound('패스키를 찾을 수 없어요.');
+  res.json({ ok: true });
+});
+
+passkeyAccountRoutes.delete('/security/passkeys/:id', async (req, res) => {
+  const count = Number((await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]))?.c || 0);
+  if (count <= 1) throw badRequest('마지막 패스키는 삭제할 수 없어요. 다른 기기에 먼저 추가해 주세요.');
+  const n = await exec('DELETE FROM passkeys WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!n) throw notFound('패스키를 찾을 수 없어요.');
+  res.json({ ok: true });
+});
+
+function guessDeviceName(/** @type {string | undefined} */ ua = '') {
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  if (/Android/.test(ua)) return 'Android';
+  if (/Windows/.test(ua)) return 'Windows';
+  return '이 기기';
+}

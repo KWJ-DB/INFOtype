@@ -1,0 +1,244 @@
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+
+/* Toasts ------------------------------------------------------------------- */
+type Toast = { id: number; kind: 'ok' | 'error'; text: string; action?: { label: string; run: () => void } };
+const ToastCtx = createContext<(text: string, kind?: Toast['kind'], action?: Toast['action']) => void>(() => {});
+export const useToast = () => useContext(ToastCtx);
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const push = useCallback((text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-2), { id, kind, text, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 6000 : action ? 6000 : 3200);
+  }, []);
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`}>
+            {t.kind === 'error' ? <AlertCircle /> : <CheckCircle2 />}
+            <span>{t.text}</span>
+            {t.action && (
+              <button
+                onClick={() => {
+                  t.action?.run();
+                  setToasts((all) => all.filter((x) => x.id !== t.id));
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+
+/** Wrap an async action with error toasts. */
+export function useAction() {
+  const toast = useToast();
+  return useCallback(
+    async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
+      try {
+        const result = await fn();
+        if (success) toast(success);
+        return result;
+      } catch (error) {
+        toast((error as Error).message || '요청을 처리하지 못했어요.', 'error');
+        return undefined;
+      }
+    },
+    [toast],
+  );
+}
+
+/* Dialog ------------------------------------------------------------------- */
+export function Dialog({
+  title,
+  onClose,
+  children,
+  footer,
+  size,
+  dismissable = true,
+}: {
+  title: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  size?: 'wide' | 'xl';
+  dismissable?: boolean;
+}) {
+  const titleId = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const node = ref.current;
+    const first = node?.querySelector<HTMLElement>('[autofocus], input, textarea, select, button:not(.icon-btn)');
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && dismissable) onClose();
+      if (e.key === 'Tab' && node) {
+        const items = [...node.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hasAttribute('disabled'));
+        if (!items.length) return;
+        const [a, b] = [items[0], items[items.length - 1]];
+        if (e.shiftKey && document.activeElement === a) {
+          e.preventDefault();
+          b.focus();
+        } else if (!e.shiftKey && document.activeElement === b) {
+          e.preventDefault();
+          a.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      previous?.focus?.();
+    };
+  }, [onClose, dismissable]);
+  return createPortal(
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
+      <div ref={ref} className={`dialog ${size ? `dialog-${size}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="dialog-head">
+          <h2 id={titleId}>{title}</h2>
+          {dismissable && (
+            <button className="icon-btn" onClick={onClose} aria-label="닫기">
+              <X />
+            </button>
+          )}
+        </div>
+        <div className="dialog-body">{children}</div>
+        {footer && <div className="dialog-foot">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/* Confirm ------------------------------------------------------------------ */
+type ConfirmOpts = { title: string; body?: string; confirm?: string; danger?: boolean };
+const ConfirmCtx = createContext<(o: ConfirmOpts) => Promise<boolean>>(async () => false);
+export const useConfirm = () => useContext(ConfirmCtx);
+
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<(ConfirmOpts & { resolve: (v: boolean) => void }) | null>(null);
+  const ask = useCallback((o: ConfirmOpts) => new Promise<boolean>((resolve) => setState({ ...o, resolve })), []);
+  const done = (v: boolean) => {
+    state?.resolve(v);
+    setState(null);
+  };
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      {state && (
+        <Dialog
+          title={state.title}
+          onClose={() => done(false)}
+          footer={
+            <>
+              <button className="btn" onClick={() => done(false)}>
+                취소
+              </button>
+              <button className={`btn ${state.danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => done(true)} autoFocus>
+                {state.confirm ?? '확인'}
+              </button>
+            </>
+          }
+        >
+          {state.body && <p className="muted">{state.body}</p>}
+        </Dialog>
+      )}
+    </ConfirmCtx.Provider>
+  );
+}
+
+/* Small pieces ------------------------------------------------------------- */
+export function Empty({ icon, title, children, action }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="empty">
+      {icon}
+      <strong>{title}</strong>
+      {children && <p>{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <label className={`field ${className ?? ''}`}>
+      <span>{label}</span>
+      {children}
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Progress({ value, label }: { value: number; label?: string }) {
+  return (
+    <div className="progress" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+      <i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    </div>
+  );
+}
+
+export function Skeleton({ h = 18, w = '100%' }: { h?: number; w?: number | string }) {
+  return <div className="skeleton" style={{ height: h, width: w }} />;
+}
+
+/** A click-outside popover menu anchored to its trigger. */
+export function Menu({ trigger, children, align = 'right' }: { trigger: (open: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      {trigger(() => setOpen((v) => !v))}
+      {open && (
+        <div className="menu" role="menu" style={{ [align]: 0, top: 'calc(100% + 4px)' }} onClick={() => setOpen(false)}>
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Grade-level colour class: 1/2/3학년 → g1/g2/g3, anything else neutral. */
+export const gradeClass = (grade: number | null | undefined) => (grade && grade >= 1 ? `g${((grade - 1) % 3) + 1}` : 'g0');
+
+/** Stable subject colour class for the "colour by subject" setting. */
+export function subjectClass(subject: string) {
+  let h = 0;
+  for (const ch of subject) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `g${(h % 3) + 1}`;
+}

@@ -1,125 +1,74 @@
-# INFOtype — 개인 워크스페이스
+# INFOtype 2
 
-Netlify 프런트엔드 + Render API + Supabase PostgreSQL/Storage 배포는 [`DEPLOY-SUPABASE-NETLIFY.md`](./DEPLOY-SUPABASE-NETLIFY.md)를 따라 하세요. 현재 배포 환경 변수와 검증 한계는 [`SUPABASE-MIGRATION-STATUS.md`](./SUPABASE-MIGRATION-STATUS.md)에 정리했습니다.
+수업·평가·일정·프로젝트·파일을 한곳에서 관리하는 개인 워크스페이스입니다. 교사와 학생 모두 쓸 수 있고, 처음 로그인할 때 고른 역할에 맞춰 메뉴 이름과 템플릿이 바뀝니다.
 
-노트북을 기본으로 만들고 휴대전화와 태블릿 화면에도 대응하도록 구성한 개인용 학습·일정·프로젝트 웹앱입니다. 기존 INFOtype 화이트·그레이·블랙 디자인을 유지했습니다.
+## 기능
 
-## 구현된 기능
+| 영역 | 내용 |
+| --- | --- |
+| 로그인 | 최초 등록(이름·전화번호·생년월일·등록 보안키·동의) 후 **패스키 전용** 로그인, 로그인 전환 애니메이션, 기기별 패스키 관리 |
+| 오늘 | 교시 타임라인과 현재 시각 선, 남은 빈 시간, 오늘 할 일·밀린 일, 다가오는 마감, 이번 주 변동, 진행 중 프로젝트, 최근 메모 |
+| 일정·시간표 | 주간 고정 시간표(교시 종 시간표, **학년별/과목별 색**), 반복 일정, 이번 주 변동(‘휴강’은 수업을 빼고 빈 시간으로), iCloud·Apple 캘린더 겹쳐 보기, 빈 시간 자동 계산 |
+| 할 일 | 빠른 추가, 중요도·걸리는 시간, **빈 시간 자동 배치**(원래 마감일 보존), 메일→할 일 |
+| 역산 계획 | 시험일·마감일에서 거꾸로: 지필 출제(교사), 수행평가 운영(교사), 시험공부·수행 준비(학생) 템플릿, 단계 편집 |
+| 평가 운영 | 수행·지필 평가, 공지 내용·**공지 사진**, 보고서 첨부, 준비 단계, **공지 보내기**(공유 시트·복사·카카오톡 나와의 채팅) |
+| 성적 관리 | 반별 성적표, 평가 항목·반영 비율, **루브릭 채점**, 환산 점수, A–E / A–C / P/F 성취도와 기준 조정, 석차·평균·분포, 엑셀 붙여넣기, 명단 붙여넣기, 반 복제, CSV 내보내기 |
+| 프로젝트 | 학교·개인·가족 분류(설정에서 변경), 날짜별 기록과 **코드 기록**, 진행률, 파일(STL 3D 미리보기·사진·PDF·코드), 연결 할 일·메모, 기록 PDF 저장(인쇄) |
+| 아이디어 메모 | 글 + **그림**(Apple Pencil 필압, 형광펜·지우개, 모눈·줄 배경, 되돌리기), 색·고정, 그림을 PNG 파일로 저장 |
+| 파일 | Supabase 비공개 저장소, 미리보기, 종류·프로젝트 연결, Google Drive 탐색·가져오기·자동 사본 |
+| 메일 | Gmail(읽기 전용 OAuth), iCloud 메일(앱 전용 암호) |
+| 학교 정보 | 학교 이름으로 검색해 연결, 학사일정(일정으로 추가), 급식, 반 시간표 (나이스 OpenAPI) |
+| 기타 | ⌘K 전체 검색, 캘린더 구독 피드·.ics 가져오기/내보내기, 매일 카카오톡 요약, 다크 모드, 모바일 하단 탭 |
 
-- 최초 등록은 휴대전화 번호·생년월일·서버의 일회성 등록 보안키로 보호하고, 이후 로그인은 WebAuthn 패스키만 사용
-- 패스키 등록/삭제, 요청 제한, HTTP-only 세션 쿠키, CSRF 토큰 (SMS/OTP 로그인과 계정 복구 흐름은 제거)
-- Supabase PostgreSQL 기반 개인 데이터 저장 및 비공개 Supabase Storage 파일 저장
-- 대시보드 요약: 파일 수, 내일 일정, 진행 중 프로젝트, 수행평가 진행률
-- 할 일 생성·수정·완료·삭제, 예상 소요시간, 우선순위, 주간 타임테이블과 고정 일정을 반영한 빈 시간 자동 배정
-- 주간 반복 학원·개인 일정 등록/삭제, NEIS 학교 시간표 주간 조회와 급식 조회 연결
-- 수행평가 마감·반영 비율·진행률 관리, 보고서 파일 첨부 필수 옵션, 제출 완료 상태
-- 시작일/마감일/진행률을 갖는 프로젝트와 날짜별 일지
-- 학년·학기별 성적, 필기·수행 반영 비율 검증 및 가중 점수 산출
-- 사진/PDF/텍스트 코드 미리보기, STL 브라우저 3D 뷰어, 일반 문서 다운로드
-- 파일을 프로젝트·수행평가에 연결, 여러 파일 동시 업로드 (파일당 100MB, 최대 20개)
-- 월간 캘린더, `.ics` 가져오기/내보내기, Apple Calendar 구독 피드와 공개 iCloud 캘린더 일정 가져오기
-- Google Drive OAuth 연결, Drive 파일 가져오기, 사이트 업로드 파일의 Drive 사본 저장 (Google 문서/시트/슬라이드는 PDF/XLSX/PPTX로 가져오기)
-- Kakao OAuth 연결, 본인 '나와의 채팅' 테스트 전송, 한국 시간 기준 매일 일정 요약 전송
-- 한국 학교 NEIS API 인증키와 학교 코드 설정
-- 노트북, 태블릿, 모바일을 위한 반응형 레이아웃과 작은 화면 하단 메뉴
+## 구조
 
-## 실행하기
+```
+server/            Express 5 API (ESM, JSDoc 타입 검사)
+  routes/          도메인별 라우터 (auth, tasks, schedule, grades …)
+  lib/             성적 계산, 빈 시간·배치, ICS, 저장소, 암호화
+  migrations/      순서대로 한 번씩 자동 적용되는 SQL (v1 DB와 호환)
+web/               React + Vite + TypeScript 프런트엔드
+test/              단위 테스트 + 실제 PostgreSQL API 테스트
+```
 
-필요한 환경: Node.js 20.11 이상, npm, Supabase 프로젝트. 로컬 실행도 Supabase PostgreSQL 연결 주소가 필요합니다. `.env.example`을 `.env`로 복사한 뒤 `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 본인 Supabase 값으로 설정하세요. `DATABASE_URL`은 가능하면 Session Pooler URI를 사용합니다.
+## 로컬 실행
+
+필요한 것: Node.js 20.11+, PostgreSQL 14+.
 
 ```bash
-cd infotype-app
-cp .env.example .env
-npm install
-npm run dev
+cp .env.example .env          # DATABASE_URL, INITIAL_REGISTRATION_SECRET 확인
+npm install && npm --prefix web install
+npm run dev                   # API :3000 + 웹 :5173 (http://localhost:5173)
 ```
 
-브라우저에서 `http://localhost:3000`을 엽니다. 설정이 비어 있으면 데이터 API와 파일 저장 기능은 작동하지 않습니다. `npm install` 단계에서 의존성 패키지를 내려받습니다. macOS는 `start-macos.command`를 실행해 시작할 수도 있고, Windows는 `start-windows.bat`을 사용할 수 있습니다.
+Supabase 값을 비워 두면 파일은 `data/uploads`에 저장됩니다. 서버가 시작할 때 마이그레이션이 자동 적용됩니다(`npm run migrate`로 따로 실행 가능).
 
-### 최초 등록과 패스키 로그인
+한 서버로 묶어 실행하려면 `npm run build && npm start` (BASE_URL=http://localhost:3000) 또는 `docker build -t infotype . && docker run -p 3000:3000 --env-file .env infotype`.
 
-1. Supabase에서 `202610170002_postgres_runtime.sql`, `202610170003_passkey_only_registration.sql`, `202610170004_smart_timetable_integrations.sql`을 순서대로 실행합니다. 이미 앞의 마이그레이션을 적용했다면 004만 추가로 실행하면 됩니다.
-2. Render의 Environment에 `INITIAL_REGISTRATION_SECRET`을 길고 무작위인 비밀값으로 설정합니다. 이 값은 브라우저 코드나 GitHub에 넣지 말고, 최초 등록 화면에 직접 입력할 때만 사용합니다.
-3. 최초 등록 화면에서 휴대전화 번호, 생년월일, 보안키를 입력해 계정을 만들고 패스키를 등록합니다. 생년월일 원문은 저장하지 않고 `TOKEN_ENCRYPTION_KEY`로 만든 HMAC 해시만 보관합니다.
-4. 등록이 완료되면 신규 계정 생성은 차단되고, 이후 로그인은 패스키만 허용됩니다. SMS/Twilio 인증과 전화번호 복구는 제거했으므로 다른 기기에서도 로그인할 수 있도록 두 번째 패스키를 미리 등록하거나 패스키 공급자의 동기화를 확인하세요.
-
-패스키는 HTTPS 도메인에서 등록해야 합니다. macOS/iOS에서는 iCloud 키체인과 연동될 수 있지만, 웹사이트가 특정 패스키 공급자를 강제로 선택하게 할 수는 없습니다.
-
-## 외부 서비스 연결
-
-### Google Drive
-
-1. Google Cloud 프로젝트에서 Google Drive API를 활성화합니다. Drive 파일 읽기와 INFOtype 업로드 파일 사본 생성을 위해 `drive.readonly` 및 `drive.file` 권한을 요청합니다. 기존 연결 사용자는 **Drive 권한 갱신**을 눌러 다시 승인해야 합니다.
-2. OAuth 동의 화면과 웹 애플리케이션 OAuth 클라이언트를 만듭니다.
-3. 승인된 리디렉션 URI에 `${BASE_URL}/api/integrations/google/callback`을 등록합니다.
-4. `.env`에 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`를 설정합니다.
-5. 로그인 후 **연결된 서비스 → Google Drive 연결**을 선택합니다.
-
-읽기 전용 Drive 범위를 요청합니다. INFOtype은 Google 계정 비밀번호를 저장하지 않고 OAuth 토큰을 암호화해 보관합니다.
-
-### 카카오톡 일정 알림
-
-1. Kakao Developers에서 앱과 REST API 키를 만듭니다.
-2. 카카오 로그인 기능과 `talk_message` 동의 항목을 설정합니다.
-3. 리디렉션 URI에 `${BASE_URL}/api/integrations/kakao/callback`을 등록합니다.
-4. `.env`에 `KAKAO_REST_API_KEY`, `KAKAO_REDIRECT_URI`를 입력합니다.
-5. **연결된 서비스 → 카카오톡 연결** 후 일정 알림을 켜고 시간대를 저장합니다.
-
-이 구현은 카카오 메시지 API의 권한 모델에 맞춰 연결한 계정의 **나와의 채팅방**에 보내도록 했습니다. 임의의 친구에게 개인 메시지를 보내는 기능은 포함하지 않습니다. 자동 발송은 서버가 계속 실행 중일 때 설정한 한국 시간에 수행됩니다.
-
-### Apple Calendar
-
-캘린더 화면에서 `.ics 내보내기`를 선택하거나 **구독 링크 확인**을 눌러 개인 피드를 복사합니다. Apple Calendar에서 구독 캘린더로 추가하면 INFOtype 일정 변경이 주기적으로 반영됩니다. `.ics` 파일은 INFOtype으로 가져올 수도 있습니다.
-
-Apple Calendar → INFOtype 방향은 Apple 캘린더의 공개 구독 URL을 연결해 불러오는 방식입니다. 공개 구독을 허용하지 않은 비공개 캘린더는 자동으로 읽을 수 없으므로 `.ics` 파일을 가져오세요. INFOtype → Apple Calendar 방향은 개인 구독 피드를 제공합니다. 이는 양방향 실시간 동기화가 아니며, 외부 Apple 일정은 캘린더 화면에서 동기화 버튼을 눌러 불러옵니다. 두 URL 모두 비밀 주소이므로 공유하지 마세요.
-
-### NEIS 시간표와 급식
-
-NEIS Open API 인증키와 학교의 교육청 코드·학교 코드를 입력합니다. 학교 종류, 학년, 반까지 맞아야 실제 시간표 정보가 조회됩니다. 인증키는 암호화해 저장하며 서버 환경변수 `NEIS_API_KEY`로 설정할 수도 있습니다.
-
-## 배포 전 반드시 설정할 항목
-
-`.env.example`을 복사한 뒤 Supabase 연결 값과 실제 배포 정보에 맞게 변경해야 합니다. 운영 배포는 `DATABASE_URL`에 Supabase Session Pooler URI를 사용합니다.
-
-```dotenv
-NODE_ENV=production
-BASE_URL=https://your-real-domain.example
-RP_ID=your-real-domain.example
-SESSION_SECRET=긴-무작위-비밀값-최소-32자
-TOKEN_ENCRYPTION_KEY=openssl-rand-base64-32-출력값
-```
-
-키 생성 명령 예시:
+## 테스트
 
 ```bash
-openssl rand -base64 32
+createdb infotype_test        # 또는 TEST_DATABASE_URL 지정
+npm run check                 # 서버 타입 검사 + 테스트 + 웹 타입 검사
 ```
 
-배포 플랫폼의 비밀 환경변수 설정에 `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 넣으세요. **토큰 암호화 키는 생성 후 바꾸거나 잃어버리면 기존 Google/Kakao/NEIS 저장 토큰을 복호화할 수 없습니다.** 데이터는 Supabase PostgreSQL과 비공개 Storage에 저장되므로 Supabase 백업과 암호화 키를 안전하게 관리하세요. 운영 환경에서는 HTTPS, 정기 백업, 로그 접근제어, 데이터 삭제·보존 정책도 필요합니다.
+## 배포 (Cloudflare Pages + Render + Supabase)
 
-## 보안 및 구현 범위에 대한 중요한 점
+웹은 **Cloudflare Pages(infotype.pages.dev)**, API는 **Render**, 데이터는 **Supabase**예요. 기존 설정을 그대로 두고 배포돼요.
 
-- WebAuthn은 기기의 생체 인증 또는 PIN 기반 사용자 확인을 요구합니다. **웹사이트가 Apple iCloud 키체인만을 강제로 고르는 것은 웹 표준상 보장할 수 없습니다.** 플랫폼 패스키를 요청하므로 Apple 기기에서는 iCloud 키체인을 사용할 수 있고, 다른 기기에서는 해당 OS의 패스키 공급자가 표시될 수 있습니다.
-- SMS 인증은 해당 전화번호를 사용할 수 있다는 확인이지, 주민등록 기반 실명/KYC 인증은 아닙니다. 실명 확인이 필요하면 별도 인증 사업자 계약과 심사가 필요합니다.
-- 외부 서비스의 아이디·비밀번호를 이 앱에 직접 등록하거나 보관하지 않습니다. Google/Kakao는 공식 OAuth를 사용합니다.
-- 프로젝트 코드는 로컬 실행이 가능한 전체 소스입니다. 서비스 자격 증명, 실제 도메인, SMS 발신번호가 주어지지 않았으므로 이 묶음에는 해당 비밀키를 포함하지 않았고, 실제 외부 계정 연결은 사용자가 위 설정을 마친 뒤 동작합니다.
-- GitHub Actions의 `Check` 워크플로에서 `npm install`과 `npm run check`를 실행해 JavaScript 문법 검사를 확인합니다. 실제 외부 계정 OAuth, Apple IMAP 인증, Render/Netlify 운영 배포는 각 서비스의 환경변수와 관리자 설정이 완료되어야 검증할 수 있습니다.
+1. **Cloudflare Pages**: 지금 설정(루트 디렉터리 `netlify-site`, 빌드 명령 `npm run build`, 출력 디렉터리 `public`) 그대로 쓰면 돼요. `netlify-site`는 이제 `web`을 빌드해서 `public`으로 복사하고, `functions/`가 `/api`와 `/calendar/feed`를 Render로 넘겨요.
+   - Render 주소가 `https://infotype-api.onrender.com`이 아니면 Pages 환경 변수 `BACKEND_ORIGIN`에 실제 주소를 넣어 주세요.
+   - Node 22를 쓰도록 `.node-version`이 들어 있어요. 빌드가 Node 버전 때문에 실패하면 Pages 환경 변수 `NODE_VERSION=22`를 추가해 주세요.
+2. **Render (API)**: Build `npm ci --omit=dev`(또는 `npm install`), Start `npm start`. 환경 변수는 `render.yaml` 참고.
+   - `BASE_URL=https://infotype.pages.dev`, `RP_ID=infotype.pages.dev` (패스키는 이 주소에서만 동작해요. 미리보기 주소 `xxxx.infotype.pages.dev`에서는 로그인되지 않아요.)
+   - 첫 배포 때 v2 마이그레이션이 자동 적용되고 기존 데이터·패스키는 그대로 이어져요. 예전 성적은 성적표로 옮겨져요.
+3. 외부 연결 리디렉션 URI: `https://infotype.pages.dev/api/integrations/google/callback`, `/gmail/callback`, `/kakao/callback`.
 
+다른 호스팅: `netlify.toml`(Netlify), `Dockerfile`(API와 웹을 한 서버로)도 들어 있어요.
 
-## 메일 연결 설정
+### 보안 메모
 
-- **Gmail**: Render 환경변수 `GMAIL_REDIRECT_URI=https://infotype.netlify.app/api/integrations/gmail/callback`를 추가하고 Google Cloud OAuth 웹 클라이언트에도 같은 URI를 등록합니다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`을 재사용하며 Gmail 읽기 전용 권한만 요청합니다. OAuth 동의 화면이 테스트 상태라면 Gmail 계정을 테스트 사용자로 추가하세요.
-- **iCloud Mail**: Apple 계정 설정에서 앱 전용 암호를 생성한 뒤 INFOtype의 연결된 서비스 화면에서 iCloud 이메일과 앱 전용 암호를 입력합니다. Apple 계정의 기본 암호를 사용하지 않습니다. 서버는 연결 정보를 `TOKEN_ENCRYPTION_KEY`로 암호화해 저장하고, 최근 20개 메일의 제목/보낸 사람/날짜만 표시합니다. 본문과 첨부파일은 자동 다운로드하지 않습니다.
-- 메일 연결은 INFOtype 패스키 로그인과 별개입니다. 메일 첨부파일을 INFOtype 저장소로 자동 복사하지 않아 별도 용량을 차지하지 않습니다.
-
-
-### 수행평가 가져오기 범위
-
-학교 주간 시간표·급식은 NEIS Open API로 조회합니다. NEIS 공개 API는 개인별 수행평가 과제·제출물 목록을 일반적인 방식으로 제공하지 않으므로, 수행평가는 INFOtype에서 직접 등록하고 관련 파일을 연결하는 방식입니다. 학교 LMS에서 공식 내보내기(.ics/CSV 등)를 제공하면 형식에 맞춘 가져오기 기능을 별도로 추가할 수 있습니다.
-
-
-### 비공개 Apple 캘린더의 .ics 왕복 가져오기/내보내기
-
-- **Apple → INFOtype:** Mac 캘린더 앱에서 대상 캘린더를 선택하고 `파일 → 내보내기 → 캘린더 내보내기`로 `.ics` 파일을 저장합니다. INFOtype 캘린더에서 `.ics 가져오기`로 올립니다.
-- **INFOtype → Apple:** INFOtype 캘린더에서 `Apple 캘린더용 .ics 내보내기`를 누른 뒤 Mac 캘린더 앱에서 `파일 → 가져오기`로 해당 `.ics` 파일을 선택하고 대상 캘린더를 지정합니다.
-- 반복해서 가져올 때 UID가 같은 일정은 기존 가져온 할 일을 갱신하도록 처리합니다. 이는 파일 기반 왕복 절차이며 실시간 자동 양방향 동기화는 아닙니다. iCloud CalDAV 자동 동기화는 아직 운영 계정에서 검증되지 않았습니다.
+- 세션은 HTTP-only 쿠키 + PostgreSQL 저장, 쓰기 요청은 CSRF 토큰 필수.
+- OAuth 토큰·앱 전용 암호·NEIS 키는 AES-256-GCM으로 암호화해 저장 (`TOKEN_ENCRYPTION_KEY`는 바꾸면 기존 연결을 다시 해야 합니다).
+- 생년월일은 HMAC 해시만, 전화번호는 암호화해서 보관합니다.
+- 첫 계정이 생기면 신규 가입은 닫힙니다(`ALLOW_ADDITIONAL_USERS=true`로 열 수 있음).

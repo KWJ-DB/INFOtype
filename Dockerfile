@@ -1,11 +1,19 @@
-FROM node:22-bookworm-slim
+# Single-container build: API + built web app on one origin (port 3000).
+FROM node:22-alpine AS web
+WORKDIR /app/web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
-RUN npm install --omit=dev --no-audit --no-fund
-COPY . .
-RUN mkdir -p /app/data/uploads && chown -R node:node /app
+RUN npm ci --omit=dev
+COPY server ./server
+COPY --from=web /app/web/dist ./web/dist
 USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+HEALTHCHECK CMD wget -qO- http://localhost:3000/api/health || exit 1
+CMD ["node", "server/index.js"]

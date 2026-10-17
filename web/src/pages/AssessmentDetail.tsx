@@ -1,0 +1,135 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Camera, CheckCircle2, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, Wand2 } from 'lucide-react';
+import { del, get, patch } from '../lib/api';
+import { useSession } from '../lib/session';
+import { dday, longDate } from '../lib/format';
+import type { Assessment, FileItem, Plan, Task } from '../lib/types';
+import { Empty, Menu, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
+import { contentUrl, FileCard, FilePreview, fileKind, Uploader } from '../components/files';
+import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
+import { PlanDialog } from '../components/plans';
+import { ShareDialog } from '../components/share';
+import { AssessmentDialog, KIND_LABEL } from './Assessments';
+
+type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; plans: Plan[] };
+
+export default function AssessmentDetail() {
+  const { id = '' } = useParams();
+  const { settings } = useSession();
+  const teacher = settings.role !== 'student';
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const run = useAction();
+  const confirm = useConfirm();
+  const invalidate = useInvalidateTime();
+  const [editing, setEditing] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const [sharing, setSharing] = useState<File[] | null>(null);
+  const [file, setFile] = useState<FileItem | null>(null);
+  const [task, setTask] = useState<Task | null>(null);
+  const { data, isLoading, error } = useQuery({ queryKey: ['assessment', id], queryFn: () => get<Detail>(`/api/assessments/${id}`) });
+
+  if (isLoading) return <div className="page"><Skeleton h={40} w={300} /><Skeleton h={300} /></div>;
+  if (error || !data) return <div className="page"><Empty title="평가를 찾을 수 없어요" action={<Link className="btn" to="/assessments">목록으로</Link>} /></div>;
+  const a = data.assessment;
+  const notices = data.files.filter((f) => f.kind === 'notice');
+  const others = data.files.filter((f) => f.kind !== 'notice');
+  const done = a.status === 'submitted';
+  const refresh = () => Promise.all([invalidate(), qc.invalidateQueries({ queryKey: ['assessment'] })]);
+
+  const noticeText = [
+    `[${KIND_LABEL[a.kind]} 안내] ${a.title}`,
+    [a.subject, a.class_label].filter(Boolean).join(' '),
+    a.deadline ? `${a.kind === 'exam' ? '시험일' : '마감'}: ${longDate(a.deadline)}` : '',
+    a.weight ? `반영 비율: ${a.weight}%` : '',
+    a.description ? `\n${a.description}` : '',
+  ].filter(Boolean).join('\n');
+
+  async function openShare() {
+    const photos = await Promise.all(
+      notices.filter((f) => fileKind(f) === 'image').slice(0, 6).map(async (f) => {
+        const blob = await (await fetch(contentUrl(f), { credentials: 'same-origin' })).blob();
+        return new File([blob], f.original_name, { type: f.mime_type });
+      }),
+    ).catch(() => []);
+    setSharing(photos);
+  }
+
+  return (
+    <div className="page">
+      <div><Link to="/assessments" className="btn btn-sm btn-ghost"><ArrowLeft /> {teacher ? '평가 운영' : '수행평가·시험'}</Link></div>
+      <header className="page-head">
+        <div className="stack-sm" style={{ minWidth: 0 }}>
+          <div className="row-wrap">
+            <span className="badge">{KIND_LABEL[a.kind]}</span>
+            {a.deadline && <span className={`badge ${done ? 'badge-outline' : 'badge-warn'}`}>{longDate(a.deadline)} · {dday(a.deadline)}</span>}
+            {done && <span className="badge badge-ok">{teacher ? '완료' : '제출함'}</span>}
+          </div>
+          <h1>{a.title}</h1>
+          <p>{[a.subject, a.class_label, `${a.school_year}학년 ${a.semester}학기`, a.weight ? `반영 ${a.weight}%` : ''].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="page-actions">
+          <button className="btn" onClick={openShare}><Share2 /> 공지 보내기</button>
+          <button className={`btn ${done ? '' : 'btn-primary'}`} onClick={async () => {
+            if (await run(() => patch(`/api/assessments/${a.id}`, { status: done ? 'in_progress' : 'submitted', progress: done ? a.progress : 100 }), done ? '다시 진행 중으로 바꿨어요.' : teacher ? '완료로 표시했어요.' : '제출 완료로 표시했어요.')) refresh();
+          }}>
+            {done ? <><RotateCcw /> 진행 중으로</> : <><CheckCircle2 /> {teacher ? '완료 표시' : '제출 완료'}</>}
+          </button>
+          <Menu trigger={(open) => <button className="btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
+            {() => (
+              <>
+                <button onClick={() => setEditing(true)}><Pencil /> 편집</button>
+                <button className="danger" onClick={async () => {
+                  if (!(await confirm({ title: '평가를 삭제할까요?', body: '파일과 할 일은 남고 연결만 끊어져요.', confirm: '삭제', danger: true }))) return;
+                  if (await run(() => del(`/api/assessments/${a.id}`), '삭제했어요.')) { await refresh(); navigate('/assessments'); }
+                }}><Trash2 /> 삭제</button>
+              </>
+            )}
+          </Menu>
+        </div>
+      </header>
+
+      <div className="layout-2">
+        <div className="stack-lg">
+          <section className="panel">
+            <div className="panel-head"><h2>공지</h2></div>
+            <div className="panel-body stack">
+              {a.description ? <p className="pre">{a.description}</p> : <p className="muted small">공지 내용이 없어요. 편집에서 적거나 공지 사진을 올려 주세요.</p>}
+              {notices.length > 0 && <div className="files">{notices.map((f) => <FileCard key={f.id} file={f} onOpen={setFile} />)}</div>}
+              <Uploader links={{ assessment_id: a.id, kind: 'notice' }} accept="image/*,application/pdf" compact label={<><Camera size={16} /> 공지 사진을 찍거나 끌어다 놓기</>} />
+            </div>
+          </section>
+          <section className="panel">
+            <div className="panel-head"><h2>{teacher ? '자료·결과 파일' : '보고서·제출 파일'}</h2>{a.report_required && !others.length && <span className="badge badge-warn">보고서 필요</span>}</div>
+            <div className="panel-body stack">
+              {others.length > 0 && <div className="files">{others.map((f) => <FileCard key={f.id} file={f} onOpen={setFile} />)}</div>}
+              <Uploader links={{ assessment_id: a.id, kind: 'report' }} compact />
+            </div>
+          </section>
+        </div>
+
+        <section className="panel panel-flush">
+          <div className="panel-head">
+            <div>
+              <h2>준비 단계</h2>
+              <p className="tiny muted">{data.tasks.length ? `${data.tasks.filter((t) => t.completed).length}/${data.tasks.length} 완료` : '마감일에서 거꾸로 할 일을 만들 수 있어요'}</p>
+            </div>
+            <button className="btn btn-sm" onClick={() => setPlanning(true)} disabled={!a.deadline} title={a.deadline ? '' : '마감일을 먼저 정해 주세요'}><Wand2 /> 거꾸로 계획</button>
+          </div>
+          {data.tasks.length > 0 && <div className="panel-body" style={{ paddingBottom: 8 }}><Progress value={(data.tasks.filter((t) => t.completed).length / data.tasks.length) * 100} /></div>}
+          <QuickAdd date={a.deadline ?? undefined} extra={{ assessment_id: a.id, category: a.title.slice(0, 40) }} placeholder="준비할 일 추가" />
+          {data.tasks.map((t) => <TaskRow key={t.id} task={t} onOpen={setTask} showDate />)}
+          {!data.tasks.length && <Empty title="아직 준비 단계가 없어요" />}
+        </section>
+      </div>
+
+      {editing && <AssessmentDialog assessment={a} onClose={() => setEditing(false)} />}
+      {planning && <PlanDialog onClose={() => setPlanning(false)} initial={{ title: a.title, target_date: a.deadline ?? undefined, assessment_id: a.id, kind: a.kind === 'exam' ? 'exam' : 'performance' }} />}
+      {sharing && <ShareDialog title={a.title} initial={noticeText} files={sharing} onClose={() => setSharing(null)} />}
+      {file && <FilePreview file={file} onClose={() => setFile(null)} />}
+      {task && <TaskDialog task={task} onClose={() => setTask(null)} />}
+    </div>
+  );
+}

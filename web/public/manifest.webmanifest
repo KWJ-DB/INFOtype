@@ -1,0 +1,14 @@
+{
+  "name": "INFOtype",
+  "short_name": "INFOtype",
+  "description": "수업·평가·일정·프로젝트 워크스페이스",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f4f6",
+  "theme_color": "#f3f4f6",
+  "lang": "ko",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,78 @@
+// @ts-check
+import path from 'node:path';
+import multer from 'multer';
+import { rateLimit } from 'express-rate-limit';
+import { config } from './config.js';
+import { logger } from './lib/logger.js';
+import { HttpError, unauthorized } from './lib/errors.js';
+import { randomToken } from './lib/crypto.js';
+
+/** @type {import('express').RequestHandler} */
+export const requestLog = (req, res, next) => {
+  const started = process.hrtime.bigint();
+  res.on('finish', () => {
+    if (!req.path.startsWith('/api/') || req.path === '/api/health') return;
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+    logger[level]({ method: req.method, path: req.path, status: res.statusCode, ms: Math.round(ms) }, 'http');
+  });
+  return next();
+};
+
+/** @type {import('express').RequestHandler} */
+export function requireAuth(req, _res, next) {
+  if (!req.session?.userId) return next(unauthorized());
+  next();
+}
+
+/** Double-submit style CSRF: the token lives in the session and must be echoed in a header. */
+/** @type {import('express').RequestHandler} */
+export function csrfGuard(req, _res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const sent = req.get('x-csrf-token');
+  if (!sent || !req.session.csrfToken || sent !== req.session.csrfToken) {
+    return next(new HttpError(403, '보안 토큰이 만료되었어요. 새로고침 후 다시 시도해 주세요.', { code: 'CSRF' }));
+  }
+  next();
+}
+
+export function ensureCsrf(/** @type {import('express').Request} */ req) {
+  if (!req.session.csrfToken) req.session.csrfToken = randomToken();
+  return req.session.csrfToken;
+}
+
+export const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.isTest ? 1000 : 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' },
+});
+
+export const sendLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: config.isTest ? 1000 : 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: '너무 자주 보내고 있어요. 잠시 후 다시 시도해 주세요.' },
+});
+
+const BLOCKED_EXT = new Set(['.exe', '.com', '.dll', '.msi', '.dmg', '.app', '.apk', '.scr', '.bat', '.cmd', '.ps1', '.vbs']);
+
+export const safeName = (/** @type {string} */ name) =>
+  path.basename(String(name || 'file')).normalize('NFC').replace(/[\x00-\x1f\x7f/\\]/g, '').slice(0, 180) || 'file';
+
+/** In-memory multipart uploads; files are streamed on to object storage by the route. */
+export const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: config.storage.maxFileBytes, files: 20 },
+  fileFilter: (_req, file, cb) => {
+    // Browsers send multipart filenames as latin1; recover UTF-8 (Korean) names.
+    const recovered = Buffer.from(file.originalname, 'latin1').toString('utf8');
+    if (!recovered.includes('�') && Buffer.from(recovered, 'utf8').toString('latin1') === file.originalname) file.originalname = recovered;
+    if (BLOCKED_EXT.has(path.extname(file.originalname).toLowerCase())) return cb(new HttpError(400, '실행 파일은 업로드할 수 없어요.'));
+    cb(null, true);
+  },
+});
+
+export const smallUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });

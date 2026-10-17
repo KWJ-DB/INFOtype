@@ -1,0 +1,258 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { CalendarClock, ClipboardList, Sparkles, Sun } from 'lucide-react';
+import { get, post } from '../lib/api';
+import { useSession } from '../lib/session';
+import { dday, diffDays, durationLabel, fromMinutes, greeting, longDate, shortDate, todayKST } from '../lib/format';
+import type { Block, Dashboard, Day, Task } from '../lib/types';
+import { Empty, Progress, Skeleton, useAction } from '../components/ui';
+import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
+import { DayColumn, HourLabels, rangeFor, useNowMinutes } from '../components/timeline';
+import { MemoThumb } from '../components/drawing';
+
+const SCALE = 1.15;
+
+export default function Today() {
+  const { me, settings } = useSession();
+  const today = todayKST();
+  const navigate = useNavigate();
+  const run = useAction();
+  const invalidate = useInvalidateTime();
+  const now = useNowMinutes();
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [preset, setPreset] = useState<Partial<Task> | null>(null);
+
+  const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => get<Dashboard>('/api/dashboard') });
+  const week = useQuery({ queryKey: ['week', today, 1], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${today}&days=1`) });
+  const day = week.data?.days[0];
+  const range = day ? rangeFor([day], settings, now) : { start: 8 * 60, end: 17 * 60 };
+  const d = dash.data;
+
+  const openBlock = (b: Block) => {
+    if (b.kind === 'task') {
+      const t = [...(d?.todayTasks ?? [])].find((x) => x.id === b.id);
+      if (t) setEditing(t);
+    } else if (b.kind === 'lesson' || b.kind === 'recurring' || b.kind === 'change') navigate('/schedule');
+  };
+
+  const nextLesson = day?.blocks.find((b) => b.kind === 'lesson' && !b.cancelled && (b.end ?? 0) > now);
+  const freeLeft = day?.free.reduce((sum, [s, e]) => sum + Math.max(0, e - Math.max(s, now)), 0) ?? 0;
+
+  async function autoPlace() {
+    const r = await run(() => post<{ message: string }>('/api/tasks/auto-place', { from: today, to: today }));
+    if (r) {
+      await invalidate();
+      run(async () => r, r.message);
+    }
+  }
+
+  return (
+    <div className="page">
+      <header className="hello">
+        <div>
+          <div className="date">{longDate(today)}</div>
+          <h1>
+            {greeting()}
+            {me.name ? `, ${me.name}님` : ''}
+          </h1>
+        </div>
+        <div className="stats">
+          <div className="stat">
+            <b>{d ? d.todayTasks.filter((t) => !t.completed).length : '–'}</b>
+            <span>남은 할 일</span>
+          </div>
+          <div className="stat">
+            <b>{d ? `${d.counts.week_done}/${d.counts.week_done + d.counts.week_open}` : '–'}</b>
+            <span>이번 주 완료</span>
+          </div>
+          <div className="stat">
+            <b>{day ? durationLabel(freeLeft).replace(' ', '') : '–'}</b>
+            <span>남은 빈 시간</span>
+          </div>
+        </div>
+      </header>
+
+      <div className="layout-2">
+        <section className="panel" aria-labelledby="tl-title">
+          <div className="panel-head">
+            <div>
+              <h2 id="tl-title">오늘 시간표</h2>
+              <p className="tiny muted">
+                {nextLesson
+                  ? (nextLesson.start ?? 0) <= now
+                    ? `지금 ${nextLesson.title} 수업 중 · ${fromMinutes(nextLesson.end ?? 0)}에 끝나요`
+                    : `다음 수업 ${fromMinutes(nextLesson.start ?? 0)} ${nextLesson.title}`
+                  : '남은 수업이 없어요'}
+              </p>
+            </div>
+            <Link to="/schedule" className="btn btn-sm">
+              주간 보기
+            </Link>
+          </div>
+          <div className="panel-body" style={{ paddingTop: 8 }}>
+            {!day ? (
+              <Skeleton h={480} />
+            ) : (
+              <>
+                {day.allDay.length > 0 && (
+                  <div className="row-wrap" style={{ marginBottom: 10 }}>
+                    {day.allDay.map((b) => (
+                      <span key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`}>
+                        {b.title}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="timeline" style={{ paddingTop: 8 }}>
+                  <HourLabels range={range} scale={SCALE} />
+                  <div className="timeline-track" style={{ height: (range.end - range.start) * SCALE }}>
+                    <DayColumn
+                      day={day}
+                      settings={settings}
+                      range={range}
+                      scale={SCALE}
+                      showNow
+                      onBlock={openBlock}
+                      onFree={(date, s, e) => setPreset({ due_date: date, start_time: fromMinutes(Math.max(s, Math.ceil(now / 5) * 5)), duration_minutes: Math.min(60, e - s) })}
+                    />
+                  </div>
+                </div>
+                {day.blocks.length === 0 && <p className="muted small" style={{ marginTop: 12 }}>오늘 등록된 수업이나 일정이 없어요. 일정·시간표에서 주간 시간표를 만들어 보세요.</p>}
+              </>
+            )}
+          </div>
+        </section>
+
+        <div className="stack-lg">
+          <section className="panel panel-flush">
+            <div className="panel-head">
+              <h2>할 일</h2>
+              <button className="btn btn-sm" onClick={autoPlace} title="시간이 정해지지 않은 오늘 할 일을 빈 시간에 넣어요">
+                <Sparkles /> 빈 시간에 배치
+              </button>
+            </div>
+            <QuickAdd date={today} />
+            {!d ? (
+              <div className="panel-pad"><Skeleton h={80} /></div>
+            ) : d.todayTasks.length + d.overdue.length === 0 ? (
+              <Empty icon={<Sun />} title="오늘 할 일이 없어요">위 입력칸에 적고 Enter를 누르면 바로 추가돼요.</Empty>
+            ) : (
+              <div>
+                {d.overdue.length > 0 && <div className="date-group"><span className="danger-text">밀린 일 {d.overdue.length}</span></div>}
+                {d.overdue.map((t) => <TaskRow key={t.id} task={t} onOpen={setEditing} showDate />)}
+                {d.overdue.length > 0 && d.todayTasks.length > 0 && <div className="date-group today"><span>오늘</span></div>}
+                {d.todayTasks.map((t) => <TaskRow key={t.id} task={t} onOpen={setEditing} />)}
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2>다가오는 마감</h2>
+              <Link to="/assessments" className="btn btn-sm btn-ghost">전체</Link>
+            </div>
+            <div className="panel-body stack">
+              {!d ? <Skeleton h={60} /> : d.upcoming.length === 0 ? (
+                <p className="muted small">30일 안에 마감되는 평가가 없어요.</p>
+              ) : (
+                d.upcoming.slice(0, 5).map((a) => {
+                  const n = diffDays(today, a.deadline as string);
+                  return (
+                    <Link to={`/assessments/${a.id}`} key={a.id} className="deadline">
+                      <div className={`deadline-day ${n <= 3 ? 'soon' : ''}`}>
+                        <b>{shortDate(a.deadline)}</b>
+                        <span>{dday(a.deadline)}</span>
+                      </div>
+                      <div className="stack-sm" style={{ gap: 4 }}>
+                        <span className="strong ellipsis">{a.title}</span>
+                        <span className="tiny muted">{[a.subject, a.class_label].filter(Boolean).join(' ') || '평가'}</span>
+                        <Progress value={a.progress} label="진행률" />
+                      </div>
+                    </Link>
+                  );
+                })
+              )}
+            </div>
+          </section>
+
+          {d && d.weekChanges.length > 0 && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>이번 주 변동사항</h2>
+                <Link to="/schedule/changes" className="btn btn-sm btn-ghost">관리</Link>
+              </div>
+              <div className="list">
+                {d.weekChanges.map((c) => (
+                  <div key={c.id} className="list-row">
+                    <CalendarClock size={16} className="muted" />
+                    <div className="grow">
+                      <div className="title ellipsis">{c.title}</div>
+                      <div className="meta">{longDate(c.date)} {c.start_time && `${c.start_time}–${c.end_time}`} {c.category}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {d && d.projects.length > 0 && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>진행 중인 프로젝트</h2>
+                <Link to="/projects" className="btn btn-sm btn-ghost">전체</Link>
+              </div>
+              <div className="list">
+                {d.projects.slice(0, 4).map((p) => (
+                  <Link key={p.id} to={`/projects/${p.id}`} className="list-row">
+                    <div className="grow stack-sm" style={{ gap: 4 }}>
+                      <div className="between">
+                        <span className="title ellipsis">{p.title}</span>
+                        <span className="tiny muted num">{p.progress}%</span>
+                      </div>
+                      <Progress value={p.progress} label={`${p.title} 진행률`} />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {d && d.memos.length > 0 && (
+            <section className="panel">
+              <div className="panel-head">
+                <h2>최근 메모</h2>
+                <Link to="/memos" className="btn btn-sm btn-ghost">전체</Link>
+              </div>
+              <div className="panel-body grid-2">
+                {d.memos.map((m) => (
+                  <Link key={m.id} to={`/memos?open=${m.id}`} className={`memo memo-${m.color}`} style={{ marginBottom: 0 }}>
+                    {m.title && <h3 className="ellipsis">{m.title}</h3>}
+                    {m.drawing ? <MemoThumb drawing={m.drawing} /> : <p style={{ WebkitLineClamp: 3 }}>{m.body}</p>}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+          {d && d.upcoming.length === 0 && d.projects.length === 0 && (
+            <Link to="/assessments" className="notice">
+              <ClipboardList />
+              <span>평가 일정을 등록하면 마감일까지 남은 날과 준비 단계가 여기에 보여요.</span>
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {(editing || preset) && (
+        <TaskDialog
+          task={editing}
+          preset={preset ?? undefined}
+          onClose={() => {
+            setEditing(null);
+            setPreset(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}

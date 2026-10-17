@@ -1,13 +1,9 @@
 {
-  "name": "infotype-netlify-frontend",
-  "version": "1.0.0",
+  "name": "infotype-pages",
   "private": true,
   "type": "module",
+  "description": "Cloudflare Pages entry: builds ../web into ./public and proxies /api to the Render API via Pages Functions.",
   "scripts": {
-    "build": "node build-vendor.mjs"
-  },
-  "dependencies": {
-    "@simplewebauthn/browser": "^13.1.2",
-    "three": "^0.172.0"
+    "build": "npm --prefix ../web ci && npm --prefix ../web run build && node copy-dist.mjs"
   }
 }

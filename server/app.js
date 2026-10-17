@@ -1,0 +1,149 @@
+// @ts-check
+import fs from 'node:fs';
+import path from 'node:path';
+import express from 'express';
+import session from 'express-session';
+import PgSession from 'connect-pg-simple';
+import helmet from 'helmet';
+import { config } from './config.js';
+import { pool } from './db/pool.js';
+import { logger } from './lib/logger.js';
+import { HttpError } from './lib/errors.js';
+import { csrfGuard, requireAuth, requestLog } from './middleware.js';
+
+import authRoutes, { passkeyAccountRoutes } from './routes/auth.js';
+import meRoutes from './routes/me.js';
+import taskRoutes from './routes/tasks.js';
+import scheduleRoutes from './routes/schedule.js';
+import projectRoutes from './routes/projects.js';
+import assessmentRoutes from './routes/assessments.js';
+import gradeRoutes from './routes/grades.js';
+import memoRoutes from './routes/memos.js';
+import fileRoutes from './routes/files.js';
+import schoolRoutes from './routes/school.js';
+import calendarRoutes, { publicFeed } from './routes/calendar.js';
+import googleRoutes, { googleCallbacks } from './routes/google.js';
+import mailRoutes from './routes/mail.js';
+import kakaoRoutes, { kakaoCallback } from './routes/kakao.js';
+import searchRoutes from './routes/search.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.isProd ? 1 : false);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'"],
+          fontSrc: ["'self'", 'data:'],
+          frameSrc: ["'self'", 'blob:'],
+          workerSrc: ["'self'", 'blob:'],
+          frameAncestors: ["'none'"],
+          upgradeInsecureRequests: config.isProd ? [] : null,
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+  app.use(requestLog);
+  app.use(express.json({ limit: '4mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+
+  const PgStore = PgSession(session);
+  app.use(
+    session({
+      name: 'infotype.sid',
+      secret: config.sessionSecret,
+      resave: false,
+      saveUninitialized: false,
+      rolling: true,
+      store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: true, pruneSessionInterval: config.isTest ? false : 60 * 15 }),
+      cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 24 * 30 },
+    }),
+  );
+
+  // Public endpoints -------------------------------------------------------
+  app.get('/api/health', async (_req, res) => {
+    try {
+      await pool.query('select 1');
+      res.json({ ok: true, service: 'INFOtype', version: 2, database: 'connected', storage: config.storage.driver, time: new Date().toISOString() });
+    } catch {
+      res.status(503).json({ ok: false, service: 'INFOtype', database: 'unavailable' });
+    }
+  });
+  app.get('/calendar/feed/:file', publicFeed);
+  app.use('/api/auth', authRoutes);
+  // OAuth providers redirect back with GET; they authenticate via session + state.
+  app.use('/api/integrations', googleCallbacks, kakaoCallback);
+
+  // Everything else requires a signed-in session and a CSRF token on writes.
+  app.use('/api', requireAuth, csrfGuard);
+  app.use('/api', passkeyAccountRoutes);
+  app.use('/api', meRoutes);
+  app.use('/api/tasks', taskRoutes);
+  app.use('/api', scheduleRoutes);
+  app.use('/api/projects', projectRoutes);
+  app.use('/api/assessments', assessmentRoutes);
+  app.use('/api/gradebooks', gradeRoutes);
+  app.use('/api/memos', memoRoutes);
+  app.use('/api/files', fileRoutes);
+  app.use('/api/school', schoolRoutes);
+  app.use('/api/calendar', calendarRoutes);
+  app.use('/api/integrations', googleRoutes, mailRoutes, kakaoRoutes);
+  app.use('/api/search', searchRoutes);
+  app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
+
+  // Optional single-host mode: serve the built web app when present.
+  if (fs.existsSync(path.join(config.webDist, 'index.html'))) {
+    app.use(express.static(config.webDist, { index: false, maxAge: '1y', immutable: true, setHeaders: noCacheHtml }));
+    app.get('/{*splat}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(config.webDist, 'index.html'));
+    });
+  }
+
+  app.use(errorHandler);
+  return app;
+}
+
+/** @param {import('express').Response} res @param {string} file */
+function noCacheHtml(res, file) {
+  if (file.endsWith('.html') || file.endsWith('sw.js') || file.endsWith('manifest.webmanifest')) res.setHeader('Cache-Control', 'no-cache');
+}
+
+/** @type {import('express').ErrorRequestHandler} */
+function errorHandler(err, req, res, next) {
+  if (res.headersSent) return next(err);
+  let status = Number(err.status || err.statusCode || 500);
+  let message = err instanceof HttpError ? err.message : '';
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    status = 413;
+    message = `파일은 ${Math.round(config.storage.maxFileBytes / 1024 / 1024)}MB 이하만 올릴 수 있어요.`;
+  } else if (err.type === 'entity.too.large') {
+    status = 413;
+    message = '요청이 너무 큽니다.';
+  } else if (err.code === '22P02') {
+    status = 400;
+    message = '잘못된 항목 형식입니다.';
+  } else if (err.code === '23503') {
+    status = 400;
+    message = '연결하려는 항목을 찾을 수 없습니다.';
+  } else if (err.code === '23505') {
+    status = 409;
+    message = '이미 같은 항목이 있습니다.';
+  }
+  if (status >= 500) logger.error({ err, path: req.path }, 'request failed');
+  if (!message) message = status >= 500 ? '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.' : String(err.message || '요청을 처리할 수 없습니다.');
+  if (req.path.startsWith('/api/')) {
+    return res.status(status).json({ error: message, code: err.code && typeof err.code === 'string' && /^[A-Z_]+$/.test(err.code) ? err.code : undefined, details: config.isProd ? undefined : err.details });
+  }
+  res.status(status).type('text').send(message);
+}
