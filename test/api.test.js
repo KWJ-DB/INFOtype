@@ -766,6 +766,24 @@ test('blocks can carry size, colour, highlight and a file shortcut', async () =>
   }
 });
 
+test('blocks can link a page, embed project cards and keep inline marks in the text', async () => {
+  const c = new Client(base);
+  await c.login();
+  const a = (await c.post('/api/projects', { title: '본문' })).data;
+  const b = (await c.post('/api/projects', { title: '링크 대상' })).data;
+  const rich = `**굵게** {c:blue|파랑} {h:yellow|노랑} [[p:${b.id}|링크 대상]]`;
+  const content = [
+    { id: 'a', type: 'text', text: rich },
+    { id: 'b', type: 'page', text: '링크 대상', pageId: b.id },
+    { id: 'c', type: 'summary' }, { id: 'd', type: 'recent' }, { id: 'e', type: 'tasks' },
+  ];
+  assert.equal((await c.patch(`/api/projects/${a.id}`, { content })).status, 200);
+  const saved = (await c.get(`/api/projects/${a.id}`)).data.project.content;
+  assert.equal(saved[0].text, rich, 'inline marks are stored as typed');
+  assert.deepEqual([saved[1].pageId, saved[2].type, saved[4].type], [b.id, 'summary', 'tasks']);
+  assert.equal((await c.patch(`/api/projects/${a.id}`, { content: [{ id: 'x', type: 'page', text: 'a', pageId: 'nope' }] })).status, 400);
+});
+
 test('daily Kakao summary covers tomorrow: school calendar, lessons, schedule, tasks, sessions', async () => {
   const { dailySummary } = await import('../server/routes/kakao.js');
   const c = new Client(base);

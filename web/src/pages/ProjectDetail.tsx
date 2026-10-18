@@ -10,6 +10,7 @@ import { Dialog, Empty, Field, Menu, Segmented, Skeleton, useAction, useConfirm,
 import { FileCard, FilePreview, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow } from '../components/tasks';
 import { MemoThumb } from '../components/drawing';
+import { SummaryCard, RecentLogs, ProjectTasks } from '../components/embeds';
 import { BlockEditor, newBlock } from '../components/blocks';
 import { MemoEditor } from './Memos';
 import { ProjectDialog } from './Projects';
@@ -104,7 +105,7 @@ export default function ProjectDetail() {
         <Prop label="설명"><TextProp key={`${p.id}-${p.description}`} value={p.description} onSave={(description) => update({ description })} /></Prop>
       </div>
 
-      <PageBody key={p.id} project={p} />
+      <PageBody key={p.id} project={p} logs={data.logs} tasks={data.tasks} />
 
       <div className="toggles">
         <Toggle title="기록" count={data.logs.length} defaultOpen action={
@@ -288,7 +289,7 @@ function writeDraft(id: string, blocks: PageBlock[] | null) {
  * The free-form body. It is saved by pressing 저장 (or Ctrl/⌘+S), and every save is confirmed with the
  * passkey. Until then the edits are kept on this device as a draft, so leaving the page loses nothing.
  */
-function PageBody({ project }: { project: Project }) {
+function PageBody({ project, logs, tasks }: { project: Project; logs: ProjectLog[]; tasks: Task[] }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [init] = useState(() => {
@@ -311,6 +312,8 @@ function PageBody({ project }: { project: Project }) {
   blocksRef.current = blocks;
 
   const { data: files } = useQuery({ queryKey: ['files', 'all'], queryFn: () => get<FileItem[]>('/api/files'), enabled: blocks.some((b) => b.type === 'file') });
+  const { data: all } = useQuery({ queryKey: ['projects'], queryFn: () => get<Project[]>('/api/projects') });
+  const pages = useMemo(() => (all ?? []).filter((x) => x.id !== project.id).map((x) => ({ id: x.id, title: x.title, icon: x.icon ?? '' })), [all, project.id]);
   const fileOf = (id: string) => (files ? files.find((f) => f.id === id) ?? null : undefined);
 
   // The server's copy changed (another device, or our own save): follow it unless there are unsaved edits.
@@ -371,7 +374,15 @@ function PageBody({ project }: { project: Project }) {
           <button type="button" className="link-btn" onClick={() => { writeDraft(project.id, null); setBlocks(saved); setRestored(false); }}>버리기</button>
         </div>
       )}
-      <BlockEditor blocks={blocks} onChange={setBlocks} fileOf={fileOf} onOpenFile={setPreview} onPickFile={(done) => setPicker(() => done)} />
+      <BlockEditor
+        blocks={blocks}
+        onChange={setBlocks}
+        fileOf={fileOf}
+        onOpenFile={setPreview}
+        onPickFile={(done) => setPicker(() => done)}
+        pages={pages}
+        embed={(b) => (b.type === 'summary' ? <SummaryCard status={project.status} progress={project.progress} due={project.due_date} logs={logs.length} /> : b.type === 'recent' ? <RecentLogs logs={logs} /> : <ProjectTasks tasks={tasks} />)}
+      />
       <div className="save-bar no-print" role="status" aria-live="polite">
         <span className={`tiny ${error ? 'danger-text' : 'muted'}`}>
           {error || (saving ? '패스키로 확인하는 중…' : dirty ? '저장하지 않은 변경이 있어요 · 저장할 때마다 패스키로 확인해요' : '저장됨')}

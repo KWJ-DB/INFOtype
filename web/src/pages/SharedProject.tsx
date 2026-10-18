@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, ExternalLink, FileText } from 'lucide-react';
 import { bytes, longDate, shortDate, WEEKDAYS, weekdayOf } from '../lib/format';
 import { BlockView } from '../components/blocks';
+import { SummaryCard, RecentLogs } from '../components/embeds';
 import type { PageBlock } from '../lib/types';
 
 type Shared = {
@@ -69,6 +70,7 @@ export default function SharedProject() {
 
       <BlockView
         blocks={p.content ?? []}
+        embed={(b) => (b.type === 'summary' ? <SummaryCard status={p.status} progress={p.progress} due={p.due_date} logs={logs.length} /> : b.type === 'recent' ? <RecentLogs logs={logs} /> : <p className="small muted">할 일은 공유되지 않아요.</p>)}
         fileInfo={(b) => {
           const f = files.find((x) => x.id === b.fileId);
           return f ? { name: f.name, size: f.size, open: fileUrl(f.id), download: fileUrl(f.id, true) } : { name: b.text, size: 0 };
