@@ -9,7 +9,7 @@ import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Pe
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
-import { CATEGORY_COLORS, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
+import { CATEGORY_COLORS, chipStyle, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
 const CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
@@ -75,7 +75,7 @@ function WeekView() {
 
   const navigate = useNavigate();
   const onBlock = (b: Block, day: Day) => {
-    if ((b.kind === 'session' || b.note) && b.assessmentId) return navigate(`/assessments/${b.assessmentId}`);
+    if ((b.kind === 'session' || b.kind === 'assessment' || b.note) && b.assessmentId) return navigate(`/assessments/${b.assessmentId}`);
     if (b.kind === 'task') setTaskOpen({ task: tasks.data?.find((t) => t.id === b.id) ?? null });
     else if (b.kind === 'lesson') setClassOpen({ date: day.date, weekday: day.weekday, block: b });
     else if (b.kind === 'recurring' && b.category === '학원') setClassOpen({ date: day.date, weekday: day.weekday, block: b });
@@ -111,9 +111,6 @@ function WeekView() {
       </div>
       <div className="between" style={{ flexWrap: 'wrap' }}>
         <div className="legend">
-          {[...new Map(visible.flatMap((d) => [...d.blocks, ...d.allDay]).filter((b) => b.kind === 'external').map((b) => [b.source, b.color])).entries()].map(([src, c]) => (
-            <span key={src}><i className="dot" style={{ background: c || '#8e8e93', borderRadius: 2 }} />{src}</span>
-          ))}
           {MAIN_CATEGORIES.map((c) => <span key={c}><i className="dot" style={{ background: CATEGORY_COLORS[c] }} />{c}</span>)}
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
           {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
@@ -139,7 +136,7 @@ function WeekView() {
             {visible.map((d) => (
               <div key={d.date} className="week-allday">
                 {d.allDay.map((b) => (
-                  <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.kind === 'change' ? 'change' : ''} ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={blockTitle(b)} style={b.kind === 'external' ? { boxShadow: `inset 3px 0 0 ${b.color || '#8e8e93'}` } : undefined}>
+                  <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={blockTitle(b)} style={chipStyle(b, settings)}>
                     {blockTitle(b)}
                   </button>
                 ))}

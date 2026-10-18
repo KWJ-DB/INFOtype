@@ -16,7 +16,8 @@ export const MAIN_CATEGORIES = ['학교', '학원', '집', '대회'] as const;
 
 /** Colour for a block: lessons and subject tasks by subject, external events by their calendar colour. */
 export function blockColor(b: Block, settings: Settings) {
-  if (b.kind === 'external') return b.color || '#8e8e93';
+  if (b.kind === 'external') return CATEGORY_COLORS[b.category ?? ''] ?? (b.color || '#8e8e93');
+  if (b.kind === 'assessment') return CATEGORY_COLORS['학교'];
   if (b.kind === 'lunch') return '#a3a8b0';
   if (b.kind === 'session') return '#e0662f';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
@@ -32,9 +33,17 @@ export function blockLabel(b: Block) {
   if (b.kind === 'lesson') return [b.note ?? '', b.period ? `${b.period}교시` : '', b.changed ? (b.was ? `${b.was}에서 변경` : '시간표 변경') : '', b.room].filter(Boolean).join(' · ');
   if (b.kind === 'lunch') return '';
   if (b.kind === 'session') return '수행평가';
-  if (b.kind === 'external') return b.source ?? '';
+  if (b.kind === 'external') return [b.category, b.source].filter(Boolean).join(' · ');
+  if (b.kind === 'assessment') return '수행평가·시험';
   if (b.kind === 'task') return '할 일';
   return [b.category, b.location].filter(Boolean).join(' · ');
+}
+
+/** Style for an all-day chip: a bar and a light wash in the block's colour. */
+export function chipStyle(b: Block, settings: Settings): CSSProperties | undefined {
+  if (b.kind === 'task') return undefined;
+  const c = blockColor(b, settings);
+  return c ? { boxShadow: `inset 3px 0 0 ${c}`, background: `color-mix(in srgb, ${c} 12%, var(--surface))`, color: 'var(--ink)' } : undefined;
 }
 
 /** Live minute counter in Korea time. */

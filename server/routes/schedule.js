@@ -6,6 +6,7 @@ import { uuid } from '../lib/crypto.js';
 import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
+import { categoryOf, eventKey, matchesAssessment } from '../lib/classify.js';
 import { comciganWeeks } from '../lib/comcigan.js';
 import { classTimetableSafe } from '../lib/neis.js';
 import { freeSlots, interval } from '../lib/scheduler.js';
@@ -161,7 +162,7 @@ export const baseSubject = (/** @type {string} */ name) =>
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci] = await Promise.all([
+  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
@@ -176,7 +177,10 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       [userId, from, to],
     ),
     comciganWeeks(settings),
+    many(`SELECT id, kind, title, subject, deadline::text AS deadline, status FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3`, [userId, from, to]),
+    opts.external === false ? Promise.resolve([]) : many('SELECT key FROM imported_events WHERE user_id=$1', [userId]),
   ]);
+  const copiedKeys = new Set(copied.map((/** @type {any} */ c) => c.key));
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
   // other weeks fall back to the fixed timetable I entered.
   const neisWeeks = new Set([...(neisLessons?.keys() ?? [])].map((d) => mondayOf(d)));
@@ -306,17 +310,28 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       const [s, e] = late(interval(t.start_time, null, t.duration_minutes));
       blocks.push({ kind: 'task', id: t.id, title: t.title, start: s, end: e, completed: t.completed, priority: t.priority });
     }
+    // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.
+    const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);
+    for (const a of due) allDay.push({ kind: 'assessment', id: a.id, assessmentId: a.id, title: a.subject && !a.title.includes(a.subject.replace(/^생활\s?/, '')) ? `${a.subject} ${a.title}` : a.title, category: '학교', completed: a.status === 'submitted' });
+    const dupOfDue = (/** @type {string} */ title) => due.some((/** @type {any} */ a) => matchesAssessment(title, a));
+    for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i].kind === 'change' && dupOfDue(blocks[i].title)) blocks.splice(i, 1);
+    for (let i = allDay.length - 1; i >= 0; i--) if (allDay[i].kind === 'change' && dupOfDue(allDay[i].title)) allDay.splice(i, 1);
+    const sameDay = new Set(changes.filter((/** @type {any} */ c) => String(c.date).slice(0, 10) === date || c.date === date).map((/** @type {any} */ c) => String(c.title).trim()));
     const next = addDays(date, 1);
     const isLate = (/** @type {any} */ e) => Boolean(lateCut && !e.allDay && e.time && toMinutes(e.time) < lateCut);
     // Calendar events just after midnight show in the night of the day before.
     for (const x of external.filter((e) => (e.date === date && !isLate(e)) || (e.date === next && isLate(e)))) {
+      // Copied into the site already (it shows as the site's own entry), or a copy of a 수행평가·시험: skip.
+      const xStart = x.allDay || x.dayIndex > 0 ? '' : x.time || '';
+      if (copiedKeys.has(eventKey(x.date, String(x.title || '').trim() || '일정', xStart)) || (x.date === date && sameDay.has(String(x.title || '').trim())) || (x.date === date && dupOfDue(x.title))) continue;
+      const category = categoryOf(x.title, x.source);
       if (x.allDay || !x.time) {
-        allDay.push({ kind: 'external', id: x.uid, title: x.title, source: x.source, color: x.color, dayIndex: x.dayIndex, dayCount: x.dayCount });
+        allDay.push({ kind: 'external', id: x.uid, title: x.title, source: x.source, color: x.color, category, dayIndex: x.dayIndex, dayCount: x.dayCount });
         continue;
       }
       const [s0, e0] = interval(x.time, x.endTime || null, x.duration);
       const [s, e] = x.date === next ? [s0 + 1440, e0 + 1440] : [s0, e0];
-      blocks.push({ kind: 'external', id: x.uid, title: x.title, start: s, end: e, source: x.source, color: x.color, dayIndex: x.dayIndex, dayCount: x.dayCount });
+      blocks.push({ kind: 'external', id: x.uid, title: x.title, start: s, end: e, source: x.source, color: x.color, category, dayIndex: x.dayIndex, dayCount: x.dayCount });
     }
 
     blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
