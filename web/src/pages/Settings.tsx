@@ -43,7 +43,7 @@ export default function SettingsPage() {
   );
 }
 
-type Moved = { items: { source: 'entry' | 'task' | 'apple'; title: string; date: string; kind: 'exam' | 'performance'; subject: string; exists: boolean }[]; created: number };
+type Moved = { items: { source: 'entry' | 'task' | 'apple'; title: string; date: string; kind: 'exam' | 'performance'; subject: string; exists: boolean }[]; created: number; apple?: { linked: boolean; events: number; error: string } };
 
 /** Bring in data from elsewhere (a file made from Notion) and tidy exams out of the calendar. */
 function ImportData() {
@@ -75,8 +75,9 @@ function ImportData() {
       setFile(null);
     }
   }
+  const [includeSubjects, setIncludeSubjects] = useState(false);
   async function scan(apply: boolean) {
-    const r = await run(() => post<Moved>('/api/import/from-calendar', { apply }), '');
+    const r = await run(() => post<Moved>('/api/import/from-calendar', { apply, includeSubjects }), '');
     if (!r) return;
     setPlan(apply ? null : r);
     if (apply) {
@@ -101,7 +102,11 @@ function ImportData() {
       </Section>
       <Section title="캘린더의 수행·시험을 수행평가 탭으로" desc="일정, 할 일, 연결한 Apple 캘린더의 일정 중 이름에 수행, 발표, 보고서, 중간·기말고사, 시험 같은 말이 들어간 것을 찾아 수행평가·시험으로 만들어요. 캘린더에 있던 일정은 지우지 않아요.">
         <div className="stack">
+          <label className="small row"><input type="checkbox" checked={includeSubjects} onChange={(e) => setIncludeSubjects(e.target.checked)} /> 과목 이름이 들어간 Apple 캘린더 일정도 수행평가로 포함</label>
           <div><button type="button" className="btn" onClick={() => scan(false)}>옮길 항목 찾기</button></div>
+          {plan?.apple && (
+            <p className="small muted">{!plan.apple.linked ? 'Apple 캘린더가 연결돼 있지 않아요. 설정에서 먼저 연결해 주세요.' : plan.apple.error ? `Apple 캘린더를 불러오지 못했어요: ${plan.apple.error}` : `Apple 캘린더 일정 ${plan.apple.events}개를 확인했어요.`}</p>
+          )}
           {plan && (plan.items.length ? (
             <>
               <div className="list" style={{ margin: '0 -16px' }}>
