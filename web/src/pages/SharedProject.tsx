@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Download, ExternalLink, FileText } from 'lucide-react';
 import { bytes, longDate, shortDate, WEEKDAYS, weekdayOf } from '../lib/format';
+import { BlockView } from '../components/blocks';
+import type { PageBlock } from '../lib/types';
 
 type Shared = {
-  project: { title: string; description: string; category: string; status: 'active' | 'paused' | 'done'; progress: number; start_date: string; due_date: string | null };
+  project: { title: string; icon: string; content: PageBlock[]; description: string; category: string; status: 'active' | 'paused' | 'done'; progress: number; start_date: string; due_date: string | null };
   logs: { id: string; log_date: string; kind: 'note' | 'code'; title: string; language: string; note: string }[];
   files: { id: string; name: string; size: number; extension: string }[];
 };
@@ -56,7 +58,7 @@ export default function SharedProject() {
           {p.status !== 'active' && <span className="badge badge-outline">{p.status === 'done' ? '완료' : '보류'}</span>}
           {p.due_date && <span className="badge badge-outline">마감 {shortDate(p.due_date)}</span>}
         </div>
-        <h1>{p.title}</h1>
+        <h1>{p.icon && <span aria-hidden>{p.icon} </span>}{p.title}</h1>
         {p.description && <p className="pre">{p.description}</p>}
         <div className="stack-sm">
           <div className="between small"><span className="strong">진행률</span><span className="num strong">{p.progress}%</span></div>
@@ -64,6 +66,8 @@ export default function SharedProject() {
           <span className="tiny muted">시작 {longDate(p.start_date, false)}</span>
         </div>
       </header>
+
+      <BlockView blocks={p.content ?? []} />
 
       {files.length > 0 && (
         <section className="panel panel-flush">

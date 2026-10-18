@@ -296,6 +296,44 @@ test('files go straight to Google Drive: session, register, link, delete, legacy
   hooks.fetch = (input, init) => globalThis.fetch(input, init);
 });
 
+test('a project is a page: icon and block body are saved, validated and kept out of the list', async () => {
+  const c = new Client(base);
+  await c.login();
+  const project = (await c.post('/api/projects', { title: '노션처럼', icon: '🚗' })).data;
+  assert.equal(project.icon, '🚗');
+  assert.deepEqual(project.content, []);
+
+  const blocks = [
+    { id: 'a1', type: 'h1', text: '목표' },
+    { id: 'a2', type: 'todo', text: '카메라 보정', checked: true },
+    { id: 'a3', type: 'code', text: 'print(1)' },
+    { id: 'a4', type: 'divider' },
+  ];
+  const saved = await c.patch(`/api/projects/${project.id}`, { content: blocks });
+  assert.equal(saved.status, 200);
+  const detail = (await c.get(`/api/projects/${project.id}`)).data.project;
+  assert.equal(detail.content.length, 4);
+  assert.equal(detail.content[1].checked, true);
+  assert.equal(detail.content[3].text, '', 'missing text defaults to empty');
+
+  assert.equal((await c.patch(`/api/projects/${project.id}`, { content: [{ id: 'x', type: 'script', text: '' }] })).status, 400, 'unknown block type');
+  assert.equal((await c.patch(`/api/projects/${project.id}`, { content: [{ id: 'x', type: 'text', text: 'a'.repeat(20001) }] })).status, 400, 'block too long');
+  assert.equal((await c.patch(`/api/projects/${project.id}`, { title: '이름만 바꿔도 본문은 그대로' })).status, 200);
+  assert.equal((await c.get(`/api/projects/${project.id}`)).data.project.content.length, 4);
+
+  const list = (await c.get('/api/projects')).data;
+  const row = list.find((/** @type {any} */ r) => r.id === project.id);
+  assert.ok(row && !('content' in row) && !('share_token' in row), 'the list leaves out the body and the token');
+  assert.equal(row.shared, false);
+
+  await c.post(`/api/projects/${project.id}/share`, {});
+  assert.equal((await c.get('/api/projects')).data.find((/** @type {any} */ r) => r.id === project.id).shared, true);
+  const token = (await c.get(`/api/projects/${project.id}`)).data.project.share_token;
+  const pub = await (await fetch(`${base}/api/share/${token}`)).json();
+  assert.equal(pub.project.icon, '🚗');
+  assert.equal(pub.project.content[0].text, '목표', 'the shared page shows the body');
+});
+
 test('a project shared by link is public and read-only, with its files, until sharing is turned off', async () => {
   const c = new Client(base);
   const userId = await c.login();

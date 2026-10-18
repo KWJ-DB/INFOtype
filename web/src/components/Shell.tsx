@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -8,7 +8,7 @@ import {
 import { MiniTimer } from './timer';
 import { get } from '../lib/api';
 import { useSession } from '../lib/session';
-import type { Task } from '../lib/types';
+import type { Project, Task } from '../lib/types';
 import { todayKST } from '../lib/format';
 import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
@@ -49,6 +49,23 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       ],
     },
   ];
+}
+
+/** The projects as pages under "프로젝트", like a page tree: one tap to any of them. */
+function ProjectTree() {
+  const { data } = useQuery({ queryKey: ['projects'], queryFn: () => get<Project[]>('/api/projects'), staleTime: 30_000 });
+  const list = (data ?? []).filter((p) => p.status !== 'done').slice(0, 8);
+  if (!list.length) return null;
+  return (
+    <div className="nav-tree">
+      {list.map((p) => (
+        <NavLink key={p.id} to={`/projects/${p.id}`} className="nav-sub" title={p.title}>
+          <span aria-hidden>{p.icon || '📄'}</span>
+          <span className="ellipsis">{p.title}</span>
+        </NavLink>
+      ))}
+    </div>
+  );
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -99,11 +116,14 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="nav-group" key={g.group}>
             <div className="nav-title">{g.group}</div>
             {g.items.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
-                {item.icon}
-                {item.label}
-                {item.to === '/tasks' && openToday && openToday.length > 0 && <span className="nav-badge">{openToday.length}</span>}
-              </NavLink>
+              <Fragment key={item.to}>
+                <NavLink to={item.to} end={item.end} className="nav-link">
+                  {item.icon}
+                  {item.label}
+                  {item.to === '/tasks' && openToday && openToday.length > 0 && <span className="nav-badge">{openToday.length}</span>}
+                </NavLink>
+                {item.to === '/projects' && <ProjectTree />}
+              </Fragment>
             ))}
           </div>
         ))}
