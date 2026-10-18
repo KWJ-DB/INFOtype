@@ -784,6 +784,38 @@ test('blocks can link a page, embed project cards and keep inline marks in the t
   assert.equal((await c.patch(`/api/projects/${a.id}`, { content: [{ id: 'x', type: 'page', text: 'a', pageId: 'nope' }] })).status, 400);
 });
 
+test('import: file data is added once, and calendar exams/performance move into the assessments tab', async () => {
+  const c = new Client(base);
+  await c.login();
+  const body = {
+    school_year: 2,
+    assessments: [
+      { kind: 'exam', title: '1학년 1학기 중간고사', subject: '수학', school_year: 1, semester: 1, status: 'submitted', score: 95 },
+      { title: '수행1', subject: '국어', semester: 2, deadline: '2025-11-21', weight: 20 },
+    ],
+    projects: [{ title: '여행 준비물', icon: '😀', content: [{ id: 'a', type: 'todo', text: '여권' }] }],
+  };
+  const first = await c.post('/api/import', body);
+  assert.deepEqual([first.data.assessments, first.data.projects, first.data.skipped], [2, 1, 0]);
+  const again = await c.post('/api/import', body);
+  assert.deepEqual([again.data.assessments, again.data.projects, again.data.skipped], [0, 0, 3], 'same file twice adds nothing');
+  assert.equal((await c.post('/api/import', { assessments: [{ title: 'x', score: 500 }] })).status, 400);
+
+  const day = addDays(todayKST(), 5);
+  const task = (await c.post('/api/tasks', { title: '영어 수행평가 발표', due_date: day })).data;
+  await c.post('/api/tasks', { title: '장보기', due_date: day });
+  const preview = await c.post('/api/import/from-calendar', {});
+  assert.deepEqual(preview.data.items.map((/** @type {any} */ i) => [i.title, i.kind]), [['영어 수행평가 발표', 'performance']]);
+  assert.equal(preview.data.created, 0, 'preview changes nothing');
+  const done = await c.post('/api/import/from-calendar', { apply: true });
+  assert.equal(done.data.created, 1);
+  const list = (await c.get('/api/assessments')).data;
+  assert.ok(list.some((/** @type {any} */ a) => a.title === '영어 수행평가 발표' && a.deadline.startsWith(day)));
+  const linked = (await c.get('/api/tasks')).data.find((/** @type {any} */ t) => t.id === task.id);
+  assert.ok(linked?.assessment_id, 'the task is linked to its assessment');
+  assert.equal((await c.post('/api/import/from-calendar', { apply: true })).data.created, 0, 'running again adds nothing');
+});
+
 test('daily Kakao summary covers tomorrow: school calendar, lessons, schedule, tasks, sessions', async () => {
   const { dailySummary } = await import('../server/routes/kakao.js');
   const c = new Client(base);

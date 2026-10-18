@@ -29,6 +29,7 @@ import mailRoutes from './routes/mail.js';
 import kakaoRoutes, { kakaoCallback } from './routes/kakao.js';
 import searchRoutes from './routes/search.js';
 import studyRoutes from './routes/study.js';
+import importRoutes from './routes/import.js';
 
 export function createApp() {
   const app = express();
@@ -104,6 +105,7 @@ export function createApp() {
   app.use('/api/calendar', calendarRoutes);
   app.use('/api/integrations', googleRoutes, mailRoutes, kakaoRoutes);
   app.use('/api/search', searchRoutes);
+  app.use('/api/import', importRoutes);
   app.use('/api', studyRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 

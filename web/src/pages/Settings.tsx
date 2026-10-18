@@ -17,6 +17,7 @@ export default function SettingsPage() {
     { to: '/settings/connections', label: '계정 연결' },
     { to: '/settings/notifications', label: '알림' },
     { to: '/settings/school', label: '학교' },
+    { to: '/settings/import', label: '가져오기' },
     { to: '/settings/security', label: '보안·패스키' },
   ];
   return (
@@ -33,11 +34,89 @@ export default function SettingsPage() {
             <Route path="connections" element={<Connections />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
+            <Route path="import" element={<ImportData />} />
             <Route path="security" element={<Security />} />
           </Routes>
         </div>
       </div>
     </div>
+  );
+}
+
+type Moved = { items: { source: 'entry' | 'task' | 'apple'; title: string; date: string; kind: 'exam' | 'performance'; subject: string; exists: boolean }[]; created: number };
+
+/** Bring in data from elsewhere (a file made from Notion) and tidy exams out of the calendar. */
+function ImportData() {
+  const run = useAction();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { settings } = useSession();
+  const [year, setYear] = useState(settings.defaultSchoolYear ?? 1);
+  const [file, setFile] = useState<{ name: string; data: Record<string, unknown>; counts: string } | null>(null);
+  const [plan, setPlan] = useState<Moved | null>(null);
+
+  async function pick(f: File | undefined) {
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text()) as { assessments?: unknown[]; projects?: unknown[] };
+      if (!Array.isArray(data.assessments) && !Array.isArray(data.projects)) throw new Error('x');
+      setFile({ name: f.name, data, counts: `수행평가·시험 ${data.assessments?.length ?? 0}개, 프로젝트 ${data.projects?.length ?? 0}개` });
+    } catch {
+      setFile(null);
+      toast('가져올 수 있는 파일이 아니에요.', 'error');
+    }
+  }
+  async function bringIn() {
+    if (!file) return;
+    const r = await run(() => post<{ assessments: number; projects: number; skipped: number }>('/api/import', { ...file.data, school_year: year }), '');
+    if (r) {
+      qc.invalidateQueries();
+      toast(`수행평가·시험 ${r.assessments}개, 프로젝트 ${r.projects}개를 가져왔어요.${r.skipped ? ` 이미 있는 ${r.skipped}개는 건너뛰었어요.` : ''}`);
+      setFile(null);
+    }
+  }
+  async function scan(apply: boolean) {
+    const r = await run(() => post<Moved>('/api/import/from-calendar', { apply }), '');
+    if (!r) return;
+    setPlan(apply ? null : r);
+    if (apply) {
+      qc.invalidateQueries();
+      toast(`수행평가·시험 탭에 ${r.created}개를 옮겼어요. 캘린더의 일정은 그대로 남아 있어요.`);
+    }
+  }
+
+  return (
+    <>
+      <Section title="파일에서 가져오기" desc="노션 등에서 만든 JSON 파일을 올리면 수행평가·시험과 프로젝트로 들어와요. 같은 파일을 다시 올려도 중복되지 않아요.">
+        <div className="stack">
+          <input type="file" accept="application/json,.json" onChange={(e) => pick(e.target.files?.[0])} aria-label="가져올 파일" />
+          {file && (
+            <>
+              <p className="small">{file.name} — {file.counts}</p>
+              <label className="small row">학년이 적혀 있지 않은 평가는 <input className="input" type="number" min={1} max={12} style={{ width: 70 }} value={year} onChange={(e) => setYear(Number(e.target.value) || 1)} /> 학년으로 넣어요.</label>
+              <div><button type="button" className="btn btn-primary" onClick={bringIn}><Upload /> 가져오기</button></div>
+            </>
+          )}
+        </div>
+      </Section>
+      <Section title="캘린더의 수행·시험을 수행평가 탭으로" desc="일정, 할 일, 연결한 Apple 캘린더의 일정 중 이름에 수행, 발표, 보고서, 중간·기말고사, 시험 같은 말이 들어간 것을 찾아 수행평가·시험으로 만들어요. 캘린더에 있던 일정은 지우지 않아요.">
+        <div className="stack">
+          <div><button type="button" className="btn" onClick={() => scan(false)}>옮길 항목 찾기</button></div>
+          {plan && (plan.items.length ? (
+            <>
+              <div className="list" style={{ margin: '0 -16px' }}>
+                {plan.items.map((i, n) => (
+                  <div key={n} className="list-row">
+                    <div className="grow"><div className="title">{i.title}</div><div className="meta">{i.date} · {i.kind === 'exam' ? '시험' : '수행평가'}{i.subject ? ` · ${i.subject}` : ''}{i.source === 'task' ? ' · 할 일' : i.source === 'apple' ? ' · Apple 캘린더' : ' · 일정'}{i.exists ? ' · 이미 있어요' : ''}</div></div>
+                  </div>
+                ))}
+              </div>
+              <div><button type="button" className="btn btn-primary" onClick={() => scan(true)}>{plan.items.length}개 옮기기</button></div>
+            </>
+          ) : <p className="small muted">옮길 항목이 없어요.</p>)}
+        </div>
+      </Section>
+    </>
   );
 }
 

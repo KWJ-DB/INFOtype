@@ -13,7 +13,7 @@ const router = Router();
 export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider', 'file', 'page', 'summary', 'recent', 'tasks'];
 export const BLOCK_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 /** One block of a project page body. */
-const blockSchema = z.object({
+export const blockSchema = z.object({
   id: z.string().min(1).max(40),
   type: z.enum(/** @type {[string, ...string[]]} */ (BLOCK_TYPES)),
   text: z.string().max(20_000, '한 블록이 너무 길어요.').default(''),
