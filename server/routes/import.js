@@ -1,0 +1,158 @@
+// @ts-check
+import { Router } from 'express';
+import { many, tx } from '../db/pool.js';
+import { getUser, userSettings } from '../lib/accounts.js';
+import { addDays, todayKST } from '../lib/dates.js';
+import { externalEvents } from '../lib/external-calendar.js';
+import { withDefaults } from './me.js';
+import { uuid } from '../lib/crypto.js';
+import { parse, z, zDateOrNull, zInt, zNum, zText, zTitle } from '../lib/validate.js';
+import { blockSchema } from './projects.js';
+
+const router = Router();
+
+const assessmentItem = z.object({
+  kind: z.enum(['performance', 'exam', 'other']).default('performance'),
+  title: zTitle(220, '평가 이름'),
+  subject: zText(80).default(''),
+  description: zText(10_000).default(''),
+  school_year: z.union([z.null(), zInt(1, 12)]).default(null),
+  semester: zInt(1, 2).default(1),
+  deadline: zDateOrNull.default(null),
+  weight: zNum(0, 100).default(0),
+  status: z.enum(['in_progress', 'submitted']).default('in_progress'),
+  score: z.union([z.null(), zNum(0, 100)]).default(null),
+});
+
+const projectItem = z.object({
+  title: zTitle(220, '프로젝트 이름'),
+  icon: zText(8).default(''),
+  category: zText(20).default('개인'),
+  description: zText(5000).default(''),
+  content: z.array(blockSchema).max(1000).default([]),
+});
+
+const bodySchema = z.object({
+  /** Used for assessments that do not say their own school year. */
+  school_year: zInt(1, 12).default(1),
+  assessments: z.array(assessmentItem).max(1000).default([]),
+  projects: z.array(projectItem).max(200).default([]),
+});
+
+/**
+ * Bring in data prepared elsewhere (for example from Notion). Nothing that already exists is changed:
+ * an assessment with the same name, subject, year, semester and deadline, or a project with the same
+ * title, is skipped, so uploading the same file twice does not duplicate anything.
+ */
+router.post('/', async (req, res) => {
+  const b = parse(bodySchema, req.body);
+  const userId = req.session.userId;
+  const result = await tx(async (client) => {
+    const have = await many('SELECT title, subject, school_year, semester, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId], client);
+    const seen = new Set(have.map((a) => [a.title, a.subject, a.school_year, a.semester, a.deadline ?? ''].join('|')));
+    let addedAssessments = 0;
+    for (const a of b.assessments) {
+      const year = a.school_year ?? b.school_year;
+      const key = [a.title, a.subject, year, a.semester, a.deadline ?? ''].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await client.query(
+        `INSERT INTO assessments(id,user_id,kind,title,subject,class_label,description,school_year,semester,start_date,deadline,weight,progress,status,score,report_required,submitted_at,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,'',$6,$7,$8,NULL,$9,$10,$11,$12,$13,false,$14,now(),now())`,
+        [uuid(), userId, a.kind, a.title, a.subject, a.description, year, a.semester, a.deadline, a.weight, a.status === 'submitted' ? 100 : 0, a.status, a.score, a.status === 'submitted' ? new Date() : null],
+      );
+      addedAssessments++;
+    }
+    const titles = new Set((await many('SELECT title FROM projects WHERE user_id=$1', [userId], client)).map((p) => p.title));
+    let addedProjects = 0;
+    for (const p of b.projects) {
+      if (titles.has(p.title)) continue;
+      titles.add(p.title);
+      await client.query(
+        `INSERT INTO projects(id,user_id,title,icon,description,category,content,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,now(),now())`,
+        [uuid(), userId, p.title, p.icon, p.description, p.category, JSON.stringify(p.content)],
+      );
+      addedProjects++;
+    }
+    return { assessments: addedAssessments, projects: addedProjects, skipped: b.assessments.length - addedAssessments + (b.projects.length - addedProjects) };
+  });
+  res.json(result);
+});
+
+const EXAM = /기말|중간|고사|시험|모의|지필/;
+const PERFORMANCE = /수행|발표|실험|보고서|제출|포트폴리오|토론|듣기평가|퀴즈|과제/;
+
+/** Is this calendar item an exam or a performance assessment? Returns null for anything else. */
+export function classify(/** @type {string} */ title) {
+  if (EXAM.test(title)) return /** @type {'exam'} */ ('exam');
+  if (PERFORMANCE.test(title)) return /** @type {'performance'} */ ('performance');
+  return null;
+}
+
+const calendarBody = z.object({ apply: z.boolean().default(false) });
+
+/**
+ * Calendar stand-in cleanup: weekly schedule entries, tasks and events of a linked Apple calendar that are really exams or performance
+ * assessments get an entry in the 수행평가·시험 tab. Nothing is deleted: calendar items stay where they
+ * are, tasks are linked to their new assessment, Apple calendar events are only read. `apply: false` only lists what would be moved.
+ */
+router.post('/from-calendar', async (req, res) => {
+  const { apply } = parse(calendarBody, req.body ?? {});
+  const userId = req.session.userId;
+  const settings = withDefaults(userSettings(await getUser(userId)));
+  const subjects = [...new Set([...(Array.isArray(settings.subjects) ? settings.subjects : []), ...Object.keys(settings.subjectAliases ?? {})])]
+    .filter((x) => typeof x === 'string' && x)
+    .sort((a, b) => b.length - a.length);
+  const year = Number(settings.defaultSchoolYear) || 1;
+  const today = todayKST();
+
+  const [entries, tasks, have, apple] = await Promise.all([
+    many('SELECT id, title, date::text AS date FROM weekly_schedule_entries WHERE user_id=$1', [userId]),
+    many('SELECT id, title, due_date::text AS date, completed FROM tasks WHERE user_id=$1 AND assessment_id IS NULL', [userId]),
+    many('SELECT id, title, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId]),
+    externalEvents(userId, addDays(today, -400), addDays(today, 400)).catch(() => []),
+  ]);
+  const known = new Map(have.map((a) => [`${a.title}|${a.deadline ?? ''}`, a.id]));
+  /** @type {{ source: 'entry' | 'task' | 'apple', id: string, title: string, date: string, kind: 'exam' | 'performance', subject: string, done: boolean, exists: boolean }[]} */
+  const found = [];
+  for (const [source, list] of /** @type {const} */ ([['entry', entries], ['task', tasks]])) {
+    for (const r of list) {
+      const kind = classify(r.title);
+      if (!kind) continue;
+      const subject = subjects.find((x) => r.title.includes(x)) ?? '';
+      const done = source === 'task' ? Boolean(r.completed) : r.date < today;
+      found.push({ source, id: r.id, title: r.title, date: r.date, kind, subject, done, exists: known.has(`${r.title}|${r.date}`) });
+    }
+  }
+  for (const e of apple) {
+    if (e.dayIndex > 0) continue;
+    const kind = classify(e.title);
+    if (!kind) continue;
+    const subject = subjects.find((x) => e.title.includes(x)) ?? '';
+    found.push({ source: 'apple', id: e.uid, title: e.title, date: e.date, kind, subject, done: e.date < today, exists: known.has(`${e.title}|${e.date}`) });
+  }
+  found.sort((a, b) => a.date.localeCompare(b.date));
+  if (!apply) return res.json({ items: found, created: 0 });
+
+  let created = 0;
+  await tx(async (client) => {
+    for (const f of found) {
+      let id = known.get(`${f.title}|${f.date}`);
+      if (!id) {
+        id = uuid();
+        const month = Number(f.date.slice(5, 7));
+        await client.query(
+          `INSERT INTO assessments(id,user_id,kind,title,subject,class_label,description,school_year,semester,start_date,deadline,weight,progress,status,score,report_required,submitted_at,created_at,updated_at)
+           VALUES($1,$2,$3,$4,$5,'','캘린더에서 옮겨 왔어요.',$6,$7,NULL,$8,0,$9,$10,NULL,false,$11,now(),now())`,
+          [id, userId, f.kind, f.title, f.subject, year, month >= 3 && month <= 8 ? 1 : 2, f.date, f.done ? 100 : 0, f.done ? 'submitted' : 'in_progress', f.done ? new Date() : null],
+        );
+        known.set(`${f.title}|${f.date}`, id);
+        created++;
+      }
+      if (f.source === 'task') await client.query('UPDATE tasks SET assessment_id=$1, updated_at=now() WHERE id=$2 AND user_id=$3', [id, f.id, userId]);
+    }
+  });
+  res.json({ items: found, created });
+});
+
+export default router;
