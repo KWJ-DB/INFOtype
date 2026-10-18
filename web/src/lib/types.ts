@@ -33,6 +33,7 @@ export type IntegrationKey = 'google' | 'gmail' | 'icloud_mail' | 'kakao' | 'nei
 export interface Me {
   id: string;
   name: string;
+  rpId?: string;
   phone: string;
   noticeConsent: boolean;
   createdAt: string;
