@@ -33,7 +33,7 @@ async function sharedProject(/** @type {string} */ token) {
 router.get('/:token', async (req, res) => {
   const p = await sharedProject(req.params.token);
   const [logs, files] = await Promise.all([
-    many('SELECT id, log_date, kind, title, language, note FROM project_logs WHERE project_id=$1 ORDER BY log_date DESC, created_at DESC', [p.id]),
+    many('SELECT id, log_date, kind, title, language, note, content FROM project_logs WHERE project_id=$1 ORDER BY log_date DESC, created_at DESC', [p.id]),
     many('SELECT id, original_name, mime_type, size, created_at FROM files WHERE project_id=$1 ORDER BY created_at DESC', [p.id]),
   ]);
   res.setHeader('Cache-Control', 'no-store');

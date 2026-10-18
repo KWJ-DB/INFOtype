@@ -63,7 +63,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}, retried
         const inApp = /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
         const msg = name === 'NotAllowedError' && inApp
           ? '카카오톡 안의 브라우저에서는 저장할 수 없어요. ⋯ 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.'
-          : name === 'NotAllowedError' ? '키체인 확인이 취소되어 저장하지 않았어요.' : '키체인 확인을 하지 못했어요. 다시 시도해 주세요.';
+          : name === 'NotAllowedError' ? ((opts.method ?? 'GET') === 'GET' ? '키체인 확인이 취소되어 열지 않았어요.' : '키체인 확인이 취소되어 저장하지 않았어요.') : '키체인 확인을 하지 못했어요. 다시 시도해 주세요.';
         throw new ApiError(403, msg, 'PASSKEY_REQUIRED');
       }
       return api<T>(path, opts, true);

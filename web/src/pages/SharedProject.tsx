@@ -7,7 +7,7 @@ import type { PageBlock } from '../lib/types';
 
 type Shared = {
   project: { title: string; icon: string; content: PageBlock[]; description: string; category: string; status: 'active' | 'paused' | 'done'; progress: number; start_date: string; due_date: string | null };
-  logs: { id: string; log_date: string; kind: 'note' | 'code'; title: string; language: string; note: string }[];
+  logs: { id: string; log_date: string; kind: 'note' | 'code'; title: string; language: string; note: string; content?: PageBlock[] }[];
   files: { id: string; name: string; size: number; extension: string }[];
 };
 
@@ -47,6 +47,11 @@ export default function SharedProject() {
   }
 
   const { project: p, logs, files } = state;
+  const embed = (b: PageBlock) => (b.type === 'summary' ? <SummaryCard status={p.status} progress={p.progress} due={p.due_date} logs={logs.length} /> : b.type === 'recent' ? <RecentLogs logs={logs} /> : <p className="small muted">할 일은 공유되지 않아요.</p>);
+  const fileInfo = (b: PageBlock) => {
+    const f = files.find((x) => x.id === b.fileId);
+    return f ? { name: f.name, size: f.size, open: fileUrl(f.id), download: fileUrl(f.id, true) } : { name: b.text, size: 0 };
+  };
   const days = new Map<string, Shared['logs']>();
   for (const l of logs) days.set(l.log_date, [...(days.get(l.log_date) ?? []), l]);
   const fileUrl = (id: string, download = false) => `/api/share/${encodeURIComponent(token)}/files/${id}${download ? '?download=1' : ''}`;
@@ -68,14 +73,7 @@ export default function SharedProject() {
         </div>
       </header>
 
-      <BlockView
-        blocks={p.content ?? []}
-        embed={(b) => (b.type === 'summary' ? <SummaryCard status={p.status} progress={p.progress} due={p.due_date} logs={logs.length} /> : b.type === 'recent' ? <RecentLogs logs={logs} /> : <p className="small muted">할 일은 공유되지 않아요.</p>)}
-        fileInfo={(b) => {
-          const f = files.find((x) => x.id === b.fileId);
-          return f ? { name: f.name, size: f.size, open: fileUrl(f.id), download: fileUrl(f.id, true) } : { name: b.text, size: 0 };
-        }}
-      />
+      <BlockView blocks={p.content ?? []} embed={embed} fileInfo={fileInfo} />
 
       {files.length > 0 && (
         <section className="panel panel-flush">
@@ -110,7 +108,7 @@ export default function SharedProject() {
                   {entries.map((l) => (
                     <article key={l.id} className="entry">
                       {l.title && <div className="entry-head"><strong style={{ color: 'var(--ink)' }}>{l.title}</strong></div>}
-                      {l.kind === 'code' ? <pre className="code"><span className="code-lang">{l.language}</span><code>{l.note}</code></pre> : <p className="pre">{l.note}</p>}
+                      {l.content?.length ? <BlockView blocks={l.content} embed={embed} fileInfo={fileInfo} /> : l.kind === 'code' ? <pre className="code"><span className="code-lang">{l.language}</span><code>{l.note}</code></pre> : <p className="pre">{l.note}</p>}
                     </article>
                   ))}
                 </div>
