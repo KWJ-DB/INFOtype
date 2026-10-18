@@ -10,7 +10,7 @@ import { publicFile } from './files.js';
 
 const router = Router();
 
-export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider', 'file', 'page', 'summary', 'recent', 'tasks'];
+export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider', 'file', 'page', 'summary', 'recent', 'tasks', 'video', 'bookmark'];
 export const BLOCK_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 /** One block of a project page body. */
 export const blockSchema = z.object({
@@ -123,32 +123,40 @@ const logSchema = z
     kind: z.enum(['note', 'code']).default('note'),
     title: zText(160).default(''),
     language: zText(30).default(''),
-    note: z.string().max(100_000, '기록이 너무 길어요.').refine((v) => v.trim().length > 0, '기록 내용을 입력해 주세요.'),
+    note: z.string().max(100_000, '기록이 너무 길어요.').default(''),
+    content: z.array(blockSchema).max(1000, '블록이 너무 많아요.').default([]),
     progress: z.union([z.null(), zInt(0, 100)]).default(null),
   });
+const hasBody = (/** @type {{ title?: string, note?: string, content?: any[] }} */ b) =>
+  Boolean(b.title?.trim() || b.note?.trim() || b.content?.some((x) => x.text?.trim() || ['divider', 'file', 'page', 'summary', 'recent', 'tasks', 'video', 'bookmark'].includes(x.type)));
 
 router.post('/:id/logs', async (req, res) => {
   const userId = req.session.userId;
   const project = await one('SELECT id FROM projects WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!project) throw notFound('프로젝트를 찾을 수 없어요.');
   const b = parse(logSchema, req.body);
+  if (!hasBody(b)) throw badRequest('기록 내용을 입력해 주세요.');
+  if (b.content.length) await requireFreshPasskey(req);
   const row = await one(
-    `INSERT INTO project_logs(id,project_id,user_id,log_date,kind,title,language,note,progress,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),now()) RETURNING *`,
-    [uuid(), project.id, userId, b.log_date, b.kind, b.title, b.language, b.note, b.progress],
+    `INSERT INTO project_logs(id,project_id,user_id,log_date,kind,title,language,note,content,progress,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now(),now()) RETURNING *`,
+    [uuid(), project.id, userId, b.log_date, b.kind, b.title, b.language, b.note, JSON.stringify(b.content), b.progress],
   );
   if (b.progress != null) await exec('UPDATE projects SET progress=$1, updated_at=now() WHERE id=$2', [b.progress, project.id]);
   res.status(201).json(row);
 });
 
 router.patch('/:id/logs/:logId', async (req, res) => {
-  const patch = parse(logSchema.partial(), req.body);
-  const { sql, values, count } = buildSet(patch, 4);
+  const raw = parse(logSchema.partial(), req.body);
+  // The body asks for the passkey on every save, like the project page.
+  if (raw.content !== undefined) await requireFreshPasskey(req);
+  const { sql, values, count } = buildSet(raw, 4);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE project_logs SET ${sql}, updated_at=now() WHERE id=$1 AND project_id=$2 AND user_id=$3 RETURNING *`, [
     req.params.logId, req.params.id, req.session.userId, ...values,
   ]);
   if (!row) throw notFound('기록을 찾을 수 없어요.');
+  if (raw.progress != null) await exec('UPDATE projects SET progress=$1, updated_at=now() WHERE id=$2 AND user_id=$3', [raw.progress, req.params.id, req.session.userId]);
   res.json(row);
 });
 

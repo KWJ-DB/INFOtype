@@ -1,3 +1,4 @@
+import { logTitle } from '../lib/pageDraft';
 import { CalendarClock, CheckCircle2, Circle } from 'lucide-react';
 import { dday, shortDate, todayKST } from '../lib/format';
 import type { ProjectLog, Task } from '../lib/types';
@@ -21,14 +22,14 @@ export function SummaryCard({ status, progress, due, logs }: { status: keyof typ
 }
 
 /** The newest journal entries. */
-export function RecentLogs({ logs, limit = 3 }: { logs: Pick<ProjectLog, 'id' | 'log_date' | 'kind' | 'title' | 'note'>[]; limit?: number }) {
+export function RecentLogs({ logs, limit = 3 }: { logs: Pick<ProjectLog, 'id' | 'log_date' | 'kind' | 'title' | 'note' | 'content'>[]; limit?: number }) {
   const list = logs.slice(0, limit);
   return (
     <div className="embed" aria-label="최근 기록">
       {!list.length ? <p className="small muted">아직 기록이 없어요.</p> : list.map((l) => (
         <div key={l.id} className="embed-log">
           <span className="tiny muted num">{shortDate(l.log_date)}</span>
-          <span className="ellipsis">{l.title || (l.kind === 'code' ? '코드' : l.note.split('\n')[0]) || '기록'}</span>
+          <span className="ellipsis">{logTitle(l)}</span>
         </div>
       ))}
     </div>

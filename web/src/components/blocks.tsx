@@ -4,6 +4,7 @@ import { Menu } from './ui';
 import { bytes } from '../lib/format';
 import { Link } from 'react-router-dom';
 import { Rich, hasMarks, stripMarks } from './inline';
+import { Bookmark, LinkBlockEditor, VideoEmbed, isUrl, youtube } from './media';
 import type { BlockColor, BlockSize, BlockType, FileItem, PageBlock } from '../lib/types';
 
 /** Block kinds in the "/" menu. `find` holds extra words to match while typing. */
@@ -20,6 +21,8 @@ export const BLOCK_KINDS: { type: BlockType; label: string; hint: string; find: 
   { type: 'code', label: '코드', hint: '``` 입력', find: 'code' },
   { type: 'divider', label: '구분선', hint: '--- 입력 후 Enter', find: 'divider line' },
   { type: 'file', label: '파일', hint: '올린 파일로 바로가기', find: 'file 첨부 링크 바로가기 파일' },
+  { type: 'video', label: '영상', hint: '유튜브 링크를 페이지에서 바로 재생', find: 'video youtube 유튜브 영상 동영상 강의 수업' },
+  { type: 'bookmark', label: '북마크', hint: '링크를 카드로', find: 'bookmark link url 링크 북마크 웹' },
   { type: 'page', label: '페이지 링크', hint: '다른 프로젝트 페이지로 이동', find: 'page link 페이지 프로젝트 링크 이동' },
   { type: 'summary', label: '프로젝트 현황', hint: '상태·진행률·마감일', find: 'summary 현황 진행률 마감 상태 dday' },
   { type: 'recent', label: '최근 기록', hint: '프로젝트 기록 3개', find: 'log recent 기록 최근 일지' },
@@ -37,10 +40,11 @@ const SIZES: { value: BlockSize; label: string }[] = [{ value: 's', label: '작�
 
 /** Classes for a block's size, text colour and highlight. */
 const styleOf = (b: PageBlock) => [b.size && `sz-${b.size}`, b.color && `c-${b.color}`, b.bg && `bg-${b.bg}`].filter(Boolean).join(' ');
-const isTextual = (b: PageBlock) => b.type !== 'divider' && b.type !== 'file' && b.type !== 'page' && !EMBEDS.includes(b.type);
+const LINKS: BlockType[] = ['video', 'bookmark'];
+const isTextual = (b: PageBlock) => b.type !== 'divider' && b.type !== 'file' && b.type !== 'page' && !EMBEDS.includes(b.type) && !LINKS.includes(b.type);
 
 const PLACEHOLDER: Record<BlockType, string> = {
-  text: "글을 쓰거나 '/'로 블록을 추가해요", h1: '제목 1', h2: '제목 2', h3: '제목 3', todo: '할 일', bullet: '목록', number: '목록', quote: '인용', callout: '내용', code: '코드', divider: '', file: '', page: '', summary: '', recent: '', tasks: '',
+  text: "글을 쓰거나 '/'로 블록을 추가해요", h1: '제목 1', h2: '제목 2', h3: '제목 3', todo: '할 일', bullet: '목록', number: '목록', quote: '인용', callout: '내용', code: '코드', divider: '', file: '', page: '', summary: '', recent: '', tasks: '', video: '', bookmark: '',
 };
 const LISTY: BlockType[] = ['todo', 'bullet', 'number'];
 const SHORTCUTS: [RegExp, BlockType][] = [
@@ -63,6 +67,7 @@ export type SharedFile = { name: string; size: number; open?: string; download?:
 export function BlockView({ blocks, fileInfo, embed }: { blocks: PageBlock[]; fileInfo?: (b: PageBlock) => SharedFile; embed?: (b: PageBlock) => ReactNode }) {
   const nums = numbering(blocks);
   if (!blocks.some((b) => b.type === 'divider' || b.type === 'file' || b.type === 'page' || EMBEDS.includes(b.type) || b.text.trim())) return null;
+  // LINKS holds video and bookmark blocks; their text is the link.
   return (
     <div className="blocks">
       {blocks.map((b, i) => {
@@ -82,7 +87,7 @@ export function BlockView({ blocks, fileInfo, embed }: { blocks: PageBlock[]; fi
                     </span>
                   ) : <span className="tiny muted">공유되지 않은 파일</span>}
                 </div>
-              ) : b.type === 'divider' ? <hr className="blk-divider" /> : b.type === 'page' ? <span className="page-chip"><FileText />{b.text || '페이지'}</span> : EMBEDS.includes(b.type) ? (embed?.(b) ?? null) : b.type === 'code' ? <pre className="code"><code>{b.text}</code></pre> : <div className="blk-text"><Rich text={b.text} link={false} />{b.text ? '' : '\u00a0'}</div>}
+              ) : b.type === 'video' ? (b.text ? <VideoEmbed url={b.text} /> : null) : b.type === 'bookmark' ? (b.text ? <Bookmark url={b.text} /> : null) : b.type === 'divider' ? <hr className="blk-divider" /> : b.type === 'page' ? <span className="page-chip"><FileText />{b.text || '페이지'}</span> : EMBEDS.includes(b.type) ? (embed?.(b) ?? null) : b.type === 'code' ? <pre className="code"><code>{b.text}</code></pre> : <div className="blk-text"><Rich text={b.text} link={false} />{b.text ? '' : '\u00a0'}</div>}
             </div>
           </div>
         );
@@ -200,6 +205,11 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile, 
     if (EMBEDS.includes(type)) {
       const after = newBlock();
       pending.current = { id: after.id, at: 0 };
+      onChange(blocks.flatMap((x) => (x.id === b.id ? [{ ...x, type, text: '' }, after] : [x])));
+      return;
+    }
+    if (LINKS.includes(type)) {
+      const after = newBlock();
       onChange(blocks.flatMap((x) => (x.id === b.id ? [{ ...x, type, text: '' }, after] : [x])));
       return;
     }
@@ -403,6 +413,8 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile, 
                 })()
               ) : EMBEDS.includes(b.type) ? (
                 embed(b)
+              ) : b.type === 'video' || b.type === 'bookmark' ? (
+                <LinkBlockEditor type={b.type} url={b.text} onChange={(text) => set(b.id, { text })} />
               ) : (
                 <>
                 {focusId !== b.id && b.type !== 'code' && hasMarks(b.text) && (
@@ -457,6 +469,15 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile, 
                     setSel((old) => (old?.id === next?.id && old?.s === next?.s && old?.e === next?.e ? old : next));
                   }}
                   onChange={(e) => onText(b, e.target.value)}
+                  onPaste={(e) => {
+                    // A YouTube link pasted on an empty line becomes a video that plays on the page.
+                    const pasted = e.clipboardData.getData('text').trim();
+                    if (b.type === 'code' || b.text.trim() || !isUrl(pasted) || !youtube(pasted)) return;
+                    e.preventDefault();
+                    const after = newBlock();
+                    pending.current = { id: after.id, at: 0 };
+                    onChange(blocks.flatMap((x) => (x.id === b.id ? [{ ...x, type: 'video' as const, text: pasted }, after] : [x])));
+                  }}
                   onKeyDown={(e) => onKey(e, b, i)}
                 />
                 </>

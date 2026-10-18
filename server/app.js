@@ -30,6 +30,7 @@ import kakaoRoutes, { kakaoCallback } from './routes/kakao.js';
 import searchRoutes from './routes/search.js';
 import studyRoutes from './routes/study.js';
 import importRoutes from './routes/import.js';
+import lectureRoutes from './routes/lectures.js';
 
 export function createApp() {
   const app = express();
@@ -45,10 +46,10 @@ export function createApp() {
           objectSrc: ["'none'"],
           scriptSrc: ["'self'"],
           styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", 'data:', 'blob:'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com'],
           connectSrc: ["'self'", 'https://www.googleapis.com'],
           fontSrc: ["'self'", 'data:'],
-          frameSrc: ["'self'", 'blob:'],
+          frameSrc: ["'self'", 'blob:', 'https://www.youtube-nocookie.com'],
           workerSrc: ["'self'", 'blob:'],
           frameAncestors: ["'none'"],
           upgradeInsecureRequests: config.isProd ? [] : null,
@@ -106,6 +107,7 @@ export function createApp() {
   app.use('/api/integrations', googleRoutes, mailRoutes, kakaoRoutes);
   app.use('/api/search', searchRoutes);
   app.use('/api/import', importRoutes);
+  app.use('/api/lectures', lectureRoutes);
   app.use('/api', studyRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 

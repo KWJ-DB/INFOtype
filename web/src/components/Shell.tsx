@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
-  School, Search, Settings, Table2, Timer,
+  PlayCircle, School, Search, Settings, Table2, Timer,
 } from 'lucide-react';
 import { MiniTimer } from './timer';
 import { get } from '../lib/api';
@@ -29,6 +29,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       group: '공부',
       items: [
         { to: '/study', label: '공부 타이머', icon: <Timer /> },
+        { to: '/lectures', label: '강의 다시보기', icon: <PlayCircle /> },
       ],
     },
     {

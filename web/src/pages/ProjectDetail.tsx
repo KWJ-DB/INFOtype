@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Code2, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
+import { ChevronRight, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { bytes, dday, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
@@ -11,13 +11,13 @@ import { FileCard, FilePreview, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow } from '../components/tasks';
 import { MemoThumb } from '../components/drawing';
 import { SummaryCard, RecentLogs, ProjectTasks } from '../components/embeds';
-import { BlockEditor, newBlock } from '../components/blocks';
+import { BlockEditor } from '../components/blocks';
+import { logHasCode, logPreview, logTitle, readDraft, same, starting, writeDraft } from '../lib/pageDraft';
 import { MemoEditor } from './Memos';
 import { ProjectDialog } from './Projects';
 
 type Detail = { project: Project; logs: ProjectLog[]; files: FileItem[]; tasks: Task[]; memos: Memo[] };
 
-const LANGS = ['python', 'javascript', 'typescript', 'c', 'cpp', 'java', 'html', 'css', 'sql', 'bash', 'json', 'arduino', '기타'];
 const ICONS = ['📁', '🚗', '🤖', '💻', '📚', '🧪', '🎨', '🎵', '🏃', '🌱', '✈️', '🛠️', '📝', '🔬', '🎮', '💡', '📷', '🧩', '🚀', '⭐'];
 
 /** A project is a page: icon, title, properties, a free-form body, and sections for its journal, files, tasks and memos. */
@@ -28,7 +28,6 @@ export default function ProjectDetail() {
   const run = useAction();
   const confirm = useConfirm();
   const { settings } = useSession();
-  const [logOpen, setLogOpen] = useState<ProjectLog | 'note' | 'code' | null>(null);
   const [editing, setEditing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [file, setFile] = useState<FileItem | null>(null);
@@ -109,13 +108,10 @@ export default function ProjectDetail() {
 
       <div className="toggles">
         <Toggle title="기록" count={data.logs.length} defaultOpen action={
-          <span className="row no-print">
-            <button className="btn btn-sm" onClick={() => setLogOpen('note')}><FileText /> 기록</button>
-            <button className="btn btn-sm" onClick={() => setLogOpen('code')}><Code2 /> 코드</button>
-          </span>
+          <Link className="btn btn-sm no-print" to={`/projects/${p.id}/logs/new`}><Plus /> 새 기록</Link>
         }>
           {!byDay.length ? (
-            <Empty icon={<FileText />} title="첫 기록을 남겨 보세요" action={<button className="btn btn-sm" onClick={() => setLogOpen('note')}>오늘 기록 쓰기</button>}>오늘 한 일, 막힌 점, 다음 할 일을 날짜별로 정리해요.</Empty>
+            <Empty icon={<FileText />} title="첫 기록을 남겨 보세요" action={<Link className="btn btn-sm" to={`/projects/${p.id}/logs/new`}>오늘 기록 쓰기</Link>}>기록 하나가 페이지 하나예요. 제목, 날짜, 본문을 노션처럼 자유롭게 써요.</Empty>
           ) : (
             <div className="journal">
               {byDay.map(([date, logs]) => (
@@ -125,21 +121,20 @@ export default function ProjectDetail() {
                     <span>{WEEKDAYS[weekdayOf(date)]}요일 · {dday(date)}</span>
                   </div>
                   <div className="journal-entries">
-                    {logs.map((l) => (
-                      <article key={l.id} className="entry">
-                        <div className="entry-head">
-                          {l.title && <strong style={{ color: 'var(--ink)' }}>{l.title}</strong>}
-                          {l.progress != null && <span className="badge">진행률 {l.progress}%</span>}
-                          <span className="grow" />
-                          <button className="icon-btn sm no-print" onClick={() => setLogOpen(l)} aria-label="기록 편집"><Pencil /></button>
-                        </div>
-                        {l.kind === 'code' ? (
-                          <pre className="code"><span className="code-lang">{l.language}</span><code>{l.note}</code></pre>
-                        ) : (
-                          <p className="pre">{l.note}</p>
-                        )}
-                      </article>
-                    ))}
+                    {logs.map((l) => {
+                      const text = logPreview(l);
+                      return (
+                        <Link key={l.id} className="entry entry-link" to={`/projects/${p.id}/logs/${l.id}`}>
+                          <div className="entry-head">
+                            <FileText className="entry-ic" />
+                            <strong className="ellipsis">{logTitle(l)}</strong>
+                            {logHasCode(l) && <span className="badge">코드</span>}
+                            {l.progress != null && <span className="badge">진행률 {l.progress}%</span>}
+                          </div>
+                          {text && text !== logTitle(l) && <p className="entry-preview">{text}</p>}
+                        </Link>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
@@ -179,7 +174,6 @@ export default function ProjectDetail() {
         </Toggle>
       </div>
 
-      {logOpen && <LogDialog projectId={p.id} log={typeof logOpen === 'string' ? null : logOpen} kind={typeof logOpen === 'string' ? logOpen : logOpen.kind} progress={p.progress} onClose={() => setLogOpen(null)} />}
       {editing && <ProjectDialog project={p} onClose={() => setEditing(false)} />}
       {sharing && <ShareLinkDialog project={p} onClose={() => setSharing(false)} onChanged={refresh} />}
       {file && <FilePreview file={file} onClose={() => setFile(null)} />}
@@ -261,28 +255,6 @@ function IconPicker({ icon, onPick }: { icon: string; onPick: (icon: string) => 
       )}
     </Menu>
   );
-}
-
-const norm = (b: PageBlock) => ({ id: b.id, type: b.type, text: b.text, checked: Boolean(b.checked), size: b.size ?? '', color: b.color ?? '', bg: b.bg ?? '', fileId: b.fileId ?? '' });
-const same = (a: PageBlock[], b: PageBlock[]) => JSON.stringify(a.map(norm)) === JSON.stringify(b.map(norm));
-const starting = (content?: PageBlock[]) => (content?.length ? content : [newBlock()]);
-const draftKey = (id: string) => `infotype.draft.${id}`;
-function readDraft(id: string): PageBlock[] | null {
-  try {
-    const raw = localStorage.getItem(draftKey(id));
-    const parsed = raw ? JSON.parse(raw) : null;
-    return Array.isArray(parsed) && parsed.length ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-function writeDraft(id: string, blocks: PageBlock[] | null) {
-  try {
-    if (blocks) localStorage.setItem(draftKey(id), JSON.stringify(blocks));
-    else localStorage.removeItem(draftKey(id));
-  } catch {
-    /* no draft kept; saving still works */
-  }
 }
 
 /**
@@ -396,7 +368,7 @@ function PageBody({ project, logs, tasks }: { project: Project; logs: ProjectLog
 }
 
 /** Choose a file to link from the page: one of the files already uploaded, or a new upload. */
-function FilePickerDialog({ projectId, onPick, onClose }: { projectId: string; onPick: (file: FileItem) => void; onClose: () => void }) {
+export function FilePickerDialog({ projectId, onPick, onClose }: { projectId: string; onPick: (file: FileItem) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const { data, isLoading } = useQuery({ queryKey: ['files', 'all'], queryFn: () => get<FileItem[]>('/api/files'), refetchOnMount: 'always' });
   const list = useMemo(
@@ -420,79 +392,6 @@ function FilePickerDialog({ projectId, onPick, onClose }: { projectId: string; o
           ))}
         </div>
       </div>
-    </Dialog>
-  );
-}
-
-function LogDialog({ projectId, log, kind, progress, onClose }: { projectId: string; log: ProjectLog | null; kind: 'note' | 'code'; progress: number; onClose: () => void }) {
-  const qc = useQueryClient();
-  const run = useAction();
-  const confirm = useConfirm();
-  const [f, setF] = useState({ log_date: log?.log_date ?? todayKST(), title: log?.title ?? '', note: log?.note ?? '', language: log?.language || (kind === 'code' ? 'python' : ''), progress: log?.progress ?? null as number | null });
-  const refresh = () => Promise.all(['project', 'projects', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const body = { ...f, kind };
-    if (await run(() => (log ? patch(`/api/projects/${projectId}/logs/${log.id}`, body) : post(`/api/projects/${projectId}/logs`, body)), '기록을 저장했어요.')) {
-      await refresh();
-      onClose();
-    }
-  }
-  return (
-    <Dialog
-      title={kind === 'code' ? (log ? '코드 편집' : '코드 붙여넣기') : log ? '기록 편집' : '오늘의 기록'}
-      size="wide"
-      onClose={onClose}
-      footer={
-        <>
-          {log && <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => {
-            if (!(await confirm({ title: '기록을 삭제할까요?', confirm: '삭제', danger: true }))) return;
-            if (await run(() => del(`/api/projects/${projectId}/logs/${log.id}`), '삭제했어요.')) { await refresh(); onClose(); }
-          }}><Trash2 /> 삭제</button>}
-          <button type="button" className="btn" onClick={onClose}>취소</button>
-          <button className="btn btn-primary" form="log-form">저장</button>
-        </>
-      }
-    >
-      <form id="log-form" className="stack" onSubmit={save}>
-        <div className="grid-3">
-          <Field label="날짜"><input className="input" type="date" value={f.log_date} onChange={(e) => setF({ ...f, log_date: e.target.value })} required /></Field>
-          <Field label="제목 (선택)"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={160} placeholder={kind === 'code' ? 'motor.py' : ''} /></Field>
-          {kind === 'code' ? (
-            <Field label="언어">
-              <select className="select" value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>
-                {LANGS.map((l) => <option key={l}>{l}</option>)}
-              </select>
-            </Field>
-          ) : (
-            <Field label={`진행률 ${f.progress ?? progress}%`} hint="바꾸면 프로젝트 진행률도 바뀌어요">
-              <input type="range" min={0} max={100} step={5} value={f.progress ?? progress} onChange={(e) => setF({ ...f, progress: Number(e.target.value) })} style={{ accentColor: 'var(--ink)' }} />
-            </Field>
-          )}
-        </div>
-        <Field label={kind === 'code' ? '코드' : '내용'}>
-          <textarea
-            className="textarea"
-            value={f.note}
-            onChange={(e) => setF({ ...f, note: e.target.value })}
-            rows={kind === 'code' ? 16 : 8}
-            required
-            spellCheck={kind !== 'code'}
-            style={kind === 'code' ? { fontFamily: 'var(--mono)', fontSize: 13, tabSize: 2 } : undefined}
-            onKeyDown={(e) => {
-              if (kind === 'code' && e.key === 'Tab') {
-                e.preventDefault();
-                const t = e.currentTarget;
-                const { selectionStart: s, selectionEnd: en } = t;
-                const v = `${f.note.slice(0, s)}  ${f.note.slice(en)}`;
-                setF({ ...f, note: v });
-                requestAnimationFrame(() => t.setSelectionRange(s + 2, s + 2));
-              }
-            }}
-            placeholder={kind === 'code' ? '' : '오늘 한 일, 막힌 점, 다음에 할 일'}
-          />
-        </Field>
-      </form>
     </Dialog>
   );
 }

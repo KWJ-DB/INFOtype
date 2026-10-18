@@ -223,7 +223,7 @@ router.delete('/links/:id', async (req, res) => {
 });
 
 /* Backup export ------------------------------------------------------------------------- */
-const EXPORT_TABLES = ['tasks', 'projects', 'project_logs', 'assessments', 'plans', 'gradebooks', 'grade_items', 'grade_students', 'grade_scores', 'memos', 'timetable',
+const EXPORT_TABLES = ['tasks', 'projects', 'project_logs', 'assessments', 'plans', 'gradebooks', 'grade_items', 'grade_students', 'grade_scores', 'memos', 'lectures', 'timetable',
   'recurring_events', 'weekly_schedule_entries', 'study_sessions', 'ddays', 'review_items', 'daily_notes', 'quick_links'];
 
 router.get('/export.json', async (req, res) => {

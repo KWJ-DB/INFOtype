@@ -35,6 +35,7 @@ const projectItem = z.object({
   due_date: zDateOrNull.default(null),
   progress: zInt(0, 100).default(0),
   status: z.enum(['active', 'paused', 'done']).default('active'),
+  logs: z.array(z.object({ log_date: zDateOrNull.default(null), title: zText(160).default(''), content: z.array(blockSchema).max(1000).default([]) })).max(200).default([]),
 });
 
 const gradebookItem = z.object({
@@ -82,11 +83,19 @@ router.post('/', async (req, res) => {
     for (const p of b.projects) {
       if (titles.has(p.title)) continue;
       titles.add(p.title);
+      const projectId = uuid();
       await client.query(
         `INSERT INTO projects(id,user_id,title,icon,description,category,content,start_date,due_date,progress,status,created_at,updated_at)
          VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,$11,now(),now())`,
-        [uuid(), userId, p.title, p.icon, p.description, p.category, JSON.stringify(p.content), p.start_date, p.due_date && p.start_date && p.due_date < p.start_date ? null : p.due_date, p.status === 'done' ? 100 : p.progress, p.status],
+        [projectId, userId, p.title, p.icon, p.description, p.category, JSON.stringify(p.content), p.start_date, p.due_date && p.start_date && p.due_date < p.start_date ? null : p.due_date, p.status === 'done' ? 100 : p.progress, p.status],
       );
+      for (const l of p.logs) {
+        await client.query(
+          `INSERT INTO project_logs(id,project_id,user_id,log_date,kind,title,language,note,content,progress,created_at,updated_at)
+           VALUES($1,$2,$3,COALESCE($4::date, $5::date, CURRENT_DATE),'note',$6,'','',$7,NULL,now(),now())`,
+          [uuid(), projectId, userId, l.log_date, p.start_date, l.title, JSON.stringify(l.content)],
+        );
+      }
       addedProjects++;
     }
     const books = new Set((await many('SELECT title, school_year, semester FROM gradebooks WHERE user_id=$1', [userId], client)).map((g) => [g.title, g.school_year, g.semester].join('|')));

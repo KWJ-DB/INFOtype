@@ -747,6 +747,40 @@ test('the page body asks for a fresh passkey check on every save', async () => {
   await pool.query(`DELETE FROM passkeys WHERE credential_id='cred-fresh'`);
 });
 
+test('a log is a page: block body, video and bookmark blocks, and a fresh passkey per body save', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const project = (await c.post('/api/projects', { title: '기록 페이지' })).data;
+  assert.equal((await c.post(`/api/projects/${project.id}/logs`, { title: '', content: [] })).status, 400, 'an empty log is refused');
+  const content = [{ id: 'a', type: 'h2', text: '테스트' }, { id: 'b', type: 'video', text: 'https://youtu.be/WLRSEfk6EsY' }, { id: 'c', type: 'bookmark', text: 'https://a360.co/4ahu8QC' }];
+  const log = (await c.post(`/api/projects/${project.id}/logs`, { log_date: '2026-02-14', title: '2차 주행테스트', content })).data;
+  assert.deepEqual(log.content.map((/** @type {any} */ b) => b.type), ['h2', 'video', 'bookmark']);
+  assert.equal(log.note, '');
+  const old = (await c.post(`/api/projects/${project.id}/logs`, { note: '예전 방식 기록' })).data;
+  assert.equal(old.note, '예전 방식 기록', 'plain-text logs still work');
+  const edited = (await c.patch(`/api/projects/${project.id}/logs/${old.id}`, { note: '', content: [{ id: 'x', type: 'text', text: '블록으로 바꿈' }] })).data;
+  assert.equal(edited.content[0].text, '블록으로 바꿈');
+
+  await pool.query(`INSERT INTO passkeys(id,user_id,name,credential_id,public_key,counter,transports_json,created_at) VALUES(gen_random_uuid(),$1,'테스트','cred-log','AA',0,'[]',now())`, [userId]);
+  const sid = decodeURIComponent(c.cookie.split('=')[1]).slice(2).split('.')[0];
+  await pool.query(`UPDATE user_sessions SET sess=(sess::jsonb || jsonb_build_object('verifiedAt', $2::bigint))::json WHERE sid=$1`, [sid, Date.now()]);
+  const refused = await c.patch(`/api/projects/${project.id}/logs/${log.id}`, { content: [{ id: 'a', type: 'text', text: '바꿈' }] });
+  assert.equal(refused.data.code, 'PASSKEY_REQUIRED', 'a log body save asks for the passkey every time');
+  assert.equal((await c.patch(`/api/projects/${project.id}/logs/${log.id}`, { title: '제목만' })).status, 200, 'title alone keeps the 10-minute window');
+
+  // Lectures: the list itself is behind a fresh passkey check every time it is opened.
+  const lec = await c.post('/api/lectures', { items: [{ url: 'https://example.com/lecture-1', title: '물리1 1강', academy: '지대연', subject: '물리1', lecture_date: '2026-10-17' }] });
+  assert.equal(lec.status, 201);
+  assert.equal((await c.post('/api/lectures', { url: 'not a link' })).status, 400);
+  const locked = await c.get('/api/lectures');
+  assert.equal(locked.data.code, 'PASSKEY_REQUIRED', 'opening lectures asks for the passkey');
+  await pool.query(`UPDATE user_sessions SET sess=(sess::jsonb || jsonb_build_object('freshAt', $2::bigint))::json WHERE sid=$1`, [sid, Date.now()]);
+  const open = await c.get('/api/lectures');
+  assert.deepEqual(open.data.map((/** @type {any} */ l) => l.title), ['물리1 1강']);
+  assert.equal((await c.get('/api/lectures')).status, 403, 'the next opening asks again');
+  await pool.query(`DELETE FROM passkeys WHERE credential_id='cred-log'`);
+});
+
 test('blocks can carry size, colour, highlight and a file shortcut', async () => {
   const c = new Client(base);
   await c.login();

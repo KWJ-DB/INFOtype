@@ -17,6 +17,8 @@ const Assessments = lazy(() => import('./pages/Assessments'));
 const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'));
 const Projects = lazy(() => import('./pages/Projects'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
+const LogPage = lazy(() => import('./pages/LogPage'));
+const Lectures = lazy(() => import('./pages/Lectures'));
 const Grades = lazy(() => import('./pages/Grades'));
 const GradebookPage = lazy(() => import('./pages/Gradebook'));
 const Memos = lazy(() => import('./pages/Memos'));
@@ -118,10 +120,12 @@ export function App() {
             <Route path="/schedule/*" element={<Schedule />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/study" element={<Study />} />
+            <Route path="/lectures" element={<Lectures />} />
             <Route path="/assessments" element={<Assessments />} />
             <Route path="/assessments/:id" element={<AssessmentDetail />} />
             <Route path="/projects" element={<Projects />} />
             <Route path="/projects/:id" element={<ProjectDetail />} />
+            <Route path="/projects/:id/logs/:logId" element={<LogPage />} />
             <Route path="/grades" element={<Grades />} />
             <Route path="/grades/:id" element={<GradebookPage />} />
             <Route path="/memos" element={<Memos />} />
