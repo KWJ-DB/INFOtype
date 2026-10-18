@@ -97,8 +97,9 @@ export function Shell({ children }: { children: ReactNode }) {
     } catch {
       /* storage blocked: still run once for this page load */
     }
-    api<{ created: number }>('/api/import/from-calendar', { method: 'POST', body: { apply: true }, stepUp: false })
+    api<{ created: number; tidied?: number }>('/api/import/from-calendar', { method: 'POST', body: { apply: true }, stepUp: false })
       .then((r) => {
+        if (r.tidied) void qc.invalidateQueries({ queryKey: ['assessments'] });
         if (!r.created) return;
         void qc.invalidateQueries({ queryKey: ['assessments'] });
         void qc.invalidateQueries({ queryKey: ['dashboard'] });

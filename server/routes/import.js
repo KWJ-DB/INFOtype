@@ -35,6 +35,7 @@ const projectItem = z.object({
   due_date: zDateOrNull.default(null),
   progress: zInt(0, 100).default(0),
   status: z.enum(['active', 'paused', 'done']).default('active'),
+  replace: z.boolean().default(false),
   logs: z.array(z.object({ log_date: zDateOrNull.default(null), title: zText(160).default(''), content: z.array(blockSchema).max(1000).default([]) })).max(200).default([]),
 });
 
@@ -90,10 +91,22 @@ router.post('/', async (req, res) => {
       );
       addedAssessments++;
     }
-    const titles = new Set((await many('SELECT title FROM projects WHERE user_id=$1', [userId], client)).map((p) => p.title));
+    const existingProjects = await many('SELECT id, title, description FROM projects WHERE user_id=$1', [userId], client);
+    /** @type {Map<string, any[]>} */
+    const byTitle = new Map();
+    for (const x of existingProjects) byTitle.set(x.title, [...(byTitle.get(x.title) ?? []), x]);
+    const titles = new Set(existingProjects.map((x) => x.title));
     let addedProjects = 0;
+    let replacedProjects = 0;
     for (const p of b.projects) {
-      if (titles.has(p.title)) continue;
+      if (titles.has(p.title)) {
+        // A newer copy of a page that came from Notion replaces the older import (and its logs).
+        // Pages made or rewritten on the site (no Notion note in the description) are left alone.
+        const old = (byTitle.get(p.title) ?? []).filter((x) => /노션/.test(x.description || ''));
+        if (!p.replace || !old.length) continue;
+        await client.query('DELETE FROM projects WHERE id = ANY($1::uuid[]) AND user_id=$2', [old.map((x) => x.id), userId]);
+        replacedProjects += old.length;
+      }
       titles.add(p.title);
       const projectId = uuid();
       await client.query(
@@ -156,7 +169,7 @@ router.post('/', async (req, res) => {
       );
       addedSessions++;
     }
-    return { study_sessions: addedSessions, assessments: addedAssessments, projects: addedProjects, gradebooks: addedBooks, skipped: b.assessments.length - addedAssessments + (b.projects.length - addedProjects) + (b.gradebooks.length - addedBooks) + (b.study_sessions.length - addedSessions) };
+    return { replaced_projects: replacedProjects, study_sessions: addedSessions, assessments: addedAssessments, projects: addedProjects, gradebooks: addedBooks, skipped: b.assessments.length - addedAssessments + (b.projects.length - addedProjects) + (b.gradebooks.length - addedBooks) + (b.study_sessions.length - addedSessions) };
   });
   res.json(result);
 });
@@ -215,10 +228,11 @@ router.post('/from-calendar', async (req, res) => {
   const [entries, tasks, have, apple] = await Promise.all([
     many('SELECT id, title, date::text AS date FROM weekly_schedule_entries WHERE user_id=$1', [userId]),
     many('SELECT id, title, due_date::text AS date, completed FROM tasks WHERE user_id=$1 AND assessment_id IS NULL', [userId]),
-    many('SELECT id, title, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId]),
+    many('SELECT id, kind, title, subject, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId]),
     appleRange(userId, today).catch((/** @type {Error} */ e) => { appleError = e.message; return []; }),
   ]);
   const known = new Map(have.map((a) => [`${a.title}|${a.deadline ?? ''}`, a.id]));
+  const haveFull = have;
   /** @type {{ source: 'entry' | 'task' | 'apple', id: string, title: string, date: string, kind: 'exam' | 'performance', subject: string, done: boolean, exists: boolean }[]} */
   const found = [];
   for (const [source, list] of /** @type {const} */ ([['entry', entries], ['task', tasks]])) {
@@ -236,6 +250,12 @@ router.post('/from-calendar', async (req, res) => {
     const kind = classify(e.title) ?? (includeSubjects && subject ? /** @type {const} */ ('performance') : null);
     if (!kind) continue;
     found.push({ source: 'apple', id: e.uid, title: e.title, date: e.date, kind, subject, done: e.date < today, exists: known.has(`${e.title}|${e.date}`) });
+  }
+  // Already in the tab under another name (e.g. "3학년 1학기 기말고사 · 국어" for the calendar's "국어 기말고사")?
+  for (const f of found) {
+    if (f.exists) continue;
+    const twin = haveFull.find((a) => a.kind === f.kind && a.deadline === f.date && (squash(a.title) === squash(f.title) || (a.subject && (squash(f.title).includes(squash(a.subject)) || squash(f.title).includes(squash(a.subject).replace(/^생활/, ''))))));
+    if (twin) { f.exists = true; known.set(`${f.title}|${f.date}`, twin.id); }
   }
   found.sort((a, b) => a.date.localeCompare(b.date));
   const appleInfo = { linked, events: apple.filter((e) => e.dayIndex === 0).length, error: appleError };
@@ -259,7 +279,71 @@ router.post('/from-calendar', async (req, res) => {
       if (f.source === 'task') await client.query('UPDATE tasks SET assessment_id=$1, updated_at=now() WHERE id=$2 AND user_id=$3', [id, f.id, userId]);
     }
   });
-  res.json({ items: found, created, apple: appleInfo });
+  const tidied = await tidyAssessments(userId, true);
+  res.json({ items: found, created, tidied: tidied.length, apple: appleInfo });
+});
+
+const SWEPT = '캘린더에서 옮겨 왔어요.';
+const WRONG_ACCOUNT = /^노션 (Homework Tracker|시험 성적 입력기)에서 가져옴/;
+const squash = (/** @type {string} */ t) => String(t || '').replace(/[·\s]/g, '');
+
+/**
+ * Tidy the 수행평가·시험 tab after imports: the same exam can arrive from the Notion file, the site's
+ * schedule and the Apple calendar. Within one kind and one day, a copy made by the calendar sweep is
+ * folded into another entry for the same subject (or the same title); rows from the Notion workspace
+ * that was connected by mistake are removed. Tasks, files and sessions move to the entry that stays.
+ * Entries the user made by hand are never removed.
+ */
+export async function tidyAssessments(/** @type {string} */ userId, /** @type {boolean} */ apply) {
+  const rows = await many('SELECT id, kind, title, subject, deadline::text AS deadline, description, score, created_at FROM assessments WHERE user_id=$1 ORDER BY created_at', [userId]);
+  /** @type {{ id: string, keep: string | null, title: string, reason: string }[]} */
+  const drop = [];
+  for (const r of rows) if (WRONG_ACCOUNT.test(r.description || '')) drop.push({ id: r.id, keep: null, title: r.title, reason: '다른 노션 계정에서 잘못 가져온 항목' });
+  const gone = new Set(drop.map((d) => d.id));
+  /** @type {Map<string, any[]>} */
+  const groups = new Map();
+  for (const r of rows) {
+    if (gone.has(r.id) || !r.deadline) continue;
+    const k = `${r.kind}|${r.deadline}`;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  const same = (/** @type {any} */ a, /** @type {any} */ b) => {
+    const sa = squash(a.subject), sb = squash(b.subject), ta = squash(a.title), tb = squash(b.title);
+    if (ta === tb) return true;
+    if (sa && sb) return sa === sb || sa.endsWith(sb) || sb.endsWith(sa);
+    const subj = sa || sb, title = sa ? tb : ta;
+    return Boolean(subj) && (title.includes(subj) || title.includes(subj.replace(/^생활/, '')));
+  };
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    // Prefer entries that were not made by the sweep, then ones with a score, then the oldest.
+    const ranked = [...list].sort((a, b) => Number(a.description === SWEPT) - Number(b.description === SWEPT) || Number(b.score != null) - Number(a.score != null) || a.created_at - b.created_at);
+    /** @type {any[]} */
+    const kept = [];
+    for (const r of ranked) {
+      const twin = kept.find((k) => same(k, r));
+      if (twin && r.description === SWEPT) drop.push({ id: r.id, keep: twin.id, title: r.title, reason: `${twin.title}${twin.subject ? ` (${twin.subject})` : ''}와 같은 일정` });
+      else kept.push(r);
+    }
+  }
+  if (apply && drop.length) {
+    await tx(async (client) => {
+      for (const d of drop) {
+        if (d.keep) {
+          for (const t of ['tasks', 'files', 'plans']) await client.query(`UPDATE ${t} SET assessment_id=$1 WHERE assessment_id=$2 AND user_id=$3`, [d.keep, d.id, userId]);
+          await client.query('UPDATE assessment_sessions SET assessment_id=$1 WHERE assessment_id=$2', [d.keep, d.id]);
+        }
+        await client.query('DELETE FROM assessments WHERE id=$1 AND user_id=$2', [d.id, userId]);
+      }
+    });
+  }
+  return drop;
+}
+
+router.post('/tidy', async (req, res) => {
+  const { apply } = parse(z.object({ apply: z.boolean().default(false) }), req.body ?? {});
+  const removed = await tidyAssessments(req.session.userId, apply);
+  res.json({ removed: removed.map(({ title, reason }) => ({ title, reason })), applied: apply });
 });
 
 export default router;
