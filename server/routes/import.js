@@ -1,6 +1,6 @@
 // @ts-check
 import { Router } from 'express';
-import { many, tx } from '../db/pool.js';
+import { exec, many, tx } from '../db/pool.js';
 import { getIntegration, getUser, userSettings } from '../lib/accounts.js';
 import { addDays, todayKST } from '../lib/dates.js';
 import { externalEvents } from '../lib/external-calendar.js';
@@ -374,6 +374,66 @@ router.post('/tidy', async (req, res) => {
   const { apply } = parse(z.object({ apply: z.boolean().default(false) }), req.body ?? {});
   const removed = await tidyAssessments(req.session.userId, apply);
   res.json({ removed: removed.map(({ title, reason }) => ({ title, reason })), applied: apply });
+});
+
+/** Which of 학교 / 학원 / 집 / 대회 an Apple calendar event belongs to, from its title and calendar name. */
+export function categoryOf(/** @type {string} */ title, /** @type {string} */ calendar = '') {
+  const t = `${title} ${calendar}`;
+  if (/대회|경진|올림피아드|콘테스트|공모전|챌린지|해커톤|경연|대전|예선|본선|결선|시상/.test(t)) return '대회';
+  if (/학원|샘|쌤|선생님|과외|강의|인강|ET\b|틀잡|지대연|김채원|손샘|릴라|클리닉|특강/.test(t)) return '학원';
+  if (/학교|시험|고사|수행|방과후|조회|체육대회|축제|소풍|수학여행|입학|졸업|개학|방학식|야영|동아리|학급|담임|반별|체험학습|교과|등교|하교|급식|자율학습/.test(t)) return '학교';
+  return '집';
+}
+
+/**
+ * Bring every event of the linked Apple calendars into the site's own schedule (one entry per day,
+ * from 400 days back to 400 days ahead), sorted into 학교 / 학원 / 집 / 대회. With `disconnect`, the
+ * Apple calendar links are removed afterwards so the site no longer reads or writes Apple Calendar —
+ * only when every event was read without errors.
+ */
+router.post('/from-apple', async (req, res) => {
+  const { apply, disconnect } = parse(z.object({ apply: z.boolean().default(false), disconnect: z.boolean().default(false) }), req.body ?? {});
+  const userId = req.session.userId;
+  const today = todayKST();
+  const [publicCal, privateCal] = await Promise.all([getIntegration(userId, 'apple_calendar'), getIntegration(userId, 'apple_caldav')]);
+  if (!publicCal?.url && !privateCal?.email) return res.json({ linked: false, items: [], created: 0, counts: {} });
+  let failed = '';
+  const events = await appleRange(userId, today).catch((/** @type {Error} */ e) => { failed = e.message; return []; });
+  const have = await many(`SELECT date::text AS date, title, start_time FROM weekly_schedule_entries WHERE user_id=$1`, [userId]);
+  const seen = new Set(have.map((h) => `${h.date}|${h.title}|${h.start_time}`));
+  /** @type {{ date: string, title: string, start_time: string, end_time: string, category: string, source: string }[]} */
+  const items = [];
+  for (const e of events) {
+    const title = String(e.title || '').trim().slice(0, 180) || '일정';
+    const start = e.allDay ? '' : e.dayIndex === 0 ? e.time : '';
+    const end = e.allDay ? '' : e.dayIndex === e.dayCount - 1 ? e.endTime : '';
+    const k = `${e.date}|${title}|${start}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    items.push({ date: e.date, title, start_time: /^\d\d:\d\d$/.test(start) ? start : '', end_time: /^\d\d:\d\d$/.test(end) && (!start || end > start) ? end : '', category: categoryOf(title, e.source), source: e.source });
+  }
+  items.sort((a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time));
+  /** @type {Record<string, number>} */
+  const counts = {};
+  for (const i of items) counts[i.category] = (counts[i.category] ?? 0) + 1;
+  let created = 0;
+  let disconnected = false;
+  if (apply) {
+    await tx(async (client) => {
+      for (const i of items) {
+        await client.query(
+          `INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time,location,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,'',now(),now())`,
+          [uuid(), userId, i.date, i.title, i.category, i.start_time, i.end_time],
+        );
+        created++;
+      }
+    });
+    if (disconnect && !failed && (events.length || created)) {
+      await exec(`DELETE FROM integrations WHERE user_id=$1 AND provider IN ('apple_calendar','apple_caldav')`, [userId]);
+      disconnected = true;
+    }
+  }
+  res.json({ linked: true, error: failed, read: events.length, items: apply ? [] : items.slice(0, 300), total: items.length, counts, created, disconnected });
 });
 
 export default router;

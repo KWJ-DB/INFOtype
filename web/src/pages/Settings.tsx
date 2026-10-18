@@ -6,6 +6,7 @@ import { api, del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { relativeTime } from '../lib/format';
 import type { IntegrationKey, Passkey } from '../lib/types';
+import { CATEGORY_COLORS } from '../components/timeline';
 import { Dialog, Field, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { createPasskey, passkeyError } from './Auth';
 import { SchoolConnect } from './School';
@@ -100,6 +101,7 @@ function ImportData() {
           )}
         </div>
       </Section>
+      <AppleMove />
       <Section title="캘린더의 수행·시험을 수행평가 탭으로" desc="일정, 할 일, 연결한 Apple 캘린더의 일정 중 이름에 수행, 발표, 보고서, 중간·기말고사, 시험 같은 말이 들어간 것을 찾아 수행평가·시험으로 만들어요. 캘린더에 있던 일정은 지우지 않아요.">
         <div className="stack">
           <label className="small row"><input type="checkbox" checked={includeSubjects} onChange={(e) => setIncludeSubjects(e.target.checked)} /> 과목 이름이 들어간 Apple 캘린더 일정도 수행평가로 포함</label>
@@ -122,6 +124,42 @@ function ImportData() {
         </div>
       </Section>
     </>
+  );
+}
+
+/** Apple Calendar is retired: everything in it moves into the site's own schedule, sorted into 학교/학원/집/대회. */
+function AppleMove() {
+  const { me, refresh } = useSession();
+  const run = useAction();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [plan, setPlan] = useState<{ total: number; read: number; counts: Record<string, number>; error: string; items: { date: string; title: string; start_time: string; category: string }[] } | null>(null);
+  const linked = me.integrations.apple_calendar?.connected || me.integrations.apple_caldav?.connected;
+  if (!linked && !plan) return null;
+  return (
+    <Section title="Apple 캘린더 → 사이트 일정" desc="Apple 캘린더의 일정을 모두 사이트 일정으로 옮기고, 학교·학원·집·대회로 나눠 색을 입혀요. 옮긴 뒤에는 Apple 캘린더 연결을 끊어요.">
+      <div className="stack">
+        <div className="row-wrap">
+          <button className="btn" onClick={async () => { const r = await run(() => post<NonNullable<typeof plan>>('/api/import/from-apple', {})); if (r) setPlan(r); }}>옮길 일정 보기</button>
+          {plan && plan.total > 0 && (
+            <button className="btn btn-primary" onClick={async () => {
+              const r = await run(() => post<{ created: number; disconnected: boolean }>('/api/import/from-apple', { apply: true, disconnect: true }));
+              if (r) { toast(`일정 ${r.created}개를 옮겼어요.${r.disconnected ? ' Apple 캘린더 연결을 끊었어요.' : ''}`); setPlan(null); qc.invalidateQueries(); refresh(); }
+            }}>{plan.total}개 옮기고 Apple 캘린더 끊기</button>
+          )}
+        </div>
+        {plan && (
+          <>
+            <p className="small muted">{plan.error ? `불러오지 못한 부분이 있어요: ${plan.error}` : `Apple 캘린더에서 ${plan.read}개를 읽었어요. 새로 옮길 일정 ${plan.total}개`} · {Object.entries(plan.counts).map(([k, n]) => `${k} ${n}`).join(' · ')}</p>
+            <div className="list" style={{ margin: '0 -16px', maxHeight: 320, overflow: 'auto' }}>
+              {plan.items.slice(0, 100).map((i, n) => (
+                <div key={n} className="list-row"><i className="dot" style={{ background: CATEGORY_COLORS[i.category] }} /><div className="grow"><div className="title">{i.title}</div><div className="meta">{i.date}{i.start_time ? ` ${i.start_time}` : ''} · {i.category}</div></div></div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </Section>
   );
 }
 

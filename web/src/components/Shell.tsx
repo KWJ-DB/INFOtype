@@ -97,7 +97,19 @@ export function Shell({ children }: { children: ReactNode }) {
     } catch {
       /* storage blocked: still run once for this page load */
     }
-    api<{ created: number; tidied?: number }>('/api/import/from-calendar', { method: 'POST', body: { apply: true }, stepUp: false })
+    const apple = Boolean(me.integrations.apple_calendar?.connected || me.integrations.apple_caldav?.connected);
+    // Apple Calendar is retired: its events move into the site's own schedule once, then the link is removed.
+    const moveApple = apple
+      ? api<{ created: number; disconnected: boolean }>('/api/import/from-apple', { method: 'POST', body: { apply: true, disconnect: true }, stepUp: false })
+          .then((r) => {
+            if (r.created || r.disconnected) {
+              void qc.invalidateQueries();
+              toast(`Apple 캘린더 일정 ${r.created}개를 사이트 일정으로 옮겼어요.${r.disconnected ? ' 이제 Apple 캘린더는 쓰지 않아요.' : ''}`);
+            }
+          })
+          .catch(() => undefined)
+      : Promise.resolve();
+    void moveApple.then(() => api<{ created: number; tidied?: number }>('/api/import/from-calendar', { method: 'POST', body: { apply: true }, stepUp: false }))
       .then((r) => {
         if (r.tidied) void qc.invalidateQueries({ queryKey: ['assessments'] });
         if (!r.created) return;
@@ -108,7 +120,7 @@ export function Shell({ children }: { children: ReactNode }) {
       .catch(() => {
         try { if (key) sessionStorage.removeItem(key); } catch { /* ignore */ }
       });
-  }, [qc, toast, today]);
+  }, [qc, toast, today, me.integrations.apple_calendar?.connected, me.integrations.apple_caldav?.connected]);
   // Study café time (그린램프): once a day on visit as well, in case the server slept through its morning run.
   const greenlamp = Boolean(me.integrations.greenlamp?.connected);
   useEffect(() => {

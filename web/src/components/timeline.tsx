@@ -3,6 +3,17 @@ import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/form
 import { blockTitle, type Block, type Day, type Settings } from '../lib/types';
 import { subjectColor, tint } from '../lib/colors';
 
+/** The four places a day happens in, each with its own colour. */
+export const CATEGORY_COLORS: Record<string, string> = {
+  학교: '#2f6feb',
+  학원: '#8a5cf6',
+  집: '#12a37a',
+  개인: '#12a37a',
+  대회: '#e5484d',
+  수업: '#2f6feb',
+};
+export const MAIN_CATEGORIES = ['학교', '학원', '집', '대회'] as const;
+
 /** Colour for a block: lessons and subject tasks by subject, external events by their calendar colour. */
 export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'external') return b.color || '#8e8e93';
@@ -13,8 +24,8 @@ export function blockColor(b: Block, settings: Settings) {
     const s = settings.subjects.find((x) => b.title.includes(x) || (b.category ?? '').includes(x));
     return s ? subjectColor(settings.subjects, s) : '';
   }
-  if (b.category === '학원') return '#8a5cf6';
-  return '#6a707a';
+  if (b.color) return b.color;
+  return CATEGORY_COLORS[b.category ?? ''] ?? '#6a707a';
 }
 
 export function blockLabel(b: Block) {

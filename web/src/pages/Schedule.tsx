@@ -9,10 +9,10 @@ import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Pe
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
-import { DayColumn, HourLabels, rangeFor } from '../components/timeline';
+import { CATEGORY_COLORS, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
-const CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '보강', '기타'];
+const CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
 
 export default function Schedule() {
   const tabs = [
@@ -114,6 +114,7 @@ function WeekView() {
           {[...new Map(visible.flatMap((d) => [...d.blocks, ...d.allDay]).filter((b) => b.kind === 'external').map((b) => [b.source, b.color])).entries()].map(([src, c]) => (
             <span key={src}><i className="dot" style={{ background: c || '#8e8e93', borderRadius: 2 }} />{src}</span>
           ))}
+          {MAIN_CATEGORIES.map((c) => <span key={c}><i className="dot" style={{ background: CATEGORY_COLORS[c] }} />{c}</span>)}
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
           {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
           <span><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
@@ -514,7 +515,7 @@ function RecurringList() {
     <div className="stack">
       <div className="between">
         <p className="muted small">학원, 동아리, 고정 회의처럼 매주 같은 시간에 반복되는 일정이에요.</p>
-        <button className="btn btn-primary btn-sm" onClick={() => setOpen({ weekday: 1, start_time: '16:00', end_time: '17:00', category: '회의' })}><Plus /> 반복 일정</button>
+        <button className="btn btn-primary btn-sm" onClick={() => setOpen({ weekday: 1, start_time: '16:00', end_time: '17:00', category: '학원' })}><Plus /> 반복 일정</button>
       </div>
       <div className="panel panel-flush">
         {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : !data?.length ? (
@@ -539,7 +540,7 @@ function RecurringList() {
 }
 
 function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; onClose: () => void }) {
-  const [f, setF] = useState({ title: '', category: '개인', weekday: 1, start_time: '16:00', end_time: '17:00', location: '', ...event });
+  const [f, setF] = useState({ title: '', category: '집', weekday: 1, start_time: '16:00', end_time: '17:00', location: '', ...event });
   const run = useAction();
   const qc = useQueryClient();
   const invalidate = useInvalidateTime();
