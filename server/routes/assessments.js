@@ -1,6 +1,7 @@
 // @ts-check
 import { Router } from 'express';
-import { buildSet, exec, many, one } from '../db/pool.js';
+import { buildSet, exec, many, one, tx } from '../db/pool.js';
+import { gradeLinks, scoreToGradebook } from '../lib/grade-link.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zDateOrNull, zInt, zNum, zText, zTitle } from '../lib/validate.js';
@@ -43,12 +44,13 @@ router.get('/:id', async (req, res) => {
   const userId = req.session.userId;
   const a = await one('SELECT * FROM assessments WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!a) throw notFound('평가를 찾을 수 없어요.');
-  const [files, tasks, sessions] = await Promise.all([
+  const [files, tasks, sessions, grades] = await Promise.all([
     many('SELECT * FROM files WHERE assessment_id=$1 AND user_id=$2 ORDER BY kind, created_at', [a.id, userId]),
     many('SELECT * FROM tasks WHERE assessment_id=$1 AND user_id=$2 ORDER BY due_date, start_time NULLS LAST', [a.id, userId]),
     many('SELECT id, session_no, date::text AS date, period, memo, done FROM assessment_sessions WHERE assessment_id=$1 AND user_id=$2 ORDER BY session_no, date', [a.id, userId]),
+    gradeLinks(userId, a.id),
   ]);
-  res.json({ assessment: a, files: files.map(publicFile), tasks, sessions });
+  res.json({ assessment: a, files: files.map(publicFile), tasks, sessions, grades });
 });
 
 router.post('/', async (req, res) => {
@@ -77,7 +79,13 @@ router.patch('/:id', async (req, res) => {
   if (patch.status === 'in_progress') full.submitted_at = null;
   const { sql, values, count } = buildSet(full, 3);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
-  res.json(await one(`UPDATE assessments SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [old.id, req.session.userId, ...values]));
+  const row = await tx(async (client) => {
+    const r = await client.query(`UPDATE assessments SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [old.id, req.session.userId, ...values]);
+    // A score entered here also fills the linked item of the personal gradebook.
+    if (patch.score !== undefined && Number(patch.score ?? -1) !== Number(old.score ?? -1)) await scoreToGradebook(req.session.userId, old.id, patch.score, client);
+    return r.rows[0];
+  });
+  res.json(row);
 });
 
 const sessionSchema = z.object({

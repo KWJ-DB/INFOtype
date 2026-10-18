@@ -12,7 +12,8 @@ import { ShareDialog } from '../components/share';
 import { SplitDialog } from '../components/study';
 import { AssessmentDialog, KIND_LABEL } from './Assessments';
 
-type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; sessions: AssessmentSession[] };
+type GradeLink = { gradebook_id: string; title: string; school_year: number; semester: number; item_name: string; weight: number };
+type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; sessions: AssessmentSession[]; grades?: GradeLink[] };
 
 export default function AssessmentDetail() {
   const { id = '' } = useParams();
@@ -87,6 +88,8 @@ export default function AssessmentDetail() {
           </Menu>
         </div>
       </header>
+
+      <ScoreBar key={`${a.id}-${a.score}`} assessment={a} links={data.grades ?? []} onSaved={refresh} />
 
       <div className="layout-2">
         <div className="stack-lg">
@@ -191,5 +194,33 @@ function SessionDialog({ assessment, next, onClose, onSaved }: { assessment: Ass
         <Field label="메모"><input className="input" value={memo} maxLength={300} placeholder="예: 대본 쓰기, 발표 연습" onChange={(e) => setMemo(e.target.value)} /></Field>
       </div>
     </Dialog>
+  );
+}
+
+/** The score of this assessment, and the gradebook it counts toward. A score saved here fills the gradebook too. */
+function ScoreBar({ assessment, links, onSaved }: { assessment: Assessment; links: GradeLink[]; onSaved: () => Promise<unknown> }) {
+  const run = useAction();
+  const [v, setV] = useState(assessment.score == null ? '' : String(Number(assessment.score)));
+  const save = async () => {
+    const next = v.trim() === '' ? null : Number(v);
+    if (next != null && (!Number.isFinite(next) || next < 0 || next > 100)) return;
+    if (next === (assessment.score == null ? null : Number(assessment.score))) return;
+    if (await run(() => patch(`/api/assessments/${assessment.id}`, { score: next }), links.length ? '점수를 저장하고 성적표에도 넣었어요.' : '점수를 저장했어요.')) await onSaved();
+  };
+  return (
+    <section className="panel score-bar">
+      <label className="score-input">
+        <span>받은 점수</span>
+        <input className="input num" inputMode="decimal" value={v} placeholder="—" onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="받은 점수 (100점 만점)" />
+        <small>/ 100</small>
+      </label>
+      <div className="score-links">
+        {links.length ? links.map((l) => (
+          <Link key={l.item_name + l.gradebook_id} className="page-chip" to={`/grades/${l.gradebook_id}`}>
+            성적표 · {l.title} {l.school_year}-{l.semester} · {l.item_name} {Number(l.weight)}%
+          </Link>
+        )) : <span className="tiny muted">성적표의 평가 항목에서 이 평가를 연결하면 점수가 같이 들어가요.</span>}
+      </div>
+    </section>
   );
 }
