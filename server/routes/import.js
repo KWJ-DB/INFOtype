@@ -43,6 +43,10 @@ const gradebookItem = z.object({
   subject: zText(80).default(''),
   school_year: zInt(1, 12),
   semester: zInt(1, 2),
+  class_label: zText(80).default(''),
+  scale: z.enum(['A-E', 'A-C', 'P/F']).default('A-E'),
+  /** Replace a gradebook of the same subject and term instead of skipping it (an official record wins). */
+  replace: z.boolean().default(false),
   items: z.array(z.object({ name: zTitle(80, '평가 항목'), kind: z.enum(['written', 'performance']).default('written'), weight: zNum(0, 100), score: z.union([z.null(), zNum(0, 100)]).default(null) })).min(1).max(20),
 });
 
@@ -106,16 +110,21 @@ router.post('/', async (req, res) => {
       }
       addedProjects++;
     }
-    const books = new Set((await many('SELECT title, school_year, semester FROM gradebooks WHERE user_id=$1', [userId], client)).map((g) => [g.title, g.school_year, g.semester].join('|')));
+    const norm = (/** @type {string} */ t) => t.replace(/[·\s]/g, '');
+    const existing = await many('SELECT id, title, school_year, semester FROM gradebooks WHERE user_id=$1', [userId], client);
+    const books = new Map(existing.map((g) => [[norm(g.title), g.school_year, g.semester].join('|'), g.id]));
     let addedBooks = 0;
     for (const g of b.gradebooks) {
-      const key = [g.title, g.school_year, g.semester].join('|');
-      if (books.has(key)) continue;
-      books.add(key);
+      const key = [norm(g.title), g.school_year, g.semester].join('|');
+      if (books.has(key)) {
+        if (!g.replace) continue;
+        await client.query('DELETE FROM gradebooks WHERE id=$1 AND user_id=$2', [books.get(key), userId]);
+      }
+      books.set(key, 'new');
       const id = uuid();
       await client.query(
-        `INSERT INTO gradebooks(id,user_id,title,subject,school_year,semester,class_label,scale,cutoffs,round_digits) VALUES($1,$2,$3,$4,$5,$6,'','A-E',$7,1)`,
-        [id, userId, g.title, g.subject, g.school_year, g.semester, JSON.stringify(defaultCutoffs('A-E'))],
+        `INSERT INTO gradebooks(id,user_id,title,subject,school_year,semester,class_label,scale,cutoffs,round_digits) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,2)`,
+        [id, userId, g.title, g.subject, g.school_year, g.semester, g.class_label, g.scale, JSON.stringify(defaultCutoffs(g.scale))],
       );
       const studentId = uuid();
       await client.query('INSERT INTO grade_students(id,gradebook_id,user_id,number,name) VALUES($1,$2,$3,1,$4)', [studentId, id, userId, '나']);
