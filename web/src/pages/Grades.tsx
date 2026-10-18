@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Table2 } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
-import { relativeTime } from '../lib/format';
 import type { Gradebook, GradebookFull, Scale } from '../lib/types';
 import { Dialog, Empty, Field, Skeleton, useAction } from '../components/ui';
 
@@ -60,21 +59,37 @@ export default function Grades() {
           <section key={term} className="stack">
             <h2 style={{ fontSize: 15 }} className="muted">{term}</h2>
             <div className="cards">
-              {books.map((b) => (
-                <Link key={b.id} to={`/grades/${b.id}`} className="card">
-                  <div className="between">
-                    <span className="badge">{b.subject || '과목 미정'}</span>
-                    {b.weightSum !== 100 && <span className="badge badge-warn">비율 합 {b.weightSum}%</span>}
-                  </div>
-                  <h3>{b.title}</h3>
-                  <div className="row-wrap small muted" style={{ gap: 14 }}>
-                    <span>항목 {b.item_count}개</span>
-                    {b.summary?.average != null && <span>평균 <b className="num" style={{ color: 'var(--ink)' }}>{b.summary.average}</b></span>}
-                  </div>
-                  {b.distribution && <Distribution dist={b.distribution} />}
-                  <div className="card-foot"><span>{relativeTime(b.updated_at)} 수정</span><span>{b.scale}</span></div>
-                </Link>
-              ))}
+              {books.map((b) => {
+                const norm = (t: string) => t.replace(/[·\s]/g, '');
+                const letter = b.student_count === 1 && b.distribution ? Object.entries(b.distribution).find(([, n]) => n > 0)?.[0] : undefined;
+                return (
+                  <Link key={b.id} to={`/grades/${b.id}`} className="card grade-card">
+                    <div className="between">
+                      <h3>{b.title}</h3>
+                      {letter && <span className="letter-big" style={{ color: LETTER_COLORS[letter], background: `color-mix(in srgb, ${LETTER_COLORS[letter]} 12%, transparent)` }}>{letter}</span>}
+                    </div>
+                    {b.subject && norm(b.subject) !== norm(b.title) && <span className="badge" style={{ justifySelf: 'start' }}>{b.subject}</span>}
+                    {b.student_count === 1 ? (
+                      <div className="grade-score">
+                        {b.summary?.average != null ? <><b className="num">{b.summary.average}</b><span>점</span></> : <span className="muted small">점수를 다 넣으면 합계가 나와요</span>}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="row-wrap small muted" style={{ gap: 14 }}>
+                          <span>학생 {b.student_count}명</span>
+                          {b.summary?.average != null && <span>평균 <b className="num" style={{ color: 'var(--ink)' }}>{b.summary.average}</b></span>}
+                        </div>
+                        {b.distribution && <Distribution dist={b.distribution} />}
+                      </>
+                    )}
+                    {b.class_label && <p className="tiny muted">{b.class_label}</p>}
+                    <div className="card-foot">
+                      <span>항목 {b.item_count}개</span>
+                      {b.weightSum !== 100 ? <span className="badge badge-warn">비율 합 {b.weightSum}%</span> : <span>{b.scale}</span>}
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </section>
         ))
