@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Code2, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
-import { dday, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
+import { bytes, dday, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import type { FileItem, Memo, PageBlock, Project, ProjectLog, Task } from '../lib/types';
 import { Dialog, Empty, Field, Menu, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { FileCard, FilePreview, Uploader } from '../components/files';
@@ -262,58 +262,154 @@ function IconPicker({ icon, onPick }: { icon: string; onPick: (icon: string) => 
   );
 }
 
-/** The free-form body. Saves a moment after typing stops; leaving the page saves too. */
+const norm = (b: PageBlock) => ({ id: b.id, type: b.type, text: b.text, checked: Boolean(b.checked), size: b.size ?? '', color: b.color ?? '', bg: b.bg ?? '', fileId: b.fileId ?? '' });
+const same = (a: PageBlock[], b: PageBlock[]) => JSON.stringify(a.map(norm)) === JSON.stringify(b.map(norm));
+const starting = (content?: PageBlock[]) => (content?.length ? content : [newBlock()]);
+const draftKey = (id: string) => `infotype.draft.${id}`;
+function readDraft(id: string): PageBlock[] | null {
+  try {
+    const raw = localStorage.getItem(draftKey(id));
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) && parsed.length ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function writeDraft(id: string, blocks: PageBlock[] | null) {
+  try {
+    if (blocks) localStorage.setItem(draftKey(id), JSON.stringify(blocks));
+    else localStorage.removeItem(draftKey(id));
+  } catch {
+    /* no draft kept; saving still works */
+  }
+}
+
+/**
+ * The free-form body. It is saved by pressing 저장 (or Ctrl/⌘+S), and every save is confirmed with the
+ * passkey. Until then the edits are kept on this device as a draft, so leaving the page loses nothing.
+ */
 function PageBody({ project }: { project: Project }) {
-  const [blocks, setBlocks] = useState<PageBlock[]>(() => (project.content?.length ? project.content : [newBlock()]));
-  const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
-  const latest = useRef(blocks);
-  const timer = useRef<number | undefined>(undefined);
-  const dirty = useRef(false);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [init] = useState(() => {
+    const server = starting(project.content);
+    const draft = readDraft(project.id);
+    const useDraft = Boolean(draft) && !same(draft!, server);
+    return { server, blocks: useDraft ? draft! : server, restored: useDraft };
+  });
+  const [blocks, setBlocks] = useState<PageBlock[]>(init.blocks);
+  const [saved, setSaved] = useState<PageBlock[]>(init.server);
+  const [restored, setRestored] = useState(init.restored);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [picker, setPicker] = useState<((file: FileItem) => void) | null>(null);
+  const [preview, setPreview] = useState<FileItem | null>(null);
+  const dirty = useMemo(() => !same(blocks, saved), [blocks, saved]);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
 
-  async function flush() {
-    window.clearTimeout(timer.current);
-    const sent = latest.current;
-    setStatus('saving');
-    try {
-      await patch(`/api/projects/${project.id}`, { content: sent });
-      dirty.current = latest.current !== sent;
-      setStatus(dirty.current ? 'dirty' : 'saved');
-    } catch {
-      setStatus('error');
-    }
-  }
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
+  const { data: files } = useQuery({ queryKey: ['files', 'all'], queryFn: () => get<FileItem[]>('/api/files'), enabled: blocks.some((b) => b.type === 'file') });
+  const fileOf = (id: string) => (files ? files.find((f) => f.id === id) ?? null : undefined);
 
-  function change(next: PageBlock[]) {
-    latest.current = next;
-    dirty.current = true;
+  // The server's copy changed (another device, or our own save): follow it unless there are unsaved edits.
+  useEffect(() => {
+    if (dirtyRef.current) return;
+    const next = starting(project.content);
     setBlocks(next);
-    setStatus('dirty');
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => flushRef.current(), 1200);
-  }
+    setSaved(next);
+  }, [project.content]);
 
-  // Leaving the page (or a tab close) must not lose the last words.
+  // Keep a draft on this device while there are unsaved edits.
+  useEffect(() => {
+    const t = window.setTimeout(() => writeDraft(project.id, dirty ? blocks : null), 300);
+    return () => window.clearTimeout(t);
+  }, [blocks, dirty, project.id]);
+  useEffect(() => () => { if (dirtyRef.current) writeDraft(project.id, blocksRef.current); }, [project.id]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (dirty.current) e.preventDefault();
+      if (dirtyRef.current) e.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      window.clearTimeout(timer.current);
-      if (dirty.current) void flushRef.current();
-    };
+    return () => window.removeEventListener('beforeunload', warn);
   }, []);
 
+  async function save() {
+    if (!dirty || saving) return;
+    const sent = blocks;
+    setSaving(true);
+    setError('');
+    try {
+      const row = await patch<Project>(`/api/projects/${project.id}`, { content: sent });
+      setSaved(sent);
+      setRestored(false);
+      writeDraft(project.id, null);
+      qc.setQueryData<Detail>(['project', project.id], (old) => (old ? { ...old, project: { ...old.project, content: row.content ?? sent } } : old));
+      toast('저장했어요.');
+    } catch (e) {
+      setError((e as Error).message || '저장하지 못했어요.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <section className="page-body" aria-label="본문">
-      <BlockEditor blocks={blocks} onChange={change} />
-      <div className="save-state tiny no-print" role="status" aria-live="polite">
-        {status === 'saving' ? '저장 중…' : status === 'dirty' ? '편집 중…' : status === 'error' ? <>저장하지 못했어요. <button type="button" className="link-btn" onClick={() => flush()}>다시 저장</button></> : '저장됨'}
+    <section
+      className="page-body"
+      aria-label="본문"
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          void save();
+        }
+      }}
+    >
+      {restored && (
+        <div className="notice notice-warn no-print">
+          <span>저장하지 않은 내용을 이 기기에서 불러왔어요.</span>
+          <button type="button" className="link-btn" onClick={() => { writeDraft(project.id, null); setBlocks(saved); setRestored(false); }}>버리기</button>
+        </div>
+      )}
+      <BlockEditor blocks={blocks} onChange={setBlocks} fileOf={fileOf} onOpenFile={setPreview} onPickFile={(done) => setPicker(() => done)} />
+      <div className="save-bar no-print" role="status" aria-live="polite">
+        <span className={`tiny ${error ? 'danger-text' : 'muted'}`}>
+          {error || (saving ? '패스키로 확인하는 중…' : dirty ? '저장하지 않은 변경이 있어요 · 저장할 때마다 패스키로 확인해요' : '저장됨')}
+        </span>
+        {(dirty || saving) && <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={save}>저장</button>}
       </div>
+      {picker && <FilePickerDialog projectId={project.id} onClose={() => setPicker(null)} onPick={(file) => { picker(file); setPicker(null); }} />}
+      {preview && <FilePreview file={preview} onClose={() => setPreview(null)} />}
     </section>
+  );
+}
+
+/** Choose a file to link from the page: one of the files already uploaded, or a new upload. */
+function FilePickerDialog({ projectId, onPick, onClose }: { projectId: string; onPick: (file: FileItem) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const { data, isLoading } = useQuery({ queryKey: ['files', 'all'], queryFn: () => get<FileItem[]>('/api/files'), refetchOnMount: 'always' });
+  const list = useMemo(
+    () => (data ?? [])
+      .filter((f) => f.original_name.toLowerCase().includes(q.trim().toLowerCase()))
+      .sort((a, b) => Number(b.project_id === projectId) - Number(a.project_id === projectId)),
+    [data, q, projectId],
+  );
+  return (
+    <Dialog title="파일 바로가기 넣기" onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>닫기</button>}>
+      <div className="stack">
+        <Uploader compact links={{ project_id: projectId }} label="새 파일을 올려서 바로 넣기" onDone={(fs) => fs[0] && onPick(fs[0])} />
+        <input className="input" placeholder="올려 둔 파일 찾기" value={q} onChange={(e) => setQ(e.target.value)} aria-label="파일 검색" />
+        <div className="pick-list">
+          {isLoading ? <p className="small muted">불러오는 중…</p> : !list.length ? <p className="small muted">{q ? '찾는 파일이 없어요.' : '올려 둔 파일이 아직 없어요. 위에서 올려 보세요.'}</p> : list.map((f) => (
+            <button key={f.id} type="button" className="pick-item" onClick={() => onPick(f)}>
+              <FileText />
+              <span className="ellipsis">{f.original_name}</span>
+              <span className="tiny muted">{f.project_id === projectId ? '이 프로젝트' : bytes(f.size)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

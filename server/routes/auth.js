@@ -32,7 +32,7 @@ const regenerate = (/** @type {import('express').Request} */ req) =>
 async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId, verified = false) {
   await regenerate(req);
   req.session.userId = userId;
-  if (verified) req.session.verifiedAt = Date.now();
+  if (verified) req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.csrfToken = randomToken();
   return req.session.csrfToken;
 }
@@ -209,7 +209,7 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
     [uuid(), req.session.userId, name, info.credential.id, Buffer.from(info.credential.publicKey).toString('base64url'), Number(info.credential.counter || 0),
       JSON.stringify(info.credential.transports || []), info.credentialDeviceType || null, Boolean(info.credentialBackedUp)],
   );
-  req.session.verifiedAt = Date.now();
+  req.session.verifiedAt = req.session.freshAt = Date.now();
   res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
 });
 
@@ -253,7 +253,7 @@ passkeyAccountRoutes.post('/auth/step-up/verify', async (req, res) => {
   }
   if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
   await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
-  req.session.verifiedAt = Date.now();
+  req.session.verifiedAt = req.session.freshAt = Date.now();
   res.json({ ok: true });
 });
 

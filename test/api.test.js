@@ -717,6 +717,55 @@ test('saving needs a recent passkey check once the account has a passkey', async
   await pool.query(`DELETE FROM passkeys WHERE credential_id='cred-step-up'`);
 });
 
+test('the page body asks for a fresh passkey check on every save', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const project = (await c.post('/api/projects', { title: '매번 확인' })).data;
+  const body = { content: [{ id: 'a', type: 'text', text: '첫 저장' }] };
+  assert.equal((await c.patch(`/api/projects/${project.id}`, body)).status, 200, 'no passkey yet: not locked out');
+
+  await pool.query(
+    `INSERT INTO passkeys(id,user_id,name,credential_id,public_key,counter,transports_json,created_at) VALUES(gen_random_uuid(),$1,'테스트','cred-fresh','AA',0,'[]',now())`,
+    [userId],
+  );
+  // Pretend the passkey was just confirmed (what /auth/step-up/verify does after a real check).
+  const sid = decodeURIComponent(c.cookie.split('=')[1]).slice(2).split('.')[0];
+  const confirm = async () => {
+    const now = Date.now();
+    await pool.query(`UPDATE user_sessions SET sess=(sess::jsonb || jsonb_build_object('verifiedAt', $2::bigint, 'freshAt', $2::bigint))::json WHERE sid=$1`, [sid, now]);
+  };
+  await confirm();
+  assert.equal((await c.patch(`/api/projects/${project.id}`, body)).status, 200, 'a fresh check lets one save through');
+  const again = await c.patch(`/api/projects/${project.id}`, { content: [{ id: 'a', type: 'text', text: '두 번째' }] });
+  assert.equal(again.status, 403, 'the check was used up by the first save');
+  assert.equal(again.data.code, 'PASSKEY_REQUIRED');
+  assert.equal((await c.patch(`/api/projects/${project.id}`, { title: '이름은 10분 안에는 괜찮아요' })).status, 200, 'other edits keep the normal 10-minute window');
+  assert.equal((await c.get(`/api/projects/${project.id}`)).data.project.content[0].text, '첫 저장', 'the refused save changed nothing');
+
+  await confirm();
+  assert.equal((await c.patch(`/api/projects/${project.id}`, { content: [{ id: 'a', type: 'text', text: '세 번째' }] })).status, 200, 'confirming again allows the next save');
+  await pool.query(`DELETE FROM passkeys WHERE credential_id='cred-fresh'`);
+});
+
+test('blocks can carry size, colour, highlight and a file shortcut', async () => {
+  const c = new Client(base);
+  await c.login();
+  const project = (await c.post('/api/projects', { title: '서식' })).data;
+  const fileId = '3f1c2b0e-9a4d-4b7e-8c55-0a1b2c3d4e5f';
+  const content = [
+    { id: 'a', type: 'text', text: '크고 빨간 글씨', size: 'xl', color: 'red' },
+    { id: 'b', type: 'callout', text: '노란 하이라이트', bg: 'yellow' },
+    { id: 'c', type: 'file', text: '보고서.pdf', fileId },
+  ];
+  assert.equal((await c.patch(`/api/projects/${project.id}`, { content })).status, 200);
+  const saved = (await c.get(`/api/projects/${project.id}`)).data.project.content;
+  assert.deepEqual([saved[0].size, saved[0].color, saved[1].bg, saved[2].fileId], ['xl', 'red', 'yellow', fileId]);
+  assert.equal(saved[1].size, '', 'unset style fields default to empty');
+  for (const bad of [{ size: 'huge' }, { color: 'neon' }, { bg: 'sparkle' }, { fileId: 'not-a-uuid' }]) {
+    assert.equal((await c.patch(`/api/projects/${project.id}`, { content: [{ id: 'x', type: 'text', text: 'a', ...bad }] })).status, 400, JSON.stringify(bad));
+  }
+});
+
 test('daily Kakao summary covers tomorrow: school calendar, lessons, schedule, tasks, sessions', async () => {
   const { dailySummary } = await import('../server/routes/kakao.js');
   const c = new Client(base);

@@ -161,13 +161,22 @@ export interface Day {
   freeMinutes: number;
 }
 
-export type BlockType = 'text' | 'h1' | 'h2' | 'h3' | 'todo' | 'bullet' | 'number' | 'quote' | 'callout' | 'code' | 'divider';
+export type BlockType = 'text' | 'h1' | 'h2' | 'h3' | 'todo' | 'bullet' | 'number' | 'quote' | 'callout' | 'code' | 'divider' | 'file';
+export type BlockColor = 'gray' | 'brown' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'red';
+export type BlockSize = '' | 's' | 'l' | 'xl';
 /** One block of a project page body. */
 export interface PageBlock {
   id: string;
   type: BlockType;
   text: string;
   checked: boolean;
+  /** Text size; '' is normal. */
+  size?: BlockSize;
+  /** Text colour and highlight (background) colour; '' is none. */
+  color?: BlockColor | '';
+  bg?: BlockColor | '';
+  /** For a 'file' block: the file it opens (text keeps its name). */
+  fileId?: string;
 }
 
 export interface Project {

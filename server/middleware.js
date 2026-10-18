@@ -57,6 +57,24 @@ export async function requireRecentPasskey(req, _res, next) {
   }
 }
 
+/** How long a passkey check stays usable for a save that needs a fresh check. */
+export const FRESH_PASSKEY_MS = 2 * 60 * 1000;
+
+/**
+ * For saves that need a passkey check every single time (the page body): the check is used up by the
+ * save, so the next save asks again. Accounts without a passkey (not yet set up) are not locked out.
+ * @param {import('express').Request} req
+ */
+export async function requireFreshPasskey(req) {
+  const { one } = await import('./db/pool.js');
+  const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);
+  if (!row?.c) return;
+  const at = req.session.freshAt ?? 0;
+  const ok = at > 0 && Date.now() - at < FRESH_PASSKEY_MS;
+  req.session.freshAt = 0;
+  if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: 'PASSKEY_REQUIRED' });
+}
+
 export function ensureCsrf(/** @type {import('express').Request} */ req) {
   if (!req.session.csrfToken) req.session.csrfToken = randomToken();
   return req.session.csrfToken;
