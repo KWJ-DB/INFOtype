@@ -235,7 +235,7 @@ function Connections() {
   const toast = useToast();
   const run = useAction();
   const confirm = useConfirm();
-  const [form, setForm] = useState<'icloud_mail' | 'apple_caldav' | 'apple_calendar' | null>(null);
+  const [form, setForm] = useState<'icloud_mail' | 'apple_caldav' | 'apple_calendar' | 'greenlamp' | null>(null);
   const c = (k: IntegrationKey) => Boolean(me.integrations[k]?.connected);
 
   useEffect(() => {
@@ -264,6 +264,7 @@ function Connections() {
     { key: 'icloud_mail', icon: '@', title: 'iCloud 메일', desc: 'Apple 앱 전용 암호로 받은 메일 읽기', connect: () => setForm('icloud_mail'), disconnect: '/api/integrations/icloud-mail' },
     { key: 'apple_caldav', icon: '31', title: 'iCloud 캘린더', desc: '비공개 캘린더를 시간표에 겹쳐 보고, 할 일을 캘린더로 보내기', connect: () => setForm('apple_caldav'), disconnect: '/api/calendar/icloud', extra: c('apple_caldav') ? <IcloudCalendarPanel /> : null },
     { key: 'apple_calendar', icon: '⧉', title: 'Apple 공개 캘린더', desc: '공개로 공유한 iCloud 캘린더 링크 구독', connect: () => setForm('apple_calendar'), disconnect: '/api/calendar/apple-source' },
+    { key: 'greenlamp', icon: '🟢', title: '그린램프', desc: '독서실 공부시간을 매일 아침 공부 기록에 넣기 (어제 학습시간)', connect: () => setForm('greenlamp'), disconnect: '/api/integrations/greenlamp', extra: c('greenlamp') ? <GreenlampPanel /> : null },
     { key: 'kakao', icon: 'K', title: '카카오톡', desc: '연결한 카카오 계정의 "나와의 채팅"으로 매일 알림 보내기 (그 계정에 연결된 전화번호의 카카오톡으로 와요)', connect: () => oauth('kakao'), disconnect: '/api/integrations/kakao' },
   ];
 
@@ -293,7 +294,7 @@ function Connections() {
 
 const NAMES: Record<string, string> = { google: 'Google Drive', gmail: 'Gmail', kakao: '카카오톡' };
 
-function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav' | 'apple_calendar'; onClose: () => void }) {
+function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav' | 'apple_calendar' | 'greenlamp'; onClose: () => void }) {
   const { refresh } = useSession();
   const run = useAction();
   const [email, setEmail] = useState('');
@@ -303,16 +304,22 @@ function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const path = kind === 'icloud_mail' ? '/api/integrations/icloud-mail' : kind === 'apple_caldav' ? '/api/calendar/icloud' : '/api/calendar/apple-source';
-    const body = kind === 'apple_calendar' ? { url } : { email, appPassword: pw };
+    const path = kind === 'greenlamp' ? '/api/integrations/greenlamp' : kind === 'icloud_mail' ? '/api/integrations/icloud-mail' : kind === 'apple_caldav' ? '/api/calendar/icloud' : '/api/calendar/apple-source';
+    const body = kind === 'greenlamp' ? { id: email, pw } : kind === 'apple_calendar' ? { url } : { email, appPassword: pw };
     const ok = await run(() => post(path, body), '연결했어요.');
     setBusy(false);
     if (ok) { await refresh(); onClose(); }
   }
   return (
-    <Dialog title={kind === 'icloud_mail' ? 'iCloud 메일 연결' : kind === 'apple_caldav' ? 'iCloud 캘린더 연결' : 'Apple 공개 캘린더 구독'} onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="cred-form" disabled={busy}>{busy ? '확인하는 중…' : '연결'}</button></>}>
+    <Dialog title={kind === 'greenlamp' ? '그린램프 연결' : kind === 'icloud_mail' ? 'iCloud 메일 연결' : kind === 'apple_caldav' ? 'iCloud 캘린더 연결' : 'Apple 공개 캘린더 구독'} onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="cred-form" disabled={busy}>{busy ? '확인하는 중…' : '연결'}</button></>}>
       <form id="cred-form" className="stack" onSubmit={submit}>
-        {kind === 'apple_calendar' ? (
+        {kind === 'greenlamp' ? (
+          <>
+            <p className="small muted">greenlamp.kr 아이디로 로그인해서 이용정보의 "어제 학습시간"을 매일 공부 기록에 넣어요. 처음 연결하면 이용 시작일부터 어제 전까지는 총 학습시간을 날짜별로 나눠 넣어요. 비밀번호는 암호화해서 보관해요.</p>
+            <Field label="그린램프 아이디"><input className="input" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></Field>
+            <Field label="비밀번호"><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="current-password" /></Field>
+          </>
+        ) : kind === 'apple_calendar' ? (
           <Field label="공개 캘린더 링크" hint="캘린더 앱 → 캘린더 정보 → ‘공개 캘린더’를 켜고 링크를 복사해요. webcal:// 링크도 돼요."><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="webcal://p00-caldav.icloud.com/published/2/…" /></Field>
         ) : (
           <>
@@ -322,6 +329,20 @@ function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav
         )}
       </form>
     </Dialog>
+  );
+}
+
+function GreenlampPanel() {
+  const run = useAction();
+  const qc = useQueryClient();
+  return (
+    <div className="row-wrap">
+      <span className="tiny muted">매일 아침 6시, 낮 12시, 저녁 8시에 가져와요. 사이트에 들어올 때도 하루 한 번 확인해요.</span>
+      <button className="btn btn-sm" onClick={async () => {
+        const r = await run(() => post<{ yesterday: number; total: number; days: number } | null>('/api/integrations/greenlamp/sync'));
+        if (r) { qc.invalidateQueries(); run(async () => r, `어제 ${Math.floor(r.yesterday / 60)}시간 ${r.yesterday % 60}분 · 이번 이용기간 총 ${Math.floor(r.total / 60)}시간 ${r.total % 60}분`); }
+      }}><RefreshCw /> 지금 가져오기</button>
+    </div>
   );
 }
 

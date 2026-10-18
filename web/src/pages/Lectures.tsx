@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Circle, KeyRound, Lock, Plus, Trash2, Video } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Circle, KeyRound, Lock, Plus, Trash2, Video } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { shortDate, todayKST } from '../lib/format';
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
@@ -34,7 +34,7 @@ export default function Lectures() {
     return [...m.entries()];
   }, [data]);
   const shown = filter ? groups.filter(([k]) => k === filter) : groups;
-  const current = data?.find((l) => l.id === openId) ?? data?.find((l) => !l.watched) ?? data?.[0] ?? null;
+  const current = data?.find((l) => l.id === openId) ?? null;
   const setCache = (row: Lecture) => qc.setQueryData<Lecture[]>(['lectures'], (old) => old?.map((l) => (l.id === row.id ? row : l)));
 
   if (isLoading || (isFetching && !data)) return <div className="page"><Skeleton h={40} w={240} /><Skeleton h={360} /></div>;
@@ -72,7 +72,32 @@ export default function Lectures() {
               {groups.map(([k, ls]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{k} {ls.length}</button>)}
             </div>
           )}
+          {!current ? (
+            <div className="stack-lg">
+              {shown.map(([k, ls]) => (
+                <section key={k} className="stack">
+                  <div className="section-title"><h2>{k}</h2><span className="small muted">{ls.filter((l) => l.watched).length}/{ls.length} 봤어요</span></div>
+                  <div className="lecture-grid">
+                    {ls.map((l) => {
+                      const yt = youtube(l.url);
+                      return (
+                        <button key={l.id} className={`lecture-card ${l.watched ? 'is-watched' : ''}`} onClick={() => setOpenId(l.id)}>
+                          <span className="lecture-cover">
+                            {yt ? <img src={`https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg`} alt="" loading="lazy" /> : <Video />}
+                            {l.watched && <span className="lecture-done"><CheckCircle2 /> 봤어요</span>}
+                          </span>
+                          <b>{l.title || '제목 없는 강의'}</b>
+                          <small>{[l.subject && l.subject !== k ? l.subject : '', l.lecture_date && shortDate(l.lecture_date)].filter(Boolean).join(' · ') || '\u00a0'}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          ) : (
           <div className="lectures">
+            <div className="lecture-back"><button className="btn btn-sm btn-ghost" onClick={() => setOpenId(null)}><ChevronLeft /> 강의 목록</button></div>
             {current && (
               <section className="lecture-player">
                 <VideoEmbed url={current.url} />
@@ -119,9 +144,10 @@ export default function Lectures() {
               ))}
             </aside>
           </div>
+          )}
         </>
       )}
-      {adding && <AddLectures onClose={() => setAdding(false)} onAdded={(rows) => { qc.setQueryData<Lecture[]>(['lectures'], (old) => [...rows, ...(old ?? [])]); setOpenId(rows[0]?.id ?? null); }} />}
+      {adding && <AddLectures onClose={() => setAdding(false)} onAdded={(rows) => { qc.setQueryData<Lecture[]>(['lectures'], (old) => [...rows, ...(old ?? [])]); }} />}
     </div>
   );
 }

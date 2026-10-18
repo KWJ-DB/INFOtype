@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, School as SchoolIcon, Search, Utensils } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
-import { addDays, dday, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
+import { addDays, dday, longDate, viewWeekOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction } from '../components/ui';
 import { NeisNotice } from '../components/neis';
 import { useInvalidateTime } from '../components/tasks';
@@ -151,7 +151,7 @@ function AcademicCalendar() {
 }
 
 function Meals() {
-  const [from, setFrom] = useState(() => mondayOf(todayKST()));
+  const [from, setFrom] = useState(() => viewWeekOf(todayKST()));
   const { data, isLoading, error } = useQuery({ queryKey: ['neis-meals', from], queryFn: () => get<Meal[]>(`/api/school/meals?from=${from}&to=${addDays(from, 4)}`) });
   const today = todayKST();
   return (
@@ -180,7 +180,7 @@ function ClassTimetable() {
   const { settings } = useSession();
   const grade = settings.schoolGrade || String(settings.defaultSchoolYear || '');
   const klass = settings.schoolClass || '';
-  const [from, setFrom] = useState(() => mondayOf(todayKST()));
+  const [from, setFrom] = useState(() => viewWeekOf(todayKST()));
   const { data, isLoading, error } = useQuery({ queryKey: ['neis-tt', grade, klass, from], queryFn: () => get<Week>(`/api/school/timetable?from=${from}`), enabled: Boolean(grade && klass) });
   const maxPeriod = Math.max(6, ...(data?.days.flatMap((d) => d.lessons.map((l) => l.period)) ?? []));
   if (!klass) return <NeisNotice />;

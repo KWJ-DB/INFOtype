@@ -108,6 +108,21 @@ export function Shell({ children }: { children: ReactNode }) {
         try { if (key) sessionStorage.removeItem(key); } catch { /* ignore */ }
       });
   }, [qc, toast, today]);
+  // Study café time (그린램프): once a day on visit as well, in case the server slept through its morning run.
+  const greenlamp = Boolean(me.integrations.greenlamp?.connected);
+  useEffect(() => {
+    if (!greenlamp) return;
+    const key = `infotype.greenlamp.${today}`;
+    try {
+      if (localStorage.getItem(key)) return;
+    } catch { /* run anyway */ }
+    api('/api/integrations/greenlamp/sync', { method: 'POST', body: {}, stepUp: false })
+      .then(() => {
+        try { localStorage.setItem(key, '1'); } catch { /* ignore */ }
+        void qc.invalidateQueries({ queryKey: ['study'] });
+      })
+      .catch(() => undefined);
+  }, [greenlamp, qc, today]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

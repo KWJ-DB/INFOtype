@@ -26,6 +26,11 @@ export function mondayOf(date: string) {
   const wd = weekdayOf(date);
   return addDays(date, wd === 0 ? -6 : 1 - wd);
 }
+/** The week worth looking at: from Saturday on, that is the coming week. */
+export function viewWeekOf(date: string) {
+  const wd = weekdayOf(date);
+  return wd === 6 || wd === 0 ? addDays(date, wd === 6 ? 2 : 1) : mondayOf(date);
+}
 export const diffDays = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
 
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
