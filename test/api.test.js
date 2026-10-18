@@ -845,6 +845,18 @@ test('import: file data is added once, and calendar exams/performance move into 
   const books = (await c.get('/api/gradebooks')).data.filter((/** @type {any} */ g) => g.title === '수학');
   assert.equal(books.length, 1, 'replaced, not duplicated');
   assert.equal(books[0].item_count, 4);
+  // A newer Notion export replaces the earlier imported page and brings its logs.
+  await c.post('/api/import', { projects: [{ title: '노션 페이지', description: '노션에서 옮겨 옴' }] });
+  const again2 = await c.post('/api/import', { projects: [{ title: '노션 페이지', description: '노션에서 옮겨 옴', replace: true, logs: [{ log_date: '2026-02-07', title: '1차 테스트', content: [{ id: 'l1', type: 'text', text: '설치' }] }] }] });
+  assert.equal(again2.data.replaced_projects, 1);
+  const np = (await c.get('/api/projects')).data.filter((/** @type {any} */ p) => p.title === '노션 페이지');
+  assert.equal(np.length, 1);
+  assert.equal((await c.get(`/api/projects/${np[0].id}`)).data.logs[0].title, '1차 테스트');
+  // A swept calendar copy of the same exam is folded away.
+  const tidyDay = addDays(todayKST(), 11);
+  await c.post('/api/import', { assessments: [{ kind: 'exam', title: '중간고사', subject: '수학', deadline: tidyDay, school_year: 3 }, { kind: 'exam', title: '수학 중간고사', subject: '', description: '캘린더에서 옮겨 왔어요.', deadline: tidyDay, school_year: 3 }] });
+  const tidy = await c.post('/api/import/tidy', { apply: true });
+  assert.equal(tidy.data.removed.length, 1);
   const imported = (await c.get('/api/projects')).data.find((/** @type {any} */ p) => p.title === '여행 준비물');
   assert.equal(imported.status, 'done');
   assert.equal(String(imported.start_date).slice(0, 10), '2026-01-24');
@@ -852,6 +864,14 @@ test('import: file data is added once, and calendar exams/performance move into 
   assert.deepEqual([again.data.assessments, again.data.projects, again.data.skipped], [0, 0, 5], 'same file twice adds nothing');
   assert.equal((await c.post('/api/import', { assessments: [{ title: 'x', score: 500 }] })).status, 400);
 
+  // The same exam from the Notion file and the calendar is kept once.
+  const examDay = addDays(todayKST(), 9);
+  await c.post('/api/import', { assessments: [{ kind: 'exam', title: '3학년 1학기 기말고사', subject: '국어', school_year: 3, semester: 1, deadline: examDay }] });
+  await c.post('/api/tasks', { title: '국어 기말고사', due_date: examDay });
+  const sweep = await c.post('/api/import/from-calendar', {});
+  assert.ok(sweep.data.items.find((/** @type {any} */ i) => i.title === '국어 기말고사').exists, 'matched to the imported exam');
+  await c.post('/api/import/from-calendar', { apply: true });
+  assert.equal((await c.get('/api/assessments')).data.filter((/** @type {any} */ a) => a.deadline?.startsWith(examDay)).length, 1);
   const day = addDays(todayKST(), 5);
   const task = (await c.post('/api/tasks', { title: '영어 수행평가 발표', due_date: day })).data;
   await c.post('/api/tasks', { title: '장보기', due_date: day });
