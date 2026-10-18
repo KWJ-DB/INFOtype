@@ -8,6 +8,7 @@ import { withDefaults } from './me.js';
 import { uuid } from '../lib/crypto.js';
 import { parse, z, zDateOrNull, zInt, zNum, zText, zTitle } from '../lib/validate.js';
 import { blockSchema } from './projects.js';
+import { defaultCutoffs } from '../lib/grading.js';
 
 const router = Router();
 
@@ -36,7 +37,16 @@ const projectItem = z.object({
   status: z.enum(['active', 'paused', 'done']).default('active'),
 });
 
+const gradebookItem = z.object({
+  title: zTitle(120, '성적표 이름'),
+  subject: zText(80).default(''),
+  school_year: zInt(1, 12),
+  semester: zInt(1, 2),
+  items: z.array(z.object({ name: zTitle(80, '평가 항목'), kind: z.enum(['written', 'performance']).default('written'), weight: zNum(0, 100), score: z.union([z.null(), zNum(0, 100)]).default(null) })).min(1).max(20),
+});
+
 const bodySchema = z.object({
+  gradebooks: z.array(gradebookItem).max(500).default([]),
   /** Used for assessments that do not say their own school year. */
   school_year: zInt(1, 12).default(1),
   assessments: z.array(assessmentItem).max(1000).default([]),
@@ -79,7 +89,27 @@ router.post('/', async (req, res) => {
       );
       addedProjects++;
     }
-    return { assessments: addedAssessments, projects: addedProjects, skipped: b.assessments.length - addedAssessments + (b.projects.length - addedProjects) };
+    const books = new Set((await many('SELECT title, school_year, semester FROM gradebooks WHERE user_id=$1', [userId], client)).map((g) => [g.title, g.school_year, g.semester].join('|')));
+    let addedBooks = 0;
+    for (const g of b.gradebooks) {
+      const key = [g.title, g.school_year, g.semester].join('|');
+      if (books.has(key)) continue;
+      books.add(key);
+      const id = uuid();
+      await client.query(
+        `INSERT INTO gradebooks(id,user_id,title,subject,school_year,semester,class_label,scale,cutoffs,round_digits) VALUES($1,$2,$3,$4,$5,$6,'','A-E',$7,1)`,
+        [id, userId, g.title, g.subject, g.school_year, g.semester, JSON.stringify(defaultCutoffs('A-E'))],
+      );
+      const studentId = uuid();
+      await client.query('INSERT INTO grade_students(id,gradebook_id,user_id,number,name) VALUES($1,$2,$3,1,$4)', [studentId, id, userId, '나']);
+      for (const [i, it] of g.items.entries()) {
+        const itemId = uuid();
+        await client.query('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,sort) VALUES($1,$2,$3,$4,$5,$6,100,$7)', [itemId, id, userId, it.name, it.kind, it.weight, i]);
+        if (it.score != null) await client.query(`INSERT INTO grade_scores(student_id,item_id,user_id,score,rubric_levels,updated_at) VALUES($1,$2,$3,$4,'{}',now())`, [studentId, itemId, userId, it.score]);
+      }
+      addedBooks++;
+    }
+    return { assessments: addedAssessments, projects: addedProjects, gradebooks: addedBooks, skipped: b.assessments.length - addedAssessments + (b.projects.length - addedProjects) + (b.gradebooks.length - addedBooks) };
   });
   res.json(result);
 });
@@ -92,6 +122,26 @@ export function classify(/** @type {string} */ title) {
   if (EXAM.test(title)) return /** @type {'exam'} */ ('exam');
   if (PERFORMANCE.test(title)) return /** @type {'performance'} */ ('performance');
   return null;
+}
+
+/** Apple events from 400 days back to 400 days ahead, fetched in half-year windows so a big range cannot make iCloud refuse the whole request. */
+async function appleRange(/** @type {string} */ userId, /** @type {string} */ today) {
+  /** @type {Awaited<ReturnType<typeof externalEvents>>} */
+  const all = [];
+  const seen = new Set();
+  let lastError = '';
+  for (let from = -400; from < 400; from += 120) {
+    try {
+      for (const e of await externalEvents(userId, addDays(today, from), addDays(today, from + 120))) {
+        const key = `${e.uid}|${e.date}|${e.title}`;
+        if (!seen.has(key)) { seen.add(key); all.push(e); }
+      }
+    } catch (error) {
+      lastError = /** @type {Error} */ (error).message;
+    }
+  }
+  if (!all.length && lastError) throw new Error(lastError);
+  return all;
 }
 
 const calendarBody = z.object({ apply: z.boolean().default(false), includeSubjects: z.boolean().default(false) });
@@ -108,6 +158,7 @@ router.post('/from-calendar', async (req, res) => {
   const subjects = [...new Set([...(Array.isArray(settings.subjects) ? settings.subjects : []), ...Object.keys(settings.subjectAliases ?? {})])]
     .filter((x) => typeof x === 'string' && x)
     .sort((a, b) => b.length - a.length);
+  const matchSubject = (/** @type {string} */ t) => subjects.find((x) => t.includes(x) || (x.startsWith('생활') && t.includes(x.slice(2)))) ?? '';
   const year = Number(settings.defaultSchoolYear) || 1;
   const today = todayKST();
 
@@ -118,7 +169,7 @@ router.post('/from-calendar', async (req, res) => {
     many('SELECT id, title, date::text AS date FROM weekly_schedule_entries WHERE user_id=$1', [userId]),
     many('SELECT id, title, due_date::text AS date, completed FROM tasks WHERE user_id=$1 AND assessment_id IS NULL', [userId]),
     many('SELECT id, title, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId]),
-    externalEvents(userId, addDays(today, -400), addDays(today, 400)).catch((/** @type {Error} */ e) => { appleError = e.message; return []; }),
+    appleRange(userId, today).catch((/** @type {Error} */ e) => { appleError = e.message; return []; }),
   ]);
   const known = new Map(have.map((a) => [`${a.title}|${a.deadline ?? ''}`, a.id]));
   /** @type {{ source: 'entry' | 'task' | 'apple', id: string, title: string, date: string, kind: 'exam' | 'performance', subject: string, done: boolean, exists: boolean }[]} */
@@ -127,14 +178,14 @@ router.post('/from-calendar', async (req, res) => {
     for (const r of list) {
       const kind = classify(r.title);
       if (!kind) continue;
-      const subject = subjects.find((x) => r.title.includes(x)) ?? '';
+      const subject = matchSubject(r.title);
       const done = source === 'task' ? Boolean(r.completed) : r.date < today;
       found.push({ source, id: r.id, title: r.title, date: r.date, kind, subject, done, exists: known.has(`${r.title}|${r.date}`) });
     }
   }
   for (const e of apple) {
     if (e.dayIndex > 0) continue;
-    const subject = subjects.find((x) => e.title.includes(x)) ?? '';
+    const subject = matchSubject(e.title);
     const kind = classify(e.title) ?? (includeSubjects && subject ? /** @type {const} */ ('performance') : null);
     if (!kind) continue;
     found.push({ source: 'apple', id: e.uid, title: e.title, date: e.date, kind, subject, done: e.date < today, exists: known.has(`${e.title}|${e.date}`) });
