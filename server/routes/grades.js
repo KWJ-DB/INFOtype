@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { gradebookToScores } from '../lib/grade-link.js';
 import { computeGradebook, defaultCutoffs, itemMax, normalizeCutoffs, SCALES } from '../lib/grading.js';
 import { parse, z, zInt, zNum, zText, zTitle } from '../lib/validate.js';
 
@@ -34,6 +35,8 @@ const itemSchema = z.object({
   weight: zNum(0, 100),
   max_score: zNum(0.01, 1000).default(100),
   rubric: rubricSchema.default([]),
+  /** The assessment this item stands for: scores are kept in step with it. */
+  assessment_id: z.union([z.null(), z.string().uuid()]).default(null),
 });
 
 const studentSchema = z.object({
@@ -119,6 +122,10 @@ router.delete('/:id', async (req, res) => {
 });
 
 // Items ------------------------------------------------------------------------
+async function ownAssessment(/** @type {string} */ userId, /** @type {string | null | undefined} */ id) {
+  if (id && !(await one('SELECT id FROM assessments WHERE id=$1 AND user_id=$2', [id, userId]))) throw badRequest('연결할 수행평가·시험을 찾을 수 없어요.');
+}
+
 async function ownBook(/** @type {string} */ userId, /** @type {string} */ id) {
   const b = await one('SELECT id FROM gradebooks WHERE id=$1 AND user_id=$2', [id, userId]);
   if (!b) throw notFound('성적표를 찾을 수 없어요.');
@@ -130,8 +137,9 @@ router.post('/:id/items', async (req, res) => {
   await ownBook(req.session.userId, req.params.id);
   const b = parse(itemSchema, req.body);
   const sort = Number((await one('SELECT coalesce(max(sort),-1)+1 AS n FROM grade_items WHERE gradebook_id=$1', [req.params.id]))?.n || 0);
-  await exec('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,rubric,sort) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [
-    uuid(), req.params.id, req.session.userId, b.name, b.kind, b.weight, b.rubric.length ? itemMax(/** @type {any} */ ({ rubric: b.rubric })) : b.max_score, JSON.stringify(b.rubric), sort,
+  await ownAssessment(req.session.userId, b.assessment_id);
+  await exec('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,rubric,sort,assessment_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [
+    uuid(), req.params.id, req.session.userId, b.name, b.kind, b.weight, b.rubric.length ? itemMax(/** @type {any} */ ({ rubric: b.rubric })) : b.max_score, JSON.stringify(b.rubric), sort, b.assessment_id,
   ]);
   await touch(req.params.id);
   res.status(201).json(await loadBook(req.session.userId, req.params.id));
@@ -140,6 +148,7 @@ router.post('/:id/items', async (req, res) => {
 router.patch('/:id/items/:itemId', async (req, res) => {
   await ownBook(req.session.userId, req.params.id);
   const patch = parse(itemSchema.partial().extend({ sort: zInt(0, 1000).optional() }), req.body);
+  if (patch.assessment_id) await ownAssessment(req.session.userId, patch.assessment_id);
   /** @type {Record<string, unknown>} */
   const full = { ...patch };
   if (patch.rubric) {
@@ -149,6 +158,20 @@ router.patch('/:id/items/:itemId', async (req, res) => {
   const { sql, values, count } = buildSet(full, 3);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   if (!(await exec(`UPDATE grade_items SET ${sql} WHERE id=$1 AND gradebook_id=$2`, [req.params.itemId, req.params.id, ...values]))) throw notFound('평가 항목을 찾을 수 없어요.');
+  // Newly linked: the gradebook's score (if any) goes to the assessment, otherwise the assessment's score comes in.
+  if (patch.assessment_id) {
+    await tx(async (client) => {
+      const has = await client.query(`SELECT 1 FROM grade_scores sc JOIN grade_items i ON i.id=sc.item_id WHERE i.id=$1 AND sc.score IS NOT NULL`, [req.params.itemId]);
+      if (has.rowCount) await gradebookToScores(req.session.userId, req.params.id, client);
+      else {
+        const a = await client.query('SELECT score FROM assessments WHERE id=$1', [patch.assessment_id]);
+        if (a.rows[0]?.score != null) {
+          const { scoreToGradebook } = await import('../lib/grade-link.js');
+          await scoreToGradebook(req.session.userId, /** @type {string} */ (patch.assessment_id), Number(a.rows[0].score), client);
+        }
+      }
+    });
+  }
   await touch(req.params.id);
   res.json(await loadBook(req.session.userId, req.params.id));
 });
@@ -224,6 +247,8 @@ router.put('/:id/scores', async (req, res) => {
         client,
       );
     }
+    // Linked assessments get the new scores too (personal gradebooks).
+    await gradebookToScores(req.session.userId, book.id, client);
   });
   await touch(book.id);
   res.json(await loadBook(req.session.userId, book.id));

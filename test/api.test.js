@@ -857,6 +857,18 @@ test('import: file data is added once, and calendar exams/performance move into 
   await c.post('/api/import', { assessments: [{ kind: 'exam', title: '중간고사', subject: '수학', deadline: tidyDay, school_year: 3 }, { kind: 'exam', title: '수학 중간고사', subject: '', description: '캘린더에서 옮겨 왔어요.', deadline: tidyDay, school_year: 3 }] });
   const tidy = await c.post('/api/import/tidy', { apply: true });
   assert.equal(tidy.data.removed.length, 1);
+  // A gradebook item linked to an assessment keeps the score in step both ways.
+  await c.post('/api/import', { gradebooks: [{ title: '국어', subject: '국어', school_year: 3, semester: 2, replace: true, items: [{ name: '중간시험', weight: 30, score: 75.5 }, { name: '설득력 있게 주장하기', kind: 'performance', weight: 70, assessment: { title: '국어 수행: 설득력 있게 주장하기' } }] }] });
+  const linkedA = (await c.get('/api/assessments')).data.find((/** @type {any} */ a) => a.title === '국어 수행: 설득력 있게 주장하기');
+  assert.ok(linkedA, 'the performance assessment was added to the tab');
+  assert.equal((await c.get(`/api/assessments/${linkedA.id}`)).data.grades[0].item_name, '설득력 있게 주장하기');
+  await c.patch(`/api/assessments/${linkedA.id}`, { score: 90 });
+  const kb = (await c.get('/api/gradebooks')).data.find((/** @type {any} */ g) => g.title === '국어' && g.semester === 2);
+  let kfull = (await c.get(`/api/gradebooks/${kb.id}`)).data;
+  const pItem = kfull.items.find((/** @type {any} */ i) => i.assessment_id === linkedA.id);
+  assert.equal(Number(kfull.scores.find((/** @type {any} */ x) => x.item_id === pItem.id).score), 90, 'assessment score → gradebook');
+  await c.put(`/api/gradebooks/${kb.id}/scores`, { scores: [{ student_id: kfull.students[0].id, item_id: pItem.id, score: 85 }] });
+  assert.equal(Number((await c.get(`/api/assessments/${linkedA.id}`)).data.assessment.score), 85, 'gradebook score → assessment');
   const imported = (await c.get('/api/projects')).data.find((/** @type {any} */ p) => p.title === '여행 준비물');
   assert.equal(imported.status, 'done');
   assert.equal(String(imported.start_date).slice(0, 10), '2026-01-24');

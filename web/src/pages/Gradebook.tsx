@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, Download, MoreHorizontal, Plus, Settings2, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
-import type { GradebookFull, GradeItem, GradeStudent, RubricCriterion, Scale } from '../lib/types';
+import type { Assessment, GradebookFull, GradeItem, GradeStudent, RubricCriterion, Scale } from '../lib/types';
 import { Dialog, Empty, Field, Menu, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 
 type ScoreUpdate = { student_id: string; item_id: string; score?: number | null; rubric_levels?: Record<string, number> };
@@ -154,7 +154,7 @@ export default function GradebookPage() {
                   {items.map((it) => (
                     <th key={it.id}>
                       <button className="btn btn-ghost btn-sm" style={{ height: 'auto', padding: '2px 6px', display: 'grid' }} onClick={() => setItemOpen(it)}>
-                        {it.name}
+                        {it.name}{it.assessment_id ? ' 🔗' : ''}
                         <span className="sub">{it.weight}% · {it.rubric.length ? `루브릭 ${it.max_score}점` : `${it.max_score}점`}</span>
                       </button>
                     </th>
@@ -242,7 +242,8 @@ export default function GradebookPage() {
 function ItemDialog({ bookId, item, onSaved, onClose }: { bookId: string; item: GradeItem | null; onSaved: (f: GradebookFull) => void; onClose: () => void }) {
   const run = useAction();
   const confirm = useConfirm();
-  const [f, setF] = useState({ name: item?.name ?? '', kind: item?.kind ?? 'performance', weight: item?.weight ?? 0, max_score: item?.max_score ?? 100 });
+  const [f, setF] = useState({ name: item?.name ?? '', kind: item?.kind ?? 'performance', weight: item?.weight ?? 0, max_score: item?.max_score ?? 100, assessment_id: item?.assessment_id ?? null as string | null });
+  const { data: assessments } = useQuery({ queryKey: ['assessments'], queryFn: () => get<Assessment[]>('/api/assessments') });
   const [rubric, setRubric] = useState<RubricCriterion[]>(item?.rubric ?? []);
   const rubricMax = rubric.reduce((s, c) => s + Math.max(0, ...c.levels.map((l) => Number(l.points) || 0)), 0);
   const setCrit = (i: number, c: Partial<RubricCriterion>) => setRubric((r) => r.map((x, j) => (j === i ? { ...x, ...c } : x)));
@@ -276,6 +277,12 @@ function ItemDialog({ bookId, item, onSaved, onClose }: { bookId: string; item: 
           <Field label="종류"><select className="select" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as GradeItem['kind'] })}><option value="written">지필</option><option value="performance">수행</option></select></Field>
           <Field label="반영 비율 (%)"><input className="input" type="number" min={0} max={100} step="0.1" value={f.weight} onChange={(e) => setF({ ...f, weight: Number(e.target.value) })} required /></Field>
         </div>
+        <Field label="수행평가·시험 연결" hint="연결하면 수행평가 탭에서 넣은 점수가 여기에도 들어가고, 여기서 넣은 점수도 그쪽에 들어가요. (나 혼자 쓰는 성적표만)">
+          <select className="select" value={f.assessment_id ?? ''} onChange={(e) => setF({ ...f, assessment_id: e.target.value || null })}>
+            <option value="">연결 안 함</option>
+            {(assessments ?? []).map((a) => <option key={a.id} value={a.id}>{a.school_year}-{a.semester} · {a.subject ? `${a.subject} · ` : ''}{a.title}</option>)}
+          </select>
+        </Field>
         {!rubric.length && <Field label="만점" hint="입력한 점수 ÷ 만점 × 반영 비율로 환산해요."><input className="input" type="number" min={0.01} step="0.01" value={f.max_score} onChange={(e) => setF({ ...f, max_score: Number(e.target.value) })} required /></Field>}
         <div className="stack-sm">
           <div className="between">

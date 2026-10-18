@@ -1073,3 +1073,9 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
 .grade-score { display: flex; align-items: baseline; gap: 3px; }
 .grade-score b { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; }
 .grade-score span { font-size: 13px; color: var(--muted); }
+.score-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; padding: 14px 18px; }
+.score-input { display: flex; align-items: baseline; gap: 8px; }
+.score-input span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.score-input .input { width: 92px; font-size: 22px; font-weight: 700; text-align: right; min-height: 44px; }
+.score-input small { color: var(--muted); }
+.score-links { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }

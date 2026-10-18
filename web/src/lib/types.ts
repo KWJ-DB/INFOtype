@@ -283,6 +283,7 @@ export interface GradeItem {
   max_score: number;
   rubric: RubricCriterion[];
   sort: number;
+  assessment_id?: string | null;
 }
 
 export interface GradeStudent {

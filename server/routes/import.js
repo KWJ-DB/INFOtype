@@ -48,7 +48,14 @@ const gradebookItem = z.object({
   scale: z.enum(['A-E', 'A-C', 'P/F']).default('A-E'),
   /** Replace a gradebook of the same subject and term instead of skipping it (an official record wins). */
   replace: z.boolean().default(false),
-  items: z.array(z.object({ name: zTitle(80, '평가 항목'), kind: z.enum(['written', 'performance']).default('written'), weight: zNum(0, 100), score: z.union([z.null(), zNum(0, 100)]).default(null) })).min(1).max(20),
+  items: z.array(z.object({
+    name: zTitle(80, '평가 항목'),
+    kind: z.enum(['written', 'performance']).default('written'),
+    weight: zNum(0, 100),
+    score: z.union([z.null(), zNum(0, 100)]).default(null),
+    /** Also put this item in the 수행평가·시험 tab, linked so a score entered there fills the gradebook. */
+    assessment: z.object({ kind: z.enum(['performance', 'exam', 'other']).default('performance'), title: zTitle(220, '평가 이름'), description: zText(10_000).default(''), deadline: zDateOrNull.default(null) }).optional(),
+  })).min(1).max(20),
 });
 
 const studyItem = z.object({
@@ -76,13 +83,21 @@ router.post('/', async (req, res) => {
   const b = parse(bodySchema, req.body);
   const userId = req.session.userId;
   const result = await tx(async (client) => {
-    const have = await many('SELECT title, subject, school_year, semester, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId], client);
+    const have = await many('SELECT id, title, subject, school_year, semester, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId], client);
     const seen = new Set(have.map((a) => [a.title, a.subject, a.school_year, a.semester, a.deadline ?? ''].join('|')));
     let addedAssessments = 0;
     for (const a of b.assessments) {
       const year = a.school_year ?? b.school_year;
       const key = [a.title, a.subject, year, a.semester, a.deadline ?? ''].join('|');
       if (seen.has(key)) continue;
+      // The same entry without a date yet: give it the date instead of adding another.
+      const undated = a.deadline ? have.find((h) => !h.deadline && h.title === a.title && h.subject === a.subject && h.school_year === year && h.semester === a.semester) : null;
+      if (undated) {
+        await client.query('UPDATE assessments SET deadline=$1, description=CASE WHEN $2 <> \'\' THEN $2 ELSE description END, updated_at=now() WHERE id=$3', [a.deadline, a.description, undated.id]);
+        undated.deadline = a.deadline;
+        seen.add(key);
+        continue;
+      }
       seen.add(key);
       await client.query(
         `INSERT INTO assessments(id,user_id,kind,title,subject,class_label,description,school_year,semester,start_date,deadline,weight,progress,status,score,report_required,submitted_at,created_at,updated_at)
@@ -149,7 +164,22 @@ router.post('/', async (req, res) => {
       await client.query('INSERT INTO grade_students(id,gradebook_id,user_id,number,name) VALUES($1,$2,$3,1,$4)', [studentId, id, userId, '나']);
       for (const [i, it] of g.items.entries()) {
         const itemId = uuid();
-        await client.query('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,sort) VALUES($1,$2,$3,$4,$5,$6,100,$7)', [itemId, id, userId, it.name, it.kind, it.weight, i]);
+        /** @type {string | null} */
+        let assessmentId = null;
+        if (it.assessment) {
+          // Reuse an assessment already in the tab for this subject and term (same title), or make one.
+          const found = await client.query('SELECT id FROM assessments WHERE user_id=$1 AND title=$2 AND school_year=$3 AND semester=$4 LIMIT 1', [userId, it.assessment.title, g.school_year, g.semester]);
+          assessmentId = found.rows[0]?.id ?? uuid();
+          if (!found.rowCount) {
+            await client.query(
+              `INSERT INTO assessments(id,user_id,kind,title,subject,class_label,description,school_year,semester,start_date,deadline,weight,progress,status,score,report_required,submitted_at,created_at,updated_at)
+               VALUES($1,$2,$3,$4,$5,'',$6,$7,$8,NULL,$9,$10,$11,$12,$13,false,$14,now(),now())`,
+              [assessmentId, userId, it.assessment.kind, it.assessment.title, g.subject, it.assessment.description, g.school_year, g.semester, it.assessment.deadline, it.weight,
+                it.score != null ? 100 : 0, it.score != null ? 'submitted' : 'in_progress', it.score, it.score != null ? new Date() : null],
+            );
+          }
+        }
+        await client.query('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,sort,assessment_id) VALUES($1,$2,$3,$4,$5,$6,100,$7,$8)', [itemId, id, userId, it.name, it.kind, it.weight, i, assessmentId]);
         if (it.score != null) await client.query(`INSERT INTO grade_scores(student_id,item_id,user_id,score,rubric_levels,updated_at) VALUES($1,$2,$3,$4,'{}',now())`, [studentId, itemId, userId, it.score]);
       }
       addedBooks++;
