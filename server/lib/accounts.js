@@ -3,7 +3,7 @@ import { one, exec, many } from '../db/pool.js';
 import { decryptJSON, encryptJSON, decryptText } from './crypto.js';
 
 /** Providers whose credentials live encrypted in public.integrations. */
-export const PROVIDERS = ['google', 'gmail', 'icloud_mail', 'kakao', 'neis', 'apple_calendar', 'apple_caldav', 'apple_ics_import'];
+export const PROVIDERS = ['google', 'gmail', 'icloud_mail', 'kakao', 'neis', 'apple_calendar', 'apple_caldav', 'apple_ics_import', 'greenlamp'];
 
 /** @returns {Promise<any | null>} decrypted credentials */
 export async function getIntegration(/** @type {string} */ userId, /** @type {string} */ provider) {

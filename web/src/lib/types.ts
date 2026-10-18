@@ -28,7 +28,7 @@ export interface Settings {
   lunchEnd: string;
 }
 
-export type IntegrationKey = 'google' | 'gmail' | 'icloud_mail' | 'kakao' | 'neis' | 'apple_calendar' | 'apple_caldav' | 'apple_ics_import';
+export type IntegrationKey = 'google' | 'gmail' | 'icloud_mail' | 'kakao' | 'neis' | 'apple_calendar' | 'apple_caldav' | 'apple_ics_import' | 'greenlamp';
 
 export interface Me {
   id: string;

@@ -1,0 +1,130 @@
+// @ts-check
+import { many, tx } from '../db/pool.js';
+import { getIntegration, saveIntegration } from './accounts.js';
+import { addDays, todayKST } from './dates.js';
+import { badRequest, upstream } from './errors.js';
+import { uuid } from './crypto.js';
+
+const BASE = 'https://www.greenlamp.kr';
+export const GREENLAMP_SUBJECT = '그린램프';
+
+/** Cookies from a response, merged into a jar. */
+function keep(/** @type {Map<string, string>} */ jar, /** @type {Response} */ res) {
+  for (const line of res.headers.getSetCookie?.() ?? []) {
+    const [pair] = line.split(';');
+    const i = pair.indexOf('=');
+    if (i > 0) jar.set(pair.slice(0, i).trim(), pair.slice(i + 1).trim());
+  }
+}
+const cookieHeader = (/** @type {Map<string, string>} */ jar) => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+
+/** "5시간 26분" / "26분" / "5시간" → minutes. */
+export function minutesOf(/** @type {string} */ s) {
+  const h = s.match(/(\d+)\s*시간/);
+  const m = s.match(/(\d+)\s*분/);
+  return (h ? Number(h[1]) * 60 : 0) + (m ? Number(m[1]) : 0);
+}
+
+/** Read the numbers from the 이용정보 page. */
+export function parseUseInfo(/** @type {string} */ html) {
+  const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const yesterday = text.match(/어제\s*학습시간\s*((?:\d+\s*시간\s*)?(?:\d+\s*분)?)/);
+  const total = text.match(/총\s*학습시간\s*((?:\d+\s*시간\s*)?(?:\d+\s*분)?)/);
+  const period = text.match(/이용기간\s*(\d{2})\.(\d{2})\.(\d{2})\s*~\s*(\d{2})\.(\d{2})\.(\d{2})/);
+  const last = text.match(/최근이용일\s*(\d{2})\.(\d{2})\.(\d{2})/);
+  if (!yesterday && !total) return null;
+  return {
+    yesterday: yesterday ? minutesOf(yesterday[1]) : 0,
+    total: total ? minutesOf(total[1]) : 0,
+    periodStart: period ? `20${period[1]}-${period[2]}-${period[3]}` : null,
+    lastUsed: last ? `20${last[1]}-${last[2]}-${last[3]}` : null,
+  };
+}
+
+/** Sign in to greenlamp.kr and read the study summary. */
+export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string} */ pw) {
+  const jar = new Map();
+  const headers = { 'User-Agent': 'Mozilla/5.0 (INFOtype)', Accept: 'text/html,application/json' };
+  const first = await fetch(`${BASE}/contents/front/user/login.asp`, { headers, redirect: 'manual', signal: AbortSignal.timeout(12_000) });
+  keep(jar, first);
+  const body = new URLSearchParams({ act: 'frontLogin', go_url: '', web_id: id, web_pw: pw });
+  const login = await fetch(`${BASE}/contents/front/user/login.asp`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Cookie: cookieHeader(jar), Referer: `${BASE}/contents/front/user/login.asp` },
+    body,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(12_000),
+  });
+  keep(jar, login);
+  const result = await login.json().catch(() => null);
+  if (!result || result.result_code !== 'success') throw badRequest('그린램프 아이디나 비밀번호가 맞지 않아요.');
+  const page = await fetch(`${BASE}/contents/front/mypage/useInfo.asp?menu=lm0101`, { headers: { ...headers, Cookie: cookieHeader(jar) }, redirect: 'manual', signal: AbortSignal.timeout(12_000) });
+  const info = parseUseInfo(await page.text());
+  if (!info) throw upstream('그린램프 이용정보를 읽지 못했어요.');
+  return info;
+}
+
+/** One study session per day for the study café, replacing what was recorded for that day before. */
+async function putDay(/** @type {any} */ client, /** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ minutes) {
+  await client.query(`DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`, [userId, date, GREENLAMP_SUBJECT]);
+  const m = Math.min(720, Math.round(minutes));
+  if (m < 1) return;
+  const started = new Date(`${date}T09:00:00+09:00`);
+  await client.query(
+    `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'manual')`,
+    [uuid(), userId, GREENLAMP_SUBJECT, started, new Date(started.getTime() + m * 60_000), m, date],
+  );
+}
+
+/**
+ * Which days to write: yesterday exactly, and the days since the last sync (or since the membership
+ * started) sharing whatever part of the total is not accounted for yet.
+ * @returns {[string, number][]}
+ */
+export function planDays(/** @type {any} */ saved, /** @type {{ yesterday: number, total: number, periodStart: string | null }} */ info, /** @type {string} */ yesterday) {
+  const samePeriod = saved?.periodStart === info.periodStart;
+  const seenTotal = samePeriod ? Number(saved?.total ?? 0) : 0;
+  const lastDay = samePeriod && saved?.lastDay ? saved.lastDay : null;
+  if (lastDay === yesterday) return saved.yesterday === info.yesterday ? [] : [[yesterday, info.yesterday]];
+  /** @type {[string, number][]} */
+  const out = [[yesterday, info.yesterday]];
+  const from = lastDay ? addDays(lastDay, 1) : info.periodStart ?? yesterday;
+  /** @type {string[]} */
+  const gap = [];
+  for (let d = from; d < yesterday; d = addDays(d, 1)) gap.push(d);
+  // What the previous sync recorded for its own yesterday is already part of seenTotal.
+  const rest = Math.max(0, info.total - seenTotal - info.yesterday);
+  if (gap.length && rest > 0) {
+    const each = Math.floor(rest / gap.length);
+    let left = rest - each * gap.length;
+    for (const d of gap) {
+      out.push([d, each + (left > 0 ? 1 : 0)]);
+      if (left > 0) left--;
+    }
+  }
+  return out;
+}
+
+/**
+ * Bring the study café's time into the study log. greenlamp.kr only shows yesterday's time and the
+ * total for the current membership, so yesterday is recorded exactly and any days that were missed
+ * (including the days before the first sync) share the rest of the total evenly.
+ */
+export async function syncGreenlamp(/** @type {string} */ userId) {
+  const saved = await getIntegration(userId, 'greenlamp');
+  if (!saved?.id) return null;
+  const info = await fetchGreenlamp(saved.id, saved.pw);
+  const yesterday = addDays(todayKST(), -1);
+  const days = planDays(saved, info, yesterday);
+  await tx(async (client) => {
+    for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
+  });
+  await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, syncedAt: new Date().toISOString() });
+  return { ...info, days: days.length };
+}
+
+export async function greenlampUsers() {
+  return (await many(`SELECT user_id FROM integrations WHERE provider='greenlamp'`)).map((r) => r.user_id);
+}
+
+

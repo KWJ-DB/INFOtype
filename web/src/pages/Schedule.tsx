@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
-import { addDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
+import { addDays, durationLabel, fromMinutes, longDate, mondayOf, viewWeekOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Period, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
@@ -49,7 +49,7 @@ export default function Schedule() {
 /* Week view ------------------------------------------------------------------ */
 function WeekView() {
   const { settings } = useSession();
-  const [from, setFrom] = useState(() => mondayOf(todayKST()));
+  const [from, setFrom] = useState(() => viewWeekOf(todayKST()));
   const [external, setExternal] = useState(true);
   const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
   const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number } | null>(null);
@@ -101,10 +101,10 @@ function WeekView() {
           <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
           <h2 className="num" style={{ minWidth: 160, textAlign: 'center' }}>{shortDate(from)} – {shortDate(to)}</h2>
           <button className="icon-btn" onClick={() => setFrom(addDays(from, 7))} aria-label="다음 주"><ChevronRight /></button>
-          {from !== mondayOf(today) && <button className="btn btn-sm btn-ghost" onClick={() => setFrom(mondayOf(today))}>이번 주</button>}
+          {from !== viewWeekOf(today) && <button className="btn btn-sm btn-ghost" onClick={() => setFrom(viewWeekOf(today))}>{viewWeekOf(today) === mondayOf(today) ? '이번 주' : '다음 주로'}</button>}
         </div>
         <div className="row-wrap">
-          <span className="small muted">이번 주 빈 시간 <b className="num" style={{ color: 'var(--free)' }}>{durationLabel(freeTotal)}</b></span>
+          <span className="small muted">이 주 빈 시간 <b className="num" style={{ color: 'var(--free)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
           <button className="btn btn-sm btn-primary" onClick={autoPlace}><Sparkles /> 할 일 자동 배치</button>
         </div>
@@ -591,7 +591,7 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
 
 /* One-off weekly changes ----------------------------------------------------------- */
 function ChangesList() {
-  const [from, setFrom] = useState(() => mondayOf(todayKST()));
+  const [from, setFrom] = useState(() => viewWeekOf(todayKST()));
   const to = addDays(from, 13);
   const { data, isLoading } = useQuery({ queryKey: ['changes', from, 'list'], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
   const [open, setOpen] = useState<Partial<WeekChange> | null>(null);
