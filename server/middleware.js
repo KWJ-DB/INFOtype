@@ -78,6 +78,15 @@ export const sendLimiter = rateLimit({
   message: { error: '너무 자주 보내고 있어요. 잠시 후 다시 시도해 주세요.' },
 });
 
+/** Public share links: generous, because visitors may share one address behind the proxy. */
+export const shareLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: config.isTest ? 1000 : 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' },
+});
+
 export const BLOCKED_EXT = new Set(['.exe', '.com', '.dll', '.msi', '.dmg', '.app', '.apk', '.scr', '.bat', '.cmd', '.ps1', '.vbs']);
 
 export const safeName = (/** @type {string} */ name) =>

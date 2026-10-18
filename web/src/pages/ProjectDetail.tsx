@@ -1,11 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Code2, FileText, MoreHorizontal, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import { ArrowLeft, Code2, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { dday, longDate, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import type { FileItem, Memo, Project, ProjectLog, Task } from '../lib/types';
-import { Dialog, Empty, Field, Menu, Segmented, Skeleton, useAction, useConfirm } from '../components/ui';
+import { Dialog, Empty, Field, Menu, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { FileCard, FilePreview, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow } from '../components/tasks';
 import { MemoThumb } from '../components/drawing';
@@ -26,6 +26,7 @@ export default function ProjectDetail() {
   const [tab, setTab] = useState<Tab>('journal');
   const [logOpen, setLogOpen] = useState<ProjectLog | 'note' | 'code' | null>(null);
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [file, setFile] = useState<FileItem | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [memo, setMemo] = useState<Memo | 'new' | null>(null);
@@ -59,6 +60,7 @@ export default function ProjectDetail() {
         <div className="page-actions">
           <button className="btn" onClick={() => setLogOpen('note')}><FileText /> 기록</button>
           <button className="btn" onClick={() => setLogOpen('code')}><Code2 /> 코드</button>
+          <button className="btn" onClick={() => setSharing(true)}><Link2 /> {p.share_token ? '공유 중' : '링크 공유'}</button>
           <Menu trigger={(open) => <button className="btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
             {() => (
               <>
@@ -169,6 +171,7 @@ export default function ProjectDetail() {
 
       {logOpen && <LogDialog projectId={p.id} log={typeof logOpen === 'string' ? null : logOpen} kind={typeof logOpen === 'string' ? logOpen : logOpen.kind} progress={p.progress} onClose={() => setLogOpen(null)} />}
       {editing && <ProjectDialog project={p} onClose={() => setEditing(false)} />}
+      {sharing && <ShareLinkDialog project={p} onClose={() => setSharing(false)} onChanged={refresh} />}
       {file && <FilePreview file={file} onClose={() => setFile(null)} />}
       {task && <TaskDialog task={task} onClose={() => setTask(null)} />}
       {memo && <MemoEditor memo={memo === 'new' ? null : memo} projectId={p.id} onClose={() => setMemo(null)} />}
@@ -245,6 +248,69 @@ function LogDialog({ projectId, log, kind, progress, onClose }: { projectId: str
           />
         </Field>
       </form>
+    </Dialog>
+  );
+}
+
+/** Share the project as a link anyone can open without signing in. */
+function ShareLinkDialog({ project, onClose, onChanged }: { project: Project; onClose: () => void; onChanged: () => Promise<unknown> }) {
+  const run = useAction();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const token = project.share_token;
+  const url = token ? `${window.location.origin}/p/${token}` : '';
+  const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+
+  async function turnOn(renew = false) {
+    if (renew && !(await confirm({ title: '새 링크로 바꿀까요?', body: '지금 링크는 바로 열리지 않게 돼요.', confirm: '바꾸기' }))) return;
+    if (await run(() => post(`/api/projects/${project.id}/share`, { renew }), renew ? '새 링크를 만들었어요.' : '공유를 켰어요.')) await onChanged();
+  }
+  async function turnOff() {
+    if (!(await confirm({ title: '공유를 끌까요?', body: '링크를 가진 사람도 더 이상 볼 수 없어요.', confirm: '공유 끄기', danger: true }))) return;
+    if (await run(() => del(`/api/projects/${project.id}/share`), '공유를 껐어요.')) await onChanged();
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('링크를 복사했어요.');
+    } catch {
+      toast('복사하지 못했어요. 링크를 길게 눌러 복사해 주세요.', 'error');
+    }
+  }
+  async function systemShare() {
+    try {
+      await navigator.share({ title: project.title, url });
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') toast('공유하지 못했어요. 링크를 복사해 보내 주세요.', 'error');
+    }
+  }
+
+  return (
+    <Dialog title="링크로 공유" onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>닫기</button>}>
+      <div className="stack">
+        {!token ? (
+          <>
+            <p>링크를 만들면 받은 사람이 로그인 없이 이 프로젝트의 <b>기록과 파일</b>을 볼 수 있어요. 파일은 내려받을 수도 있어요.</p>
+            <div><button type="button" className="btn btn-primary" onClick={() => turnOn()}><Link2 /> 공유 링크 만들기</button></div>
+          </>
+        ) : (
+          <>
+            <Field label="공유 링크" hint="링크를 아는 사람은 누구나 볼 수 있어요.">
+              <input className="input" readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+            </Field>
+            <div className="row-wrap">
+              <button type="button" className="btn btn-primary" onClick={copy}><Copy /> 복사</button>
+              {canShare && <button type="button" className="btn" onClick={systemShare}><Share2 /> 공유</button>}
+              <a className="btn btn-ghost" href={url} target="_blank" rel="noopener noreferrer">미리보기</a>
+            </div>
+            <p className="small muted">공개되는 것: 이름, 설명, 진행률, 기록, 이 프로젝트에 올린 파일. 할 일과 메모는 공개되지 않아요. 파일은 내 구글 드라이브에서 가져오니, 드라이브 연결을 끊으면 열리지 않아요.</p>
+            <div className="row-wrap">
+              <button type="button" className="btn btn-sm" onClick={() => turnOn(true)}>새 링크로 바꾸기</button>
+              <button type="button" className="btn btn-sm btn-danger" onClick={turnOff}>공유 끄기</button>
+            </div>
+          </>
+        )}
+      </div>
     </Dialog>
   );
 }

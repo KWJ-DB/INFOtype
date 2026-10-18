@@ -17,6 +17,7 @@ import meRoutes from './routes/me.js';
 import taskRoutes from './routes/tasks.js';
 import scheduleRoutes from './routes/schedule.js';
 import projectRoutes from './routes/projects.js';
+import shareRoutes from './routes/share.js';
 import assessmentRoutes from './routes/assessments.js';
 import gradeRoutes from './routes/grades.js';
 import memoRoutes from './routes/memos.js';
@@ -82,6 +83,7 @@ export function createApp() {
     }
   });
   app.get('/calendar/feed/:file', publicFeed);
+  app.use('/api/share', shareRoutes);
   app.use('/api/auth', authRoutes);
   // OAuth providers redirect back with GET; they authenticate via session + state.
   app.use('/api/integrations', googleCallbacks, kakaoCallback);
