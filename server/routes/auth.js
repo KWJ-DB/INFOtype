@@ -168,6 +168,8 @@ passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => 
   const user = await getUser(req.session.userId);
   if (!user) throw unauthorized();
   const existing = await passkeyRows(user.id);
+  // Re-creating: the keychain replaces its entry for this account (with the account's name), so nothing is excluded.
+  const replace = req.body?.replace === true;
   const options = await generateRegistrationOptions({
     rpName: config.rpName,
     rpID: config.rpId,
@@ -176,11 +178,11 @@ passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => 
     userDisplayName: user.display_name || 'INFOtype 계정',
     attestationType: 'none',
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-    excludeCredentials: existing.map((p) => ({ id: p.credential_id, transports: Array.isArray(p.transports_json) ? p.transports_json : [] })),
+    excludeCredentials: replace ? [] : existing.map((p) => ({ id: p.credential_id, transports: Array.isArray(p.transports_json) ? p.transports_json : [] })),
     timeout: 60_000,
     supportedAlgorithmIDs: [-7, -257],
   });
-  req.session.webauthn = { challenge: options.challenge, mode: 'registration' };
+  req.session.webauthn = { challenge: options.challenge, mode: 'registration', replace };
   res.json(options);
 });
 
@@ -209,6 +211,8 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
     [uuid(), req.session.userId, name, info.credential.id, Buffer.from(info.credential.publicKey).toString('base64url'), Number(info.credential.counter || 0),
       JSON.stringify(info.credential.transports || []), info.credentialDeviceType || null, Boolean(info.credentialBackedUp)],
   );
+  // The old keychain entry was overwritten by the new one: forget the other passkeys so only the new one is used.
+  if (pending.replace) await exec('DELETE FROM passkeys WHERE user_id=$1 AND credential_id<>$2', [req.session.userId, info.credential.id]);
   req.session.verifiedAt = req.session.freshAt = Date.now();
   res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
 });
