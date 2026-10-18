@@ -58,9 +58,9 @@ function ImportData() {
   async function pick(f: File | undefined) {
     if (!f) return;
     try {
-      const data = JSON.parse(await f.text()) as { assessments?: unknown[]; projects?: unknown[] };
-      if (!Array.isArray(data.assessments) && !Array.isArray(data.projects)) throw new Error('x');
-      setFile({ name: f.name, data, counts: `수행평가·시험 ${data.assessments?.length ?? 0}개, 프로젝트 ${data.projects?.length ?? 0}개` });
+      const data = JSON.parse(await f.text()) as { assessments?: unknown[]; projects?: unknown[]; gradebooks?: unknown[] };
+      if (!Array.isArray(data.assessments) && !Array.isArray(data.projects) && !Array.isArray(data.gradebooks)) throw new Error('x');
+      setFile({ name: f.name, data, counts: `수행평가·시험 ${data.assessments?.length ?? 0}개, 프로젝트 ${data.projects?.length ?? 0}개, 성적표 ${data.gradebooks?.length ?? 0}개` });
     } catch {
       setFile(null);
       toast('가져올 수 있는 파일이 아니에요.', 'error');
@@ -68,10 +68,10 @@ function ImportData() {
   }
   async function bringIn() {
     if (!file) return;
-    const r = await run(() => post<{ assessments: number; projects: number; skipped: number }>('/api/import', { ...file.data, school_year: year }), '');
+    const r = await run(() => post<{ assessments: number; projects: number; gradebooks?: number; skipped: number }>('/api/import', { ...file.data, school_year: year }), '');
     if (r) {
       qc.invalidateQueries();
-      toast(`수행평가·시험 ${r.assessments}개, 프로젝트 ${r.projects}개를 가져왔어요.${r.skipped ? ` 이미 있는 ${r.skipped}개는 건너뛰었어요.` : ''}`);
+      toast(`수행평가·시험 ${r.assessments}개, 프로젝트 ${r.projects}개${r.gradebooks ? `, 성적표 ${r.gradebooks}개` : ''}를 가져왔어요.${r.skipped ? ` 이미 있는 ${r.skipped}개는 건너뛰었어요.` : ''}`);
       setFile(null);
     }
   }
