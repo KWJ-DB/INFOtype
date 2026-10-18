@@ -14,13 +14,13 @@ import { withDefaults } from './me.js';
 
 const router = Router();
 
-export const EVENT_CATEGORIES = ['수업', '회의', '학원', '학교', '개인', '이동', '휴강', '보강', '기타'];
+export const EVENT_CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '개인', '이동', '휴강', '보강', '기타'];
 
 // Recurring weekly events (학원, 동아리, 고정 회의 …) ------------------------------
 const recurringSchema = z
   .object({
     title: zTitle(180, '일정 이름'),
-    category: z.enum(/** @type {[string, ...string[]]} */ (EVENT_CATEGORIES)).default('개인'),
+    category: z.enum(/** @type {[string, ...string[]]} */ (EVENT_CATEGORIES)).default('집'),
     weekday: zInt(0, 6),
     start_time: zTime,
     end_time: zTime,
@@ -64,7 +64,7 @@ const changeSchema = z
   .object({
     date: zDate,
     title: zTitle(180, '일정 이름'),
-    category: z.enum(/** @type {[string, ...string[]]} */ (EVENT_CATEGORIES)).default('개인'),
+    category: z.enum(/** @type {[string, ...string[]]} */ (EVENT_CATEGORIES)).default('집'),
     start_time: z.union([z.literal(''), zTime]).default(''),
     end_time: z.union([z.literal(''), zTime]).default(''),
     location: zText(180).default(''),
