@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { FileText, GripVertical, Plus } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Bold, Code, FileText, GripVertical, Highlighter, Italic, Link2, Plus, Palette, RemoveFormatting, Strikethrough } from 'lucide-react';
 import { Menu } from './ui';
 import { bytes } from '../lib/format';
+import { Link } from 'react-router-dom';
+import { Rich, hasMarks, stripMarks } from './inline';
 import type { BlockColor, BlockSize, BlockType, FileItem, PageBlock } from '../lib/types';
 
 /** Block kinds in the "/" menu. `find` holds extra words to match while typing. */
@@ -18,7 +20,14 @@ export const BLOCK_KINDS: { type: BlockType; label: string; hint: string; find: 
   { type: 'code', label: '코드', hint: '``` 입력', find: 'code' },
   { type: 'divider', label: '구분선', hint: '--- 입력 후 Enter', find: 'divider line' },
   { type: 'file', label: '파일', hint: '올린 파일로 바로가기', find: 'file 첨부 링크 바로가기 파일' },
+  { type: 'page', label: '페이지 링크', hint: '다른 프로젝트 페이지로 이동', find: 'page link 페이지 프로젝트 링크 이동' },
+  { type: 'summary', label: '프로젝트 현황', hint: '상태·진행률·마감일', find: 'summary 현황 진행률 마감 상태 dday' },
+  { type: 'recent', label: '최근 기록', hint: '프로젝트 기록 3개', find: 'log recent 기록 최근 일지' },
+  { type: 'tasks', label: '할 일 모아보기', hint: '이 프로젝트에 연결된 할 일', find: 'tasks todo 할일 할 일 모아' },
 ];
+
+/** Blocks that are not text: they have no text box. */
+const EMBEDS: BlockType[] = ['summary', 'recent', 'tasks'];
 
 export const COLORS: { key: BlockColor; label: string }[] = [
   { key: 'gray', label: '회색' }, { key: 'brown', label: '갈색' }, { key: 'orange', label: '주황' }, { key: 'yellow', label: '노랑' }, { key: 'green', label: '초록' },
@@ -28,10 +37,10 @@ const SIZES: { value: BlockSize; label: string }[] = [{ value: 's', label: '작�
 
 /** Classes for a block's size, text colour and highlight. */
 const styleOf = (b: PageBlock) => [b.size && `sz-${b.size}`, b.color && `c-${b.color}`, b.bg && `bg-${b.bg}`].filter(Boolean).join(' ');
-const isTextual = (b: PageBlock) => b.type !== 'divider' && b.type !== 'file';
+const isTextual = (b: PageBlock) => b.type !== 'divider' && b.type !== 'file' && b.type !== 'page' && !EMBEDS.includes(b.type);
 
 const PLACEHOLDER: Record<BlockType, string> = {
-  text: "글을 쓰거나 '/'로 블록을 추가해요", h1: '제목 1', h2: '제목 2', h3: '제목 3', todo: '할 일', bullet: '목록', number: '목록', quote: '인용', callout: '내용', code: '코드', divider: '', file: '',
+  text: "글을 쓰거나 '/'로 블록을 추가해요", h1: '제목 1', h2: '제목 2', h3: '제목 3', todo: '할 일', bullet: '목록', number: '목록', quote: '인용', callout: '내용', code: '코드', divider: '', file: '', page: '', summary: '', recent: '', tasks: '',
 };
 const LISTY: BlockType[] = ['todo', 'bullet', 'number'];
 const SHORTCUTS: [RegExp, BlockType][] = [
@@ -39,7 +48,7 @@ const SHORTCUTS: [RegExp, BlockType][] = [
 ];
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-export const newBlock = (type: BlockType = 'text', text = '', style: Pick<PageBlock, 'size' | 'color' | 'bg'> = {}): PageBlock => ({ id: uid(), type, text, checked: false, size: '', color: '', bg: '', fileId: '', ...style });
+export const newBlock = (type: BlockType = 'text', text = '', style: Pick<PageBlock, 'size' | 'color' | 'bg'> = {}): PageBlock => ({ id: uid(), type, text, checked: false, size: '', color: '', bg: '', fileId: '', pageId: '', ...style });
 
 /** Position of each numbered item within its run of numbered blocks (0 for the others). */
 function numbering(blocks: PageBlock[]) {
@@ -51,9 +60,9 @@ function numbering(blocks: PageBlock[]) {
 export type SharedFile = { name: string; size: number; open?: string; download?: string };
 
 /** Read-only page body, for the shared link. */
-export function BlockView({ blocks, fileInfo }: { blocks: PageBlock[]; fileInfo?: (b: PageBlock) => SharedFile }) {
+export function BlockView({ blocks, fileInfo, embed }: { blocks: PageBlock[]; fileInfo?: (b: PageBlock) => SharedFile; embed?: (b: PageBlock) => ReactNode }) {
   const nums = numbering(blocks);
-  if (!blocks.some((b) => b.type === 'divider' || b.type === 'file' || b.text.trim())) return null;
+  if (!blocks.some((b) => b.type === 'divider' || b.type === 'file' || b.type === 'page' || EMBEDS.includes(b.type) || b.text.trim())) return null;
   return (
     <div className="blocks">
       {blocks.map((b, i) => {
@@ -73,7 +82,7 @@ export function BlockView({ blocks, fileInfo }: { blocks: PageBlock[]; fileInfo?
                     </span>
                   ) : <span className="tiny muted">공유되지 않은 파일</span>}
                 </div>
-              ) : b.type === 'divider' ? <hr className="blk-divider" /> : b.type === 'code' ? <pre className="code"><code>{b.text}</code></pre> : <div className="blk-text">{b.text || '\u00a0'}</div>}
+              ) : b.type === 'divider' ? <hr className="blk-divider" /> : b.type === 'page' ? <span className="page-chip"><FileText />{b.text || '페이지'}</span> : EMBEDS.includes(b.type) ? (embed?.(b) ?? null) : b.type === 'code' ? <pre className="code"><code>{b.text}</code></pre> : <div className="blk-text"><Rich text={b.text} link={false} />{b.text ? '' : '\u00a0'}</div>}
             </div>
           </div>
         );
@@ -94,7 +103,7 @@ function Marker({ block, n, onToggle }: { block: PageBlock; n: number; onToggle?
  * A Notion-style body: every block is its own text box. Type "/" for the block menu, "# " "- " "[] "
  * and similar at the start for shortcuts, Enter to split, Backspace at the start to merge, Alt+↑/↓ to move.
  */
-export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }: {
+export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile, pages, embed }: {
   blocks: PageBlock[];
   onChange: (next: PageBlock[]) => void;
   /** Finds the file a file block points to: null if it is gone, undefined while the list is still loading. */
@@ -102,6 +111,10 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }
   onOpenFile: (file: FileItem) => void;
   /** Asks the user for a file; `done` runs with the pick. */
   onPickFile: (done: (file: FileItem) => void) => void;
+  /** Project pages that can be linked to. */
+  pages: { id: string; title: string; icon: string }[];
+  /** The live card for a summary / recent / tasks block. */
+  embed: (b: PageBlock) => ReactNode;
 }) {
   const latest = useRef(blocks);
   latest.current = blocks;
@@ -109,6 +122,22 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }
   const pending = useRef<{ id: string; at: number | 'end' } | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; index: number } | null>(null);
+  const [sel, setSel] = useState<{ id: string; s: number; e: number } | null>(null);
+  const [pagePick, setPagePick] = useState<string | null>(null);
+  const pageTitle = (id: string) => pages.find((p) => p.id === id)?.title;
+
+  /** Put marks around text [a, z) of a block, or take them off again if they are already there. */
+  function wrap(b: PageBlock, a: number, z: number, open: string, close: string) {
+    const t = b.text;
+    while (a < z && /\s/.test(t[a])) a++;
+    while (z > a && /\s/.test(t[z - 1])) z--;
+    if (a >= z) return;
+    const off = t.slice(a - open.length, a) === open && t.slice(z, z + close.length) === close;
+    const next = off ? t.slice(0, a - open.length) + t.slice(a, z) + t.slice(z + close.length) : t.slice(0, a) + open + t.slice(a, z) + close + t.slice(z);
+    pending.current = { id: b.id, at: off ? z - open.length : z + open.length + close.length };
+    setSel(null);
+    onChange(latest.current.map((x) => (x.id === b.id ? { ...x, text: next } : x)));
+  }
   const nums = numbering(blocks);
 
   // Put the caret where the last edit asked for, once the new blocks are on screen.
@@ -157,8 +186,21 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }
         const now = latest.current;
         const last = now[now.length - 1]?.id === b.id;
         const turned = { ...now.find((x) => x.id === b.id)!, type: 'file' as const, text: file.original_name, fileId: file.id };
-        onChange([...now.map((x) => (x.id === b.id ? turned : x)), ...(last ? [newBlock()] : [])]);
+        const tail = last ? newBlock() : null;
+        if (tail) pending.current = { id: tail.id, at: 0 };
+        onChange([...now.map((x) => (x.id === b.id ? turned : x)), ...(tail ? [tail] : [])]);
       });
+      return;
+    }
+    if (type === 'page') {
+      set(b.id, { text: '' });
+      setPagePick(b.id);
+      return;
+    }
+    if (EMBEDS.includes(type)) {
+      const after = newBlock();
+      pending.current = { id: after.id, at: 0 };
+      onChange(blocks.flatMap((x) => (x.id === b.id ? [{ ...x, type, text: '' }, after] : [x])));
       return;
     }
     if (type === 'divider') {
@@ -204,6 +246,18 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }
     if (e.nativeEvent.isComposing) return; // Korean input: Enter/Backspace belong to the composition
     const el = e.currentTarget;
     const options = menuOptions(b);
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && b.type !== 'code' && el.selectionStart !== el.selectionEnd) {
+      const k = e.key.toLowerCase();
+      const marks: Record<string, [string, string]> = e.shiftKey ? { x: ['~~', '~~'] } : { b: ['**', '**'], i: ['*', '*'], e: ['`', '`'] };
+      if (marks[k]) {
+        e.preventDefault();
+        return wrap(b, el.selectionStart, el.selectionEnd, marks[k][0], marks[k][1]);
+      }
+    }
+    if (pagePick === b.id && e.key === 'Escape') {
+      setPagePick(null);
+      return;
+    }
     if (menu && options.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -293,7 +347,7 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }
               <Menu align="left" trigger={(open) => <button type="button" className="blk-tool" aria-label="블록 메뉴" onClick={open}><GripVertical /></button>}>
                 {() => (
                   <>
-                    {b.type !== 'divider' && b.type !== 'file' && b.type !== 'code' && (
+                    {isTextual(b) && b.type !== 'code' && (
                       <div className="fmt" onClick={(e) => e.stopPropagation()}>
                         {!['h1', 'h2', 'h3'].includes(b.type) && (
                           <>
@@ -338,19 +392,89 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }
                     </button>
                   );
                 })()
+              ) : b.type === 'page' ? (
+                (() => {
+                  const target = pages.find((x) => x.id === b.pageId);
+                  return target ? (
+                    <Link className="page-chip" to={`/projects/${target.id}`}><span aria-hidden>{target.icon || '📄'}</span>{target.title}</Link>
+                  ) : (
+                    <span className="page-chip is-gone"><FileText />{b.text || '페이지'}<span className="tiny muted">찾을 수 없는 페이지</span></span>
+                  );
+                })()
+              ) : EMBEDS.includes(b.type) ? (
+                embed(b)
               ) : (
+                <>
+                {focusId !== b.id && b.type !== 'code' && hasMarks(b.text) && (
+                  <div
+                    className="blk-text blk-rich"
+                    onMouseDown={(e) => {
+                      if ((e.target as HTMLElement).closest('a')) return;
+                      e.preventDefault();
+                      pending.current = { id: b.id, at: 'end' };
+                      setFocusId(b.id);
+                    }}
+                  >
+                    <Rich text={b.text} pageTitle={pageTitle} />
+                  </div>
+                )}
+                {sel?.id === b.id && b.type !== 'code' && (
+                  <div className="inline-bar no-print" role="toolbar" aria-label="글자 서식" onMouseDown={(e) => e.preventDefault()}>
+                    <button type="button" title="굵게 (Ctrl+B)" aria-label="굵게" onClick={() => wrap(b, sel.s, sel.e, '**', '**')}><Bold /></button>
+                    <button type="button" title="기울임 (Ctrl+I)" aria-label="기울임" onClick={() => wrap(b, sel.s, sel.e, '*', '*')}><Italic /></button>
+                    <button type="button" title="취소선" aria-label="취소선" onClick={() => wrap(b, sel.s, sel.e, '~~', '~~')}><Strikethrough /></button>
+                    <button type="button" title="코드 (Ctrl+E)" aria-label="코드" onClick={() => wrap(b, sel.s, sel.e, '`', '`')}><Code /></button>
+                    <span className="inline-sep" aria-hidden />
+                    <Menu align="left" trigger={(open) => <button type="button" title="글자색" aria-label="글자색" onClick={open}><Palette /></button>}>
+                      {() => <div className="fmt"><div className="fmt-swatches">{COLORS.map((c) => <button key={c.key} type="button" className={`swatch c-${c.key}`} aria-label={`글자색 ${c.label}`} title={c.label} onClick={() => wrap(b, sel.s, sel.e, `{c:${c.key}|`, '}')}>A</button>)}</div></div>}
+                    </Menu>
+                    <Menu align="left" trigger={(open) => <button type="button" title="하이라이트" aria-label="하이라이트" onClick={open}><Highlighter /></button>}>
+                      {() => <div className="fmt"><div className="fmt-swatches">{COLORS.map((c) => <button key={c.key} type="button" className={`swatch bg-${c.key}`} aria-label={`하이라이트 ${c.label}`} title={c.label} onClick={() => wrap(b, sel.s, sel.e, `{h:${c.key}|`, '}')} />)}</div></div>}
+                    </Menu>
+                    <Menu align="left" trigger={(open) => <button type="button" title="페이지 링크" aria-label="페이지 링크" onClick={open}><Link2 /></button>}>
+                      {() => (
+                        <div className="pick-list menu-pages">
+                          {pages.length ? pages.map((pg) => <button key={pg.id} type="button" onClick={() => wrap(b, sel.s, sel.e, `[[p:${pg.id}|`, ']]')}><span aria-hidden>{pg.icon || '📄'}</span>{pg.title}</button>) : <span className="small muted pad">연결할 페이지가 없어요.</span>}
+                        </div>
+                      )}
+                    </Menu>
+                    <span className="inline-sep" aria-hidden />
+                    <button type="button" title="이 블록의 서식 지우기" aria-label="서식 지우기" onClick={() => { pending.current = { id: b.id, at: 'end' }; setSel(null); set(b.id, { text: stripMarks(b.text) }); }}><RemoveFormatting /></button>
+                  </div>
+                )}
                 <textarea
                   ref={(el) => { if (el) refs.current.set(b.id, el); else refs.current.delete(b.id); }}
-                  className={`blk-input ${b.type === 'code' ? 'is-code' : ''}`}
+                  className={`blk-input ${b.type === 'code' ? 'is-code' : ''} ${focusId !== b.id && b.type !== 'code' && hasMarks(b.text) ? 'is-hidden' : ''}`}
                   rows={1}
                   value={b.text}
                   spellCheck={b.type !== 'code'}
                   placeholder={focusId === b.id || blocks.length === 1 ? PLACEHOLDER[b.type] : ''}
                   onFocus={() => setFocusId(b.id)}
-                  onBlur={() => setMenu((m) => (m?.id === b.id ? null : m))}
+                  onBlur={() => { setMenu((m) => (m?.id === b.id ? null : m)); setPagePick((p) => (p === b.id ? null : p)); setFocusId((f) => (f === b.id ? null : f)); setSel((o) => (o?.id === b.id ? null : o)); }}
+                  onSelect={(e) => {
+                    const t = e.currentTarget;
+                    const next = t.selectionStart !== t.selectionEnd ? { id: b.id, s: t.selectionStart, e: t.selectionEnd } : null;
+                    setSel((old) => (old?.id === next?.id && old?.s === next?.s && old?.e === next?.e ? old : next));
+                  }}
                   onChange={(e) => onText(b, e.target.value)}
                   onKeyDown={(e) => onKey(e, b, i)}
                 />
+                </>
+              )}
+              {pagePick === b.id && (
+                <div className="slash-menu" role="listbox" aria-label="링크할 페이지">
+                  {pages.length ? pages.map((pg) => (
+                    <button key={pg.id} type="button" role="option" aria-selected={false} onMouseDown={(e) => {
+                      e.preventDefault();
+                      setPagePick(null);
+                      const now = latest.current;
+                      const last = now[now.length - 1]?.id === b.id;
+                      const tail = last ? newBlock() : null;
+                      if (tail) pending.current = { id: tail.id, at: 0 };
+                      onChange([...now.map((x) => (x.id === b.id ? { ...x, type: 'page' as const, text: pg.title, pageId: pg.id } : x)), ...(tail ? [tail] : [])]);
+                    }}><b><span aria-hidden>{pg.icon || '📄'}</span> {pg.title}</b></button>
+                  )) : <span className="small muted pad">연결할 다른 페이지가 없어요.</span>}
+                </div>
               )}
               {options.length > 0 && (
                 <div className="slash-menu" role="listbox" aria-label="블록 종류">

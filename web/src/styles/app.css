@@ -762,7 +762,7 @@ a.card:hover, button.card:hover { border-color: var(--line-strong); }
 .blk-tool:hover { background: var(--sunken); color: var(--ink); }
 .blk-tool svg { width: 16px; height: 16px; }
 .blk-body { position: relative; display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
-.blk-input, .blk-text { flex: 1; min-width: 0; width: 100%; border: 0; background: none; resize: none; overflow: hidden; padding: 3px 2px; font: inherit; font-size: 15.5px; line-height: 1.6; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+.blk-body > .blk-input, .blk-body > .blk-text { flex: 1; min-width: 0; width: 100%; border: 0; background: none; resize: none; overflow: hidden; padding: 3px 2px; font: inherit; font-size: 15.5px; line-height: 1.6; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
 .blk-input:focus { outline: none; }
 .blk-input::placeholder { color: var(--faint, var(--muted)); opacity: 0.8; }
 .blk-mark { flex: none; width: 22px; padding-top: 3px; text-align: center; color: var(--ink-2); line-height: 1.6; font-size: 15.5px; }
@@ -868,3 +868,33 @@ a.card:hover, button.card:hover { border-color: var(--line-strong); }
 .pick-item:hover { background: var(--sunken); }
 .pick-item svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
 .pick-item .ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Inline marks, page links, embedded cards */
+.blk-rich { cursor: text; }
+.blk-input.is-hidden { display: none; }
+.blk-text strong { font-weight: 700; }
+.ic { padding: 1px 5px; border-radius: 5px; background: var(--sunken); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; color: var(--c-red); }
+mark[class*='bg-'] { color: inherit; padding: 0 2px; border-radius: 3px; }
+mark.bg-gray { background: var(--h-gray); } mark.bg-brown { background: var(--h-brown); } mark.bg-orange { background: var(--h-orange); }
+mark.bg-yellow { background: var(--h-yellow); } mark.bg-green { background: var(--h-green); } mark.bg-blue { background: var(--h-blue); }
+mark.bg-purple { background: var(--h-purple); } mark.bg-pink { background: var(--h-pink); } mark.bg-red { background: var(--h-red); }
+span[class^='c-'].c-gray, .blk-text .c-gray { color: var(--c-gray); } .blk-text .c-brown { color: var(--c-brown); } .blk-text .c-orange { color: var(--c-orange); }
+.blk-text .c-yellow { color: var(--c-yellow); } .blk-text .c-green { color: var(--c-green); } .blk-text .c-blue { color: var(--c-blue); }
+.blk-text .c-purple { color: var(--c-purple); } .blk-text .c-pink { color: var(--c-pink); } .blk-text .c-red { color: var(--c-red); }
+.page-link { color: inherit; text-decoration: underline; text-decoration-color: var(--faint, var(--muted)); text-underline-offset: 3px; }
+.page-link:hover { text-decoration-color: var(--ink); }
+.page-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-weight: 500; text-decoration: none; }
+a.page-chip:hover { background: var(--sunken); }
+.page-chip svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.inline-bar { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 30; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-float); }
+.inline-bar > button, .inline-bar .menu-anchor > button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ink); }
+.inline-bar > button:hover { background: var(--sunken); }
+.inline-bar svg { width: 16px; height: 16px; }
+.inline-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+.menu-pages { max-height: 240px; min-width: 200px; overflow: auto; }
+.menu .pad { display: block; padding: 8px 10px; }
+.embed { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.embed-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.embed-row svg, .embed-log svg, .embed p svg { width: 14px; height: 14px; vertical-align: -2px; }
+.embed-log { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.embed-log .ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -10,7 +10,7 @@ import { publicFile } from './files.js';
 
 const router = Router();
 
-export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider', 'file'];
+export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider', 'file', 'page', 'summary', 'recent', 'tasks'];
 export const BLOCK_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 /** One block of a project page body. */
 const blockSchema = z.object({
@@ -25,6 +25,8 @@ const blockSchema = z.object({
   bg: z.enum(/** @type {[string, ...string[]]} */ (['', ...BLOCK_COLORS])).default(''),
   /** For a 'file' block: the file it points to (text keeps its name). */
   fileId: z.union([z.literal(''), z.string().uuid()]).default(''),
+  /** For a 'page' block: the project page it links to. */
+  pageId: z.union([z.literal(''), z.string().uuid()]).default(''),
 });
 
 const projectSchema = z.object({

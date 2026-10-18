@@ -161,7 +161,7 @@ export interface Day {
   freeMinutes: number;
 }
 
-export type BlockType = 'text' | 'h1' | 'h2' | 'h3' | 'todo' | 'bullet' | 'number' | 'quote' | 'callout' | 'code' | 'divider' | 'file';
+export type BlockType = 'text' | 'h1' | 'h2' | 'h3' | 'todo' | 'bullet' | 'number' | 'quote' | 'callout' | 'code' | 'divider' | 'file' | 'page' | 'summary' | 'recent' | 'tasks';
 export type BlockColor = 'gray' | 'brown' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'red';
 export type BlockSize = '' | 's' | 'l' | 'xl';
 /** One block of a project page body. */
@@ -177,6 +177,8 @@ export interface PageBlock {
   bg?: BlockColor | '';
   /** For a 'file' block: the file it opens (text keeps its name). */
   fileId?: string;
+  /** For a 'page' block: the project it links to (text keeps its title). */
+  pageId?: string;
 }
 
 export interface Project {
