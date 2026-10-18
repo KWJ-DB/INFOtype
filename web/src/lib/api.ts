@@ -12,7 +12,8 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: string; body?: unknown; signal?: AbortSignal };
+/** `stepUp: false` never opens the keychain prompt: a background request just fails instead. */
+type Options = { method?: string; body?: unknown; signal?: AbortSignal; stepUp?: boolean };
 
 let stepUp: Promise<void> | null = null;
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
@@ -55,7 +56,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}, retried
     if (res.status === 403 && code === 'CSRF') {
       await refreshCsrf();
     }
-    if (res.status === 403 && code === 'PASSKEY_REQUIRED' && !retried) {
+    if (res.status === 403 && code === 'PASSKEY_REQUIRED' && !retried && opts.stepUp !== false) {
       try {
         await verifyPasskey();
       } catch (error) {

@@ -828,6 +828,7 @@ test('import: file data is added once, and calendar exams/performance move into 
       { title: '수행1', subject: '국어', semester: 2, deadline: '2025-11-21', weight: 20 },
     ],
     projects: [{ title: '여행 준비물', icon: '😀', content: [{ id: 'a', type: 'todo', text: '여권' }], start_date: '2026-01-24', due_date: '2026-02-21', status: 'done' }],
+    study_sessions: [{ date: '2026-10-17', start: '19:30', minutes: 150 }],
     gradebooks: [{ title: '수학', subject: '수학', school_year: 1, semester: 1, items: [{ name: '중간고사', weight: 50, score: 97 }, { name: '기말고사', weight: 50, score: null }] }],
   };
   const first = await c.post('/api/import', body);
@@ -841,7 +842,7 @@ test('import: file data is added once, and calendar exams/performance move into 
   assert.equal(imported.status, 'done');
   assert.equal(String(imported.start_date).slice(0, 10), '2026-01-24');
   const again = await c.post('/api/import', body);
-  assert.deepEqual([again.data.assessments, again.data.projects, again.data.skipped], [0, 0, 4], 'same file twice adds nothing');
+  assert.deepEqual([again.data.assessments, again.data.projects, again.data.skipped], [0, 0, 5], 'same file twice adds nothing');
   assert.equal((await c.post('/api/import', { assessments: [{ title: 'x', score: 500 }] })).status, 400);
 
   const day = addDays(todayKST(), 5);
