@@ -838,7 +838,8 @@ test('import: file data is added once, and calendar exams/performance move into 
   const full = (await c.get(`/api/gradebooks/${book.id}`)).data;
   assert.deepEqual(full.items.map((/** @type {any} */ i) => i.name), ['중간고사', '기말고사']);
   assert.equal(Number(full.scores.find((/** @type {any} */ x) => x.item_id === full.items[0].id).score), 97);
-  // An official record replaces the earlier gradebook of the same subject and term.
+  // An official record replaces every earlier gradebook of the same subject and term (even duplicates).
+  await c.post('/api/gradebooks', { title: '수 학', subject: '수학', school_year: 1, semester: 1 });
   const official = await c.post('/api/import', { gradebooks: [{ title: '수학', subject: '수학', school_year: 1, semester: 1, class_label: '나이스 B', replace: true, items: [{ name: '중간고사', weight: 30, score: 97 }, { name: '기말고사', weight: 30, score: 72 }, { name: '수행1', kind: 'performance', weight: 20, score: 100 }, { name: '수행2', kind: 'performance', weight: 20, score: 90 }] }] });
   assert.equal(official.data.gradebooks, 1);
   const books = (await c.get('/api/gradebooks')).data.filter((/** @type {any} */ g) => g.title === '수학');

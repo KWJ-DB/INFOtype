@@ -112,15 +112,21 @@ router.post('/', async (req, res) => {
     }
     const norm = (/** @type {string} */ t) => t.replace(/[·\s]/g, '');
     const existing = await many('SELECT id, title, school_year, semester FROM gradebooks WHERE user_id=$1', [userId], client);
-    const books = new Map(existing.map((g) => [[norm(g.title), g.school_year, g.semester].join('|'), g.id]));
+    /** @type {Map<string, string[]>} */
+    const books = new Map();
+    for (const g of existing) {
+      const k = [norm(g.title), g.school_year, g.semester].join('|');
+      books.set(k, [...(books.get(k) ?? []), g.id]);
+    }
     let addedBooks = 0;
     for (const g of b.gradebooks) {
       const key = [norm(g.title), g.school_year, g.semester].join('|');
       if (books.has(key)) {
         if (!g.replace) continue;
-        await client.query('DELETE FROM gradebooks WHERE id=$1 AND user_id=$2', [books.get(key), userId]);
+        // Every earlier copy of this subject and term goes, so duplicates from older uploads are cleaned up too.
+        await client.query('DELETE FROM gradebooks WHERE id = ANY($1::uuid[]) AND user_id=$2', [books.get(key), userId]);
       }
-      books.set(key, 'new');
+      books.set(key, []);
       const id = uuid();
       await client.query(
         `INSERT INTO gradebooks(id,user_id,title,subject,school_year,semester,class_label,scale,cutoffs,round_digits) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,2)`,
