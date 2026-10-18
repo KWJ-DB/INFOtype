@@ -5,17 +5,26 @@ import { randomToken, uuid } from '../lib/crypto.js';
 import { todayKST } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zColor, zDate, zDateOrNull, zInt, zText, zTitle } from '../lib/validate.js';
+import { requireFreshPasskey } from '../middleware.js';
 import { publicFile } from './files.js';
 
 const router = Router();
 
-export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider'];
+export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider', 'file'];
+export const BLOCK_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 /** One block of a project page body. */
 const blockSchema = z.object({
   id: z.string().min(1).max(40),
   type: z.enum(/** @type {[string, ...string[]]} */ (BLOCK_TYPES)),
   text: z.string().max(20_000, '한 블록이 너무 길어요.').default(''),
   checked: z.boolean().default(false),
+  /** Text size: '' normal, s small, l large, xl extra large. */
+  size: z.enum(['', 's', 'l', 'xl']).default(''),
+  /** Text colour and highlight (background) colour; '' = none. */
+  color: z.enum(/** @type {[string, ...string[]]} */ (['', ...BLOCK_COLORS])).default(''),
+  bg: z.enum(/** @type {[string, ...string[]]} */ (['', ...BLOCK_COLORS])).default(''),
+  /** For a 'file' block: the file it points to (text keeps its name). */
+  fileId: z.union([z.literal(''), z.string().uuid()]).default(''),
 });
 
 const projectSchema = z.object({
@@ -90,6 +99,8 @@ router.delete('/:id/share', async (req, res) => {
 
 router.patch('/:id', async (req, res) => {
   const patch = parse(projectSchema.partial(), req.body);
+  // The page body asks for the passkey on every save.
+  if (patch.content !== undefined) await requireFreshPasskey(req);
   const { sql, values, count } = buildSet(patch, 3);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE projects SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);

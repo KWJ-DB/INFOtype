@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { GripVertical, Plus } from 'lucide-react';
+import { FileText, GripVertical, Plus } from 'lucide-react';
 import { Menu } from './ui';
-import type { BlockType, PageBlock } from '../lib/types';
+import { bytes } from '../lib/format';
+import type { BlockColor, BlockSize, BlockType, FileItem, PageBlock } from '../lib/types';
 
 /** Block kinds in the "/" menu. `find` holds extra words to match while typing. */
 export const BLOCK_KINDS: { type: BlockType; label: string; hint: string; find: string }[] = [
@@ -16,10 +17,21 @@ export const BLOCK_KINDS: { type: BlockType; label: string; hint: string; find: 
   { type: 'callout', label: '콜아웃', hint: '눈에 띄는 상자', find: 'callout 강조 메모' },
   { type: 'code', label: '코드', hint: '``` 입력', find: 'code' },
   { type: 'divider', label: '구분선', hint: '--- 입력 후 Enter', find: 'divider line' },
+  { type: 'file', label: '파일', hint: '올린 파일로 바로가기', find: 'file 첨부 링크 바로가기 파일' },
 ];
 
+export const COLORS: { key: BlockColor; label: string }[] = [
+  { key: 'gray', label: '회색' }, { key: 'brown', label: '갈색' }, { key: 'orange', label: '주황' }, { key: 'yellow', label: '노랑' }, { key: 'green', label: '초록' },
+  { key: 'blue', label: '파랑' }, { key: 'purple', label: '보라' }, { key: 'pink', label: '분홍' }, { key: 'red', label: '빨강' },
+];
+const SIZES: { value: BlockSize; label: string }[] = [{ value: 's', label: '작게' }, { value: '', label: '보통' }, { value: 'l', label: '크게' }, { value: 'xl', label: '아주 크게' }];
+
+/** Classes for a block's size, text colour and highlight. */
+const styleOf = (b: PageBlock) => [b.size && `sz-${b.size}`, b.color && `c-${b.color}`, b.bg && `bg-${b.bg}`].filter(Boolean).join(' ');
+const isTextual = (b: PageBlock) => b.type !== 'divider' && b.type !== 'file';
+
 const PLACEHOLDER: Record<BlockType, string> = {
-  text: "글을 쓰거나 '/'로 블록을 추가해요", h1: '제목 1', h2: '제목 2', h3: '제목 3', todo: '할 일', bullet: '목록', number: '목록', quote: '인용', callout: '내용', code: '코드', divider: '',
+  text: "글을 쓰거나 '/'로 블록을 추가해요", h1: '제목 1', h2: '제목 2', h3: '제목 3', todo: '할 일', bullet: '목록', number: '목록', quote: '인용', callout: '내용', code: '코드', divider: '', file: '',
 };
 const LISTY: BlockType[] = ['todo', 'bullet', 'number'];
 const SHORTCUTS: [RegExp, BlockType][] = [
@@ -27,7 +39,7 @@ const SHORTCUTS: [RegExp, BlockType][] = [
 ];
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-export const newBlock = (type: BlockType = 'text', text = ''): PageBlock => ({ id: uid(), type, text, checked: false });
+export const newBlock = (type: BlockType = 'text', text = '', style: Pick<PageBlock, 'size' | 'color' | 'bg'> = {}): PageBlock => ({ id: uid(), type, text, checked: false, size: '', color: '', bg: '', fileId: '', ...style });
 
 /** Position of each numbered item within its run of numbered blocks (0 for the others). */
 function numbering(blocks: PageBlock[]) {
@@ -35,20 +47,37 @@ function numbering(blocks: PageBlock[]) {
   return blocks.map((b, i) => (n = b.type === 'number' ? (blocks[i - 1]?.type === 'number' ? n + 1 : 1) : 0));
 }
 
+/** What a file block opens, for the read-only view. `open` is empty when the file is not part of what was shared. */
+export type SharedFile = { name: string; size: number; open?: string; download?: string };
+
 /** Read-only page body, for the shared link. */
-export function BlockView({ blocks }: { blocks: PageBlock[] }) {
+export function BlockView({ blocks, fileInfo }: { blocks: PageBlock[]; fileInfo?: (b: PageBlock) => SharedFile }) {
   const nums = numbering(blocks);
-  if (!blocks.some((b) => b.type === 'divider' || b.text.trim())) return null;
+  if (!blocks.some((b) => b.type === 'divider' || b.type === 'file' || b.text.trim())) return null;
   return (
     <div className="blocks">
-      {blocks.map((b, i) => (
-        <div key={b.id} className={`blk-row blk-${b.type} ${b.checked ? 'is-checked' : ''}`}>
-          <div className="blk-body">
-            <Marker block={b} n={nums[i]} />
-            {b.type === 'divider' ? <hr className="blk-divider" /> : b.type === 'code' ? <pre className="code"><code>{b.text}</code></pre> : <div className="blk-text">{b.text || ' '}</div>}
+      {blocks.map((b, i) => {
+        const info = b.type === 'file' ? fileInfo?.(b) ?? { name: b.text, size: 0 } : null;
+        return (
+          <div key={b.id} className={`blk-row blk-${b.type} ${styleOf(b)} ${b.checked ? 'is-checked' : ''}`}>
+            <div className="blk-body">
+              <Marker block={b} n={nums[i]} />
+              {info ? (
+                <div className="file-chip">
+                  <FileText />
+                  <span className="blk-file-name">{info.name}</span>
+                  {info.open ? (
+                    <span className="row">
+                      <a className="btn btn-sm" href={info.open} target="_blank" rel="noopener noreferrer">열기</a>
+                      <a className="btn btn-sm" href={info.download}>받기</a>
+                    </span>
+                  ) : <span className="tiny muted">공유되지 않은 파일</span>}
+                </div>
+              ) : b.type === 'divider' ? <hr className="blk-divider" /> : b.type === 'code' ? <pre className="code"><code>{b.text}</code></pre> : <div className="blk-text">{b.text || '\u00a0'}</div>}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -65,7 +94,17 @@ function Marker({ block, n, onToggle }: { block: PageBlock; n: number; onToggle?
  * A Notion-style body: every block is its own text box. Type "/" for the block menu, "# " "- " "[] "
  * and similar at the start for shortcuts, Enter to split, Backspace at the start to merge, Alt+↑/↓ to move.
  */
-export function BlockEditor({ blocks, onChange }: { blocks: PageBlock[]; onChange: (next: PageBlock[]) => void }) {
+export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile }: {
+  blocks: PageBlock[];
+  onChange: (next: PageBlock[]) => void;
+  /** Finds the file a file block points to: null if it is gone, undefined while the list is still loading. */
+  fileOf: (id: string) => FileItem | null | undefined;
+  onOpenFile: (file: FileItem) => void;
+  /** Asks the user for a file; `done` runs with the pick. */
+  onPickFile: (done: (file: FileItem) => void) => void;
+}) {
+  const latest = useRef(blocks);
+  latest.current = blocks;
   const refs = useRef(new Map<string, HTMLTextAreaElement>());
   const pending = useRef<{ id: string; at: number | 'end' } | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -100,7 +139,7 @@ export function BlockEditor({ blocks, onChange }: { blocks: PageBlock[]; onChang
     el.setSelectionRange(pos, pos);
   };
   const neighbor = (i: number, dir: 1 | -1) => {
-    for (let j = i + dir; j >= 0 && j < blocks.length; j += dir) if (blocks[j].type !== 'divider') return blocks[j];
+    for (let j = i + dir; j >= 0 && j < blocks.length; j += dir) if (isTextual(blocks[j])) return blocks[j];
     return null;
   };
   const optionsFor = (b: PageBlock) => {
@@ -111,6 +150,17 @@ export function BlockEditor({ blocks, onChange }: { blocks: PageBlock[]; onChang
 
   function choose(b: PageBlock, type: BlockType) {
     setMenu(null);
+    if (type === 'file') {
+      // Clear the "/" first so cancelling leaves an empty line, then turn this line into the file block.
+      set(b.id, { text: '' });
+      onPickFile((file) => {
+        const now = latest.current;
+        const last = now[now.length - 1]?.id === b.id;
+        const turned = { ...now.find((x) => x.id === b.id)!, type: 'file' as const, text: file.original_name, fileId: file.id };
+        onChange([...now.map((x) => (x.id === b.id ? turned : x)), ...(last ? [newBlock()] : [])]);
+      });
+      return;
+    }
     if (type === 'divider') {
       const after = newBlock();
       pending.current = { id: after.id, at: 0 };
@@ -184,7 +234,7 @@ export function BlockEditor({ blocks, onChange }: { blocks: PageBlock[]; onChang
         return set(b.id, { type: 'text' });
       }
       const at = el.selectionStart;
-      const created = newBlock(LISTY.includes(b.type) ? b.type : 'text', b.text.slice(at));
+      const created = newBlock(LISTY.includes(b.type) ? b.type : 'text', b.text.slice(at), { size: b.size, color: b.color, bg: b.bg });
       pending.current = { id: created.id, at: 0 };
       onChange(blocks.flatMap((x) => (x.id === b.id ? [{ ...x, text: b.text.slice(0, at) }, created] : [x])));
       return;
@@ -203,6 +253,7 @@ export function BlockEditor({ blocks, onChange }: { blocks: PageBlock[]; onChang
         pending.current = { id: b.id, at: 0 };
         return onChange(blocks.filter((x) => x.id !== prev.id));
       }
+      if (prev.type === 'file') return; // never remove a file shortcut by accident; use the block menu
       pending.current = { id: prev.id, at: prev.text.length };
       onChange(blocks.flatMap((x) => (x.id === prev.id ? [{ ...x, text: x.text + b.text }] : x.id === b.id ? [] : [x])));
       return;
@@ -236,12 +287,34 @@ export function BlockEditor({ blocks, onChange }: { blocks: PageBlock[]; onChang
       {blocks.map((b, i) => {
         const options = menuOptions(b);
         return (
-          <div key={b.id} className={`blk-row blk-${b.type} ${b.checked ? 'is-checked' : ''}`}>
+          <div key={b.id} className={`blk-row blk-${b.type} ${styleOf(b)} ${b.checked ? 'is-checked' : ''}`}>
             <div className="blk-tools no-print">
               <button type="button" className="blk-tool" aria-label="아래에 블록 추가" onClick={() => addBelow(b)}><Plus /></button>
               <Menu align="left" trigger={(open) => <button type="button" className="blk-tool" aria-label="블록 메뉴" onClick={open}><GripVertical /></button>}>
                 {() => (
                   <>
+                    {b.type !== 'divider' && b.type !== 'file' && b.type !== 'code' && (
+                      <div className="fmt" onClick={(e) => e.stopPropagation()}>
+                        {!['h1', 'h2', 'h3'].includes(b.type) && (
+                          <>
+                            <div className="fmt-label">글씨 크기</div>
+                            <div className="fmt-row">
+                              {SIZES.map((z) => <button key={z.label} type="button" className={(b.size ?? '') === z.value ? 'on' : ''} onClick={() => set(b.id, { size: z.value })}>{z.label}</button>)}
+                            </div>
+                          </>
+                        )}
+                        <div className="fmt-label">글자색</div>
+                        <div className="fmt-swatches">
+                          <button type="button" className={`swatch ${!b.color ? 'on' : ''}`} aria-label="기본 글자색" title="기본" onClick={() => set(b.id, { color: '' })}>A</button>
+                          {COLORS.map((c) => <button key={c.key} type="button" className={`swatch c-${c.key} ${b.color === c.key ? 'on' : ''}`} aria-label={`글자색 ${c.label}`} title={c.label} onClick={() => set(b.id, { color: c.key })}>A</button>)}
+                        </div>
+                        <div className="fmt-label">하이라이트</div>
+                        <div className="fmt-swatches">
+                          <button type="button" className={`swatch ${!b.bg ? 'on' : ''}`} aria-label="하이라이트 없음" title="없음" onClick={() => set(b.id, { bg: '' })}>∅</button>
+                          {COLORS.map((c) => <button key={c.key} type="button" className={`swatch bg-${c.key} ${b.bg === c.key ? 'on' : ''}`} aria-label={`하이라이트 ${c.label}`} title={c.label} onClick={() => set(b.id, { bg: c.key })} />)}
+                        </div>
+                      </div>
+                    )}
                     <button type="button" disabled={i === 0} onClick={() => move(i, -1)}>위로 옮기기</button>
                     <button type="button" disabled={i === blocks.length - 1} onClick={() => move(i, 1)}>아래로 옮기기</button>
                     <button type="button" onClick={() => onChange(blocks.flatMap((x) => (x.id === b.id ? [x, { ...x, id: uid() }] : [x])))}>복제</button>
@@ -254,6 +327,17 @@ export function BlockEditor({ blocks, onChange }: { blocks: PageBlock[]; onChang
               <Marker block={b} n={nums[i]} onToggle={(checked) => set(b.id, { checked })} />
               {b.type === 'divider' ? (
                 <hr className="blk-divider" />
+              ) : b.type === 'file' ? (
+                (() => {
+                  const f = fileOf(b.fileId ?? '');
+                  return (
+                    <button type="button" className="file-chip is-button" disabled={!f} onClick={() => f && onOpenFile(f)}>
+                      <FileText />
+                      <span className="blk-file-name">{f?.original_name ?? b.text}</span>
+                      <span className="tiny muted">{f ? bytes(f.size) : f === null ? '지워졌거나 찾을 수 없는 파일' : ''}</span>
+                    </button>
+                  );
+                })()
               ) : (
                 <textarea
                   ref={(el) => { if (el) refs.current.set(b.id, el); else refs.current.delete(b.id); }}

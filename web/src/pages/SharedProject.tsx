@@ -67,7 +67,13 @@ export default function SharedProject() {
         </div>
       </header>
 
-      <BlockView blocks={p.content ?? []} />
+      <BlockView
+        blocks={p.content ?? []}
+        fileInfo={(b) => {
+          const f = files.find((x) => x.id === b.fileId);
+          return f ? { name: f.name, size: f.size, open: fileUrl(f.id), download: fileUrl(f.id, true) } : { name: b.text, size: 0 };
+        }}
+      />
 
       {files.length > 0 && (
         <section className="panel panel-flush">
