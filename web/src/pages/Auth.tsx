@@ -20,8 +20,8 @@ export function passkeyError(error: unknown) {
   return e?.message || '패스키를 처리하지 못했어요.';
 }
 
-export async function createPasskey(name?: string) {
-  const options = await post<Parameters<typeof startRegistration>[0]['optionsJSON']>('/api/auth/passkey/register/options');
+export async function createPasskey(name?: string, replace = false) {
+  const options = await post<Parameters<typeof startRegistration>[0]['optionsJSON']>('/api/auth/passkey/register/options', { replace });
   const response = await startRegistration({ optionsJSON: options });
   return post('/api/auth/passkey/register/verify', { response, name });
 }

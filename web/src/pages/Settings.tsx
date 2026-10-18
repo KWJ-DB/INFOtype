@@ -433,7 +433,13 @@ function Security() {
   return (
     <>
       <Section title="패스키" desc="기기마다 하나씩 등록해 두면 어느 기기에서든 로그인할 수 있어요. 마지막 하나는 지울 수 없어요." action={
-        <button className="btn btn-sm btn-primary" onClick={async () => { try { await createPasskey(); toast('이 기기에 패스키를 추가했어요.'); refetch(); } catch (e) { toast(passkeyError(e), 'error'); } }}><KeyRound /> 이 기기에 추가</button>
+        <span className="row">
+          <button className="btn btn-sm" onClick={async () => {
+            if (!(await confirm({ title: '패스키를 다시 만들까요?', body: '키체인에 내 이름으로 새 패스키를 만들고, 예전 패스키는 모두 지워요. 다른 기기에서도 새 패스키(iCloud 키체인 동기화)로 로그인하게 돼요.', confirm: '다시 만들기' }))) return;
+            try { await createPasskey(undefined, true); toast('패스키를 내 이름으로 다시 만들었어요.'); refetch(); } catch (e) { toast(passkeyError(e), 'error'); }
+          }}><RefreshCw /> 다시 만들기</button>
+          <button className="btn btn-sm btn-primary" onClick={async () => { try { await createPasskey(); toast('이 기기에 패스키를 추가했어요.'); refetch(); } catch (e) { toast(passkeyError(e), 'error'); } }}><KeyRound /> 이 기기에 추가</button>
+        </span>
       }>
         {isLoading ? <Skeleton h={80} /> : (
           <div className="list" style={{ margin: '0 -16px' }}>
