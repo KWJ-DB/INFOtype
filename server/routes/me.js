@@ -1,5 +1,6 @@
 // @ts-check
 import { Router } from 'express';
+import { config } from '../config.js';
 import { exec, many, one } from '../db/pool.js';
 import { getUser, integrationStatus, maskPhone, saveSettings, userPhone, userSettings } from '../lib/accounts.js';
 import { addDays, dayWindow, mondayOf, todayKST } from '../lib/dates.js';
@@ -53,6 +54,7 @@ router.get('/me', async (req, res) => {
     noticeConsent: Boolean(user.notice_consent),
     createdAt: user.created_at,
     passkeyCount: passkeys,
+    rpId: config.rpId,
     settings: withDefaults(userSettings(user)),
     integrations: await integrationStatus(user.id),
     csrfToken: req.session.csrfToken,
