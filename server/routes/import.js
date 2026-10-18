@@ -46,7 +46,15 @@ const gradebookItem = z.object({
   items: z.array(z.object({ name: zTitle(80, '평가 항목'), kind: z.enum(['written', 'performance']).default('written'), weight: zNum(0, 100), score: z.union([z.null(), zNum(0, 100)]).default(null) })).min(1).max(20),
 });
 
+const studyItem = z.object({
+  date: zDateOrNull.refine((v) => v != null, '날짜가 필요해요.'),
+  start: z.string().regex(/^\d{1,2}:\d{2}$/, '시작 시간은 HH:MM이에요.'),
+  minutes: zInt(1, 720),
+  subject: zText(80).default('그린램프'),
+});
+
 const bodySchema = z.object({
+  study_sessions: z.array(studyItem).max(5000).default([]),
   gradebooks: z.array(gradebookItem).max(500).default([]),
   /** Used for assessments that do not say their own school year. */
   school_year: zInt(1, 12).default(1),
@@ -118,7 +126,22 @@ router.post('/', async (req, res) => {
       }
       addedBooks++;
     }
-    return { assessments: addedAssessments, projects: addedProjects, gradebooks: addedBooks, skipped: b.assessments.length - addedAssessments + (b.projects.length - addedProjects) + (b.gradebooks.length - addedBooks) };
+    const sessions = new Set((await many(`SELECT to_char(started_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') AS k FROM study_sessions WHERE user_id=$1`, [userId], client)).map((r) => r.k));
+    let addedSessions = 0;
+    for (const st of b.study_sessions) {
+      const [h, m] = st.start.split(':').map(Number);
+      const key = `${st.date} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      if (sessions.has(key)) continue;
+      sessions.add(key);
+      const started = new Date(`${key}:00+09:00`);
+      const ended = new Date(started.getTime() + st.minutes * 60_000);
+      await client.query(
+        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'manual')`,
+        [uuid(), userId, st.subject, started, ended, st.minutes, st.date],
+      );
+      addedSessions++;
+    }
+    return { study_sessions: addedSessions, assessments: addedAssessments, projects: addedProjects, gradebooks: addedBooks, skipped: b.assessments.length - addedAssessments + (b.projects.length - addedProjects) + (b.gradebooks.length - addedBooks) + (b.study_sessions.length - addedSessions) };
   });
   res.json(result);
 });

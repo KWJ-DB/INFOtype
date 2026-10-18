@@ -1,16 +1,16 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer,
 } from 'lucide-react';
 import { MiniTimer } from './timer';
-import { get } from '../lib/api';
+import { api, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Project, Task } from '../lib/types';
 import { todayKST } from '../lib/format';
-import { Dialog } from './ui';
+import { Dialog, useToast } from './ui';
 import { CommandPalette } from './CommandPalette';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
@@ -82,6 +82,32 @@ export function Shell({ children }: { children: ReactNode }) {
     queryFn: () => get<Task[]>(`/api/tasks?from=${today}&to=${today}&open=1`),
     staleTime: 30_000,
   });
+
+  const qc = useQueryClient();
+  const toast = useToast();
+  // The calendar stand-in: exams and performance assessments in the linked Apple calendar (and in the
+  // site's own schedule) are copied into the 수행평가·시험 tab in the background, once per visit.
+  // It never opens the keychain prompt; the sign-in check a moment ago is enough, and if not, it waits for the next visit.
+  useEffect(() => {
+    let key = '';
+    try {
+      key = `infotype.calendarSweep.${today}`;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+    } catch {
+      /* storage blocked: still run once for this page load */
+    }
+    api<{ created: number }>('/api/import/from-calendar', { method: 'POST', body: { apply: true }, stepUp: false })
+      .then((r) => {
+        if (!r.created) return;
+        void qc.invalidateQueries({ queryKey: ['assessments'] });
+        void qc.invalidateQueries({ queryKey: ['dashboard'] });
+        toast(`캘린더의 수행·시험 ${r.created}개를 수행평가 탭에 넣었어요.`);
+      })
+      .catch(() => {
+        try { if (key) sessionStorage.removeItem(key); } catch { /* ignore */ }
+      });
+  }, [qc, toast, today]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
