@@ -793,10 +793,13 @@ test('import: file data is added once, and calendar exams/performance move into 
       { kind: 'exam', title: '1학년 1학기 중간고사', subject: '수학', school_year: 1, semester: 1, status: 'submitted', score: 95 },
       { title: '수행1', subject: '국어', semester: 2, deadline: '2025-11-21', weight: 20 },
     ],
-    projects: [{ title: '여행 준비물', icon: '😀', content: [{ id: 'a', type: 'todo', text: '여권' }] }],
+    projects: [{ title: '여행 준비물', icon: '😀', content: [{ id: 'a', type: 'todo', text: '여권' }], start_date: '2026-01-24', due_date: '2026-02-21', status: 'done' }],
   };
   const first = await c.post('/api/import', body);
   assert.deepEqual([first.data.assessments, first.data.projects, first.data.skipped], [2, 1, 0]);
+  const imported = (await c.get('/api/projects')).data.find((/** @type {any} */ p) => p.title === '여행 준비물');
+  assert.equal(imported.status, 'done');
+  assert.equal(String(imported.start_date).slice(0, 10), '2026-01-24');
   const again = await c.post('/api/import', body);
   assert.deepEqual([again.data.assessments, again.data.projects, again.data.skipped], [0, 0, 3], 'same file twice adds nothing');
   assert.equal((await c.post('/api/import', { assessments: [{ title: 'x', score: 500 }] })).status, 400);

@@ -1,7 +1,7 @@
 // @ts-check
 import { Router } from 'express';
 import { many, tx } from '../db/pool.js';
-import { getUser, userSettings } from '../lib/accounts.js';
+import { getIntegration, getUser, userSettings } from '../lib/accounts.js';
 import { addDays, todayKST } from '../lib/dates.js';
 import { externalEvents } from '../lib/external-calendar.js';
 import { withDefaults } from './me.js';
@@ -30,6 +30,10 @@ const projectItem = z.object({
   category: zText(20).default('개인'),
   description: zText(5000).default(''),
   content: z.array(blockSchema).max(1000).default([]),
+  start_date: zDateOrNull.default(null),
+  due_date: zDateOrNull.default(null),
+  progress: zInt(0, 100).default(0),
+  status: z.enum(['active', 'paused', 'done']).default('active'),
 });
 
 const bodySchema = z.object({
@@ -69,8 +73,9 @@ router.post('/', async (req, res) => {
       if (titles.has(p.title)) continue;
       titles.add(p.title);
       await client.query(
-        `INSERT INTO projects(id,user_id,title,icon,description,category,content,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,now(),now())`,
-        [uuid(), userId, p.title, p.icon, p.description, p.category, JSON.stringify(p.content)],
+        `INSERT INTO projects(id,user_id,title,icon,description,category,content,start_date,due_date,progress,status,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,$11,now(),now())`,
+        [uuid(), userId, p.title, p.icon, p.description, p.category, JSON.stringify(p.content), p.start_date, p.due_date && p.start_date && p.due_date < p.start_date ? null : p.due_date, p.status === 'done' ? 100 : p.progress, p.status],
       );
       addedProjects++;
     }
@@ -79,8 +84,8 @@ router.post('/', async (req, res) => {
   res.json(result);
 });
 
-const EXAM = /기말|중간|고사|시험|모의|지필/;
-const PERFORMANCE = /수행|발표|실험|보고서|제출|포트폴리오|토론|듣기평가|퀴즈|과제/;
+const EXAM = /기말|중간|고사|시험|모의|지필|월말|단원평가|평가고사/;
+const PERFORMANCE = /수행|발표|실험|보고서|제출|포트폴리오|토론|듣기평가|퀴즈|과제|마감|실기|논술|서술형|쪽지|테스트|평가|프로젝트|조별|모둠|독후감|감상문|작문|말하기|면접/;
 
 /** Is this calendar item an exam or a performance assessment? Returns null for anything else. */
 export function classify(/** @type {string} */ title) {
@@ -89,7 +94,7 @@ export function classify(/** @type {string} */ title) {
   return null;
 }
 
-const calendarBody = z.object({ apply: z.boolean().default(false) });
+const calendarBody = z.object({ apply: z.boolean().default(false), includeSubjects: z.boolean().default(false) });
 
 /**
  * Calendar stand-in cleanup: weekly schedule entries, tasks and events of a linked Apple calendar that are really exams or performance
@@ -97,7 +102,7 @@ const calendarBody = z.object({ apply: z.boolean().default(false) });
  * are, tasks are linked to their new assessment, Apple calendar events are only read. `apply: false` only lists what would be moved.
  */
 router.post('/from-calendar', async (req, res) => {
-  const { apply } = parse(calendarBody, req.body ?? {});
+  const { apply, includeSubjects } = parse(calendarBody, req.body ?? {});
   const userId = req.session.userId;
   const settings = withDefaults(userSettings(await getUser(userId)));
   const subjects = [...new Set([...(Array.isArray(settings.subjects) ? settings.subjects : []), ...Object.keys(settings.subjectAliases ?? {})])]
@@ -106,11 +111,14 @@ router.post('/from-calendar', async (req, res) => {
   const year = Number(settings.defaultSchoolYear) || 1;
   const today = todayKST();
 
+  const [integ1, integ2] = await Promise.all([getIntegration(userId, 'apple_calendar'), getIntegration(userId, 'apple_caldav')]);
+  const linked = Boolean(integ1?.url || integ2?.email);
+  let appleError = '';
   const [entries, tasks, have, apple] = await Promise.all([
     many('SELECT id, title, date::text AS date FROM weekly_schedule_entries WHERE user_id=$1', [userId]),
     many('SELECT id, title, due_date::text AS date, completed FROM tasks WHERE user_id=$1 AND assessment_id IS NULL', [userId]),
     many('SELECT id, title, deadline::text AS deadline FROM assessments WHERE user_id=$1', [userId]),
-    externalEvents(userId, addDays(today, -400), addDays(today, 400)).catch(() => []),
+    externalEvents(userId, addDays(today, -400), addDays(today, 400)).catch((/** @type {Error} */ e) => { appleError = e.message; return []; }),
   ]);
   const known = new Map(have.map((a) => [`${a.title}|${a.deadline ?? ''}`, a.id]));
   /** @type {{ source: 'entry' | 'task' | 'apple', id: string, title: string, date: string, kind: 'exam' | 'performance', subject: string, done: boolean, exists: boolean }[]} */
@@ -126,13 +134,14 @@ router.post('/from-calendar', async (req, res) => {
   }
   for (const e of apple) {
     if (e.dayIndex > 0) continue;
-    const kind = classify(e.title);
-    if (!kind) continue;
     const subject = subjects.find((x) => e.title.includes(x)) ?? '';
+    const kind = classify(e.title) ?? (includeSubjects && subject ? /** @type {const} */ ('performance') : null);
+    if (!kind) continue;
     found.push({ source: 'apple', id: e.uid, title: e.title, date: e.date, kind, subject, done: e.date < today, exists: known.has(`${e.title}|${e.date}`) });
   }
   found.sort((a, b) => a.date.localeCompare(b.date));
-  if (!apply) return res.json({ items: found, created: 0 });
+  const appleInfo = { linked, events: apple.filter((e) => e.dayIndex === 0).length, error: appleError };
+  if (!apply) return res.json({ items: found, created: 0, apple: appleInfo });
 
   let created = 0;
   await tx(async (client) => {
@@ -152,7 +161,7 @@ router.post('/from-calendar', async (req, res) => {
       if (f.source === 'task') await client.query('UPDATE tasks SET assessment_id=$1, updated_at=now() WHERE id=$2 AND user_id=$3', [id, f.id, userId]);
     }
   });
-  res.json({ items: found, created });
+  res.json({ items: found, created, apple: appleInfo });
 });
 
 export default router;
