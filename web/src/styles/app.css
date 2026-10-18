@@ -1067,3 +1067,9 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
 .lecture-done { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 12px; font-weight: 600; }
 .lecture-done svg { width: 13px; height: 13px; color: #fff; }
 .page > .segmented { justify-self: start; }
+.grade-card { gap: 8px; }
+.grade-card h3 { font-size: 17px; }
+.letter-big { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; font-weight: 800; font-size: 17px; }
+.grade-score { display: flex; align-items: baseline; gap: 3px; }
+.grade-score b { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; }
+.grade-score span { font-size: 13px; color: var(--muted); }

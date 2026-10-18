@@ -105,7 +105,8 @@ export function computeGradebook(book, items, students, scores) {
       percent: round(percent, digits),
       enteredWeight,
       complete,
-      letter: complete ? letterFor(round(percent, digits), book.scale, book.cutoffs) : null,
+      // 성취도 follows the 원점수: the total rounded to a whole number, as on 나이스.
+      letter: complete ? letterFor(Math.round(percent), book.scale, book.cutoffs) : null,
       rank: /** @type {number | null} */ (null),
     };
   });
