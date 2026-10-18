@@ -39,7 +39,7 @@ router.get('/:token', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     project: {
-      title: p.title, description: p.description, category: p.category, color: p.color,
+      title: p.title, icon: p.icon, description: p.description, category: p.category, color: p.color, content: p.content,
       status: p.status, progress: p.progress, start_date: p.start_date, due_date: p.due_date,
     },
     logs,

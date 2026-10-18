@@ -9,8 +9,19 @@ import { publicFile } from './files.js';
 
 const router = Router();
 
+export const BLOCK_TYPES = ['text', 'h1', 'h2', 'h3', 'todo', 'bullet', 'number', 'quote', 'callout', 'code', 'divider'];
+/** One block of a project page body. */
+const blockSchema = z.object({
+  id: z.string().min(1).max(40),
+  type: z.enum(/** @type {[string, ...string[]]} */ (BLOCK_TYPES)),
+  text: z.string().max(20_000, '한 블록이 너무 길어요.').default(''),
+  checked: z.boolean().default(false),
+});
+
 const projectSchema = z.object({
   title: zTitle(220, '프로젝트 이름'),
+  icon: zText(8).default(''),
+  content: z.array(blockSchema).max(1000, '블록이 너무 많아요.').default([]),
   description: zText(5000).default(''),
   category: zText(20).default('학교'),
   color: zColor.default(''),
@@ -29,16 +40,18 @@ const PROJECT_LIST = `SELECT p.*,
   FROM projects p WHERE p.user_id=$1`;
 
 router.get('/', async (req, res) => {
-  res.json(await many(`${PROJECT_LIST} ORDER BY p.pinned DESC, CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END, p.due_date NULLS LAST, p.created_at DESC`, [req.session.userId]));
+  const rows = await many(`${PROJECT_LIST} ORDER BY p.pinned DESC, CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END, p.due_date NULLS LAST, p.created_at DESC`, [req.session.userId]);
+  // The page body is only needed on the project's own page.
+  res.json(rows.map(({ content: _content, share_token, ...rest }) => ({ ...rest, shared: Boolean(share_token) })));
 });
 
 router.post('/', async (req, res) => {
   const b = parse(projectSchema, req.body);
   if (b.due_date && b.due_date < b.start_date) throw badRequest('마감일은 시작일 이후여야 해요.');
   const row = await one(
-    `INSERT INTO projects(id,user_id,title,description,category,color,start_date,due_date,progress,status,pinned,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now(),now()) RETURNING *`,
-    [uuid(), req.session.userId, b.title, b.description, b.category, b.color, b.start_date, b.due_date, b.progress, b.status, b.pinned],
+    `INSERT INTO projects(id,user_id,title,description,category,color,start_date,due_date,progress,status,pinned,icon,content,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.title, b.description, b.category, b.color, b.start_date, b.due_date, b.progress, b.status, b.pinned, b.icon, JSON.stringify(b.content)],
   );
   res.status(201).json(row);
 });

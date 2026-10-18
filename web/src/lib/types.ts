@@ -161,9 +161,23 @@ export interface Day {
   freeMinutes: number;
 }
 
+export type BlockType = 'text' | 'h1' | 'h2' | 'h3' | 'todo' | 'bullet' | 'number' | 'quote' | 'callout' | 'code' | 'divider';
+/** One block of a project page body. */
+export interface PageBlock {
+  id: string;
+  type: BlockType;
+  text: string;
+  checked: boolean;
+}
+
 export interface Project {
   id: string;
   title: string;
+  icon?: string;
+  /** The page body. Only sent with a single project, not in the list. */
+  content?: PageBlock[];
+  /** Shared by link (list only; the detail carries share_token). */
+  shared?: boolean;
   description: string;
   category: string;
   color: string;

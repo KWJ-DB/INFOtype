@@ -1,29 +1,32 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Code2, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
+import { ChevronRight, Code2, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
-import { dday, longDate, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
-import type { FileItem, Memo, Project, ProjectLog, Task } from '../lib/types';
+import { useSession } from '../lib/session';
+import { dday, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
+import type { FileItem, Memo, PageBlock, Project, ProjectLog, Task } from '../lib/types';
 import { Dialog, Empty, Field, Menu, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { FileCard, FilePreview, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow } from '../components/tasks';
 import { MemoThumb } from '../components/drawing';
+import { BlockEditor, newBlock } from '../components/blocks';
 import { MemoEditor } from './Memos';
 import { ProjectDialog } from './Projects';
 
 type Detail = { project: Project; logs: ProjectLog[]; files: FileItem[]; tasks: Task[]; memos: Memo[] };
-type Tab = 'journal' | 'files' | 'tasks' | 'memos';
 
 const LANGS = ['python', 'javascript', 'typescript', 'c', 'cpp', 'java', 'html', 'css', 'sql', 'bash', 'json', 'arduino', '기타'];
+const ICONS = ['📁', '🚗', '🤖', '💻', '📚', '🧪', '🎨', '🎵', '🏃', '🌱', '✈️', '🛠️', '📝', '🔬', '🎮', '💡', '📷', '🧩', '🚀', '⭐'];
 
+/** A project is a page: icon, title, properties, a free-form body, and sections for its journal, files, tasks and memos. */
 export default function ProjectDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const run = useAction();
   const confirm = useConfirm();
-  const [tab, setTab] = useState<Tab>('journal');
+  const { settings } = useSession();
   const [logOpen, setLogOpen] = useState<ProjectLog | 'note' | 'code' | null>(null);
   const [editing, setEditing] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -31,7 +34,7 @@ export default function ProjectDetail() {
   const [task, setTask] = useState<Task | null>(null);
   const [memo, setMemo] = useState<Memo | 'new' | null>(null);
   const { data, isLoading, error } = useQuery({ queryKey: ['project', id], queryFn: () => get<Detail>(`/api/projects/${id}`) });
-  const { data: memoFull } = useQuery({ queryKey: ['memos'], queryFn: () => get<Memo[]>('/api/memos'), enabled: tab === 'memos' });
+  const { data: memoFull } = useQuery({ queryKey: ['memos'], queryFn: () => get<Memo[]>('/api/memos'), enabled: (data?.memos.length ?? 0) > 0 });
 
   const byDay = useMemo(() => {
     const map = new Map<string, ProjectLog[]>();
@@ -39,35 +42,36 @@ export default function ProjectDetail() {
     return [...map.entries()];
   }, [data]);
 
-  if (isLoading) return <div className="page"><Skeleton h={40} w={300} /><Skeleton h={300} /></div>;
-  if (error || !data) return <div className="page"><Empty title="프로젝트를 찾을 수 없어요" action={<Link className="btn" to="/projects">목록으로</Link>} /></div>;
+  if (isLoading) return <div className="page doc"><Skeleton h={40} w={300} /><Skeleton h={300} /></div>;
+  if (error || !data) return <div className="page doc"><Empty title="프로젝트를 찾을 수 없어요" action={<Link className="btn" to="/projects">목록으로</Link>} /></div>;
   const p = data.project;
   const refresh = () => Promise.all(['project', 'projects', 'dashboard'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const update = async (body: Record<string, unknown>) => {
+    if (await run(() => patch(`/api/projects/${p.id}`, body))) await refresh();
+  };
+  const categories = [...new Set([...settings.projectCategories, p.category])];
+  const openTasks = data.tasks.filter((t) => !t.completed).length;
 
   return (
-    <div className="page">
-      <div className="no-print"><Link to="/projects" className="btn btn-sm btn-ghost"><ArrowLeft /> 프로젝트</Link></div>
-      <header className="page-head">
-        <div className="stack-sm" style={{ minWidth: 0 }}>
-          <div className="row-wrap">
-            <span className="badge">{p.category}</span>
-            {p.status !== 'active' && <span className="badge badge-outline">{p.status === 'done' ? '완료' : '보류'}</span>}
-            {p.due_date && <span className={`badge ${p.due_date < todayKST() && p.status !== 'done' ? 'badge-danger' : 'badge-outline'}`}>마감 {shortDate(p.due_date)} · {dday(p.due_date)}</span>}
-          </div>
-          <h1>{p.title}</h1>
-          {p.description && <p className="pre">{p.description}</p>}
-        </div>
-        <div className="page-actions">
-          <button className="btn" onClick={() => setLogOpen('note')}><FileText /> 기록</button>
-          <button className="btn" onClick={() => setLogOpen('code')}><Code2 /> 코드</button>
-          <button className="btn" onClick={() => setSharing(true)}><Link2 /> {p.share_token ? '공유 중' : '링크 공유'}</button>
-          <Menu trigger={(open) => <button className="btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
+    <div className="page doc">
+      <nav className="crumbs no-print" aria-label="위치">
+        <Link to="/projects">프로젝트</Link>
+        <ChevronRight size={14} />
+        <span className="ellipsis">{p.icon} {p.title}</span>
+      </nav>
+
+      <header className="doc-head">
+        <IconPicker icon={p.icon ?? ''} onPick={(icon) => update({ icon })} />
+        <PageTitle key={p.id} title={p.title} onSave={(title) => update({ title })} />
+        <div className="doc-actions no-print">
+          <button className="btn btn-sm" onClick={() => setSharing(true)}><Link2 /> {p.shared || p.share_token ? '공유 중' : '링크 공유'}</button>
+          <Menu trigger={(open) => <button className="icon-btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
             {() => (
               <>
                 <button onClick={() => setEditing(true)}><Pencil /> 편집</button>
-                <button onClick={() => { setTab('journal'); setTimeout(() => window.print(), 50); }}><Printer /> 기록을 PDF로 저장</button>
+                <button onClick={() => setTimeout(() => window.print(), 50)}><Printer /> PDF로 저장</button>
                 <button className="danger" onClick={async () => {
-                  if (!(await confirm({ title: '프로젝트를 삭제할까요?', body: '기록도 함께 삭제돼요. 파일과 할 일은 남고 연결만 끊어져요.', confirm: '삭제', danger: true }))) return;
+                  if (!(await confirm({ title: '프로젝트를 삭제할까요?', body: '본문과 기록도 함께 삭제돼요. 파일과 할 일은 남고 연결만 끊어져요.', confirm: '삭제', danger: true }))) return;
                   if (await run(() => del(`/api/projects/${p.id}`), '삭제했어요.')) {
                     await refresh();
                     navigate('/projects');
@@ -79,28 +83,36 @@ export default function ProjectDetail() {
         </div>
       </header>
 
-      <div className="panel panel-pad no-print">
-        <div className="between small"><span className="strong">진행률</span><span className="num strong">{p.progress}%</span></div>
-        <input
-          type="range" min={0} max={100} step={5} defaultValue={p.progress} aria-label="진행률"
-          style={{ width: '100%', accentColor: 'var(--ink)', marginTop: 8 }}
-          onPointerUp={async (e) => { await run(() => patch(`/api/projects/${p.id}`, { progress: Number((e.target as HTMLInputElement).value) })); refresh(); }}
-          onKeyUp={async (e) => { if (['ArrowLeft', 'ArrowRight'].includes(e.key)) { await run(() => patch(`/api/projects/${p.id}`, { progress: Number((e.target as HTMLInputElement).value) })); refresh(); } }}
-        />
-        <div className="between tiny muted"><span>시작 {longDate(p.start_date, false)}</span><span>기록 {data.logs.length} · 파일 {data.files.length} · 할 일 {data.tasks.filter((t) => !t.completed).length}</span></div>
+      <div className="props">
+        <Prop label="상태">
+          <Segmented<Project['status']> label="상태" value={p.status} onChange={(status) => update({ status })} options={[{ value: 'active', label: '진행 중' }, { value: 'paused', label: '보류' }, { value: 'done', label: '완료' }]} />
+        </Prop>
+        <Prop label="분류">
+          <select className="select select-sm" value={p.category} onChange={(e) => update({ category: e.target.value })} aria-label="분류">
+            {categories.map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </Prop>
+        <Prop label="기간">
+          <div className="row-wrap">
+            <input className="input input-sm" type="date" value={p.start_date} onChange={(e) => e.target.value && update({ start_date: e.target.value })} aria-label="시작일" />
+            <span className="muted">→</span>
+            <input className="input input-sm" type="date" value={p.due_date ?? ''} onChange={(e) => update({ due_date: e.target.value })} aria-label="마감일" />
+            {p.due_date && <span className={`small ${p.due_date < todayKST() && p.status !== 'done' ? 'danger-text' : 'muted'}`}>{dday(p.due_date)}</span>}
+          </div>
+        </Prop>
+        <Prop label="진행률"><ProgressProp key={`${p.id}-${p.progress}`} value={p.progress} onCommit={(progress) => update({ progress })} /></Prop>
+        <Prop label="설명"><TextProp key={`${p.id}-${p.description}`} value={p.description} onSave={(description) => update({ description })} /></Prop>
       </div>
 
-      <div className="no-print">
-        <Segmented<Tab> label="프로젝트 보기" value={tab} onChange={setTab} options={[
-          { value: 'journal', label: `기록 ${data.logs.length}` },
-          { value: 'files', label: `파일 ${data.files.length}` },
-          { value: 'tasks', label: `할 일 ${data.tasks.filter((t) => !t.completed).length}` },
-          { value: 'memos', label: `메모 ${data.memos.length}` },
-        ]} />
-      </div>
+      <PageBody key={p.id} project={p} />
 
-      {tab === 'journal' && (
-        <section className="panel panel-pad">
+      <div className="toggles">
+        <Toggle title="기록" count={data.logs.length} defaultOpen action={
+          <span className="row no-print">
+            <button className="btn btn-sm" onClick={() => setLogOpen('note')}><FileText /> 기록</button>
+            <button className="btn btn-sm" onClick={() => setLogOpen('code')}><Code2 /> 코드</button>
+          </span>
+        }>
           {!byDay.length ? (
             <Empty icon={<FileText />} title="첫 기록을 남겨 보세요" action={<button className="btn btn-sm" onClick={() => setLogOpen('note')}>오늘 기록 쓰기</button>}>오늘 한 일, 막힌 점, 다음 할 일을 날짜별로 정리해요.</Empty>
           ) : (
@@ -132,26 +144,23 @@ export default function ProjectDetail() {
               ))}
             </div>
           )}
-        </section>
-      )}
+        </Toggle>
 
-      {tab === 'files' && (
-        <section className="stack">
-          <Uploader links={{ project_id: p.id }} label="사진, 보고서, STL, 코드 파일을 끌어다 놓거나" />
-          {data.files.length > 0 && <div className="files">{data.files.map((f) => <FileCard key={f.id} file={f} onOpen={setFile} />)}</div>}
-        </section>
-      )}
+        <Toggle title="파일" count={data.files.length} defaultOpen={data.files.length > 0}>
+          <div className="stack no-print">
+            <Uploader links={{ project_id: p.id }} label="사진, 보고서, STL, 코드 파일을 끌어다 놓거나" />
+          </div>
+          {data.files.length > 0 && <div className="files" style={{ marginTop: 12 }}>{data.files.map((f) => <FileCard key={f.id} file={f} onOpen={setFile} />)}</div>}
+        </Toggle>
 
-      {tab === 'tasks' && (
-        <section className="panel panel-flush">
-          <QuickAdd extra={{ project_id: p.id, category: p.title.slice(0, 40) }} placeholder="이 프로젝트의 할 일" />
-          {data.tasks.length ? data.tasks.map((t) => <TaskRow key={t.id} task={t} onOpen={setTask} showDate />) : <Empty title="연결된 할 일이 없어요" />}
-        </section>
-      )}
+        <Toggle title="할 일" count={openTasks} defaultOpen={openTasks > 0}>
+          <div className="panel panel-flush">
+            <QuickAdd extra={{ project_id: p.id, category: p.title.slice(0, 40) }} placeholder="이 프로젝트의 할 일" />
+            {data.tasks.length ? data.tasks.map((t) => <TaskRow key={t.id} task={t} onOpen={setTask} showDate />) : <Empty title="연결된 할 일이 없어요" />}
+          </div>
+        </Toggle>
 
-      {tab === 'memos' && (
-        <section className="stack">
-          <div><button className="btn btn-sm" onClick={() => setMemo('new')}><Plus /> 메모</button></div>
+        <Toggle title="메모" count={data.memos.length} defaultOpen={data.memos.length > 0} action={<button className="btn btn-sm no-print" onClick={() => setMemo('new')}><Plus /> 메모</button>}>
           {data.memos.length ? (
             <div className="memo-grid">
               {data.memos.map((m) => {
@@ -165,9 +174,9 @@ export default function ProjectDetail() {
                 );
               })}
             </div>
-          ) : <div className="panel"><Empty title="연결된 메모가 없어요" /></div>}
-        </section>
-      )}
+          ) : <Empty title="연결된 메모가 없어요" />}
+        </Toggle>
+      </div>
 
       {logOpen && <LogDialog projectId={p.id} log={typeof logOpen === 'string' ? null : logOpen} kind={typeof logOpen === 'string' ? logOpen : logOpen.kind} progress={p.progress} onClose={() => setLogOpen(null)} />}
       {editing && <ProjectDialog project={p} onClose={() => setEditing(false)} />}
@@ -176,6 +185,135 @@ export default function ProjectDetail() {
       {task && <TaskDialog task={task} onClose={() => setTask(null)} />}
       {memo && <MemoEditor memo={memo === 'new' ? null : memo} projectId={p.id} onClose={() => setMemo(null)} />}
     </div>
+  );
+}
+
+/** A collapsible section, like a Notion toggle. */
+function Toggle({ title, count, defaultOpen = false, action, children }: { title: string; count: number; defaultOpen?: boolean; action?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="toggle">
+      <div className="toggle-head">
+        <button type="button" className="toggle-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <ChevronRight className={open ? 'is-open' : ''} />
+          <b>{title}</b>
+          <span className="toggle-count num">{count}</span>
+        </button>
+        {action}
+      </div>
+      {open && <div className="toggle-body">{children}</div>}
+    </section>
+  );
+}
+
+function Prop({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="prop">
+      <span className="prop-k">{label}</span>
+      <div className="prop-v">{children}</div>
+    </div>
+  );
+}
+
+function ProgressProp({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [v, setV] = useState(value);
+  return (
+    <div className="row">
+      <input type="range" min={0} max={100} step={5} value={v} aria-label="진행률" style={{ accentColor: 'var(--ink)', width: 180 }}
+        onChange={(e) => setV(Number(e.target.value))}
+        onPointerUp={() => v !== value && onCommit(v)}
+        onKeyUp={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && v !== value && onCommit(v)} />
+      <span className="num strong">{v}%</span>
+    </div>
+  );
+}
+
+function TextProp({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value);
+  return <input className="input input-sm" value={v} maxLength={5000} placeholder="한 줄 설명" aria-label="설명" onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onSave(v)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
+}
+
+function PageTitle({ title, onSave }: { title: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(title);
+  return (
+    <input
+      className="doc-title"
+      value={v}
+      maxLength={220}
+      aria-label="프로젝트 이름"
+      placeholder="이름 없는 프로젝트"
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => (v.trim() ? v !== title && onSave(v.trim()) : setV(title))}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  );
+}
+
+function IconPicker({ icon, onPick }: { icon: string; onPick: (icon: string) => void }) {
+  return (
+    <Menu align="left" trigger={(open) => <button type="button" className={`doc-icon ${icon ? '' : 'is-empty'}`} onClick={open} aria-label="아이콘 바꾸기">{icon || '📄'}</button>}>
+      {() => (
+        <div className="icon-grid">
+          {ICONS.map((i) => <button key={i} type="button" onClick={() => onPick(i)}>{i}</button>)}
+          {icon && <button type="button" className="icon-clear" onClick={() => onPick('')}>아이콘 지우기</button>}
+        </div>
+      )}
+    </Menu>
+  );
+}
+
+/** The free-form body. Saves a moment after typing stops; leaving the page saves too. */
+function PageBody({ project }: { project: Project }) {
+  const [blocks, setBlocks] = useState<PageBlock[]>(() => (project.content?.length ? project.content : [newBlock()]));
+  const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const latest = useRef(blocks);
+  const timer = useRef<number | undefined>(undefined);
+  const dirty = useRef(false);
+
+  async function flush() {
+    window.clearTimeout(timer.current);
+    const sent = latest.current;
+    setStatus('saving');
+    try {
+      await patch(`/api/projects/${project.id}`, { content: sent });
+      dirty.current = latest.current !== sent;
+      setStatus(dirty.current ? 'dirty' : 'saved');
+    } catch {
+      setStatus('error');
+    }
+  }
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+
+  function change(next: PageBlock[]) {
+    latest.current = next;
+    dirty.current = true;
+    setBlocks(next);
+    setStatus('dirty');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => flushRef.current(), 1200);
+  }
+
+  // Leaving the page (or a tab close) must not lose the last words.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty.current) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      window.clearTimeout(timer.current);
+      if (dirty.current) void flushRef.current();
+    };
+  }, []);
+
+  return (
+    <section className="page-body" aria-label="본문">
+      <BlockEditor blocks={blocks} onChange={change} />
+      <div className="save-state tiny no-print" role="status" aria-live="polite">
+        {status === 'saving' ? '저장 중…' : status === 'dirty' ? '편집 중…' : status === 'error' ? <>저장하지 못했어요. <button type="button" className="link-btn" onClick={() => flush()}>다시 저장</button></> : '저장됨'}
+      </div>
+    </section>
   );
 }
 
@@ -290,7 +428,7 @@ function ShareLinkDialog({ project, onClose, onChanged }: { project: Project; on
       <div className="stack">
         {!token ? (
           <>
-            <p>링크를 만들면 받은 사람이 로그인 없이 이 프로젝트의 <b>기록과 파일</b>을 볼 수 있어요. 파일은 내려받을 수도 있어요.</p>
+            <p>링크를 만들면 받은 사람이 로그인 없이 이 프로젝트의 <b>본문, 기록, 파일</b>을 볼 수 있어요. 파일은 내려받을 수도 있어요.</p>
             <div><button type="button" className="btn btn-primary" onClick={() => turnOn()}><Link2 /> 공유 링크 만들기</button></div>
           </>
         ) : (
@@ -303,7 +441,7 @@ function ShareLinkDialog({ project, onClose, onChanged }: { project: Project; on
               {canShare && <button type="button" className="btn" onClick={systemShare}><Share2 /> 공유</button>}
               <a className="btn btn-ghost" href={url} target="_blank" rel="noopener noreferrer">미리보기</a>
             </div>
-            <p className="small muted">공개되는 것: 이름, 설명, 진행률, 기록, 이 프로젝트에 올린 파일. 할 일과 메모는 공개되지 않아요. 파일은 내 구글 드라이브에서 가져오니, 드라이브 연결을 끊으면 열리지 않아요.</p>
+            <p className="small muted">공개되는 것: 이름, 아이콘, 설명, 진행률, 본문, 기록, 이 프로젝트에 올린 파일. 할 일과 메모는 공개되지 않아요. 파일은 내 구글 드라이브에서 가져오니, 드라이브 연결을 끊으면 열리지 않아요.</p>
             <div className="row-wrap">
               <button type="button" className="btn btn-sm" onClick={() => turnOn(true)}>새 링크로 바꾸기</button>
               <button type="button" className="btn btn-sm btn-danger" onClick={turnOff}>공유 끄기</button>
