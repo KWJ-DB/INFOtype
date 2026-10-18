@@ -296,6 +296,62 @@ test('files go straight to Google Drive: session, register, link, delete, legacy
   hooks.fetch = (input, init) => globalThis.fetch(input, init);
 });
 
+test('a project shared by link is public and read-only, with its files, until sharing is turned off', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  await fakeDrive(userId);
+  const drive = await import('../server/lib/drive.js');
+  const { Readable } = await import('node:stream');
+  const fake = drive.hooks.api;
+  // Let the stand-in Drive hand out file bytes too.
+  drive.hooks.api = (/** @type {any} */ auth) => {
+    const api = fake(auth);
+    const get = api.files.get;
+    api.files.get = async (/** @type {any} */ a, /** @type {any} */ o) => (a.alt === 'media' ? { data: Readable.from([Buffer.from('PDFDATA')]) } : get(a, o));
+    return api;
+  };
+
+  const project = (await c.post('/api/projects', { title: '공유할 프로젝트', description: '설명입니다' })).data;
+  await c.post(`/api/projects/${project.id}/logs`, { note: '첫 기록입니다' });
+  await c.post('/api/tasks', { title: '비공개 할 일', project_id: project.id });
+  const file = (await c.post('/api/files/link', { drive_file_id: 'f1', project_id: project.id })).data;
+
+  assert.equal((await fetch(`${base}/api/share/not-a-real-token-not-a-real-token-1234`)).status, 404, 'unknown token');
+  const on = await c.post(`/api/projects/${project.id}/share`, {});
+  assert.equal(on.status, 200);
+  const token = on.data.share_token;
+  assert.match(token, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal((await c.post(`/api/projects/${project.id}/share`, {})).data.share_token, token, 'turning it on again keeps the link');
+
+  // No cookies here: this is what a visitor sees.
+  const page = await fetch(`${base}/api/share/${token}`);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  const raw = await page.text();
+  const data = JSON.parse(raw);
+  assert.equal(data.project.title, '공유할 프로젝트');
+  assert.equal(data.logs.length, 1);
+  assert.equal(data.files[0].name, '보고서.pdf');
+  assert.ok(!raw.includes('비공개 할 일') && !raw.includes('user_id'), 'tasks and owner details stay private');
+
+  const bytes = await fetch(`${base}/api/share/${token}/files/${file.id}`);
+  assert.equal(bytes.status, 200);
+  assert.equal(await bytes.text(), 'PDFDATA');
+  assert.match(bytes.headers.get('content-disposition') || '', /^inline/);
+  const download = await fetch(`${base}/api/share/${token}/files/${file.id}?download=1`);
+  assert.match(download.headers.get('content-disposition') || '', /^attachment/);
+  assert.equal((await fetch(`${base}/api/share/${token}/files/00000000-0000-4000-8000-000000000000`)).status, 404);
+
+  // A new link replaces the old one; turning sharing off ends it.
+  const renewed = (await c.post(`/api/projects/${project.id}/share`, { renew: true })).data.share_token;
+  assert.notEqual(renewed, token);
+  assert.equal((await fetch(`${base}/api/share/${token}`)).status, 404, 'the old link stops working');
+  assert.equal((await fetch(`${base}/api/share/${renewed}`)).status, 200);
+  assert.equal((await c.del(`/api/projects/${project.id}/share`)).status, 200);
+  assert.equal((await fetch(`${base}/api/share/${renewed}`)).status, 404);
+  assert.equal((await fetch(`${base}/api/share/${renewed}/files/${file.id}`)).status, 404);
+});
+
 test('calendar export and subscription feed', async () => {
   const c = new Client(base);
   await c.login();

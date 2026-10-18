@@ -172,6 +172,8 @@ export interface Project {
   progress: number;
   status: 'active' | 'paused' | 'done';
   pinned: boolean;
+  /** Set while the project is shared by link; the link is /p/<token>. */
+  share_token?: string | null;
   log_count?: number;
   last_log?: string | null;
   file_count?: number;

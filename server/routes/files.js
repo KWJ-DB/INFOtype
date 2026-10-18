@@ -143,9 +143,16 @@ router.delete('/legacy', async (req, res) => {
   res.json({ removed });
 });
 
-router.get('/:id/content', async (req, res) => {
-  const f = await one('SELECT * FROM files WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
-  if (!f) throw notFound('파일을 찾을 수 없어요.');
+/**
+ * Send a file's bytes (from Drive, or an old copy kept on the server) with safe headers.
+ * Used for the owner's own downloads and for files in a shared project.
+ * @param {import('express').Response} res
+ * @param {any} f the files row
+ * @param {string} userId the owner (whose Drive holds the file)
+ * @param {boolean} download force a download instead of showing it in the browser
+ * @param {string} [cache]
+ */
+export async function streamFile(res, f, userId, download, cache = 'private, max-age=300') {
   const ext = path.extname(f.original_name).toLowerCase();
   let type = f.mime_type || 'application/octet-stream';
   let filename = f.original_name;
@@ -155,7 +162,7 @@ router.get('/:id/content', async (req, res) => {
   let stream = null;
   if (f.google_drive_file_id) {
     try {
-      const { api } = await driveClient(req.session.userId);
+      const { api } = await driveClient(userId);
       const meta = await api.files.get({ fileId: f.google_drive_file_id, fields: 'id,name,mimeType' });
       const exp = GOOGLE_EXPORTS[meta.data.mimeType || ''];
       if (exp) {
@@ -176,15 +183,21 @@ router.get('/:id/content', async (req, res) => {
     if (!body) throw notFound('저장된 파일 내용을 찾을 수 없어요.');
   }
   if (TEXT_EXT.has(ext) || ext === '.svg') type = 'text/plain; charset=utf-8';
-  const inline = req.query.download !== '1' && INLINE.test(type);
+  const inline = !download && INLINE.test(type);
   res.setHeader('Content-Type', type);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.setHeader('Cache-Control', cache);
   // PDFs need the browser's built-in viewer, which a sandboxed CSP would block.
   if (!type.startsWith('application/pdf')) res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename)}`);
   if (stream) stream.on('error', () => res.destroy()).pipe(res);
   else res.send(body);
+}
+
+router.get('/:id/content', async (req, res) => {
+  const f = await one('SELECT * FROM files WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!f) throw notFound('파일을 찾을 수 없어요.');
+  await streamFile(res, f, req.session.userId, req.query.download === '1');
 });
 
 router.patch('/:id', async (req, res) => {

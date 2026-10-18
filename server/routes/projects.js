@@ -1,7 +1,7 @@
 // @ts-check
 import { Router } from 'express';
 import { buildSet, exec, many, one } from '../db/pool.js';
-import { uuid } from '../lib/crypto.js';
+import { randomToken, uuid } from '../lib/crypto.js';
 import { todayKST } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zColor, zDate, zDateOrNull, zInt, zText, zTitle } from '../lib/validate.js';
@@ -55,6 +55,24 @@ router.get('/:id', async (req, res) => {
     many('SELECT id,title,body,color,pinned,updated_at, drawing IS NOT NULL AS has_drawing FROM memos WHERE project_id=$1 AND user_id=$2 ORDER BY updated_at DESC', [project.id, userId]),
   ]);
   res.json({ project, logs, files: files.map(publicFile), tasks, memos });
+});
+
+/** Turn on link sharing (or get a fresh link with `renew`). The token in the link is the only key. */
+router.post('/:id/share', async (req, res) => {
+  const renew = req.body?.renew === true;
+  const row = await one(
+    `UPDATE projects SET share_token=CASE WHEN $3 OR share_token IS NULL THEN $4 ELSE share_token END, updated_at=now()
+     WHERE id=$1 AND user_id=$2 RETURNING share_token`,
+    [req.params.id, req.session.userId, renew, randomToken(24)],
+  );
+  if (!row) throw notFound('프로젝트를 찾을 수 없어요.');
+  res.json({ share_token: row.share_token });
+});
+
+/** Turn sharing off: the old link stops working immediately. */
+router.delete('/:id/share', async (req, res) => {
+  if (!(await exec('UPDATE projects SET share_token=NULL, updated_at=now() WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('프로젝트를 찾을 수 없어요.');
+  res.json({ ok: true });
 });
 
 router.patch('/:id', async (req, res) => {

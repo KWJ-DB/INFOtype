@@ -703,3 +703,7 @@ a.card:hover, button.card:hover { border-color: var(--line-strong); }
 .trend circle { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; }
 .trend text { font-size: 11px; fill: var(--muted); }
 .badge.tinted { background: var(--gs); color: var(--gc); }
+
+/* Public project link */
+.shared-page { max-width: 760px; margin: 0 auto; padding: 28px 16px 72px; display: grid; gap: 20px; }
+.shared-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }

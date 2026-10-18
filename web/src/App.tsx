@@ -8,6 +8,7 @@ import { AuthPage } from './pages/Auth';
 import { Skeleton } from './components/ui';
 import { TimerProvider } from './components/timer';
 import OpenInBrowser from './pages/OpenInBrowser';
+import SharedProject from './pages/SharedProject';
 
 const Today = lazy(() => import('./pages/Today'));
 const Schedule = lazy(() => import('./pages/Schedule'));
@@ -77,6 +78,8 @@ export function App() {
 
   // Opened from a KakaoTalk message: no sign-in needed to get there.
   if (window.location.pathname === '/open') return <OpenInBrowser />;
+  // A project shared by link: anyone with the address can read it, so no sign-in.
+  if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
 
   if (isLoading || locking) return <div className="main"><PageFallback /></div>;
   if (error) {
