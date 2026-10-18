@@ -41,7 +41,7 @@ export function logBlocks(log: Pick<ProjectLog, 'kind' | 'note' | 'content'> | n
 export function logPreview(log: Pick<ProjectLog, 'kind' | 'note' | 'content'>, max = 140): string {
   const blocks = log.content?.length ? log.content : null;
   const text = blocks
-    ? blocks.filter((b) => b.type !== 'code' && b.text?.trim()).map((b) => stripMarks(b.text)).join(' · ')
+    ? blocks.filter((b) => !['code', 'video', 'bookmark', 'file', 'page'].includes(b.type) && b.text?.trim()).map((b) => stripMarks(b.text)).join(' · ')
     : log.kind === 'code' ? '' : log.note.replace(/\s+/g, ' ');
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
