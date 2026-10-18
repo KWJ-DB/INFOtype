@@ -91,20 +91,21 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     let key = '';
     try {
-      key = `infotype.calendarSweep.${today}`;
+      key = `infotype.calendarSweep.v2.${today}`;
       if (sessionStorage.getItem(key)) return;
       sessionStorage.setItem(key, '1');
     } catch {
       /* storage blocked: still run once for this page load */
     }
     const apple = Boolean(me.integrations.apple_calendar?.connected || me.integrations.apple_caldav?.connected);
-    // Apple Calendar is retired: its events move into the site's own schedule once, then the link is removed.
+    // Apple Calendar events are copied into the site's own schedule (new ones on every visit); the site shows
+    // its copies, sorted into 학교/학원/집/대회, so a copy can be changed or deleted here.
     const moveApple = apple
-      ? api<{ created: number; disconnected: boolean }>('/api/import/from-apple', { method: 'POST', body: { apply: true, disconnect: true }, stepUp: false })
+      ? api<{ created: number }>('/api/import/from-apple', { method: 'POST', body: { apply: true }, stepUp: false })
           .then((r) => {
-            if (r.created || r.disconnected) {
+            if (r.created) {
               void qc.invalidateQueries();
-              toast(`Apple 캘린더 일정 ${r.created}개를 사이트 일정으로 옮겼어요.${r.disconnected ? ' 이제 Apple 캘린더는 쓰지 않아요.' : ''}`);
+              toast(`Apple 캘린더 일정 ${r.created}개를 사이트 일정으로 가져왔어요.`);
             }
           })
           .catch(() => undefined)

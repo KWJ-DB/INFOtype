@@ -105,7 +105,7 @@ export const blockTitle = (b: { title: string; dayIndex?: number; dayCount?: num
   b.dayCount && b.dayCount > 1 ? `${b.title} (${b.dayIndex}/${b.dayCount}일)` : b.title;
 
 export interface Block {
-  kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external' | 'lunch' | 'session';
+  kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external' | 'lunch' | 'session' | 'assessment';
   id: string;
   title: string;
   start: number | null;

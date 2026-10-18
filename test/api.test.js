@@ -869,6 +869,15 @@ test('import: file data is added once, and calendar exams/performance move into 
   assert.equal(Number(kfull.scores.find((/** @type {any} */ x) => x.item_id === pItem.id).score), 90, 'assessment score → gradebook');
   await c.put(`/api/gradebooks/${kb.id}/scores`, { scores: [{ student_id: kfull.students[0].id, item_id: pItem.id, score: 85 }] });
   assert.equal(Number((await c.get(`/api/assessments/${linkedA.id}`)).data.assessment.score), 85, 'gradebook score → assessment');
+  // The calendar shows a 수행평가 once: the tab's entry, coloured as 학교; a schedule copy is folded in.
+  const dupDay = addDays(todayKST(), 3);
+  await c.post('/api/weekly-schedule', { date: dupDay, title: '영어 말하기 수행', category: '학교' });
+  await c.post('/api/import/from-calendar', { apply: true });
+  const wk = (await c.get(`/api/schedule/week?from=${dupDay}&to=${dupDay}`)).data;
+  const dayInfo = (wk.days ?? wk)[0];
+  const all = [...dayInfo.allDay, ...dayInfo.blocks];
+  assert.equal(all.filter((/** @type {any} */ b) => /영어 말하기 수행/.test(b.title)).length, 1, 'shown once');
+  assert.equal(all.find((/** @type {any} */ b) => /영어 말하기 수행/.test(b.title)).kind, 'assessment');
   const imported = (await c.get('/api/projects')).data.find((/** @type {any} */ p) => p.title === '여행 준비물');
   assert.equal(imported.status, 'done');
   assert.equal(String(imported.start_date).slice(0, 10), '2026-01-24');

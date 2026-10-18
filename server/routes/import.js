@@ -9,6 +9,9 @@ import { uuid } from '../lib/crypto.js';
 import { parse, z, zDateOrNull, zInt, zNum, zText, zTitle } from '../lib/validate.js';
 import { blockSchema } from './projects.js';
 import { defaultCutoffs } from '../lib/grading.js';
+import { categoryOf, classify, eventKey, squash } from '../lib/classify.js';
+
+export { categoryOf, classify };
 
 const router = Router();
 
@@ -204,15 +207,6 @@ router.post('/', async (req, res) => {
   res.json(result);
 });
 
-const EXAM = /기말|중간|고사|시험|모의|지필|월말|단원평가|평가고사/;
-const PERFORMANCE = /수행|발표|실험|보고서|제출|포트폴리오|토론|듣기평가|퀴즈|과제|마감|실기|논술|서술형|쪽지|테스트|평가|프로젝트|조별|모둠|독후감|감상문|작문|말하기|면접/;
-
-/** Is this calendar item an exam or a performance assessment? Returns null for anything else. */
-export function classify(/** @type {string} */ title) {
-  if (EXAM.test(title)) return /** @type {'exam'} */ ('exam');
-  if (PERFORMANCE.test(title)) return /** @type {'performance'} */ ('performance');
-  return null;
-}
 
 /** Apple events from 400 days back to 400 days ahead, fetched in half-year windows so a big range cannot make iCloud refuse the whole request. */
 async function appleRange(/** @type {string} */ userId, /** @type {string} */ today) {
@@ -307,6 +301,8 @@ router.post('/from-calendar', async (req, res) => {
         created++;
       }
       if (f.source === 'task') await client.query('UPDATE tasks SET assessment_id=$1, updated_at=now() WHERE id=$2 AND user_id=$3', [id, f.id, userId]);
+      // A schedule entry that is really this exam or 수행평가 is not kept twice: the tab's entry shows on the calendar.
+      if (f.source === 'entry') await client.query('DELETE FROM weekly_schedule_entries WHERE id=$1 AND user_id=$2', [f.id, userId]);
     }
   });
   const tidied = await tidyAssessments(userId, true);
@@ -315,7 +311,6 @@ router.post('/from-calendar', async (req, res) => {
 
 const SWEPT = '캘린더에서 옮겨 왔어요.';
 const WRONG_ACCOUNT = /^노션 (Homework Tracker|시험 성적 입력기)에서 가져옴/;
-const squash = (/** @type {string} */ t) => String(t || '').replace(/[·\s]/g, '');
 
 /**
  * Tidy the 수행평가·시험 tab after imports: the same exam can arrive from the Notion file, the site's
@@ -376,14 +371,6 @@ router.post('/tidy', async (req, res) => {
   res.json({ removed: removed.map(({ title, reason }) => ({ title, reason })), applied: apply });
 });
 
-/** Which of 학교 / 학원 / 집 / 대회 an Apple calendar event belongs to, from its title and calendar name. */
-export function categoryOf(/** @type {string} */ title, /** @type {string} */ calendar = '') {
-  const t = `${title} ${calendar}`;
-  if (/대회|경진|올림피아드|콘테스트|공모전|챌린지|해커톤|경연|대전|예선|본선|결선|시상/.test(t)) return '대회';
-  if (/학원|샘|쌤|선생님|과외|강의|인강|ET\b|틀잡|지대연|김채원|손샘|릴라|클리닉|특강/.test(t)) return '학원';
-  if (/학교|시험|고사|수행|방과후|조회|체육대회|축제|소풍|수학여행|입학|졸업|개학|방학식|야영|동아리|학급|담임|반별|체험학습|교과|등교|하교|급식|자율학습/.test(t)) return '학교';
-  return '집';
-}
 
 /**
  * Bring every event of the linked Apple calendars into the site's own schedule (one entry per day,
@@ -399,17 +386,24 @@ router.post('/from-apple', async (req, res) => {
   if (!publicCal?.url && !privateCal?.email) return res.json({ linked: false, items: [], created: 0, counts: {} });
   let failed = '';
   const events = await appleRange(userId, today).catch((/** @type {Error} */ e) => { failed = e.message; return []; });
-  const have = await many(`SELECT date::text AS date, title, start_time FROM weekly_schedule_entries WHERE user_id=$1`, [userId]);
-  const seen = new Set(have.map((h) => `${h.date}|${h.title}|${h.start_time}`));
+  const [have, copied] = await Promise.all([
+    many(`SELECT date::text AS date, title, start_time FROM weekly_schedule_entries WHERE user_id=$1`, [userId]),
+    many('SELECT key FROM imported_events WHERE user_id=$1', [userId]),
+  ]);
+  // Already on the site, or copied before (even if changed or deleted since): not brought in again.
+  const seen = new Set([...have.map((h) => eventKey(h.date, h.title, h.start_time)), ...copied.map((c) => c.key)]);
+  /** @type {string[]} */
+  const newKeys = [];
   /** @type {{ date: string, title: string, start_time: string, end_time: string, category: string, source: string }[]} */
   const items = [];
   for (const e of events) {
     const title = String(e.title || '').trim().slice(0, 180) || '일정';
     const start = e.allDay ? '' : e.dayIndex === 0 ? e.time : '';
     const end = e.allDay ? '' : e.dayIndex === e.dayCount - 1 ? e.endTime : '';
-    const k = `${e.date}|${title}|${start}`;
+    const k = eventKey(e.date, title, /^\d\d:\d\d$/.test(start) ? start : '');
     if (seen.has(k)) continue;
     seen.add(k);
+    newKeys.push(k);
     items.push({ date: e.date, title, start_time: /^\d\d:\d\d$/.test(start) ? start : '', end_time: /^\d\d:\d\d$/.test(end) && (!start || end > start) ? end : '', category: categoryOf(title, e.source), source: e.source });
   }
   items.sort((a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time));
@@ -427,6 +421,7 @@ router.post('/from-apple', async (req, res) => {
         );
         created++;
       }
+      for (const k of newKeys) await client.query('INSERT INTO imported_events(user_id,key) VALUES($1,$2) ON CONFLICT DO NOTHING', [userId, k]);
     });
     if (disconnect && !failed && (events.length || created)) {
       await exec(`DELETE FROM integrations WHERE user_id=$1 AND provider IN ('apple_calendar','apple_caldav')`, [userId]);
