@@ -5,7 +5,6 @@ import {
   BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer,
 } from 'lucide-react';
-import { MiniTimer } from './timer';
 import { api, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Project, Task } from '../lib/types';
@@ -28,7 +27,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
     {
       group: '공부',
       items: [
-        { to: '/study', label: '공부 타이머', icon: <Timer /> },
+        { to: '/study', label: '공부 기록', icon: <Timer /> },
         { to: '/lectures', label: '강의 다시보기', icon: <PlayCircle /> },
       ],
     },
@@ -220,7 +219,6 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </Dialog>
       )}
-      <MiniTimer />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
   );

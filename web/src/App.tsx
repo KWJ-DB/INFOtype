@@ -6,7 +6,6 @@ import { post } from './lib/api';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
 import { Skeleton } from './components/ui';
-import { TimerProvider } from './components/timer';
 import OpenInBrowser from './pages/OpenInBrowser';
 import SharedProject from './pages/SharedProject';
 
@@ -111,7 +110,6 @@ export function App() {
 
   return (
     <SessionProvider me={me}>
-      <TimerProvider>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
       <Shell>
         <Suspense fallback={<PageFallback />}>
@@ -137,7 +135,6 @@ export function App() {
           </Routes>
         </Suspense>
       </Shell>
-      </TimerProvider>
     </SessionProvider>
   );
 }
