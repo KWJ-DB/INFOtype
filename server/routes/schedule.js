@@ -282,8 +282,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         const same = Boolean(fixed) && (generic || fixed.subject === n.subject || baseSubject(fixed.subject) === baseSubject(n.subject));
         // The school lists only the plain subject; my own section name (기가A, 영어B…) comes from my settings.
         const alias = settings.subjectAliases?.[n.subject];
-        // 컴시간 names the lesson of that period (NEIS lists 스포츠클럽 as 동아리 and the like).
-        const comciName = comci?.days.get(date)?.lessons.find((c) => c.period === n.period)?.subject;
+        // 컴시간 only supplies the name (영어 → 영어A, 동아리 → 스포츠): a lesson 나이스 has as something else entirely (반별체험, 시험 …) keeps the 나이스 name.
+        const comciName = comci?.days.get(date)?.lessons.find((c) => c.period === n.period && (GENERIC_ACTIVITY.test(n.subject) || baseSubject(c.subject) === baseSubject(n.subject) || c.subject.startsWith(n.subject)))?.subject;
         const shown = generic ? fixed.subject : comciName || (same ? fixed.subject : alias || n.subject);
         let changed = false;
         if (fixedDay.length && fromSchool.length) {
