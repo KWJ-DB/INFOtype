@@ -83,6 +83,24 @@ router.delete('/recurring-events/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Timetable overrides: replace the lessons of a date (or only some periods) by a label, e.g. 기말고사 or 동아리.
+const overrideSchema = z.object({
+  date: zDate,
+  periods: z.array(zInt(1, 12)).max(12).default([]),
+  label: zTitle(40, '이름'),
+});
+router.get('/timetable-overrides', async (req, res) => {
+  res.json(await many("SELECT id, date::text AS date, periods, label FROM timetable_overrides WHERE user_id=$1 AND date >= current_date - 30 ORDER BY date, label", [req.session.userId]));
+});
+router.post('/timetable-overrides', async (req, res) => {
+  const b = parse(overrideSchema, req.body);
+  res.status(201).json(await one('INSERT INTO timetable_overrides(id,user_id,date,periods,label) VALUES($1,$2,$3,$4,$5) RETURNING id, date::text AS date, periods, label', [uuid(), req.session.userId, b.date, b.periods.length ? b.periods : null, b.label]));
+});
+router.delete('/timetable-overrides/:id', async (req, res) => {
+  if (!(await exec('DELETE FROM timetable_overrides WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound();
+  res.json({ ok: true });
+});
+
 // One-off changes for a specific week (이번 주 변동사항) ---------------------------
 const changeSchema = z
   .object({
@@ -185,7 +203,7 @@ export const baseSubject = (/** @type {string} */ name) =>
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied, academic] = await Promise.all([
+  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied, academic, overrides] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
@@ -203,6 +221,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     many(`SELECT id, kind, title, subject, deadline::text AS deadline, status FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3`, [userId, from, to]),
     opts.external === false ? Promise.resolve([]) : many('SELECT key FROM imported_events WHERE user_id=$1', [userId]),
     academicEvents(userId, from, to).catch(() => []),
+    many('SELECT id, date::text AS date, periods, label FROM timetable_overrides WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
   ]);
   const copiedKeys = new Set(copied.map((/** @type {any} */ c) => c.key));
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
@@ -278,11 +297,30 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     } else {
       dayLessons = fixedDay.map((l) => ({ ...l, changed: false, was: '' }));
     }
+    // Days the timetable is replaced by a label (기말고사, 동아리 …): the lessons of those periods take the label, neighbours join into one block.
+    const dayOverrides = overrides.filter((/** @type {any} */ o) => o.date === date);
+    for (const o of dayOverrides) {
+      const covered = (/** @type {number} */ period) => !o.periods?.length || o.periods.includes(period);
+      for (const l of dayLessons) if (covered(l.period) && !l.overridden) { if (l.subject !== o.label) timetableChanges.push({ period: l.period, type: 'changed', subject: o.label, was: l.subject }); l.subject = o.label; l.overridden = o.periods?.length ? 'part' : 'all'; l.changed = false; l.was = ''; }
+      for (const period of o.periods ?? []) if (!dayLessons.some((l) => l.period === period)) dayLessons.push({ id: `override-${date}-${period}`, period, subject: o.label, start_time: null, end_time: null, room: '', color: '', grade_level: null, class_name: '', changed: false, was: '', overridden: true });
+    }
+    if (dayOverrides.length) {
+      dayLessons.sort((a, b) => a.period - b.period);
+      for (let i = dayLessons.length - 1; i > 0; i--) {
+        const a = dayLessons[i - 1];
+        const b = dayLessons[i];
+        if (a.overridden && b.overridden && a.subject === b.subject && (b.period === (a.lastPeriod ?? a.period) + 1 || (a.overridden === 'all' && b.overridden === 'all'))) {
+          a.lastPeriod = b.lastPeriod ?? b.period;
+          dayLessons.splice(i, 1);
+        }
+      }
+      for (let i = timetableChanges.length - 1; i >= 0; i--) if (timetableChanges[i].type !== 'changed' && dayOverrides.some((o) => !o.periods?.length || o.periods.includes(timetableChanges[i].period))) timetableChanges.splice(i, 1);
+    }
     timetableChanges.sort((a, b) => a.period - b.period);
     for (const l of dayLessons) {
       const p = periodTimes.get(l.period);
       const start = l.start_time || p?.start;
-      const end = l.end_time || p?.end;
+      const end = l.end_time || (l.lastPeriod ? periodTimes.get(l.lastPeriod)?.end : null) || p?.end;
       if (!start) continue;
       const [s, e] = interval(start, end, 45);
       const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
@@ -406,7 +444,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     const slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
     free[date] = slots;
-    days.push({ date, weekday: wd, blocks, allDay, timetableChanges, free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
+    days.push({ date, weekday: wd, blocks, allDay, timetableChanges, overrides: dayOverrides.map((/** @type {any} */ o) => ({ label: o.label, periods: o.periods })), free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
   }
   return { days, free, settings };
 }
@@ -444,8 +482,8 @@ router.get('/schedule/changes', async (req, res) => {
   // Periods that simply have no class are never listed.
   const EXAM = /고사|시험|평가/;
   const itemsOf = (/** @type {any} */ d) => {
-    const exams = d.allDay.filter((/** @type {any} */ x) => x.kind === 'academic' && !x.holiday && EXAM.test(x.title));
-    if (exams.length) return exams.map((/** @type {any} */ x) => ({ period: 0, type: 'event', subject: x.title, was: '' }));
+    const exams = [...d.allDay.filter((/** @type {any} */ x) => x.kind === 'academic' && !x.holiday && EXAM.test(x.title)), ...d.overrides.filter((/** @type {any} */ x) => EXAM.test(x.label))];
+    if (exams.length) return exams.map((/** @type {any} */ x) => ({ period: 0, type: 'event', subject: x.title ?? x.label, was: '' }));
     return d.timetableChanges.filter((/** @type {any} */ c) => c.type === 'changed');
   };
   res.json(days.map((d) => ({ date: d.date, weekday: d.weekday, items: itemsOf(d) })).filter((d) => d.items.length));

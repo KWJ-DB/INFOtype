@@ -972,3 +972,19 @@ test('recurring event can change from a date on: the old time ends the day befor
   await c.del(`/api/recurring-events/${old.data.id}`);
   await c.del(`/api/recurring-events/${r.data.id}`);
 });
+
+test('timetable overrides: an exam day becomes one block, and periods 5-7 can be a club', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = addDays(mondayOf(addDays(todayKST(), 21)), 0);
+  for (const p of [1, 2, 5, 6, 7]) await c.put('/api/timetable', { weekday: 1, period: p, subject: `과목${p}`, start_time: null, end_time: null, room: '', grade_level: null, class_name: '', color: '' });
+  const exam = await c.post('/api/timetable-overrides', { date: monday, periods: [], label: '기말고사' });
+  assert.equal(exam.status, 201);
+  let day = (await c.get(`/api/schedule/week?from=${monday}&days=1`)).data.days[0];
+  assert.deepEqual(day.blocks.filter((/** @type {any} */ b) => b.kind === 'lesson').map((/** @type {any} */ b) => b.title), ['기말고사']);
+  await c.del(`/api/timetable-overrides/${exam.data.id}`);
+  const club = await c.post('/api/timetable-overrides', { date: monday, periods: [5, 6, 7], label: '동아리' });
+  day = (await c.get(`/api/schedule/week?from=${monday}&days=1`)).data.days[0];
+  assert.deepEqual(day.blocks.filter((/** @type {any} */ b) => b.kind === 'lesson').map((/** @type {any} */ b) => b.title), ['과목1', '과목2', '동아리']);
+  await c.del(`/api/timetable-overrides/${club.data.id}`);
+});
