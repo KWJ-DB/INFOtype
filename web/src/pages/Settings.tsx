@@ -237,13 +237,13 @@ function Preferences() {
           </Field>
         </div>
         <div className="grid-2">
-          <Field label="하루 공부 목표" hint="공부 타이머와 오늘 화면에 쓰여요.">
+          <Field label="하루 공부 목표" hint="공부 기록과 오늘 화면에 쓰여요.">
             <select className="select" value={f.dailyStudyGoal} onChange={(e) => setF({ ...f, dailyStudyGoal: Number(e.target.value) })}>
               {[60, 90, 120, 180, 240, 300, 360, 480, 600].map((m) => <option key={m} value={m}>{m / 60}시간</option>)}
             </select>
           </Field>
           <Field label="내 분반 이름" hint="학교 시간표엔 '기가'처럼만 나와요. 쉼표로 구분해 '기가=기가A, 영어=영어B'처럼 적으면 시간표에 내 이름으로 보여요."><input className="input" value={f.aliases} placeholder="기가=기가A, 영어=영어B" onChange={(e) => setF({ ...f, aliases: e.target.value })} /></Field>
-          <Field label="과목" hint="쉼표로 구분. 타이머 과목 버튼 순서예요."><input className="input" value={f.subjects} onChange={(e) => setF({ ...f, subjects: e.target.value })} /></Field>
+          <Field label="과목" hint="쉼표로 구분."><input className="input" value={f.subjects} onChange={(e) => setF({ ...f, subjects: e.target.value })} /></Field>
         </div>
         <Field label="프로젝트 분류" hint="쉼표로 구분해요. 예: 학교, 개인, 가족"><input className="input" value={f.projectCategories} onChange={(e) => setF({ ...f, projectCategories: e.target.value })} /></Field>
         <div><button className="btn btn-primary">저장</button></div>

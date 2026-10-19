@@ -263,7 +263,7 @@ export default function Today() {
             </section>
           )}
           {study.data && study.data.todayMinutes === 0 && (
-            <Link to="/study" className="notice"><Timer /><span>아직 오늘 공부 기록이 없어요. 타이머를 켜고 시작해 볼까요?</span></Link>
+            <Link to="/study" className="notice"><Timer /><span>아직 오늘 공부 기록이 없어요. 그린램프에서 공부하면 저녁에 여기로 가져와요.</span></Link>
           )}
           <QuickLinks />
           {d && d.upcoming.length === 0 && d.projects.length === 0 && (

@@ -1,11 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Flag, Link2, ListChecks, Play, Plus, Repeat, Trash2, X } from 'lucide-react';
+import { Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { del, patch, post } from '../lib/api';
 import { addDays, dday, durationLabel, shortDate, todayKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
-import { useTimer } from './timer';
-import { useSession } from '../lib/session';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
 
 /** Invalidate every query that can show tasks or time. */
@@ -38,8 +36,6 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const done = optimistic ?? task.completed;
   const today = todayKST();
   const overdue = !done && task.due_date < today;
-  const { running, start } = useTimer();
-  const { settings } = useSession();
   const subs = task.subtasks ?? [];
   async function toggle() {
     setOptimistic(!done);
@@ -95,13 +91,6 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           {(task.project_id || task.assessment_id) && <Link2 size={12} />}
         </span>
       </button>
-      {!done && !running && (
-        <button className="icon-btn sm task-play" aria-label={`${task.title} 공부 시작`} title="이 할 일로 타이머 시작" onClick={() => {
-          const subject = settings.subjects.find((s) => task.category.includes(s) || task.title.includes(s)) ?? task.category ?? '';
-          start({ subject, mode: 'stopwatch', taskId: task.id, taskTitle: task.title });
-          toast(`‘${task.title}’ 타이머를 시작했어요.`);
-        }}><Play /></button>
-      )}
     </div>
   );
 }
