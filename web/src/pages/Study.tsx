@@ -33,7 +33,6 @@ export default function Study() {
   const studiedDays = Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month) && total(d) > 0).length;
   const shift = (n: number) => { const d = new Date(`${first}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); setMonth(d.toISOString().slice(0, 7)); };
   const [span, setSpan] = useState<'day' | 'week' | 'month'>('day');
-  const clockOf = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Seoul' });
   const hms = (m: number) => `${hm(m)}:00`;
   const spanDays = span === 'day' ? [picked] : span === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(mondayOf(picked), i)) : Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month));
   const spanSessions = spanDays.flatMap((d) => byDay.get(d) ?? []);
@@ -43,8 +42,6 @@ export default function Study() {
     ? [
         ['총 공부 시간', hms(spanTotal)],
         ['최대 집중 시간', hms(Math.max(0, ...spanSessions.map((x) => x.minutes)))],
-        ['시작 시간', spanSessions.length ? clockOf(spanSessions.map((x) => x.started_at).sort()[0]) : '–'],
-        ['종료 시간', spanSessions.length ? clockOf(spanSessions.map((x) => x.ended_at).sort().slice(-1)[0]) : '–'],
       ]
     : (() => {
         const per = spanDays.map((d) => total(d));

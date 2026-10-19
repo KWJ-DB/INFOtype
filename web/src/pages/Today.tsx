@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, ClipboardList, Moon, Sparkles, Sun, Timer } from 'lucide-react';
+import { CalendarClock, ClipboardList, Moon, Sparkles, Sun } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { dday, diffDays, durationLabel, fromMinutes, greeting, longDate, shortDate, todayKST } from '../lib/format';
@@ -214,75 +214,76 @@ export default function Today() {
             </div>
           </section>
 
-          {d && d.weekChanges.length > 0 && (
-            <section className="panel">
-              <div className="panel-head">
-                <h2>이번 주 변동사항</h2>
-                <Link to="/schedule/changes" className="btn btn-sm btn-ghost">관리</Link>
-              </div>
-              <div className="list">
-                {d.weekChanges.map((c) => (
-                  <div key={c.id} className="list-row">
-                    <CalendarClock size={16} className="muted" />
-                    <div className="grow">
-                      <div className="title ellipsis">{c.title}</div>
-                      <div className="meta">{longDate(c.date)} {c.start_time && `${c.start_time}–${c.end_time}`} {c.category}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {d && d.projects.length > 0 && (
-            <section className="panel">
-              <div className="panel-head">
-                <h2>진행 중인 프로젝트</h2>
-                <Link to="/projects" className="btn btn-sm btn-ghost">전체</Link>
-              </div>
-              <div className="list">
-                {d.projects.slice(0, 4).map((p) => (
-                  <Link key={p.id} to={`/projects/${p.id}`} className="list-row">
-                    <div className="grow stack-sm" style={{ gap: 4 }}>
-                      <div className="between">
-                        <span className="title ellipsis">{p.title}</span>
-                        <span className="tiny muted num">{p.progress}%</span>
-                      </div>
-                      <Progress value={p.progress} label={`${p.title} 진행률`} />
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {d && d.memos.length > 0 && (
-            <section className="panel">
-              <div className="panel-head">
-                <h2>최근 메모</h2>
-                <Link to="/memos" className="btn btn-sm btn-ghost">전체</Link>
-              </div>
-              <div className="panel-body grid-2">
-                {d.memos.map((m) => (
-                  <Link key={m.id} to={`/memos?open=${m.id}`} className={`memo memo-${m.color}`} style={{ marginBottom: 0 }}>
-                    {m.title && <h3 className="ellipsis">{m.title}</h3>}
-                    {m.drawing ? <MemoThumb drawing={m.drawing} /> : <p style={{ WebkitLineClamp: 3 }}>{m.body}</p>}
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-          {study.data && study.data.todayMinutes === 0 && (
-            <Link to="/study" className="notice"><Timer /><span>아직 오늘 공부 기록이 없어요. 그린램프에서 공부하면 저녁에 여기로 가져와요.</span></Link>
-          )}
-          <QuickLinks />
-          {d && d.upcoming.length === 0 && d.projects.length === 0 && (
-            <Link to="/assessments" className="notice">
-              <ClipboardList />
-              <span>평가 일정을 등록하면 마감일까지 남은 날과 준비 단계가 여기에 보여요.</span>
-            </Link>
-          )}
         </div>
+      </div>
+
+      {/* Everything else sits below in an even grid, so the right column never towers over the timeline. */}
+      <div className="home-more">
+        {d && d.weekChanges.length > 0 && (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>이번 주 변동사항</h2>
+              <Link to="/schedule/changes" className="btn btn-sm btn-ghost">관리</Link>
+            </div>
+            <div className="list">
+              {d.weekChanges.slice(0, 5).map((c) => (
+                <div key={c.id} className="list-row">
+                  <CalendarClock size={16} className="muted" />
+                  <div className="grow">
+                    <div className="title ellipsis">{c.title}</div>
+                    <div className="meta">{longDate(c.date)} {c.start_time && `${c.start_time}–${c.end_time}`} {c.category}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {d && d.projects.length > 0 && (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>진행 중인 프로젝트</h2>
+              <Link to="/projects" className="btn btn-sm btn-ghost">전체</Link>
+            </div>
+            <div className="list">
+              {d.projects.slice(0, 4).map((p) => (
+                <Link key={p.id} to={`/projects/${p.id}`} className="list-row">
+                  <div className="grow stack-sm" style={{ gap: 4 }}>
+                    <div className="between">
+                      <span className="title ellipsis">{p.title}</span>
+                      <span className="tiny muted num">{p.progress}%</span>
+                    </div>
+                    <Progress value={p.progress} label={`${p.title} 진행률`} />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {d && d.memos.length > 0 && (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>최근 메모</h2>
+              <Link to="/memos" className="btn btn-sm btn-ghost">전체</Link>
+            </div>
+            <div className="panel-body grid-2">
+              {d.memos.map((m) => (
+                <Link key={m.id} to={`/memos?open=${m.id}`} className={`memo memo-${m.color}`} style={{ marginBottom: 0 }}>
+                  {m.title && <h3 className="ellipsis">{m.title}</h3>}
+                  {m.drawing ? <MemoThumb drawing={m.drawing} /> : <p style={{ WebkitLineClamp: 3 }}>{m.body}</p>}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        <QuickLinks />
+        {d && d.upcoming.length === 0 && d.projects.length === 0 && (
+          <Link to="/assessments" className="notice">
+            <ClipboardList />
+            <span>평가 일정을 등록하면 마감일까지 남은 날과 준비 단계가 여기에 보여요.</span>
+          </Link>
+        )}
       </div>
 
       {ddayOpen && <DdayDialog onClose={() => setDdayOpen(false)} />}
