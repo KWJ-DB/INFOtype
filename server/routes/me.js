@@ -32,6 +32,8 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     dayResetHour: 4,
     travelBufferMinutes: 15,
     autoDinner: true,
+    homeTripAt: '01:00',
+    homeTripMinutes: 30,
     projectCategories: ['학교', '개인', '가족'],
     periods: DEFAULT_PERIODS,
     lunchStart: '12:10',
@@ -95,6 +97,8 @@ const settingsSchema = z
     dayResetHour: zInt(0, 6),
     travelBufferMinutes: zInt(0, 60),
     autoDinner: zBool,
+    homeTripAt: z.union([z.literal(''), zTime]),
+    homeTripMinutes: zInt(0, 180),
     subjects: z.array(zText(20).min(1)).max(20),
     subjectAliases: z.record(zText(30).min(1), zText(30).min(1)).refine((o) => Object.keys(o).length <= 40, '너무 많아요.'),
   })

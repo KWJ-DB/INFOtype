@@ -192,7 +192,7 @@ function Preferences() {
   const { settings, refresh } = useSession();
   const run = useAction();
   const qc = useQueryClient();
-  const [f, setF] = useState({ defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', '), aliases: Object.entries(settings.subjectAliases ?? {}).map(([k, v]) => `${k}=${v}`).join(', '), dayResetHour: settings.dayResetHour, schoolClass: settings.schoolClass ?? '', travelBufferMinutes: settings.travelBufferMinutes ?? 15, autoDinner: settings.autoDinner ?? true });
+  const [f, setF] = useState({ defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', '), aliases: Object.entries(settings.subjectAliases ?? {}).map(([k, v]) => `${k}=${v}`).join(', '), dayResetHour: settings.dayResetHour, schoolClass: settings.schoolClass ?? '', travelBufferMinutes: settings.travelBufferMinutes ?? 15, autoDinner: settings.autoDinner ?? true, homeTripAt: settings.homeTripAt ?? '01:00', homeTripMinutes: settings.homeTripMinutes ?? 30 });
   async function save(e: FormEvent) {
     e.preventDefault();
     const projectCategories = f.projectCategories.split(',').map((x) => x.trim()).filter(Boolean);
@@ -223,6 +223,14 @@ function Preferences() {
             <select className="select" value={f.travelBufferMinutes} onChange={(e) => setF({ ...f, travelBufferMinutes: Number(e.target.value) })}>
               {[0, 5, 10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m ? `${m}분` : '없음'}</option>)}
             </select>
+          </Field>
+          <Field label="밤에 집 가는 시간" hint="이 시각에 출발해서 걸리는 만큼 '귀가'로 잡고, 그 뒤엔 할 일을 넣지 않아요. 비우면 안 넣어요.">
+            <div className="row">
+              <input className="input" type="time" value={f.homeTripAt} onChange={(e) => setF({ ...f, homeTripAt: e.target.value })} style={{ width: 130 }} />
+              <select className="select" value={f.homeTripMinutes} onChange={(e) => setF({ ...f, homeTripMinutes: Number(e.target.value) })} style={{ width: 110 }}>
+                {[10, 15, 20, 30, 40, 50, 60].map((m) => <option key={m} value={m}>{m}분</option>)}
+              </select>
+            </div>
           </Field>
           <Field label="저녁 시간" hint="17:30부터 비는 첫 30분을 저녁으로 잡아요.">
             <label className="check" style={{ alignItems: 'center', minHeight: 38 }}><input type="checkbox" checked={f.autoDinner} onChange={(e) => setF({ ...f, autoDinner: e.target.checked })} /> 매일 저녁 30분 자동으로 넣기</label>
