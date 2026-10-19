@@ -6,7 +6,7 @@ import { subjectColor, tint } from '../lib/colors';
 /** The four places a day happens in, each with its own colour. */
 export const CATEGORY_COLORS: Record<string, string> = {
   학교: '#2f6feb',
-  학원: '#8a5cf6',
+  학원: '#f59f00',
   집: '#12a37a',
   개인: '#12a37a',
   대회: '#e5484d',
@@ -21,7 +21,7 @@ export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS['학교'];
   if (b.kind === 'lunch') return '#a3a8b0';
   if (b.kind === 'meal') return CATEGORY_COLORS['집'];
-  if (b.kind === 'session') return '#e0662f';
+  if (b.kind === 'session') return '#d6409f';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
   if (b.kind === 'task') {
     const s = settings.subjects.find((x) => b.title.includes(x) || (b.category ?? '').includes(x));
@@ -111,12 +111,13 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNo
           b.changed ? 'is-changed' : '',
           b.note && !b.sessionDone ? 'has-session' : '',
         ].join(' ');
-        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' ? tint(color) : {}) };
+        // Tasks stay plain (white, dashed) so they never look like a plan; plans are tinted by their colour.
+        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' && b.kind !== 'task' ? tint(color) : {}) };
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
           <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} disabled={b.kind === 'lunch'} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
-            {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : <strong className="ellipsis">{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}</strong>}
+            {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : <strong className="ellipsis">{b.kind === 'task' && <span className="task-mark" aria-hidden>{b.completed ? '✓' : ''}</span>}{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}</strong>}
             {h >= 34 && !b.cancelled && (
               <small className="ellipsis">
                 {compact ? fromMinutes(b.start as number) : `${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)}`}
