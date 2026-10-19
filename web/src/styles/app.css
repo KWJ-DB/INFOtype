@@ -34,7 +34,7 @@
   --g3-soft: #fdebee;
   --g0: #6a707a;
   --g0-soft: #eef0f3;
-  --free: #2f6feb;
+  --free: #a3a8b0;
 
   --r-panel: 14px;
   --r-control: 9px;
@@ -76,7 +76,7 @@
     --g3-soft: #3d1f27;
     --g0: #979da7;
     --g0-soft: #272a30;
-    --free: #6d9cff;
+    --free: #6f7682;
     --shadow-float: 0 16px 48px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
   }
 }
@@ -432,8 +432,8 @@ button.list-row:hover, a.list-row:hover { background: var(--surface-2); }
 .tl-block.is-cancelled { background: repeating-linear-gradient(-45deg, var(--sunken) 0 6px, transparent 6px 12px); color: var(--faint); text-decoration: line-through; border-left-color: var(--faint); }
 .tl-block.is-external { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); border-left-color: var(--ec, var(--faint)); }
 .tl-free {
-  position: absolute; left: 8px; right: 8px; border-radius: 8px; border: 1.5px dashed color-mix(in srgb, var(--free) 45%, transparent);
-  color: var(--free); font-size: 12px; font-weight: 600; display: flex; align-items: center; padding: 0 10px; background: color-mix(in srgb, var(--free) 5%, transparent);
+  position: absolute; left: 8px; right: 8px; border-radius: 8px; border: 1.5px dashed color-mix(in srgb, var(--free) 55%, transparent);
+  color: var(--free); font-size: 12px; font-weight: 500; display: flex; align-items: center; padding: 0 10px; background: color-mix(in srgb, var(--free) 6%, transparent);
 }
 .now-line { position: absolute; left: -5px; right: 0; height: 0; border-top: 2px solid var(--danger); z-index: 3; pointer-events: none; }
 .now-line::before { content: ''; position: absolute; left: -1px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
