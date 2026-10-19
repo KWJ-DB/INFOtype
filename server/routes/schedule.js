@@ -232,8 +232,9 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       .filter((c) => c.category === '휴강' && c.start_time && c.end_time)
       .map((c) => ({ id: c.id, iv: interval(c.start_time, c.end_time) }));
 
-    const fromComci = Boolean(comci?.weeks.has(mondayOf(date)));
-    const fromNeis = !fromComci && neisWeeks.has(mondayOf(date));
+    // 나이스 decides which lessons there are; 컴시간 is only used for the lesson names (영어A, 기가B …), and as the source when 나이스 has nothing for the week.
+    const fromNeis = neisWeeks.has(mondayOf(date));
+    const fromComci = !fromNeis && Boolean(comci?.weeks.has(mondayOf(date)));
     const fixedDay = lessons.filter((x) => x.weekday === wd);
     /** @type {any[]} */
     const timetableChanges = [];
@@ -255,7 +256,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         const same = Boolean(fixed) && (fixed.subject === n.subject || baseSubject(fixed.subject) === baseSubject(n.subject));
         // The school lists only the plain subject; my own section name (기가A, 영어B…) comes from my settings.
         const alias = settings.subjectAliases?.[n.subject];
-        const shown = same ? fixed.subject : alias || n.subject;
+        const comciName = comci?.days.get(date)?.lessons.find((c) => c.period === n.period && (baseSubject(c.subject) === baseSubject(n.subject) || c.subject.startsWith(n.subject)))?.subject;
+        const shown = comciName || (same ? fixed.subject : alias || n.subject);
         let changed = false;
         if (fixedDay.length && fromSchool.length) {
           if (!fixed) { changed = true; timetableChanges.push({ period: n.period, type: 'added', subject: n.subject, was: '' }); }
@@ -338,9 +340,9 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);
     // 학사일정 (the school's academic calendar) is what the all-day row is for.
     for (const [i, e] of academic.filter((/** @type {any} */ e) => e.date === date).entries()) allDay.push({ kind: 'academic', id: `${date}-${i}`, title: e.title, category: '학교', holiday: e.holiday });
-    // 학사일정 the school did not list but the class timetable shows (동아리, 창체, 행사 …): NEIS and 컴시간 are read together.
+    // 학사일정 the school did not list but the class timetable shows (동아리, 창체, 행사 …): from 나이스 (컴시간 only when 나이스 has no data).
     const onDay = allDay.filter((x) => x.kind === 'academic').map((x) => x.title);
-    for (const [i, e] of timetableEvents([neisLessons?.get(date) ?? [], comci?.days.get(date)?.lessons ?? []], onDay).entries()) {
+    for (const [i, e] of timetableEvents([fromNeis ? neisLessons?.get(date) ?? [] : comci?.days.get(date)?.lessons ?? []], onDay).entries()) {
       allDay.push({ kind: 'academic', id: `${date}-t${i}`, title: e.title, category: '학교', holiday: false, derived: true });
     }
     const dupOfDue = (/** @type {string} */ title) => due.some((/** @type {any} */ a) => matchesAssessment(title, a));
