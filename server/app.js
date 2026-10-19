@@ -9,8 +9,7 @@ import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
-import { csrfGuard, icloudAutoSync, requireAuth, requireRecentPasskey, requestLog } from './middleware.js';
-import { scheduleIcloudSync } from './lib/icloud-sync.js';
+import { csrfGuard, requireAuth, requireRecentPasskey, requestLog } from './middleware.js';
 
 import authRoutes, { passkeyAccountRoutes } from './routes/auth.js';
 import meRoutes from './routes/me.js';
@@ -93,7 +92,7 @@ export function createApp() {
 
   // Everything else requires a signed-in session and a CSRF token on writes.
   app.use('/api', requireAuth, csrfGuard, requireRecentPasskey);
-  if (!config.isTest) app.use(icloudAutoSync((userId) => scheduleIcloudSync(userId)));
+  // Apple Calendar is no longer written to automatically: the site's own schedule is the calendar.
   app.use('/api', passkeyAccountRoutes);
   app.use('/api', meRoutes);
   app.use('/api/tasks', taskRoutes);

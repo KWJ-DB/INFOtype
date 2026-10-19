@@ -18,6 +18,7 @@ export const MAIN_CATEGORIES = ['학교', '학원', '집', '대회'] as const;
 export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'external') return CATEGORY_COLORS[b.category ?? ''] ?? (b.color || '#8e8e93');
   if (b.kind === 'assessment') return CATEGORY_COLORS['학교'];
+  if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS['학교'];
   if (b.kind === 'lunch') return '#a3a8b0';
   if (b.kind === 'session') return '#e0662f';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
@@ -38,6 +39,9 @@ export function blockLabel(b: Block) {
   if (b.kind === 'task') return '할 일';
   return [b.category, b.location].filter(Boolean).join(' · ');
 }
+
+/** The all-day row shows the school's academic calendar (학사일정) only. */
+export const topRow = (blocks: Block[]) => blocks.filter((b) => b.kind === 'academic');
 
 /** Style for an all-day chip: a bar and a light wash in the block's colour. */
 export function chipStyle(b: Block, settings: Settings): CSSProperties | undefined {

@@ -12,6 +12,7 @@ import { classTimetableSafe } from '../lib/neis.js';
 import { freeSlots, interval } from '../lib/scheduler.js';
 import { parse, z, zColor, zDate, zInt, zText, zTime, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { withDefaults } from './me.js';
+import { academicEvents } from './school.js';
 
 const router = Router();
 
@@ -162,7 +163,7 @@ export const baseSubject = (/** @type {string} */ name) =>
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied] = await Promise.all([
+  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied, academic] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
@@ -179,6 +180,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     comciganWeeks(settings),
     many(`SELECT id, kind, title, subject, deadline::text AS deadline, status FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3`, [userId, from, to]),
     opts.external === false ? Promise.resolve([]) : many('SELECT key FROM imported_events WHERE user_id=$1', [userId]),
+    academicEvents(userId, from, to).catch(() => []),
   ]);
   const copiedKeys = new Set(copied.map((/** @type {any} */ c) => c.key));
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
@@ -312,7 +314,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);
-    for (const a of due) allDay.push({ kind: 'assessment', id: a.id, assessmentId: a.id, title: a.subject && !a.title.includes(a.subject.replace(/^생활\s?/, '')) ? `${a.subject} ${a.title}` : a.title, category: '학교', completed: a.status === 'submitted' });
+    // 학사일정 (the school's academic calendar) is what the all-day row is for.
+    for (const [i, e] of academic.filter((/** @type {any} */ e) => e.date === date).entries()) allDay.push({ kind: 'academic', id: `${date}-${i}`, title: e.title, category: '학교', holiday: e.holiday });
     const dupOfDue = (/** @type {string} */ title) => due.some((/** @type {any} */ a) => matchesAssessment(title, a));
     for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i].kind === 'change' && dupOfDue(blocks[i].title)) blocks.splice(i, 1);
     for (let i = allDay.length - 1; i >= 0; i--) if (allDay[i].kind === 'change' && dupOfDue(allDay[i].title)) allDay.splice(i, 1);

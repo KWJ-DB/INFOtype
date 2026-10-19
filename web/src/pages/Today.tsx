@@ -9,7 +9,7 @@ import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, Progress, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
-import { chipStyle, DayColumn, HourLabels, rangeFor, useNowMinutes } from '../components/timeline';
+import { chipStyle, DayColumn, topRow, HourLabels, rangeFor, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
 
@@ -114,9 +114,9 @@ export default function Today() {
               <Skeleton h={480} />
             ) : (
               <>
-                {day.allDay.length > 0 && (
+                {topRow(day.allDay).length > 0 && (
                   <div className="row-wrap" style={{ marginBottom: 10 }}>
-                    {day.allDay.map((b) => (
+                    {topRow(day.allDay).map((b) => (
                       <span key={`${b.kind}-${b.id}`} className={`chip-event ${b.completed ? 'done' : ''}`} style={chipStyle(b, settings)}>
                         {blockTitle(b)}
                       </span>

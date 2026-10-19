@@ -104,24 +104,40 @@ router.post('/auto-place', async (req, res) => {
   const params = /** @type {unknown[]} */ ([userId, from, to]);
   let extra = '';
   if (body.ids?.length) extra = ` AND id = ANY($${params.push(body.ids)}::uuid[])`;
-  const tasks = await many(`SELECT id, COALESCE(deadline, due_date)::text AS due_date, duration_minutes, priority FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND due_date BETWEEN $2 AND $3${extra}`, params);
+  const tasks = await many(`SELECT *, COALESCE(deadline, due_date)::text AS due_date, due_date::text AS day FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND due_date BETWEEN $2 AND $3${extra}`, params);
   if (!tasks.length) return res.json({ placed: [], unplaced: [], message: '시간을 정할 할 일이 없어요.' });
   const { free } = await busyForRange(userId, from, to);
   const result = autoPlace(/** @type {any[]} */ (tasks), free);
+  const byId = new Map(tasks.map((t) => [t.id, t]));
   await tx(async (client) => {
     for (const p of result.placed) {
-      await exec(
-        `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, updated_at=now()
-         WHERE id=$3 AND user_id=$4`,
-        [p.date, p.start_time, p.id, userId],
-        client,
-      );
+      const t = /** @type {any} */ (byId.get(p.id));
+      const title = p.parts > 1 ? `${String(t.title).replace(/\s*\(\d+\/\d+\)$/, '')} (${p.part}/${p.parts})` : t.title;
+      if (p.part === 1) {
+        // The task itself becomes the first sitting.
+        await exec(
+          `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, duration_minutes=$3, title=$4, updated_at=now()
+           WHERE id=$5 AND user_id=$6`,
+          [p.date, p.start_time, p.minutes, title, p.id, userId],
+          client,
+        );
+      } else {
+        // Further sittings are their own tasks, linked to the same project or 수행평가, due by the same day.
+        await exec(
+          `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,created_at,updated_at)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,'[]',now(),now())`,
+          [uuid(), userId, title, t.description ?? '', p.date, p.start_time, p.minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.due_date],
+          client,
+        );
+      }
     }
   });
+  const split = new Set(result.placed.filter((p) => p.parts > 1).map((p) => p.id)).size;
+  const tasksPlaced = new Set(result.placed.map((p) => p.id)).size;
   res.json({
     ...result,
     message: result.placed.length
-      ? `${result.placed.length}개 할 일을 빈 시간에 배치했어요.${result.unplaced.length ? ` ${result.unplaced.length}개는 시간이 부족해요.` : ''}`
+      ? `${tasksPlaced}개 할 일을 빈 시간에 넣었어요.${split ? ` 긴 일 ${split}개는 여러 번으로 나눴어요.` : ''}${result.unplaced.length ? ` ${result.unplaced.length}개는 마감 전 빈 시간이 부족해요.` : ''}`
       : '빈 시간이 부족해 배치하지 못했어요.',
   });
 });

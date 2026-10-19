@@ -268,7 +268,7 @@ router.post('/from-calendar', async (req, res) => {
       found.push({ source, id: r.id, title: r.title, date: r.date, kind, subject, done, exists: known.has(`${r.title}|${r.date}`) });
     }
   }
-  for (const e of apple) {
+  for (const e of /** @type {any[]} */ (apple)) {
     if (e.dayIndex > 0) continue;
     const subject = matchSubject(e.title);
     const kind = classify(e.title) ?? (includeSubjects && subject ? /** @type {const} */ ('performance') : null);
@@ -282,7 +282,7 @@ router.post('/from-calendar', async (req, res) => {
     if (twin) { f.exists = true; known.set(`${f.title}|${f.date}`, twin.id); }
   }
   found.sort((a, b) => a.date.localeCompare(b.date));
-  const appleInfo = { linked, events: apple.filter((e) => e.dayIndex === 0).length, error: appleError };
+  const appleInfo = { linked, events: /** @type {any[]} */ (apple).filter((e) => e.dayIndex === 0).length, error: appleError };
   if (!apply) return res.json({ items: found, created: 0, apple: appleInfo });
 
   let created = 0;
