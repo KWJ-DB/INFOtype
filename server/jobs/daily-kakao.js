@@ -11,7 +11,7 @@ const toMin = (/** @type {string} */ t) => Number(t.slice(0, 2)) * 60 + Number(t
 /**
  * Two KakaoTalk messages a day: the evening before (about tomorrow) and in the morning (about today).
  * Checked every minute; a message goes out once its time has come and it has not gone out yet that day,
- * so a missed minute (restart, slow tick) only delays it instead of skipping it. Nothing is sent more than 2 hours late.
+ * so a missed minute (restart, slow tick) only delays it instead of skipping it. Nothing is sent more than 6 hours late.
  */
 export function startDailyKakao() {
   return cron.schedule(
@@ -31,7 +31,7 @@ export function startDailyKakao() {
         ];
         for (const slot of slots) {
           const due = toMin(slot.at);
-          if (s[slot.key] === day || now < due || now > due + 120) continue;
+          if (s[slot.key] === day || now < due || now > due + 360) continue;
           try {
             await sendKakaoMemo(user.id, await dailySummary(user.id, slot.which));
             s[slot.key] = day;

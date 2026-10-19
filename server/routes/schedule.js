@@ -28,8 +28,11 @@ const recurringSchema = z
     end_time: zTime,
     location: zText(180).default(''),
     color: zColor.default(''),
+    valid_from: z.union([zDate, z.null()]).default(null),
+    valid_until: z.union([zDate, z.null()]).default(null),
   })
-  .refine((v) => v.start_time < v.end_time, '끝나는 시간이 시작 시간보다 늦어야 해요.');
+  .refine((v) => v.start_time < v.end_time, '끝나는 시간이 시작 시간보다 늦어야 해요.')
+  .refine((v) => !v.valid_from || !v.valid_until || v.valid_from <= v.valid_until, '적용 시작일이 끝나는 날보다 늦을 수 없어요.');
 
 router.get('/recurring-events', async (req, res) => {
   res.json(await many('SELECT * FROM recurring_events WHERE user_id=$1 ORDER BY weekday, start_time', [req.session.userId]));
@@ -38,9 +41,9 @@ router.post('/recurring-events', async (req, res) => {
   const b = parse(recurringSchema, req.body);
   res.status(201).json(
     await one(
-      `INSERT INTO recurring_events(id,user_id,title,category,weekday,start_time,end_time,location,color,created_at,updated_at)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),now()) RETURNING *`,
-      [uuid(), req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color],
+      `INSERT INTO recurring_events(id,user_id,title,category,weekday,start_time,end_time,location,color,valid_from,valid_until,created_at,updated_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now(),now()) RETURNING *`,
+      [uuid(), req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color, b.valid_from, b.valid_until],
     ),
   );
 });
@@ -50,11 +53,30 @@ router.patch('/recurring-events/:id', async (req, res) => {
   const b = parse(recurringSchema, { ...old, ...req.body });
   res.json(
     await one(
-      `UPDATE recurring_events SET title=$3,category=$4,weekday=$5,start_time=$6,end_time=$7,location=$8,color=$9,updated_at=now()
+      `UPDATE recurring_events SET title=$3,category=$4,weekday=$5,start_time=$6,end_time=$7,location=$8,color=$9,valid_from=$10,valid_until=$11,updated_at=now()
        WHERE id=$1 AND user_id=$2 RETURNING *`,
-      [old.id, req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color],
+      [old.id, req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color, b.valid_from, b.valid_until],
     ),
   );
+});
+// "From this date on it changes": the old entry ends the day before, and a new one with the new details starts on that date.
+router.post('/recurring-events/:id/change-from', async (req, res) => {
+  const old = await one('SELECT * FROM recurring_events WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!old) throw notFound('일정을 찾을 수 없어요.');
+  const from = parse(z.object({ date: zDate }), req.body).date;
+  const b = parse(recurringSchema, { ...old, ...req.body, valid_from: from, valid_until: old.valid_until ?? null });
+  if (old.valid_from && from <= String(old.valid_from).slice(0, 10)) throw badRequest('바뀌는 날은 기존 일정이 시작한 날보다 뒤여야 해요.');
+  const created = await tx(async (c) => {
+    await c.query('UPDATE recurring_events SET valid_until=$3, updated_at=now() WHERE id=$1 AND user_id=$2', [old.id, req.session.userId, addDays(from, -1)]);
+    return (
+      await c.query(
+        `INSERT INTO recurring_events(id,user_id,title,category,weekday,start_time,end_time,location,color,valid_from,valid_until,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now(),now()) RETURNING *`,
+        [uuid(), req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color, b.valid_from, b.valid_until],
+      )
+    ).rows[0];
+  });
+  res.status(201).json(created);
 });
 router.delete('/recurring-events/:id', async (req, res) => {
   if (!(await exec('DELETE FROM recurring_events WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound();
@@ -285,7 +307,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         allDay.push({ kind: 'session', id: x.id, title: label, completed: x.done, assessmentId: x.assessment_id });
       }
     }
-    for (const r of recurring.filter((x) => x.weekday === wd)) {
+    for (const r of recurring.filter((x) => x.weekday === wd && (!x.valid_from || String(x.valid_from).slice(0, 10) <= date) && (!x.valid_until || String(x.valid_until).slice(0, 10) >= date))) {
       const [s, e] = interval(r.start_time, r.end_time);
       // A 휴강 entry at the same time cancels this one date only (e.g. 학원 closed that day).
       const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
