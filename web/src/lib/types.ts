@@ -21,6 +21,7 @@ export interface Settings {
   dailyKakao: boolean;
   dailyKakaoTime: string;
   morningKakaoTime: string;
+  kakaoLast?: { at: string; ok: boolean; error: string };
   dailyStudyGoal: number;
   dayResetHour: number;
   travelBufferMinutes?: number;

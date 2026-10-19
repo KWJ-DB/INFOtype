@@ -257,18 +257,23 @@ function Notifications() {
   const run = useAction();
   const [daily, setDaily] = useState(settings.dailyKakao);
   const [time, setTime] = useState(settings.dailyKakaoTime);
-  const [morning, setMorning] = useState(settings.morningKakaoTime ?? '07:00');
+  const [morning, setMorning] = useState(settings.morningKakaoTime ?? '06:30');
   const kakao = me.integrations.kakao?.connected;
   return (
     <>
-      <Section title="매일 카카오톡 알림" desc="전날 저녁엔 내일 일정을, 아침엔 오늘 일정을 카카오톡 ‘나와의 채팅’으로 보내요.">
+      <Section title="매일 카카오톡 알림" desc="새벽과 아침, 하루에 두 번 그날 일정을 카카오톡 ‘나와의 채팅’으로 보내요.">
         {!kakao ? <p className="muted small">먼저 계정 연결에서 카카오톡을 연결해 주세요.</p> : (
           <div className="stack">
             <label className="check"><input type="checkbox" checked={daily} onChange={(e) => setDaily(e.target.checked)} /> 매일 알림 받기</label>
             <div className="row-wrap">
-              <Field label="전날 저녁 (내일 일정)"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
-              <Field label="아침 (오늘 일정)" hint="비우면 아침 알림은 안 보내요."><input className="input" type="time" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+              <Field label="새벽 (그날 일정)"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+              <Field label="아침 (그날 일정)" hint="비우면 아침 알림은 안 보내요."><input className="input" type="time" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
             </div>
+            {settings.kakaoLast && (
+              <p className={`small ${settings.kakaoLast.ok ? 'muted' : 'danger-text'}`}>
+                마지막 자동 발송 {new Date(settings.kakaoLast.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {settings.kakaoLast.ok ? '성공' : `실패 (${settings.kakaoLast.error})`}
+              </p>
+            )}
             <div className="row">
               <button className="btn btn-primary" onClick={async () => { if (await run(() => patch('/api/settings', { dailyKakao: daily, dailyKakaoTime: time, morningKakaoTime: morning }), '알림 설정을 저장했어요.')) refresh(); }}>저장</button>
               <button className="btn" onClick={() => run(() => post('/api/integrations/kakao/test'), '지금 한 번 보냈어요. 카카오톡을 확인해 주세요.')}>지금 보내 보기</button>
