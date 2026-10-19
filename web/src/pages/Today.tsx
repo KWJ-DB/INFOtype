@@ -54,6 +54,15 @@ export default function Today() {
   };
 
   const nextLesson = day?.blocks.find((b) => b.kind === 'lesson' && !b.cancelled && (b.end ?? 0) > now);
+  // What is on right now and how long is left, for the small chip next to the date.
+  const timed = (day?.blocks ?? []).filter((b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'lunch');
+  const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];
+  const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];
+  const nowChip = current
+    ? { label: blockTitle(current), left: `${durationLabel((current.end as number) - now)} 남음` }
+    : upNext
+      ? { label: '빈 시간', left: `${blockTitle(upNext)}까지 ${durationLabel((upNext.start as number) - now)}` }
+      : null;
   const freeLeft = day?.free.reduce((sum, [s, e]) => sum + Math.max(0, e - Math.max(s, now)), 0) ?? 0;
 
   async function autoPlace() {
@@ -70,6 +79,11 @@ export default function Today() {
         <div>
           <div className="date row">
             {longDate(today)}
+            {nowChip && (
+              <span className="now-chip" title="지금 하는 일과 남은 시간">
+                <i aria-hidden /> 지금 <b>{nowChip.label}</b> · {nowChip.left}
+              </span>
+            )}
             <button className="dday-chip" onClick={() => setDdayOpen(true)} title="D-day 관리">
               {pinned ? <><b>{dday(pinned.date).replace('오늘', 'D-Day')}</b> {pinned.title}</> : '+ D-day'}
             </button>
