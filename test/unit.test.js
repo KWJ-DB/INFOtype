@@ -215,3 +215,12 @@ test('neis without a key reads every 5-row page', async () => {
     globalThis.fetch = original;
   }
 });
+
+test('timetable activities become school events once, across NEIS and 컴시간', async () => {
+  const { timetableEvents } = await import('../server/lib/classify.js');
+  const neisDay = [{ period: 1, subject: '국어' }, { period: 6, subject: '동아리활동' }, { period: 7, subject: '동아리활동' }];
+  const comciDay = [{ period: 6, subject: '동아리활동' }, { period: 7, subject: '동아리활동' }, { period: 5, subject: '창체' }];
+  const found = timetableEvents([neisDay, comciDay], []);
+  assert.deepEqual(found.map((f) => f.title), ['동아리활동 · 6~7교시', '창체 · 5교시']);
+  assert.deepEqual(timetableEvents([neisDay], ['동아리 활동']), []);
+});
