@@ -39,7 +39,7 @@ export default function Study() {
           <div className="between"><h2>오늘 공부</h2><span className="small muted">목표 {durationLabel(goal)} · {Math.round(pct * 100)}%</span></div>
           <b className="num" style={{ fontSize: 40, lineHeight: 1.1 }}>{durationLabel(todayTotal) || '0분'}</b>
           <div className="progress"><i style={{ width: `${pct * 100}%`, background: pct >= 1 ? 'var(--ok)' : undefined }} /></div>
-          <p className="small muted">그린램프 공부 시간은 저녁 8시와 새벽 1시 반에 자동으로 가져와요.</p>
+          <p className="small muted">그린램프 공부 시간은 30분마다 자동으로 가져와요.</p>
         </section>
 
         <div className="stack-lg">

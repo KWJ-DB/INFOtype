@@ -391,7 +391,7 @@ function GreenlampPanel() {
   const qc = useQueryClient();
   return (
     <div className="row-wrap">
-      <span className="tiny muted">매일 저녁 8시와 새벽 1시 30분에 새로 가져와요. 사이트에 들어올 때도 하루 한 번 확인해요.</span>
+      <span className="tiny muted">30분마다 새로 가져와요. 사이트에 들어올 때도 하루 한 번 확인해요.</span>
       <button className="btn btn-sm" onClick={async () => {
         const r = await run(() => post<{ yesterday: number; total: number; days: number } | null>('/api/integrations/greenlamp/sync'));
         if (r) { qc.invalidateQueries(); run(async () => r, `어제 ${Math.floor(r.yesterday / 60)}시간 ${r.yesterday % 60}분 · 이번 이용기간 총 ${Math.floor(r.total / 60)}시간 ${r.total % 60}분`); }
