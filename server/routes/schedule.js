@@ -190,6 +190,9 @@ router.delete('/timetable', async (req, res) => {
 // Week view + free time ---------------------------------------------------------
 
 /** "영어A", "영어 Ⅱ", "수학1" → "영어", "수학": the subject without its section/level suffix. */
+/** Names the school gives to activity periods whose real name (스포츠, 영화감상 …) only I know. */
+const GENERIC_ACTIVITY = /^(동아리|창체|창의적\s*체험|자율활동|특별활동|스포츠클럽)/;
+
 export const baseSubject = (/** @type {string} */ name) =>
   String(name || '').replace(/[\s()（）]/g, '').replace(/[A-Za-zⅠⅡⅢⅣⅤ0-9]+$/u, '') || String(name || '').trim();
 
@@ -263,6 +266,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       // 컴시간 already names my section (영어A…) and marks the lessons changed this week.
       const day = comci?.days.get(date);
       dayLessons = (day?.lessons ?? []).map((n) => {
+        const mine = GENERIC_ACTIVITY.test(n.subject) ? fixedDay.find((x) => x.period === n.period) : null;
+        if (mine) return { id: `comci-${date}-${n.period}`, period: n.period, subject: mine.subject, start_time: mine.start_time, end_time: mine.end_time, room: mine.room, color: mine.color, grade_level: null, class_name: '', changed: false, was: '' };
         if (n.changed) timetableChanges.push({ period: n.period, type: n.was ? 'changed' : 'added', subject: n.subject, was: n.was });
         return { id: `comci-${date}-${n.period}`, period: n.period, subject: n.subject, start_time: null, end_time: null, room: '', color: '', grade_level: null, class_name: '', changed: n.changed, was: n.was };
       });
@@ -272,12 +277,14 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       dayLessons = fromSchool.map((n) => {
         const fixed = /** @type {any} */ (fixedDay.find((x) => x.period === n.period));
         // Same subject as my fixed timetable (영어A vs 영어): keep my name, room and times.
-        const same = Boolean(fixed) && (fixed.subject === n.subject || baseSubject(fixed.subject) === baseSubject(n.subject));
+        // The school (and 컴시간) call 스포츠클럽 etc. just "동아리" or "창체": when my own timetable names that period, my name stands.
+        const generic = Boolean(fixed) && GENERIC_ACTIVITY.test(n.subject);
+        const same = Boolean(fixed) && (generic || fixed.subject === n.subject || baseSubject(fixed.subject) === baseSubject(n.subject));
         // The school lists only the plain subject; my own section name (기가A, 영어B…) comes from my settings.
         const alias = settings.subjectAliases?.[n.subject];
         // 컴시간 names the lesson of that period (NEIS lists 스포츠클럽 as 동아리 and the like).
         const comciName = comci?.days.get(date)?.lessons.find((c) => c.period === n.period)?.subject;
-        const shown = comciName || (same ? fixed.subject : alias || n.subject);
+        const shown = generic ? fixed.subject : comciName || (same ? fixed.subject : alias || n.subject);
         let changed = false;
         if (fixedDay.length && fromSchool.length) {
           if (!fixed) { changed = true; timetableChanges.push({ period: n.period, type: 'added', subject: n.subject, was: '' }); }
