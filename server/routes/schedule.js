@@ -296,9 +296,18 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
           color: same ? fixed.color : '', grade_level: null, class_name: '', changed, was: changed && fixed ? fixed.subject : '',
         };
       });
+      // 나이스 often leaves out activity periods (동아리, 체험 …) that 컴시간 has: on a day 나이스 has lessons for, those periods are filled in from 컴시간.
+      if (fromSchool.length) {
+        for (const c of comci?.days.get(date)?.lessons ?? []) {
+          if (dayLessons.some((l) => l.period === c.period)) continue;
+          const fixed = /** @type {any} */ (fixedDay.find((x) => x.period === c.period));
+          dayLessons.push({ id: `comci-${date}-${c.period}`, period: c.period, subject: c.subject, start_time: fixed?.start_time ?? null, end_time: fixed?.end_time ?? null, room: fixed?.room ?? '', color: fixed?.color ?? '', grade_level: null, class_name: '', changed: false, was: '' });
+        }
+        dayLessons.sort((a, b) => a.period - b.period);
+      }
       if (fixedDay.length && fromSchool.length) {
         for (const f of fixedDay) {
-          if (!fromSchool.some((n) => n.period === f.period)) timetableChanges.push({ period: f.period, type: 'removed', subject: '', was: f.subject });
+          if (!dayLessons.some((n) => n.period === f.period)) timetableChanges.push({ period: f.period, type: 'removed', subject: '', was: f.subject });
         }
       }
     } else {
