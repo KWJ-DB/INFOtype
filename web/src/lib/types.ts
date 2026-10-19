@@ -52,6 +52,8 @@ export type Priority = 'low' | 'normal' | 'high';
 
 export interface Task {
   id: string;
+  /** Takes the whole day: shown on the day, never placed into free time. */
+  all_day?: boolean;
   title: string;
   description: string;
   due_date: string;
@@ -110,6 +112,7 @@ export const blockTitle = (b: { title: string; dayIndex?: number; dayCount?: num
   b.dayCount && b.dayCount > 1 ? `${b.title} (${b.dayIndex}/${b.dayCount}일)` : b.title;
 
 export interface Block {
+  allDayTask?: boolean;
   kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external' | 'lunch' | 'session' | 'assessment' | 'academic' | 'meal' | 'trip';
   id: string;
   title: string;

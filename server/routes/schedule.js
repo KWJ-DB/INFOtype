@@ -305,8 +305,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       blocks.push({ kind: 'change', id: c.id, title: c.title, category: c.category, start: s, end: e, location: c.location });
     }
     for (const t of tasks.filter((x) => x.due_date === date)) {
-      if (!t.start_time) {
-        allDay.push({ kind: 'task', id: t.id, title: t.title, completed: t.completed, priority: t.priority, duration: t.duration_minutes });
+      if (!t.start_time || t.all_day) {
+        allDay.push({ kind: 'task', id: t.id, title: t.title, completed: t.completed, priority: t.priority, duration: t.duration_minutes, allDayTask: Boolean(t.all_day) });
         continue;
       }
       const [s, e] = late(interval(t.start_time, null, t.duration_minutes));
