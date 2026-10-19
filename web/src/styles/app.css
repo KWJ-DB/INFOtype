@@ -1211,3 +1211,8 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
 .home-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; align-items: start; }
 .home-more:empty { display: none; }
 @media (max-width: 640px) { .home-more { grid-template-columns: 1fr; gap: 16px; } }
+/* Small "now" chip next to today's date: what's on and how long is left. */
+.now-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-chip b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.now-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); flex: none; }
+.hello .date.row { flex-wrap: wrap; row-gap: 6px; }
