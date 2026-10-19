@@ -55,14 +55,12 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, chunk?: number, minPart?: number }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, minPart?: number }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[] }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
   const step = opts.step ?? 5;
   const gap = opts.breakMinutes ?? 10;
-  // Long work is split into sittings of at most `chunk` minutes, spread over the days before it is due.
-  const chunk = opts.chunk ?? 50;
   const minPart = opts.minPart ?? 20;
   const slots = Object.fromEntries(Object.entries(freeByDate).map(([d, list]) => [d, list.map((x) => /** @type {Interval} */ ([...x]))]));
   const dates = Object.keys(slots).sort();
@@ -93,25 +91,22 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     const days = dates.filter((d) => d <= task.due_date);
     /** @type {{ date: string, start: number, len: number }[]} */
     const got = [];
-    if (need <= chunk) {
-      // Short: one sitting, as early as it fits.
-      for (const d of days) {
-        const t = take(d, need, need);
-        if (t) { got.push({ date: d, ...t }); break; }
-      }
+    // First choice: the whole task in one free gap, the earliest one before it is due.
+    for (const d of days) {
+      const t = take(d, need, need);
+      if (t) { got.push({ date: d, ...t }); break; }
     }
     if (!got.length) {
-      // Long (or no single gap fits): split into sittings, one per day first, then more per day if needed.
+      // No single gap is long enough: fill the earliest gaps before the deadline, in pieces of at least `minPart`.
       let left = need;
-      const size = Math.min(chunk, Math.max(minPart, Math.ceil(need / Math.max(1, Math.ceil(need / chunk)))));
-      for (let round = 0; round < 3 && left > 0; round++) {
-        for (const d of days) {
-          if (left <= 0) break;
-          if (round === 0 && got.some((g) => g.date === d)) continue;
-          const want = Math.min(size, left);
-          const t = take(d, want, Math.min(want, minPart));
-          if (t) { got.push({ date: d, ...t }); left -= t.len; }
+      for (const d of days) {
+        while (left > 0) {
+          const t = take(d, left, Math.min(left, minPart));
+          if (!t) break;
+          got.push({ date: d, ...t });
+          left -= t.len;
         }
+        if (left <= 0) break;
       }
       if (left > 0) {
         // Not enough room before it is due: give the time back and leave the task as it was.

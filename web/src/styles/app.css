@@ -1079,3 +1079,8 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
 .score-input .input { width: 92px; font-size: 22px; font-weight: 700; text-align: right; min-height: 44px; }
 .score-input small { color: var(--muted); }
 .score-links { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.quick-add { flex-wrap: wrap; }
+.quick-add .grow { min-width: 160px; }
+.quick-add .quick-date { width: 150px; flex: none; }
+.quick-add .quick-min { width: 104px; flex: none; }
+@media (max-width: 600px) { .quick-add .quick-date, .quick-add .quick-min { flex: 1; width: auto; } }

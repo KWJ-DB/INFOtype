@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Flag, Link2, ListChecks, Play, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { del, patch, post } from '../lib/api';
-import { dday, durationLabel, shortDate, todayKST } from '../lib/format';
+import { addDays, dday, durationLabel, shortDate, todayKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
 import { useTimer } from './timer';
 import { useSession } from '../lib/session';
@@ -96,10 +96,19 @@ export const RECURRENCE_LABEL: Record<Recurrence, string> = { daily: '매일', w
 
 type Draft = Partial<Task> & { title: string };
 
+/** A task without a time goes into the earliest free time before its deadline (whole if it fits, otherwise in pieces). */
+export async function placeTask(id: string, deadline: string | null | undefined) {
+  const today = todayKST();
+  const end = deadline && deadline > today ? deadline : today;
+  const cap = addDays(today, 31);
+  return post<{ placed: { date: string; start_time: string; minutes: number; parts: number }[]; message: string }>('/api/tasks/auto-place', { from: today, to: end > cap ? cap : end, ids: [id] });
+}
+
 export function TaskDialog({ task, preset, onClose }: { task?: Task | null; preset?: Partial<Task>; onClose: () => void }) {
   const invalidate = useInvalidateTime();
   const run = useAction();
   const confirm = useConfirm();
+  const toast = useToast();
   const [d, setD] = useState<Draft>({
     title: '',
     description: '',
@@ -129,8 +138,17 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       recurrence: d.recurrence ?? null,
       subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
     };
-    const ok = await run(() => (task ? patch(`/api/tasks/${task.id}`, body) : post('/api/tasks', body)), task ? '저장했어요.' : '할 일을 추가했어요.');
+    if (!task && !body.start_time && !body.deadline) {
+      toast('언제까지 해야 하는지 마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.', 'error');
+      return;
+    }
+    const ok = await run(() => (task ? patch<Task>(`/api/tasks/${task.id}`, body) : post<Task>('/api/tasks', body)));
     if (ok) {
+      // A new task without a time goes straight into free time before its deadline.
+      if (!task && !body.start_time) {
+        const r = await run(() => placeTask(ok.id, body.deadline));
+        toast(r?.placed.length ? `${shortDate(r.placed[0].date)} ${r.placed[0].start_time}${r.placed[0].parts > 1 ? ` 등 ${r.placed[0].parts}번에 나눠` : '에'} 넣었어요.` : '마감 전에 빈 시간이 없어 날짜만 정해 뒀어요.');
+      } else toast(task ? '저장했어요.' : '할 일을 추가했어요.');
       await invalidate();
       onClose();
     }
@@ -168,23 +186,18 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
           <input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={220} autoFocus placeholder="예: 2학년 수행평가 채점" />
         </Field>
         <div className="grid-3">
-          <Field label="날짜">
-            <input className="input" type="date" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
+          <Field label="마감일" hint={task ? '이 날까지 끝내요.' : '꼭 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.'}>
+            <input className="input" type="date" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} required={!task && !d.start_time} />
           </Field>
-          <Field label="시작 시간" hint="비워 두면 빈 시간에 자동 배치할 수 있어요.">
-            <input className="input" type="time" value={d.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
-          </Field>
-          <Field label="걸리는 시간">
+          <Field label="걸리는 시간" hint="빈 시간에 통째로 들어가면 그대로, 아니면 나눠 넣어요.">
             <select className="select" value={d.duration_minutes} onChange={(e) => set('duration_minutes', Number(e.target.value))}>
-              {[10, 15, 20, 30, 40, 45, 50, 60, 90, 120, 150, 180, 240].map((m) => (
+              {[10, 15, 20, 30, 40, 45, 50, 60, 90, 120, 150, 180, 240, 300, 360].map((m) => (
                 <option key={m} value={m}>
                   {durationLabel(m)}
                 </option>
               ))}
             </select>
           </Field>
-        </div>
-        <div className="grid-2">
           <Field label="중요도">
             <select className="select" value={d.priority} onChange={(e) => set('priority', e.target.value as Task['priority'])}>
               <option value="high">중요</option>
@@ -192,8 +205,13 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
               <option value="low">낮음</option>
             </select>
           </Field>
-          <Field label="마감일" hint="날짜와 다르면 마감을 따로 표시해요.">
-            <input className="input" type="date" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} />
+        </div>
+        <div className="grid-2">
+          <Field label="할 날 (선택)" hint="비워 두면 알아서 정해요.">
+            <input className="input" type="date" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
+          </Field>
+          <Field label="시작 시간 (선택)" hint="정해진 시간이 있을 때만 넣어요.">
+            <input className="input" type="time" value={d.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
           </Field>
         </div>
         <div className="grid-2">
@@ -227,8 +245,11 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
 /** Inline "type and press enter" adder. */
 export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: Partial<Task>; placeholder?: string }) {
   const [title, setTitle] = useState('');
+  const [deadline, setDeadline] = useState(date ?? '');
+  const [minutes, setMinutes] = useState(30);
   const invalidate = useInvalidateTime();
   const run = useAction();
+  const toast = useToast();
   return (
     <form
       className="quick-add"
@@ -236,12 +257,26 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
         e.preventDefault();
         const t = title.trim();
         if (!t) return;
+        if (!deadline) {
+          toast('마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.', 'error');
+          (e.currentTarget.querySelector('input[type=date]') as HTMLInputElement | null)?.focus();
+          return;
+        }
         setTitle('');
-        await run(() => post('/api/tasks', { title: t, due_date: date ?? todayKST(), ...extra }));
+        const row = await run(() => post<Task>('/api/tasks', { title: t, due_date: todayKST() > deadline ? deadline : todayKST(), deadline, duration_minutes: minutes, ...extra }));
+        if (row) {
+          const r = await run(() => placeTask(row.id, deadline));
+          if (r?.placed.length) toast(`${t} → ${shortDate(r.placed[0].date)} ${r.placed[0].start_time}${r.placed[0].parts > 1 ? ` 등 ${r.placed[0].parts}번` : ''}`);
+          else toast('마감 전에 빈 시간이 없어 시간은 비워 뒀어요.');
+        }
         invalidate();
       }}
     >
-      <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={placeholder ?? '할 일을 입력하고 Enter'} aria-label="빠른 할 일 추가" maxLength={220} />
+      <input className="input grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={placeholder ?? '할 일을 입력하고 Enter'} aria-label="빠른 할 일 추가" maxLength={220} />
+      <input className="input quick-date" type="date" value={deadline} min={todayKST()} onChange={(e) => setDeadline(e.target.value)} aria-label="마감일" title="마감일" />
+      <select className="select quick-min" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="걸리는 시간">
+        {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
+      </select>
       <button className="btn" disabled={!title.trim()}>
         추가
       </button>
