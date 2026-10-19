@@ -20,6 +20,7 @@ export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'assessment') return CATEGORY_COLORS['학교'];
   if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS['학교'];
   if (b.kind === 'lunch') return '#a3a8b0';
+  if (b.kind === 'meal') return CATEGORY_COLORS['집'];
   if (b.kind === 'session') return '#e0662f';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
   if (b.kind === 'task') {
@@ -32,7 +33,7 @@ export function blockColor(b: Block, settings: Settings) {
 
 export function blockLabel(b: Block) {
   if (b.kind === 'lesson') return [b.note ?? '', b.period ? `${b.period}교시` : '', b.changed ? (b.was ? `${b.was}에서 변경` : '시간표 변경') : '', b.room].filter(Boolean).join(' · ');
-  if (b.kind === 'lunch') return '';
+  if (b.kind === 'lunch' || b.kind === 'meal') return '';
   if (b.kind === 'session') return '수행평가';
   if (b.kind === 'external') return [b.category, b.source].filter(Boolean).join(' · ');
   if (b.kind === 'assessment') return '수행평가·시험';

@@ -107,7 +107,8 @@ router.post('/auto-place', async (req, res) => {
   const tasks = await many(`SELECT *, COALESCE(deadline, due_date)::text AS due_date, due_date::text AS day FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND due_date BETWEEN $2 AND $3${extra}`, params);
   if (!tasks.length) return res.json({ placed: [], unplaced: [], message: '시간을 정할 할 일이 없어요.' });
   const { free } = await busyForRange(userId, from, to);
-  const result = autoPlace(/** @type {any[]} */ (tasks), free);
+  // Tasks keep the same 15 minutes between them as other plans do.
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15 });
   const byId = new Map(tasks.map((t) => [t.id, t]));
   await tx(async (client) => {
     for (const p of result.placed) {
