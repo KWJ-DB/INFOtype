@@ -1208,3 +1208,6 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
   .timeline-scroll { max-height: 62dvh; }
 }
 .study-span button { text-align: center; justify-content: center; }
+.home-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; align-items: start; }
+.home-more:empty { display: none; }
+@media (max-width: 640px) { .home-more { grid-template-columns: 1fr; gap: 16px; } }
