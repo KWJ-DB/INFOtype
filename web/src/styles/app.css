@@ -1114,3 +1114,17 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
 .month-chip.is-task { background: var(--surface); border: 1px dashed var(--line-strong); border-left: 3px solid var(--c); }
 .month-chip.is-done { opacity: 0.5; text-decoration: line-through; }
 @media (max-width: 640px) { .month-cell { min-height: 78px; padding: 3px; } .month-chip { font-size: 10.5px; padding: 0 3px; } }
+
+/* Study calendar: one cell per day, shaded by how much was studied against the goal. */
+.study-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.study-cal-head { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
+.study-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; aspect-ratio: 1 / 0.82; min-height: 44px; border: 0; border-radius: 8px; background: var(--sunken); color: var(--ink); cursor: pointer; padding: 2px; }
+.study-day b { font-size: 12.5px; font-weight: 600; }
+.study-day small { font-size: 10.5px; color: inherit; opacity: 0.85; }
+.study-day.lvl-1 { background: color-mix(in srgb, var(--accent, #2f5bea) 16%, var(--surface)); }
+.study-day.lvl-2 { background: color-mix(in srgb, var(--accent, #2f5bea) 34%, var(--surface)); }
+.study-day.lvl-3 { background: color-mix(in srgb, var(--accent, #2f5bea) 58%, var(--surface)); color: #fff; }
+.study-day.lvl-4 { background: var(--accent, #2f5bea); color: #fff; }
+.study-day.is-out { opacity: 0.4; }
+.study-day.is-today { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.study-day.is-picked { outline: 2px solid var(--accent, #2f5bea); outline-offset: 1px; }
