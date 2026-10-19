@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom';
+import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
@@ -10,6 +10,7 @@ import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../compon
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/tasks';
 import { CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
+import { MonthView } from './MonthView';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
 const CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
@@ -17,6 +18,7 @@ const CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '�
 export default function Schedule() {
   const tabs = [
     { to: '/schedule', label: '주간', end: true },
+    { to: '/schedule/month', label: '월간' },
     { to: '/schedule/timetable', label: '고정 시간표' },
     { to: '/schedule/recurring', label: '반복 일정' },
     { to: '/schedule/changes', label: '이번 주 변동' },
@@ -38,6 +40,7 @@ export default function Schedule() {
       </nav>
       <Routes>
         <Route index element={<WeekView />} />
+        <Route path="month" element={<MonthView />} />
         <Route path="timetable" element={<TimetableEditor />} />
         <Route path="recurring" element={<RecurringList />} />
         <Route path="changes" element={<ChangesList />} />
@@ -49,7 +52,8 @@ export default function Schedule() {
 /* Week view ------------------------------------------------------------------ */
 function WeekView() {
   const { settings } = useSession();
-  const [from, setFrom] = useState(() => viewWeekOf(todayKST()));
+  const picked = (useLocation().state as { week?: string } | null)?.week;
+  const [from, setFrom] = useState(() => (picked ? mondayOf(picked) : viewWeekOf(todayKST())));
   const [external, setExternal] = useState(true);
   const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
   const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number } | null>(null);

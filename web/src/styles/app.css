@@ -1100,3 +1100,17 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
 .tl-block.is-lesson { background: color-mix(in srgb, var(--gc, var(--line-strong)) 7%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); border-left: 3px solid color-mix(in srgb, var(--gc, var(--line-strong)) 55%, var(--surface)); color: var(--muted); }
 .tl-block.is-lesson strong { font-weight: 500; color: var(--ink-2, var(--muted)); }
 .tl-block.is-lesson small { color: var(--faint); }
+
+/* Month view */
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.month-head { padding: 8px 6px; text-align: center; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.month-cell { display: flex; flex-direction: column; gap: 3px; min-height: 104px; padding: 6px; text-align: left; background: var(--surface); border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: pointer; min-width: 0; }
+.month-cell:nth-child(7n+14) { border-right: 0; }
+.month-cell:hover { background: var(--surface-2); }
+.month-cell.is-out { opacity: 0.45; }
+.month-cell b { font-size: 13px; font-weight: 600; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; }
+.month-cell.is-today b { background: var(--accent, #2f5bea); color: #fff; }
+.month-chip { display: flex; font-size: 11.5px; line-height: 1.3; padding: 1px 5px; border-radius: 4px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 12%, var(--surface)); color: var(--ink); min-width: 0; }
+.month-chip.is-task { background: var(--surface); border: 1px dashed var(--line-strong); border-left: 3px solid var(--c); }
+.month-chip.is-done { opacity: 0.5; text-decoration: line-through; }
+@media (max-width: 640px) { .month-cell { min-height: 78px; padding: 3px; } .month-chip { font-size: 10.5px; padding: 0 3px; } }
