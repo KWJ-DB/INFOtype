@@ -440,8 +440,12 @@ router.get('/schedule/free-periods', async (req, res) => {
 router.get('/schedule/changes', async (req, res) => {
   const from = todayKST();
   const { days } = await busyForRange(req.session.userId, from, addDays(from, 13), { external: false });
-  // Only lessons whose subject changed; days that are simply off or full of school events are the 학사일정's business.
-  const subjectChanges = (/** @type {any} */ d) => d.timetableChanges.filter((/** @type {any} */ c) => c.type === 'changed');
+  // Lessons whose subject changed. On exam days (기말고사 …) the whole day differs, so every change of that day is kept.
+  const EXAM = /고사|시험|평가/;
+  const subjectChanges = (/** @type {any} */ d) => {
+    const examDay = d.allDay.some((/** @type {any} */ x) => x.kind === 'academic' && EXAM.test(x.title));
+    return d.timetableChanges.filter((/** @type {any} */ c) => examDay || c.type === 'changed' || EXAM.test(c.subject || ''));
+  };
   res.json(days.filter((d) => subjectChanges(d).length).map((d) => ({ date: d.date, weekday: d.weekday, items: subjectChanges(d) })));
 });
 
