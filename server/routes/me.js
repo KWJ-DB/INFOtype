@@ -30,6 +30,8 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     dayEnd: '23:59',
     timetableColorBy: 'subject',
     dayResetHour: 4,
+    travelBufferMinutes: 15,
+    autoDinner: true,
     projectCategories: ['학교', '개인', '가족'],
     periods: DEFAULT_PERIODS,
     lunchStart: '12:10',
@@ -91,6 +93,8 @@ const settingsSchema = z
     dailyKakaoTime: zTime,
     dailyStudyGoal: zInt(10, 960),
     dayResetHour: zInt(0, 6),
+    travelBufferMinutes: zInt(0, 60),
+    autoDinner: zBool,
     subjects: z.array(zText(20).min(1)).max(20),
     subjectAliases: z.record(zText(30).min(1), zText(30).min(1)).refine((o) => Object.keys(o).length <= 40, '너무 많아요.'),
   })

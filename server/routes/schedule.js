@@ -338,7 +338,23 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
 
     blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
-    const busy = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => /** @type {[number, number]} */ ([b.start, b.end]));
+    // 15 minutes are kept clear around everything for getting from one place to the next.
+    const buffer = Number.isFinite(Number(settings.travelBufferMinutes)) ? Number(settings.travelBufferMinutes) : 15;
+    const pad = (/** @type {[number, number]} */ [a, b]) => /** @type {[number, number]} */ ([a - buffer, b + buffer]);
+    const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end]));
+    // Dinner: 30 minutes in the evening, at the first time from 17:30 that is clear of everything (with travel time).
+    if (settings.autoDinner !== false) {
+      const len = 30;
+      for (let t = 17 * 60 + 30; t + len <= 22 * 60 + 30; t += 5) {
+        if (!taken.some(([a, b]) => t < b && t + len > a)) {
+          blocks.push({ kind: 'meal', id: `dinner-${date}`, title: '저녁', category: '집', start: t, end: t + len });
+          taken.push(pad([t, t + len]));
+          blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+          break;
+        }
+      }
+    }
+    const busy = taken;
     const today = todayKST(settings.dayResetHour);
     let windowStart = dayStart;
     if (date === today) {
