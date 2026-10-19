@@ -43,12 +43,12 @@ export function blockLabel(b: Block) {
   return [b.category, b.location].filter(Boolean).join(' · ');
 }
 
-/** The all-day row shows the school's academic calendar (학사일정) only. */
-export const topRow = (blocks: Block[]) => blocks.filter((b) => b.kind === 'academic');
+/** The all-day row shows the school's academic calendar (학사일정) and all-day tasks. */
+export const topRow = (blocks: Block[]) => blocks.filter((b) => b.kind === 'academic' || (b.kind === 'task' && b.allDayTask));
 
 /** Style for an all-day chip: a bar and a light wash in the block's colour. */
 export function chipStyle(b: Block, settings: Settings): CSSProperties | undefined {
-  if (b.kind === 'task') return undefined;
+  if (b.kind === 'task') return { boxShadow: 'inset 3px 0 0 var(--ink)', background: 'var(--surface)', border: '1px dashed var(--line-strong)', color: 'var(--ink)' };
   const c = blockColor(b, settings);
   return c ? { boxShadow: `inset 3px 0 0 ${c}`, background: `color-mix(in srgb, ${c} 12%, var(--surface))`, color: 'var(--ink)' } : undefined;
 }

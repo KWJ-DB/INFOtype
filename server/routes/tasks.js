@@ -27,6 +27,7 @@ const taskSchema = z.object({
   deadline: z.union([z.literal(''), z.null(), zDate]).transform((v) => v || null).default(null),
   recurrence: z.union([z.null(), z.literal(''), z.enum(['daily', 'weekdays', 'weekly', 'monthly'])]).transform((v) => v || null).default(null),
   subtasks: z.array(z.object({ title: zText(200).min(1), done: z.boolean().default(false) })).max(50).default([]),
+  all_day: z.boolean().default(false),
 });
 const patchSchema = taskSchema.partial();
 
@@ -52,9 +53,9 @@ router.post('/', async (req, res) => {
   const b = parse(taskSchema, req.body);
   await checkLinks(req.session.userId, b);
   const row = await one(
-    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now(),now()) RETURNING *`,
-    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks)],
+    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day],
   );
   res.status(201).json(row);
 });
@@ -64,6 +65,7 @@ router.patch('/:id', async (req, res) => {
   await checkLinks(req.session.userId, patch);
   const before = await one('SELECT * FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!before) throw notFound('할 일을 찾을 수 없어요.');
+  if (patch.all_day) patch.start_time = null;
   const { sql, values, count } = buildSet(patch, 3);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
@@ -75,10 +77,10 @@ router.patch('/:id', async (req, res) => {
     const exists = await one('SELECT id FROM tasks WHERE user_id=$1 AND title=$2 AND recurrence=$3 AND due_date=$4', [req.session.userId, row.title, row.recurrence, date]);
     if (!exists) {
       next = await one(
-        `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,recurrence,subtasks,created_at,updated_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now(),now()) RETURNING *`,
+        `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,recurrence,subtasks,all_day,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now(),now()) RETURNING *`,
         [uuid(), req.session.userId, row.title, row.description, date, row.start_time, row.duration_minutes, row.category, row.priority, row.project_id, row.assessment_id, row.recurrence,
-          JSON.stringify((row.subtasks || []).map((/** @type {any} */ s) => ({ ...s, done: false })))],
+          JSON.stringify((row.subtasks || []).map((/** @type {any} */ s) => ({ ...s, done: false }))), row.all_day],
       );
     }
   }
@@ -107,7 +109,7 @@ router.post('/auto-place', async (req, res) => {
   // Untimed tasks in the window, plus overdue ones from the last two weeks (those go in as soon as possible).
   const tasks = await many(
     `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text
-     FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
+     FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND NOT all_day AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
     params,
   );
   if (!tasks.length) return res.json({ placed: [], unplaced: [], message: '시간을 정할 할 일이 없어요.' });

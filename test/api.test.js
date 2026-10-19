@@ -941,3 +941,18 @@ test('daily Kakao summary covers tomorrow: school calendar, lessons, schedule, t
   assert.match(text, /할 일\n· 19:00 내일 제출 확인/);
   assert.doesNotMatch(text, /\(주제\)|undefined/);
 });
+
+test('all-day tasks show on their day and are never placed into free time', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = addDays(mondayOf(addDays(todayKST(), 7)), 1);
+  const r = await c.post('/api/tasks', { title: '체험학습', due_date: day, all_day: true, start_time: '10:00' });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.all_day, true);
+  assert.equal(r.data.start_time, null);
+  const placed = await c.post('/api/tasks/auto-place', { from: day, to: day });
+  assert.ok(!placed.data.placed.some((/** @type {any} */ p) => p.id === r.data.id));
+  const week = await c.get(`/api/schedule/week?from=${day}&days=1`);
+  const chip = week.data.days[0].allDay.find((/** @type {any} */ b) => b.id === r.data.id);
+  assert.equal(chip.allDayTask, true);
+});

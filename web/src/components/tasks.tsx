@@ -78,7 +78,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
               {task.start_time}
             </span>
           )}
-          <span>{durationLabel(task.duration_minutes)}</span>
+          <span>{task.all_day ? '하루 종일' : durationLabel(task.duration_minutes)}</span>
           {task.deadline && task.deadline !== task.due_date && <span className="warn-text">마감 {shortDate(task.deadline)}</span>}
           {task.priority === 'high' && (
             <span className="row danger-text" style={{ gap: 3 }}>
@@ -140,15 +140,17 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       deadline: d.deadline ?? null,
       recurrence: d.recurrence ?? null,
       subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
+      all_day: Boolean(d.all_day),
     };
-    if (!task && !body.start_time && !body.deadline) {
+    if (body.all_day) body.start_time = null;
+    if (!task && !body.all_day && !body.start_time && !body.deadline) {
       toast('언제까지 해야 하는지 마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.', 'error');
       return;
     }
     const ok = await run(() => (task ? patch<Task>(`/api/tasks/${task.id}`, body) : post<Task>('/api/tasks', body)));
     if (ok) {
       // A new task without a time goes straight into free time before its deadline.
-      if (!task && !body.start_time) {
+      if (!task && !body.start_time && !body.all_day) {
         const r = await run(() => placeTask(ok.id, body.deadline));
         toast(r?.placed.length ? `${shortDate(r.placed[0].date)} ${r.placed[0].start_time}${r.placed[0].parts > 1 ? ` 등 ${r.placed[0].parts}번에 나눠` : '에'} 넣었어요.` : '마감 전에 빈 시간이 없어 날짜만 정해 뒀어요.');
       } else toast(task ? '저장했어요.' : '할 일을 추가했어요.');
@@ -188,6 +190,24 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         <Field label="할 일">
           <input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={220} autoFocus placeholder="예: 2학년 수행평가 채점" />
         </Field>
+        <label className="check">
+          <input type="checkbox" checked={Boolean(d.all_day)} onChange={(e) => set('all_day', e.target.checked)} /> 하루 종일 하는 일 (시간에 넣지 않고 그날 위에 표시)
+        </label>
+        {d.all_day ? (
+          <div className="grid-2">
+            <Field label="날짜">
+              <input className="input" type="date" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
+            </Field>
+            <Field label="중요도">
+              <select className="select" value={d.priority} onChange={(e) => set('priority', e.target.value as Task['priority'])}>
+                <option value="high">중요</option>
+                <option value="normal">보통</option>
+                <option value="low">낮음</option>
+              </select>
+            </Field>
+          </div>
+        ) : (
+        <>
         <div className="grid-3">
           <Field label="마감일" hint={task ? '이 날까지 끝내요.' : '꼭 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.'}>
             <input className="input" type="date" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} required={!task && !d.start_time} />
@@ -217,6 +237,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             <input className="input" type="time" value={d.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
           </Field>
         </div>
+        </>
+        )}
         <div className="grid-2">
           <Field label="반복" hint="완료하면 다음 날짜에 새로 만들어져요.">
             <select className="select" value={d.recurrence ?? ''} onChange={(e) => set('recurrence', (e.target.value || null) as Recurrence | null)}>
@@ -261,11 +283,17 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
         const t = title.trim();
         if (!t) return;
         if (!deadline) {
-          toast('마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.', 'error');
+          toast(minutes === 0 ? '하루 종일 할 날짜를 넣어 주세요.' : '마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.', 'error');
           (e.currentTarget.querySelector('input[type=date]') as HTMLInputElement | null)?.focus();
           return;
         }
         setTitle('');
+        if (minutes === 0) {
+          // 하루 종일: on that day, above the timeline, never placed into free time.
+          if (await run(() => post<Task>('/api/tasks', { title: t, due_date: deadline, all_day: true, ...extra }))) toast(`${t} → ${shortDate(deadline)} 하루 종일`);
+          invalidate();
+          return;
+        }
         const row = await run(() => post<Task>('/api/tasks', { title: t, due_date: todayKST() > deadline ? deadline : todayKST(), deadline, duration_minutes: minutes, ...extra }));
         if (row) {
           const r = await run(() => placeTask(row.id, deadline));
@@ -279,6 +307,7 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       <input className="input quick-date" type="date" value={deadline} min={todayKST()} onChange={(e) => setDeadline(e.target.value)} aria-label="마감일" title="마감일" />
       <select className="select quick-min" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="걸리는 시간">
         {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
+        <option value={0}>하루 종일</option>
       </select>
       <button className="btn" disabled={!title.trim()}>
         추가
