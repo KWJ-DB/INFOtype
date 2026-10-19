@@ -361,6 +361,15 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       }
       blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
     }
+    // Going home at night (독서실 → 집): a fixed trip at the set time, nothing is planned after it leaves.
+    if (settings.homeTripAt && Number(settings.homeTripMinutes) > 0) {
+      const [s0, e0] = late(interval(settings.homeTripAt, null, Number(settings.homeTripMinutes)));
+      if (s0 >= dayStart && s0 < dayEnd) {
+        blocks.push({ kind: 'trip', id: `home-${date}`, title: '귀가', category: '이동', start: s0, end: e0 });
+        taken.push(pad([s0, Math.max(e0, dayEnd)]));
+        blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+      }
+    }
     const busy = taken;
     const today = todayKST(settings.dayResetHour);
     let windowStart = dayStart;

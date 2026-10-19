@@ -21,6 +21,7 @@ export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS['학교'];
   if (b.kind === 'lunch') return '#a3a8b0';
   if (b.kind === 'meal') return CATEGORY_COLORS['집'];
+  if (b.kind === 'trip') return '#8b939e';
   if (b.kind === 'session') return '#d6409f';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
   if (b.kind === 'task') {
@@ -34,6 +35,7 @@ export function blockColor(b: Block, settings: Settings) {
 export function blockLabel(b: Block) {
   if (b.kind === 'lesson') return [b.note ?? '', b.period ? `${b.period}교시` : '', b.changed ? (b.was ? `${b.was}에서 변경` : '시간표 변경') : '', b.room].filter(Boolean).join(' · ');
   if (b.kind === 'lunch' || b.kind === 'meal') return '';
+  if (b.kind === 'trip') return '이동';
   if (b.kind === 'session') return '수행평가';
   if (b.kind === 'external') return [b.category, b.source].filter(Boolean).join(' · ');
   if (b.kind === 'assessment') return '수행평가·시험';
@@ -117,12 +119,16 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNo
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
           <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} disabled={b.kind === 'lunch'} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
-            {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : <strong className="ellipsis">{b.kind === 'task' && <span className="task-mark" aria-hidden>{b.completed ? '✓' : ''}</span>}{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}</strong>}
+            {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : (
+              <strong className="ellipsis">{b.kind === 'task' && <span className="task-mark" aria-hidden>{b.completed ? '✓' : ''}</span>}{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}
+                {/* Short blocks: the time range sits on the title line so every plan shows when it runs. */}
+                {h < 34 && <span className="tl-time">{fromMinutes(b.start as number)}–{fromMinutes(b.end as number)}</span>}
+              </strong>
+            )}
             {h >= 34 && !b.cancelled && (
               <small className="ellipsis">
-                {compact ? fromMinutes(b.start as number) : `${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)}`}
+                {`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)}`}
                 {!compact && blockLabel(b) ? ` · ${blockLabel(b)}` : ''}
-                {b.cancelled ? ' · 휴강' : ''}
               </small>
             )}
           </button>

@@ -24,6 +24,8 @@ export interface Settings {
   dayResetHour: number;
   travelBufferMinutes?: number;
   autoDinner?: boolean;
+  homeTripAt?: string;
+  homeTripMinutes?: number;
   subjects: string[];
   subjectAliases: Record<string, string>;
   lunchStart: string;
@@ -107,7 +109,7 @@ export const blockTitle = (b: { title: string; dayIndex?: number; dayCount?: num
   b.dayCount && b.dayCount > 1 ? `${b.title} (${b.dayIndex}/${b.dayCount}일)` : b.title;
 
 export interface Block {
-  kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external' | 'lunch' | 'session' | 'assessment' | 'academic' | 'meal';
+  kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external' | 'lunch' | 'session' | 'assessment' | 'academic' | 'meal' | 'trip';
   id: string;
   title: string;
   start: number | null;

@@ -76,7 +76,7 @@ test('timetable, weekly changes, free time and auto placement', async () => {
   const c = new Client(base);
   await c.login();
   const monday = mondayOf(addDays(todayKST(), 7)); // next week, so "now" never trims the day
-  await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00', travelBufferMinutes: 0, autoDinner: false });
+  await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00', travelBufferMinutes: 0, autoDinner: false, homeTripAt: '' });
   const lesson = await c.put('/api/timetable', { weekday: 1, period: 1, subject: '정보', grade_level: 2, class_name: '3반' });
   assert.equal(lesson.status, 200);
   await c.put('/api/timetable', { weekday: 1, period: 2, subject: '정보', grade_level: 1, class_name: '1반', start_time: '10:00', end_time: '10:50' });
@@ -406,19 +406,25 @@ test('15 minutes between plans and a 30-minute dinner are kept clear', async () 
   const c = new Client(base);
   await c.login();
   const monday = mondayOf(addDays(todayKST(), 14));
-  await c.patch('/api/settings', { dayStart: '16:00', dayEnd: '22:00', travelBufferMinutes: 15, autoDinner: true });
+  await c.patch('/api/settings', { dayStart: '16:00', dayEnd: '22:00', travelBufferMinutes: 15, autoDinner: true, homeTripAt: '' });
   await c.post('/api/weekly-schedule', { date: monday, title: '손샘', category: '학원', start_time: '17:00', end_time: '18:00' });
   const day = (await c.get(`/api/schedule/week?from=${monday}&days=1&external=0`)).data.days[0];
   const dinner = day.blocks.find((/** @type {any} */ b) => b.kind === 'meal');
   assert.equal(dinner.start, 18 * 60 + 15, 'dinner right after the academy, with travel time');
   assert.deepEqual(day.free.slice(0, 2), [[960, 1005], [1140, 1320]], 'free time stops 15 minutes before and starts 15 minutes after each plan');
-  await c.patch('/api/settings', { travelBufferMinutes: 0, autoDinner: false });
+  // Going home at 01:00 takes 30 minutes: nothing is planned after leaving.
+  await c.patch('/api/settings', { dayStart: '16:00', dayEnd: '02:00', homeTripAt: '01:00', homeTripMinutes: 30 });
+  const night = (await c.get(`/api/schedule/week?from=${monday}&days=1&external=0`)).data.days[0];
+  const trip = night.blocks.find((/** @type {any} */ b) => b.kind === 'trip');
+  assert.deepEqual([trip.start, trip.end], [25 * 60, 25 * 60 + 30]);
+  assert.equal(night.free.at(-1)[1], 25 * 60 - 15, 'free time ends 15 minutes before leaving');
+  await c.patch('/api/settings', { travelBufferMinutes: 0, autoDinner: false, homeTripAt: '' });
 });
 
 test('a day can end after midnight (07:00–02:00)', async () => {
   const c = new Client(base);
   await c.login();
-  const r = await c.patch('/api/settings', { dayStart: '07:00', dayEnd: '02:00', dayResetHour: 1, travelBufferMinutes: 0, autoDinner: false });
+  const r = await c.patch('/api/settings', { dayStart: '07:00', dayEnd: '02:00', dayResetHour: 1, travelBufferMinutes: 0, autoDinner: false, homeTripAt: '' });
   assert.equal(r.status, 200);
   assert.equal(r.data.settings.dayEnd, '02:00');
   assert.equal(r.data.settings.dayResetHour, 2, 'the day must not roll over before it ends');
