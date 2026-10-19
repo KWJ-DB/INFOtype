@@ -604,8 +604,8 @@ test('school timetable: keeps 영어A, flags changes, adds lunch; 수행평가 �
     assert.equal(lessons[0].changed, false);
     assert.equal(lessons[1].was, '수학');
     assert.deepEqual(day.timetableChanges.map((/** @type {any} */ x) => [x.period, x.type]), [[2, 'changed'], [3, 'added']]);
-    const lunch = day.blocks.find((/** @type {any} */ b) => b.kind === 'lunch');
-    assert.deepEqual([lunch.start, lunch.end], [12 * 60 + 10, 13 * 60]);
+    // Only periods 1-3 that day: no 5th/6th period, so no lunch break is shown.
+    assert.equal(day.blocks.find((/** @type {any} */ b) => b.kind === 'lunch'), undefined);
     assert.equal(lessons[0].start, 8 * 60 + 40);
     assert.equal(lessons[0].end, 9 * 60 + 25);
 
