@@ -531,7 +531,7 @@ function RecurringList() {
                 <span className="badge" style={{ width: 42, justifyContent: 'center' }}>{WEEKDAYS[r.weekday]}</span>
                 <div className="grow">
                   <div className="title">{r.title}</div>
-                  <div className="meta num">{r.start_time}–{r.end_time} {r.category} {r.location}</div>
+                  <div className="meta num">{r.start_time}–{r.end_time} {r.category} {r.location}{r.valid_from || r.valid_until ? ` · ${r.valid_from ? shortDate(r.valid_from) : ''}~${r.valid_until ? shortDate(r.valid_until) : ''}` : ''}</div>
                 </div>
               </button>
             ))}
@@ -545,6 +545,10 @@ function RecurringList() {
 
 function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; onClose: () => void }) {
   const [f, setF] = useState({ title: '', category: '집', weekday: 1, start_time: '16:00', end_time: '17:00', location: '', ...event });
+  const [mode, setMode] = useState<'all' | 'from'>('all');
+  const [changeDate, setChangeDate] = useState(todayKST());
+  const [validFrom, setValidFrom] = useState(event.valid_from ?? '');
+  const [validUntil, setValidUntil] = useState(event.valid_until ?? '');
   const run = useAction();
   const qc = useQueryClient();
   const invalidate = useInvalidateTime();
@@ -556,7 +560,12 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
   async function save(e: FormEvent) {
     e.preventDefault();
     const body = { title: f.title, category: f.category, weekday: Number(f.weekday), start_time: f.start_time, end_time: f.end_time, location: f.location };
-    if (await run(() => (event.id ? patch(`/api/recurring-events/${event.id}`, body) : post('/api/recurring-events', body)), '저장했어요.')) done();
+    if (event.id && mode === 'from') {
+      if (await run(() => post(`/api/recurring-events/${event.id}/change-from`, { ...body, date: changeDate }), `${shortDate(changeDate)}부터 바뀌게 저장했어요.`)) done();
+      return;
+    }
+    const period = { valid_from: validFrom || null, valid_until: validUntil || null };
+    if (await run(() => (event.id ? patch(`/api/recurring-events/${event.id}`, { ...body, ...period }) : post('/api/recurring-events', { ...body, ...period })), '저장했어요.')) done();
   }
   return (
     <Dialog
@@ -571,6 +580,17 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
       }
     >
       <form id="recurring-form" className="stack" onSubmit={save}>
+        {event.id && (
+          <div className="segmented" role="tablist" aria-label="수정 방식">
+            <button type="button" role="tab" aria-selected={mode === 'all'} className={mode === 'all' ? 'on' : ''} onClick={() => setMode('all')}>전체 수정</button>
+            <button type="button" role="tab" aria-selected={mode === 'from'} className={mode === 'from' ? 'on' : ''} onClick={() => setMode('from')}>이 날짜부터 바꾸기</button>
+          </div>
+        )}
+        {event.id && mode === 'from' && (
+          <Field label="바뀌는 날" hint="이 날부터 아래 내용이 적용돼요. 그 전 날까지는 지금 일정이 그대로 남아요.">
+            <input className="input" type="date" value={changeDate} onChange={(e) => setChangeDate(e.target.value)} required />
+          </Field>
+        )}
         <Field label="이름"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} /></Field>
         <div className="grid-3">
           <Field label="요일">
@@ -589,6 +609,12 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
           </Field>
           <Field label="장소"><input className="input" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} maxLength={180} /></Field>
         </div>
+        {mode === 'all' && (
+          <div className="grid-2">
+            <Field label="적용 시작" hint="비우면 처음부터"><input className="input" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></Field>
+            <Field label="적용 끝" hint="비우면 계속"><input className="input" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
+          </div>
+        )}
       </form>
     </Dialog>
   );

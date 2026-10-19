@@ -956,3 +956,19 @@ test('all-day tasks show on their day and are never placed into free time', asyn
   const chip = week.data.days[0].allDay.find((/** @type {any} */ b) => b.id === r.data.id);
   assert.equal(chip.allDayTask, true);
 });
+
+test('recurring event can change from a date on: the old time ends the day before', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = addDays(mondayOf(addDays(todayKST(), 14)), 0);
+  const nextMonday = addDays(monday, 7);
+  const old = await c.post('/api/recurring-events', { title: '영어학원', weekday: 1, start_time: '17:00', end_time: '18:00', category: '학원' });
+  const r = await c.post(`/api/recurring-events/${old.data.id}/change-from`, { date: nextMonday, start_time: '19:00', end_time: '20:00' });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.valid_from, nextMonday);
+  const at = async (/** @type {string} */ d) => (await c.get(`/api/schedule/week?from=${d}&days=1`)).data.days[0].blocks.filter((/** @type {any} */ b) => b.title === '영어학원').map((/** @type {any} */ b) => b.start);
+  assert.deepEqual(await at(monday), [17 * 60]);
+  assert.deepEqual(await at(nextMonday), [19 * 60]);
+  await c.del(`/api/recurring-events/${old.data.id}`);
+  await c.del(`/api/recurring-events/${r.data.id}`);
+});

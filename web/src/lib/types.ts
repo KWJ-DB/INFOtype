@@ -95,6 +95,8 @@ export interface RecurringEvent {
   end_time: string;
   location: string;
   color: string;
+  valid_from?: string | null;
+  valid_until?: string | null;
 }
 
 export interface WeekChange {
