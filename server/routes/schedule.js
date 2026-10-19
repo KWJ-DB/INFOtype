@@ -6,7 +6,7 @@ import { uuid } from '../lib/crypto.js';
 import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
-import { categoryOf, eventKey, matchesAssessment } from '../lib/classify.js';
+import { categoryOf, eventKey, matchesAssessment, timetableEvents } from '../lib/classify.js';
 import { comciganWeeks } from '../lib/comcigan.js';
 import { classTimetableSafe } from '../lib/neis.js';
 import { freeSlots, interval } from '../lib/scheduler.js';
@@ -338,6 +338,11 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);
     // 학사일정 (the school's academic calendar) is what the all-day row is for.
     for (const [i, e] of academic.filter((/** @type {any} */ e) => e.date === date).entries()) allDay.push({ kind: 'academic', id: `${date}-${i}`, title: e.title, category: '학교', holiday: e.holiday });
+    // 학사일정 the school did not list but the class timetable shows (동아리, 창체, 행사 …): NEIS and 컴시간 are read together.
+    const onDay = allDay.filter((x) => x.kind === 'academic').map((x) => x.title);
+    for (const [i, e] of timetableEvents([neisLessons?.get(date) ?? [], comci?.days.get(date)?.lessons ?? []], onDay).entries()) {
+      allDay.push({ kind: 'academic', id: `${date}-t${i}`, title: e.title, category: '학교', holiday: false, derived: true });
+    }
     const dupOfDue = (/** @type {string} */ title) => due.some((/** @type {any} */ a) => matchesAssessment(title, a));
     for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i].kind === 'change' && dupOfDue(blocks[i].title)) blocks.splice(i, 1);
     for (let i = allDay.length - 1; i >= 0; i--) if (allDay[i].kind === 'change' && dupOfDue(allDay[i].title)) allDay.splice(i, 1);
