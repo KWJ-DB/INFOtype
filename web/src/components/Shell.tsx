@@ -134,10 +134,10 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="sidebar" aria-label="주 메뉴">
         <div className="brand">
           <img className="brand-mark" src="/favicon.svg" alt="" />
-          INFOtype
+          <span className="brand-name">INFOtype</span>
         </div>
-        <button className="search-trigger" onClick={() => setPalette(true)}>
-          <Search size={16} /> 검색하거나 이동
+        <button className="search-trigger" onClick={() => setPalette(true)} aria-label="검색하거나 이동">
+          <Search size={16} /> <span className="search-label">검색하거나 이동</span>
           <kbd>{isMac ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
         {nav.map((g) => (
@@ -147,7 +147,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Fragment key={item.to}>
                 <NavLink to={item.to} end={item.end} className="nav-link">
                   {item.icon}
-                  {item.label}
+                  <span className="nav-label">{item.label}</span>
                   {item.to === '/tasks' && openToday && openToday.length > 0 && <span className="nav-badge">{openToday.length}</span>}
                 </NavLink>
                 {item.to === '/projects' && <ProjectTree />}
@@ -158,11 +158,11 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="sidebar-foot">
           <NavLink to="/settings" className="me-chip nav-link">
             <span className="avatar">{initials}</span>
-            <span className="grow">
+            <span className="grow me-text">
               <span className="strong ellipsis" style={{ display: 'block' }}>{me.name || '내 계정'}</span>
               <span className="tiny muted">설정·연결</span>
             </span>
-            <Settings size={16} />
+            <Settings size={16} className="me-gear" />
           </NavLink>
         </div>
       </aside>
