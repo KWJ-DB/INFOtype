@@ -72,11 +72,12 @@ export default function Study() {
                 {[1, 2, 3, 4, 5, 6, 0].map((w) => <span key={w} className="study-cal-head">{WEEKDAYS[w]}</span>)}
                 {Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).map((d) => {
                   const m = total(d);
-                  const lvl = m === 0 ? 0 : m >= goal ? 4 : m >= goal * 0.66 ? 3 : m >= goal * 0.33 ? 2 : 1;
+                  // Darkness follows the minutes studied against the daily goal, continuously.
+                  const p = m === 0 ? 0 : Math.round(12 + 88 * Math.min(1, m / Math.max(1, goal)));
                   return (
-                    <button key={d} className={`study-day lvl-${lvl} ${d.startsWith(month) ? '' : 'is-out'} ${d === today ? 'is-today' : ''} ${d === picked ? 'is-picked' : ''}`} onClick={() => setPicked(d)} aria-label={`${d} ${durationLabel(m) || '기록 없음'}`}>
+                    <button key={d} style={{ '--p': `${p}%` } as React.CSSProperties} data-dark={p > 52 ? '1' : undefined} className={`study-day ${d.startsWith(month) ? '' : 'is-out'} ${d === today ? 'is-today' : ''} ${d === picked ? 'is-picked' : ''}`} onClick={() => setPicked(d)} aria-label={`${d} ${durationLabel(m) || '기록 없음'}`}>
                       <b className="num">{Number(d.slice(8))}</b>
-                      {m > 0 && <small className="num">{durationLabel(m).replace(' ', '')}</small>}
+                      <small className="num">{m > 0 ? durationLabel(m).replace(' ', '') : ''}</small>
                     </button>
                   );
                 })}
