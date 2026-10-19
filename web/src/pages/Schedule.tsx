@@ -655,6 +655,7 @@ function ChangesList() {
         )}
       </div>
       {open && <ChangeDialog change={open} onClose={() => setOpen(null)} />}
+      <OverridesList />
     </div>
   );
 }
@@ -704,5 +705,64 @@ function ChangeDialog({ change, onClose }: { change: Partial<WeekChange>; onClos
         </div>
       </form>
     </Dialog>
+  );
+}
+
+
+/* Timetable overrides: the lessons of a day (or some periods) replaced by a label ------------------ */
+type Override = { id: string; date: string; periods: number[] | null; label: string };
+
+function OverridesList() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateTime();
+  const run = useAction();
+  const { data } = useQuery({ queryKey: ['overrides'], queryFn: () => get<Override[]>('/api/timetable-overrides') });
+  const [adding, setAdding] = useState(false);
+  const [f, setF] = useState({ date: todayKST(), periods: '', label: '기말고사' });
+  const refresh = async () => {
+    await qc.invalidateQueries({ queryKey: ['overrides'] });
+    await qc.invalidateQueries({ queryKey: ['timetable-changes'] });
+    await invalidate();
+  };
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const periods = f.periods.split(/[^0-9]+/).filter(Boolean).map(Number);
+    if (await run(() => post('/api/timetable-overrides', { date: f.date, periods, label: f.label }), '시간표에 반영했어요.')) {
+      setAdding(false);
+      await refresh();
+    }
+  }
+  return (
+    <div className="stack" style={{ marginTop: 24 }}>
+      <div className="between">
+        <h3>시간표 덮어쓰기</h3>
+        <button className="btn btn-sm" onClick={() => setAdding(true)}><Plus /> 추가</button>
+      </div>
+      <p className="muted small">기말고사처럼 하루 전체가, 또는 동아리처럼 몇 교시만 다른 이름으로 바뀌는 날이에요. 나이스·컴시간에 아직 안 올라온 시간표를 직접 넣을 때 써요.</p>
+      <div className="panel panel-flush">
+        {!data?.length ? <Empty icon={<CalendarPlus />} title="덮어쓴 날이 없어요" /> : (
+          <div className="list">
+            {data.map((o) => (
+              <div key={o.id} className="list-row">
+                <span className="badge">{o.label}</span>
+                <div className="grow"><div className="title">{longDate(o.date)}</div><div className="meta">{o.periods?.length ? `${o.periods.join('·')}교시` : '하루 전체'}</div></div>
+                <button className="icon-btn" aria-label="삭제" onClick={async () => (await run(() => del(`/api/timetable-overrides/${o.id}`), '지웠어요.')) && refresh()}><Trash2 /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {adding && (
+        <Dialog title="시간표 덮어쓰기" onClose={() => setAdding(false)} footer={<><button type="button" className="btn" onClick={() => setAdding(false)}>취소</button><button className="btn btn-primary" form="override-form">저장</button></>}>
+          <form id="override-form" className="stack" onSubmit={add}>
+            <div className="grid-2">
+              <Field label="날짜"><input className="input" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
+              <Field label="이름"><input className="input" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} required maxLength={40} /></Field>
+            </div>
+            <Field label="교시" hint="비우면 그날 하루 전체. 예: 5,6,7"><input className="input" value={f.periods} onChange={(e) => setF({ ...f, periods: e.target.value })} placeholder="전체" /></Field>
+          </form>
+        </Dialog>
+      )}
+    </div>
   );
 }
