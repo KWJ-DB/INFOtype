@@ -135,7 +135,7 @@ function WeekView() {
               <div key={d.date} className={`week-head ${d.date === today ? 'is-today' : ''}`}>
                 <span>{WEEKDAYS[d.weekday]}</span>
                 <b>{Number(d.date.slice(8))}</b>
-                <small>{d.timetableChanges?.length ? '시간표 변경' : d.freeMinutes ? `빈 ${durationLabel(d.freeMinutes)}` : ''}</small>
+                <small>{d.timetableChanges?.some((c) => c.type === 'changed') ? '시간표 변경' : d.freeMinutes ? `빈 ${durationLabel(d.freeMinutes)}` : ''}</small>
               </div>
             ))}
             {hasTop && <div className="week-allday" style={{ borderLeft: 0 }}><span className="tiny faint">학사</span></div>}
