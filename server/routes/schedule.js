@@ -440,13 +440,15 @@ router.get('/schedule/free-periods', async (req, res) => {
 router.get('/schedule/changes', async (req, res) => {
   const from = todayKST();
   const { days } = await busyForRange(req.session.userId, from, addDays(from, 13), { external: false });
-  // Lessons whose subject changed. On exam days (기말고사 …) the whole day differs, so every change of that day is kept.
+  // Based on NEIS: an exam day (기말고사 …) is listed by the school event itself; other days list only lessons whose subject changed.
+  // Periods that simply have no class are never listed.
   const EXAM = /고사|시험|평가/;
-  const subjectChanges = (/** @type {any} */ d) => {
-    const examDay = d.allDay.some((/** @type {any} */ x) => x.kind === 'academic' && EXAM.test(x.title));
-    return d.timetableChanges.filter((/** @type {any} */ c) => examDay || c.type === 'changed' || EXAM.test(c.subject || ''));
+  const itemsOf = (/** @type {any} */ d) => {
+    const exams = d.allDay.filter((/** @type {any} */ x) => x.kind === 'academic' && !x.holiday && EXAM.test(x.title));
+    if (exams.length) return exams.map((/** @type {any} */ x) => ({ period: 0, type: 'event', subject: x.title, was: '' }));
+    return d.timetableChanges.filter((/** @type {any} */ c) => c.type === 'changed');
   };
-  res.json(days.filter((d) => subjectChanges(d).length).map((d) => ({ date: d.date, weekday: d.weekday, items: subjectChanges(d) })));
+  res.json(days.map((d) => ({ date: d.date, weekday: d.weekday, items: itemsOf(d) })).filter((d) => d.items.length));
 });
 
 router.get('/schedule/week', async (req, res) => {

@@ -62,7 +62,7 @@ export function TimetableChanges({ limit = 4 }: { limit?: number }) {
             <ul className="change-lines">
               {d.items.map((c) => (
                 <li key={`${c.period}-${c.type}`}>
-                  {c.period}교시 {changeText(c)}
+                  {c.period > 0 && `${c.period}교시 `}{changeText(c)}
                 </li>
               ))}
             </ul>
