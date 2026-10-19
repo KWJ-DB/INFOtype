@@ -6,7 +6,7 @@ import { uuid } from '../lib/crypto.js';
 import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
-import { categoryOf, eventKey, matchesAssessment } from '../lib/classify.js';
+import { categoryOf, eventKey, matchesAssessment, sameSubject } from '../lib/classify.js';
 import { comciganWeeks } from '../lib/comcigan.js';
 import { classTimetableSafe } from '../lib/neis.js';
 import { freeSlots, interval } from '../lib/scheduler.js';
@@ -283,7 +283,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         // The school lists only the plain subject; my own section name (기가A, 영어B…) comes from my settings.
         const alias = settings.subjectAliases?.[n.subject];
         // 컴시간 only supplies the name (영어 → 영어A, 동아리 → 스포츠): a lesson 나이스 has as something else entirely (반별체험, 시험 …) keeps the 나이스 name.
-        const comciName = comci?.days.get(date)?.lessons.find((c) => c.period === n.period && (GENERIC_ACTIVITY.test(n.subject) || baseSubject(c.subject) === baseSubject(n.subject) || c.subject.startsWith(n.subject)))?.subject;
+        const comciName = comci?.days.get(date)?.lessons.find((c) => c.period === n.period && (GENERIC_ACTIVITY.test(n.subject) || sameSubject(n.subject, c.subject)))?.subject;
         const shown = generic ? fixed.subject : comciName || (same ? fixed.subject : alias || n.subject);
         let changed = false;
         if (fixedDay.length && fromSchool.length) {
