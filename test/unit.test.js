@@ -75,9 +75,13 @@ test('free slots and auto placement', () => {
     ],
     { '2026-10-19': [[480, 540]], '2026-10-20': [[600, 720]] },
   );
-  assert.deepEqual(placed.find((p) => p.id === 'urgent'), { id: 'urgent', date: '2026-10-19', start_time: '08:00' });
-  assert.deepEqual(placed.find((p) => p.id === 'big'), { id: 'big', date: '2026-10-20', start_time: '10:00' });
+  assert.deepEqual(placed.find((p) => p.id === 'urgent'), { id: 'urgent', date: '2026-10-19', start_time: '08:00', minutes: 50, part: 1, parts: 1 });
+  // Longer than one sitting: split, and placed in the room left before it is due.
+  assert.deepEqual(placed.filter((p) => p.id === 'big').map((p) => [p.date, p.start_time, p.minutes]), [['2026-10-20', '10:00', 45], ['2026-10-20', '10:55', 45]]);
   assert.deepEqual(unplaced, ['huge']);
+  // With room on several days, the sittings go on different days.
+  const spread = autoPlace([{ id: 'essay', due_date: '2026-10-22', duration_minutes: 150 }], { '2026-10-19': [[1200, 1380]], '2026-10-20': [[1200, 1380]], '2026-10-21': [[1200, 1380]] });
+  assert.deepEqual(spread.placed.map((p) => [p.date, p.minutes]), [['2026-10-19', 50], ['2026-10-20', 50], ['2026-10-21', 50]]);
 });
 
 test('ICS generation and patching', () => {

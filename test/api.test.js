@@ -93,8 +93,9 @@ test('timetable, weekly changes, free time and auto placement', async () => {
 
   await c.post('/api/tasks', { title: '채점', due_date: monday, duration_minutes: 90 });
   const placed = await c.post('/api/tasks/auto-place', { from: monday, to: addDays(monday, 4) });
-  assert.equal(placed.data.placed.length, 1);
-  assert.equal(placed.data.placed[0].start_time, '08:00');
+  assert.deepEqual(placed.data.placed.map((/** @type {any} */ p) => [p.start_time, p.minutes]), [['08:00', 45], ['08:55', 45]], 'a 90-minute task is split into two sittings');
+  const parts = (await c.get('/api/tasks')).data.filter((/** @type {any} */ t) => t.title.startsWith('채점'));
+  assert.deepEqual(parts.map((/** @type {any} */ t) => t.title).sort(), ['채점 (1/2)', '채점 (2/2)']);
 });
 
 test('휴강 empties the slot, 보강 moves the class to a free period, and 휴강 can be undone', async () => {
@@ -869,15 +870,15 @@ test('import: file data is added once, and calendar exams/performance move into 
   assert.equal(Number(kfull.scores.find((/** @type {any} */ x) => x.item_id === pItem.id).score), 90, 'assessment score → gradebook');
   await c.put(`/api/gradebooks/${kb.id}/scores`, { scores: [{ student_id: kfull.students[0].id, item_id: pItem.id, score: 85 }] });
   assert.equal(Number((await c.get(`/api/assessments/${linkedA.id}`)).data.assessment.score), 85, 'gradebook score → assessment');
-  // The calendar shows a 수행평가 once: the tab's entry, coloured as 학교; a schedule copy is folded in.
+  // A schedule entry that is really a 수행평가 moves to the tab and leaves the calendar (no duplicate).
   const dupDay = addDays(todayKST(), 3);
   await c.post('/api/weekly-schedule', { date: dupDay, title: '영어 말하기 수행', category: '학교' });
   await c.post('/api/import/from-calendar', { apply: true });
   const wk = (await c.get(`/api/schedule/week?from=${dupDay}&to=${dupDay}`)).data;
   const dayInfo = (wk.days ?? wk)[0];
   const all = [...dayInfo.allDay, ...dayInfo.blocks];
-  assert.equal(all.filter((/** @type {any} */ b) => /영어 말하기 수행/.test(b.title)).length, 1, 'shown once');
-  assert.equal(all.find((/** @type {any} */ b) => /영어 말하기 수행/.test(b.title)).kind, 'assessment');
+  assert.equal(all.filter((/** @type {any} */ b) => /영어 말하기 수행/.test(b.title)).length, 0, 'not kept twice');
+  assert.ok((await c.get('/api/assessments')).data.some((/** @type {any} */ a) => a.title === '영어 말하기 수행'));
   const imported = (await c.get('/api/projects')).data.find((/** @type {any} */ p) => p.title === '여행 준비물');
   assert.equal(imported.status, 'done');
   assert.equal(String(imported.start_date).slice(0, 10), '2026-01-24');

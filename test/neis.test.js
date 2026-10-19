@@ -64,7 +64,7 @@ test('week view uses my class timetable from NEIS; fixed timetable is the fallba
 
   const tt = await c.get(`/api/school/timetable?from=${nextMon}`);
   assert.equal(tt.data.days[0].lessons.length, 2);
-  assert.ok(neisCalls.every((q) => q.includes('GRADE=2') && (q.includes('CLASS_NM=3') || q.includes('CLASS_NM=03')) && q.includes('KEY=test-key')));
+  assert.ok(neisCalls.filter((q) => /Timetable/i.test(q)).every((q) => q.includes('GRADE=2') && (q.includes('CLASS_NM=3') || q.includes('CLASS_NM=03')) && q.includes('KEY=test-key')));
 
   const imported = await c.post('/api/school/timetable/import', { from: nextMon });
   assert.equal(imported.data.saved, 3);

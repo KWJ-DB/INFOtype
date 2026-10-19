@@ -9,8 +9,8 @@ import { MiniTimer } from './timer';
 import { api, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Project, Task } from '../lib/types';
-import { todayKST } from '../lib/format';
-import { Dialog, useToast } from './ui';
+import { addDays, todayKST } from '../lib/format';
+import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
@@ -84,44 +84,17 @@ export function Shell({ children }: { children: ReactNode }) {
   });
 
   const qc = useQueryClient();
-  const toast = useToast();
-  // The calendar stand-in: exams and performance assessments in the linked Apple calendar (and in the
-  // site's own schedule) are copied into the 수행평가·시험 tab in the background, once per visit.
-  // It never opens the keychain prompt; the sign-in check a moment ago is enough, and if not, it waits for the next visit.
+  // Tasks without a time go into this week's free time, long ones split into sittings (once per visit a day).
   useEffect(() => {
-    let key = '';
+    const key = `infotype.autoPlace.${today}`;
     try {
-      key = `infotype.calendarSweep.v2.${today}`;
       if (sessionStorage.getItem(key)) return;
       sessionStorage.setItem(key, '1');
-    } catch {
-      /* storage blocked: still run once for this page load */
-    }
-    const apple = Boolean(me.integrations.apple_calendar?.connected || me.integrations.apple_caldav?.connected);
-    // Apple Calendar events are copied into the site's own schedule (new ones on every visit); the site shows
-    // its copies, sorted into 학교/학원/집/대회, so a copy can be changed or deleted here.
-    const moveApple = apple
-      ? api<{ created: number }>('/api/import/from-apple', { method: 'POST', body: { apply: true }, stepUp: false })
-          .then((r) => {
-            if (r.created) {
-              void qc.invalidateQueries();
-              toast(`Apple 캘린더 일정 ${r.created}개를 사이트 일정으로 가져왔어요.`);
-            }
-          })
-          .catch(() => undefined)
-      : Promise.resolve();
-    void moveApple.then(() => api<{ created: number; tidied?: number }>('/api/import/from-calendar', { method: 'POST', body: { apply: true }, stepUp: false }))
-      .then((r) => {
-        if (r.tidied) void qc.invalidateQueries({ queryKey: ['assessments'] });
-        if (!r.created) return;
-        void qc.invalidateQueries({ queryKey: ['assessments'] });
-        void qc.invalidateQueries({ queryKey: ['dashboard'] });
-        toast(`캘린더의 수행·시험 ${r.created}개를 수행평가 탭에 넣었어요.`);
-      })
-      .catch(() => {
-        try { if (key) sessionStorage.removeItem(key); } catch { /* ignore */ }
-      });
-  }, [qc, toast, today, me.integrations.apple_calendar?.connected, me.integrations.apple_caldav?.connected]);
+    } catch { /* run anyway */ }
+    api<{ placed: unknown[] }>('/api/tasks/auto-place', { method: 'POST', body: { from: today, to: addDays(today, 6) }, stepUp: false })
+      .then((r) => { if (r.placed?.length) void qc.invalidateQueries(); })
+      .catch(() => undefined);
+  }, [qc, today]);
   // Study café time (그린램프): once a day on visit as well, in case the server slept through its morning run.
   const greenlamp = Boolean(me.integrations.greenlamp?.connected);
   useEffect(() => {

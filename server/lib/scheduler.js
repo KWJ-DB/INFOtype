@@ -55,12 +55,15 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number }} [opts]
- * @returns {{ placed: { id: string, date: string, start_time: string }[], unplaced: string[] }}
+ * @param {{ breakMinutes?: number, step?: number, chunk?: number, minPart?: number }} [opts]
+ * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[] }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
   const step = opts.step ?? 5;
   const gap = opts.breakMinutes ?? 10;
+  // Long work is split into sittings of at most `chunk` minutes, spread over the days before it is due.
+  const chunk = opts.chunk ?? 50;
+  const minPart = opts.minPart ?? 20;
   const slots = Object.fromEntries(Object.entries(freeByDate).map(([d, list]) => [d, list.map((x) => /** @type {Interval} */ ([...x]))]));
   const dates = Object.keys(slots).sort();
   const ordered = [...tasks].sort(
@@ -69,26 +72,60 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       (PRIORITY[a.priority ?? 'normal'] ?? 1) - (PRIORITY[b.priority ?? 'normal'] ?? 1) ||
       b.duration_minutes - a.duration_minutes,
   );
+  /** @type {{ id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[]} */
   const placed = [];
   const unplaced = [];
+  /** Take `want` minutes (or at least `least`) from the first slot of `date` that has room. */
+  const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least) => {
+    for (const slot of slots[date] ?? []) {
+      const start = Math.ceil(slot[0] / step) * step;
+      const room = Math.floor((slot[1] - start) / step) * step;
+      if (room >= least) {
+        const len = Math.min(want, room);
+        slot[0] = start + len + gap;
+        return { start, len };
+      }
+    }
+    return null;
+  };
   for (const task of ordered) {
     const need = Math.max(step, Number(task.duration_minutes) || 30);
-    let done = false;
-    for (const date of dates) {
-      if (date > task.due_date) break;
-      const list = slots[date];
-      for (const slot of list) {
-        const start = Math.ceil(slot[0] / step) * step;
-        if (start + need <= slot[1]) {
-          placed.push({ id: task.id, date, start_time: fromMinutes(start) });
-          slot[0] = start + need + gap;
-          done = true;
-          break;
+    const days = dates.filter((d) => d <= task.due_date);
+    /** @type {{ date: string, start: number, len: number }[]} */
+    const got = [];
+    if (need <= chunk) {
+      // Short: one sitting, as early as it fits.
+      for (const d of days) {
+        const t = take(d, need, need);
+        if (t) { got.push({ date: d, ...t }); break; }
+      }
+    }
+    if (!got.length) {
+      // Long (or no single gap fits): split into sittings, one per day first, then more per day if needed.
+      let left = need;
+      const size = Math.min(chunk, Math.max(minPart, Math.ceil(need / Math.max(1, Math.ceil(need / chunk)))));
+      for (let round = 0; round < 3 && left > 0; round++) {
+        for (const d of days) {
+          if (left <= 0) break;
+          if (round === 0 && got.some((g) => g.date === d)) continue;
+          const want = Math.min(size, left);
+          const t = take(d, want, Math.min(want, minPart));
+          if (t) { got.push({ date: d, ...t }); left -= t.len; }
         }
       }
-      if (done) break;
+      if (left > 0) {
+        // Not enough room before it is due: give the time back and leave the task as it was.
+        for (const g of got) {
+          const list = slots[g.date];
+          list.push([g.start, g.start + g.len]);
+          list.sort((x, y) => x[0] - y[0]);
+        }
+        unplaced.push(task.id);
+        continue;
+      }
     }
-    if (!done) unplaced.push(task.id);
+    got.sort((x, y) => x.date.localeCompare(y.date) || x.start - y.start);
+    got.forEach((g, i) => placed.push({ id: task.id, date: g.date, start_time: fromMinutes(g.start), minutes: g.len, part: i + 1, parts: got.length }));
   }
   return { placed, unplaced };
 }

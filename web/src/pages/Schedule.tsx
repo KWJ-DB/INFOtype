@@ -9,7 +9,7 @@ import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Pe
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime } from '../components/tasks';
-import { CATEGORY_COLORS, chipStyle, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
+import { CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
 const CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
@@ -66,9 +66,10 @@ function WeekView() {
   const changes = useQuery({ queryKey: ['changes', from], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
 
   const days = week.data?.days ?? [];
-  const showWeekend = days.slice(5).some((d) => d.blocks.length || d.allDay.length);
+  const showWeekend = days.slice(5).some((d) => d.blocks.length || topRow(d.allDay).length);
   const visible = showWeekend ? days : days.slice(0, 5);
   const range = rangeFor(visible, settings);
+  const hasTop = visible.some((d) => topRow(d.allDay).length > 0);
   const scale = 0.9;
   const freeTotal = visible.reduce((s, d) => s + d.freeMinutes, 0);
   const today = todayKST();
@@ -132,10 +133,10 @@ function WeekView() {
                 <small>{d.timetableChanges?.length ? '시간표 변경' : d.freeMinutes ? `빈 ${durationLabel(d.freeMinutes)}` : ''}</small>
               </div>
             ))}
-            <div className="week-allday" style={{ borderLeft: 0 }}><span className="tiny faint">종일</span></div>
-            {visible.map((d) => (
+            {hasTop && <div className="week-allday" style={{ borderLeft: 0 }}><span className="tiny faint">학사</span></div>}
+            {hasTop && visible.map((d) => (
               <div key={d.date} className="week-allday">
-                {d.allDay.map((b) => (
+                {topRow(d.allDay).map((b) => (
                   <button key={`${b.kind}-${b.id}`} className={`chip-event ${b.completed ? 'done' : ''}`} onClick={() => onBlock(b, d)} title={blockTitle(b)} style={chipStyle(b, settings)}>
                     {blockTitle(b)}
                   </button>
