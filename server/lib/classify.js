@@ -33,3 +33,21 @@ export function matchesAssessment(/** @type {string} */ title, /** @type {{ titl
 
 /** Identifies one occurrence of a calendar event, to remember what was already copied in. */
 export const eventKey = (/** @type {string} */ date, /** @type {string} */ title, /** @type {string} */ start) => `${date}|${String(title || '').trim()}|${start || ''}`;
+
+const stripSection = (/** @type {string} */ name) => String(name || '').replace(/[\s()（）·.]/g, '').replace(/[A-Za-zⅠⅡⅢⅣⅤ0-9]+$/u, '');
+
+/**
+ * Is a 컴시간 lesson name (영어A, 기가B) the same subject as the NEIS name (영어, 기술가정)?
+ * Sections are ignored, and an abbreviation counts when its letters appear in order in the longer name.
+ */
+export function sameSubject(/** @type {string} */ neisName, /** @type {string} */ comciName) {
+  const a = stripSection(neisName);
+  const b = stripSection(comciName);
+  if (!a || !b) return false;
+  if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length < 2) return false;
+  let i = 0;
+  for (const ch of long) if (ch === short[i]) i++;
+  return i === short.length;
+}

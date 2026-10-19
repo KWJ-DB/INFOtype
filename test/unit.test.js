@@ -215,3 +215,11 @@ test('neis without a key reads every 5-row page', async () => {
     globalThis.fetch = original;
   }
 });
+
+test('컴시간 names match NEIS subjects: sections ignored, abbreviations accepted', async () => {
+  const { sameSubject } = await import('../server/lib/classify.js');
+  assert.equal(sameSubject('영어', '영어A'), true);
+  assert.equal(sameSubject('기술가정', '기가B'), true);
+  assert.equal(sameSubject('수학', '영어A'), false);
+  assert.equal(sameSubject('반별체험', '국어'), false);
+});
