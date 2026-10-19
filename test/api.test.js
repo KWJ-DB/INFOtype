@@ -708,9 +708,10 @@ test('KakaoTalk messages carry a link back to the page', async () => {
     const r = await c.post('/api/integrations/kakao/send', { text: '수행평가 공지', path: '/assessments/123' });
     assert.equal(r.status, 200);
     assert.equal(all[0].text, '수행평가 공지');
-    const last = all[all.length - 1];
-    assert.ok(last.text.startsWith('INFOtype에서 자세히 보기'));
-    assert.ok(decodeURIComponent(last.link.web_url).endsWith('/open?to=/assessments/123'));
+    // One message, no extra "다음" step: every part has the same open button.
+    assert.equal(all.length, 1);
+    assert.ok(all.every((m) => m.button_title === 'INFOtype 열기'));
+    assert.ok(decodeURIComponent(all[0].link.web_url).endsWith('/open?to=/assessments/123'));
     assert.ok(all.every((m) => m.link.web_url.includes('/open?to=') && m.text.length <= 200));
   } finally {
     globalThis.fetch = original;

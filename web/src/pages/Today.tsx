@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, ClipboardList, Moon, Sparkles, Sun, Timer } from 'lucide-react';
@@ -35,6 +35,14 @@ export default function Today() {
   const week = useQuery({ queryKey: ['week', today, 1], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${today}&days=1`) });
   const day = week.data?.days[0];
   const range = day ? rangeFor([day], settings, now) : { start: 8 * 60, end: 17 * 60 };
+  // The timeline scrolls on its own and opens at the current hour, so the morning doesn't push "now" off screen.
+  const tlRef = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!day || scrolled.current || !tlRef.current) return;
+    scrolled.current = true;
+    tlRef.current.scrollTop = Math.max(0, (now - 60 - range.start) * SCALE);
+  }, [day, now, range.start]);
   const d = dash.data;
 
   const openBlock = (b: Block) => {
@@ -127,6 +135,7 @@ export default function Today() {
                 {day.blocks.length === 0 && freeLeft === 0 ? (
                   <Empty title="오늘 남은 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">이번 주 보기</Link>}>푹 쉬고 내일 봐요.</Empty>
                 ) : (
+                <div className="timeline-scroll" ref={tlRef}>
                 <div className="timeline" style={{ paddingTop: 8 }}>
                   <HourLabels range={range} scale={SCALE} />
                   <div className="timeline-track" style={{ height: (range.end - range.start) * SCALE }}>
@@ -141,6 +150,7 @@ export default function Today() {
                       onFree={(date, s, e) => setPreset({ due_date: date, start_time: fromMinutes(Math.max(s, Math.ceil(now / 5) * 5)), duration_minutes: Math.min(60, e - s) })}
                     />
                   </div>
+                </div>
                 </div>
                 )}
                 {day.blocks.length === 0 && freeLeft > 0 && <p className="muted small" style={{ marginTop: 12 }}>오늘은 수업이나 일정이 없어요. 빈 시간을 눌러 할 일을 넣어 보세요.</p>}

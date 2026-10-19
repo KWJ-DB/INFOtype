@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Flame, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { del, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, diffDays, durationLabel, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
@@ -8,6 +8,9 @@ import type { StudySession, StudyStats } from '../lib/types';
 import { Skeleton, useAction } from '../components/ui';
 import { subjectColor } from '../lib/colors';
 
+
+/** Study time as H:MM, the way study timers show it. */
+const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 
 export default function Study() {
   const { settings } = useSession();
@@ -29,6 +32,30 @@ export default function Study() {
   const monthTotal = Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month)).reduce((a, d) => a + total(d), 0);
   const studiedDays = Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month) && total(d) > 0).length;
   const shift = (n: number) => { const d = new Date(`${first}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); setMonth(d.toISOString().slice(0, 7)); };
+  const [span, setSpan] = useState<'day' | 'week' | 'month'>('day');
+  const clockOf = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Seoul' });
+  const hms = (m: number) => `${hm(m)}:00`;
+  const spanDays = span === 'day' ? [picked] : span === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(mondayOf(picked), i)) : Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month));
+  const spanSessions = spanDays.flatMap((d) => byDay.get(d) ?? []);
+  const spanTotal = spanSessions.reduce((a, x) => a + x.minutes, 0);
+  const spanTitle = span === 'day' ? longDate(picked) : span === 'week' ? `${shortDate(spanDays[0])} – ${shortDate(spanDays[6])}` : `${Number(month.slice(5))}월`;
+  const spanStats: [string, string][] = span === 'day'
+    ? [
+        ['총 공부 시간', hms(spanTotal)],
+        ['최대 집중 시간', hms(Math.max(0, ...spanSessions.map((x) => x.minutes)))],
+        ['시작 시간', spanSessions.length ? clockOf(spanSessions.map((x) => x.started_at).sort()[0]) : '–'],
+        ['종료 시간', spanSessions.length ? clockOf(spanSessions.map((x) => x.ended_at).sort().slice(-1)[0]) : '–'],
+      ]
+    : (() => {
+        const per = spanDays.map((d) => total(d));
+        const studied = per.filter((m) => m > 0).length;
+        return [
+          ['총 공부 시간', hms(spanTotal)],
+          ['하루 평균', hms(studied ? Math.round(spanTotal / studied) : 0)],
+          ['공부한 날', `${studied}일`],
+          ['가장 많이 한 날', hms(Math.max(0, ...per))],
+        ];
+      })();
   const dayList = (byDay.get(picked) ?? []).slice().sort((a, b) => a.started_at.localeCompare(b.started_at));
 
   const s = stats.data;
@@ -44,44 +71,89 @@ export default function Study() {
           <h1>공부 기록</h1>
           <p>공부는 그린램프에서 하고, 시간은 그린램프에서 가져와 여기 쌓여요.</p>
         </div>
-        <div className="row">
-          {s && s.streak > 0 && <span className="badge badge-warn"><Flame size={13} /> {s.streak}일 연속</span>}
-        </div>
       </div>
 
-      <div className="layout-2">
-        <section className="panel panel-pad stack">
-          <div className="between"><h2>오늘 공부</h2><span className="small muted">목표 {durationLabel(goal)} · {Math.round(pct * 100)}%</span></div>
-          <b className="num" style={{ fontSize: 40, lineHeight: 1.1 }}>{durationLabel(todayTotal) || '0분'}</b>
+      <section className="panel panel-pad study-summary">
+        <div className="study-today">
+          <span className="small muted">오늘 공부</span>
+          <b className="num">{hm(todayTotal)}</b>
           <div className="progress"><i style={{ width: `${pct * 100}%`, background: pct >= 1 ? 'var(--ok)' : undefined }} /></div>
-          <p className="small muted">그린램프 공부 시간은 30분마다 자동으로 가져와요.</p>
-        </section>
+          <span className="tiny muted">목표 {durationLabel(goal)} · {Math.round(pct * 100)}%</span>
+        </div>
+        <div className="study-figs">
+          <div><span>이번 주</span><b className="num">{hm(s?.weekMinutes ?? 0)}</b></div>
+          <div><span>{Number(month.slice(5))}월</span><b className="num">{hm(monthTotal)}</b></div>
+          <div><span>공부한 날</span><b className="num">{studiedDays}일</b></div>
+          <div><span>연속</span><b className="num">{s?.streak ?? 0}일</b></div>
+        </div>
+      </section>
 
+      <div className="study-layout">
         <div className="stack-lg">
+            <section className="panel">
+              <div className="panel-head">
+                <div className="row">
+                  <button className="icon-btn sm" onClick={() => shift(-1)} aria-label="이전 달"><ChevronLeft /></button>
+                  <h2 className="num">{month.slice(0, 4)}년 {Number(month.slice(5))}월</h2>
+                  <button className="icon-btn sm" onClick={() => shift(1)} aria-label="다음 달"><ChevronRight /></button>
+                </div>
+                <span className="small muted">{month !== today.slice(0, 7) && <button className="link-btn" onClick={() => { setMonth(today.slice(0, 7)); setPicked(today); }}>이번 달</button>}</span>
+              </div>
+              <div className="panel-body">
+                <div className="study-cal">
+                  {[1, 2, 3, 4, 5, 6, 0].map((w) => <span key={w} className="study-cal-head">{WEEKDAYS[w]}</span>)}
+                  {Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).map((d) => {
+                    const m = total(d);
+                    // Darkness follows the minutes studied against the daily goal, continuously.
+                    const inMonth = d.startsWith(month);
+                    const p = m === 0 || !inMonth ? 0 : Math.round(4 + 18 * Math.min(1, m / Math.max(1, goal)));
+                    return (
+                      <button key={d} style={{ '--p': `${p}%` } as React.CSSProperties} className={`study-day ${d.startsWith(month) ? '' : 'is-out'} ${d === today ? 'is-today' : ''} ${d === picked ? 'is-picked' : ''}`} onClick={() => setPicked(d)} aria-label={`${d} ${durationLabel(m) || '기록 없음'}`}>
+                        <b className="num"><span>{Number(d.slice(8))}</span></b>
+                        <small className="num">{m > 0 && inMonth ? hm(m) : ''}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="segmented study-span" role="tablist" aria-label="기간">
+                  {(['day', 'week', 'month'] as const).map((k) => (
+                    <button key={k} role="tab" aria-selected={span === k} onClick={() => setSpan(k)}>{{ day: '일', week: '주', month: '월' }[k]}</button>
+                  ))}
+                </div>
+                <p className="study-span-title">{spanTitle}</p>
+                <div className="study-stats">
+                  {spanStats.map(([k, v]) => <div key={k}><span>{k}</span><b className="num">{v}</b></div>)}
+                </div>
+              </div>
+            </section>
+        </div>
+        <div className="stack-lg">
+          <section className="panel panel-flush">
+            <div className="panel-head"><h2>{picked === today ? '오늘' : longDate(picked)} 기록</h2><span className="small muted num">{durationLabel(total(picked)) || '0분'}</span></div>
+            {!dayList.length ? <p className="muted small" style={{ padding: '0 16px 16px' }}>이 날은 기록이 없어요.</p> : (
+              <div className="list">
+                {dayList.map((x) => (
+                  <div key={x.id} className="list-row">
+                    <i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />
+                    <div className="grow">
+                      <div className="title">{x.subject || '기타'} · {durationLabel(x.minutes)}</div>
+                      <div className="meta num">{new Date(x.started_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })}–{new Date(x.ended_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })} </div>
+                    </div>
+                    <button className="icon-btn sm" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) qc.invalidateQueries({ queryKey: ['study'] }); }}><Trash2 /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
           <section className="panel">
-            <div className="panel-head">
-              <div className="row">
-                <button className="icon-btn sm" onClick={() => shift(-1)} aria-label="이전 달"><ChevronLeft /></button>
-                <h2 className="num">{month.slice(0, 4)}년 {Number(month.slice(5))}월</h2>
-                <button className="icon-btn sm" onClick={() => shift(1)} aria-label="다음 달"><ChevronRight /></button>
-              </div>
-              <span className="small muted">{durationLabel(monthTotal) || '0분'} · {studiedDays}일 공부</span>
-            </div>
-            <div className="panel-body">
-              <div className="study-cal">
-                {[1, 2, 3, 4, 5, 6, 0].map((w) => <span key={w} className="study-cal-head">{WEEKDAYS[w]}</span>)}
-                {Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).map((d) => {
-                  const m = total(d);
-                  // Darkness follows the minutes studied against the daily goal, continuously.
-                  const p = m === 0 ? 0 : Math.round(12 + 88 * Math.min(1, m / Math.max(1, goal)));
-                  return (
-                    <button key={d} style={{ '--p': `${p}%` } as React.CSSProperties} data-dark={p > 52 ? '1' : undefined} className={`study-day ${d.startsWith(month) ? '' : 'is-out'} ${d === today ? 'is-today' : ''} ${d === picked ? 'is-picked' : ''}`} onClick={() => setPicked(d)} aria-label={`${d} ${durationLabel(m) || '기록 없음'}`}>
-                      <b className="num">{Number(d.slice(8))}</b>
-                      <small className="num">{m > 0 ? durationLabel(m).replace(' ', '') : ''}</small>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="panel-head"><h2>이번 주 과목별</h2></div>
+            <div className="panel-body stack-sm">
+              {!s?.weekSubjects.length ? <p className="muted small">아직 기록이 없어요.</p> : s.weekSubjects.map((x) => (
+                <div key={x.subject} className="stack-sm" style={{ gap: 4 }}>
+                  <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
+                  <div className="progress"><i style={{ width: `${(x.minutes / s.weekSubjects[0].minutes) * 100}%`, background: subjectColor(settings.subjects, x.subject) }} /></div>
+                </div>
+              ))}
             </div>
           </section>
           <section className="panel">
@@ -99,34 +171,6 @@ export default function Study() {
                 </div>
               )}
             </div>
-          </section>
-          <section className="panel">
-            <div className="panel-head"><h2>이번 주 과목별</h2></div>
-            <div className="panel-body stack-sm">
-              {!s?.weekSubjects.length ? <p className="muted small">아직 기록이 없어요.</p> : s.weekSubjects.map((x) => (
-                <div key={x.subject} className="stack-sm" style={{ gap: 4 }}>
-                  <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
-                  <div className="progress"><i style={{ width: `${(x.minutes / s.weekSubjects[0].minutes) * 100}%`, background: subjectColor(settings.subjects, x.subject) }} /></div>
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="panel panel-flush">
-            <div className="panel-head"><h2>{picked === today ? '오늘' : longDate(picked)} 기록</h2><span className="small muted num">{durationLabel(total(picked)) || '0분'}</span></div>
-            {!dayList.length ? <p className="muted small" style={{ padding: '0 16px 16px' }}>이 날은 기록이 없어요.</p> : (
-              <div className="list">
-                {dayList.map((x) => (
-                  <div key={x.id} className="list-row">
-                    <i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />
-                    <div className="grow">
-                      <div className="title">{x.subject || '기타'} · {durationLabel(x.minutes)}</div>
-                      <div className="meta num">{new Date(x.started_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })}–{new Date(x.ended_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })} </div>
-                    </div>
-                    <button className="icon-btn sm" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) qc.invalidateQueries({ queryKey: ['study'] }); }}><Trash2 /></button>
-                  </div>
-                ))}
-              </div>
-            )}
           </section>
         </div>
       </div>

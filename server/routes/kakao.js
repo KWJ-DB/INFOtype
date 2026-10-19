@@ -94,11 +94,9 @@ export function splitForKakao(/** @type {string} */ text, max = KAKAO_TEXT_MAX -
 export async function sendKakaoMemo(/** @type {string} */ userId, /** @type {string} */ text, /** @type {string | undefined} */ path = '/') {
   const token = await accessToken(userId);
   const url = memoLink(path);
-  const parts = splitForKakao(text);
-  parts.push('INFOtype에서 자세히 보기');
-  for (const [i, part] of parts.entries()) {
-    const last = i === parts.length - 1;
-    const template = { object_type: 'text', text: part, link: { web_url: url, mobile_web_url: url }, button_title: last ? 'INFOtype 열기' : '다음' };
+  // Every part carries the same "open" button, so nothing has to be pressed to read on.
+  for (const part of splitForKakao(text)) {
+    const template = { object_type: 'text', text: part, link: { web_url: url, mobile_web_url: url }, button_title: 'INFOtype 열기' };
     const r = await fetch('https://kapi.kakao.com/v2/api/talk/memo/default/send', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
@@ -113,10 +111,10 @@ export async function sendKakaoMemo(/** @type {string} */ userId, /** @type {str
 
 const hm = (/** @type {number} */ m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-/** Everything I need to know about tomorrow, in plain lines. */
-export async function dailySummary(/** @type {string} */ userId) {
+/** Everything I need to know about tomorrow (evening message) or today (morning message), in plain lines. */
+export async function dailySummary(/** @type {string} */ userId, /** @type {'tomorrow' | 'today'} */ which = 'tomorrow') {
   const today = todayKST();
-  const tomorrow = addDays(today, 1);
+  const tomorrow = which === 'today' ? today : addDays(today, 1);
   const [tasks, deadlines, sessions, academic, day] = await Promise.all([
     many('SELECT title, start_time, duration_minutes FROM tasks WHERE user_id=$1 AND due_date=$2 AND completed=false ORDER BY start_time NULLS LAST', [userId, tomorrow]),
     many(`SELECT title, subject, deadline FROM assessments WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 7)]),
@@ -128,7 +126,8 @@ export async function dailySummary(/** @type {string} */ userId) {
     academicEvents(userId, tomorrow, tomorrow).catch(() => []),
     busyForRange(userId, tomorrow, tomorrow, { external: true }).then((r) => r.days[0]).catch(() => null),
   ]);
-  const lines = [`내일(${tomorrow.slice(5).replace('-', '/')}) 정리`];
+  const label = which === 'today' ? '오늘' : '내일';
+  const lines = [`${label}(${tomorrow.slice(5).replace('-', '/')}) 정리`];
 
   if (academic.length) {
     lines.push('', '학사일정');
@@ -171,7 +170,7 @@ export async function dailySummary(/** @type {string} */ userId) {
     for (const a of deadlines.slice(0, 6)) lines.push(`· ${a.deadline.slice(5).replace('-', '/')} ${a.subject ? `${a.subject} ` : ''}${a.title}`);
   }
 
-  if (lines.length === 1) lines.push('', '내일은 등록된 일정이 없어요.');
+  if (lines.length === 1) lines.push('', `${label}은 등록된 일정이 없어요.`);
   return lines.join('\n');
 }
 

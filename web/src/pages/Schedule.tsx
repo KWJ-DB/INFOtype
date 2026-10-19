@@ -102,7 +102,7 @@ function WeekView() {
     <div className="stack">
       <NeisNotice />
       <TimetableChanges />
-      <div className="between" style={{ flexWrap: 'wrap' }}>
+      <div className="between week-toolbar" style={{ flexWrap: 'wrap' }}>
         <div className="row">
           <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
           <h2 className="num" style={{ minWidth: 160, textAlign: 'center' }}>{shortDate(from)} – {shortDate(to)}</h2>
@@ -110,17 +110,17 @@ function WeekView() {
           {from !== viewWeekOf(today) && <button className="btn btn-sm btn-ghost" onClick={() => setFrom(viewWeekOf(today))}>{viewWeekOf(today) === mondayOf(today) ? '이번 주' : '다음 주로'}</button>}
         </div>
         <div className="row-wrap">
-          <span className="small muted">이 주 빈 시간 <b className="num" style={{ color: 'var(--free)' }}>{durationLabel(freeTotal)}</b></span>
+          <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--free)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
           <button className="btn btn-sm btn-primary" onClick={autoPlace}><Sparkles /> 할 일 자동 배치</button>
         </div>
       </div>
-      <div className="between" style={{ flexWrap: 'wrap' }}>
+      <div className="between week-legend" style={{ flexWrap: 'wrap' }}>
         <div className="legend">
           {MAIN_CATEGORIES.map((c) => <span key={c}><i className="dot" style={{ background: CATEGORY_COLORS[c] }} />{c}</span>)}
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
           {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
-          <span><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
+          <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
         </div>
         <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
       </div>

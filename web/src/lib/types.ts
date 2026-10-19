@@ -20,6 +20,7 @@ export interface Settings {
   periods: Period[];
   dailyKakao: boolean;
   dailyKakaoTime: string;
+  morningKakaoTime: string;
   dailyStudyGoal: number;
   dayResetHour: number;
   travelBufferMinutes?: number;
