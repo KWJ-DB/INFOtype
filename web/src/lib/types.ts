@@ -148,13 +148,13 @@ export interface Block {
 
 export interface TimetableChange {
   period: number;
-  type: 'changed' | 'added' | 'removed';
+  type: 'changed' | 'added' | 'removed' | 'event';
   subject: string;
   was: string;
 }
 
 export const changeText = (c: TimetableChange) =>
-  c.type === 'removed' ? `${c.was} 수업 없음` : c.type === 'added' ? `${c.subject} 추가` : `${c.was} → ${c.subject}`;
+  c.type === 'event' ? c.subject : c.type === 'removed' ? `${c.was} 수업 없음` : c.type === 'added' ? `${c.subject} 추가` : `${c.was} → ${c.subject}`;
 
 export interface FreePeriod {
   period: number;
