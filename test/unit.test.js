@@ -82,6 +82,10 @@ test('free slots and auto placement', () => {
   // No single gap is long enough: split over the earliest gaps before the deadline.
   const split = autoPlace([{ id: 'essay', due_date: '2026-10-21', duration_minutes: 150 }], { '2026-10-19': [[1200, 1290]], '2026-10-20': [[1200, 1290]], '2026-10-21': [[1200, 1230]] });
   assert.deepEqual(split.placed.map((p) => [p.date, p.minutes, p.part, p.parts]), [['2026-10-19', 90, 1, 2], ['2026-10-20', 60, 2, 2]]);
+  // Not enough room before the deadline: what fits is placed, the rest is reported.
+  const part = autoPlace([{ id: 'long', due_date: '2026-10-19', duration_minutes: 200 }], { '2026-10-19': [[1200, 1290]] });
+  assert.deepEqual(part.placed.map((p) => p.minutes), [90]);
+  assert.deepEqual(part.remaining, { long: 110 });
 });
 
 test('ICS generation and patching', () => {

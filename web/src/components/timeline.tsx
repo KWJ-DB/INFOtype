@@ -91,12 +91,14 @@ type ColumnProps = {
   scale: number;
   onBlock?: (b: Block) => void;
   onFree?: (date: string, start: number, end: number) => void;
+  /** Ticks a task done (or undone) right on the calendar. */
+  onToggleTask?: (b: Block) => void;
   showNow?: boolean;
   compact?: boolean;
 };
 
 /** One day's blocks positioned on a minute scale. Used by the Today timeline and the week grid. */
-export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNow, compact }: ColumnProps) {
+export function DayColumn({ day, settings, range, scale, onBlock, onFree, onToggleTask, showNow, compact }: ColumnProps) {
   const now = useNowMinutes();
   const top = (m: number) => (m - range.start) * scale;
   const visible = day.blocks.filter((b) => b.start != null && b.end != null && b.end > range.start && b.start < range.end);
@@ -120,7 +122,17 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, showNo
         return (
           <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} disabled={b.kind === 'lunch'} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
             {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : (
-              <strong className="ellipsis">{b.kind === 'task' && <span className="task-mark" aria-hidden>{b.completed ? '✓' : ''}</span>}{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}
+              <strong className="ellipsis">{b.kind === 'task' && (
+                  <span
+                    className="task-mark"
+                    role="checkbox"
+                    aria-checked={Boolean(b.completed)}
+                    aria-label={`${b.title} ${b.completed ? '완료 취소' : '완료'}`}
+                    tabIndex={onToggleTask ? 0 : -1}
+                    onClick={(e) => { if (!onToggleTask) return; e.stopPropagation(); onToggleTask(b); }}
+                    onKeyDown={(e) => { if (onToggleTask && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); onToggleTask(b); } }}
+                  >{b.completed ? '✓' : ''}</span>
+                )}{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}
                 {/* Short blocks: the time range sits on the title line so every plan shows when it runs. */}
                 {h < 34 && <span className="tl-time">{fromMinutes(b.start as number)}–{fromMinutes(b.end as number)}</span>}
               </strong>

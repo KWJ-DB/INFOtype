@@ -8,7 +8,7 @@ import { addDays, durationLabel, fromMinutes, longDate, mondayOf, viewWeekOf, sh
 import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Period, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
-import { TaskDialog, useInvalidateTime } from '../components/tasks';
+import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/tasks';
 import { CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
@@ -58,6 +58,7 @@ function WeekView() {
   const [changeOpen, setChangeOpen] = useState<Partial<WeekChange> | null>(null);
   const run = useAction();
   const invalidate = useInvalidateTime();
+  const toggleTask = useToggleTask();
   const to = addDays(from, 6);
 
   const week = useQuery({ queryKey: ['week', from, 7, external], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${from}&days=7&external=${external ? 1 : 0}`) });
@@ -154,6 +155,7 @@ function WeekView() {
                   compact
                   showNow
                   onBlock={(b) => onBlock(b, d)}
+                  onToggleTask={toggleTask}
                   onFree={(date, s, e) => setTaskOpen({ preset: { due_date: date, start_time: fromMinutes(s), duration_minutes: Math.min(60, e - s) } })}
                 />
               </div>

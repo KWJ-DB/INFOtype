@@ -8,7 +8,7 @@ import { dday, diffDays, durationLabel, fromMinutes, greeting, longDate, shortDa
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, Progress, Skeleton, useAction } from '../components/ui';
-import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
+import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime, useToggleTask } from '../components/tasks';
 import { chipStyle, DayColumn, topRow, HourLabels, rangeFor, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
@@ -21,6 +21,7 @@ export default function Today() {
   const navigate = useNavigate();
   const run = useAction();
   const invalidate = useInvalidateTime();
+  const toggleTask = useToggleTask();
   const now = useNowMinutes();
   const [editing, setEditing] = useState<Task | null>(null);
   const [preset, setPreset] = useState<Partial<Task> | null>(null);
@@ -136,6 +137,7 @@ export default function Today() {
                       scale={SCALE}
                       showNow
                       onBlock={openBlock}
+                      onToggleTask={toggleTask}
                       onFree={(date, s, e) => setPreset({ due_date: date, start_time: fromMinutes(Math.max(s, Math.ceil(now / 5) * 5)), duration_minutes: Math.min(60, e - s) })}
                     />
                   </div>

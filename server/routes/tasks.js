@@ -104,7 +104,12 @@ router.post('/auto-place', async (req, res) => {
   const params = /** @type {unknown[]} */ ([userId, from, to]);
   let extra = '';
   if (body.ids?.length) extra = ` AND id = ANY($${params.push(body.ids)}::uuid[])`;
-  const tasks = await many(`SELECT *, COALESCE(deadline, due_date)::text AS due_date, due_date::text AS day FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND due_date BETWEEN $2 AND $3${extra}`, params);
+  // Untimed tasks in the window, plus overdue ones from the last two weeks (those go in as soon as possible).
+  const tasks = await many(
+    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text
+     FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
+    params,
+  );
   if (!tasks.length) return res.json({ placed: [], unplaced: [], message: '시간을 정할 할 일이 없어요.' });
   const { free } = await busyForRange(userId, from, to);
   // Tasks keep the same 15 minutes between them as other plans do.
@@ -132,13 +137,25 @@ router.post('/auto-place', async (req, res) => {
         );
       }
     }
+    // What did not fit before the deadline stays as one untimed task for the rest of the time.
+    for (const [id, minutes] of Object.entries(result.remaining)) {
+      const t = /** @type {any} */ (byId.get(id));
+      const base = String(t.title).replace(/\s*\((\d+\/\d+|남은 \d+분)\)$/, '');
+      await exec(
+        `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,NULL,'[]',now(),now())`,
+        [uuid(), userId, `${base} (남은 ${minutes}분)`, t.description ?? '', t.due_date, minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.deadline_text ?? t.due_date],
+        client,
+      );
+    }
   });
+  const short = Object.keys(result.remaining).length;
   const split = new Set(result.placed.filter((p) => p.parts > 1).map((p) => p.id)).size;
   const tasksPlaced = new Set(result.placed.map((p) => p.id)).size;
   res.json({
     ...result,
     message: result.placed.length
-      ? `${tasksPlaced}개 할 일을 빈 시간에 넣었어요.${split ? ` 긴 일 ${split}개는 여러 번으로 나눴어요.` : ''}${result.unplaced.length ? ` ${result.unplaced.length}개는 마감 전 빈 시간이 부족해요.` : ''}`
+      ? `${tasksPlaced}개 할 일을 빈 시간에 넣었어요.${split ? ` 긴 일 ${split}개는 여러 번으로 나눴어요.` : ''}${short ? ` ${short}개는 마감 전 빈 시간이 모자라 들어간 만큼만 넣고 남은 시간은 할 일로 남겨 뒀어요.` : ''}${result.unplaced.length ? ` ${result.unplaced.length}개는 마감 전 빈 시간이 없어요.` : ''}`
       : '빈 시간이 부족해 배치하지 못했어요.',
   });
 });
