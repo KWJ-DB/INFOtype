@@ -439,7 +439,9 @@ router.get('/schedule/free-periods', async (req, res) => {
 router.get('/schedule/changes', async (req, res) => {
   const from = todayKST();
   const { days } = await busyForRange(req.session.userId, from, addDays(from, 13), { external: false });
-  res.json(days.filter((d) => d.timetableChanges.length).map((d) => ({ date: d.date, weekday: d.weekday, items: d.timetableChanges })));
+  // Only lessons whose subject changed; days that are simply off or full of school events are the 학사일정's business.
+  const subjectChanges = (/** @type {any} */ d) => d.timetableChanges.filter((/** @type {any} */ c) => c.type === 'changed');
+  res.json(days.filter((d) => subjectChanges(d).length).map((d) => ({ date: d.date, weekday: d.weekday, items: subjectChanges(d) })));
 });
 
 router.get('/schedule/week', async (req, res) => {
