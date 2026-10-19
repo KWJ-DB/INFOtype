@@ -420,7 +420,7 @@ router.get('/schedule/changes', async (req, res) => {
 
 router.get('/schedule/week', async (req, res) => {
   const from = isValidDate(req.query.from) ? String(req.query.from) : mondayOf(todayKST());
-  const span = Math.min(14, Math.max(1, Number(req.query.days) || 7));
+  const span = Math.min(42, Math.max(1, Number(req.query.days) || 7));
   const to = addDays(from, span - 1);
   const { days } = await busyForRange(req.session.userId, from, to, { external: req.query.external !== '0' });
   res.json({ from, to, days });
