@@ -1096,7 +1096,7 @@ a.card:hover, button.card:hover, .kanban-card:hover, .file:hover, .memo:hover { 
 .tl-block.has-session::after { background: #d6409f; }
 .tl-time { margin-left: 6px; font-weight: 500; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* School lessons are background, not the focus: quiet grey with a thin bar, so plans and tasks stand out. */
-.tl-block.is-lesson { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); border-left: 3px solid var(--line-strong); color: var(--muted); }
-.tl-block.is-lesson strong { font-weight: 500; color: var(--muted); }
+/* School lessons stay in the background: a faint wash of the subject colour, a thin bar, softer text. */
+.tl-block.is-lesson { background: color-mix(in srgb, var(--gc, var(--line-strong)) 7%, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); border-left: 3px solid color-mix(in srgb, var(--gc, var(--line-strong)) 55%, var(--surface)); color: var(--muted); }
+.tl-block.is-lesson strong { font-weight: 500; color: var(--ink-2, var(--muted)); }
 .tl-block.is-lesson small { color: var(--faint); }
