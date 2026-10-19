@@ -1,5 +1,6 @@
 // @ts-check
 import { Router } from 'express';
+import { logger } from '../lib/logger.js';
 import { exec } from '../db/pool.js';
 import { getUser, saveIntegration, saveSettings, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
@@ -76,6 +77,7 @@ router.post('/settings', async (req, res) => {
   await saveSettings(req.session.userId, { ...userSettings(user), ...settings });
   if (apiKey) await saveIntegration(req.session.userId, 'neis', { apiKey });
   clearTimetableCache(req.session.userId);
+  for (const k of academicCache.keys()) if (k.startsWith(`${req.session.userId}|`)) academicCache.delete(k);
   clearComciganCache();
   // Link 컴시간 for the same school when it can be found unambiguously (it has the A/B sections).
   const comcigan = await linkComcigan(req.session.userId).catch(() => null);
@@ -160,7 +162,26 @@ router.get('/meals', async (req, res) => {
 });
 
 /** 학사일정 (academic calendar) for a range, filtered to my grade. Shared by the calendar screen and the daily message. */
+/** @type {Map<string, { at: number, data: any[] }>} */
+const academicCache = new Map();
+
+/** The school's calendar for a range. Cached for an hour; if NEIS fails or is slow, the last good copy is shown instead of nothing. */
 export async function academicEvents(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to) {
+  const key = `${userId}|${from}|${to}`;
+  const hit = academicCache.get(key);
+  if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.data;
+  try {
+    const data = await loadAcademicEvents(userId, from, to);
+    academicCache.set(key, { at: Date.now(), data });
+    return data;
+  } catch (error) {
+    logger.warn({ userId, from, to, err: /** @type {Error} */ (error).message }, 'academic calendar fetch failed');
+    if (hit) return hit.data;
+    throw error;
+  }
+}
+
+async function loadAcademicEvents(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to) {
   const user = await getUser(userId);
   const s = withDefaults(userSettings(user));
   if (!s.schoolOfficeCode || !s.schoolCode) return [];
