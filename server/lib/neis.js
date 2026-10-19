@@ -15,14 +15,26 @@ export async function neisKey(/** @type {string} */ userId) {
 
 /**
  * Call a NEIS Open API endpoint. Returns [] when NEIS reports "no data" (INFO-200).
- * Without an API key NEIS only returns 5 rows per request (sample mode).
+ * Without an API key NEIS only returns 5 rows per request (sample mode), so all pages are read.
  * @param {string} endpoint
  * @param {Record<string, string>} params
  * @param {string} key
  */
 export async function neis(endpoint, params, key) {
+  const size = key ? 1000 : 5;
+  const rows = [];
+  // Without a key NEIS answers 5 rows at a time, so keep asking for the next page until it runs out.
+  for (let page = 1; page <= (key ? 1 : 60); page++) {
+    const got = await neisPage(endpoint, { ...params, pIndex: String(page), pSize: String(size) }, key);
+    rows.push(...got);
+    if (got.length < size) break;
+  }
+  return rows;
+}
+
+async function neisPage(/** @type {string} */ endpoint, /** @type {Record<string, string>} */ params, /** @type {string} */ key) {
   const url = new URL(`${NEIS}/${endpoint}`);
-  url.search = new URLSearchParams({ Type: 'json', pIndex: '1', pSize: key ? '1000' : '5', ...(key ? { KEY: key } : {}), ...params }).toString();
+  url.search = new URLSearchParams({ Type: 'json', ...(key ? { KEY: key } : {}), ...params }).toString();
   let res;
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(10_000) });

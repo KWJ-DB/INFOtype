@@ -196,3 +196,22 @@ test('Kakao text is split under the 200-character limit without cutting lines', 
   assert.deepEqual(splitForKakao('짧은 글'), ['짧은 글']);
   assert.ok(splitForKakao('가'.repeat(500)).every((p) => p.length <= KAKAO_TEXT_MAX));
 });
+
+test('neis without a key reads every 5-row page', async () => {
+  const { neis } = await import('../server/lib/neis.js');
+  const original = globalThis.fetch;
+  const all = Array.from({ length: 12 }, (_, i) => ({ AA_YMD: `202610${String(10 + i)}`, EVENT_NM: `행사${i}` }));
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ input) => {
+    const u = new URL(String(input));
+    const page = Number(u.searchParams.get('pIndex'));
+    const size = Number(u.searchParams.get('pSize'));
+    const row = all.slice((page - 1) * size, page * size);
+    return new Response(JSON.stringify(row.length ? { SchoolSchedule: [{ head: [] }, { row }] } : { RESULT: { CODE: 'INFO-200' } }));
+  });
+  try {
+    const rows = await neis('SchoolSchedule', { AA_FROM_YMD: '20261001', AA_TO_YMD: '20261231' }, '');
+    assert.equal(rows.length, 12);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
