@@ -343,16 +343,23 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const pad = (/** @type {[number, number]} */ [a, b]) => /** @type {[number, number]} */ ([a - buffer, b + buffer]);
     const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end]));
     // Dinner: 30 minutes in the evening, at the first time from 17:30 that is clear of everything (with travel time).
+    // Meals: 30 minutes each, at the first clear time in their window. Weekends get lunch too (school has its own).
     if (settings.autoDinner !== false) {
-      const len = 30;
-      for (let t = 17 * 60 + 30; t + len <= 22 * 60 + 30; t += 5) {
-        if (!taken.some(([a, b]) => t < b && t + len > a)) {
-          blocks.push({ kind: 'meal', id: `dinner-${date}`, title: '저녁', category: '집', start: t, end: t + len });
-          taken.push(pad([t, t + len]));
-          blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
-          break;
+      const meals = /** @type {[string, string, number, number][]} */ ([['dinner', '저녁', 17 * 60 + 30, 22 * 60 + 30]]);
+      if (wd === 0 || wd === 6) meals.unshift(['lunch', '점심', 12 * 60, 14 * 60 + 30]);
+      for (const [key, title, from0, until] of meals) {
+        // A plan that already is a meal (외식, 점심 약속 …) in that window counts as the meal.
+        if (blocks.some((b) => b.start != null && b.start < until && b.end > from0 && /외식|식사|밥|점심|저녁|브런치|회식/.test(String(b.title || '')))) continue;
+        const len = 30;
+        for (let t = from0; t + len <= until; t += 5) {
+          if (!taken.some(([a, b]) => t < b && t + len > a)) {
+            blocks.push({ kind: 'meal', id: `${key}-${date}`, title, category: '집', start: t, end: t + len });
+            taken.push(pad([t, t + len]));
+            break;
+          }
         }
       }
+      blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
     }
     const busy = taken;
     const today = todayKST(settings.dayResetHour);
