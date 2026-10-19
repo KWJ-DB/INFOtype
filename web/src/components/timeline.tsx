@@ -108,6 +108,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
         const cls = [
           'tl-block',
           b.kind === 'task' ? 'is-task' : '',
+          b.kind === 'lesson' ? 'is-lesson' : '',
           b.completed ? 'is-done' : '',
           b.cancelled ? 'is-cancelled' : '',
           b.kind === 'external' ? 'is-external' : '',
@@ -116,7 +117,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           b.note && !b.sessionDone ? 'has-session' : '',
         ].join(' ');
         // Tasks stay plain (white, dashed) so they never look like a plan; plans are tinted by their colour.
-        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' && b.kind !== 'task' ? tint(color) : {}) };
+        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' && b.kind !== 'task' && b.kind !== 'lesson' ? tint(color) : {}) };
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
