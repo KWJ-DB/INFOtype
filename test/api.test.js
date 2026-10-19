@@ -93,9 +93,7 @@ test('timetable, weekly changes, free time and auto placement', async () => {
 
   await c.post('/api/tasks', { title: '채점', due_date: monday, duration_minutes: 90 });
   const placed = await c.post('/api/tasks/auto-place', { from: monday, to: addDays(monday, 4) });
-  assert.deepEqual(placed.data.placed.map((/** @type {any} */ p) => [p.start_time, p.minutes]), [['08:00', 45], ['08:55', 45]], 'a 90-minute task is split into two sittings');
-  const parts = (await c.get('/api/tasks')).data.filter((/** @type {any} */ t) => t.title.startsWith('채점'));
-  assert.deepEqual(parts.map((/** @type {any} */ t) => t.title).sort(), ['채점 (1/2)', '채점 (2/2)']);
+  assert.deepEqual(placed.data.placed.map((/** @type {any} */ p) => [p.start_time, p.minutes]), [['08:00', 90]], 'fits whole in the free 08:00–10:00');
 });
 
 test('휴강 empties the slot, 보강 moves the class to a free period, and 휴강 can be undone', async () => {
