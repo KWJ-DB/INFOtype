@@ -56,7 +56,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
  * @param {{ breakMinutes?: number, step?: number, minPart?: number }} [opts]
- * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[] }}
+ * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
   const step = opts.step ?? 5;
@@ -73,6 +73,8 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   /** @type {{ id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[]} */
   const placed = [];
   const unplaced = [];
+  /** @type {Record<string, number>} minutes that did not fit before the deadline */
+  const remaining = {};
   /** Take `want` minutes (or at least `least`) from the first slot of `date` that has room. */
   const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least) => {
     for (const slot of slots[date] ?? []) {
@@ -109,18 +111,13 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
         if (left <= 0) break;
       }
       if (left > 0) {
-        // Not enough room before it is due: give the time back and leave the task as it was.
-        for (const g of got) {
-          const list = slots[g.date];
-          list.push([g.start, g.start + g.len]);
-          list.sort((x, y) => x[0] - y[0]);
-        }
-        unplaced.push(task.id);
-        continue;
+        // Not enough room before it is due: keep what fits and report the rest so it stays on the list.
+        if (!got.length) { unplaced.push(task.id); continue; }
+        remaining[task.id] = left;
       }
     }
     got.sort((x, y) => x.date.localeCompare(y.date) || x.start - y.start);
     got.forEach((g, i) => placed.push({ id: task.id, date: g.date, start_time: fromMinutes(g.start), minutes: g.len, part: i + 1, parts: got.length }));
   }
-  return { placed, unplaced };
+  return { placed, unplaced, remaining };
 }

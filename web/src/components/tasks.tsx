@@ -17,6 +17,20 @@ export function useInvalidateTime() {
     );
 }
 
+/** Ticks a calendar task block done or undone in place, without opening it. */
+export function useToggleTask() {
+  const invalidate = useInvalidateTime();
+  const toast = useToast();
+  return async (b: { id: string; completed?: boolean }) => {
+    try {
+      await patch(`/api/tasks/${b.id}`, { completed: !b.completed });
+      await invalidate();
+    } catch (e) {
+      toast((e as Error).message || '바꾸지 못했어요.');
+    }
+  };
+}
+
 export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Task) => void; showDate?: boolean }) {
   const invalidate = useInvalidateTime();
   const toast = useToast();
