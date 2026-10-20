@@ -17,6 +17,14 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   const qc = useQueryClient();
   setDayReset(me.settings.dayResetHour ?? 4);
   useEffect(() => { void renamePasskeys(me); }, [me.id, me.name, me.rpId]);
+  // While the app is open, touch the server every few minutes (and when the tab comes back) so the login session does not run out and the server stays awake.
+  useEffect(() => {
+    const ping = () => { void get('/api/me').catch(() => {}); };
+    const timer = setInterval(ping, 4 * 60_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') ping(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, []);
   return <Ctx.Provider value={{ me, settings: me.settings, refresh: () => qc.invalidateQueries({ queryKey: ['me'] }) }}>{children}</Ctx.Provider>;
 }
 
