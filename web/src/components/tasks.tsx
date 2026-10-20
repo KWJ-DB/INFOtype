@@ -9,10 +9,11 @@ import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
 /** Invalidate every query that can show tasks or time. */
 export function useInvalidateTime() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all(
-      ['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
-    );
+  // Refreshing the lists happens in the background: a save closes its dialog right away instead of waiting for the big week view to reload.
+  return () => {
+    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    return Promise.resolve();
+  };
 }
 
 /** Ticks a calendar task block done or undone in place, without opening it. */
