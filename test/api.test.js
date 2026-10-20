@@ -1002,6 +1002,8 @@ test('widget summary: token URL gives now/next/tasks as text and JSON, and rejec
   assert.ok(json.lines.length >= 1 && json.lines.length <= 8);
   const html = await (await fetch(`${base}${path.replace(/\.ics$/, '.html')}`)).text();
   assert.match(html, /Apple SD Gothic Neo/);
+  const png = Buffer.from(await (await fetch(`${base}${path.replace(/\.ics$/, '.png')}`)).arrayBuffer());
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
   assert.match(html, /color="#/);
   assert.equal((await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.txt`)).status, 404);
 });
