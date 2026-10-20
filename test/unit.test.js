@@ -206,7 +206,7 @@ test('neis without a key reads every 5-row page', async () => {
     const page = Number(u.searchParams.get('pIndex'));
     const size = Number(u.searchParams.get('pSize'));
     const row = all.slice((page - 1) * size, page * size);
-    return new Response(JSON.stringify(row.length ? { SchoolSchedule: [{ head: [] }, { row }] } : { RESULT: { CODE: 'INFO-200' } }));
+    return new Response(JSON.stringify(row.length ? { SchoolSchedule: [{ head: [{ list_total_count: 12 }] }, { row }] } : { RESULT: { CODE: 'INFO-200' } }));
   });
   try {
     const rows = await neis('SchoolSchedule', { AA_FROM_YMD: '20261001', AA_TO_YMD: '20261231' }, '');
