@@ -22,14 +22,12 @@ export async function neisKey(/** @type {string} */ userId) {
  */
 export async function neis(endpoint, params, key) {
   const size = key ? 1000 : 5;
-  const rows = [];
-  // Without a key NEIS answers 5 rows at a time, so keep asking for the next page until it runs out.
-  for (let page = 1; page <= (key ? 1 : 60); page++) {
-    const got = await neisPage(endpoint, { ...params, pIndex: String(page), pSize: String(size) }, key);
-    rows.push(...got);
-    if (got.length < size) break;
-  }
-  return rows;
+  const first = await neisPage(endpoint, { ...params, pIndex: '1', pSize: String(size) }, key);
+  // Without a key NEIS answers 5 rows at a time: the first answer says how many rows exist, so the other pages are asked together.
+  const pages = Math.min(60, Math.ceil(first.total / size));
+  if (first.rows.length < size || pages <= 1) return first.rows;
+  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => neisPage(endpoint, { ...params, pIndex: String(i + 2), pSize: String(size) }, key)));
+  return [first.rows, ...rest.map((r) => r.rows)].flat();
 }
 
 async function neisPage(/** @type {string} */ endpoint, /** @type {Record<string, string>} */ params, /** @type {string} */ key) {
@@ -46,11 +44,13 @@ async function neisPage(/** @type {string} */ endpoint, /** @type {Record<string
   const block = data?.[endpoint];
   if (!block) {
     const code = data?.RESULT?.CODE;
-    if (code === 'INFO-200') return [];
+    if (code === 'INFO-200') return { rows: /** @type {any[]} */ ([]), total: 0 };
     if (code === 'ERROR-290' || code === 'ERROR-300') throw upstream('나이스 인증키가 올바르지 않아요. 학교 설정에서 인증키를 확인해 주세요.');
     throw upstream(data?.RESULT?.MESSAGE || '나이스(NEIS) 데이터를 읽지 못했어요.');
   }
-  return /** @type {any[]} */ (block[1]?.row || []);
+  const rows = /** @type {any[]} */ (block[1]?.row || []);
+  const total = Number(block[0]?.head?.[0]?.list_total_count) || rows.length;
+  return { rows, total };
 }
 
 /** @type {Map<string, { at: number, data: Map<string, { period: number, subject: string }[]> }>} */
