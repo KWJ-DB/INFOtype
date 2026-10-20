@@ -988,3 +988,16 @@ test('timetable overrides: an exam day becomes one block, and periods 5-7 can be
   assert.deepEqual(day.blocks.filter((/** @type {any} */ b) => b.kind === 'lesson').map((/** @type {any} */ b) => b.title), ['과목1', '과목2', '동아리']);
   await c.del(`/api/timetable-overrides/${club.data.id}`);
 });
+
+test('widget summary: token URL gives now/next/tasks as text and JSON, and rejects a wrong token', async () => {
+  const c = new Client(base);
+  await c.login();
+  const feed = (await c.get('/api/calendar/feed')).data.url;
+  const path = new URL(feed).pathname;
+  const txt = await fetch(`${base}${path.replace(/\.ics$/, '.txt')}`);
+  assert.equal(txt.status, 200);
+  assert.match(await txt.text(), /^지금 /);
+  const json = await (await fetch(`${base}${path.replace(/\.ics$/, '.json')}`)).json();
+  assert.equal(typeof json.tasksLeft, 'number');
+  assert.equal((await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.txt`)).status, 404);
+});

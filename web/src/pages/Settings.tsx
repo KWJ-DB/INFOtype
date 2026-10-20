@@ -465,6 +465,12 @@ function CalendarFeed() {
             <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url); toast('복사했어요.'); } }}><Copy /></button>
           </div>
         </Field>
+        <Field label="위젯·애플워치용 주소" hint="단축어 앱에서 이 주소를 열면 지금 수업, 다음 일정, 남은 할 일이 한 줄씩 나와요. 구독 주소와 같은 비밀이라 노출되면 ‘주소 바꾸기’를 눌러 주세요.">
+          <div className="row">
+            <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.txt') : ''} onFocus={(e) => e.target.select()} />
+            <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.txt')); toast('복사했어요.'); } }}><Copy /></button>
+          </div>
+        </Field>
         <div className="row-wrap">
           {data && <a className="btn btn-sm" href={data.url.replace(/^https?:/, 'webcal:')}><CalendarDays /> Apple 캘린더에 추가</a>}
           <a className="btn btn-sm" href="/api/calendar/export.ics"><Download /> .ics 내려받기</a>
