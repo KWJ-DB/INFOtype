@@ -4,7 +4,7 @@ import ical from 'node-ical';
 import { exec, many, one } from '../db/pool.js';
 import { deleteIntegration, getIntegration, saveIntegration } from '../lib/accounts.js';
 import { randomToken, uuid } from '../lib/crypto.js';
-import { addDays, isValidDate, todayKST } from '../lib/dates.js';
+import { addDays, isValidDate, kstTime, todayKST } from '../lib/dates.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
 import { calendarColor, calendarName, externalEvents, fetchAppleText, normalizeAppleUrl, openCalDav } from '../lib/external-calendar.js';
 import { syncIcloud } from '../lib/icloud-sync.js';
@@ -12,6 +12,7 @@ import { makeIcs, normalizeEvent } from '../lib/ics.js';
 import { config } from '../config.js';
 import { parse, z } from '../lib/validate.js';
 import { smallUpload } from '../middleware.js';
+import { busyForRange } from './schedule.js';
 
 const router = Router();
 
@@ -48,13 +49,51 @@ router.post('/feed/rotate', async (req, res) => {
   res.json({ url: `${config.baseUrl}/calendar/feed/${token}.ics` });
 });
 
-/** Public, token-protected subscription feed for Apple/Google Calendar. */
+const hmText = (/** @type {number} */ m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** What a watch face or home-screen widget needs: what is on now, what is next, how many tasks are left today. */
+async function widgetData(/** @type {string} */ userId) {
+  const today = todayKST();
+  const day = (await busyForRange(userId, today, today, { external: true })).days[0];
+  const [h, m] = kstTime().split(':').map(Number);
+  const now = h * 60 + m;
+  const blocks = (day?.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && b.kind !== 'lunch' && !b.cancelled && !b.completed).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
+  const current = blocks.find((/** @type {any} */ b) => b.start <= now && now < b.end);
+  const next = blocks.find((/** @type {any} */ b) => b.start > now);
+  const tasks = (day?.allDay ?? []).filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed).map((/** @type {any} */ b) => b.title);
+  const open = blocks.filter((/** @type {any} */ b) => b.kind === 'task').length + tasks.length;
+  const events = (day?.allDay ?? []).filter((/** @type {any} */ b) => b.kind === 'academic' || b.kind === 'change').map((/** @type {any} */ b) => b.title);
+  const lines = [
+    current ? `지금 ${current.title} · ${current.end - now}분 남음` : '지금 빈 시간',
+    next ? `다음 ${hmText(next.start)} ${next.title}` : '오늘 남은 일정 없음',
+    ...(open ? [`할 일 ${open}개`] : []),
+    ...events.slice(0, 2),
+  ];
+  return {
+    date: today,
+    time: hmText(now),
+    current: current ? { title: current.title, start: hmText(current.start), end: hmText(current.end), minutesLeft: current.end - now } : null,
+    next: next ? { title: next.title, start: hmText(next.start), end: hmText(next.end) } : null,
+    tasksLeft: open,
+    events,
+    text: lines.join('\n'),
+  };
+}
+
+/** Public, token-protected subscription feed for Apple/Google Calendar; `.json` / `.txt` give the widget summary instead. */
 /** @type {import('express').RequestHandler} */
 export async function publicFeed(req, res) {
-  const token = String(req.params.file || '').replace(/\.ics$/, '');
+  const file = String(req.params.file || '');
+  const kind = /\.(json|txt)$/.exec(file)?.[1];
+  const token = file.replace(/\.(ics|json|txt)$/, '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return res.status(404).send('Not found');
   const user = await one('SELECT id FROM users WHERE calendar_token=$1', [token]);
   if (!user) return res.status(404).send('Not found');
+  if (kind) {
+    const data = await widgetData(user.id);
+    res.setHeader('Cache-Control', 'no-store');
+    return kind === 'json' ? res.json(data) : res.type('text/plain; charset=utf-8').send(data.text);
+  }
   const today = todayKST();
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
   res.setHeader('Cache-Control', 'private, max-age=300');
