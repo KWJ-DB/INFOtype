@@ -465,10 +465,10 @@ function CalendarFeed() {
             <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url); toast('복사했어요.'); } }}><Copy /></button>
           </div>
         </Field>
-        <Field label="위젯·애플워치용 주소" hint="단축어에서 ‘URL의 콘텐츠 가져오기’ → ‘HTML에서 서식 있는 텍스트 만들기’ → ‘결과 보기’로 이어 주세요. 지금 수업, 다음 일정, 남은 할 일이 8줄까지 색깔로 나와요. 구독 주소와 같은 비밀이라 노출되면 ‘주소 바꾸기’를 눌러 주세요.">
+        <Field label="위젯·애플워치용 주소" hint="단축어에서 ‘URL의 콘텐츠 가져오기’ → ‘빠른 보기’(이미지)로 이어 주세요. 지금 수업, 다음 일정, 급식, 할 일이 카드 이미지로 나와요. 글자로 받으려면 주소 끝을 .html이나 .txt로 바꾸세요. 구독 주소와 같은 비밀이라 노출되면 ‘주소 바꾸기’를 눌러 주세요.">
           <div className="row">
-            <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.html') : ''} onFocus={(e) => e.target.select()} />
-            <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.html')); toast('복사했어요.'); } }}><Copy /></button>
+            <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.png') : ''} onFocus={(e) => e.target.select()} />
+            <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.png')); toast('복사했어요.'); } }}><Copy /></button>
           </div>
         </Field>
         <div className="row-wrap">

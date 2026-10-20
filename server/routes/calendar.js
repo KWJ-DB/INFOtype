@@ -14,6 +14,7 @@ import { parse, z } from '../lib/validate.js';
 import { smallUpload } from '../middleware.js';
 import { busyForRange } from './schedule.js';
 import { schoolMeals } from './school.js';
+import { renderWidget } from '../lib/widget-image.js';
 
 const router = Router();
 
@@ -85,6 +86,15 @@ async function widgetData(/** @type {string} */ userId) {
     next: upcoming[0] ? { title: upcoming[0].title, start: hmText(upcoming[0].start), end: hmText(upcoming[0].end) } : null,
     tasksLeft: tasks.length,
     events,
+    image: {
+      date: today,
+      time: hmText(now),
+      current: current ? { title: current.title, start: hmText(current.start), end: hmText(current.end), minutesLeft: current.end - now, progress: Math.min(1, Math.max(0, (now - current.start) / Math.max(1, current.end - current.start))) } : null,
+      upcoming: upcoming.slice(0, 3).map((/** @type {any} */ b) => ({ title: b.title, start: hmText(b.start) })),
+      lunch: lunch?.menu.slice(0, 6) ?? [],
+      tasks,
+      events,
+    },
     lines: shown,
     text: shown.map((l) => l.text).join('\n'),
   };
@@ -98,12 +108,12 @@ const widgetHtml = (/** @type {{ lines: { text: string, color: string }[] }} */ 
     .map((l, i) => `<div style="color:${l.color}"><font color="${l.color}"><b>${i === 0 ? escapeHtml(l.text) : ''}</b>${i === 0 ? '' : escapeHtml(l.text)}</font></div>`)
     .join('')}</div>`;
 
-/** Public, token-protected subscription feed for Apple/Google Calendar; `.html` / `.txt` / `.json` give the widget summary instead. */
+/** Public, token-protected subscription feed for Apple/Google Calendar; `.png` / `.html` / `.txt` / `.json` give the widget summary instead. */
 /** @type {import('express').RequestHandler} */
 export async function publicFeed(req, res) {
   const file = String(req.params.file || '');
-  const kind = /\.(json|txt|html)$/.exec(file)?.[1];
-  const token = file.replace(/\.(ics|json|txt|html)$/, '');
+  const kind = /\.(json|txt|html|png)$/.exec(file)?.[1];
+  const token = file.replace(/\.(ics|json|txt|html|png)$/, '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return res.status(404).send('Not found');
   const user = await one('SELECT id FROM users WHERE calendar_token=$1', [token]);
   if (!user) return res.status(404).send('Not found');
@@ -111,6 +121,7 @@ export async function publicFeed(req, res) {
     const data = await widgetData(user.id);
     res.setHeader('Cache-Control', 'no-store');
     if (kind === 'json') return res.json(data);
+    if (kind === 'png') return res.type('image/png').send(renderWidget(data.image));
     return kind === 'html' ? res.type('text/html; charset=utf-8').send(widgetHtml(data)) : res.type('text/plain; charset=utf-8').send(data.text);
   }
   const today = todayKST();
