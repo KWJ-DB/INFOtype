@@ -51,7 +51,9 @@ router.post('/feed/rotate', async (req, res) => {
 
 const hmText = (/** @type {number} */ m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-/** What a watch face or home-screen widget needs: what is on now, what is next, how many tasks are left today. */
+const WATCH_COLORS = { now: '#30d158', next: '#64d2ff', later: '#e5e5ea', task: '#ff9f0a', event: '#bf5af2', idle: '#8e8e93' };
+
+/** What a watch face or home-screen widget needs: up to 8 coloured lines — what is on now, what comes next, tasks and school events. */
 async function widgetData(/** @type {string} */ userId) {
   const today = todayKST();
   const day = (await busyForRange(userId, today, today, { external: true })).days[0];
@@ -59,40 +61,53 @@ async function widgetData(/** @type {string} */ userId) {
   const now = h * 60 + m;
   const blocks = (day?.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && b.kind !== 'lunch' && !b.cancelled && !b.completed).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
   const current = blocks.find((/** @type {any} */ b) => b.start <= now && now < b.end);
-  const next = blocks.find((/** @type {any} */ b) => b.start > now);
-  const tasks = (day?.allDay ?? []).filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed).map((/** @type {any} */ b) => b.title);
-  const open = blocks.filter((/** @type {any} */ b) => b.kind === 'task').length + tasks.length;
-  const events = (day?.allDay ?? []).filter((/** @type {any} */ b) => b.kind === 'academic' || b.kind === 'change').map((/** @type {any} */ b) => b.title);
-  const lines = [
-    current ? `지금 ${current.title} · ${current.end - now}분 남음` : '지금 빈 시간',
-    next ? `다음 ${hmText(next.start)} ${next.title}` : '오늘 남은 일정 없음',
-    ...(open ? [`할 일 ${open}개`] : []),
-    ...events.slice(0, 2),
+  const upcoming = blocks.filter((/** @type {any} */ b) => b.start > now);
+  const tasks = [
+    ...blocks.filter((/** @type {any} */ b) => b.kind === 'task').map((/** @type {any} */ b) => b.title),
+    ...(day?.allDay ?? []).filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed).map((/** @type {any} */ b) => b.title),
   ];
+  const events = (day?.allDay ?? []).filter((/** @type {any} */ b) => b.kind === 'academic' || b.kind === 'change').map((/** @type {any} */ b) => b.title);
+  /** @type {{ text: string, color: string }[]} */
+  const lines = [{ text: current ? `지금 ${current.title} · ${current.end - now}분 남음` : '지금 빈 시간', color: current ? WATCH_COLORS.now : WATCH_COLORS.idle }];
+  if (!upcoming.length) lines.push({ text: '오늘 남은 일정 없음', color: WATCH_COLORS.idle });
+  for (const [i, b] of upcoming.slice(0, 4).entries()) lines.push({ text: `${i === 0 ? '다음 ' : ''}${hmText(b.start)} ${b.title}`, color: i === 0 ? WATCH_COLORS.next : WATCH_COLORS.later });
+  if (tasks.length) lines.push({ text: `할 일 ${tasks.length}개 · ${tasks[0]}`, color: WATCH_COLORS.task });
+  for (const e of events.slice(0, 2)) lines.push({ text: e, color: WATCH_COLORS.event });
+  const shown = lines.slice(0, 8);
   return {
     date: today,
     time: hmText(now),
     current: current ? { title: current.title, start: hmText(current.start), end: hmText(current.end), minutesLeft: current.end - now } : null,
-    next: next ? { title: next.title, start: hmText(next.start), end: hmText(next.end) } : null,
-    tasksLeft: open,
+    next: upcoming[0] ? { title: upcoming[0].title, start: hmText(upcoming[0].start), end: hmText(upcoming[0].end) } : null,
+    tasksLeft: tasks.length,
     events,
-    text: lines.join('\n'),
+    lines: shown,
+    text: shown.map((l) => l.text).join('\n'),
   };
 }
 
-/** Public, token-protected subscription feed for Apple/Google Calendar; `.json` / `.txt` give the widget summary instead. */
+const escapeHtml = (/** @type {string} */ t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] || c);
+
+/** The same lines as rich text: Gothic font, one colour per kind, for Shortcuts' "Make Rich Text from HTML". */
+const widgetHtml = (/** @type {{ lines: { text: string, color: string }[] }} */ data) =>
+  `<div style="font-family:'Apple SD Gothic Neo','Noto Sans KR',sans-serif;font-size:15px;line-height:1.35">${data.lines
+    .map((l, i) => `<div style="color:${l.color}"><font color="${l.color}"><b>${i === 0 ? escapeHtml(l.text) : ''}</b>${i === 0 ? '' : escapeHtml(l.text)}</font></div>`)
+    .join('')}</div>`;
+
+/** Public, token-protected subscription feed for Apple/Google Calendar; `.html` / `.txt` / `.json` give the widget summary instead. */
 /** @type {import('express').RequestHandler} */
 export async function publicFeed(req, res) {
   const file = String(req.params.file || '');
-  const kind = /\.(json|txt)$/.exec(file)?.[1];
-  const token = file.replace(/\.(ics|json|txt)$/, '');
+  const kind = /\.(json|txt|html)$/.exec(file)?.[1];
+  const token = file.replace(/\.(ics|json|txt|html)$/, '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return res.status(404).send('Not found');
   const user = await one('SELECT id FROM users WHERE calendar_token=$1', [token]);
   if (!user) return res.status(404).send('Not found');
   if (kind) {
     const data = await widgetData(user.id);
     res.setHeader('Cache-Control', 'no-store');
-    return kind === 'json' ? res.json(data) : res.type('text/plain; charset=utf-8').send(data.text);
+    if (kind === 'json') return res.json(data);
+    return kind === 'html' ? res.type('text/html; charset=utf-8').send(widgetHtml(data)) : res.type('text/plain; charset=utf-8').send(data.text);
   }
   const today = todayKST();
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
