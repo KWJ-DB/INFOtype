@@ -1,5 +1,6 @@
 // @ts-check
 import { Router } from 'express';
+import { fileURLToPath } from 'node:url';
 import ical from 'node-ical';
 import { exec, many, one } from '../db/pool.js';
 import { deleteIntegration, getIntegration, saveIntegration } from '../lib/accounts.js';
@@ -114,6 +115,12 @@ const widgetHtml = (/** @type {{ lines: { text: string, color: string }[] }} */ 
 /** @type {import('express').RequestHandler} */
 export async function publicFeed(req, res) {
   const file = String(req.params.file || '');
+  // The live page's font (a small Hangul subset of Pretendard).
+  const font = /^Pretendard-(Bold|Medium)\.woff2$/.exec(file);
+  if (font) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.type('font/woff2').sendFile(fileURLToPath(new URL(`../assets/fonts/Pretendard-${font[1]}.subset.woff2`, import.meta.url)));
+  }
   const kind = /\.(json|txt|html|png|live)$/.exec(file)?.[1];
   const token = file.replace(/\.(ics|json|txt|html|png|live)$/, '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return res.status(404).send('Not found');
@@ -125,7 +132,7 @@ export async function publicFeed(req, res) {
     if (kind === 'json') return res.json(data);
     if (kind === 'live') {
       // This page runs its own clock script, so it gets its own, narrower policy.
-      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'");
       return res.type('text/html; charset=utf-8').send(livePage(data.live));
     }
     if (kind === 'png') return res.type('image/png').send(renderWidget(data.image));

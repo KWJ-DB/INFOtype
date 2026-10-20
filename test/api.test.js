@@ -1007,6 +1007,9 @@ test('widget summary: token URL gives now/next/tasks as text and JSON, and rejec
   const live = await fetch(`${base}${path.replace(/\.ics$/, '.live')}`);
   assert.match(live.headers.get('content-security-policy') ?? '', /script-src 'unsafe-inline'/);
   assert.match(await live.text(), /setInterval\(tick,1000\)/);
+  const woff = await fetch(`${base}/calendar/feed/Pretendard-Bold.woff2`);
+  assert.equal(woff.status, 200);
+  assert.equal(woff.headers.get('content-type'), 'font/woff2');
   assert.match(html, /color="#/);
   assert.equal((await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.txt`)).status, 404);
 });

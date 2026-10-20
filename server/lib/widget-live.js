@@ -14,7 +14,9 @@ export function livePage(data) {
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0d0e12">
 <title>오늘</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;background:#0d0e12;color:#f2f2f7;font-family:'Apple SD Gothic Neo','Pretendard','Noto Sans KR',sans-serif}
+@font-face{font-family:'Pretendard';font-weight:500;font-display:swap;src:url(/calendar/feed/Pretendard-Medium.woff2) format('woff2')}
+@font-face{font-family:'Pretendard';font-weight:700;font-display:swap;src:url(/calendar/feed/Pretendard-Bold.woff2) format('woff2')}
+*{box-sizing:border-box}html,body{margin:0;background:#0d0e12;color:#f2f2f7;font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:520px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 24px 40px}
 .top{display:flex;justify-content:space-between;color:#8e8e93;font-weight:500;font-size:17px}.top b{color:#f2f2f7;font-variant-numeric:tabular-nums}
 .now{margin-top:26px;font-size:44px;font-weight:700;color:#30d158;line-height:1.15;word-break:keep-all}.now.idle{color:#8e8e93;font-size:34px}
