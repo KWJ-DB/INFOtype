@@ -15,6 +15,7 @@ import { smallUpload } from '../middleware.js';
 import { busyForRange } from './schedule.js';
 import { schoolMeals } from './school.js';
 import { renderWidget } from '../lib/widget-image.js';
+import { livePage } from '../lib/widget-live.js';
 
 const router = Router();
 
@@ -86,6 +87,7 @@ async function widgetData(/** @type {string} */ userId) {
     next: upcoming[0] ? { title: upcoming[0].title, start: hmText(upcoming[0].start), end: hmText(upcoming[0].end) } : null,
     tasksLeft: tasks.length,
     events,
+    live: { date: today, blocks: blocks.map((/** @type {any} */ b) => ({ title: b.title, start: b.start, end: b.end })), lunch: lunch?.menu.slice(0, 6) ?? [], tasks, events },
     image: {
       date: today,
       time: hmText(now),
@@ -108,12 +110,12 @@ const widgetHtml = (/** @type {{ lines: { text: string, color: string }[] }} */ 
     .map((l, i) => `<div style="color:${l.color}"><font color="${l.color}"><b>${i === 0 ? escapeHtml(l.text) : ''}</b>${i === 0 ? '' : escapeHtml(l.text)}</font></div>`)
     .join('')}</div>`;
 
-/** Public, token-protected subscription feed for Apple/Google Calendar; `.png` / `.html` / `.txt` / `.json` give the widget summary instead. */
+/** Public, token-protected subscription feed for Apple/Google Calendar; `.live` / `.png` / `.html` / `.txt` / `.json` give the widget summary instead. */
 /** @type {import('express').RequestHandler} */
 export async function publicFeed(req, res) {
   const file = String(req.params.file || '');
-  const kind = /\.(json|txt|html|png)$/.exec(file)?.[1];
-  const token = file.replace(/\.(ics|json|txt|html|png)$/, '');
+  const kind = /\.(json|txt|html|png|live)$/.exec(file)?.[1];
+  const token = file.replace(/\.(ics|json|txt|html|png|live)$/, '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return res.status(404).send('Not found');
   const user = await one('SELECT id FROM users WHERE calendar_token=$1', [token]);
   if (!user) return res.status(404).send('Not found');
@@ -121,6 +123,11 @@ export async function publicFeed(req, res) {
     const data = await widgetData(user.id);
     res.setHeader('Cache-Control', 'no-store');
     if (kind === 'json') return res.json(data);
+    if (kind === 'live') {
+      // This page runs its own clock script, so it gets its own, narrower policy.
+      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+      return res.type('text/html; charset=utf-8').send(livePage(data.live));
+    }
     if (kind === 'png') return res.type('image/png').send(renderWidget(data.image));
     return kind === 'html' ? res.type('text/html; charset=utf-8').send(widgetHtml(data)) : res.type('text/plain; charset=utf-8').send(data.text);
   }
