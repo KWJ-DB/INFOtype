@@ -13,6 +13,7 @@ import { config } from '../config.js';
 import { parse, z } from '../lib/validate.js';
 import { smallUpload } from '../middleware.js';
 import { busyForRange } from './schedule.js';
+import { schoolMeals } from './school.js';
 
 const router = Router();
 
@@ -51,12 +52,13 @@ router.post('/feed/rotate', async (req, res) => {
 
 const hmText = (/** @type {number} */ m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-const WATCH_COLORS = { now: '#30d158', next: '#64d2ff', later: '#e5e5ea', task: '#ff9f0a', event: '#bf5af2', idle: '#8e8e93' };
+const WATCH_COLORS = { meal: '#ffd60a', now: '#30d158', next: '#64d2ff', later: '#e5e5ea', task: '#ff9f0a', event: '#bf5af2', idle: '#8e8e93' };
 
 /** What a watch face or home-screen widget needs: up to 8 coloured lines — what is on now, what comes next, tasks and school events. */
 async function widgetData(/** @type {string} */ userId) {
   const today = todayKST();
-  const day = (await busyForRange(userId, today, today, { external: true })).days[0];
+  const [day0, meals] = await Promise.all([busyForRange(userId, today, today, { external: true }), schoolMeals(userId, today, today).catch(() => [])]);
+  const day = day0.days[0];
   const [h, m] = kstTime().split(':').map(Number);
   const now = h * 60 + m;
   const blocks = (day?.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && b.kind !== 'lunch' && !b.cancelled && !b.completed).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
@@ -70,7 +72,9 @@ async function widgetData(/** @type {string} */ userId) {
   /** @type {{ text: string, color: string }[]} */
   const lines = [{ text: current ? `지금 ${current.title} · ${current.end - now}분 남음` : '지금 빈 시간', color: current ? WATCH_COLORS.now : WATCH_COLORS.idle }];
   if (!upcoming.length) lines.push({ text: '오늘 남은 일정 없음', color: WATCH_COLORS.idle });
-  for (const [i, b] of upcoming.slice(0, 4).entries()) lines.push({ text: `${i === 0 ? '다음 ' : ''}${hmText(b.start)} ${b.title}`, color: i === 0 ? WATCH_COLORS.next : WATCH_COLORS.later });
+  for (const [i, b] of upcoming.slice(0, 3).entries()) lines.push({ text: `${i === 0 ? '다음 ' : ''}${hmText(b.start)} ${b.title}`, color: i === 0 ? WATCH_COLORS.next : WATCH_COLORS.later });
+  const lunch = meals.find((x) => x.meal === '중식') ?? meals[0];
+  if (lunch?.menu.length) lines.push({ text: `급식 ${lunch.menu.slice(0, 5).join(', ')}`, color: WATCH_COLORS.meal });
   if (tasks.length) lines.push({ text: `할 일 ${tasks.length}개 · ${tasks[0]}`, color: WATCH_COLORS.task });
   for (const e of events.slice(0, 2)) lines.push({ text: e, color: WATCH_COLORS.event });
   const shown = lines.slice(0, 8);

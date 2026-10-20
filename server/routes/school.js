@@ -142,23 +142,34 @@ router.post('/timetable/import', async (req, res) => {
   res.json({ saved, week: from });
 });
 
+/** @type {Map<string, { at: number, data: any[] }>} */
+const mealCache = new Map();
+
+/** School meals for a date range, cached for 3 hours (shared by the meals screen and the watch widget). */
+export async function schoolMeals(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to) {
+  const { s, key } = await schoolContext(userId);
+  const cacheKey = `${userId}|${from}|${to}`;
+  const hit = mealCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 3 * 60 * 60 * 1000) return hit.data;
+  const rows = await neis('mealServiceDietInfo', { ATPT_OFCDC_SC_CODE: s.schoolOfficeCode, SD_SCHUL_CODE: s.schoolCode, MLSV_FROM_YMD: compact(from), MLSV_TO_YMD: compact(to) }, key);
+  const data = rows.map((r) => ({
+    date: expand(r.MLSV_YMD),
+    meal: r.MMEAL_SC_NM,
+    menu: String(r.DDISH_NM || '')
+      .split(/<br\s*\/?>/i)
+      .map((/** @type {string} */ line) => line.replace(/\s*\([\d.\s]+\)\s*$/, '').trim())
+      .filter(Boolean),
+    calories: r.CAL_INFO || '',
+  }));
+  mealCache.set(cacheKey, { at: Date.now(), data });
+  return data;
+}
+
 /** School meals for a date range (default: this week). */
 router.get('/meals', async (req, res) => {
-  const { s, key } = await schoolContext(req.session.userId);
   const from = isValidDate(req.query.from) ? String(req.query.from) : mondayOf(todayKST());
   const to = isValidDate(req.query.to) ? String(req.query.to) : addDays(from, 4);
-  const rows = await neis('mealServiceDietInfo', { ATPT_OFCDC_SC_CODE: s.schoolOfficeCode, SD_SCHUL_CODE: s.schoolCode, MLSV_FROM_YMD: compact(from), MLSV_TO_YMD: compact(to) }, key);
-  res.json(
-    rows.map((r) => ({
-      date: expand(r.MLSV_YMD),
-      meal: r.MMEAL_SC_NM,
-      menu: String(r.DDISH_NM || '')
-        .split(/<br\s*\/?>/i)
-        .map((/** @type {string} */ line) => line.replace(/\s*\([\d.\s]+\)\s*$/, '').trim())
-        .filter(Boolean),
-      calories: r.CAL_INFO || '',
-    })),
-  );
+  res.json(await schoolMeals(req.session.userId, from, to));
 });
 
 /** 학사일정 (academic calendar) for a range, filtered to my grade. Shared by the calendar screen and the daily message. */
