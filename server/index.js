@@ -18,11 +18,21 @@ const server = createApp().listen(config.port, '0.0.0.0', () => {
   logger.info({ url: config.baseUrl, rpId: config.rpId, env: config.env, storage: config.storage.driver }, 'INFOtype API ready');
   if (!config.initialRegistrationSecret) logger.warn('INITIAL_REGISTRATION_SECRET is not set: first-time registration is disabled.');
 });
+// Render's free tier puts a service to sleep after ~15 minutes without incoming requests. A request to our own public
+// address counts as one, so once awake the server keeps itself awake (RENDER_EXTERNAL_URL is set by Render).
+const selfUrl = process.env.RENDER_EXTERNAL_URL;
+const keepAwake = selfUrl && config.isProd
+  ? setInterval(() => {
+      fetch(`${selfUrl}/api/health`, { signal: AbortSignal.timeout(20_000) }).catch((error) => logger.warn({ err: String(error) }, 'self ping failed'));
+    }, 8 * 60_000)
+  : null;
+keepAwake?.unref();
 const job = startDailyKakao();
 const greenlampJob = startGreenlampSync();
 
 function shutdown(/** @type {string} */ signal) {
   logger.info({ signal }, 'shutting down');
+  if (keepAwake) clearInterval(keepAwake);
   job.stop();
   greenlampJob.stop();
   server.close(() => pool.end().finally(() => process.exit(0)));
