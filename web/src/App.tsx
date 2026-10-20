@@ -45,10 +45,17 @@ const markUnlocked = () => {
 };
 
 function PageFallback() {
+  // The API sleeps when idle and takes up to a minute to wake: say so after a few seconds instead of leaving a blank page.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div className="page" aria-busy="true">
       <Skeleton h={34} w={220} />
       <Skeleton h={220} />
+      {slow && <p className="muted small" role="status">서버를 깨우는 중이에요. 처음에는 최대 1분쯤 걸려요.</p>}
     </div>
   );
 }
