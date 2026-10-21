@@ -10,6 +10,7 @@ import OpenInBrowser from './pages/OpenInBrowser';
 import SharedProject from './pages/SharedProject';
 
 const Today = lazy(() => import('./pages/Today'));
+const QrApprove = lazy(() => import('./pages/QrApprove'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 const Tasks = lazy(() => import('./pages/Tasks'));
 const Assessments = lazy(() => import('./pages/Assessments'));
@@ -123,6 +124,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<Today />} />
             <Route path="/schedule/*" element={<Schedule />} />
+            <Route path="/qr" element={<QrApprove />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/study" element={<Study />} />
             <Route path="/lectures" element={<Lectures />} />

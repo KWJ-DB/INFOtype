@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import qrcode from 'qrcode-generator';
 import { Fingerprint, Info, KeyRound } from 'lucide-react';
 import { get, post, setCsrf } from '../lib/api';
 import { Field, useToast } from '../components/ui';
@@ -51,11 +52,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     if (status) setCsrf(status.csrfToken);
   }, [status]);
 
-  async function login(hybrid = false) {
+  async function login() {
     setBusy(true);
     try {
       const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
-      const response = await startAuthentication({ optionsJSON: hybrid ? ({ ...options, hints: ['hybrid'] } as typeof options) : options });
+      const response = await startAuthentication({ optionsJSON: options });
       const result = await post<{ csrfToken: string }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
       await onSignedIn(originOf(loginBtn.current));
@@ -105,13 +106,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                   <span>이 브라우저는 패스키를 지원하지 않아요. Safari, Chrome, Edge 최신 버전에서 열어 주세요.</span>
                 </div>
               )}
-              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={() => login()} disabled={busy || !supported}>
+              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={login} disabled={busy || !supported}>
                 {busy && <span className="key-pulse" />}
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : '패스키로 로그인'}
               </button>
-              <button className="btn btn-block" onClick={() => login(true)} disabled={busy || !supported}>
-                공용 컴퓨터라면: 휴대폰으로 QR 로그인
-              </button>
+              <QrLogin onSignedIn={onSignedIn} />
               {status?.registrationOpen && (
                 <>
                   <div className="divider">처음이신가요</div>
@@ -239,6 +238,76 @@ function PasskeySetup({ onDone }: { onDone: (o: Origin) => void }) {
       >
         나중에 하기 (로그아웃)
       </button>
+    </div>
+  );
+}
+
+type QrStart = { code: string; pollToken: string; pin: string; expiresIn: number };
+
+/** Sign in by scanning a code with a phone that is already signed in (for computers without the passkey). */
+function QrLogin({ onSignedIn }: { onSignedIn: (o: Origin) => Promise<void> }) {
+  const toast = useToast();
+  const [req, setReq] = useState<QrStart | null>(null);
+  const [left, setLeft] = useState(0);
+  const btn = useRef<HTMLButtonElement>(null);
+
+  async function begin() {
+    try {
+      const r = await post<QrStart>('/api/auth/qr/start');
+      setReq(r);
+      setLeft(r.expiresIn);
+    } catch (error) {
+      toast(passkeyError(error), 'error');
+    }
+  }
+
+  useEffect(() => {
+    if (!req) return;
+    let stop = false;
+    const tick = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
+    const poll = setInterval(async () => {
+      try {
+        const r = await post<{ status: string; csrfToken?: string }>('/api/auth/qr/poll', { pollToken: req.pollToken });
+        if (stop) return;
+        if (r.status === 'approved' && r.csrfToken) {
+          stop = true;
+          setCsrf(r.csrfToken);
+          await onSignedIn(originOf(btn.current));
+        } else if (r.status === 'expired') {
+          stop = true;
+          setReq(null);
+        }
+      } catch {
+        /* keep waiting */
+      }
+    }, 2000);
+    return () => {
+      stop = true;
+      clearInterval(tick);
+      clearInterval(poll);
+    };
+  }, [req, onSignedIn]);
+
+  useEffect(() => {
+    if (req && left === 0) setReq(null);
+  }, [req, left]);
+
+  if (!req) {
+    return (
+      <button ref={btn} className="btn btn-block" onClick={begin}>
+        QR로 로그인 (패스키가 없는 컴퓨터)
+      </button>
+    );
+  }
+  const qr = qrcode(0, 'M');
+  qr.addData(`${window.location.origin}/qr?c=${req.code}`);
+  qr.make();
+  return (
+    <div className="stack-sm" style={{ alignItems: 'center', textAlign: 'center' }}>
+      <div style={{ background: '#fff', padding: 12, borderRadius: 12, width: 220 }} dangerouslySetInnerHTML={{ __html: qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) }} />
+      <p><strong style={{ fontSize: 28, letterSpacing: 4 }}>{req.pin}</strong></p>
+      <p className="tiny muted">로그인된 휴대폰 카메라로 QR을 찍고, 폰에 같은 숫자가 보이면 허용해 주세요. ({left}초)</p>
+      <button className="btn btn-sm" onClick={() => setReq(null)}>취소</button>
     </div>
   );
 }

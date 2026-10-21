@@ -13,8 +13,10 @@ import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized, una
 import { getUser } from '../lib/accounts.js';
 import { parse, z, zDate, zText } from '../lib/validate.js';
 import { authLimiter, ensureCsrf } from '../middleware.js';
+import { qrAccount, qrPublic } from './qr-login.js';
 
 const router = Router();
+router.use(qrPublic);
 
 /** Normalise Korean and international numbers to E.164. */
 export function normalizePhone(/** @type {string} */ input) {
@@ -29,7 +31,7 @@ export function normalizePhone(/** @type {string} */ input) {
 const regenerate = (/** @type {import('express').Request} */ req) =>
   new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve(undefined))));
 
-async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId, verified = false) {
+export async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId, verified = false) {
   await regenerate(req);
   req.session.userId = userId;
   if (verified) req.session.verifiedAt = req.session.freshAt = Date.now();
@@ -163,6 +165,7 @@ export default router;
 
 // Signed-in passkey management (mounted behind requireAuth + CSRF) ---------------
 export const passkeyAccountRoutes = Router();
+passkeyAccountRoutes.use(qrAccount);
 
 passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => {
   const user = await getUser(req.session.userId);

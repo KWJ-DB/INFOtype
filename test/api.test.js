@@ -1013,3 +1013,26 @@ test('widget summary: token URL gives now/next/tasks as text and JSON, and rejec
   assert.match(html, /color="#/);
   assert.equal((await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.txt`)).status, 404);
 });
+
+test('QR login: a computer waits, a signed-in phone approves once, the computer gets a session', async () => {
+  const pc = new Client(base);
+  const start = await pc.post('/api/auth/qr/start', {});
+  assert.equal(start.status, 200);
+  assert.match(start.data.pin, /^\d{4}$/);
+  assert.equal((await pc.post('/api/auth/qr/poll', { pollToken: start.data.pollToken })).data.status, 'pending');
+  assert.equal((await pc.post('/api/auth/qr/poll', { pollToken: 'nope' })).data.status, 'expired');
+
+  const phone = new Client(base);
+  await phone.login();
+  const info = await phone.get(`/api/auth/qr/info?c=${start.data.code}`);
+  assert.equal(info.data.pin, start.data.pin);
+  assert.equal((await phone.post('/api/auth/qr/approve', { code: 'wrong' })).status, 404);
+  assert.equal((await phone.post('/api/auth/qr/approve', { code: start.data.code })).status, 200);
+
+  assert.equal((await new Client(base).get(`/api/auth/qr/info?c=${start.data.code}`)).status, 401);
+  const got = await pc.post('/api/auth/qr/poll', { pollToken: start.data.pollToken });
+  assert.equal(got.data.status, 'approved');
+  assert.ok(got.data.csrfToken);
+  assert.equal((await pc.get('/api/tasks')).status, 200);
+  assert.equal((await pc.post('/api/auth/qr/poll', { pollToken: start.data.pollToken })).data.status, 'expired');
+});
