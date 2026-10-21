@@ -37,6 +37,9 @@ targets:
       properties:
         CFBundleDisplayName: INFOtype
         UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: com.infotype.auth
+            CFBundleURLSchemes: [infotype]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     dependencies:
