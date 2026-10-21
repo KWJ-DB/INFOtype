@@ -4,7 +4,9 @@ import SwiftUI
 struct INFOtypeApp: App {
     var body: some Scene {
         WindowGroup {
-            TodayView().preferredColorScheme(.light)
+            INFOtypeWebView(url: Config.siteURL)
+                .ignoresSafeArea()
+                .preferredColorScheme(.light)
         }
     }
 }
