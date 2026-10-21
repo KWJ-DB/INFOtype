@@ -35,6 +35,33 @@ struct TodayProvider: TimelineProvider {
     }
 }
 
+
+/// Exact native SwiftUI recreation of web/public/favicon.svg.
+private struct SiteLogo: View {
+    let size: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                .fill(Color(hex: 0x1B1D21))
+            Capsule()
+                .fill(.white)
+                .frame(width: size * 36 / 64, height: size * 5 / 64)
+                .offset(x: size * 14 / 64, y: size * 16 / 64)
+            Capsule()
+                .fill(.white)
+                .frame(width: size * 5 / 64, height: size * 27 / 64)
+                .offset(x: size * 29.5 / 64, y: size * 21 / 64)
+            Circle()
+                .fill(Color(hex: 0x2F6FEB))
+                .frame(width: size * 9 / 64, height: size * 9 / 64)
+                .offset(x: size * 39.5 / 64, y: size * 39.5 / 64)
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel("INFOtype")
+    }
+}
+
 struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: TodayEntry
@@ -123,7 +150,7 @@ struct TodayWidgetView: View {
         #if os(iOS)
         case .systemMedium:
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) { INFOtypeMark(size: 20); Text("INFOtype").font(.caption.bold()).foregroundStyle(Color.primaryInk); Spacer() }
+                HStack(spacing: 6) { SiteLogo(size: 20); Text("INFOtype").font(.caption.bold()).foregroundStyle(Color.primaryInk); Spacer() }
                 HStack(alignment: .top, spacing: 16) {
                 nowBlock(feed, current)
                 VStack(alignment: .leading, spacing: 6) {
@@ -135,7 +162,7 @@ struct TodayWidgetView: View {
             }
         case .systemLarge:
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) { INFOtypeMark(size: 26); VStack(alignment: .leading, spacing: 1) { Text("INFOtype").font(.headline.bold()).foregroundStyle(Color.primaryInk); Text("오늘의 흐름").font(.caption2).foregroundStyle(Color.secondaryInk) }; Spacer() }
+                HStack(spacing: 8) { SiteLogo(size: 26); VStack(alignment: .leading, spacing: 1) { Text("INFOtype").font(.headline.bold()).foregroundStyle(Color.primaryInk); Text("오늘의 흐름").font(.caption2).foregroundStyle(Color.secondaryInk) }; Spacer() }
                 nowBlock(feed, current)
                 upcomingRows(next, limit: 5)
                 if !feed.lunch.isEmpty { labeled("급식", feed.lunch.joined(separator: ", "), .mealYellow) }
@@ -146,7 +173,7 @@ struct TodayWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .systemSmall:
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) { INFOtypeMark(size: 18); Text("INFOtype").font(.caption2.bold()).foregroundStyle(Color.primaryInk) }
+                HStack(spacing: 5) { SiteLogo(size: 18); Text("INFOtype").font(.caption2.bold()).foregroundStyle(Color.primaryInk) }
                 nowBlock(feed, current)
                 Spacer(minLength: 0)
                 if let first = next.first { Text("\(hhmm(first.start)) \(first.title)").font(.caption2).foregroundStyle(Color.nextBlue).lineLimit(1) }
