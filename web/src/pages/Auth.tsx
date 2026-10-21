@@ -51,11 +51,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     if (status) setCsrf(status.csrfToken);
   }, [status]);
 
-  async function login() {
+  async function login(hybrid = false) {
     setBusy(true);
     try {
       const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
-      const response = await startAuthentication({ optionsJSON: options });
+      const response = await startAuthentication({ optionsJSON: hybrid ? ({ ...options, hints: ['hybrid'] } as typeof options) : options });
       const result = await post<{ csrfToken: string }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
       await onSignedIn(originOf(loginBtn.current));
@@ -105,9 +105,12 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                   <span>이 브라우저는 패스키를 지원하지 않아요. Safari, Chrome, Edge 최신 버전에서 열어 주세요.</span>
                 </div>
               )}
-              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={login} disabled={busy || !supported}>
+              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={() => login()} disabled={busy || !supported}>
                 {busy && <span className="key-pulse" />}
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : '패스키로 로그인'}
+              </button>
+              <button className="btn btn-block" onClick={() => login(true)} disabled={busy || !supported}>
+                공용 컴퓨터라면: 휴대폰으로 QR 로그인
               </button>
               {status?.registrationOpen && (
                 <>
