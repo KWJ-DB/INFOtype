@@ -3,11 +3,12 @@ import SwiftUI
 @main
 struct INFOtypeApp: App {
     @State private var isLoading = true
+    @State private var authTicket: String?
 
     var body: some Scene {
         WindowGroup {
             ZStack {
-                INFOtypeWebView(url: Config.siteURL, isLoading: $isLoading)
+                INFOtypeWebView(url: Config.siteURL, isLoading: $isLoading, authTicket: $authTicket)
                     .ignoresSafeArea()
 
                 if isLoading {
@@ -26,6 +27,14 @@ struct INFOtypeApp: App {
             }
             .animation(.easeOut(duration: 0.2), value: isLoading)
             .preferredColorScheme(.light)
+            .onOpenURL { url in
+                guard url.scheme == "infotype",
+                      url.host == "auth",
+                      let ticket = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first(where: { $0.name == "ticket" })?.value,
+                      !ticket.isEmpty else { return }
+                authTicket = ticket
+            }
         }
     }
 }
