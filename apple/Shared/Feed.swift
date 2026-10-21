@@ -120,6 +120,11 @@ extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
+    static let appCanvas = Color(hex: 0xF5F6FC)
+    static let primaryInk = Color(hex: 0x20243A)
+    static let secondaryInk = Color(hex: 0x7B8098)
+    static let brandIndigo = Color(hex: 0x6F7BE7)
+    static let lineSoft = Color(hex: 0xE8EAF4)
     static let ink = Color(hex: 0x0D0E12)
     static let card = Color(hex: 0x1A1C23)
     static let nowGreen = Color(hex: 0x30D158)
