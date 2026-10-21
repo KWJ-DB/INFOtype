@@ -3,7 +3,7 @@ import SwiftUI
 import SafariServices
 #endif
 
-/// The app screen (iPhone, iPad and Apple Watch): the current block counts down by the second, then what is next, lunch and tasks.
+/// Native INFOtype dashboard for iPhone, iPad and Apple Watch.
 struct TodayView: View {
     @State private var feed: LiveFeed?
     @State private var problem: String?
@@ -13,10 +13,9 @@ struct TodayView: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             scroll(now: context.date)
         }
-        .background(Color.ink.ignoresSafeArea())
+        .background(Color.appCanvas.ignoresSafeArea())
         .task { await reload() }
         .task {
-            // Pick up changes to the schedule every five minutes while the app is open.
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 300_000_000_000)
                 await reload()
@@ -30,8 +29,13 @@ struct TodayView: View {
     @ViewBuilder
     private func scroll(now: Date) -> some View {
         #if os(iOS)
-        ScrollView { content(now: now).padding(20) }
-            .refreshable { await reload() }
+        ScrollView {
+            content(now: now)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
+        }
+        .refreshable { await reload() }
         #else
         ScrollView { content(now: now).padding(.horizontal, 4) }
         #endif
@@ -47,93 +51,201 @@ struct TodayView: View {
     private let big: CGFloat = 38
     private let title: CGFloat = 24
     #else
-    private let big: CGFloat = 64
-    private let title: CGFloat = 40
+    private let big: CGFloat = 60
+    private let title: CGFloat = 30
     #endif
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 18) {
+            #if os(iOS)
+            HStack(spacing: 12) {
+                INFOtypeMark(size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("INFOtype").font(.system(size: 23, weight: .bold, design: .rounded)).foregroundStyle(Color.primaryInk)
+                    Text(Date.now.formatted(.dateTime.month(.abbreviated).day().weekday(.wide)))
+                        .font(.subheadline).foregroundStyle(Color.secondaryInk)
+                }
+                Spacer()
+                Image(systemName: "sparkles")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.brandIndigo)
+                    .padding(11)
+                    .background(Color.white.opacity(0.8), in: Circle())
+            }
+            #endif
+
             if let feed {
                 let current = feed.current(at: now)
                 let next = feed.upcoming(at: now)
 
+                #if os(iOS)
+                currentCard(feed: feed, current: current, now: now)
+                #else
                 if let current {
-                    let end = feed.time(current.end)
-                    let start = feed.time(current.start)
-                    let left = max(0, Int(end.timeIntervalSince(now)))
-                    Text(current.title)
-                        .font(.system(size: title, weight: .bold))
-                        .foregroundStyle(Color.nowGreen)
-                        .minimumScaleFactor(0.6)
-                    Text(String(format: "%d:%02d", left / 60, left % 60))
-                        .font(.system(size: big, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
-                    Text("\(hhmm(current.start)) – \(hhmm(current.end))")
-                        .font(.footnote)
-                        .foregroundStyle(Color.dim)
-                    ProgressView(value: min(1, max(0, now.timeIntervalSince(start) / max(1, end.timeIntervalSince(start)))))
-                        .tint(Color.nowGreen)
-                } else {
-                    Text("지금은 빈 시간")
-                        .font(.system(size: title * 0.8, weight: .bold))
-                        .foregroundStyle(Color.dim)
-                }
+                    Text(current.title).font(.system(size: title, weight: .bold)).foregroundStyle(Color.nowGreen)
+                    Text(String(format: "%d:%02d", max(0, Int(feed.time(current.end).timeIntervalSince(now))) / 60, max(0, Int(feed.time(current.end).timeIntervalSince(now))) % 60))
+                        .font(.system(size: big, weight: .bold).monospacedDigit()).foregroundStyle(.white)
+                } else { Text("지금은 빈 시간").font(.headline).foregroundStyle(Color.dim) }
+                #endif
 
-                if next.isEmpty {
-                    Text("오늘 남은 일정이 없어요").font(.callout).foregroundStyle(Color.dim)
-                }
-                ForEach(Array(next.prefix(4).enumerated()), id: \.element.id) { index, block in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(hhmm(block.start))
-                            .font(.headline.monospacedDigit())
-                            .foregroundStyle(index == 0 ? Color.nextBlue : Color.dim)
-                        Text(block.title)
-                            .font(index == 0 ? .headline : .body)
-                            .foregroundStyle(index == 0 ? Color.white : Color(hex: 0xD1D1D6))
+                #if os(iOS)
+                sectionHeader("다음 일정", subtitle: next.isEmpty ? "오늘 일정이 거의 끝났어요" : "차근차근 하나씩")
+                VStack(spacing: 0) {
+                    if next.isEmpty {
+                        emptyRow("오늘 남은 일정이 없어요", symbol: "checkmark.circle")
+                    } else {
+                        ForEach(Array(next.prefix(5).enumerated()), id: \.element.id) { index, block in
+                            HStack(spacing: 12) {
+                                Text(hhmm(block.start))
+                                    .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(index == 0 ? Color.brandIndigo : Color.secondaryInk)
+                                    .frame(width: 52, alignment: .leading)
+                                RoundedRectangle(cornerRadius: 2).fill(index == 0 ? Color.brandIndigo : Color.lineSoft).frame(width: 3, height: 30)
+                                Text(block.title).font(.system(size: 15, weight: index == 0 ? .semibold : .medium))
+                                    .foregroundStyle(Color.primaryInk).lineLimit(1)
+                                Spacer()
+                                if index == 0 { Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(Color.brandIndigo) }
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            if index < min(next.count, 5) - 1 { Divider().overlay(Color.lineSoft).padding(.leading, 14) }
+                        }
                     }
                 }
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.lineSoft, lineWidth: 1))
 
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    if !feed.lunch.isEmpty {
+                        infoCard(title: "오늘의 급식", detail: feed.lunch.prefix(3).joined(separator: " · "), symbol: "fork.knife", tint: Color(hex: 0xD99B23), background: Color(hex: 0xFFF5D9))
+                    }
+                    if !feed.tasks.isEmpty {
+                        infoCard(title: "할 일", detail: "\(feed.tasks.count)개 · " + feed.tasks.prefix(2).joined(separator: " · "), symbol: "checklist", tint: Color(hex: 0xD97745), background: Color(hex: 0xFFF0E7))
+                    }
+                    if !feed.events.isEmpty {
+                        infoCard(title: "학교 알림", detail: feed.events.prefix(2).joined(separator: " · "), symbol: "calendar", tint: Color(hex: 0x7668D8), background: Color(hex: 0xF0EDFF))
+                    }
+                }
+                #else
+                ForEach(Array(next.prefix(3).enumerated()), id: \.element.id) { _, block in
+                    Text("\(hhmm(block.start))  \(block.title)").font(.caption).foregroundStyle(.white)
+                }
                 if !feed.lunch.isEmpty { card("급식", feed.lunch.joined(separator: ", "), .mealYellow) }
                 if !feed.tasks.isEmpty { card("할 일", "\(feed.tasks.count)개 · " + feed.tasks.prefix(3).joined(separator: ", "), .taskOrange) }
-                ForEach(feed.events.prefix(2), id: \.self) { card("학교", $0, .eventPurple) }
+                #endif
             } else if let problem {
-                Text(problem).font(.callout).foregroundStyle(Color.dim)
-                Button("다시 불러오기") { Task { await reload() } }
+                VStack(alignment: .leading, spacing: 10) {
+                    INFOtypeMark(size: 44)
+                    Text("일정을 불러오지 못했어요").font(.headline).foregroundStyle(Color.primaryInk)
+                    Text(problem).font(.subheadline).foregroundStyle(Color.secondaryInk)
+                    Button("다시 시도") { Task { await reload() } }.buttonStyle(.borderedProminent).tint(Color.brandIndigo)
+                }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
             } else {
-                ProgressView("서버를 깨우는 중이에요")
-                    .tint(Color.dim)
-                    .foregroundStyle(Color.dim)
+                HStack(spacing: 12) {
+                    ProgressView().tint(Color.brandIndigo)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("일정을 준비하고 있어요").font(.headline).foregroundStyle(Color.primaryInk)
+                        Text("처음 연결할 때 잠시 걸릴 수 있어요").font(.caption).foregroundStyle(Color.secondaryInk)
+                    }
+                }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
             }
 
             #if os(iOS)
             Button { showSite = true } label: {
-                Label("사이트 열기", systemImage: "safari")
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 10) {
+                    Image(systemName: "globe")
+                    Text("INFOtype 전체 기능 열기").fontWeight(.semibold)
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.footnote.bold())
+                }
+                .foregroundStyle(.white)
+                .padding(17)
+                .background(LinearGradient(colors: [Color.brandIndigo, Color(hex: 0x6979E8)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             }
-            .buttonStyle(.bordered)
-            .padding(.top, 8)
+            .buttonStyle(.plain)
+            .padding(.top, 2)
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    #if os(iOS)
+    private func currentCard(feed: LiveFeed, current: FeedBlock?, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("지금 진행 중", systemImage: "waveform.path")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.82))
+                Spacer()
+                Circle().fill(Color(hex: 0xA6F0C6)).frame(width: 7, height: 7)
+                Text("LIVE").font(.system(size: 10, weight: .heavy, design: .rounded)).tracking(1).foregroundStyle(.white.opacity(0.9))
+            }
+            if let current {
+                Text(current.title)
+                    .font(.system(size: title, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    Text(String(format: "%d:%02d", max(0, Int(feed.time(current.end).timeIntervalSince(now))) / 60, max(0, Int(feed.time(current.end).timeIntervalSince(now))) % 60))
+                        .font(.system(size: big, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                    Text("남음").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.72))
+                }
+                ProgressView(value: min(1, max(0, now.timeIntervalSince(feed.time(current.start)) / max(1, feed.time(current.end).timeIntervalSince(feed.time(current.start))))))
+                    .tint(Color(hex: 0xA6F0C6))
+                    .background(.white.opacity(0.2), in: Capsule())
+                Text("\(hhmm(current.start)) – \(hhmm(current.end))")
+                    .font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(.white.opacity(0.78))
+            } else {
+                Text("지금은 여유 시간").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                Text("다음 일정을 확인해 보세요").font(.subheadline).foregroundStyle(.white.opacity(0.78))
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [Color(hex: 0x6F7BE7), Color(hex: 0x8277D9), Color(hex: 0x64BFD0)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            Circle().fill(.white.opacity(0.07)).frame(width: 130, height: 130).offset(x: 35, y: -45).clipShape(RoundedRectangle(cornerRadius: 26))
+        }
+    }
+
+    private func sectionHeader(_ title: String, subtitle: String) -> some View {
+        HStack(alignment: .lastTextBaseline) {
+            Text(title).font(.system(size: 19, weight: .bold, design: .rounded)).foregroundStyle(Color.primaryInk)
+            Spacer()
+            Text(subtitle).font(.caption).foregroundStyle(Color.secondaryInk)
+        }.padding(.top, 2)
+    }
+
+    private func emptyRow(_ text: String, symbol: String) -> some View {
+        Label(text, systemImage: symbol).font(.subheadline).foregroundStyle(Color.secondaryInk).padding(16)
+    }
+
+    private func infoCard(title: String, detail: String, symbol: String, tint: Color, background: Color) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint)
+                .frame(width: 34, height: 34).background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 11))
+            Text(title).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color.primaryInk)
+            Text(detail).font(.caption).foregroundStyle(Color.secondaryInk).lineLimit(3).multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+        .padding(14)
+        .background(background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+    #endif
 
     private func card(_ label: String, _ text: String, _ color: Color) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text(label).font(.footnote.bold()).foregroundStyle(color)
             Text(text).font(.footnote).foregroundStyle(.white)
             Spacer(minLength: 0)
-        }
-        .padding(10)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3).padding(.vertical, 6)
-        }
+        }.padding(10).background(Color.card, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 #if os(iOS)
-/// The site opens in a Safari sheet, so the passkey sign-in works exactly as it does in the browser.
 struct SafariView: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
