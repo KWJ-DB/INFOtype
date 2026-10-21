@@ -4,7 +4,7 @@ import SwiftUI
 struct INFOtypeApp: App {
     var body: some Scene {
         WindowGroup {
-            TodayView().preferredColorScheme(.dark)
+            TodayView().preferredColorScheme(.light)
         }
     }
 }
