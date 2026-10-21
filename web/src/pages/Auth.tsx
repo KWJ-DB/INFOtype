@@ -12,6 +12,10 @@ type Origin = { x: number; y: number };
 /** KakaoTalk, Instagram, Facebook and LINE open links in their own browser, which cannot use passkeys. */
 export const inAppBrowser = () => typeof navigator !== 'undefined' && /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
 
+type NativeAuthWindow = Window & { webkit?: { messageHandlers?: { infotypeAppAuth?: { postMessage: (message: unknown) => void } } } };
+const hasNativeAuthBridge = () => Boolean((window as NativeAuthWindow).webkit?.messageHandlers?.infotypeAppAuth);
+const beginNativeAppAuth = () => (window as NativeAuthWindow).webkit?.messageHandlers?.infotypeAppAuth?.postMessage({ action: 'start' });
+
 export function passkeyError(error: unknown) {
   const e = error as { name?: string; message?: string };
   if (e?.name === 'NotAllowedError' && inAppBrowser()) return '카카오톡 안의 브라우저에서는 패스키를 쓸 수 없어요. 오른쪽 아래 ⋯ 메뉴에서 "다른 브라우저로 열기"(Safari)를 눌러 주세요.';
@@ -59,6 +63,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       const response = await startAuthentication({ optionsJSON: options });
       const result = await post<{ csrfToken: string }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
+      if (new URLSearchParams(window.location.search).get('native') === '1') {
+        const handoff = await post<{ ticket: string }>('/api/auth/app-ticket');
+        window.location.href = `infotype://auth?ticket=${encodeURIComponent(handoff.ticket)}`;
+        return;
+      }
       await onSignedIn(originOf(loginBtn.current));
     } catch (error) {
       toast(passkeyError(error), 'error');
@@ -110,6 +119,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 {busy && <span className="key-pulse" />}
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : '패스키로 로그인'}
               </button>
+              {hasNativeAuthBridge() && (
+                <button className="btn btn-block" onClick={beginNativeAppAuth} disabled={busy}>
+                  앱 전용 인증으로 로그인
+                </button>
+              )}
               <QrLogin onSignedIn={onSignedIn} />
               {status?.registrationOpen && (
                 <>
