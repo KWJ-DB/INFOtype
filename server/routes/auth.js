@@ -18,6 +18,15 @@ import { qrAccount, qrPublic } from './qr-login.js';
 const router = Router();
 router.use(qrPublic);
 
+// Short-lived, one-use tickets bridge the system authentication session to WKWebView.
+// Keep the map bounded; tickets expire quickly and are invalidated on first redemption.
+const appAuthTickets = new Map();
+function pruneAppAuthTickets() {
+  const now = Date.now();
+  for (const [ticket, entry] of appAuthTickets) if (entry.expiresAt <= now) appAuthTickets.delete(ticket);
+  while (appAuthTickets.size > 500) appAuthTickets.delete(appAuthTickets.keys().next().value);
+}
+
 /** Normalise Korean and international numbers to E.164. */
 export function normalizePhone(/** @type {string} */ input) {
   let n = String(input || '').replace(/[\s().-]/g, '');
@@ -41,6 +50,19 @@ export async function signIn(/** @type {import('express').Request} */ req, /** @
 
 const passkeyRows = (/** @type {string} */ userId) =>
   many('SELECT id, name, credential_id, device_type, backed_up, created_at, last_used_at, transports_json FROM passkeys WHERE user_id=$1 ORDER BY created_at', [userId]);
+
+router.get('/app-exchange', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+  pruneAppAuthTickets();
+  const entry = appAuthTickets.get(ticket);
+  if (!ticket || !entry || entry.expiresAt <= Date.now()) {
+    return res.status(401).send('앱 로그인이 만료되었어요. 앱에서 다시 로그인해 주세요.');
+  }
+  appAuthTickets.delete(ticket);
+  await signIn(req, entry.userId, true);
+  return res.redirect(303, '/');
+});
 
 router.get('/csrf', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -166,6 +188,15 @@ export default router;
 // Signed-in passkey management (mounted behind requireAuth + CSRF) ---------------
 export const passkeyAccountRoutes = Router();
 passkeyAccountRoutes.use(qrAccount);
+
+passkeyAccountRoutes.post('/auth/app-ticket', async (req, res) => {
+  if (!req.session.userId) throw unauthorized();
+  pruneAppAuthTickets();
+  const ticket = randomToken();
+  appAuthTickets.set(ticket, { userId: req.session.userId, expiresAt: Date.now() + 60_000 });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ticket, expiresIn: 60 });
+});
 
 passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => {
   const user = await getUser(req.session.userId);
