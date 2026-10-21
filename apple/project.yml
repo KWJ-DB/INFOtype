@@ -2,6 +2,10 @@
 # Generate the Xcode project with:  brew install xcodegen && xcodegen
 name: INFOtype
 options:
+  # Xcode 26 workaround: embed the companion watch app in PlugIns, not Watch.
+  # See XcodeGen issue #1613. This patches only the generated Xcode project.
+  postGenCommand: >-
+    sed -i '' -e 's|dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";|dstPath = "";|' -e 's|dstSubfolderSpec = 16;|dstSubfolderSpec = 13;|' INFOtype.xcodeproj/project.pbxproj
   deploymentTarget:
     iOS: "17.0"
     watchOS: "10.0"
