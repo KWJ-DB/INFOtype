@@ -1,0 +1,7 @@
+*.xcodeproj
+xcuserdata/
+DerivedData/
+build/
+**/Info.plist
+**/Info-iOS.plist
+**/Info-watchOS.plist
