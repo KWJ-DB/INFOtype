@@ -122,16 +122,20 @@ struct TodayWidgetView: View {
         #endif
         #if os(iOS)
         case .systemMedium:
-            HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) { INFOtypeMark(size: 20); Text("INFOtype").font(.caption.bold()).foregroundStyle(Color.primaryInk); Spacer() }
+                HStack(alignment: .top, spacing: 16) {
                 nowBlock(feed, current)
                 VStack(alignment: .leading, spacing: 6) {
                     upcomingRows(next, limit: 4)
                     if !feed.lunch.isEmpty { Text("급식 " + feed.lunch.prefix(4).joined(separator: ", ")).font(.caption2).foregroundStyle(Color.mealYellow).lineLimit(2) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         case .systemLarge:
             VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) { INFOtypeMark(size: 26); VStack(alignment: .leading, spacing: 1) { Text("INFOtype").font(.headline.bold()).foregroundStyle(Color.primaryInk); Text("오늘의 흐름").font(.caption2).foregroundStyle(Color.secondaryInk) }; Spacer() }
                 nowBlock(feed, current)
                 upcomingRows(next, limit: 5)
                 if !feed.lunch.isEmpty { labeled("급식", feed.lunch.joined(separator: ", "), .mealYellow) }
@@ -142,6 +146,7 @@ struct TodayWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .systemSmall:
             VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) { INFOtypeMark(size: 18); Text("INFOtype").font(.caption2.bold()).foregroundStyle(Color.primaryInk) }
                 nowBlock(feed, current)
                 Spacer(minLength: 0)
                 if let first = next.first { Text("\(hhmm(first.start)) \(first.title)").font(.caption2).foregroundStyle(Color.nextBlue).lineLimit(1) }
@@ -159,7 +164,7 @@ struct TodayWidgetView: View {
         VStack(alignment: .leading, spacing: 4) {
             if let current {
                 Text(current.title).font(.system(size: 20, weight: .bold)).foregroundStyle(Color.nowGreen).lineLimit(1).minimumScaleFactor(0.6)
-                countdown(feed, current).font(.system(size: 34, weight: .bold).monospacedDigit()).foregroundStyle(.white)
+                countdown(feed, current).font(.system(size: 34, weight: .bold).monospacedDigit()).foregroundStyle(Color.primaryInk)
                 bar(feed, current)
             } else {
                 Text("지금은 빈 시간").font(.system(size: 18, weight: .bold)).foregroundStyle(Color.dim)
@@ -182,7 +187,7 @@ struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: TodayProvider()) { entry in
             TodayWidgetView(entry: entry)
-                .containerBackground(for: .widget) { Color.ink }
+                .containerBackground(for: .widget) { Color.appCanvas }
         }
         .configurationDisplayName("오늘")
         .description("지금 수업과 남은 시간, 다음 일정, 급식")
