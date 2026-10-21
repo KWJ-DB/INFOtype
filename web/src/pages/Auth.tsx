@@ -305,8 +305,7 @@ function QrLogin({ onSignedIn }: { onSignedIn: (o: Origin) => Promise<void> }) {
   return (
     <div className="stack-sm" style={{ alignItems: 'center', textAlign: 'center' }}>
       <div style={{ background: '#fff', padding: 12, borderRadius: 12, width: 220 }} dangerouslySetInnerHTML={{ __html: qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) }} />
-      <p><strong style={{ fontSize: 28, letterSpacing: 4 }}>{req.pin}</strong></p>
-      <p className="tiny muted">로그인된 휴대폰 카메라로 QR을 찍고, 폰에 같은 숫자가 보이면 허용해 주세요. ({left}초)</p>
+      <p className="tiny muted">로그인된 휴대폰 카메라로 QR을 찍고 허용해 주세요. ({left}초)</p>
       <button className="btn btn-sm" onClick={() => setReq(null)}>취소</button>
     </div>
   );

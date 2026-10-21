@@ -43,8 +43,6 @@ export default function QrApprove() {
       ) : data ? (
         <>
           <p className="muted">{data.device}에서 로그인하려고 해요.</p>
-          <p>컴퓨터 화면의 숫자와 같은지 확인하세요.</p>
-          <p><strong style={{ fontSize: 40, letterSpacing: 6 }}>{data.pin}</strong></p>
           <button className="btn btn-primary btn-lg btn-block" onClick={approve} disabled={busy}>
             <Fingerprint /> {busy ? '확인하는 중…' : '허용하고 패스키 확인'}
           </button>
