@@ -61,6 +61,9 @@ targets:
     sources: [WatchApp, Shared, UI]
     settings:
       base:
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        TARGETED_DEVICE_FAMILY: "4"
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).infotype.watchkitapp
         PRODUCT_NAME: INFOtype
     info:
@@ -78,6 +81,9 @@ targets:
     sources: [Widgets, Shared]
     settings:
       base:
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        TARGETED_DEVICE_FAMILY: "4"
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).infotype.watchkitapp.widgets
     info:
       path: Widgets/Info-watchOS.plist
