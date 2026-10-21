@@ -115,15 +115,10 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                   <span>이 브라우저는 패스키를 지원하지 않아요. Safari, Chrome, Edge 최신 버전에서 열어 주세요.</span>
                 </div>
               )}
-              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={login} disabled={busy || !supported}>
+              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={hasNativeAuthBridge() ? beginNativeAppAuth : login} disabled={busy || (!hasNativeAuthBridge() && !supported)}>
                 {busy && <span className="key-pulse" />}
-                <Fingerprint /> {busy ? '기기에서 확인하는 중…' : '패스키로 로그인'}
+                <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
-              {hasNativeAuthBridge() && (
-                <button className="btn btn-block" onClick={beginNativeAppAuth} disabled={busy}>
-                  앱 전용 인증으로 로그인
-                </button>
-              )}
               <QrLogin onSignedIn={onSignedIn} />
               {status?.registrationOpen && (
                 <>
