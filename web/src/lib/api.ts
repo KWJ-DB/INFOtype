@@ -57,7 +57,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   }
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal });
+    res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal, cache: method === 'GET' ? 'no-store' : 'default' });
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error;
     throw new ApiError(0, '네트워크에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.');
@@ -90,7 +90,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
 }
 
 export async function refreshCsrf() {
-  const r = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+  const r = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
   const d = await r.json();
   csrfToken = d.csrfToken;
 }
