@@ -20,6 +20,7 @@ struct INFOtypeWebView: UIViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = view
         view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 45))
@@ -50,7 +51,7 @@ struct INFOtypeWebView: UIViewRepresentable {
         uiView.navigationDelegate = nil
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler,
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler,
                              ASWebAuthenticationPresentationContextProviding {
         @Binding private var isLoading: Bool
         private let onAuthTicket: (String) -> Void
@@ -122,6 +123,19 @@ struct INFOtypeWebView: UIViewRepresentable {
                 .compactMap { $0 as? UIWindowScene }
                 .flatMap { $0.windows }
                 .first(where: \.isKeyWindow) ?? UIWindow()
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            let alert = UIAlertController(title: "INFOtype", message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "확인", style: .default) { _ in completionHandler() })
+            let controller = webView.window?.rootViewController
+            var presenter = controller
+            while let presented = presenter?.presentedViewController { presenter = presented }
+            if let presenter {
+                presenter.present(alert, animated: true) { completionHandler() }
+            } else {
+                completionHandler()
+            }
         }
 
         private func showError(_ message: String) {
