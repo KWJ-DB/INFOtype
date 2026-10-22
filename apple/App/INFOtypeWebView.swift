@@ -150,7 +150,7 @@ struct INFOtypeWebView: UIViewRepresentable {
             // The exchange endpoint redirects to the app's home page. Verify the
             // cookie actually reached WKWebView before silently returning to login.
             webView.evaluateJavaScript(
-                "fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())"
+                "fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' }).then(async r => { const body = await r.text(); let data = null; try { data = JSON.parse(body); } catch (_) {} return { httpStatus: r.status, authenticated: data?.authenticated === true, bodyPreview: body.slice(0, 180) }; })"
             ) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
                     guard let self, let webView, self.isExchangingAppSession else { return }
@@ -161,7 +161,10 @@ struct INFOtypeWebView: UIViewRepresentable {
                         // A full navigation refreshes the React app's auth query.
                         webView.load(URLRequest(url: Config.siteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
                     } else {
-                        self.showError("패스키 인증은 끝났지만 앱 로그인 세션을 확인하지 못했어요. 앱을 다시 열어도 반복되면 서버 연결을 확인해야 해요.")
+                        let status = result as? [String: Any]
+                        let http = status?["httpStatus"].map { String(describing: $0) } ?? "응답 없음"
+                        let body = status?["bodyPreview"] as? String ?? error?.localizedDescription ?? "응답 본문 없음"
+                        self.showError("앱 로그인 세션 확인 실패\n상태 코드: \(http)\n응답: \(body)")
                     }
                 }
             }
