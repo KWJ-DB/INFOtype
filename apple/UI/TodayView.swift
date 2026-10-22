@@ -83,10 +83,10 @@ struct TodayView: View {
                 currentCard(feed: feed, current: current, now: now)
                 #else
                 if let current {
-                    Text(current.title).font(.system(size: title, weight: .bold)).foregroundStyle(Color.nowGreen)
-                    Text(String(format: "%d:%02d", max(0, Int(feed.time(current.end).timeIntervalSince(now))) / 60, max(0, Int(feed.time(current.end).timeIntervalSince(now))) % 60))
-                        .font(.system(size: big, weight: .bold).monospacedDigit()).foregroundStyle(.white)
-                } else { Text("지금은 빈 시간").font(.headline).foregroundStyle(Color.dim) }
+                    watchCurrentCard(feed: feed, current: current, now: now)
+                } else {
+                    watchFreeCard(next: next)
+                }
                 #endif
 
                 #if os(iOS)
@@ -127,11 +127,21 @@ struct TodayView: View {
                     }
                 }
                 #else
-                ForEach(Array(next.prefix(3).enumerated()), id: \.element.id) { _, block in
-                    Text("\(hhmm(block.start))  \(block.title)").font(.caption).foregroundStyle(.white)
+                if !next.isEmpty {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Label("다음 일정", systemImage: "arrow.right.circle.fill")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color(hex: 0x9CA4FF))
+                        ForEach(Array(next.prefix(3).enumerated()), id: \.element.id) { index, block in
+                            watchNextRow(block, highlight: index == 0)
+                        }
+                    }
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(hex: 0x1B1D28), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                if !feed.lunch.isEmpty { card("급식", feed.lunch.joined(separator: ", "), .mealYellow) }
-                if !feed.tasks.isEmpty { card("할 일", "\(feed.tasks.count)개 · " + feed.tasks.prefix(3).joined(separator: ", "), .taskOrange) }
+                if !feed.lunch.isEmpty { watchInfoCard("오늘의 급식", feed.lunch.prefix(2).joined(separator: " · "), symbol: "fork.knife", tint: Color(hex: 0xFFD166)) }
+                if !feed.tasks.isEmpty { watchInfoCard("할 일", "\(feed.tasks.count)개 · " + feed.tasks.prefix(2).joined(separator: " · "), symbol: "checkmark.circle", tint: Color(hex: 0xFFAD7A)) }
                 #endif
             } else if let problem {
                 VStack(alignment: .leading, spacing: 10) {
@@ -233,6 +243,106 @@ struct TodayView: View {
         .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
         .padding(14)
         .background(background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+    #endif
+
+    #if os(watchOS)
+    private func watchCurrentCard(feed: LiveFeed, current: FeedBlock, now: Date) -> some View {
+        let remaining = max(0, Int(feed.time(current.end).timeIntervalSince(now)))
+        let elapsed = min(1, max(0, now.timeIntervalSince(feed.time(current.start)) / max(1, feed.time(current.end).timeIntervalSince(feed.time(current.start)))))
+        let tint = watchTint(current.title)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 5) {
+                Circle().fill(Color(hex: 0x8CE5BD)).frame(width: 6, height: 6)
+                Text("지금 진행 중").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: 0xB8BCD0))
+                Spacer(minLength: 0)
+                Text(hhmm(current.start)).font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color(hex: 0xA5A9C0))
+            }
+            Text(current.title)
+                .font(.system(size: 21, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
+                    .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                Text("남음").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(hex: 0xA5A9C0))
+                Spacer(minLength: 0)
+                ZStack {
+                    Circle().stroke(.white.opacity(0.12), lineWidth: 4)
+                    Circle().trim(from: 0, to: elapsed).stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                }.frame(width: 30, height: 30)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.12))
+                    Capsule().fill(LinearGradient(colors: [tint, Color(hex: 0xA7E9D2)], startPoint: .leading, endPoint: .trailing)).frame(width: geo.size.width * elapsed)
+                }
+            }.frame(height: 5)
+            Text("\(hhmm(current.start)) – \(hhmm(current.end))")
+                .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(Color(hex: 0xB8BCD0))
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [Color(hex: 0x25243B), Color(hex: 0x1D2632)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 19).stroke(tint.opacity(0.22), lineWidth: 1))
+    }
+
+    private func watchFreeCard(next: [FeedBlock]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: next.isEmpty ? "checkmark.circle.fill" : "sparkles")
+                .font(.system(size: 20, weight: .semibold)).foregroundStyle(Color(hex: 0x8CE5BD))
+            Text(next.isEmpty ? "오늘 일정 끝!" : "지금은 여유 시간")
+                .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(.white)
+            if let first = next.first {
+                Text("다음 · \(hhmm(first.start)) \(first.title)")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(hex: 0xA5A9C0)).lineLimit(2)
+            } else {
+                Text("오늘도 수고했어요").font(.system(size: 11)).foregroundStyle(Color(hex: 0xA5A9C0))
+            }
+        }
+        .padding(13).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: 0x1B1D28), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+    }
+
+    private func watchNextRow(_ block: FeedBlock, highlight: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text(hhmm(block.start)).font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(highlight ? Color(hex: 0xA5C8FF) : Color(hex: 0x9A9DB2))
+                .frame(width: 39, alignment: .leading)
+            RoundedRectangle(cornerRadius: 2).fill(watchTint(block.title)).frame(width: 3, height: 25)
+            Text(block.title).font(.system(size: 12, weight: highlight ? .bold : .medium, design: .rounded))
+                .foregroundStyle(highlight ? .white : Color(hex: 0xC8CAD8)).lineLimit(1)
+            Spacer(minLength: 0)
+            if highlight { Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color(hex: 0xA5C8FF)) }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(highlight ? Color.white.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    private func watchInfoCard(_ title: String, _ detail: String, symbol: String, tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(tint).frame(width: 22, height: 22)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                Text(detail).font(.system(size: 10)).foregroundStyle(Color(hex: 0xB8BCD0)).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: 0x1B1D28), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+    }
+
+    private func watchTint(_ title: String) -> Color {
+        let value = title.lowercased()
+        if value.contains("수학") || value.contains("math") { return Color(hex: 0x76B8FF) }
+        if value.contains("영어") || value.contains("english") { return Color(hex: 0xC1A0FF) }
+        if value.contains("과학") || value.contains("science") { return Color(hex: 0x76D9B0) }
+        if value.contains("체육") || value.contains("운동") { return Color(hex: 0xFF9B8E) }
+        if value.contains("음악") || value.contains("미술") { return Color(hex: 0xFF9BCB) }
+        return Color(hex: 0xA5C8FF)
     }
     #endif
 
