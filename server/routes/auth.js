@@ -61,6 +61,11 @@ router.get('/app-exchange', async (req, res) => {
   }
   appAuthTickets.delete(ticket);
   await signIn(req, entry.userId, true);
+  // Persist the regenerated session before the WKWebView follows the redirect.
+  // This makes the Set-Cookie/session-store handoff deterministic on the native app.
+  await new Promise((resolve, reject) => {
+    req.session.save((error) => error ? reject(error) : resolve(undefined));
+  });
   return res.redirect(303, '/');
 });
 
