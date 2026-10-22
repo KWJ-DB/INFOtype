@@ -13,7 +13,24 @@ import { useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
 
-export default function subjectIcon(title: string, kind: string) {\n  const value = title.toLowerCase();\n  if (kind === 'meal' || kind === 'lunch' || /급식|점심/.test(value)) return <Utensils size={18} strokeWidth={1.9} />;\n  if (kind === 'task' || /과제|할 일/.test(value)) return <NotebookPen size={18} strokeWidth={1.9} />;\n  if (/수학|math|대수|기하/.test(value)) return <Calculator size={18} strokeWidth={1.9} />;\n  if (/영어|english/.test(value)) return <Languages size={18} strokeWidth={1.9} />;\n  if (/과학|물리|화학|생명|지구과학/.test(value)) return <FlaskConical size={18} strokeWidth={1.9} />;\n  if (/사회|역사|한국사|세계사|윤리|경제/.test(value)) return <Globe2 size={18} strokeWidth={1.9} />;\n  if (/체육|운동|스포츠/.test(value)) return <Dumbbell size={18} strokeWidth={1.9} />;\n  if (/음악|합창/.test(value)) return <Music2 size={18} strokeWidth={1.9} />;\n  if (/미술|디자인/.test(value)) return <Palette size={18} strokeWidth={1.9} />;\n  if (/정보|컴퓨터|코딩|기술|가정/.test(value)) return <Laptop size={18} strokeWidth={1.9} />;\n  if (/국어|문학|독서|언어/.test(value)) return <BookOpen size={18} strokeWidth={1.9} />;\n  if (kind === 'recurring') return <GraduationCap size={18} strokeWidth={1.9} />;\n  return <CalendarDays size={18} strokeWidth={1.9} />;\n}\n\nfunction Today() {
+function subjectIcon(title: string, kind: string) {
+  const value = title.toLowerCase();
+  if (kind === 'meal' || kind === 'lunch' || /급식|점심/.test(value)) return <Utensils size={18} strokeWidth={1.9} />;
+  if (kind === 'task' || /과제|할 일/.test(value)) return <NotebookPen size={18} strokeWidth={1.9} />;
+  if (/수학|math|대수|기하/.test(value)) return <Calculator size={18} strokeWidth={1.9} />;
+  if (/영어|english/.test(value)) return <Languages size={18} strokeWidth={1.9} />;
+  if (/과학|물리|화학|생명|지구과학/.test(value)) return <FlaskConical size={18} strokeWidth={1.9} />;
+  if (/사회|역사|한국사|세계사|윤리|경제/.test(value)) return <Globe2 size={18} strokeWidth={1.9} />;
+  if (/체육|운동|스포츠/.test(value)) return <Dumbbell size={18} strokeWidth={1.9} />;
+  if (/음악|합창/.test(value)) return <Music2 size={18} strokeWidth={1.9} />;
+  if (/미술|디자인/.test(value)) return <Palette size={18} strokeWidth={1.9} />;
+  if (/정보|컴퓨터|코딩|기술|가정/.test(value)) return <Laptop size={18} strokeWidth={1.9} />;
+  if (/국어|문학|독서|언어/.test(value)) return <BookOpen size={18} strokeWidth={1.9} />;
+  if (kind === 'recurring') return <GraduationCap size={18} strokeWidth={1.9} />;
+  return <CalendarDays size={18} strokeWidth={1.9} />;
+}
+
+export default function Today() {
   const { me } = useSession();
   const today = todayKST();
   const navigate = useNavigate();
@@ -48,7 +65,8 @@ export default function subjectIcon(title: string, kind: string) {\n  const valu
   // What is on right now and how long is left, for the small chip next to the date.
   const timed = (day?.blocks ?? []).filter((b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'lunch');
   const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];
-  const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];\n  const nextCountdown = upNext ? durationLabel((upNext.start as number) - now) : null;
+  const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];
+  const nextCountdown = upNext ? durationLabel((upNext.start as number) - now) : null;
   const nowChip = current
     ? { label: blockTitle(current), left: `${durationLabel((current.end as number) - now)} 남음` }
     : upNext
