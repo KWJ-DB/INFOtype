@@ -73,6 +73,19 @@ export default function Today() {
       ? { label: '빈 시간', left: `${blockTitle(upNext)}까지 ${durationLabel((upNext.start as number) - now)}` }
       : null;
   const freeLeft = day?.free.reduce((sum, [s, e]) => sum + Math.max(0, e - Math.max(s, now)), 0) ?? 0;
+  const selectedDayOffset = diffDays(today, selectedDate);
+  const blockTimeStatus = (b: Block) => {
+    if (b.start == null || b.end == null) {
+      const delta = diffDays(today, selectedDate);
+      return delta > 0 ? `${delta}일 후 일정` : delta < 0 ? '지난 일정' : '종일 일정';
+    }
+    if (selectedDayOffset > 0) return `${selectedDayOffset}일 후 · ${fromMinutes(b.start)} 시작`;
+    if (selectedDayOffset < 0) return '지난 일정';
+    if (now < b.start) return `${durationLabel(b.start - now)} 후 시작`;
+    if (now < b.end) return `${durationLabel(b.end - now)} 남음`;
+    return `종료 · ${durationLabel(now - b.end)} 전`;
+  };
+
 
   async function autoPlace() {
     const r = await run(() => post<{ message: string }>('/api/tasks/auto-place', { from: today, to: today }));
@@ -169,6 +182,8 @@ export default function Today() {
                       <span className="home-agenda-main">
                         <b>{blockTitle(b)}</b>
                         <small>{b.kind === 'lesson' ? `수업 · ${b.period ? `${b.period}교시` : '학교'}` : b.kind === 'task' ? '할 일' : b.kind === 'meal' || b.kind === 'lunch' ? '급식' : b.category || b.location || '일정'}</small>
+                        <span className={`home-countdown ${selectedDayOffset === 0 && b.start != null && b.end != null && b.start <= now && now < b.end ? 'active' : ''} `}>{blockTimeStatus(b)}</span>
+                        {selectedDayOffset === 0 && b.start != null && b.end != null && b.start <= now && now < b.end && <span className="home-countdown-track"><i style={{ width: `${Math.min(100, Math.max(0, ((now - b.start) / Math.max(1, b.end - b.start)) * 100))}%` }} /></span>}
                       </span>
                       {b.changed && <span className="home-change-tag">변경</span>}
                       <span className="home-agenda-open" aria-hidden><ChevronRight size={23} strokeWidth={2.2} /></span>
