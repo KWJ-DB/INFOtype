@@ -76,10 +76,8 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       const result = await post<{ csrfToken: string }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
       if (nativeHandoff) {
-        const handoff = await post<{ ticket: string }>('/api/auth/app-ticket');
-        if (!handoff?.ticket) throw new Error('로그인 완료 티켓을 받지 못했어요. 다시 시도해 주세요.');
-        // Use a top-level navigation so ASWebAuthenticationSession can intercept the app callback scheme.
-        window.location.assign(`infotype://auth?ticket=${encodeURIComponent(handoff.ticket)}`);
+        // Server-side 302 lets ASWebAuthenticationSession intercept the registered app scheme.
+        window.location.assign('/api/auth/app-ticket-redirect');
         return;
       }
       await onSignedIn(originOf(loginBtn.current));
