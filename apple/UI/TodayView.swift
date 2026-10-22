@@ -351,16 +351,16 @@ struct TodayView: View {
     private func watchSymbol(_ title: String) -> String {
         let value = title.lowercased()
         if ["수학", "math", "대수", "기하"].contains(where: { value.contains($0) }) { return "function" }
-        if ["영어", "english", "회화"].contains(where: value.contains) { return "character.bubble" }
-        if ["과학", "물리", "화학", "생명", "지구과학", "science"].contains(where: value.contains) { return "flask" }
-        if ["사회", "역사", "한국사", "세계사", "윤리", "정치", "경제"].contains(where: value.contains) { return "globe.asia.australia" }
-        if ["체육", "운동", "스포츠", "pe"].contains(where: value.contains) { return "figure.run" }
-        if ["음악", "합창"].contains(where: value.contains) { return "music.note" }
-        if ["미술", "디자인"].contains(where: value.contains) { return "paintpalette" }
-        if ["정보", "컴퓨터", "코딩", "기술", "가정"].contains(where: value.contains) { return "laptopcomputer" }
-        if ["국어", "문학", "독서", "언어", "korean"].contains(where: value.contains) { return "book.closed" }
-        if ["급식", "점심", "밥"].contains(where: value.contains) { return "fork.knife" }
-        if ["할 일", "과제", "task"].contains(where: value.contains) { return "checklist" }
+        if ["영어", "english", "회화"].contains(where: { value.contains($0) }) { return "character.bubble" }
+        if ["과학", "물리", "화학", "생명", "지구과학", "science"].contains(where: { value.contains($0) }) { return "flask" }
+        if ["사회", "역사", "한국사", "세계사", "윤리", "정치", "경제"].contains(where: { value.contains($0) }) { return "globe.asia.australia" }
+        if ["체육", "운동", "스포츠", "pe"].contains(where: { value.contains($0) }) { return "figure.run" }
+        if ["음악", "합창"].contains(where: { value.contains($0) }) { return "music.note" }
+        if ["미술", "디자인"].contains(where: { value.contains($0) }) { return "paintpalette" }
+        if ["정보", "컴퓨터", "코딩", "기술", "가정"].contains(where: { value.contains($0) }) { return "laptopcomputer" }
+        if ["국어", "문학", "독서", "언어", "korean"].contains(where: { value.contains($0) }) { return "book.closed" }
+        if ["급식", "점심", "밥"].contains(where: { value.contains($0) }) { return "fork.knife" }
+        if ["할 일", "과제", "task"].contains(where: { value.contains($0) }) { return "checklist" }
         return "calendar"
     }
     private func watchTint(_ title: String) -> Color {
