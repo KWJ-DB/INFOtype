@@ -8,16 +8,10 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
-# Generate a native iOS app icon from the site's existing brand icon.
+# Generate a solid, opaque native icon from the INFOtype brand mark.
 ICON_DIR="App/Assets.xcassets/AppIcon.appiconset"
 mkdir -p "$ICON_DIR"
-if [ ! -f "$ICON_DIR/AppIcon.png" ] || [ "../web/public/icon-512.png" -nt "$ICON_DIR/AppIcon.png" ]; then
-  if [ ! -f "../web/public/icon-512.png" ]; then
-    echo "ERROR: ../web/public/icon-512.png is missing; cannot build the app icon." >&2
-    exit 1
-  fi
-  sips -z 1024 1024 "../web/public/icon-512.png" --out "$ICON_DIR/AppIcon.png" >/dev/null
-fi
+swift generate-app-icon.swift "$ICON_DIR/AppIcon.png"
 cat > "$ICON_DIR/Contents.json" <<'JSON'
 {
   "images" : [
