@@ -8,10 +8,20 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
-# Generate a solid, opaque native icon from the INFOtype brand mark.
+# Reuse the existing INFOtype website app icon so the native app matches
+# the established brand instead of generating a placeholder mark.
 ICON_DIR="App/Assets.xcassets/AppIcon.appiconset"
+SOURCE_ICON="../web/public/apple-touch-icon.png"
 mkdir -p "$ICON_DIR"
-swift generate-app-icon.swift "$ICON_DIR/AppIcon.png"
+if [ ! -f "$SOURCE_ICON" ]; then
+  echo "ERROR: existing INFOtype icon not found: $SOURCE_ICON" >&2
+  exit 1
+fi
+sips -s format png -z 1024 1024 "$SOURCE_ICON" --out "$ICON_DIR/AppIcon.png" >/dev/null
+if [ ! -s "$ICON_DIR/AppIcon.png" ]; then
+  echo "ERROR: failed to generate native app icon." >&2
+  exit 1
+fi
 cat > "$ICON_DIR/Contents.json" <<'JSON'
 {
   "images" : [
