@@ -30,6 +30,14 @@ schemes:
       config: Debug
     archive:
       config: Release
+  INFOtypeWatch:
+    build:
+      targets:
+        INFOtypeWatch: all
+    run:
+      config: Debug
+    archive:
+      config: Release
 
 targets:
   INFOtype:
