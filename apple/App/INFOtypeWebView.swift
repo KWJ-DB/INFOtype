@@ -90,8 +90,10 @@ struct INFOtypeWebView: UIViewRepresentable {
                     // Keep native=1 in the page URL so the web app bypasses its
                     // browser-tab auto-lock/logout behavior inside this WKWebView.
                     var home = URLComponents(url: Config.siteURL, resolvingAgainstBaseURL: false)
-                    home?.queryItems = (home?.queryItems ?? []).filter { $0.name != "native" }
-                    home?.queryItems?.append(URLQueryItem(name: "native", value: "1"))
+                    var homeQueryItems = home?.queryItems ?? []
+                    homeQueryItems.removeAll { $0.name == "native" }
+                    homeQueryItems.append(URLQueryItem(name: "native", value: "1"))
+                    home?.queryItems = homeQueryItems
                     let homeURL = home?.url ?? Config.siteURL
                     print("[INFOtypeAuth] session verified; loading native home: \(homeURL.absoluteString)")
                     self.webView?.load(URLRequest(url: homeURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
