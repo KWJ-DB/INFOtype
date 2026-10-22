@@ -27,7 +27,7 @@ enum FeedError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured: return "Config.swift에 위젯 주소를 넣어 주세요."
-        case .badResponse(let code): return "서버 응답 오류 (\(code))"
+        case .badResponse(let code): return "서버 응답 오류 (HTTP \(code))"
         }
     }
 }
@@ -46,21 +46,28 @@ extension LiveFeed {
         guard !Config.feedURL.contains("PASTE"), let url = URL(string: Config.feedURL) else { throw FeedError.notConfigured }
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 12 // fail quickly so a cached offline schedule can be shown
+        request.timeoutInterval = 20
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw FeedError.badResponse(status) }
-        let feed = try JSONDecoder().decode(FeedEnvelope.self, from: data).live
+        let decoder = JSONDecoder()
+        // Accept both the usual { "live": {...} } envelope and a direct feed payload.
+        let feed: LiveFeed
+        if let envelope = try? decoder.decode(FeedEnvelope.self, from: data) {
+            feed = envelope.live
+        } else {
+            feed = try decoder.decode(LiveFeed.self, from: data)
+        }
         UserDefaults.standard.set(data, forKey: cacheKey)
         return feed
     }
 
     /// The last feed that was fetched, if it is still about today.
     static func cached() -> LiveFeed? {
-        guard let data = UserDefaults.standard.data(forKey: cacheKey),
-              let feed = try? JSONDecoder().decode(FeedEnvelope.self, from: data).live else { return nil }
+        guard let data = UserDefaults.standard.data(forKey: cacheKey) else { return nil }
         // Keep the last known schedule available when the watch is offline, including after midnight.
-        return feed
+        if let envelope = try? JSONDecoder().decode(FeedEnvelope.self, from: data) { return envelope.live }
+        return try? JSONDecoder().decode(LiveFeed.self, from: data)
     }
 
     static func load() async -> (feed: LiveFeed?, problem: String?) {
@@ -72,13 +79,13 @@ extension LiveFeed {
             if let feedError = error as? LocalizedError, let description = feedError.errorDescription {
                 detail = description
             } else if let urlError = error as? URLError {
-                detail = "네트워크 오류 (\(urlError.code.rawValue))"
+                detail = "네트워크 오류 (\(urlError.code.rawValue): \(urlError.localizedDescription))"
             } else if error is DecodingError {
-                detail = "피드 형식 오류"
+                detail = "피드 JSON 구조 오류: \(error.localizedDescription)"
             } else {
                 detail = error.localizedDescription
             }
-            return (nil, "일정 피드를 불러오지 못했어요: \(detail)")
+            return (nil, "일정 피드 오류: \(detail)")
         }
     }
 
