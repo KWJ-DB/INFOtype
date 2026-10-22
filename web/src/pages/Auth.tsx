@@ -50,10 +50,21 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [busy, setBusy] = useState(false);
   const loginBtn = useRef<HTMLButtonElement>(null);
+  const autoLoginStarted = useRef(false);
   const supported = typeof window !== 'undefined' && browserSupportsWebAuthn();
 
   useEffect(() => {
     if (status) setCsrf(status.csrfToken);
+  }, [status]);
+
+  // The native app opens a fresh, private system browser session with ?native=1.
+  // Start WebAuthn as soon as that page is ready, so the passkey sheet appears
+  // immediately instead of asking the user to tap the login button a second time.
+  useEffect(() => {
+    const nativeHandoff = new URLSearchParams(window.location.search).get('native') === '1';
+    if (!nativeHandoff || hasNativeAuthBridge() || !status || autoLoginStarted.current) return;
+    autoLoginStarted.current = true;
+    void login();
   }, [status]);
 
   async function login() {
