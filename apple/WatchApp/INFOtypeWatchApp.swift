@@ -33,6 +33,13 @@ struct WatchDashboardView: View {
                             .font(.caption2)
                             .foregroundStyle(Color.secondaryInk)
                             .padding(.horizontal, 8)
+                        if let problem {
+                            Text(problem)
+                                .font(.system(size: 10))
+                                .foregroundStyle(Color.red)
+                                .textSelection(.enabled)
+                            Button("다시 시도") { Task { await reload() } }
+                        }
                     }
 
                     if let feed {
