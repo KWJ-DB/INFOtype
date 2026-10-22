@@ -101,7 +101,6 @@ struct WatchDashboardView: View {
             }
         }
         .task {
-            FeedSync.shared.start()
             if let cached = LiveFeed.cached() {
                 feed = cached
                 showingOfflineSample = false
@@ -116,12 +115,6 @@ struct WatchDashboardView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 300_000_000_000)
                 await reload()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .infotypeFeedDidUpdate)) { _ in
-            if let cached = LiveFeed.cached() {
-                feed = cached
-                problem = nil
             }
         }
     }
