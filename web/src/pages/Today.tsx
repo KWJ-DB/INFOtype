@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, BriefcaseBusiness } from 'lucide-react';
+import { CalendarClock, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, BriefcaseBusiness, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, Clock3, NotebookPen } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -13,7 +13,7 @@ import { useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
 
-export default function Today() {
+export default function subjectIcon(title: string, kind: string) {\n  const value = title.toLowerCase();\n  if (kind === 'meal' || kind === 'lunch' || /급식|점심/.test(value)) return <Utensils size={18} strokeWidth={1.9} />;\n  if (kind === 'task' || /과제|할 일/.test(value)) return <NotebookPen size={18} strokeWidth={1.9} />;\n  if (/수학|math|대수|기하/.test(value)) return <Calculator size={18} strokeWidth={1.9} />;\n  if (/영어|english/.test(value)) return <Languages size={18} strokeWidth={1.9} />;\n  if (/과학|물리|화학|생명|지구과학/.test(value)) return <FlaskConical size={18} strokeWidth={1.9} />;\n  if (/사회|역사|한국사|세계사|윤리|경제/.test(value)) return <Globe2 size={18} strokeWidth={1.9} />;\n  if (/체육|운동|스포츠/.test(value)) return <Dumbbell size={18} strokeWidth={1.9} />;\n  if (/음악|합창/.test(value)) return <Music2 size={18} strokeWidth={1.9} />;\n  if (/미술|디자인/.test(value)) return <Palette size={18} strokeWidth={1.9} />;\n  if (/정보|컴퓨터|코딩|기술|가정/.test(value)) return <Laptop size={18} strokeWidth={1.9} />;\n  if (/국어|문학|독서|언어/.test(value)) return <BookOpen size={18} strokeWidth={1.9} />;\n  if (kind === 'recurring') return <GraduationCap size={18} strokeWidth={1.9} />;\n  return <CalendarDays size={18} strokeWidth={1.9} />;\n}\n\nfunction Today() {
   const { me } = useSession();
   const today = todayKST();
   const navigate = useNavigate();
@@ -48,7 +48,7 @@ export default function Today() {
   // What is on right now and how long is left, for the small chip next to the date.
   const timed = (day?.blocks ?? []).filter((b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'lunch');
   const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];
-  const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];
+  const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];\n  const nextCountdown = upNext ? durationLabel((upNext.start as number) - now) : null;
   const nowChip = current
     ? { label: blockTitle(current), left: `${durationLabel((current.end as number) - now)} 남음` }
     : upNext
@@ -115,7 +115,7 @@ export default function Today() {
                 {nextLesson
                   ? (nextLesson.start ?? 0) <= now
                     ? `지금 ${nextLesson.title} 수업 중 · ${fromMinutes(nextLesson.end ?? 0)}에 끝나요`
-                    : `다음 수업 ${fromMinutes(nextLesson.start ?? 0)} ${nextLesson.title}`
+                    : `다음 수업까지 ${durationLabel((nextLesson.start ?? now) - now)} · ${fromMinutes(nextLesson.start ?? 0)} ${nextLesson.title}`
                   : '남은 수업이 없어요'}
               </p>
             </div>
@@ -141,19 +141,19 @@ export default function Today() {
               <>
                 <div className="home-schedule-caption">
                   <span>{longDate(day.date)}</span>
-                  <span>{day.blocks.filter((b) => b.start != null && b.end != null && !b.cancelled).length}개 일정</span>
+                  <span>{day.blocks.filter((b) => b.start != null && b.end != null && !b.cancelled).length}개 일정{selectedDate === today && nextCountdown ? ` · 다음 일정까지 ${nextCountdown}` : '​'}</span>
                 </div>
                 <div className="home-agenda-list">
                   {[...day.blocks].filter((b) => !b.cancelled).sort((a, b) => (a.start ?? -1) - (b.start ?? -1)).map((b) => (
                     <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''}`} onClick={() => openBlock(b)}>
                       <span className="home-agenda-time">{b.start == null ? '종일' : fromMinutes(b.start)}{b.end != null ? ` – ${fromMinutes(b.end)}` : ''}</span>
-                      <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{b.kind === 'lesson' ? <BookOpen size={16} strokeWidth={2.2} /> : b.kind === 'meal' || b.kind === 'lunch' ? <Utensils size={16} strokeWidth={2.2} /> : b.kind === 'task' ? <CheckCircle2 size={16} strokeWidth={2.2} /> : b.kind === 'recurring' ? <BriefcaseBusiness size={16} strokeWidth={2.2} /> : <CalendarDays size={16} strokeWidth={2.2} />}</span>
+                      <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{subjectIcon(blockTitle(b), b.kind)}</span>
                       <span className="home-agenda-main">
                         <b>{blockTitle(b)}</b>
                         <small>{b.kind === 'lesson' ? `수업 · ${b.period ? `${b.period}교시` : '학교'}` : b.kind === 'task' ? '할 일' : b.kind === 'meal' || b.kind === 'lunch' ? '급식' : b.category || b.location || '일정'}</small>
                       </span>
                       {b.changed && <span className="home-change-tag">변경</span>}
-                      <ChevronRight className="home-agenda-chevron" size={17} />
+                      <span className="home-agenda-open" aria-hidden><ChevronRight size={23} strokeWidth={2.2} /></span>
                     </button>
                   ))}
                   {day.blocks.length === 0 && <Empty title="등록된 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>}>학교 시간표와 일정을 연결하면 여기에 보여요.</Empty>}
