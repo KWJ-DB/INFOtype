@@ -30,7 +30,7 @@ struct TodayProvider: TimelineProvider {
             var dates = [now]
             if let feed = result.feed { dates += Array(feed.boundaries(after: now).prefix(40)) }
             let entries = dates.map { TodayEntry(date: $0, feed: result.feed, problem: result.problem) }
-            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(15 * 60))))
+            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(5 * 60))))
         }
     }
 }
@@ -99,14 +99,26 @@ struct TodayWidgetView: View {
     /// A stable accent by subject/category, with a vivid timeline palette inspired by Pocket Time.
     private func accent(for title: String) -> Color {
         let value = title.lowercased()
-        if value.contains("급식") || value.contains("점심") || value.contains("밥") { return Color(hex: 0xFFD166) }
-        if value.contains("수학") || value.contains("math") { return Color(hex: 0x63B3FF) }
-        if value.contains("영어") || value.contains("english") { return Color(hex: 0xB69CFF) }
-        if value.contains("과학") || value.contains("science") { return Color(hex: 0x63DDB2) }
-        if value.contains("체육") || value.contains("운동") || value.contains("pe") { return Color(hex: 0xFF9F7A) }
-        if value.contains("음악") || value.contains("미술") { return Color(hex: 0xFF83B8) }
-        if value.contains("할 일") || value.contains("과제") || value.contains("task") { return Color(hex: 0xFFAD66) }
-        return Color(hex: 0x8ED8D0)
+        let subjects: [(keys: [String], hex: UInt32)] = [
+            (["국어", "문학", "독서", "언어", "korean"], 0xFF8FAD),
+            (["수학", "math", "대수", "기하"], 0x70B7FF),
+            (["영어", "english", "회화"], 0xB69CFF),
+            (["과학", "물리", "화학", "생명", "지구과학", "science"], 0x63DDB2),
+            (["사회", "역사", "한국사", "세계사", "윤리", "정치", "경제"], 0xFFC36B),
+            (["체육", "운동", "스포츠", "pe"], 0xFF967D),
+            (["음악", "합창"], 0xFF83C1),
+            (["미술", "디자인"], 0xF08AE4),
+            (["정보", "컴퓨터", "코딩", "기술", "가정"], 0x5FD5D0),
+            (["급식", "점심", "밥"], 0xFFD166),
+            (["할 일", "과제", "task"], 0xFFAD66),
+            (["학원", "수업"], 0xA5C8FF)
+        ]
+        if let match = subjects.first(where: { entry in entry.keys.contains(where: { value.contains($0) }) }) {
+            return Color(hex: match.hex)
+        }
+        let palette: [UInt32] = [0x8ED8D0, 0xA89BFF, 0xFF9FBA, 0xF5B96F, 0x7EB8FF, 0x7BD8A5, 0xD69BFF, 0xFF927D]
+        let hash = value.unicodeScalars.reduce(17) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff }
+        return Color(hex: palette[hash % palette.count])
     }
 
     // MARK: families
