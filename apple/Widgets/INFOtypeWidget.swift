@@ -70,6 +70,21 @@ struct TodayWidgetView: View {
         }
     }
 
+    // MARK: color system
+
+    /// A stable pastel accent by subject/category, so every complication has a clear visual identity.
+    private func accent(for title: String) -> Color {
+        let value = title.lowercased()
+        if value.contains("급식") || value.contains("점심") || value.contains("밥") { return Color(hex: 0xFFD166) }
+        if value.contains("수학") || value.contains("math") { return Color(hex: 0x63B3FF) }
+        if value.contains("영어") || value.contains("english") { return Color(hex: 0xB69CFF) }
+        if value.contains("과학") || value.contains("science") { return Color(hex: 0x63DDB2) }
+        if value.contains("체육") || value.contains("운동") || value.contains("pe") { return Color(hex: 0xFF9F7A) }
+        if value.contains("음악") || value.contains("미술") { return Color(hex: 0xFF83B8) }
+        if value.contains("할 일") || value.contains("과제") || value.contains("task") { return Color(hex: 0xFFAD66) }
+        return Color(hex: 0x8ED8D0)
+    }
+
     // MARK: families
 
     @ViewBuilder
@@ -80,44 +95,87 @@ struct TodayWidgetView: View {
         case .accessoryCircular:
             if let current {
                 ProgressView(timerInterval: feed.time(current.start)...feed.time(current.end), countsDown: false) { EmptyView() } currentValueLabel: {
-                    Text(String(current.title.prefix(3))).font(.system(size: 13, weight: .bold))
+                    VStack(spacing: 1) {
+                        Text(String(current.title.prefix(3)))
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                        Text(timerInterval: entry.date...feed.time(current.end), pauseTime: nil, countsDown: true, showsHours: false)
+                            .font(.system(size: 8, weight: .bold, design: .rounded).monospacedDigit())
+                            .minimumScaleFactor(0.65)
+                    }
                 }
                 .progressViewStyle(.circular)
+                .tint(accent(for: current.title))
+            } else if let first = next.first {
+                ProgressView(timerInterval: entry.date...feed.time(first.start), countsDown: true) {
+                    EmptyView()
+                } currentValueLabel: {
+                    VStack(spacing: 1) {
+                        Text(hhmm(first.start))
+                            .font(.system(size: 11, weight: .heavy, design: .rounded).monospacedDigit())
+                        Text("NEXT").font(.system(size: 7, weight: .bold, design: .rounded))
+                    }
+                }
+                .progressViewStyle(.circular)
+                .tint(Color.nextBlue)
             } else {
                 ZStack {
                     AccessoryWidgetBackground()
-                    Text(next.first.map { hhmm($0.start) } ?? "–").font(.system(size: 13, weight: .bold).monospacedDigit())
+                    VStack(spacing: 2) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.nowGreen)
+                        Text("완료").font(.system(size: 10, weight: .bold))
+                    }
                 }
             }
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 3) {
                 if let current {
-                    Text(current.title).font(.headline).lineLimit(1)
-                    countdown(feed, current).font(.system(size: 22, weight: .bold).monospacedDigit())
+                    HStack(spacing: 5) {
+                        Circle().fill(accent(for: current.title)).frame(width: 6, height: 6)
+                        Text(current.title).font(.headline.bold()).lineLimit(1)
+                    }
+                    countdown(feed, current)
+                        .font(.system(size: 24, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(accent(for: current.title))
+                    ProgressView(timerInterval: feed.time(current.start)...feed.time(current.end), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .tint(accent(for: current.title))
                 } else {
-                    Text("빈 시간").font(.headline)
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles").foregroundStyle(Color.nextBlue)
+                        Text("지금은 빈 시간").font(.headline.bold())
+                    }
                 }
-                if let first = next.first { Text("\(hhmm(first.start)) \(first.title)").font(.caption).lineLimit(1) }
+                if let first = next.first {
+                    Text("\(hhmm(first.start))  \(first.title)")
+                        .font(.caption.bold()).foregroundStyle(Color.nextBlue).lineLimit(1)
+                } else {
+                    Text("오늘 일정 끝").font(.caption2).foregroundStyle(Color.dim)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryInline:
             if let current {
-                Text("\(current.title) ") + Text(timerInterval: entry.date...feed.time(current.end), pauseTime: nil, countsDown: true, showsHours: false)
+                (Text("● ").foregroundColor(accent(for: current.title)) + Text("\(current.title) ") + Text(timerInterval: entry.date...feed.time(current.end), pauseTime: nil, countsDown: true, showsHours: false))
             } else if let first = next.first {
-                Text("\(hhmm(first.start)) \(first.title)")
+                (Text("◷ ").foregroundColor(Color.nextBlue) + Text("\(hhmm(first.start)) \(first.title)"))
             } else {
-                Text("남은 일정 없음")
+                (Text("✓ ").foregroundColor(Color.nowGreen) + Text("남은 일정 없음"))
             }
         #if os(watchOS)
         case .accessoryCorner:
             if let current {
                 Text(String(current.title.prefix(4)))
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundStyle(accent(for: current.title))
                     .widgetCurvesContent()
                     .widgetLabel {
                         ProgressView(timerInterval: feed.time(current.start)...feed.time(current.end), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                            .tint(accent(for: current.title))
                     }
             } else {
-                Text("빈 시간").widgetLabel(next.first.map { "\(hhmm($0.start)) \($0.title)" } ?? "")
+                Text("여유")
+                    .foregroundStyle(Color.nextBlue)
+                    .widgetLabel(next.first.map { "\(hhmm($0.start)) · \($0.title)" } ?? "오늘 일정 끝")
             }
         #endif
         #if os(iOS)
