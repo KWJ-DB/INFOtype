@@ -1,19 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, ClipboardList, Moon, Sparkles, Sun } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
-import { dday, diffDays, durationLabel, fromMinutes, greeting, longDate, shortDate, todayKST } from '../lib/format';
+import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, Progress, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime, useToggleTask } from '../components/tasks';
-import { chipStyle, DayColumn, topRow, HourLabels, rangeFor, useNowMinutes } from '../components/timeline';
+import { useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
-
-const SCALE = 1.15;
 
 export default function Today() {
   const { me, settings } = useSession();
@@ -23,6 +21,7 @@ export default function Today() {
   const invalidate = useInvalidateTime();
   const toggleTask = useToggleTask();
   const now = useNowMinutes();
+  const [selectedDate, setSelectedDate] = useState(today);
   const [editing, setEditing] = useState<Task | null>(null);
   const [preset, setPreset] = useState<Partial<Task> | null>(null);
   const [ddayOpen, setDdayOpen] = useState(false);
@@ -32,17 +31,11 @@ export default function Today() {
   const study = useQuery({ queryKey: ['study', 'stats'], queryFn: () => get<StudyStats>('/api/study/stats?days=14') });
 
   const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => get<Dashboard>('/api/dashboard') });
-  const week = useQuery({ queryKey: ['week', today, 1], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${today}&days=1`) });
-  const day = week.data?.days[0];
-  const range = day ? rangeFor([day], settings, now) : { start: 8 * 60, end: 17 * 60 };
-  // The timeline scrolls on its own and opens at the current hour, so the morning doesn't push "now" off screen.
-  const tlRef = useRef<HTMLDivElement>(null);
-  const scrolled = useRef(false);
-  useEffect(() => {
-    if (!day || scrolled.current || !tlRef.current) return;
-    scrolled.current = true;
-    tlRef.current.scrollTop = Math.max(0, (now - 60 - range.start) * SCALE);
-  }, [day, now, range.start]);
+  const weekFrom = mondayOf(today);
+  const weekTo = addDays(weekFrom, 6);
+  const week = useQuery({ queryKey: ['week', weekFrom, 7], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${weekFrom}&days=7`) });
+  const weekDays = week.data?.days ?? [];
+  const day = weekDays.find((item) => item.date === selectedDate) ?? weekDays.find((item) => item.date === today) ?? weekDays[0];
   const d = dash.data;
 
   const openBlock = (b: Block) => {
@@ -132,42 +125,51 @@ export default function Today() {
               주간 보기
             </Link>
           </div>
-          <div className="panel-body" style={{ paddingTop: 8 }}>
-            {!day ? (
-              <Skeleton h={480} />
-            ) : (
+          <div className="panel-body home-schedule-body">
+            <div className="home-week-strip" aria-label="이번 주 날짜">
+              {Array.from({ length: 7 }, (_, index) => {
+                const date = addDays(weekFrom, index);
+                const dateDay = weekDays.find((item) => item.date === date);
+                return (
+                  <button key={date} className={`home-day-pill ${date === selectedDate ? 'selected' : ''} ${date === today ? 'today' : ''}`} onClick={() => setSelectedDate(date)} aria-pressed={date === selectedDate}>
+                    <span>{WEEKDAYS[(index + 1) % 7]}</span>
+                    <b>{Number(date.slice(8, 10))}</b>
+                    {dateDay?.blocks.length ? <i /> : <i className="empty-dot" />}
+                  </button>
+                );
+              })}
+            </div>
+            {!day ? <Skeleton h={360} /> : (
               <>
-                {topRow(day.allDay).length > 0 && (
-                  <div className="row-wrap" style={{ marginBottom: 10 }}>
-                    {topRow(day.allDay).map((b) => (
-                      <span key={`${b.kind}-${b.id}`} className={`chip-event ${b.completed ? 'done' : ''}`} style={chipStyle(b, settings)}>
-                        {blockTitle(b)}
+                <div className="home-schedule-caption">
+                  <span>{longDate(day.date)}</span>
+                  <span>{day.blocks.filter((b) => b.start != null && b.end != null && !b.cancelled).length}개 일정</span>
+                </div>
+                <div className="home-agenda-list">
+                  {[...day.blocks].filter((b) => !b.cancelled).sort((a, b) => (a.start ?? -1) - (b.start ?? -1)).map((b) => (
+                    <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''}`} onClick={() => openBlock(b)}>
+                      <span className="home-agenda-time">{b.start == null ? '종일' : fromMinutes(b.start)}{b.end != null ? ` – ${fromMinutes(b.end)}` : ''}</span>
+                      <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{b.kind === 'lesson' ? '↗' : b.kind === 'meal' || b.kind === 'lunch' ? '✦' : b.kind === 'task' ? '✓' : '◈'}</span>
+                      <span className="home-agenda-main">
+                        <b>{blockTitle(b)}</b>
+                        <small>{b.kind === 'lesson' ? `수업 · ${b.period ? `${b.period}교시` : '학교'}` : b.kind === 'task' ? '할 일' : b.kind === 'meal' || b.kind === 'lunch' ? '급식' : b.category || b.location || '일정'}</small>
                       </span>
-                    ))}
-                  </div>
-                )}
-                {day.blocks.length === 0 && freeLeft === 0 ? (
-                  <Empty title="오늘 남은 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">이번 주 보기</Link>}>푹 쉬고 내일 봐요.</Empty>
-                ) : (
-                <div className="timeline-scroll" ref={tlRef}>
-                <div className="timeline" style={{ paddingTop: 8 }}>
-                  <HourLabels range={range} scale={SCALE} />
-                  <div className="timeline-track" style={{ height: (range.end - range.start) * SCALE }}>
-                    <DayColumn
-                      day={day}
-                      settings={settings}
-                      range={range}
-                      scale={SCALE}
-                      showNow
-                      onBlock={openBlock}
-                      onToggleTask={toggleTask}
-                      onFree={(date, s, e) => setPreset({ due_date: date, start_time: fromMinutes(Math.max(s, Math.ceil(now / 5) * 5)), duration_minutes: Math.min(60, e - s) })}
-                    />
-                  </div>
+                      {b.changed && <span className="home-change-tag">변경</span>}
+                      <span className="home-agenda-chevron">›</span>
+                    </button>
+                  ))}
+                  {day.blocks.length === 0 && <Empty title="등록된 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>}>학교 시간표와 일정을 연결하면 여기에 보여요.</Empty>}
                 </div>
+                <div className="home-agenda-footer">
+                  <div className="home-summary-icon">▦</div>
+                  <div><b>빈 시간 요약</b><small>할 일을 넣을 수 있는 시간</small></div>
+                  <strong>{durationLabel(day.freeMinutes)}</strong>
                 </div>
-                )}
-                {day.blocks.length === 0 && freeLeft > 0 && <p className="muted small" style={{ marginTop: 12 }}>오늘은 수업이나 일정이 없어요. 빈 시간을 눌러 할 일을 넣어 보세요.</p>}
+                <div className="home-agenda-footer meal-summary">
+                  <div className="home-summary-icon">✦</div>
+                  <div><b>오늘의 급식·종일 일정</b><small>{[...day.allDay, ...day.blocks.filter((b) => b.kind === 'meal' || b.kind === 'lunch')].map((b) => blockTitle(b)).join(' · ') || '학교 급식 정보가 연결되면 표시돼요'}</small></div>
+                  <Link to="/school" aria-label="학교 정보 보기">›</Link>
+                </div>
               </>
             )}
           </div>
