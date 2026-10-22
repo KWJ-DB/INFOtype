@@ -14,6 +14,7 @@ struct INFOtypeWatchApp: App {
 struct WatchDashboardView: View {
     @State private var feed: LiveFeed?
     @State private var problem: String?
+    @State private var showingOfflineSample = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -25,6 +26,13 @@ struct WatchDashboardView: View {
                             Text("INFOtype").font(.headline.bold()).foregroundStyle(Color.primaryInk)
                             Text("오늘의 흐름").font(.caption2).foregroundStyle(Color.secondaryInk)
                         }
+                    }
+
+                    if showingOfflineSample {
+                        Text("오프라인 예시 화면 · 실제 일정 연결 대기 중")
+                            .font(.caption2)
+                            .foregroundStyle(Color.secondaryInk)
+                            .padding(.horizontal, 8)
                     }
 
                     if let feed {
@@ -94,6 +102,14 @@ struct WatchDashboardView: View {
         }
         .task {
             FeedSync.shared.start()
+            if let cached = LiveFeed.cached() {
+                feed = cached
+                showingOfflineSample = false
+            } else {
+                // Never leave the watch app stuck on a spinner while the first network request waits.
+                feed = LiveFeed.sample
+                showingOfflineSample = true
+            }
             await reload()
         }
         .task {
@@ -125,11 +141,18 @@ struct WatchDashboardView: View {
         if let cached = LiveFeed.cached() {
             feed = cached
             problem = nil
+            showingOfflineSample = false
+        } else if feed == nil {
+            feed = LiveFeed.sample
+            showingOfflineSample = true
         }
         let result = await LiveFeed.load()
         if let fresh = result.feed {
             feed = fresh
             problem = nil
+            showingOfflineSample = false
+        } else if showingOfflineSample {
+            problem = result.problem
         } else if feed == nil {
             problem = result.problem
         }
