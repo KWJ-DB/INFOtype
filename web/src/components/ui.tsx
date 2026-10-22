@@ -88,7 +88,7 @@ export function Dialog({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = ref.current;
-    const first = node?.querySelector<HTMLElement>('[autofocus], input, textarea, select, button:not(.icon-btn)');
+    const first = node?.querySelector<HTMLElement>('[autofocus], input, textarea, select, button:not(.icon-btn), a[href]');
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissRef.current) closeRef.current();
