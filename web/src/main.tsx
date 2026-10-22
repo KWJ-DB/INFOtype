@@ -11,7 +11,10 @@ const queryClient = new QueryClient({
     queries: {
       retry: (count, error) => count < 2 && ![400, 401, 403, 404].includes((error as { status?: number }).status ?? 0),
       refetchOnWindowFocus: true,
-      staleTime: 15_000,
+      refetchOnReconnect: true,
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: false,
+      staleTime: 5_000,
     },
   },
 });
