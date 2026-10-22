@@ -163,7 +163,7 @@ export default function Today() {
                 </div>
                 <div className="home-agenda-list">
                   {[...day.blocks].filter((b) => !b.cancelled).sort((a, b) => (a.start ?? -1) - (b.start ?? -1)).map((b) => (
-                    <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''}`} onClick={() => openBlock(b)}>
+                    <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''} ${b.start != null && b.end != null && b.start <= now && now < b.end ? 'is-current' : ''}`} onClick={() => openBlock(b)}>
                       <span className="home-agenda-time">{b.start == null ? '종일' : fromMinutes(b.start)}{b.end != null ? ` – ${fromMinutes(b.end)}` : ''}</span>
                       <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{subjectIcon(blockTitle(b), b.kind)}</span>
                       <span className="home-agenda-main">
