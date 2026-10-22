@@ -1,0 +1,28 @@
+name: Apple app build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/**"
+      - ".github/workflows/apple-build.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project and verify icons
+        run: |
+          cd apple
+          chmod +x generate-project.sh
+          ./generate-project.sh
+      - name: Build iOS app and extensions
+        run: |
+          xcodebuild -project apple/INFOtype.xcodeproj -scheme INFOtype -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Build watchOS app and complications
+        run: |
+          xcodebuild -project apple/INFOtype.xcodeproj -scheme INFOtype -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build
