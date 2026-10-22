@@ -92,11 +92,20 @@ struct WatchDashboardView: View {
                 .padding(.vertical, 6)
             }
         }
-        .task { await reload() }
+        .task {
+            FeedSync.shared.start()
+            await reload()
+        }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 300_000_000_000)
                 await reload()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .infotypeFeedDidUpdate)) { _ in
+            if let cached = LiveFeed.cached() {
+                feed = cached
+                problem = nil
             }
         }
     }
