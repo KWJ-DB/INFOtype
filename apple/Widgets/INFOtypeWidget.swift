@@ -161,12 +161,11 @@ struct TodayWidgetView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("종료까지").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dim)
                         countdown(feed, current)
-                            .font(.system(size: 23, weight: .heavy, design: .rounded).monospacedDigit())
+                            .font(.system(size: 25, weight: .heavy, design: .rounded).monospacedDigit())
                             .foregroundStyle(accent(for: current.title))
                     }
                     segmentedTimeline(current)
-                    ProgressView(timerInterval: feed.time(current.start)...feed.time(current.end), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                        .tint(accent(for: current.title))
+                        .padding(.top, 1)
                 } else {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkles").foregroundStyle(Color.nextBlue)
