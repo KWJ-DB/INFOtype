@@ -78,7 +78,9 @@ struct TodayWidgetView: View {
             Color(hex: 0x9A83FF), Color(hex: 0xE879F9)
         ]
         let duration = max(1, current.end - current.start)
-        let elapsed = min(1, max(0, Double((entry.date.timeIntervalSince(feedMidnight(current))) / Double(duration * 60))))
+        let clock = LiveFeed.kst.dateComponents([.hour, .minute, .second], from: entry.date)
+        let nowMinutes = (clock.hour ?? 0) * 60 + (clock.minute ?? 0) + Double(clock.second ?? 0) / 60
+        let elapsed = min(1, max(0, (nowMinutes - Double(current.start)) / Double(duration)))
         return GeometryReader { geometry in
             HStack(spacing: 3) {
                 ForEach(colors.indices, id: \.self) { index in
@@ -90,11 +92,6 @@ struct TodayWidgetView: View {
         }
         .frame(height: 6)
         .accessibilityLabel("오늘의 시간표 진행 표시")
-    }
-
-    private func feedMidnight(_ block: FeedBlock) -> Date {
-        // FeedBlock times are minutes after midnight; the active interval's start anchors its progress.
-        entry.date.addingTimeInterval(TimeInterval((block.start - Calendar.current.component(.hour, from: entry.date) * 60 - Calendar.current.component(.minute, from: entry.date)) * 60))
     }
 
     // MARK: color system
