@@ -1595,3 +1595,93 @@ body { background: var(--bg); }
   .stat:nth-child(4n) { background: #33232d; border-color: #4b303f; }
   .quick-add { border-color: #38354f; }
 }
+
+
+/* INFOtype reference-inspired dashboard: soft glass, pastel subject rows, and
+   compact week selector matching the supplied iPhone/web timetable concept. */
+:root {
+  --bg: #f5f6ff;
+  --surface: #ffffff;
+  --surface-2: #f8f8ff;
+  --line: #e6e9fb;
+  --line-strong: #d9def7;
+  --primary: #5268f5;
+  --focus: #5268f5;
+  --r-panel: 22px;
+  --shadow-float: 0 14px 40px rgba(65, 78, 160, .09), 0 2px 8px rgba(65, 78, 160, .04);
+}
+body { background: radial-gradient(ellipse at 85% 0%, rgba(211, 218, 255, .42), transparent 34%), var(--bg); }
+.panel { border-color: #e8eafd; border-radius: 22px; box-shadow: 0 8px 28px rgba(68, 80, 150, .055); }
+.panel-head { padding: 20px 22px; }
+.panel-body { padding: 18px 22px; }
+.btn-primary, .nav-link.active, .tab.active { background: #5a6df5; border-color: #5a6df5; }
+.page { gap: 22px; }
+.hello h1 { letter-spacing: -.045em; }
+.stat { border: 1px solid #e5e8fb; border-radius: 18px; background: rgba(255,255,255,.84); box-shadow: 0 5px 18px rgba(72,84,160,.045); }
+.home-schedule-body { padding: 12px 20px 20px !important; }
+.home-week-strip { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 8px; padding: 5px 0 16px; }
+.home-day-pill { min-width: 0; display: grid; justify-items: center; align-content: center; gap: 5px; border: 1px solid transparent; border-radius: 15px; padding: 10px 4px 8px; background: #f6f7ff; color: #67718d; transition: transform .16s ease, background .16s ease, box-shadow .16s ease; }
+.home-day-pill span { font-size: 11px; font-weight: 650; }
+.home-day-pill b { color: #202b4b; font-size: 17px; line-height: 1.2; }
+.home-day-pill i { width: 4px; height: 4px; border-radius: 50%; background: #8492ff; }
+.home-day-pill i.empty-dot { background: transparent; }
+.home-day-pill.today { border-color: #d9defe; }
+.home-day-pill.selected { color: white; background: linear-gradient(145deg,#6879ff,#5363ed); border-color: #5363ed; box-shadow: 0 7px 16px rgba(83,99,237,.24); transform: translateY(-1px); }
+.home-day-pill.selected b { color: white; }
+.home-day-pill.selected i { background: white; }
+.home-schedule-caption { display: flex; justify-content: space-between; align-items: center; color: #737d99; font-size: 12px; padding: 4px 2px 12px; }
+.home-agenda-list { display: grid; gap: 9px; }
+.home-agenda-row { display: grid; grid-template-columns: minmax(92px, 118px) 34px minmax(0,1fr) auto 14px; gap: 10px; align-items: center; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 17px; padding: 13px 14px; color: #27314f; background: #f3f5ff; transition: transform .15s ease, box-shadow .15s ease; }
+.home-agenda-row:hover { transform: translateY(-1px); box-shadow: 0 5px 15px rgba(70,85,170,.08); }
+.home-agenda-time { color: #697492; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-subject-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 11px; color: #fff; background: #6b91ff; font-size: 16px; font-weight: 700; }
+.home-subject-icon.kind-lesson { background: #5794ff; }
+.home-subject-icon.kind-meal, .home-subject-icon.kind-lunch { background: #8b79fa; }
+.home-subject-icon.kind-task { background: #ff9b71; }
+.home-subject-icon.kind-recurring { background: #55c49a; }
+.home-subject-icon.kind-change { background: #ff858d; }
+.home-agenda-main { display: grid; gap: 3px; min-width: 0; }
+.home-agenda-main b { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-agenda-main small { color: #7b849f; font-size: 11px; }
+.home-agenda-chevron { color: #9aa4c5; font-size: 23px; line-height: 1; }
+.home-change-tag { border-radius: 99px; background: #fff0d8; color: #ad6b19; padding: 3px 7px; font-size: 10px; font-weight: 700; }
+.home-agenda-row.subject-lesson { background: linear-gradient(100deg,#edf3ff,#f7f8ff); border-color: #e6edff; }
+.home-agenda-row.subject-recurring { background: linear-gradient(100deg,#edf9f3,#fbfdfc); border-color: #e0f3e9; }
+.home-agenda-row.subject-task { background: linear-gradient(100deg,#fff3e9,#fffaf5); border-color: #ffebdb; }
+.home-agenda-row.subject-meal, .home-agenda-row.subject-lunch { background: linear-gradient(100deg,#f1efff,#faf9ff); border-color: #e9e5ff; }
+.home-agenda-row.subject-change { background: linear-gradient(100deg,#fff0f1,#fff9f9); border-color: #ffe5e7; }
+.home-agenda-row.is-changed { outline: 1px solid #ffb95d; outline-offset: -1px; }
+.home-agenda-footer { display: grid; grid-template-columns: 38px minmax(0,1fr) auto; align-items: center; gap: 10px; margin-top: 12px; padding: 13px 14px; border-radius: 16px; background: #f6f7ff; }
+.home-summary-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; background: #e7eaff; color: #5d70f5; font-size: 17px; }
+.home-agenda-footer > div:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
+.home-agenda-footer b { font-size: 12px; }
+.home-agenda-footer small { color: #7b849f; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-agenda-footer strong { color: #5a6df5; font-size: 13px; }
+.home-agenda-footer a { color: #7b849f; font-size: 22px; }
+@media (max-width: 620px) {
+  .home-week-strip { gap: 4px; }
+  .home-day-pill { border-radius: 12px; padding: 9px 2px 7px; }
+  .home-day-pill b { font-size: 15px; }
+  .home-agenda-row { grid-template-columns: 1fr 30px minmax(0,1fr) 12px; gap: 8px; padding: 11px 10px; }
+  .home-agenda-time { grid-column: 1 / -1; font-size: 11px; }
+  .home-agenda-main b { font-size: 13px; }
+  .home-change-tag { display: none; }
+  .panel-head { padding: 16px; }
+  .home-schedule-body { padding: 10px 12px 14px !important; }
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171a2b; --surface:#20243a; --surface-2:#252a43; --line:#343a5a; --line-strong:#454d70; }
+  body { background: radial-gradient(ellipse at 85% 0%, rgba(71,81,150,.18), transparent 35%), var(--bg); }
+  .panel, .stat { background: #20243a; border-color: #343a5a; }
+  .home-day-pill { background: #282d48; color: #b8c0e2; }
+  .home-day-pill b { color: #eef0ff; }
+  .home-day-pill.selected { background: linear-gradient(145deg,#6879ff,#5363ed); }
+  .home-day-pill.selected b { color: #fff; }
+  .home-agenda-row, .home-agenda-footer { background-color: #282d48; color: #eef0ff; border-color: #343a5a; }
+  .home-agenda-row.subject-lesson { background: linear-gradient(100deg,#252f4b,#292d47); }
+  .home-agenda-row.subject-recurring { background: linear-gradient(100deg,#203a38,#252f42); }
+  .home-agenda-row.subject-task { background: linear-gradient(100deg,#3c2e2d,#302a3b); }
+  .home-agenda-row.subject-meal, .home-agenda-row.subject-lunch { background: linear-gradient(100deg,#302c4b,#292d47); }
+  .home-agenda-row.subject-change { background: linear-gradient(100deg,#3c2938,#302a3b); }
+  .home-agenda-time, .home-agenda-main small, .home-agenda-footer small, .home-schedule-caption { color: #aab3d4; }
+}
