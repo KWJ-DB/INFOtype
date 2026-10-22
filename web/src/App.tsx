@@ -30,6 +30,9 @@ const Study = lazy(() => import('./pages/Study'));
 
 /** Each visit (new tab, reopened home-screen app) starts signed out; a reload in the same tab does not. */
 const UNLOCK_KEY = 'infotype.unlocked';
+// The native iOS shell uses its own explicit passkey flow. It must not run the
+// browser-tab auto-lock effect, because WKWebView has a separate sessionStorage.
+const isNativeApp = new URLSearchParams(window.location.search).get('native') === '1';
 const isUnlocked = () => {
   try {
     return sessionStorage.getItem(UNLOCK_KEY) === '1';
@@ -65,10 +68,10 @@ export function App() {
   const { data: me, isLoading, error, refetch } = useMeQuery();
   const qc = useQueryClient();
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
-  const [locking, setLocking] = useState(() => !isUnlocked());
+  const [locking, setLocking] = useState(() => !isNativeApp && !isUnlocked());
 
   useEffect(() => {
-    if (!locking || isLoading) return;
+    if (isNativeApp || !locking || isLoading) return;
     if (!me || me.passkeyCount === 0) return setLocking(false);
     // Signed in from an earlier visit: sign out so this visit asks again.
     post('/api/auth/logout')
