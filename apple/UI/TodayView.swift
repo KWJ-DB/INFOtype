@@ -214,10 +214,7 @@ struct TodayView: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(hex: 0x6F7BE7), Color(hex: 0x8277D9), Color(hex: 0x64BFD0)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            Circle().fill(.white.opacity(0.07)).frame(width: 130, height: 130).offset(x: 35, y: -45).clipShape(RoundedRectangle(cornerRadius: 26))
-        }
+        .background(Color(hex: 0x397FC6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func sectionHeader(_ title: String, subtitle: String) -> some View {
@@ -314,17 +311,26 @@ struct TodayView: View {
     }
 
     private func watchNextRow(_ block: FeedBlock, highlight: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(hhmm(block.start)).font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(highlight ? Color(hex: 0xA5C8FF) : Color(hex: 0x9A9DB2))
-                .frame(width: 39, alignment: .leading)
-            RoundedRectangle(cornerRadius: 2).fill(watchTint(block.title)).frame(width: 3, height: 25)
-            Text(block.title).font(.system(size: 12, weight: highlight ? .bold : .medium, design: .rounded))
-                .foregroundStyle(highlight ? .white : Color(hex: 0xC8CAD8)).lineLimit(1)
+        let nowParts = LiveFeed.kst.dateComponents([.hour, .minute], from: Date())
+        let nowMinutes = (nowParts.hour ?? 0) * 60 + (nowParts.minute ?? 0)
+        let minutesUntil = max(0, block.start - nowMinutes)
+        return HStack(spacing: 7) {
+            Image(systemName: watchSymbol(block.title))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(watchTint(block.title))
+                .frame(width: 25, height: 25)
+                .background(watchTint(block.title).opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(block.title).font(.system(size: 12, weight: highlight ? .bold : .medium, design: .rounded))
+                    .foregroundStyle(highlight ? .white : Color(hex: 0xC8CAD8)).lineLimit(1)
+                Text("\(hhmm(block.start)) · \(minutesUntil < 60 ? "\(minutesUntil)분 후" : "\(minutesUntil / 60)시간 \(minutesUntil % 60)분 후")")
+                    .font(.system(size: 9, weight: .medium, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(Color(hex: 0xA5A9B8))
+            }
             Spacer(minLength: 0)
-            if highlight { Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color(hex: 0xA5C8FF)) }
+            if highlight { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(watchTint(block.title)) }
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
+        .padding(.horizontal, 8).padding(.vertical, 6)
         .background(highlight ? Color.white.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
     }
 
@@ -342,6 +348,21 @@ struct TodayView: View {
         .background(Color(hex: 0x1B1D28), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 
+    private func watchSymbol(_ title: String) -> String {
+        let value = title.lowercased()
+        if ["수학", "math", "대수", "기하"].contains(where: value.contains) { return "function" }
+        if ["영어", "english", "회화"].contains(where: value.contains) { return "character.bubble" }
+        if ["과학", "물리", "화학", "생명", "지구과학", "science"].contains(where: value.contains) { return "flask" }
+        if ["사회", "역사", "한국사", "세계사", "윤리", "정치", "경제"].contains(where: value.contains) { return "globe.asia.australia" }
+        if ["체육", "운동", "스포츠", "pe"].contains(where: value.contains) { return "figure.run" }
+        if ["음악", "합창"].contains(where: value.contains) { return "music.note" }
+        if ["미술", "디자인"].contains(where: value.contains) { return "paintpalette" }
+        if ["정보", "컴퓨터", "코딩", "기술", "가정"].contains(where: value.contains) { return "laptopcomputer" }
+        if ["국어", "문학", "독서", "언어", "korean"].contains(where: value.contains) { return "book.closed" }
+        if ["급식", "점심", "밥"].contains(where: value.contains) { return "fork.knife" }
+        if ["할 일", "과제", "task"].contains(where: value.contains) { return "checklist" }
+        return "calendar"
+    }
     private func watchTint(_ title: String) -> Color {
         let value = title.lowercased()
         let subjects: [(keys: [String], hex: UInt32)] = [
