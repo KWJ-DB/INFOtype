@@ -1770,3 +1770,50 @@ body { background: #f6f7f8 !important; }
  .home-agenda-row { grid-template-columns: 1fr 34px minmax(0,1fr) 32px; gap:8px; }
  .home-agenda-open { width:30px; height:30px; }
 }
+
+
+/* Day agenda becomes a real vertical timeline while retaining tappable event cards. */
+.home-agenda-list {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding-left: 18px;
+}
+.home-agenda-list::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  border-radius: 2px;
+  background: #dce4ec;
+}
+.home-agenda-row {
+  position: relative;
+}
+.home-agenda-row::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  transform: translateY(-50%);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #8ba2b8;
+  box-shadow: 0 0 0 1px #d7e1eb;
+}
+.home-agenda-row.subject-lesson::before { background: #4789c8; }
+.home-agenda-row.subject-recurring::before { background: #48a582; }
+.home-agenda-row.subject-task::before { background: #d89554; }
+.home-agenda-row.subject-meal::before, .home-agenda-row.subject-lunch::before { background: #c9a044; }
+.home-agenda-row.subject-change::before { background: #cf7772; }
+.home-agenda-row.is-current::before { width: 11px; height: 11px; background: #347fc7; box-shadow: 0 0 0 4px #dcecff; }
+.home-agenda-row.is-current { border-color: #bdd9f3; }
+@media (max-width: 620px) {
+  .home-agenda-list { padding-left: 15px; }
+  .home-agenda-list::before { left: 5px; }
+  .home-agenda-row::before { left: -14px; }
+}
