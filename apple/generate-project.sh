@@ -39,6 +39,27 @@ cat > "$ICON_DIR/Contents.json" <<'JSON'
 }
 JSON
 
+# Give the companion Apple Watch app its own launcher icon as well.
+WATCH_ICON_DIR="WatchApp/Assets.xcassets/WatchAppIcon.appiconset"
+mkdir -p "$WATCH_ICON_DIR"
+sips -s format png -z 1024 1024 "$SOURCE_ICON" --out "$WATCH_ICON_DIR/WatchAppIcon.png" >/dev/null
+cat > "$WATCH_ICON_DIR/Contents.json" <<'JSON'
+{
+  "images" : [
+    {
+      "filename" : "WatchAppIcon.png",
+      "idiom" : "universal",
+      "platform" : "watchOS",
+      "size" : "1024x1024"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
+JSON
+
 xcodegen generate
 
 # XcodeGen 2.45.x creates the watch app copy phase in Watch/. Xcode 26 expects
@@ -69,6 +90,15 @@ if [ "$ICON_SIZE" != "1024x1024" ]; then
   echo "ERROR: AppIcon must be 1024x1024, got $ICON_SIZE." >&2
   exit 1
 fi
+WATCH_ICON_SIZE="$(sips -g pixelWidth -g pixelHeight "$WATCH_ICON_DIR/WatchAppIcon.png" | awk '/pixelWidth/ {w=$2} /pixelHeight/ {h=$2} END {print w "x" h}')"
+if [ "$WATCH_ICON_SIZE" != "1024x1024" ]; then
+  echo "ERROR: WatchAppIcon must be 1024x1024, got $WATCH_ICON_SIZE." >&2
+  exit 1
+fi
+if ! grep -q '"filename" : "WatchAppIcon.png"' "$WATCH_ICON_DIR/Contents.json"; then
+  echo "ERROR: Watch Contents.json does not reference WatchAppIcon.png." >&2
+  exit 1
+fi
 if ! grep -q '"filename" : "AppIcon.png"' "$ICON_CONTENTS"; then
   echo "ERROR: Contents.json does not reference AppIcon.png." >&2
   exit 1
@@ -78,6 +108,7 @@ if ! grep -q 'ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon' INFOtype.xcodeproj/p
   exit 1
 fi
 echo "Verified source icon: $SOURCE_ICON"
-echo "Verified packaged asset candidate: $APP_ICON ($ICON_SIZE)"
-shasum -a 256 "$APP_ICON"
+echo "Verified packaged iOS asset: $APP_ICON ($ICON_SIZE)"
+echo "Verified packaged watchOS asset: $WATCH_ICON_DIR/WatchAppIcon.png ($WATCH_ICON_SIZE)"
+shasum -a 256 "$APP_ICON" "$WATCH_ICON_DIR/WatchAppIcon.png"
 echo "PASS: AppIcon is present and selected in the generated Xcode project. Do not install unless this check passes."
