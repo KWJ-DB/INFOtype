@@ -87,7 +87,14 @@ struct INFOtypeWebView: UIViewRepresentable {
                 guard self.isExchangingAppSession else { return }
                 self.isExchangingAppSession = false
                 if status["authenticated"] as? Bool == true {
-                    self.webView?.load(URLRequest(url: Config.siteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
+                    // Keep native=1 in the page URL so the web app bypasses its
+                    // browser-tab auto-lock/logout behavior inside this WKWebView.
+                    var home = URLComponents(url: Config.siteURL, resolvingAgainstBaseURL: false)
+                    home?.queryItems = (home?.queryItems ?? []).filter { $0.name != "native" }
+                    home?.queryItems?.append(URLQueryItem(name: "native", value: "1"))
+                    let homeURL = home?.url ?? Config.siteURL
+                    print("[INFOtypeAuth] session verified; loading native home: \(homeURL.absoluteString)")
+                    self.webView?.load(URLRequest(url: homeURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
                 } else {
                     let http = status["httpStatus"].map { String(describing: $0) } ?? "응답 없음"
                     let body = status["bodyPreview"] as? String ?? "응답 본문 없음"
