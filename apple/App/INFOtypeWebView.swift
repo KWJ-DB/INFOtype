@@ -36,6 +36,7 @@ struct INFOtypeWebView: UIViewRepresentable {
             ) else { return }
             exchange.queryItems = [URLQueryItem(name: "ticket", value: ticket)]
             if let exchangeURL = exchange.url {
+                print("[INFOtypeAuth] starting app session exchange")
                 context.coordinator.isExchangingAppSession = true
                 view.load(URLRequest(url: exchangeURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
                 DispatchQueue.main.async { authTicket = nil }
@@ -67,6 +68,7 @@ struct INFOtypeWebView: UIViewRepresentable {
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == "infotypeAppAuth" else { return }
+            print("[INFOtypeAuth] script message received: \(String(describing: message.body))")
             if let payload = message.body as? [String: Any],
                payload["action"] as? String == "sessionStatus" {
                 handleSessionStatus(payload["data"] as? [String: Any] ?? [:])
@@ -120,13 +122,16 @@ struct INFOtypeWebView: UIViewRepresentable {
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.webAuthenticationSession = nil
+                    print("[INFOtypeAuth] system auth callback. URL=\(callbackURL?.absoluteString ?? "nil"), error=\(error.map { String(describing: $0) } ?? "nil")")
                     if let callbackURL,
                        let ticket = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?
                         .queryItems?.first(where: { $0.name == "ticket" })?.value,
                        !ticket.isEmpty {
+                        print("[INFOtypeAuth] callback ticket received")
                         self.onAuthTicket(ticket)
                         return
                     }
+                    print("[INFOtypeAuth] callback did not contain a ticket")
                     if let error {
                         let nsError = error as NSError
                         if nsError.domain == ASWebAuthenticationSessionError.errorDomain,
@@ -143,6 +148,7 @@ struct INFOtypeWebView: UIViewRepresentable {
                 }
             }
             session.presentationContextProvider = self
+            print("[INFOtypeAuth] starting ASWebAuthenticationSession: \(authURL.absoluteString)")
             // A fresh browser context ensures the login page performs the app-ticket callback.
             session.prefersEphemeralWebBrowserSession = true
             webAuthenticationSession = session
@@ -174,9 +180,24 @@ struct INFOtypeWebView: UIViewRepresentable {
         }
 
         private func showError(_ message: String) {
-            let literalData = try? JSONEncoder().encode(message)
-            let literal = literalData.flatMap { String(data: $0, encoding: .utf8) } ?? "\"패스키 인증에 실패했어요.\""
-            webView?.evaluateJavaScript("window.alert(\(literal));", completionHandler: nil)
+            print("[INFOtypeAuth] ERROR: \(message)")
+            DispatchQueue.main.async {
+                let alert = UIAlertController(title: "INFOtype 로그인", message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "확인", style: .default))
+                let root = self.webView?.window?.rootViewController
+                    ?? UIApplication.shared.connectedScenes
+                        .compactMap { $0 as? UIWindowScene }
+                        .flatMap { $0.windows }
+                        .first(where: \\.isKeyWindow)?
+                        .rootViewController
+                var presenter = root
+                while let presented = presenter?.presentedViewController { presenter = presented }
+                guard let presenter else {
+                    print("[INFOtypeAuth] Cannot present native error alert: no root view controller")
+                    return
+                }
+                presenter.present(alert, animated: true)
+            }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
