@@ -55,3 +55,29 @@ fi
 
 echo "Verified generated project: old Watch/ embedding path is absent."
 grep -n 'dstSubfolderSpec = 13;' INFOtype.xcodeproj/project.pbxproj
+
+# Pre-install icon verification: fail before Xcode can package a missing or
+# incorrectly configured AppIcon asset.
+APP_ICON="$ICON_DIR/AppIcon.png"
+ICON_CONTENTS="$ICON_DIR/Contents.json"
+if [ ! -s "$APP_ICON" ] || [ ! -s "$ICON_CONTENTS" ]; then
+  echo "ERROR: AppIcon asset or Contents.json is missing." >&2
+  exit 1
+fi
+ICON_SIZE="$(sips -g pixelWidth -g pixelHeight "$APP_ICON" | awk '/pixelWidth/ {w=$2} /pixelHeight/ {h=$2} END {print w "x" h}')"
+if [ "$ICON_SIZE" != "1024x1024" ]; then
+  echo "ERROR: AppIcon must be 1024x1024, got $ICON_SIZE." >&2
+  exit 1
+fi
+if ! grep -q '"filename" : "AppIcon.png"' "$ICON_CONTENTS"; then
+  echo "ERROR: Contents.json does not reference AppIcon.png." >&2
+  exit 1
+fi
+if ! grep -q 'ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon' INFOtype.xcodeproj/project.pbxproj; then
+  echo "ERROR: Xcode project is not configured to compile the AppIcon asset." >&2
+  exit 1
+fi
+echo "Verified source icon: $SOURCE_ICON"
+echo "Verified packaged asset candidate: $APP_ICON ($ICON_SIZE)"
+shasum -a 256 "$APP_ICON"
+echo "PASS: AppIcon is present and selected in the generated Xcode project. Do not install unless this check passes."
