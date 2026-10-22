@@ -265,32 +265,25 @@ struct TodayView: View {
                     .tracking(0.8)
                     .foregroundStyle(Color(hex: 0x8CE5BD))
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("종료까지")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0xA5A9B8))
-                Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
-                    .font(.system(size: 31, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(tint)
-                    .minimumScaleFactor(0.75)
-                    .lineLimit(1)
-            }
-            HStack(spacing: 12) {
+            HStack(spacing: 11) {
                 ZStack {
-                    Circle().stroke(Color(hex: 0x252B35), lineWidth: 7)
-                    Circle().trim(from: 0, to: elapsed).stroke(tint, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    Circle().stroke(Color(hex: 0x252B35), lineWidth: 6)
+                    Circle().trim(from: 0, to: elapsed).stroke(tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                    VStack(spacing: 1) {
-                        Text("\(Int(elapsed * 100))%").font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.white)
-                        Text("진행").font(.system(size: 8, weight: .medium)).foregroundStyle(Color(hex: 0xA5A9B8))
+                    VStack(spacing: 0) {
+                        Text("\(max(0, remaining / 60))").font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(.white)
+                        Text("분 남음").font(.system(size: 8, weight: .medium)).foregroundStyle(Color(hex: 0xA5A9B8))
                     }
                 }
-                .frame(width: 48, height: 48)
-                VStack(alignment: .leading, spacing: 4) {
+                .frame(width: 76, height: 76)
+                VStack(alignment: .leading, spacing: 6) {
                     Text("\(hhmm(current.start)) – \(hhmm(current.end))")
                         .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color(hex: 0xD4D9E2))
-                    Text("남은 시간 \(remaining / 60)분 \(remaining % 60)초")
+                    Text("\(Int(elapsed * 100))% 진행")
+                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(tint)
+                    Text(String(format: "%d:%02d 남음", remaining / 60, remaining % 60))
                         .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
                         .foregroundStyle(Color(hex: 0xA5A9B8))
                 }
