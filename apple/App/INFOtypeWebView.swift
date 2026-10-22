@@ -3,20 +3,20 @@ import UIKit
 import WebKit
 import AuthenticationServices
 
-/// Loads INFOtype and performs passkey authentication with Apple's native AuthenticationServices UI.
+/// Hosts INFOtype and starts a system authentication session for web passkey sign-in.
+/// This avoids the Associated Domains entitlement, which is unavailable to Personal Teams.
 struct INFOtypeWebView: UIViewRepresentable {
     let url: URL
     @Binding var isLoading: Bool
     @Binding var authTicket: String?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isLoading: $isLoading)
+        Coordinator(isLoading: $isLoading, onAuthTicket: { ticket in authTicket = ticket })
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(context.coordinator, name: "infotypeAppAuth")
-        configuration.userContentController.add(context.coordinator, name: "infotypeAppAuthResult")
         let view = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = view
         view.navigationDelegate = context.coordinator
@@ -46,142 +46,75 @@ struct INFOtypeWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "infotypeAppAuth")
-        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "infotypeAppAuthResult")
         uiView.navigationDelegate = nil
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler,
-                             ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+                             ASWebAuthenticationPresentationContextProviding {
         @Binding private var isLoading: Bool
+        private let onAuthTicket: (String) -> Void
         weak var webView: WKWebView?
         var lastExchangeTicket: String?
-        private var authorizationController: ASAuthorizationController?
+        private var webAuthenticationSession: ASWebAuthenticationSession?
 
-        init(isLoading: Binding<Bool>) {
+        init(isLoading: Binding<Bool>, onAuthTicket: @escaping (String) -> Void) {
             _isLoading = isLoading
+            self.onAuthTicket = onAuthTicket
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            if message.name == "infotypeAppAuth" {
-                startNativeAuthentication()
+            guard message.name == "infotypeAppAuth" else { return }
+            startWebAuthentication()
+        }
+
+        /// WebAuthn runs on the website in Apple's system authentication session.
+        /// A one-use ticket returns the signed-in session to this WKWebView.
+        private func startWebAuthentication() {
+            guard var components = URLComponents(url: Config.siteURL, resolvingAgainstBaseURL: false) else {
+                showError("로그인 주소를 준비하지 못했어요.")
                 return
             }
-            guard message.name == "infotypeAppAuthResult",
-                  let body = message.body as? [String: Any],
-                  let type = body["type"] as? String else { return }
-            if type == "error" {
-                showError(body["message"] as? String ?? "패스키 요청에 실패했어요.")
-            } else if type == "options", let options = body["options"] as? [String: Any] {
-                startNativeAssertion(options: options)
-            }
-        }
-
-        /// Fetch the server challenge in the WKWebView session, then pass the JSON result
-        /// back through a script message (evaluateJavaScript doesn't await a Promise).
-        private func startNativeAuthentication() {
-            let script = """
-            (async () => {
-              try {
-                const response = await fetch('/api/auth/passkey/options', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: '{}'
-                });
-                const body = await response.json();
-                if (!response.ok) throw new Error(body.error || '인증 요청을 만들지 못했어요.');
-                window.webkit.messageHandlers.infotypeAppAuthResult.postMessage({ type: 'options', options: body });
-              } catch (error) {
-                window.webkit.messageHandlers.infotypeAppAuthResult.postMessage({
-                  type: 'error',
-                  message: error && error.message ? error.message : '인증 요청을 만들지 못했어요.'
-                });
-              }
-            })();
-            """
-            webView?.evaluateJavaScript(script, completionHandler: nil)
-        }
-
-        private func startNativeAssertion(options: [String: Any]) {
-            guard let challengeString = options["challenge"] as? String,
-                  let challenge = Data(base64URLEncoded: challengeString),
-                  let rpID = options["rpId"] as? String,
-                  rpID == "infotype.pages.dev" else {
-                showError("서버의 패스키 설정을 확인할 수 없어요.")
+            components.queryItems = (components.queryItems ?? []).filter { $0.name != "native" }
+            components.queryItems?.append(URLQueryItem(name: "native", value: "1"))
+            guard let authURL = components.url else {
+                showError("로그인 주소를 준비하지 못했어요.")
                 return
             }
 
-            let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpID)
-            let request = provider.createCredentialAssertionRequest(challenge: challenge)
-            request.userVerificationPreference = .required
-            let controller = ASAuthorizationController(authorizationRequests: [request])
-            controller.delegate = self
-            controller.presentationContextProvider = self
-            authorizationController = controller
-            controller.performRequests()
-        }
-
-        func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-            guard let assertion = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else {
-                showError("지원하지 않는 패스키 응답이에요.")
-                return
+            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "infotype") { [weak self] callbackURL, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.webAuthenticationSession = nil
+                    if let callbackURL,
+                       let ticket = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first(where: { $0.name == "ticket" })?.value,
+                       !ticket.isEmpty {
+                        self.onAuthTicket(ticket)
+                        return
+                    }
+                    if let error {
+                        let nsError = error as NSError
+                        if nsError.domain == ASWebAuthenticationSessionError.errorDomain,
+                           nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                            return
+                        }
+                        self.showError("패스키 로그인을 완료하지 못했어요.\n\(error.localizedDescription)")
+                    } else {
+                        self.showError("로그인 완료 정보를 받지 못했어요. 앱에서 다시 시도해 주세요.")
+                    }
+                }
             }
-
-            var response: [String: Any] = [
-                "clientDataJSON": assertion.rawClientDataJSON.base64URLEncodedString(),
-                "authenticatorData": assertion.rawAuthenticatorData.base64URLEncodedString(),
-                "signature": assertion.signature.base64URLEncodedString()
-            ]
-            if let userID = assertion.userID, !userID.isEmpty {
-                response["userHandle"] = userID.base64URLEncodedString()
-            }
-            let credentialID = assertion.credentialID.base64URLEncodedString()
-            let payload: [String: Any] = [
-                "id": credentialID,
-                "rawId": credentialID,
-                "type": "public-key",
-                "response": response,
-                "clientExtensionResults": [:] as [String: Any],
-                "authenticatorAttachment": "platform"
-            ]
-
-            guard let data = try? JSONSerialization.data(withJSONObject: payload),
-                  let json = String(data: data, encoding: .utf8),
-                  let jsonLiteralData = try? JSONEncoder().encode(json),
-                  let jsonLiteral = String(data: jsonLiteralData, encoding: .utf8) else {
-                showError("패스키 응답을 준비하지 못했어요.")
-                return
-            }
-
-            let script = """
-            fetch('/api/auth/passkey/verify', {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json' },
-              body: \(jsonLiteral)
-            }).then(async response => {
-              const body = await response.json().catch(() => ({}));
-              if (!response.ok) throw new Error(body.error || '패스키 인증에 실패했어요.');
-              window.location.replace('/');
-            }).catch(error => {
-              window.alert(error.message || '패스키 인증에 실패했어요.');
-            });
-            """
-            webView?.evaluateJavaScript(script, completionHandler: nil)
-            authorizationController = nil
-        }
-
-        func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-            authorizationController = nil
-            let nsError = error as NSError
-            if nsError.code == ASAuthorizationError.canceled.rawValue {
-                showError("패스키 로그인이 취소되었어요.")
-            } else {
-                showError("패스키 로그인을 완료하지 못했어요.\n\(error.localizedDescription)")
+            session.presentationContextProvider = self
+            // A fresh browser context ensures the login page performs the app-ticket callback.
+            session.prefersEphemeralWebBrowserSession = true
+            webAuthenticationSession = session
+            if !session.start() {
+                webAuthenticationSession = nil
+                showError("안전한 로그인 창을 열지 못했어요. 다시 시도해 주세요.")
             }
         }
 
-        func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
             if let window = webView?.window { return window }
             return UIApplication.shared.connectedScenes
                 .compactMap { $0 as? UIWindowScene }
@@ -206,21 +139,5 @@ struct INFOtypeWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             isLoading = false
         }
-    }
-}
-
-private extension Data {
-    init?(base64URLEncoded value: String) {
-        var base64 = value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        let remainder = base64.count % 4
-        if remainder != 0 { base64 += String(repeating: "=", count: 4 - remainder) }
-        self.init(base64Encoded: base64)
-    }
-
-    func base64URLEncodedString() -> String {
-        base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
     }
 }
