@@ -35,6 +35,7 @@ struct INFOtypeWebView: UIViewRepresentable {
             ) else { return }
             exchange.queryItems = [URLQueryItem(name: "ticket", value: ticket)]
             if let exchangeURL = exchange.url {
+                context.coordinator.isExchangingAppSession = true
                 view.load(URLRequest(url: exchangeURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
                 DispatchQueue.main.async { authTicket = nil }
             }
@@ -55,6 +56,7 @@ struct INFOtypeWebView: UIViewRepresentable {
         private let onAuthTicket: (String) -> Void
         weak var webView: WKWebView?
         var lastExchangeTicket: String?
+        var isExchangingAppSession = false
         private var webAuthenticationSession: ASWebAuthenticationSession?
 
         init(isLoading: Binding<Bool>, onAuthTicket: @escaping (String) -> Void) {
@@ -130,14 +132,41 @@ struct INFOtypeWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             isLoading = false
+            guard isExchangingAppSession else { return }
+            // The exchange endpoint redirects to the app's home page. Verify the
+            // cookie actually reached WKWebView before silently returning to login.
+            webView.evaluateJavaScript(
+                "fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())"
+            ) { [weak self, weak webView] result, error in
+                DispatchQueue.main.async {
+                    guard let self, let webView, self.isExchangingAppSession else { return }
+                    self.isExchangingAppSession = false
+                    if error == nil,
+                       let status = result as? [String: Any],
+                       status["authenticated"] as? Bool == true {
+                        // A full navigation refreshes the React app's auth query.
+                        webView.load(URLRequest(url: Config.siteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
+                    } else {
+                        self.showError("패스키 인증은 끝났지만 앱 로그인 세션을 확인하지 못했어요. 앱을 다시 열어도 반복되면 서버 연결을 확인해야 해요.")
+                    }
+                }
+            }
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             isLoading = false
+            if isExchangingAppSession {
+                isExchangingAppSession = false
+                showError("로그인 세션 연결에 실패했어요.\n\(error.localizedDescription)")
+            }
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             isLoading = false
+            if isExchangingAppSession {
+                isExchangingAppSession = false
+                showError("로그인 세션 연결에 실패했어요.\n\(error.localizedDescription)")
+            }
         }
     }
 }
