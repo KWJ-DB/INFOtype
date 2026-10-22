@@ -32,6 +32,12 @@ struct INFOtypeApp: App {
             }
             .animation(.easeOut(duration: 0.2), value: isLoading)
             .preferredColorScheme(.light)
+            .task {
+                while !Task.isCancelled {
+                    await FeedSync.shared.refreshAndSend()
+                    try? await Task.sleep(nanoseconds: 900_000_000_000)
+                }
+            }
             .onOpenURL { url in
                 guard url.scheme == "infotype",
                       url.host == "auth",
