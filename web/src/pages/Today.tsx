@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, ClipboardList, Moon, Sparkles, Sun } from 'lucide-react';
+import { CalendarClock, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, BriefcaseBusiness } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -147,24 +147,24 @@ export default function Today() {
                   {[...day.blocks].filter((b) => !b.cancelled).sort((a, b) => (a.start ?? -1) - (b.start ?? -1)).map((b) => (
                     <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''}`} onClick={() => openBlock(b)}>
                       <span className="home-agenda-time">{b.start == null ? '종일' : fromMinutes(b.start)}{b.end != null ? ` – ${fromMinutes(b.end)}` : ''}</span>
-                      <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{b.kind === 'lesson' ? '↗' : b.kind === 'meal' || b.kind === 'lunch' ? '✦' : b.kind === 'task' ? '✓' : '◈'}</span>
+                      <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{b.kind === 'lesson' ? <BookOpen size={16} strokeWidth={2.2} /> : b.kind === 'meal' || b.kind === 'lunch' ? <Utensils size={16} strokeWidth={2.2} /> : b.kind === 'task' ? <CheckCircle2 size={16} strokeWidth={2.2} /> : b.kind === 'recurring' ? <BriefcaseBusiness size={16} strokeWidth={2.2} /> : <CalendarDays size={16} strokeWidth={2.2} />}</span>
                       <span className="home-agenda-main">
                         <b>{blockTitle(b)}</b>
                         <small>{b.kind === 'lesson' ? `수업 · ${b.period ? `${b.period}교시` : '학교'}` : b.kind === 'task' ? '할 일' : b.kind === 'meal' || b.kind === 'lunch' ? '급식' : b.category || b.location || '일정'}</small>
                       </span>
                       {b.changed && <span className="home-change-tag">변경</span>}
-                      <span className="home-agenda-chevron">›</span>
+                      <ChevronRight className="home-agenda-chevron" size={17} />
                     </button>
                   ))}
                   {day.blocks.length === 0 && <Empty title="등록된 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>}>학교 시간표와 일정을 연결하면 여기에 보여요.</Empty>}
                 </div>
                 <div className="home-agenda-footer">
-                  <div className="home-summary-icon">▦</div>
+                  <div className="home-summary-icon"><CalendarDays size={17} /></div>
                   <div><b>빈 시간 요약</b><small>할 일을 넣을 수 있는 시간</small></div>
                   <strong>{durationLabel(day.freeMinutes)}</strong>
                 </div>
                 <div className="home-agenda-footer meal-summary">
-                  <div className="home-summary-icon">✦</div>
+                  <div className="home-summary-icon"><Utensils size={17} /></div>
                   <div><b>오늘의 급식·종일 일정</b><small>{[...day.allDay, ...day.blocks.filter((b) => b.kind === 'meal' || b.kind === 'lunch')].map((b) => blockTitle(b)).join(' · ') || '학교 급식 정보가 연결되면 표시돼요'}</small></div>
                   <Link to="/school" aria-label="학교 정보 보기">›</Link>
                 </div>
