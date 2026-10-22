@@ -46,7 +46,7 @@ extension LiveFeed {
         guard !Config.feedURL.contains("PASTE"), let url = URL(string: Config.feedURL) else { throw FeedError.notConfigured }
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 60 // the server can be asleep and take a while to wake
+        request.timeoutInterval = 20 // keep the watch UI responsive when the feed endpoint is unavailable
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw FeedError.badResponse(status) }
@@ -68,7 +68,17 @@ extension LiveFeed {
             return (try await fetch(), nil)
         } catch {
             if let old = cached() { return (old, nil) }
-            return (nil, (error as? LocalizedError)?.errorDescription ?? "불러오지 못했어요")
+            let detail: String
+            if let feedError = error as? LocalizedError, let description = feedError.errorDescription {
+                detail = description
+            } else if let urlError = error as? URLError {
+                detail = "네트워크 오류 (\(urlError.code.rawValue))"
+            } else if error is DecodingError {
+                detail = "피드 형식 오류"
+            } else {
+                detail = error.localizedDescription
+            }
+            return (nil, "일정 피드를 불러오지 못했어요: \(detail)")
         }
     }
 
