@@ -131,6 +131,9 @@ struct INFOtypeWebView: UIViewRepresentable {
                         let nsError = error as NSError
                         if nsError.domain == ASWebAuthenticationSessionError.errorDomain,
                            nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                            // Do not silently treat a missing callback ticket as a normal cancel.
+                            // Successful passkey verification must return a ticket to the app.
+                            self.showError("시스템 로그인 창은 닫혔지만 앱에 로그인 완료 정보가 전달되지 않았어요.\n인증 연결을 다시 확인해야 해요.")
                             return
                         }
                         self.showError("패스키 로그인을 완료하지 못했어요.\n\(error.localizedDescription)")
