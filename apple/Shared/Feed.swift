@@ -44,9 +44,18 @@ extension LiveFeed {
     /// Fetches today's feed. A copy is kept so a widget still has something to show without a network.
     static func fetch() async throws -> LiveFeed {
         guard !Config.feedURL.contains("PASTE"), let url = URL(string: Config.feedURL) else { throw FeedError.notConfigured }
-        var request = URLRequest(url: url)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 20
+        // Bypass URLSession and intermediary CDN caches so schedule edits show up on the next refresh.
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        var query = components?.queryItems ?? []
+        query.removeAll { $0.name == "_refresh" }
+        query.append(URLQueryItem(name: "_refresh", value: String(Int(Date().timeIntervalSince1970))))
+        components?.queryItems = query
+        let freshURL = components?.url ?? url
+        var request = URLRequest(url: freshURL)
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        request.setValue("no-cache, no-store, max-age=0", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        request.timeoutInterval = 65
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw FeedError.badResponse(status) }
