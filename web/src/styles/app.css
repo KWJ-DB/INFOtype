@@ -2193,3 +2193,76 @@ img, svg, video, canvas { max-width: 100%; }
   .home-week-strip { gap: 3px; }
   .home-day-pill { font-size: 11px; }
 }
+
+
+/* Final interaction polish: keep checkbox controls visually consistent.
+   Buttons globally have a 44px touch target; the visible task square must remain compact. */
+.task-check {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin-top: 1px;
+  border-radius: 7px;
+  border: 1.5px solid #aeb9c4;
+  background: var(--surface);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+.task-check:hover { border-color: var(--ink-2); }
+.task-check[aria-checked='true'] {
+  background: #334e68;
+  border-color: #334e68;
+}
+.task-check.high:not([aria-checked='true']) { border-color: #c76b5b; }
+.task-check:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--focus) 28%, transparent);
+  outline-offset: 2px;
+}
+.check input[type='checkbox'],
+.stack-sm input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 21px;
+  min-width: 21px;
+  height: 21px;
+  min-height: 21px;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  margin: 1px 0 0;
+  border: 1.5px solid #aeb9c4;
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+  accent-color: #334e68;
+  vertical-align: middle;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+.check input[type='checkbox']:checked,
+.stack-sm input[type='checkbox']:checked {
+  border-color: #334e68;
+  background-color: #334e68;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3.1 3.1L13 4.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 14px 14px;
+}
+.check input[type='checkbox']:focus-visible,
+.stack-sm input[type='checkbox']:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--focus) 26%, transparent);
+  outline-offset: 2px;
+}
+.check { align-items: center; min-height: 44px; line-height: 1.45; }
+.check input[type='checkbox'] { margin-top: 0; }
+@media (max-width: 640px) {
+  .task { gap: 10px; padding: 12px 13px; border-radius: 12px; }
+  .task-check { width: 24px; min-width: 24px; height: 24px; min-height: 24px; border-radius: 8px; }
+  .task-main { padding: 1px 0; gap: 4px; }
+  .task-title { font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+  .task-meta { gap: 5px 8px; line-height: 1.45; }
+  .check { align-items: flex-start; padding: 8px 0; }
+  .check input[type='checkbox'] { margin-top: 2px; }
+  .stack-sm input[type='checkbox'] { width: 22px; min-width: 22px; height: 22px; min-height: 22px; margin-top: 1px; }
+}
