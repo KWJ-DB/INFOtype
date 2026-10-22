@@ -46,7 +46,7 @@ extension LiveFeed {
         guard !Config.feedURL.contains("PASTE"), let url = URL(string: Config.feedURL) else { throw FeedError.notConfigured }
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 20 // keep the watch UI responsive when the feed endpoint is unavailable
+        request.timeoutInterval = 12 // fail quickly so a cached offline schedule can be shown
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw FeedError.badResponse(status) }
@@ -58,8 +58,8 @@ extension LiveFeed {
     /// The last feed that was fetched, if it is still about today.
     static func cached() -> LiveFeed? {
         guard let data = UserDefaults.standard.data(forKey: cacheKey),
-              let feed = try? JSONDecoder().decode(FeedEnvelope.self, from: data).live,
-              feed.date == todayString() else { return nil }
+              let feed = try? JSONDecoder().decode(FeedEnvelope.self, from: data).live else { return nil }
+        // Keep the last known schedule available when the watch is offline, including after midnight.
         return feed
     }
 
