@@ -89,7 +89,7 @@ struct INFOtypeWebView: UIViewRepresentable {
                 } else {
                     let http = status["httpStatus"].map { String(describing: $0) } ?? "응답 없음"
                     let body = status["bodyPreview"] as? String ?? "응답 본문 없음"
-                    self.showError("앱 로그인 세션 확인 실패\\n상태 코드: \\(http)\\n응답: \\(body)")
+                    self.showError("앱 로그인 세션 확인 실패\n상태 코드: \(http)\n응답: \(body)")
                 }
             }
         }
@@ -98,7 +98,7 @@ struct INFOtypeWebView: UIViewRepresentable {
             DispatchQueue.main.async {
                 guard self.isExchangingAppSession else { return }
                 self.isExchangingAppSession = false
-                self.showError("앱 로그인 세션 확인 실패\\n\\(message)")
+                self.showError("앱 로그인 세션 확인 실패\n\(message)")
             }
         }
 
