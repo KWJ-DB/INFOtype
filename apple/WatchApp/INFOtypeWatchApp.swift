@@ -112,8 +112,17 @@ struct WatchDashboardView: View {
     }
 
     private func reload() async {
+        // Render the last known schedule immediately; do not make the watch wait on the network.
+        if let cached = LiveFeed.cached() {
+            feed = cached
+            problem = nil
+        }
         let result = await LiveFeed.load()
-        feed = result.feed
-        problem = result.problem
+        if let fresh = result.feed {
+            feed = fresh
+            problem = nil
+        } else if feed == nil {
+            problem = result.problem
+        }
     }
 }
