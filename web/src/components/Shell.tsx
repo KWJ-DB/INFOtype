@@ -210,7 +210,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <h3 className="all-menu-heading">{g.group}</h3>
                 <div className="all-menu-grid">
                   {g.items.map((item) => (
-                    <NavLink key={item.to} to={item.to} end={item.end} className="all-menu-link">
+                    <NavLink key={item.to} to={item.to} end={item.end} className="all-menu-link" onClick={() => setMore(false)}>
                       {item.icon}
                       <span>{item.label}</span>
                       <span className="all-menu-arrow" aria-hidden>›</span>
@@ -219,7 +219,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </div>
               </section>
             ))}
-            <NavLink to="/settings" className="all-menu-link all-menu-settings">
+            <NavLink to="/settings" className="all-menu-link all-menu-settings" onClick={() => setMore(false)}>
               <BookOpenCheck />
               <span>설정·계정 연결</span>
               <span className="all-menu-arrow" aria-hidden>›</span>
