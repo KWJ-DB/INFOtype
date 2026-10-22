@@ -198,23 +198,31 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
 
       {more && (
-        <Dialog title="전체 메뉴" onClose={() => setMore(false)}>
-          <div className="stack">
+        <Dialog
+          title="전체 메뉴"
+          onClose={() => setMore(false)}
+          className="all-menu-dialog"
+          overlayClassName="all-menu-overlay"
+        >
+          <div className="all-menu-content">
             {nav.map((g) => (
-              <div key={g.group} className="stack-sm">
-                <div className="tiny muted">{g.group}</div>
-                <div className="grid-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
+              <section key={g.group} className="all-menu-group" aria-label={g.group}>
+                <h3 className="all-menu-heading">{g.group}</h3>
+                <div className="all-menu-grid">
                   {g.items.map((item) => (
-                    <NavLink key={item.to} to={item.to} end={item.end} className="nav-link" style={{ border: '1px solid var(--line)' }}>
+                    <NavLink key={item.to} to={item.to} end={item.end} className="all-menu-link">
                       {item.icon}
-                      {item.label}
+                      <span>{item.label}</span>
+                      <span className="all-menu-arrow" aria-hidden>›</span>
                     </NavLink>
                   ))}
                 </div>
-              </div>
+              </section>
             ))}
-            <NavLink to="/settings" className="nav-link" style={{ border: '1px solid var(--line)' }}>
-              <BookOpenCheck /> 설정·계정 연결
+            <NavLink to="/settings" className="all-menu-link all-menu-settings">
+              <BookOpenCheck />
+              <span>설정·계정 연결</span>
+              <span className="all-menu-arrow" aria-hidden>›</span>
             </NavLink>
           </div>
         </Dialog>
