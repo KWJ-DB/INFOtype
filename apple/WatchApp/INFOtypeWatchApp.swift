@@ -24,7 +24,7 @@ struct WatchDashboardView: View {
                         SiteLogo(size: 24)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("INFOtype").font(.headline.bold()).foregroundStyle(Color.primaryInk)
-                            Text("오늘의 흐름 · v1.0.1 (3)").font(.caption2).foregroundStyle(Color.secondaryInk)
+                            Text("오늘의 흐름 · v1.0.1 (4)").font(.caption2).foregroundStyle(Color.secondaryInk)
                         }
                     }
 
