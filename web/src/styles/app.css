@@ -1743,3 +1743,30 @@ body { background: #f5f7fa; }
   }
   .sidebar .nav-link[aria-current='page'] svg, .tabbar .tab[aria-current='page'] svg { color: #70b5ff !important; }
 }
+
+
+/* Quiet, editorial UI: less synthetic decoration, clearer subject identity and tap targets. */
+body { background: #f6f7f8 !important; }
+.panel { box-shadow: 0 2px 10px rgba(25,38,55,.035) !important; border-color: #e4e7eb !important; }
+.home-agenda-row { grid-template-columns: minmax(92px,118px) 38px minmax(0,1fr) auto 34px; gap: 11px; padding: 14px 13px; border-radius: 13px; }
+.home-subject-icon { width: 36px; height: 36px; border-radius: 11px; background: transparent !important; color: var(--subject-ink, #3978bd) !important; }
+.home-agenda-row.subject-lesson { --subject-ink:#3478bd; background:#edf4fa; border-color:#e3edf6; }
+.home-agenda-row.subject-recurring { --subject-ink:#398467; background:#eef6f1; border-color:#e2eee6; }
+.home-agenda-row.subject-task { --subject-ink:#b97636; background:#fbf2e8; border-color:#f2e7d9; }
+.home-agenda-row.subject-meal, .home-agenda-row.subject-lunch { --subject-ink:#a47a24; background:#faf5e8; border-color:#f0e8d4; }
+.home-agenda-row.subject-change { --subject-ink:#bd6663; background:#faf0ef; border-color:#f2e3e2; }
+.home-agenda-row:focus-visible { outline: 2px solid #397fc6; outline-offset: 2px; }
+.home-agenda-open { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#fff; color:#536274; border:1px solid #e0e5eb; transition:background .15s, color .15s, transform .15s; }
+.home-agenda-row:hover .home-agenda-open { background:#e7f0f9; color:#2868a9; transform:translateX(2px); }
+.home-agenda-chevron { color:#536274; }
+.home-schedule-caption { font-size:12px; color:#657181; }
+.home-agenda-main b { font-weight:650; letter-spacing:-.025em; }
+.home-week-strip { gap:6px; }
+.home-day-pill.selected { background:#347fc7 !important; border-color:#347fc7 !important; box-shadow:none !important; }
+.home-day-pill.selected b, .home-day-pill.selected span { color:#fff !important; }
+.home-day-pill { border-radius:11px; }
+.home-summary-icon { background:#edf3f8 !important; color:#4c7da8 !important; }
+@media (max-width:620px) {
+ .home-agenda-row { grid-template-columns: 1fr 34px minmax(0,1fr) 32px; gap:8px; }
+ .home-agenda-open { width:30px; height:30px; }
+}
