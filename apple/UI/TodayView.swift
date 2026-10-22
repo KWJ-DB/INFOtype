@@ -350,7 +350,7 @@ struct TodayView: View {
 
     private func watchSymbol(_ title: String) -> String {
         let value = title.lowercased()
-        if ["수학", "math", "대수", "기하"].contains(where: value.contains) { return "function" }
+        if ["수학", "math", "대수", "기하"].contains(where: { value.contains($0) }) { return "function" }
         if ["영어", "english", "회화"].contains(where: value.contains) { return "character.bubble" }
         if ["과학", "물리", "화학", "생명", "지구과학", "science"].contains(where: value.contains) { return "flask" }
         if ["사회", "역사", "한국사", "세계사", "윤리", "정치", "경제"].contains(where: value.contains) { return "globe.asia.australia" }
