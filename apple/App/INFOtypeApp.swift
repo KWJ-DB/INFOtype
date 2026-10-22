@@ -5,11 +5,6 @@ struct INFOtypeApp: App {
     @State private var isLoading = true
     @State private var authTicket: String?
 
-    init() {
-        FeedSync.shared.start()
-        Task { await FeedSync.shared.refreshAndSend() }
-    }
-
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -32,12 +27,6 @@ struct INFOtypeApp: App {
             }
             .animation(.easeOut(duration: 0.2), value: isLoading)
             .preferredColorScheme(.light)
-            .task {
-                while !Task.isCancelled {
-                    await FeedSync.shared.refreshAndSend()
-                    try? await Task.sleep(nanoseconds: 900_000_000_000)
-                }
-            }
             .onOpenURL { url in
                 guard url.scheme == "infotype",
                       url.host == "auth",
