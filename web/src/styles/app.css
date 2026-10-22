@@ -1685,3 +1685,61 @@ body { background: radial-gradient(ellipse at 85% 0%, rgba(211, 218, 255, .42), 
   .home-agenda-row.subject-change { background: linear-gradient(100deg,#3c2938,#302a3b); }
   .home-agenda-time, .home-agenda-main small, .home-agenda-footer small, .home-schedule-caption { color: #aab3d4; }
 }
+
+
+/* Contrast and visual cleanup: neutral white + sky blue, no purple wash. */
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --line: #e4e9f0;
+  --line-strong: #d7e0ea;
+  --accent: #3984e8;
+  --accent-soft: #eaf3ff;
+  --accent-ink: #205fae;
+  --primary: #3984e8;
+  --focus: #3984e8;
+}
+body { background: #f5f7fa; }
+.btn-primary, .nav-link.active, .tab.active { background: #3984e8; border-color: #3984e8; color: #fff; }
+/* Active navigation labels must remain readable against their selected background. */
+.sidebar .nav-link[aria-current='page'],
+.tabbar .tab[aria-current='page'],
+.nav-link.active, .tab.active {
+  color: #205fae !important;
+  background: #eaf3ff !important;
+  border-color: #d8eaff !important;
+  box-shadow: inset 3px 0 #3984e8 !important;
+  opacity: 1 !important;
+}
+.sidebar .nav-link[aria-current='page'] svg,
+.tabbar .tab[aria-current='page'] svg,
+.nav-link.active svg, .tab.active svg { color: #3984e8 !important; opacity: 1 !important; }
+.nav-link, .tab { color: #4b5567; }
+.nav-link span, .tab span, .nav-link .label, .tab .label { color: inherit; opacity: 1; }
+.nav-link:hover { background: #f0f6fd !important; color: #205fae !important; }
+.home-day-pill { background: #f2f6fa; color: #657386; }
+.home-day-pill b { color: #253449; }
+.home-day-pill.selected { background: #3984e8; border-color: #3984e8; box-shadow: 0 5px 12px rgba(57,132,232,.18); }
+.home-agenda-row { color: #27374b; }
+.home-agenda-row.subject-lesson { background: #edf5ff; border-color: #e0edfc; }
+.home-agenda-row.subject-recurring { background: #eef8f3; border-color: #dff0e7; }
+.home-agenda-row.subject-task { background: #fff5eb; border-color: #ffead7; }
+.home-agenda-row.subject-meal, .home-agenda-row.subject-lunch { background: #fff8e9; border-color: #f8edce; }
+.home-agenda-row.subject-change { background: #fff0ef; border-color: #ffe2df; }
+.home-subject-icon { background: #3984e8; border-radius: 10px; }
+.home-subject-icon.kind-lesson { background: #3984e8; }
+.home-subject-icon.kind-meal, .home-subject-icon.kind-lunch { background: #d7a52c; }
+.home-subject-icon.kind-task { background: #e99552; }
+.home-subject-icon.kind-recurring { background: #49ad82; }
+.home-subject-icon.kind-change { background: #e87878; }
+.home-summary-icon { background: #eaf3ff; color: #3984e8; }
+.home-agenda-footer strong { color: #2876d4; }
+.panel { border-color: #e4e9f0; box-shadow: 0 7px 24px rgba(38,57,83,.045); }
+@media (prefers-color-scheme: dark) {
+  .sidebar .nav-link[aria-current='page'], .tabbar .tab[aria-current='page'], .nav-link.active, .tab.active {
+    background: #263b54 !important; color: #d7eaff !important; border-color: #344d68 !important;
+    box-shadow: inset 3px 0 #70b5ff !important;
+  }
+  .sidebar .nav-link[aria-current='page'] svg, .tabbar .tab[aria-current='page'] svg { color: #70b5ff !important; }
+}
