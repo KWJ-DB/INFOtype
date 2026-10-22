@@ -75,7 +75,7 @@ function WeekView() {
   const visible = showWeekend ? days : days.slice(0, 5);
   const range = rangeFor(visible, settings);
   const hasTop = visible.some((d) => topRow(d.allDay).length > 0);
-  const scale = 0.9;
+  const scale = 1.05;
   const freeTotal = visible.reduce((s, d) => s + d.freeMinutes, 0);
   const today = todayKST();
 
