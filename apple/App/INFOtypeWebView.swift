@@ -67,7 +67,39 @@ struct INFOtypeWebView: UIViewRepresentable {
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == "infotypeAppAuth" else { return }
+            if let payload = message.body as? [String: Any],
+               payload["action"] as? String == "sessionStatus" {
+                handleSessionStatus(payload["data"] as? [String: Any] ?? [:])
+                return
+            }
+            if let payload = message.body as? [String: Any],
+               payload["action"] as? String == "sessionStatusError" {
+                handleSessionStatusError(payload["message"] as? String ?? "상태 확인 요청에 실패했어요.")
+                return
+            }
             startWebAuthentication()
+        }
+
+        private func handleSessionStatus(_ status: [String: Any]) {
+            DispatchQueue.main.async {
+                guard self.isExchangingAppSession else { return }
+                self.isExchangingAppSession = false
+                if status["authenticated"] as? Bool == true {
+                    self.webView?.load(URLRequest(url: Config.siteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
+                } else {
+                    let http = status["httpStatus"].map { String(describing: $0) } ?? "응답 없음"
+                    let body = status["bodyPreview"] as? String ?? "응답 본문 없음"
+                    self.showError("앱 로그인 세션 확인 실패\\n상태 코드: \\(http)\\n응답: \\(body)")
+                }
+            }
+        }
+
+        private func handleSessionStatusError(_ message: String) {
+            DispatchQueue.main.async {
+                guard self.isExchangingAppSession else { return }
+                self.isExchangingAppSession = false
+                self.showError("앱 로그인 세션 확인 실패\\n\\(message)")
+            }
         }
 
         /// WebAuthn runs on the website in Apple's system authentication session.
@@ -149,23 +181,33 @@ struct INFOtypeWebView: UIViewRepresentable {
             guard isExchangingAppSession else { return }
             // The exchange endpoint redirects to the app's home page. Verify the
             // cookie actually reached WKWebView before silently returning to login.
-            webView.evaluateJavaScript(
-                "fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' }).then(async r => { const body = await r.text(); let data = null; try { data = JSON.parse(body); } catch (_) {} return { httpStatus: r.status, authenticated: data?.authenticated === true, bodyPreview: body.slice(0, 180) }; })"
-            ) { [weak self, weak webView] result, error in
-                DispatchQueue.main.async {
-                    guard let self, let webView, self.isExchangingAppSession else { return }
-                    self.isExchangingAppSession = false
-                    if error == nil,
-                       let status = result as? [String: Any],
-                       status["authenticated"] as? Bool == true {
-                        // A full navigation refreshes the React app's auth query.
-                        webView.load(URLRequest(url: Config.siteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45))
-                    } else {
-                        let status = result as? [String: Any]
-                        let http = status?["httpStatus"].map { String(describing: $0) } ?? "응답 없음"
-                        let body = status?["bodyPreview"] as? String ?? error?.localizedDescription ?? "응답 본문 없음"
-                        self.showError("앱 로그인 세션 확인 실패\n상태 코드: \(http)\n응답: \(body)")
-                    }
+            // WKWebView evaluateJavaScript cannot return a Promise as a native value.
+            // Send the asynchronous fetch result through the script message handler.
+            webView.evaluateJavaScript("""
+                void fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' })
+                  .then(async response => {
+                    const body = await response.text();
+                    let data = null;
+                    try { data = JSON.parse(body); } catch (_) {}
+                    window.webkit.messageHandlers.infotypeAppAuth.postMessage({
+                      action: 'sessionStatus',
+                      data: {
+                        httpStatus: response.status,
+                        authenticated: data?.authenticated === true,
+                        bodyPreview: body.slice(0, 180)
+                      }
+                    });
+                  })
+                  .catch(error => {
+                    window.webkit.messageHandlers.infotypeAppAuth.postMessage({
+                      action: 'sessionStatusError',
+                      message: String(error?.message || error)
+                    });
+                  });
+                void 0;
+                """) { [weak self] _, error in
+                if let error {
+                    self?.handleSessionStatusError(error.localizedDescription)
                 }
             }
         }
