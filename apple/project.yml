@@ -19,7 +19,7 @@ settings:
     # 2) Any reverse-domain name that is unique to you. Bundle ids become <prefix>.infotype, <prefix>.infotype.watchkitapp, ...
     BUNDLE_ID_PREFIX: com.infotype
     MARKETING_VERSION: "1.0.1"
-    CURRENT_PROJECT_VERSION: "4"
+    CURRENT_PROJECT_VERSION: "5"
 
 schemes:
   INFOtype:
