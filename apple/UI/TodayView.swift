@@ -249,44 +249,63 @@ struct TodayView: View {
     #if os(watchOS)
     private func watchCurrentCard(feed: LiveFeed, current: FeedBlock, now: Date) -> some View {
         let remaining = max(0, Int(feed.time(current.end).timeIntervalSince(now)))
-        let elapsed = min(1, max(0, now.timeIntervalSince(feed.time(current.start)) / max(1, feed.time(current.end).timeIntervalSince(feed.time(current.start)))))
         let tint = watchTint(current.title)
-        return VStack(alignment: .leading, spacing: 8) {
+        let duration = max(1, feed.time(current.end).timeIntervalSince(feed.time(current.start)))
+        let elapsed = min(1, max(0, now.timeIntervalSince(feed.time(current.start)) / duration))
+        return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 5) {
-                Circle().fill(Color(hex: 0x8CE5BD)).frame(width: 6, height: 6)
-                Text("지금 진행 중").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: 0xB8BCD0))
-                Spacer(minLength: 0)
-                Text(hhmm(current.start)).font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit()).foregroundStyle(Color(hex: 0xA5A9C0))
-            }
-            Text(current.title)
-                .font(.system(size: 21, weight: .bold, design: .rounded))
-                .foregroundStyle(tint)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
-                    .font(.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit())
+                Circle().fill(tint).frame(width: 6, height: 6)
+                Text(current.title)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("남음").font(.system(size: 11, weight: .medium)).foregroundStyle(Color(hex: 0xA5A9C0))
+                    .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
-                ZStack {
-                    Circle().stroke(.white.opacity(0.12), lineWidth: 4)
-                    Circle().trim(from: 0, to: elapsed).stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
-                }.frame(width: 30, height: 30)
+                Text("NOW")
+                    .font(.system(size: 8, weight: .heavy, design: .rounded))
+                    .tracking(0.8)
+                    .foregroundStyle(Color(hex: 0x8CE5BD))
             }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.12))
-                    Capsule().fill(LinearGradient(colors: [tint, Color(hex: 0xA7E9D2)], startPoint: .leading, endPoint: .trailing)).frame(width: geo.size.width * elapsed)
-                }
-            }.frame(height: 5)
-            Text("\(hhmm(current.start)) – \(hhmm(current.end))")
-                .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
-                .foregroundStyle(Color(hex: 0xB8BCD0))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("종료까지")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xA5A9B8))
+                Text(String(format: "%d:%02d", remaining / 60, remaining % 60))
+                    .font(.system(size: 31, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(tint)
+                    .minimumScaleFactor(0.75)
+                    .lineLimit(1)
+            }
+            watchSegmentedTimeline(elapsed)
+                .frame(height: 6)
+            HStack {
+                Text("\(hhmm(current.start)) – \(hhmm(current.end))")
+                Spacer()
+                Text("\(Int(elapsed * 100))%")
+            }
+            .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
+            .foregroundStyle(Color(hex: 0xA5A9B8))
         }
-        .padding(13)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(hex: 0x25243B), Color(hex: 0x1D2632)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 19).stroke(tint.opacity(0.22), lineWidth: 1))
+        .background(Color(hex: 0x16181F), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(tint.opacity(0.18), lineWidth: 1))
+    }
+
+    private func watchSegmentedTimeline(_ elapsed: Double) -> some View {
+        let colors: [Color] = [
+            Color(hex: 0xFF6B6B), Color(hex: 0xFF9F43), Color(hex: 0xFFD166),
+            Color(hex: 0xA8D672), Color(hex: 0x55C7A5), Color(hex: 0x54A9FF),
+            Color(hex: 0x9A83FF), Color(hex: 0xE879F9)
+        ]
+        return GeometryReader { geometry in
+            HStack(spacing: 3) {
+                ForEach(colors.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(colors[index].opacity(Double(index + 1) / Double(colors.count) <= elapsed ? 1 : 0.42))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
     }
 
     private func watchFreeCard(next: [FeedBlock]) -> some View {
