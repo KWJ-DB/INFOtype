@@ -39,7 +39,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const nowMinutes = nowMinutesKST();
   const overdue = !done && task.due_date < today;
   const daysLeft = diffDays(today, task.deadline || task.due_date);
-  const taskCountdown = done ? '완료' : overdue || daysLeft < 0
+  const taskCountdown = done ? '완료' : daysLeft < 0
     ? `기한 ${Math.abs(daysLeft)}일 초과`
     : daysLeft > 0 ? `마감까지 ${daysLeft}일`
     : task.start_time
@@ -94,7 +94,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       <button className="task-main" onClick={() => onOpen(task)}>
         <span className="task-title">{task.title}</span>
         <span className="task-meta">
-          <span className={`task-countdown ${overdue ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>
+          <span className={`task-countdown ${!done && daysLeft < 0 ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>
           {taskProgress !== null && taskProgress > 0 && taskProgress < 100 && <span className="task-countdown-track"><i style={{ width: `${taskProgress}%` }} /></span>}
           {showDate && <span className={overdue ? 'danger-text' : ''}>{shortDate(task.due_date)} {overdue ? `(${dday(task.due_date)})` : ''}</span>}
           {task.start_time && (
