@@ -4,7 +4,7 @@ An app for each device, plus widgets (iPhone home/lock screen) and complications
 They read today's schedule from the site's widget feed; nothing else is stored on the device.
 
 What you get
-- **iPhone / iPad app**: the current lesson counts down by the second, then what is next, lunch and tasks. "사이트 열기" opens the site in Safari (passkey sign-in works there). Pull down to refresh.
+- **iPhone / iPad app**: the current lesson counts down by the second, then what is next, lunch and tasks. The app uses Apple AuthenticationServices for native passkey login (no Safari handoff). Pull down to refresh.
 - **iPhone widgets**: small, medium, large (home screen) and circular, rectangular, inline (lock screen). Timers count down live and the widget changes by itself at every bell.
 - **Apple Watch app** and **complications**: circular, rectangular, corner and inline.
 
@@ -22,7 +22,7 @@ What you get
 ## Good to know
 - With a free Apple ID the app expires after 7 days; run it again from Xcode to renew. A paid developer account (yearly) lasts a year.
 - **Xcode 26 watch install fix:** use `./generate-project.sh`, not plain `xcodegen`. It patches the generated iOS host's watch-app embedding path and checks that the old `Watch/` path is gone. After running it, reopen the project and Clean Build Folder before installing.
-- **Passkeys with a free Personal Team:** Apple requires the `webcredentials` Associated Domains entitlement for passkeys inside `WKWebView`. Personal Team signing cannot enable that capability, so Safari login working while in-app passkey login fails is expected. This repository does not yet contain the server-side one-time ticket exchange needed to bridge Safari authentication back into the app; do not assume Safari's session automatically logs in the web view.
+- **Native passkey login:** the app requests a server challenge in its WKWebView session, invokes Apple AuthenticationServices, then posts the signed assertion to the existing server-side WebAuthn verifier. This requires the `webcredentials:infotype.pages.dev` Associated Domains entitlement and the matching `/.well-known/apple-app-site-association` file. Free Personal Team provisioning may reject this entitlement; if Xcode reports that capability is unsupported, native passkey login cannot be tested with that signing team. The code has not been compiled or device-tested here.
 - The feed address is a secret: anyone with it can read today's schedule. If it leaks, press "주소 바꾸기" on the site and paste the new one into `Config.swift`.
 - The site's server can be asleep; the first load may take up to a minute, the app says so. The last good copy is kept for widgets.
 - Nothing here was compiled where it was written (no Xcode there), so expect to fix a typo or two: paste the red error into the chat.
