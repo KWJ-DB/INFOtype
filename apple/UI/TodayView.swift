@@ -275,37 +275,32 @@ struct TodayView: View {
                     .minimumScaleFactor(0.75)
                     .lineLimit(1)
             }
-            watchSegmentedTimeline(elapsed)
-                .frame(height: 6)
-            HStack {
-                Text("\(hhmm(current.start)) – \(hhmm(current.end))")
-                Spacer()
-                Text("\(Int(elapsed * 100))%")
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().stroke(Color(hex: 0x252B35), lineWidth: 7)
+                    Circle().trim(from: 0, to: elapsed).stroke(tint, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: 1) {
+                        Text("\(Int(elapsed * 100))%").font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(.white)
+                        Text("진행").font(.system(size: 8, weight: .medium)).foregroundStyle(Color(hex: 0xA5A9B8))
+                    }
+                }
+                .frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(hhmm(current.start)) – \(hhmm(current.end))")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color(hex: 0xD4D9E2))
+                    Text("남은 시간 \(remaining / 60)분 \(remaining % 60)초")
+                        .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color(hex: 0xA5A9B8))
+                }
+                Spacer(minLength: 0)
             }
-            .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
-            .foregroundStyle(Color(hex: 0xA5A9B8))
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(hex: 0x16181F), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(tint.opacity(0.18), lineWidth: 1))
-    }
-
-    private func watchSegmentedTimeline(_ elapsed: Double) -> some View {
-        let colors: [Color] = [
-            Color(hex: 0xFF6B6B), Color(hex: 0xFF9F43), Color(hex: 0xFFD166),
-            Color(hex: 0xA8D672), Color(hex: 0x55C7A5), Color(hex: 0x54A9FF),
-            Color(hex: 0x9A83FF), Color(hex: 0xE879F9)
-        ]
-        return GeometryReader { geometry in
-            HStack(spacing: 3) {
-                ForEach(colors.indices, id: \.self) { index in
-                    Capsule()
-                        .fill(colors[index].opacity(Double(index + 1) / Double(colors.count) <= elapsed ? 1 : 0.42))
-                        .frame(maxWidth: .infinity)
-                }
-            }
-        }
     }
 
     private func watchFreeCard(next: [FeedBlock]) -> some View {
@@ -359,21 +354,21 @@ struct TodayView: View {
         let subjects: [(keys: [String], hex: UInt32)] = [
             (["국어", "문학", "독서", "언어", "korean"], 0xFF8FAD),
             (["수학", "math", "대수", "기하"], 0x70B7FF),
-            (["영어", "english", "회화"], 0xB69CFF),
+            (["영어", "english", "회화"], 0x65A7E8),
             (["과학", "물리", "화학", "생명", "지구과학", "science"], 0x63DDB2),
             (["사회", "역사", "한국사", "세계사", "윤리", "정치", "경제"], 0xFFC36B),
             (["체육", "운동", "스포츠", "pe"], 0xFF967D),
             (["음악", "합창"], 0xFF83C1),
-            (["미술", "디자인"], 0xF08AE4),
+            (["미술", "디자인"], 0xE9A1B8),
             (["정보", "컴퓨터", "코딩", "기술", "가정"], 0x5FD5D0),
             (["급식", "점심", "밥"], 0xFFD166),
             (["할 일", "과제", "task"], 0xFFAD66),
-            (["학원", "수업"], 0xA5C8FF)
+            (["학원", "수업"], 0x8CB7D9)
         ]
         if let match = subjects.first(where: { entry in entry.keys.contains(where: { value.contains($0) }) }) {
             return Color(hex: match.hex)
         }
-        let palette: [UInt32] = [0x8ED8D0, 0xA89BFF, 0xFF9FBA, 0xF5B96F, 0x7EB8FF, 0x7BD8A5, 0xD69BFF, 0xFF927D]
+        let palette: [UInt32] = [0x7BC8B5, 0x6DA9E8, 0xF1A4B6, 0xE8B65F, 0x7DBBA0, 0xE58E79, 0x8CB7D9, 0xC4A47A]
         let hash = value.unicodeScalars.reduce(17) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff }
         return Color(hex: palette[hash % palette.count])
     }
