@@ -37,7 +37,6 @@ struct WatchDashboardView: View {
                             Text(problem)
                                 .font(.system(size: 10))
                                 .foregroundStyle(Color.red)
-                                .textSelection(.enabled)
                             Button("다시 시도") { Task { await reload() } }
                         }
                     }
