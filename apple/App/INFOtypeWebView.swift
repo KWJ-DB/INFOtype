@@ -16,6 +16,7 @@ struct INFOtypeWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(context.coordinator, name: "infotypeAppAuth")
+        configuration.userContentController.add(context.coordinator, name: "infotypeAppAuthResult")
         let view = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = view
         view.navigationDelegate = context.coordinator
@@ -45,6 +46,7 @@ struct INFOtypeWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "infotypeAppAuth")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "infotypeAppAuthResult")
         uiView.navigationDelegate = nil
     }
 
@@ -60,50 +62,63 @@ struct INFOtypeWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.name == "infotypeAppAuth" else { return }
-            startNativeAuthentication()
+            if message.name == "infotypeAppAuth" {
+                startNativeAuthentication()
+                return
+            }
+            guard message.name == "infotypeAppAuthResult",
+                  let body = message.body as? [String: Any],
+                  let type = body["type"] as? String else { return }
+            if type == "error" {
+                showError(body["message"] as? String ?? "패스키 요청에 실패했어요.")
+            } else if type == "options", let options = body["options"] as? [String: Any] {
+                startNativeAssertion(options: options)
+            }
         }
 
-        /// Fetch the server challenge in the WKWebView session, ask iOS for a platform passkey,
-        /// then submit the signed assertion to the existing server-side WebAuthn verifier.
+        /// Fetch the server challenge in the WKWebView session, then pass the JSON result
+        /// back through a script message (evaluateJavaScript doesn't await a Promise).
         private func startNativeAuthentication() {
-            guard let webView else { return }
             let script = """
-            fetch('/api/auth/passkey/options', {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json' },
-              body: '{}'
-            }).then(async response => {
-              const body = await response.json();
-              if (!response.ok) throw new Error(body.error || '인증 요청을 만들지 못했어요.');
-              return body;
-            })
+            (async () => {
+              try {
+                const response = await fetch('/api/auth/passkey/options', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: '{}'
+                });
+                const body = await response.json();
+                if (!response.ok) throw new Error(body.error || '인증 요청을 만들지 못했어요.');
+                window.webkit.messageHandlers.infotypeAppAuthResult.postMessage({ type: 'options', options: body });
+              } catch (error) {
+                window.webkit.messageHandlers.infotypeAppAuthResult.postMessage({
+                  type: 'error',
+                  message: error && error.message ? error.message : '인증 요청을 만들지 못했어요.'
+                });
+              }
+            })();
             """
-            webView.evaluateJavaScript(script) { [weak self] result, error in
-                guard let self else { return }
-                if let error {
-                    self.showError("패스키 요청에 실패했어요.\n\(error.localizedDescription)")
-                    return
-                }
-                guard let options = result as? [String: Any],
-                      let challengeString = options["challenge"] as? String,
-                      let challenge = Data(base64URLEncoded: challengeString),
-                      let rpID = options["rpId"] as? String,
-                      rpID == "infotype.pages.dev" else {
-                    self.showError("서버의 패스키 설정을 확인할 수 없어요.")
-                    return
-                }
+            webView?.evaluateJavaScript(script, completionHandler: nil)
+        }
 
-                let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpID)
-                let request = provider.createCredentialAssertionRequest(challenge: challenge)
-                request.userVerificationPreference = .required
-                let controller = ASAuthorizationController(authorizationRequests: [request])
-                controller.delegate = self
-                controller.presentationContextProvider = self
-                self.authorizationController = controller
-                controller.performRequests()
+        private func startNativeAssertion(options: [String: Any]) {
+            guard let challengeString = options["challenge"] as? String,
+                  let challenge = Data(base64URLEncoded: challengeString),
+                  let rpID = options["rpId"] as? String,
+                  rpID == "infotype.pages.dev" else {
+                showError("서버의 패스키 설정을 확인할 수 없어요.")
+                return
             }
+
+            let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpID)
+            let request = provider.createCredentialAssertionRequest(challenge: challenge)
+            request.userVerificationPreference = .required
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            authorizationController = controller
+            controller.performRequests()
         }
 
         func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
