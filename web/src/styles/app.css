@@ -1866,3 +1866,144 @@ body { background: #f6f7f8 !important; }
 @media (max-width: 620px) {
   .home-countdown-track { width: 110px; }
 }
+
+
+/* Responsive layout pass: phone, tablet portrait/landscape, and touch input.
+   Keep the existing restrained paper-like visual system; no decorative gradients. */
+:root {
+  --tap-size: 44px;
+  --page-gutter: clamp(14px, 2.4vw, 34px);
+}
+html { min-width: 320px; scroll-padding-top: 76px; }
+body { min-width: 320px; }
+button, a, input, select, textarea { touch-action: manipulation; }
+button, .btn, .icon-btn, .tab, .nav-link { -webkit-tap-highlight-color: transparent; }
+.page, .page-head, .panel, .card, .main, .shell, .row, .between { min-width: 0; }
+.page { gap: clamp(14px, 2vw, 22px); }
+.page-head { align-items: center; }
+.page-head > div:first-child { min-width: 0; }
+.page-head p { max-width: 72ch; line-height: 1.5; }
+.page-actions { align-items: center; }
+.panel, .card { max-width: 100%; }
+.table-wrap, .sheet-wrap, .mail-list, .mail-view, .timeline-scroll { overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+input, select, textarea { max-width: 100%; }
+img, svg, video, canvas { max-width: 100%; }
+:where(button, a, input, select, textarea, [role="button"]) { scroll-margin: 84px; }
+:where(button, .btn, .icon-btn, .tab) { min-height: var(--tap-size); }
+.icon-btn.sm { min-width: 36px; min-height: 36px; }
+.btn svg, .nav-link svg, .tab svg { flex-shrink: 0; }
+:where(.panel, .card, .dialog, .modal, .popover) { overflow-wrap: anywhere; }
+
+/* Small laptops and tablets: reduce the rail and reclaim content width. */
+@media (min-width: 641px) and (max-width: 1100px) {
+  :root { --sidebar: 204px; }
+  .sidebar { padding: 16px 9px 12px; }
+  .brand { padding-inline: 8px; }
+  .nav-link { gap: 8px; padding: 9px 8px; font-size: 13.5px; }
+  .main { padding: 22px clamp(16px, 2.2vw, 26px) 48px; }
+  .page { gap: 18px; }
+  .page-head { align-items: flex-start; }
+  .page-actions { max-width: 100%; }
+  .page-actions .btn { white-space: normal; }
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mail { grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.2fr); }
+  .sheet-wrap { max-width: 100%; }
+}
+
+/* Tablet portrait and large phones: full-width workspace and compact app header. */
+@media (max-width: 900px) {
+  .page-head { align-items: flex-start; }
+  .page-head p { font-size: 14px; }
+  .tabs { gap: 6px; scrollbar-width: thin; }
+  .tabs a { flex: 0 0 auto; padding: 10px 12px; }
+  .page-actions { width: 100%; }
+  .page-actions > .btn { flex: 0 1 auto; }
+  .mail { grid-template-columns: 1fr; }
+  .mail-list { border-right: 0; border-bottom: 1px solid var(--line); }
+  .mail-view { max-height: none; padding: 16px; }
+}
+
+/* Phone layout: readable type, stable bottom navigation, no clipped actions. */
+@media (max-width: 640px) {
+  :root { --r-panel: 12px; --r-control: 9px; }
+  html { scroll-padding-top: 66px; }
+  .mobile-top { min-height: 54px; padding-left: 14px; padding-right: 14px; }
+  .mobile-top .brand { font-size: 16px; gap: 8px; }
+  .brand-mark { width: 25px; height: 25px; }
+  .main { width: 100%; padding: 14px 14px calc(92px + env(safe-area-inset-bottom)); }
+  .page { width: 100%; gap: 16px; }
+  .page-head { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .page-head h1 { font-size: clamp(22px, 6vw, 26px); line-height: 1.25; }
+  .page-head p { font-size: 13.5px; line-height: 1.5; }
+  .page-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .page-actions .btn { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; white-space: normal; line-height: 1.25; }
+  .page-actions .btn-primary:only-child { grid-column: 1 / -1; }
+  .panel { border-radius: var(--r-panel); }
+  .panel-head, .panel-header { flex-wrap: wrap; gap: 8px; }
+  .panel-body { padding: 14px; }
+  .card { padding: 13px; }
+  .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .row, .between { gap: 8px; }
+  .between { align-items: flex-start; }
+  .tabs { margin-inline: -2px; padding: 0 2px; gap: 4px; }
+  .tabs a { padding: 10px 11px; font-size: 13px; }
+  .segmented { display: flex; width: 100%; border-radius: 10px; }
+  .segmented button { flex: 1 0 auto; min-height: 38px; padding-inline: 10px; }
+  .input, .select { min-height: 44px; font-size: 16px; }
+  .textarea { font-size: 16px; }
+  .btn { min-height: 42px; }
+  .icon-btn { width: 42px; height: 42px; }
+  .tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 5px 5px calc(5px + env(safe-area-inset-bottom)); }
+  .tab { min-width: 0; min-height: 48px; gap: 3px; font-size: 10.5px; }
+  .tab svg { width: 21px; height: 21px; }
+  .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table-wrap, .sheet-wrap { width: 100%; max-width: calc(100vw - 28px); }
+  .db-table { min-width: 600px; }
+  .sheet { min-width: 560px; }
+  .mail-item { padding: 12px; }
+  .mail-view { padding: 14px 12px; }
+  .settings-nav { gap: 4px; }
+  .settings-nav a { min-height: 40px; padding: 10px 12px; }
+  .dialog, .modal, [role="dialog"] { max-width: calc(100vw - 24px); }
+  .mini-timer { left: 10px; right: 10px; bottom: calc(80px + env(safe-area-inset-bottom)); min-width: 0; }
+  .home-agenda-list { min-width: 0; }
+  .home-agenda-row { min-width: 0; }
+  .home-countdown { font-size: 11.5px; }
+  .doc-head { gap: 8px; }
+  .doc-title { min-width: 0; font-size: 25px; }
+  .prop { grid-template-columns: 76px minmax(0, 1fr); }
+  .prop-v { min-width: 0; }
+  .prop-v input[type='date'] { width: 100%; }
+}
+
+/* Compact phones: keep controls usable at 320–375px. */
+@media (max-width: 380px) {
+  .main { padding-left: 10px; padding-right: 10px; }
+  .page-head h1 { font-size: 21px; }
+  .page-actions { grid-template-columns: minmax(0, 1fr); }
+  .page-actions .btn { justify-content: center; }
+  .tabs a { padding: 9px 9px; font-size: 12.5px; }
+  .tabbar { padding-inline: 2px; }
+  .tab { font-size: 10px; }
+  .panel-body { padding: 11px; }
+  .card { padding: 11px; }
+}
+
+/* iPad/tablet landscape: preserve desktop navigation but prevent content overflow. */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .main { padding: 22px 22px 48px; }
+  .page { max-width: 100%; }
+  .page-head { align-items: flex-start; }
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .schedule-grid, .week-grid, .timeline-grid { max-width: 100%; }
+}
+
+/* Improve contrast and focus without decorative effects. */
+.nav-link, .tab, .tabs a, .btn, .icon-btn { transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+.nav-link:focus-visible, .tab:focus-visible, .tabs a:focus-visible, .btn:focus-visible, .icon-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-link, .tab, .tabs a, .btn, .icon-btn { transition: none; }
+}
