@@ -63,8 +63,8 @@ struct TodayWidgetView: View {
             if next.isEmpty { Text("오늘 남은 일정 없음").font(.caption).foregroundStyle(Color.dim) }
             ForEach(Array(next.prefix(limit).enumerated()), id: \.element.id) { index, block in
                 HStack(spacing: 8) {
-                    Text(hhmm(block.start)).font(.caption.bold().monospacedDigit()).foregroundStyle(index == 0 ? Color.nextBlue : Color.dim)
-                    Text(block.title).font(.caption).foregroundStyle(index == 0 ? Color.white : Color(hex: 0xD1D1D6)).lineLimit(1)
+                    Text(hhmm(block.start)).font(.caption.bold().monospacedDigit()).foregroundStyle(accent(for: block.title))
+                    Text(block.title).font(.caption.weight(index == 0 ? .semibold : .regular)).foregroundStyle(accent(for: block.title).opacity(index == 0 ? 1 : 0.82)).lineLimit(1)
                 }
             }
         }
