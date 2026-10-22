@@ -25,4 +25,4 @@ jobs:
           xcodebuild -project apple/INFOtype.xcodeproj -scheme INFOtype -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
       - name: Build watchOS app and complications
         run: |
-          xcodebuild -project apple/INFOtype.xcodeproj -scheme INFOtype -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project apple/INFOtype.xcodeproj -scheme INFOtypeWatch -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build
