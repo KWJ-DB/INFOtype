@@ -147,7 +147,7 @@ struct INFOtypeWebView: UIViewRepresentable {
 
             guard let data = try? JSONSerialization.data(withJSONObject: payload),
                   let json = String(data: data, encoding: .utf8),
-                  let jsonLiteralData = try? JSONSerialization.data(withJSONObject: json),
+                  let jsonLiteralData = try? JSONEncoder().encode(json),
                   let jsonLiteral = String(data: jsonLiteralData, encoding: .utf8) else {
                 showError("패스키 응답을 준비하지 못했어요.")
                 return
@@ -158,7 +158,7 @@ struct INFOtypeWebView: UIViewRepresentable {
               method: 'POST',
               credentials: 'include',
               headers: { 'Content-Type': 'application/json' },
-              body: (jsonLiteral)
+              body: \(jsonLiteral)
             }).then(async response => {
               const body = await response.json().catch(() => ({}));
               if (!response.ok) throw new Error(body.error || '패스키 인증에 실패했어요.');
@@ -190,7 +190,7 @@ struct INFOtypeWebView: UIViewRepresentable {
         }
 
         private func showError(_ message: String) {
-            let literalData = try? JSONSerialization.data(withJSONObject: message)
+            let literalData = try? JSONEncoder().encode(message)
             let literal = literalData.flatMap { String(data: $0, encoding: .utf8) } ?? "\"패스키 인증에 실패했어요.\""
             webView?.evaluateJavaScript("window.alert(\(literal));", completionHandler: nil)
         }
