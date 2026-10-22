@@ -203,6 +203,17 @@ passkeyAccountRoutes.post('/auth/app-ticket', async (req, res) => {
   res.json({ ticket, expiresIn: 60 });
 });
 
+// Top-level HTTP redirect is more reliable than assigning a custom URL from async JavaScript
+// inside ASWebAuthenticationSession. The system session intercepts the registered scheme.
+passkeyAccountRoutes.get('/auth/app-ticket-redirect', async (req, res) => {
+  if (!req.session.userId) throw unauthorized();
+  pruneAppAuthTickets();
+  const ticket = randomToken();
+  appAuthTickets.set(ticket, { userId: req.session.userId, expiresAt: Date.now() + 60_000 });
+  res.setHeader('Cache-Control', 'no-store');
+  return res.redirect(302, `infotype://auth?ticket=${encodeURIComponent(ticket)}`);
+});
+
 passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => {
   const user = await getUser(req.session.userId);
   if (!user) throw unauthorized();
