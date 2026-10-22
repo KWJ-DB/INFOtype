@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, BriefcaseBusiness, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, Clock3, NotebookPen } from 'lucide-react';
+import { CalendarClock, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, NotebookPen } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
