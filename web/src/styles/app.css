@@ -2266,3 +2266,198 @@ img, svg, video, canvas { max-width: 100%; }
   .check input[type='checkbox'] { margin-top: 2px; }
   .stack-sm input[type='checkbox'] { width: 22px; min-width: 22px; height: 22px; min-height: 22px; margin-top: 1px; }
 }
+
+
+/* Production mobile pass: constrain intrinsic text widths and make the "All" menu
+   a centered, scrollable dialog rather than the generic bottom-sheet treatment. */
+.all-menu-overlay {
+  padding: 22px;
+}
+.overlay.all-menu-overlay {
+  place-items: center;
+}
+.overlay .dialog.all-menu-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: 100%;
+  max-height: min(84dvh, 780px);
+  margin: auto;
+  border-radius: 22px;
+  overflow: hidden;
+}
+.all-menu-dialog .dialog-head {
+  flex: none;
+  padding: 17px 18px 13px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.all-menu-dialog .dialog-head h2 {
+  font-size: 17px;
+  letter-spacing: -.025em;
+}
+.all-menu-dialog .dialog-body {
+  min-height: 0;
+  padding: 8px 16px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.all-menu-content { display: grid; gap: 14px; min-width: 0; }
+.all-menu-group { display: grid; gap: 7px; min-width: 0; }
+.all-menu-heading {
+  margin: 0;
+  padding: 5px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--muted);
+}
+.all-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.all-menu-link {
+  display: flex !important;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 11px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 13px !important;
+  background: var(--surface) !important;
+  color: var(--ink-2) !important;
+  font-size: 13.5px !important;
+  font-weight: 550 !important;
+  line-height: 1.35;
+  white-space: normal !important;
+  box-shadow: none !important;
+  overflow-wrap: anywhere;
+}
+.all-menu-link:hover,
+.all-menu-link:focus-visible {
+  background: var(--surface-2) !important;
+  border-color: var(--line-strong) !important;
+  color: var(--ink) !important;
+}
+.all-menu-link > svg {
+  width: 19px !important;
+  height: 19px !important;
+  flex: 0 0 19px;
+  color: var(--muted) !important;
+}
+.all-menu-link > span:nth-child(2) {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: normal;
+}
+.all-menu-arrow {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: 19px;
+  line-height: 1;
+}
+.all-menu-settings { margin-top: 1px; width: 100%; }
+.all-menu-settings > span:nth-child(2) { flex: 1; }
+
+/* Remove the cramped two-column menu on narrow devices and center it inside the safe area. */
+@media (max-width: 640px) {
+  .overlay.all-menu-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    place-items: center;
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    background: rgba(23, 31, 42, .42);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+  }
+  .overlay .dialog.all-menu-dialog {
+    width: min(520px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: min(86dvh, 740px);
+    min-height: 0;
+    margin: auto;
+    border-radius: 22px;
+    padding-bottom: 0;
+    animation: pop 160ms ease-out;
+  }
+  .all-menu-dialog .dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 15px 16px 12px;
+  }
+  .all-menu-dialog .dialog-body {
+    padding: 8px 13px max(16px, env(safe-area-inset-bottom));
+  }
+  .all-menu-content { gap: 12px; }
+  .all-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .all-menu-link {
+    min-height: 52px;
+    gap: 8px;
+    padding: 10px 9px !important;
+    border-radius: 13px !important;
+    font-size: 13px !important;
+  }
+  .all-menu-link > svg { width: 18px !important; height: 18px !important; flex-basis: 18px; }
+  .all-menu-arrow { font-size: 17px; }
+}
+@media (max-width: 370px) {
+  .all-menu-grid { grid-template-columns: minmax(0, 1fr); }
+  .all-menu-link { min-height: 48px; padding: 10px 12px !important; }
+}
+
+/* iPhone/WKWebView home: use two calm stat columns and stop content from forcing
+   grid items wider than the viewport. */
+@media (max-width: 640px) {
+  .main { min-width: 0; max-width: 100vw; overflow-x: clip; }
+  .main .page { width: 100%; max-width: 100%; min-width: 0; }
+  .page-head, .page-head > div, .hello, .hello > div, .layout-2, .stack-lg, .panel, .panel-head, .panel-body { min-width: 0; max-width: 100%; }
+  .hello { align-items: flex-start; gap: 13px; width: 100%; }
+  .hello > div:first-child { width: 100%; min-width: 0; }
+  .hello h1 { font-size: 25px; line-height: 1.24; overflow-wrap: anywhere; }
+  .hello .date { display: flex; flex-wrap: wrap; gap: 6px 8px; font-size: 12.5px; line-height: 1.45; min-width: 0; }
+  .now-chip { max-width: 100%; white-space: normal; flex-wrap: wrap; line-height: 1.45; }
+  .dday-chip { max-width: 100%; white-space: normal; height: auto; min-height: 30px; line-height: 1.35; padding-block: 5px; margin-left: 0; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 74px;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: var(--surface);
+  }
+  .stat b { max-width: 100%; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+  .stat span { max-width: 100%; font-size: 11.5px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+  .layout-2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .home-schedule-body { padding: 10px 12px 14px !important; }
+  .home-agenda-row { width: 100%; max-width: 100%; min-width: 0; }
+  .home-agenda-time { max-width: 100%; line-height: 1.45; }
+  .home-agenda-main { min-width: 0; max-width: 100%; overflow: hidden; }
+  .home-agenda-main b { max-width: 100%; white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+  .home-agenda-main small { max-width: 100%; white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+  .home-countdown { max-width: 100%; white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+  .home-agenda-footer { min-width: 0; max-width: 100%; }
+  .home-agenda-footer > div:nth-child(2) { min-width: 0; max-width: 100%; }
+  .home-agenda-footer small { white-space: normal; overflow-wrap: anywhere; }
+  .panel-head > * { min-width: 0; }
+  .panel-head h2 { overflow-wrap: anywhere; }
+}
