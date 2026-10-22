@@ -65,6 +65,8 @@ export function Dialog({
   footer,
   size,
   dismissable = true,
+  className = '',
+  overlayClassName = '',
 }: {
   title: ReactNode;
   onClose: () => void;
@@ -72,6 +74,8 @@ export function Dialog({
   footer?: ReactNode;
   size?: 'wide' | 'xl';
   dismissable?: boolean;
+  className?: string;
+  overlayClassName?: string;
 }) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -111,8 +115,8 @@ export function Dialog({
     };
   }, []);
   return createPortal(
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
-      <div ref={ref} className={`dialog ${size ? `dialog-${size}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className={`overlay ${overlayClassName}`} onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
+      <div ref={ref} className={`dialog ${size ? `dialog-${size}` : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="dialog-head">
           <h2 id={titleId}>{title}</h2>
           {dismissable && (
