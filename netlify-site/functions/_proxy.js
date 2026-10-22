@@ -38,5 +38,15 @@ export async function proxyToBackend(context) {
   const out = new Headers(upstream.headers);
   out.delete('content-length');
   out.delete('content-encoding');
+
+  // Explicitly preserve session cookies across the Pages -> Render proxy.
+  // Some Fetch Headers implementations expose Set-Cookie separately; copying
+  // it explicitly avoids silently losing the session during native app login.
+  const setCookies = typeof upstream.headers.getSetCookie === 'function'
+    ? upstream.headers.getSetCookie()
+    : (upstream.headers.get('set-cookie') ? [upstream.headers.get('set-cookie')] : []);
+  out.delete('set-cookie');
+  for (const cookie of setCookies) out.append('set-cookie', cookie);
+
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out });
 }
