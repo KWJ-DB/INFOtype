@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { del, patch, post } from '../lib/api';
-import { addDays, dday, durationLabel, shortDate, todayKST } from '../lib/format';
+import { addDays, dday, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
 
@@ -36,7 +36,29 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const done = optimistic ?? task.completed;
   const today = todayKST();
+  const nowMinutes = nowMinutesKST();
   const overdue = !done && task.due_date < today;
+  const daysLeft = diffDays(today, task.deadline || task.due_date);
+  const taskCountdown = done ? '완료' : overdue || daysLeft < 0
+    ? `기한 ${Math.abs(daysLeft)}일 초과`
+    : daysLeft > 0 ? `마감까지 ${daysLeft}일`
+    : task.start_time
+      ? (() => {
+          const [h, m] = task.start_time!.split(':').map(Number);
+          const start = h * 60 + m;
+          const end = start + (task.duration_minutes || 30);
+          if (nowMinutes < start) return `시작까지 ${durationLabel(start - nowMinutes)}`;
+          if (nowMinutes < end) return `${durationLabel(end - nowMinutes)} 남음`;
+          return '오늘 일정 종료';
+        })()
+      : '오늘 마감';
+  const taskProgress = !done && daysLeft === 0 && task.start_time
+    ? (() => {
+        const [h, m] = task.start_time!.split(':').map(Number);
+        const start = h * 60 + m;
+        return Math.min(100, Math.max(0, ((nowMinutes - start) / Math.max(1, task.duration_minutes || 30)) * 100));
+      })()
+    : null;
   const subs = task.subtasks ?? [];
   async function toggle() {
     setOptimistic(!done);
@@ -72,6 +94,8 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       <button className="task-main" onClick={() => onOpen(task)}>
         <span className="task-title">{task.title}</span>
         <span className="task-meta">
+          <span className={`task-countdown ${overdue ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>
+          {taskProgress !== null && taskProgress > 0 && taskProgress < 100 && <span className="task-countdown-track"><i style={{ width: `${taskProgress}%` }} /></span>}
           {showDate && <span className={overdue ? 'danger-text' : ''}>{shortDate(task.due_date)} {overdue ? `(${dday(task.due_date)})` : ''}</span>}
           {task.start_time && (
             <span className="row" style={{ gap: 4 }}>
