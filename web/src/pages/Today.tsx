@@ -8,18 +8,17 @@ import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, Progress, Skeleton, useAction } from '../components/ui';
-import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime, useToggleTask } from '../components/tasks';
+import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
 
 export default function Today() {
-  const { me, settings } = useSession();
+  const { me } = useSession();
   const today = todayKST();
   const navigate = useNavigate();
   const run = useAction();
   const invalidate = useInvalidateTime();
-  const toggleTask = useToggleTask();
   const now = useNowMinutes();
   const [selectedDate, setSelectedDate] = useState(today);
   const [editing, setEditing] = useState<Task | null>(null);
@@ -32,7 +31,6 @@ export default function Today() {
 
   const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => get<Dashboard>('/api/dashboard') });
   const weekFrom = mondayOf(today);
-  const weekTo = addDays(weekFrom, 6);
   const week = useQuery({ queryKey: ['week', weekFrom, 7], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${weekFrom}&days=7`) });
   const weekDays = week.data?.days ?? [];
   const day = weekDays.find((item) => item.date === selectedDate) ?? weekDays.find((item) => item.date === today) ?? weekDays[0];
