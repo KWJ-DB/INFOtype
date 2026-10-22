@@ -188,7 +188,7 @@ struct INFOtypeWebView: UIViewRepresentable {
                     ?? UIApplication.shared.connectedScenes
                         .compactMap { $0 as? UIWindowScene }
                         .flatMap { $0.windows }
-                        .first(where: \\.isKeyWindow)?
+                        .first(where: \.isKeyWindow)?
                         .rootViewController
                 var presenter = root
                 while let presented = presenter?.presentedViewController { presenter = presented }
