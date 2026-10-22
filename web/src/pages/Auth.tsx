@@ -49,6 +49,8 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   const { data: status } = useQuery({ queryKey: ['auth-status'], queryFn: () => get<Status>('/api/auth/status') });
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [busy, setBusy] = useState(false);
+  const [nativeError, setNativeError] = useState('');
+  const nativeHandoff = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('native') === '1';
   const loginBtn = useRef<HTMLButtonElement>(null);
   const autoLoginStarted = useRef(false);
   const supported = typeof window !== 'undefined' && browserSupportsWebAuthn();
@@ -61,11 +63,10 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   // Start WebAuthn as soon as that page is ready, so the passkey sheet appears
   // immediately instead of asking the user to tap the login button a second time.
   useEffect(() => {
-    const nativeHandoff = new URLSearchParams(window.location.search).get('native') === '1';
     if (!nativeHandoff || hasNativeAuthBridge() || !status || autoLoginStarted.current) return;
     autoLoginStarted.current = true;
     void login();
-  }, [status]);
+  }, [status, nativeHandoff]);
 
   async function login() {
     setBusy(true);
@@ -74,17 +75,41 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       const response = await startAuthentication({ optionsJSON: options });
       const result = await post<{ csrfToken: string }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
-      if (new URLSearchParams(window.location.search).get('native') === '1') {
+      if (nativeHandoff) {
         const handoff = await post<{ ticket: string }>('/api/auth/app-ticket');
-        window.location.href = `infotype://auth?ticket=${encodeURIComponent(handoff.ticket)}`;
+        if (!handoff?.ticket) throw new Error('로그인 완료 티켓을 받지 못했어요. 다시 시도해 주세요.');
+        // Use a top-level navigation so ASWebAuthenticationSession can intercept the app callback scheme.
+        window.location.assign(`infotype://auth?ticket=${encodeURIComponent(handoff.ticket)}`);
         return;
       }
       await onSignedIn(originOf(loginBtn.current));
     } catch (error) {
-      toast(passkeyError(error), 'error');
+      const message = passkeyError(error);
+      if (nativeHandoff) setNativeError(message);
+      else toast(message, 'error');
     } finally {
       setBusy(false);
     }
+  }
+
+  if (nativeHandoff) {
+    return (
+      <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'linear-gradient(160deg, #f7f8ff 0%, #eef2ff 100%)', color: '#20243a', fontFamily: 'inherit' }}>
+        <section style={{ width: '100%', maxWidth: 360, padding: '34px 26px 28px', borderRadius: 28, background: '#fff', boxShadow: '0 18px 55px rgba(43, 54, 100, .10)', textAlign: 'center', border: '1px solid rgba(130, 145, 190, .16)' }}>
+          <img src="/favicon.svg" alt="INFOtype" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
+          <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>INFOtype</div>
+          <h1 style={{ margin: '22px 0 8px', fontSize: 21, fontWeight: 720, letterSpacing: '-.035em' }}>패스키로 안전하게 로그인</h1>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: '#737b91' }}>Face ID 또는 기기의 잠금 방식으로 본인 확인을 진행해요.</p>
+          <button type="button" onClick={() => { setNativeError(''); void login(); }} disabled={busy || !supported} style={{ marginTop: 24, width: '100%', minHeight: 50, border: 0, borderRadius: 15, background: '#2f6feb', color: '#fff', fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, opacity: busy ? .7 : 1 }}>
+            {busy ? <span className="key-pulse" /> : <Fingerprint size={19} />}
+            {busy ? '기기에서 확인하는 중…' : '패스키 다시 시도'}
+          </button>
+          {nativeError && <p role="alert" style={{ margin: '15px 0 0', padding: 12, borderRadius: 12, background: '#fff1f1', color: '#b42318', fontSize: 13, lineHeight: 1.5 }}>{nativeError}</p>}
+          {!supported && <p style={{ margin: '14px 0 0', color: '#b42318', fontSize: 13 }}>이 기기에서 패스키를 사용할 수 없어요.</p>}
+          <p style={{ margin: '22px 0 0', color: '#9aa1b2', fontSize: 11 }}>인증이 완료되면 INFOtype 앱으로 자동으로 돌아가요.</p>
+        </section>
+      </main>
+    );
   }
 
   return (
