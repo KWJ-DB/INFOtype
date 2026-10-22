@@ -29,7 +29,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).infotype
-        CODE_SIGN_ENTITLEMENTS: App/INFOtype.entitlements
         PRODUCT_NAME: INFOtype
         TARGETED_DEVICE_FAMILY: "1,2"
     info:
