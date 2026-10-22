@@ -79,7 +79,7 @@ struct TodayWidgetView: View {
         ]
         let duration = max(1, current.end - current.start)
         let clock = LiveFeed.kst.dateComponents([.hour, .minute, .second], from: entry.date)
-        let nowMinutes = (clock.hour ?? 0) * 60 + (clock.minute ?? 0) + Double(clock.second ?? 0) / 60
+        let nowMinutes = Double((clock.hour ?? 0) * 60 + (clock.minute ?? 0)) + Double(clock.second ?? 0) / 60
         let elapsed = min(1, max(0, (nowMinutes - Double(current.start)) / Double(duration)))
         return GeometryReader { geometry in
             HStack(spacing: 3) {
