@@ -70,9 +70,36 @@ struct TodayWidgetView: View {
         }
     }
 
+    /// A compact, multicolor schedule strip inspired by Pocket Time's at-a-glance timeline.
+    private func segmentedTimeline(_ current: FeedBlock) -> some View {
+        let colors: [Color] = [
+            Color(hex: 0xFF6B6B), Color(hex: 0xFF9F43), Color(hex: 0xFFD166),
+            Color(hex: 0xA8D672), Color(hex: 0x55C7A5), Color(hex: 0x54A9FF),
+            Color(hex: 0x9A83FF), Color(hex: 0xE879F9)
+        ]
+        let duration = max(1, current.end - current.start)
+        let elapsed = min(1, max(0, Double((entry.date.timeIntervalSince(feedMidnight(current))) / Double(duration * 60))))
+        return GeometryReader { geometry in
+            HStack(spacing: 3) {
+                ForEach(colors.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(colors[index].opacity(Double(index) / Double(colors.count) < elapsed ? 1 : 0.42))
+                        .frame(width: max(3, (geometry.size.width - CGFloat(colors.count - 1) * 3) / CGFloat(colors.count) * (index == Int(elapsed * Double(colors.count)) ? 1.35 : 1)))
+                }
+            }
+        }
+        .frame(height: 6)
+        .accessibilityLabel("오늘의 시간표 진행 표시")
+    }
+
+    private func feedMidnight(_ block: FeedBlock) -> Date {
+        // FeedBlock times are minutes after midnight; the active interval's start anchors its progress.
+        entry.date.addingTimeInterval(TimeInterval((block.start - Calendar.current.component(.hour, from: entry.date) * 60 - Calendar.current.component(.minute, from: entry.date)) * 60))
+    }
+
     // MARK: color system
 
-    /// A stable pastel accent by subject/category, so every complication has a clear visual identity.
+    /// A stable accent by subject/category, with a vivid timeline palette inspired by Pocket Time.
     private func accent(for title: String) -> Color {
         let value = title.lowercased()
         if value.contains("급식") || value.contains("점심") || value.contains("밥") { return Color(hex: 0xFFD166) }
@@ -134,9 +161,13 @@ struct TodayWidgetView: View {
                         Circle().fill(accent(for: current.title)).frame(width: 6, height: 6)
                         Text(current.title).font(.headline.bold()).lineLimit(1)
                     }
-                    countdown(feed, current)
-                        .font(.system(size: 24, weight: .heavy, design: .rounded).monospacedDigit())
-                        .foregroundStyle(accent(for: current.title))
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("종료까지").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dim)
+                        countdown(feed, current)
+                            .font(.system(size: 23, weight: .heavy, design: .rounded).monospacedDigit())
+                            .foregroundStyle(accent(for: current.title))
+                    }
+                    segmentedTimeline(current)
                     ProgressView(timerInterval: feed.time(current.start)...feed.time(current.end), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                         .tint(accent(for: current.title))
                 } else {
