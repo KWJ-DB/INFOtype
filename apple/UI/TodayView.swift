@@ -17,7 +17,7 @@ struct TodayView: View {
         .task { await reload() }
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
                 await reload()
             }
         }
