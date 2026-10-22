@@ -5,6 +5,11 @@ struct INFOtypeApp: App {
     @State private var isLoading = true
     @State private var authTicket: String?
 
+    init() {
+        FeedSync.shared.start()
+        Task { await FeedSync.shared.refreshAndSend() }
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
