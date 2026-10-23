@@ -13,7 +13,7 @@ import { CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGOR
 import { MonthView } from './MonthView';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
-const CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
+const CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
 
 export default function Schedule() {
   const tabs = [
