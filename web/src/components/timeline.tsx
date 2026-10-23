@@ -5,12 +5,12 @@ import { subjectColor, tint } from '../lib/colors';
 
 /** Muted property colours in a Notion-like palette; imported calendar colours remain source-owned. */
 export const CATEGORY_COLORS: Record<string, string> = {
-  학교: '#5b8db8',
-  학원: '#b98b45',
-  집: '#54866e',
-  개인: '#85847e',
-  대회: '#b96b60',
-  수업: '#5b8db8',
+  학교: '#86acd7',
+  학원: '#d7b77c',
+  집: '#8bbca3',
+  개인: '#aaa5bc',
+  대회: '#d9a099',
+  수업: '#86acd7',
 };
 export const MAIN_CATEGORIES = ['학교', '학원', '집', '대회'] as const;
 
@@ -20,9 +20,9 @@ export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'assessment') return CATEGORY_COLORS['학교'];
   if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS['학교'];
   if (b.kind === 'lunch') return '#8e8e93';
-  if (b.kind === 'meal') return '#5d9298';
+  if (b.kind === 'meal') return '#8fc5bf';
   if (b.kind === 'trip') return '#8b939e';
-  if (b.kind === 'session') return '#907bb7';
+  if (b.kind === 'session') return '#b6a4d8';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
   if (b.kind === 'task') {
     const s = settings.subjects.find((x) => b.title.includes(x) || (b.category ?? '').includes(x));

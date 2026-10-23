@@ -1,82 +1,69 @@
 ---
 version: 1
-name: INFOtype Notion Workspace
-description: A calm, database-first personal workspace for daily planning, school, study, projects, files and notes. Notion-inspired utility UI with readable Korean typography, restrained property colors and responsive navigation.
+name: INFOtype Soft Pastel Workspace
+description: A modern, rounded personal workspace with warm white surfaces, readable Korean typography, gently varied pastel accents, and a useful at-a-glance daily dashboard.
 colors:
-  background: "#ffffff"
-  sidebar: "#f7f6f3"
+  background: "#faf9f7"
   surface: "#ffffff"
-  surface-muted: "#fbfbfa"
-  surface-subtle: "#f7f6f3"
-  text: "#37352f"
-  text-secondary: "#787774"
-  text-tertiary: "#9b9a97"
-  border: "#e9e9e7"
-  border-strong: "#d8d7d3"
-  accent: "#2383e2"
-  accent-soft: "#e8f2fc"
-  danger: "#d44c47"
-  warning: "#b97822"
-  success: "#448361"
+  sidebar: "#f6f4f0"
+  text: "#34332f"
+  text-secondary: "#77746e"
+  border: "#eae7e1"
+  blue: "#eaf2fb"
+  mint: "#eaf5ee"
+  peach: "#f9eeeb"
+  lavender: "#f1eef7"
+  butter: "#fbf2df"
+  teal: "#e8f5f3"
+  accent: "#6d91c7"
 typography:
-  family: '"Pretendard Variable", Pretendard, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-  page-title: { size: "32px", weight: 650, line-height: 1.22, tracking: "-1px" }
-  section-title: { size: "21px", weight: 650, line-height: 1.35 }
-  body: { size: "15px", weight: 400, line-height: 1.55 }
-  caption: { size: "12px", weight: 400, line-height: 1.45 }
+  family: '"Pretendard Variable", Pretendard, Inter, system-ui, sans-serif'
+  page-title: { size: "29–35px", weight: 680, line-height: 1.2 }
+  section-title: { size: "20px", weight: 650, line-height: 1.4 }
+  body: { size: "15.5px", weight: 400, line-height: 1.6 }
+  caption: { size: "12–13px", weight: 400, line-height: 1.45 }
 radius:
-  page-panel: "7px"
-  input: "5px"
-  pill: "9999px"
+  large-card: "18px"
+  controls: "10–12px"
+  schedule-row: "12–14px"
 spacing:
-  xsmall: "4px"
   small: "8px"
   medium: "12px"
-  large: "16px"
+  large: "18px"
   section: "24px"
-interaction:
-  target-minimum: "40px desktop / 44px mobile"
-  focus-ring: "2px solid accent"
-  motion: "subtle; respect prefers-reduced-motion"
 principles:
-  - "Readable content first; avoid marketing-style hero panels."
-  - "Use white pages and a warm-grey navigation sidebar."
-  - "Prefer simple database rows, slim dividers and compact utility controls."
-  - "Use muted multi-colour property tags; preserve imported calendar colours."
-  - "Use Pretendard for Korean text with a clear title/body hierarchy."
-  - "Long labels must wrap or truncate inside their container, never escape the viewport."
-  - "Mobile navigation, dialogs, calendars and tables must work in safe-area viewports."
-  - "Loading, empty and error states are distinct; offer retry when possible."
-  - "Never silently change user data while rendering or merely opening a page."
+  - "Make it feel like a personal tool someone uses every day, not a generated admin dashboard."
+  - "Use pastel colors as meaning: class blue, recurring mint, task butter, meal lavender, change peach, external calendar teal."
+  - "Keep text high-contrast on pastel surfaces; never use pale text on pale colors."
+  - "Use rounded corners consistently, but reserve pill shapes for chips and statuses."
+  - "Use Pretendard for clear Korean text and a restrained typographic hierarchy."
+  - "Prioritize today's schedule, open tasks, study summary, and upcoming assessments on the first screen."
+  - "Use short labels, useful whitespace, and natural information density. Avoid giant decorative hero cards."
+  - "Preserve source calendar colors when rendering imported events."
+  - "Keep the mobile layout readable, safe-area-aware, and touch friendly."
+  - "Loading, empty, no-results, and network errors must be distinct."
+  - "Never silently change user data while opening or rendering a page."
 ---
 
-# INFOtype design rules
+# INFOtype design direction
 
-INFOtype is a personal command centre, not a public marketing site. Its job is to help a person know **what is happening, what needs to be done next, and where school, study and project information lives**.
+INFOtype is a personal command centre for school, time, studying, tasks, assessments and projects. Its first screen should answer: **What do I have today? What do I need to finish? What is coming up next?**
 
-## Page architecture
+## Visual language
 
-- **Today** is the start page: current schedule, remaining tasks, study progress, deadlines and available time.
-- **Schedule** merges school timetable, recurring lessons, one-off changes, personal tasks and selected imported calendars. Original imported calendar colours are data and must remain intact.
-- **Tasks** is a database view grouped by date with quick add, completion, priority and optional project/assessment links.
-- **Assessments and grades** track deadlines, preparation progress, submissions and weighted score inputs.
-- **Projects** are pages with properties, a block-based body, dated logs, related files, tasks and notes.
-- **Study, notes, files, mail and school data** are related parts of the same personal workspace. Provide clear empty states and visible connection status.
+Use a warm near-white canvas, clean white surfaces and a quiet warm-grey sidebar. The color language is pastel and semantic rather than decorative: sky blue for school, mint for recurring lessons, butter yellow for tasks, lavender for meals and study, peach for changes and rose for assessments. External calendar colors are preserved.
 
-## Visual system
+Pretendard is the preferred Korean font. Keep the hierarchy crisp: one expressive page heading, clear section names, body text around 15–16px and readable metadata at 12px or larger. Use warm dark text for contrast.
 
-Use a white document canvas and warm-grey sidebar (#f7f6f3), dark warm text (#37352f), muted secondary text (#787774), hairline borders (#e9e9e7), and one primary interaction blue (#2383e2). Status colours can be muted and semantic. Avoid gradients, bright rainbow backgrounds, large rounded pill controls, excessive shadows and stacked decorative cards.
+Cards are rounded (about 18px), schedule rows are 12–14px rounded, and controls are 10–12px rounded. Only small tags and date chips use full pill shapes. Use soft borders and very subtle hover changes rather than generic gradient hero panels or heavy shadows.
 
-Pretendard is the preferred Korean typeface, with Inter and the system sans-serif stack as fallbacks. Headings should be confident but compact; body text must be highly legible. Buttons and fields should resemble quiet database utilities. Use simple rows, subtle hover fills, restrained selection state and consistent spacing.
+## Dashboard composition
 
-## Responsive behavior
+The greeting and four compact pastel summary tiles sit above the day view. The selected-day schedule is the visual anchor. Tasks and approaching deadlines sit alongside it on desktop and below it on a narrow phone. Schedule rows retain readable time, event title, category, and state. Keep line lengths short and separate groups with whitespace.
 
-Desktop uses a persistent navigation sidebar; phones use the safe-area-aware header and bottom navigation. Menus and dialogs must fit inside the viewport and remain scrollable. Database tables and Kanban boards may scroll horizontally rather than compressing content to unreadable widths. Keep controls reachable by touch and provide visible keyboard focus.
+## Functional guardrails
 
-## Data and interaction guarantees
-
-- Loading, empty, no-results and error states are different states.
-- Failed requests must not look like an empty database; provide a retry action where practical.
-- Never modify or re-time a task simply because the user opened the app.
-- Save success, validation errors and required authentication must be explicit.
-- Preserve existing accounts, passkeys, integrations and persisted data during UI work.
+- Loading, empty, and failed requests must be visually distinct.
+- Offer retry on data failures.
+- Do not make scheduling changes merely because the user opened the app.
+- Preserve imported calendar colors, existing accounts, passkeys, integrations, and stored data.
