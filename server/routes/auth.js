@@ -92,15 +92,20 @@ const registerSchema = z.object({
   name: zText(40).min(1, '이름을 입력해 주세요.'),
   phone: z.string().min(1, '휴대전화 번호를 입력해 주세요.'),
   dob: zDate,
-  setupSecret: z.string().min(1, '등록 보안키를 입력해 주세요.'),
+  setupSecret: z.string().optional().default(''),
   agreeTerms: z.literal(true, { errorMap: () => ({ message: '개인정보 처리에 동의해 주세요.' }) }),
   noticeConsent: z.boolean().default(false),
 });
 
 router.post('/register', authLimiter, async (req, res) => {
   const body = parse(registerSchema, req.body);
-  if (!config.initialRegistrationSecret) throw unavailable('서버에 INITIAL_REGISTRATION_SECRET이 설정되지 않았어요.');
-  if (!safeEqual(body.setupSecret, config.initialRegistrationSecret)) throw new HttpError(401, '등록 보안키가 올바르지 않아요.');
+  const totalBeforeRegistration = Number((await one('SELECT count(*)::int AS c FROM users'))?.c || 0);
+  if (totalBeforeRegistration === 0) {
+    if (!config.initialRegistrationSecret) throw unavailable('첫 계정 등록을 위해 서버에 INITIAL_REGISTRATION_SECRET이 필요해요.');
+    if (!body.setupSecret || !safeEqual(body.setupSecret, config.initialRegistrationSecret)) throw new HttpError(401, '첫 계정 등록 보안키가 올바르지 않아요.');
+  } else if (!config.allowAdditionalUsers) {
+    throw forbidden('현재 회원가입이 닫혀 있어요. 관리자에게 추가 회원가입 활성화를 요청해 주세요.');
+  }
   if (body.dob > new Date().toISOString().slice(0, 10)) throw badRequest('생년월일을 확인해 주세요.');
   const phone = normalizePhone(body.phone);
   const hash = phoneHash(phone);
@@ -113,8 +118,8 @@ router.post('/register', authLimiter, async (req, res) => {
     if (user.dob_hash && user.dob_hash !== dobDigest) throw new HttpError(401, '휴대전화 번호 또는 생년월일을 확인해 주세요.');
     await exec('UPDATE users SET dob_hash=$1, display_name=$2, notice_consent=$3, consent_at=now() WHERE id=$4', [dobDigest, body.name, body.noticeConsent, user.id]);
   } else {
-    const total = Number((await one('SELECT count(*)::int AS c FROM users'))?.c || 0);
-    if (total > 0 && !config.allowAdditionalUsers) throw forbidden('이미 계정이 만들어졌어요. 등록된 패스키로 로그인해 주세요.');
+    const total = totalBeforeRegistration;
+    if (total > 0 && !config.allowAdditionalUsers) throw forbidden('현재 회원가입이 닫혀 있어요.');
     const id = uuid();
     await exec(
       `INSERT INTO users(id, phone_hash, phone_enc, dob_hash, display_name, notice_consent, consent_at, settings_json, calendar_token, created_at)
