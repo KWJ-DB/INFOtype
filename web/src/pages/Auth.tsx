@@ -127,7 +127,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     return (
       <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'linear-gradient(160deg, #f7f8ff 0%, #eef2ff 100%)', color: '#20243a', fontFamily: 'inherit' }}>
         <section style={{ width: '100%', maxWidth: 360, padding: '34px 26px 28px', borderRadius: 28, background: '#fff', boxShadow: '0 18px 55px rgba(43, 54, 100, .10)', textAlign: 'center', border: '1px solid rgba(130, 145, 190, .16)' }}>
-          <img src="/favicon.svg" alt="INFOtype" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
+          <img src="/favicon.svg?v=7" alt="INFOtype" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
           <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>INFOtype</div>
           <h1 style={{ margin: '22px 0 8px', fontSize: 21, fontWeight: 720, letterSpacing: '-.035em' }}>패스키로 안전하게 로그인</h1>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: '#737b91' }}>Face ID 또는 기기의 잠금 방식으로 본인 확인을 진행해요.</p>
@@ -148,7 +148,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       <section className="auth-art" aria-hidden="true">
         <div>
           <div className="brand" style={{ padding: 0, color: 'inherit' }}>
-            <img className="brand-mark" src="/favicon.svg" alt="" />
+            <img className="brand-mark" src="/favicon.svg?v=7" alt="" />
             INFOtype
           </div>
         </div>
