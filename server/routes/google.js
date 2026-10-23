@@ -17,7 +17,7 @@ export const googleCallbacks = Router();
 
 const SCOPES = {
   google: ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.readonly'],
-  gmail: ['https://www.googleapis.com/auth/gmail.readonly'],
+  gmail: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
 };
 const REDIRECT = { google: config.google.driveRedirect, gmail: config.google.gmailRedirect };
 
