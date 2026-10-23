@@ -147,7 +147,7 @@ export function Shell({ children }: { children: ReactNode }) {
         ))}
         <div className="sidebar-foot">
           <NavLink to="/settings" className="me-chip nav-link">
-            <span className="avatar">{initials}</span>
+            {me.avatarData ? <img className="avatar avatar-image" src={me.avatarData} alt="" /> : <span className="avatar">{initials}</span>}
             <span className="grow me-text">
               <span className="strong ellipsis" style={{ display: 'block' }}>{me.name || '내 계정'}</span>
               <span className="tiny muted">설정·연결</span>
