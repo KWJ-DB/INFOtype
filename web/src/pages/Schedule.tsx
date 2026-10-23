@@ -31,7 +31,7 @@ export default function Schedule() {
           <p>수업, 고정 일정, 이번 주 변동을 합쳐 빈 시간을 계산해요.</p>
         </div>
       </div>
-      <nav className="tabs" aria-label="일정 보기">
+      <nav className="tabs schedule-tabs" aria-label="일정 보기">
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end}>
             {t.label}
