@@ -6,13 +6,17 @@ import { subjectColor, tint } from '../lib/colors';
 /** Muted property colours in a Notion-like palette; imported calendar colours remain source-owned. */
 export const CATEGORY_COLORS: Record<string, string> = {
   학교: '#86acd7',
+  학사일정: '#a99be8',
+  국가시험: '#e5a04d',
+  지필고사: '#e5a04d',
+  수행평가: '#c5a0dc',
   학원: '#d7b77c',
   집: '#8bbca3',
   개인: '#aaa5bc',
   대회: '#d9a099',
   수업: '#86acd7',
 };
-export const MAIN_CATEGORIES = ['학교', '학원', '집', '대회'] as const;
+export const MAIN_CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회'] as const;
 
 /** Colour for a block: lessons and subject tasks by subject, external events by their calendar colour. */
 export function blockColor(b: Block, settings: Settings) {

@@ -12,6 +12,16 @@ import { useInvalidateTime } from '../components/tasks';
 type SchoolHit = { officeCode: string; officeName: string; schoolCode: string; name: string; kind: string; level: 'els' | 'mis' | 'his'; address: string };
 type Event = { date: string; title: string; detail: string; holiday: boolean; grades: number[] };
 type Meal = { date: string; meal: string; menu: string[]; calories: string };
+
+/** NEIS academic events must not be mislabeled as competitions just because they are important. */
+export function academicEventCategory(title: string) {
+  const t = title.replace(/\\s+/g, '');
+  if (/대학수학능력시험|수능|모의평가|전국연합학력평가/.test(t)) return '국가시험';
+  if (/중간고사|기말고사|지필평가|지필고사|고사기간/.test(t)) return '지필고사';
+  if (/수행평가/.test(t)) return '수행평가';
+  if (/경시대회|경진대회|대회|올림피아드|공모전/.test(t)) return '대회';
+  return '학사일정';
+}
 type Week = { days: { date: string; weekday: number; lessons: { period: number; subject: string }[] }[]; hasKey: boolean };
 
 export default function School() {
@@ -137,7 +147,7 @@ function AcademicCalendar() {
                   <div className="meta">{[e.holiday ? '휴업일' : '', e.detail].filter(Boolean).join(' · ')}</div>
                 </div>
                 {e.date >= today && (
-                  <button className="btn btn-sm btn-ghost" title="이 날 일정 변동으로 추가" onClick={async () => { if (await run(() => post('/api/weekly-schedule', { date: e.date, title: e.title, category: '학교' }), '일정에 추가했어요.')) invalidate(); }}>
+                  <button className="btn btn-sm btn-ghost" title="이 날 일정 변동으로 추가" onClick={async () => { if (await run(() => post('/api/weekly-schedule', { date: e.date, title: e.title, category: academicEventCategory(e.title) }), '일정에 추가했어요.')) invalidate(); }}>
                     <CalendarPlus /> 일정에
                   </button>
                 )}

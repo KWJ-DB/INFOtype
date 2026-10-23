@@ -52,12 +52,12 @@ router.get('/gmail/messages/:id', async (req, res) => {
   const h = (/** @type {string} */ n) => r.data.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value || '';
   let plain = '';
   let html = '';
-  /** @type {{ name: string, size: number }[]} */
+  /** @type {{ name: string, size: number, attachmentId?: string | null }[]} */
   const attachments = [];
   const walk = (/** @type {any} */ part) => {
     if (!part) return;
     const type = String(part.mimeType || '').toLowerCase();
-    if (part.filename) attachments.push({ name: part.filename, size: Number(part.body?.size || 0) });
+    if (part.filename) attachments.push({ name: part.filename, size: Number(part.body?.size || 0), attachmentId: part.body?.attachmentId || null });
     else if (part.body?.data) {
       const text = Buffer.from(part.body.data, 'base64url').toString('utf8');
       if (type === 'text/plain') plain += `${text}\n`;
@@ -72,6 +72,66 @@ router.get('/gmail/messages/:id', async (req, res) => {
 router.delete('/gmail', async (req, res) => {
   await deleteIntegration(req.session.userId, 'gmail');
   res.json({ ok: true });
+});
+
+
+/** Download a Gmail attachment through the authenticated server session. */
+router.get('/gmail/messages/:id/attachments/:attachmentId', async (req, res) => {
+  const g = await gmail(req.session.userId);
+  const messageId = String(req.params.id);
+  const attachmentId = String(req.params.attachmentId);
+  if (!/^[a-zA-Z0-9_-]{1,200}$/.test(messageId) || !/^[a-zA-Z0-9_-]{1,300}$/.test(attachmentId)) throw badRequest('잘못된 첨부파일입니다.');
+  const message = await g.users.messages.get({ userId: 'me', id: messageId, format: 'full' });
+  /** @type {{ name: string, mime: string } | null} */
+  let match = null;
+  const walk = (/** @type {any} */ part) => {
+    if (!part || match) return;
+    if (part.body?.attachmentId === attachmentId && part.filename) match = { name: String(part.filename), mime: String(part.mimeType || 'application/octet-stream') };
+    for (const child of part.parts || []) walk(child);
+  };
+  walk(message.data.payload);
+  if (!match) throw badRequest('메일에 첨부된 파일을 찾을 수 없어요.');
+  const attachmentMeta = /** @type {{ name: string, mime: string }} */ (match);
+  const downloaded = await g.users.messages.attachments.get({ userId: 'me', messageId, id: attachmentId });
+  const buffer = Buffer.from(downloaded.data.data || '', 'base64url');
+  if (buffer.length > 20 * 1024 * 1024) throw badRequest('20MB 이하 첨부파일만 다운로드할 수 있어요.');
+  res.setHeader('Content-Type', attachmentMeta.mime);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(attachmentMeta.name)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(buffer);
+});
+
+/** Gmail send: plain-text body with optional small attachments. */
+router.post('/gmail/send', async (req, res) => {
+  const body = parse(z.object({
+    to: z.string().trim().min(3).max(1000),
+    subject: z.string().max(500).default(''),
+    body: z.string().max(100000),
+    attachments: z.array(z.object({ name: z.string().min(1).max(180), mime: z.string().max(120).default('application/octet-stream'), data: z.string().max(3_000_000) })).max(5).default([]),
+  }), req.body);
+  const recipients = body.to.split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+  if (!recipients.length || recipients.some((x) => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x))) throw badRequest('받는 사람 이메일 주소를 확인해 주세요.');
+  if (body.attachments.reduce((n, a) => n + Buffer.byteLength(a.data, 'base64url'), 0) > 2 * 1024 * 1024) throw badRequest('첨부파일 전체 용량은 2MB 이하로 선택해 주세요.');
+  const g = await gmail(req.session.userId);
+  const boundary = `infotype_${Date.now().toString(36)}`;
+  const encHeader = (s) => `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`;
+  const lines = [
+    `To: ${recipients.join(', ')}`,
+    `Subject: ${encHeader(body.subject)}`,
+    'MIME-Version: 1.0',
+    ...(body.attachments.length ? [`Content-Type: multipart/mixed; boundary="${boundary}"`] : ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(body.body).toString('base64').replace(/.{1,76}/g, (line) => line + '\r\n')]),
+  ];
+  if (body.attachments.length) {
+    lines.push('', `--${boundary}`, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(body.body).toString('base64').replace(/.{1,76}/g, (line) => line + '\r\n'));
+    for (const a of body.attachments) {
+      const safe = a.name.replace(/[\r\n"]/g, '_');
+      lines.push(`--${boundary}`, `Content-Type: ${a.mime}; name="${safe}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${safe}"`, '', a.data.replace(/-/g, '+').replace(/_/g, '/').replace(/.{1,76}/g, (line) => line + '\r\n'));
+    }
+    lines.push(`--${boundary}--`);
+  }
+  const raw = Buffer.from(lines.join('\r\n')).toString('base64url');
+  const sent = await g.users.messages.send({ userId: 'me', requestBody: { raw } });
+  res.status(201).json({ ok: true, id: sent.data.id });
 });
 
 // iCloud Mail (IMAP, app-specific password) -------------------------------------

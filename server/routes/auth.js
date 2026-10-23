@@ -80,6 +80,7 @@ router.get('/status', async (req, res) => {
   res.json({
     authenticated: Boolean(req.session.userId),
     registrationOpen: users === 0 || config.allowAdditionalUsers,
+    firstRegistration: users === 0,
     setupSecretConfigured: Boolean(config.initialRegistrationSecret),
     rpId: config.rpId,
     secureOrigin: config.baseUrl.startsWith('https://') || config.baseUrl.startsWith('http://localhost'),
