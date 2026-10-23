@@ -10,10 +10,16 @@
   "lang": "ko",
   "icons": [
     {
-      "src": "/favicon.svg?v=7",
+      "src": "/icon-512.png?v=8",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg?v=8",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
