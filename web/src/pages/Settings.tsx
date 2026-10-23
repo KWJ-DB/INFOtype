@@ -342,8 +342,8 @@ function Connections() {
 
   const rows: { key: IntegrationKey; icon: string; title: string; desc: string; connect: () => void; disconnect: string; extra?: ReactNode }[] = [
     { key: 'google', icon: 'D', title: 'Google Drive', desc: '파일 저장소. 파일을 브라우저에서 내 드라이브(INFOtype 폴더)로 바로 올리고, 드라이브 앱에서 열어요', connect: () => oauth('google'), disconnect: '/api/integrations/google' },
-    { key: 'gmail', icon: 'G', title: 'Gmail', desc: '받은 메일 읽기 (읽기 전용)', connect: () => oauth('gmail'), disconnect: '/api/integrations/gmail' },
-    { key: 'icloud_mail', icon: '@', title: 'iCloud 메일', desc: 'Apple 앱 전용 암호로 받은 메일 읽기', connect: () => setForm('icloud_mail'), disconnect: '/api/integrations/icloud-mail' },
+    { key: 'gmail', icon: 'G', title: 'Gmail', desc: '받은 메일 읽기 및 Gmail 보내기 (Google OAuth 승인 필요)', connect: () => oauth('gmail'), disconnect: '/api/integrations/gmail' },
+    { key: 'icloud_mail', icon: '@', title: 'iCloud 메일', desc: 'Apple 앱 전용 암호로 받은 메일 읽기 (현재 발신은 미지원)', connect: () => setForm('icloud_mail'), disconnect: '/api/integrations/icloud-mail' },
     { key: 'apple_caldav', icon: '31', title: 'iCloud 캘린더', desc: '비공개 캘린더를 시간표에 겹쳐 보고, 할 일을 캘린더로 보내기', connect: () => setForm('apple_caldav'), disconnect: '/api/calendar/icloud', extra: c('apple_caldav') ? <IcloudCalendarPanel /> : null },
     { key: 'apple_calendar', icon: '⧉', title: 'Apple 공개 캘린더', desc: '공개로 공유한 iCloud 캘린더 링크 구독', connect: () => setForm('apple_calendar'), disconnect: '/api/calendar/apple-source' },
     { key: 'greenlamp', icon: '🟢', title: '그린램프', desc: '독서실 공부시간을 매일 공부 기록에 넣기 (어제 학습시간)', connect: () => setForm('greenlamp'), disconnect: '/api/integrations/greenlamp', extra: c('greenlamp') ? <GreenlampPanel /> : null },
