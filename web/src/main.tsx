@@ -13,8 +13,8 @@ const queryClient = new QueryClient({
       retry: (count, error) => count < 2 && ![400, 401, 403, 404].includes((error as { status?: number }).status ?? 0),
       refetchOnWindowFocus: true,
       refetchOnReconnect: true,
-      refetchInterval: 30_000,
-      refetchIntervalInBackground: false,
+      // Do not poll every query globally. Explicitly opt time-sensitive widgets into polling;
+      // otherwise playback/auth-protected routes can retrigger requests in the background.
       staleTime: 5_000,
     },
   },
