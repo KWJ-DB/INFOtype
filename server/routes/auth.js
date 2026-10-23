@@ -92,15 +92,21 @@ const registerSchema = z.object({
   name: zText(40).min(1, '이름을 입력해 주세요.'),
   phone: z.string().min(1, '휴대전화 번호를 입력해 주세요.'),
   dob: zDate,
-  setupSecret: z.string().min(1, '등록 보안키를 입력해 주세요.'),
+  setupSecret: z.string().optional().default(''),
   agreeTerms: z.literal(true, { errorMap: () => ({ message: '개인정보 처리에 동의해 주세요.' }) }),
   noticeConsent: z.boolean().default(false),
 });
 
 router.post('/register', authLimiter, async (req, res) => {
   const body = parse(registerSchema, req.body);
-  if (!config.initialRegistrationSecret) throw unavailable('서버에 INITIAL_REGISTRATION_SECRET이 설정되지 않았어요.');
-  if (!safeEqual(body.setupSecret, config.initialRegistrationSecret)) throw new HttpError(401, '등록 보안키가 올바르지 않아요.');
+  const totalUsers = Number((await one('SELECT count(*)::int AS c FROM users'))?.c || 0);
+  if (totalUsers === 0) {
+    if (!config.initialRegistrationSecret) throw unavailable('서버에 INITIAL_REGISTRATION_SECRET이 설정되지 않았어요.');
+    if (!body.setupSecret) throw badRequest('최초 계정 등록 보안키를 입력해 주세요.');
+    if (!safeEqual(body.setupSecret, config.initialRegistrationSecret)) throw new HttpError(401, '등록 보안키가 올바르지 않아요.');
+  } else if (!config.allowAdditionalUsers) {
+    throw forbidden('현재 회원가입이 닫혀 있어요. 관리자에게 회원가입 활성화를 요청해 주세요.');
+  }
   if (body.dob > new Date().toISOString().slice(0, 10)) throw badRequest('생년월일을 확인해 주세요.');
   const phone = normalizePhone(body.phone);
   const hash = phoneHash(phone);
