@@ -39,6 +39,8 @@ router.get('/recurring-events', async (req, res) => {
 });
 router.post('/recurring-events', async (req, res) => {
   const b = parse(recurringSchema, req.body);
+  const duplicate = await one(`SELECT * FROM recurring_events WHERE user_id=$1 AND title=$2 AND category=$3 AND weekday=$4 AND start_time=$5 AND end_time=$6 AND location=$7 AND color=$8 AND valid_from IS NOT DISTINCT FROM $9::date AND valid_until IS NOT DISTINCT FROM $10::date LIMIT 1`, [req.session.userId, b.title, b.category, b.weekday, b.start_time, b.end_time, b.location, b.color, b.valid_from, b.valid_until]);
+  if (duplicate) return res.json(duplicate);
   res.status(201).json(
     await one(
       `INSERT INTO recurring_events(id,user_id,title,category,weekday,start_time,end_time,location,color,valid_from,valid_until,created_at,updated_at)
@@ -121,6 +123,8 @@ router.get('/weekly-schedule', async (req, res) => {
 });
 router.post('/weekly-schedule', async (req, res) => {
   const b = parse(changeSchema, req.body);
+  const duplicate = await one(`SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date=$2 AND title=$3 AND category=$4 AND start_time=$5 AND end_time=$6 AND location=$7 LIMIT 1`, [req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location]);
+  if (duplicate) return res.json(duplicate);
   res.status(201).json(
     await one(
       `INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time,location,created_at,updated_at)
