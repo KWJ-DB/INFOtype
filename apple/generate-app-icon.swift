@@ -40,7 +40,7 @@ let tileRect = CGRect(x: 0, y: 0, width: CGFloat(size), height: CGFloat(size))
 let tilePath = CGPath(roundedRect: tileRect, cornerWidth: 280, cornerHeight: 280, transform: nil)
 cg.addPath(tilePath)
 cg.clip()
-let colors = [color(247, 248, 255), color(234, 242, 255)] as CFArray
+let colors = [color(248, 250, 255), color(234, 242, 255)] as CFArray
 let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
 cg.drawLinearGradient(gradient, start: CGPoint(x: 0, y: CGFloat(size)), end: CGPoint(x: CGFloat(size), y: 0), options: [])
 cg.resetClip()
@@ -62,7 +62,7 @@ mark.addCurve(
 )
 mark.addLine(to: CGPoint(x: 32 * scale, y: (64 - 47.5) * scale))
 cg.addPath(mark)
-cg.setStrokeColor(color(112, 202, 180))
+cg.setStrokeColor(color(105, 204, 177))
 cg.setLineWidth(7 * scale)
 cg.setLineCap(.round)
 cg.setLineJoin(.round)
@@ -72,9 +72,9 @@ cg.strokePath()
 rounded(
     CGRect(x: 16.5 * scale, y: (64 - 47.8) * scale, width: 8 * scale, height: 19 * scale),
     radius: 4 * scale,
-    fill: color(109, 137, 221)
+    fill: color(94, 121, 212)
 )
-cg.setFillColor(color(112, 140, 224))
+cg.setFillColor(color(105, 129, 222))
 cg.fillEllipse(in: CGRect(x: (20.5 - 5.2) * scale, y: (64 - 17.5 - 5.2) * scale, width: 10.4 * scale, height: 10.4 * scale))
 
 guard let image = cg.makeImage() else {
