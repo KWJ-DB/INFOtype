@@ -787,16 +787,14 @@ test('a log is a page: block body, video and bookmark blocks, and a fresh passke
   assert.equal(refused.data.code, 'PASSKEY_REQUIRED', 'a log body save asks for the passkey every time');
   assert.equal((await c.patch(`/api/projects/${project.id}/logs/${log.id}`, { title: '제목만' })).status, 200, 'title alone keeps the 10-minute window');
 
-  // Lectures: the list itself is behind a fresh passkey check every time it is opened.
+  // Lectures: a signed-in user can watch saved links without repeated passkey prompts.
   const lec = await c.post('/api/lectures', { items: [{ url: 'https://example.com/lecture-1', title: '물리1 1강', academy: '지대연', subject: '물리1', lecture_date: '2026-10-17' }] });
   assert.equal(lec.status, 201);
   assert.equal((await c.post('/api/lectures', { url: 'not a link' })).status, 400);
-  const locked = await c.get('/api/lectures');
-  assert.equal(locked.data.code, 'PASSKEY_REQUIRED', 'opening lectures asks for the passkey');
-  await pool.query(`UPDATE user_sessions SET sess=(sess::jsonb || jsonb_build_object('freshAt', $2::bigint))::json WHERE sid=$1`, [sid, Date.now()]);
   const open = await c.get('/api/lectures');
+  assert.equal(open.status, 200, 'opening lecture list does not request a passkey');
   assert.deepEqual(open.data.map((/** @type {any} */ l) => l.title), ['물리1 1강']);
-  assert.equal((await c.get('/api/lectures')).status, 403, 'the next opening asks again');
+  assert.equal((await c.get('/api/lectures')).status, 200, 'reopening lecture list remains readable without another prompt');
   await pool.query(`DELETE FROM passkeys WHERE credential_id='cred-log'`);
 });
 
