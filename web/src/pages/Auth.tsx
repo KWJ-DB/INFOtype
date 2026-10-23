@@ -6,7 +6,7 @@ import { Fingerprint, Info, KeyRound } from 'lucide-react';
 import { get, post, setCsrf } from '../lib/api';
 import { Field, useToast } from '../components/ui';
 
-type Status = { registrationOpen: boolean; setupSecretConfigured: boolean; rpId: string; secureOrigin: boolean; csrfToken: string };
+type Status = { registrationOpen: boolean; firstRegistration?: boolean; setupSecretConfigured: boolean; rpId: string; secureOrigin: boolean; csrfToken: string };
 type Origin = { x: number; y: number };
 
 /** KakaoTalk, Instagram, Facebook and LINE open links in their own browser, which cannot use passkeys. */
@@ -154,14 +154,6 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
               <QrLogin onSignedIn={onSignedIn} />
-              {status?.registrationOpen && (
-                <>
-                  <div className="divider">처음이신가요</div>
-                  <button className="btn btn-block" onClick={() => setMode('register')}>
-                    계정 만들기
-                  </button>
-                </>
-              )}
               <p className="tiny faint">비밀번호를 저장하지 않아요. 로그인 정보는 기기의 패스키(iCloud 키체인, Google 비밀번호 관리자 등)에 보관돼요.</p>
             </>
           ) : (
@@ -217,9 +209,9 @@ function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
           <input className="input" type="date" value={form.dob} onChange={set('dob')} autoComplete="bday" required />
         </Field>
       </div>
-      <Field label="등록 보안키" hint="서버를 설정할 때 정한 키예요. 다른 사람이 계정을 만들지 못하게 막아요.">
+      {status?.firstRegistration && <Field label="등록 보안키" hint="최초 계정을 만들 때만 서버 관리자에게 받은 키가 필요해요.">
         <input className="input" type="password" value={form.setupSecret} onChange={set('setupSecret')} autoComplete="off" required />
-      </Field>
+      </Field>}
       <div className="stack-sm">
         <label className="check">
           <input type="checkbox" checked={form.agreeTerms} onChange={set('agreeTerms')} required />
