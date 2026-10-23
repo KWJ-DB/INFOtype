@@ -17,13 +17,9 @@ if [ ! -f "$SOURCE_ICON" ]; then
   echo "ERROR: existing INFOtype icon not found: $SOURCE_ICON" >&2
   exit 1
 fi
-# Render the launcher icon from vector shapes at native resolution. Fall back to
-# scaling the website asset only if a local Swift toolchain is unavailable.
-if command -v swift >/dev/null 2>&1 && [ -f "./generate-app-icon.swift" ]; then
-  swift "./generate-app-icon.swift" "$ICON_DIR/AppIcon.png"
-else
-  sips -s format png -z 1024 1024 "$SOURCE_ICON" --out "$ICON_DIR/AppIcon.png" >/dev/null
-fi
+# Keep the site favicon, Safari touch icon, and native app launcher in sync.
+# Source is an RGBA PNG, suitable for sips on both the CI runner and local Macs.
+sips -s format png -z 1024 1024 "$SOURCE_ICON" --out "$ICON_DIR/AppIcon.png" >/dev/null
 if [ ! -s "$ICON_DIR/AppIcon.png" ]; then
   echo "ERROR: failed to generate native app icon." >&2
   exit 1

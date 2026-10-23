@@ -9,24 +9,18 @@ guard CommandLine.arguments.count == 2 else {
 let output = CommandLine.arguments[1]
 let size = 1024
 let scale = CGFloat(size) / 64
-guard let bitmap = NSBitmapImageRep(
-    bitmapDataPlanes: nil,
-    pixelsWide: size,
-    pixelsHigh: size,
-    bitsPerSample: 8,
-    samplesPerPixel: 4,
-    hasAlpha: false,
-    isPlanar: false,
-    colorSpaceName: .deviceRGB,
-    bytesPerRow: 0,
-    bitsPerPixel: 0
-), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
-    fputs("Could not create icon bitmap.\n", stderr)
+guard let cg = CGContext(
+    data: nil,
+    width: size,
+    height: size,
+    bitsPerComponent: 8,
+    bytesPerRow: size * 4,
+    space: CGColorSpaceCreateDeviceRGB(),
+    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+) else {
+    fputs("Could not create Core Graphics icon context.\n", stderr)
     exit(1)
 }
-NSGraphicsContext.saveGraphicsState()
-NSGraphicsContext.current = context
-let cg = context.cgContext
 cg.setAllowsAntialiasing(true)
 cg.setShouldAntialias(true)
 cg.interpolationQuality = .high
@@ -83,7 +77,11 @@ rounded(
 cg.setFillColor(color(112, 140, 224))
 cg.fillEllipse(in: CGRect(x: (20.5 - 5.2) * scale, y: (64 - 17.5 - 5.2) * scale, width: 10.4 * scale, height: 10.4 * scale))
 
-NSGraphicsContext.restoreGraphicsState()
+guard let image = cg.makeImage() else {
+    fputs("Could not render icon image.\n", stderr)
+    exit(1)
+}
+let bitmap = NSBitmapImageRep(cgImage: image)
 guard let png = bitmap.representation(using: .png, properties: [:]) else {
     fputs("Could not encode icon PNG.\n", stderr)
     exit(1)
