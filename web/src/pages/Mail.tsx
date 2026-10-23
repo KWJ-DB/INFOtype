@@ -41,7 +41,7 @@ export default function Mail() {
         if (file.size > 2 * 1024 * 1024) throw new Error('파일 하나당 2MB 이하로 첨부해 주세요.');
         const raw = new Uint8Array(await file.arrayBuffer()); let binary = '';
         for (let i = 0; i < raw.length; i += 0x8000) binary += String.fromCharCode(...raw.subarray(i, i + 0x8000));
-        return { name: file.name, mime: file.type || 'application/octet-stream', data: btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') };
+        return { name: file.name, mime: file.type || 'application/octet-stream', data: btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
       }));
       await post('/api/integrations/gmail/send', { to, subject, body, attachments });
       setSendSuccess('메일을 보냈어요.'); setCompose(false); setTo(''); setSubject(''); setBody(''); setFiles([]); await list.refetch();
