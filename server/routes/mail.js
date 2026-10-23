@@ -117,13 +117,13 @@ router.post('/gmail/send', async (req, res) => {
     `To: ${recipients.join(', ')}`,
     `Subject: ${encHeader(body.subject)}`,
     'MIME-Version: 1.0',
-    ...(body.attachments.length ? [`Content-Type: multipart/mixed; boundary="${boundary}"`] : ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(body.body).toString('base64').replace(/.{1,76}/g, '// iCloud Mail (IMAP, app-specific password) -------------------------------------\r\n')]),
+    ...(body.attachments.length ? [`Content-Type: multipart/mixed; boundary="${boundary}"`] : ['Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(body.body).toString('base64').replace(/.{1,76}/g, (line) => line + '\r\n')]),
   ];
   if (body.attachments.length) {
-    lines.push('', `--${boundary}`, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(body.body).toString('base64').replace(/.{1,76}/g, '// iCloud Mail (IMAP, app-specific password) -------------------------------------\r\n'));
+    lines.push('', `--${boundary}`, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(body.body).toString('base64').replace(/.{1,76}/g, (line) => line + '\r\n'));
     for (const a of body.attachments) {
       const safe = a.name.replace(/[\r\n"]/g, '_');
-      lines.push(`--${boundary}`, `Content-Type: ${a.mime}; name="${safe}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${safe}"`, '', a.data.replace(/-/g, '+').replace(/_/g, '/').replace(/.{1,76}/g, '// iCloud Mail (IMAP, app-specific password) -------------------------------------\r\n'));
+      lines.push(`--${boundary}`, `Content-Type: ${a.mime}; name="${safe}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${safe}"`, '', a.data.replace(/-/g, '+').replace(/_/g, '/').replace(/.{1,76}/g, (line) => line + '\r\n'));
     }
     lines.push(`--${boundary}--`);
   }
