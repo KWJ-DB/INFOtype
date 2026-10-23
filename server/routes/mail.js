@@ -82,6 +82,7 @@ router.get('/gmail/messages/:id/attachments/:attachmentId', async (req, res) => 
   const attachmentId = String(req.params.attachmentId);
   if (!/^[a-zA-Z0-9_-]{1,200}$/.test(messageId) || !/^[a-zA-Z0-9_-]{1,300}$/.test(attachmentId)) throw badRequest('잘못된 첨부파일입니다.');
   const message = await g.users.messages.get({ userId: 'me', id: messageId, format: 'full' });
+  /** @type {{ name: string, mime: string } | null} */
   let match = null;
   const walk = (/** @type {any} */ part) => {
     if (!part || match) return;
