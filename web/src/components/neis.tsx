@@ -5,7 +5,7 @@ import { get, post } from '../lib/api';
 import { useAction } from './ui';
 import { useInvalidateTime } from './tasks';
 import { changeText, type TimetableChange } from '../lib/types';
-import { longDate, shortDate, WEEKDAYS } from '../lib/format';
+import { shortDate, WEEKDAYS } from '../lib/format';
 
 export type SchoolStatus = { configured: boolean; comcigan: boolean; hasKey: boolean; grade: string; class: string; schoolName: string };
 
