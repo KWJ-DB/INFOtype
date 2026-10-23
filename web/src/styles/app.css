@@ -3115,3 +3115,40 @@ h3 { font-size: 16px; }
 @media (max-width: 640px) {
   .home-agenda-row { grid-template-columns: minmax(65px, 78px) 34px minmax(0, 1fr) auto; }
 }
+
+
+/* A task and its subtasks are one vertical card at every breakpoint. */
+.task { flex-wrap: wrap; }
+.task-main { flex: 1 1 0; }
+.task-subchecks {
+  flex: 1 1 calc(100% - 52px);
+  min-width: 0;
+  margin-left: 51px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 7px;
+}
+.task-subcheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.task-subcheck-box { flex: none; }
+@media (max-width: 640px) {
+  .task-subchecks { flex-basis: calc(100% - 46px); margin-left: 46px; }
+  .task-subcheck { min-height: 40px; padding: 7px 9px; font-size: 13.5px; }
+}
