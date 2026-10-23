@@ -9,7 +9,7 @@ struct SiteLogo: View {
             RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0xF7F8FF), Color(hex: 0xEAF2FF)],
+                        colors: [Color(hex: 0xF8FAFF), Color(hex: 0xEAF2FF)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -18,7 +18,7 @@ struct SiteLogo: View {
             LogoPageBracket()
                 .stroke(
                     LinearGradient(
-                        colors: [Color(hex: 0x91DCC8), Color(hex: 0x69C4AF)],
+                        colors: [Color(hex: 0x8CE0C9), Color(hex: 0x53BFA7)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -30,7 +30,7 @@ struct SiteLogo: View {
             Circle()
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0x7897EC), Color(hex: 0x647FD0)],
+                        colors: [Color(hex: 0x8099F0), Color(hex: 0x5E79D4)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
@@ -39,7 +39,7 @@ struct SiteLogo: View {
                 .offset(x: -size * 0.18, y: -size * 0.23)
 
             Capsule()
-                .fill(Color(hex: 0x6D89DD))
+                .fill(Color(hex: 0x5E79D4))
                 .frame(width: size * 0.125, height: size * 0.31)
                 .offset(x: -size * 0.18, y: size * 0.16)
         }
