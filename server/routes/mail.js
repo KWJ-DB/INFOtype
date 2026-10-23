@@ -52,7 +52,7 @@ router.get('/gmail/messages/:id', async (req, res) => {
   const h = (/** @type {string} */ n) => r.data.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value || '';
   let plain = '';
   let html = '';
-  /** @type {{ name: string, size: number }[]} */
+  /** @type {{ name: string, size: number, attachmentId?: string | null }[]} */
   const attachments = [];
   const walk = (/** @type {any} */ part) => {
     if (!part) return;
@@ -91,11 +91,12 @@ router.get('/gmail/messages/:id/attachments/:attachmentId', async (req, res) => 
   };
   walk(message.data.payload);
   if (!match) throw badRequest('메일에 첨부된 파일을 찾을 수 없어요.');
+  const attachmentMeta = /** @type {{ name: string, mime: string }} */ (match);
   const downloaded = await g.users.messages.attachments.get({ userId: 'me', messageId, id: attachmentId });
   const buffer = Buffer.from(downloaded.data.data || '', 'base64url');
   if (buffer.length > 20 * 1024 * 1024) throw badRequest('20MB 이하 첨부파일만 다운로드할 수 있어요.');
-  res.setHeader('Content-Type', match.mime);
-  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(match.name)}`);
+  res.setHeader('Content-Type', attachmentMeta.mime);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(attachmentMeta.name)}`);
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(buffer);
 });
