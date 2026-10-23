@@ -3224,3 +3224,144 @@ h3 { font-size: 16px; }
     box-shadow: none !important;
   }
 }
+
+
+/* Final UI polish: keep visible checkboxes small while preserving a generous hit area. */
+.task {
+  gap: 10px;
+  margin: 6px 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+}
+.task-check {
+  position: relative;
+  flex: 0 0 20px;
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  margin: 3px 0 0;
+  padding: 0 !important;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid #b5bfcc;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.task-check::after {
+  content: "";
+  position: absolute;
+  inset: -10px -9px;
+  border-radius: 10px;
+}
+.task-check svg {
+  width: 12px !important;
+  height: 12px !important;
+  pointer-events: none;
+}
+.task-check[aria-checked='true'] {
+  background: var(--accent, #6257e5);
+  border-color: var(--accent, #6257e5);
+}
+.task-check.high:not([aria-checked='true']) { border-color: #d27770; }
+.task-check:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--focus) 32%, transparent);
+  outline-offset: 2px;
+}
+.check input[type='checkbox'],
+.stack-sm input[type='checkbox'] {
+  width: 17px !important;
+  min-width: 17px !important;
+  height: 17px !important;
+  min-height: 17px !important;
+  padding: 0;
+  border-radius: 5px;
+}
+.check input[type='checkbox']:checked,
+.stack-sm input[type='checkbox']:checked { background-size: 11px 11px; }
+.task-subchecks {
+  flex: 1 1 calc(100% - 30px);
+  margin-left: 30px;
+  gap: 6px;
+}
+.task-subcheck {
+  min-height: 32px;
+  padding: 5px 9px;
+  gap: 7px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.task-subcheck-box {
+  display: inline-grid;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: white;
+}
+.task-subcheck.is-done .task-subcheck-box {
+  background: var(--accent, #6257e5);
+  border-color: var(--accent, #6257e5);
+}
+@media (max-width: 640px) {
+  .task { gap: 9px; margin: 6px 5px; padding: 10px 9px; }
+  .task-check {
+    flex-basis: 19px;
+    width: 19px !important;
+    min-width: 19px !important;
+    height: 19px !important;
+    min-height: 19px !important;
+    border-radius: 6px;
+  }
+  .task-check svg { width: 11px !important; height: 11px !important; }
+  .check input[type='checkbox'],
+  .stack-sm input[type='checkbox'] {
+    width: 18px !important;
+    min-width: 18px !important;
+    height: 18px !important;
+    min-height: 18px !important;
+  }
+  .task-main { min-width: 0; }
+  .task-title { font-size: 15.5px; }
+  .task-subchecks { flex-basis: calc(100% - 28px); margin-left: 28px; }
+  .task-subcheck { min-height: 30px; padding: 5px 8px; font-size: 12.5px; }
+}
+
+/* Keep the focus state inside the schedule switcher rather than a second, oversized oval. */
+.schedule-tabs a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--focus) 55%, transparent);
+  outline-offset: -2px;
+}
+
+/* Passkey loading stays gently alive; do not let the expanding halo grow into a large ring. */
+.key-pulse {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 22%, transparent);
+  animation: key-pulse-soft 1.25s ease-in-out infinite;
+}
+@keyframes key-pulse-soft {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+
+/* Prevent mid-sized browser windows from leaving dashboard panels squeezed beside a nav rail. */
+@media (max-width: 1024px) {
+  .layout-2,
+  .layout-side,
+  .home-more {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .main .page,
+  .main .panel,
+  .main .layout-2 > *,
+  .main .home-more > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+@media (max-width: 700px) {
+  .schedule-tabs { width: 100%; }
+  .schedule-tabs a { padding-inline: 8px !important; }
+}
