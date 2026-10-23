@@ -47,7 +47,7 @@ const BELL = [
 export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin) => Promise<void> }) {
   const toast = useToast();
   const { data: status } = useQuery({ queryKey: ['auth-status'], queryFn: () => get<Status>('/api/auth/status') });
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(() => window.location.pathname.replace(/\\/+$/, '') === '/register' ? 'register' : 'login');
   const [busy, setBusy] = useState(false);
   const [nativeError, setNativeError] = useState('');
   const nativeHandoff = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('native') === '1';
@@ -58,6 +58,22 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   useEffect(() => {
     if (status) setCsrf(status.csrfToken);
   }, [status]);
+
+  useEffect(() => {
+    const syncRoute = () => setMode(window.location.pathname.replace(/\\/+$/, '') === '/register' ? 'register' : 'login');
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
+
+  function openRegistration() {
+    window.history.pushState({}, '', '/register');
+    setMode('register');
+  }
+
+  function openLogin() {
+    window.history.pushState({}, '', '/');
+    setMode('login');
+  }
 
   // The native app opens a fresh, private system browser session with ?native=1.
   // Start WebAuthn as soon as that page is ready, so the passkey sheet appears
@@ -154,10 +170,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
               <QrLogin onSignedIn={onSignedIn} />
+              {status?.registrationOpen ? <button type="button" className="btn btn-ghost btn-block" onClick={openRegistration}>새 계정 만들기</button> : <p className="tiny muted">회원가입은 별도 링크에서 관리자 설정 후 이용할 수 있어요.</p>}
               <p className="tiny faint">비밀번호를 저장하지 않아요. 로그인 정보는 기기의 패스키(iCloud 키체인, Google 비밀번호 관리자 등)에 보관돼요.</p>
             </>
           ) : (
-            <Register status={status} onBack={() => setMode('login')} />
+            <Register status={status} onBack={openLogin} />
           )}
         </div>
       </section>
@@ -186,17 +203,16 @@ function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
     }
   }
 
+  if (status && !status.registrationOpen) return <div className="stack"><h1>회원가입</h1><div className="notice notice-warn"><Info /><span>현재 새 계정 등록이 닫혀 있어요. 관리자 설정에서 추가 회원가입을 켜야 해요.</span></div><button type="button" className="btn btn-primary btn-block" onClick={onBack}>로그인으로 돌아가기</button></div>;
+
   return (
     <form className="stack" onSubmit={submit}>
       <div className="stack-sm">
         <h1>계정 만들기</h1>
         <p className="muted">한 번만 등록하면, 다음부터는 패스키로 바로 들어와요.</p>
       </div>
-      {status && !status.setupSecretConfigured && (
-        <div className="notice notice-warn">
-          <Info />
-          <span>서버에 등록 보안키(INITIAL_REGISTRATION_SECRET)가 아직 설정되지 않았어요.</span>
-        </div>
+      {status?.firstRegistration && !status.setupSecretConfigured && (
+        <div className="notice notice-warn"><Info /><span>첫 계정 생성을 위해 서버에 INITIAL_REGISTRATION_SECRET이 필요해요.</span></div>
       )}
       <Field label="이름">
         <input className="input" value={form.name} onChange={set('name')} autoComplete="name" required maxLength={40} />
@@ -209,7 +225,7 @@ function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
           <input className="input" type="date" value={form.dob} onChange={set('dob')} autoComplete="bday" required />
         </Field>
       </div>
-      {status?.firstRegistration && <Field label="등록 보안키" hint="최초 계정을 만들 때만 서버 관리자에게 받은 키가 필요해요.">
+      {status?.firstRegistration && <Field label="등록 보안키" hint="첫 계정 생성에만 필요해요.">
         <input className="input" type="password" value={form.setupSecret} onChange={set('setupSecret')} autoComplete="off" required />
       </Field>}
       <div className="stack-sm">
