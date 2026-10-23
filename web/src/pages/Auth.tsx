@@ -115,7 +115,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       <section className="auth-art" aria-hidden="true">
         <div>
           <div className="brand" style={{ padding: 0, color: 'inherit' }}>
-            <img className="brand-mark" src="/favicon.svg" alt="" style={{ filter: 'invert(1) hue-rotate(180deg)' }} />
+            <img className="brand-mark" src="/favicon.svg" alt="" />
             INFOtype
           </div>
         </div>
