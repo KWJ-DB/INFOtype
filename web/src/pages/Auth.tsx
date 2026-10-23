@@ -47,7 +47,7 @@ const BELL = [
 export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin) => Promise<void> }) {
   const toast = useToast();
   const { data: status } = useQuery({ queryKey: ['auth-status'], queryFn: () => get<Status>('/api/auth/status') });
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(() => window.location.pathname === '/register' ? 'register' : 'login');
   const [busy, setBusy] = useState(false);
   const [nativeError, setNativeError] = useState('');
   const nativeHandoff = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('native') === '1';
@@ -58,6 +58,17 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   useEffect(() => {
     if (status) setCsrf(status.csrfToken);
   }, [status]);
+
+  useEffect(() => {
+    const syncModeFromPath = () => setMode(window.location.pathname === '/register' ? 'register' : 'login');
+    window.addEventListener('popstate', syncModeFromPath);
+    return () => window.removeEventListener('popstate', syncModeFromPath);
+  }, []);
+
+  function goToLogin() {
+    window.history.replaceState({}, '', '/');
+    setMode('login');
+  }
 
   // The native app opens a fresh, private system browser session with ?native=1.
   // Start WebAuthn as soon as that page is ready, so the passkey sheet appears
@@ -154,10 +165,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
               <QrLogin onSignedIn={onSignedIn} />
+              {status?.registrationOpen && <p className="auth-register-link">처음 오셨나요? <a href="/register">새 계정 만들기</a></p>}
               <p className="tiny faint">비밀번호를 저장하지 않아요. 로그인 정보는 기기의 패스키(iCloud 키체인, Google 비밀번호 관리자 등)에 보관돼요.</p>
             </>
           ) : (
-            <Register status={status} onBack={() => setMode('login')} />
+            !status ? <div className="stack-sm"><h1>회원가입 확인 중</h1><p className="muted">서버에서 가입 가능 여부를 확인하고 있어요.</p></div> : status.registrationOpen ? <Register status={status} onBack={goToLogin} /> : <div className="stack-sm"><h1>회원가입이 닫혀 있어요</h1><p className="muted">현재 새 계정 등록이 허용되지 않았어요. 관리자에게 회원가입 활성화를 요청해 주세요.</p><button type="button" className="btn btn-primary btn-block" onClick={goToLogin}>로그인으로 돌아가기</button></div>
           )}
         </div>
       </section>
