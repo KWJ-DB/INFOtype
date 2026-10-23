@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CheckSquare, Mail as MailIcon, Paperclip, RefreshCw } from 'lucide-react';
-import { get } from '../lib/api';
+import { ArrowLeft, CheckSquare, Mail as MailIcon, Paperclip, RefreshCw, Send, X } from 'lucide-react';
+import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { bytes, relativeTime, todayKST } from '../lib/format';
 import type { MailMessage, MailSummary } from '../lib/types';
-import { Empty, Segmented, Skeleton } from '../components/ui';
+import { Empty, Field, Segmented, Skeleton } from '../components/ui';
 import { TaskDialog } from '../components/tasks';
 
 type Provider = 'gmail' | 'icloud';
@@ -23,21 +23,56 @@ export default function Mail() {
   const [provider, setProvider] = useState<Provider>(connected.gmail || !connected.icloud ? 'gmail' : 'icloud');
   const [selected, setSelected] = useState<string | null>(null);
   const [toTask, setToTask] = useState<MailMessage | null>(null);
+  const [compose, setCompose] = useState(false);
+  const [to, setTo] = useState('');
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [sendSuccess, setSendSuccess] = useState('');
   const list = useQuery({ queryKey: ['mail', provider], queryFn: () => get<{ messages: MailSummary[] }>(BASE[provider]), enabled: connected[provider], staleTime: 60_000 });
   const message = useQuery({ queryKey: ['mail', provider, selected], queryFn: () => get<MailMessage>(`${BASE[provider]}/${selected}`), enabled: Boolean(selected) });
+
+  async function sendMail(e: FormEvent) {
+    e.preventDefault(); setSending(true); setSendError(''); setSendSuccess('');
+    try {
+      const attachments = await Promise.all(files.map(async (file) => {
+        if (file.size > 2 * 1024 * 1024) throw new Error('파일 하나당 2MB 이하로 첨부해 주세요.');
+        const raw = new Uint8Array(await file.arrayBuffer()); let binary = '';
+        for (let i = 0; i < raw.length; i += 0x8000) binary += String.fromCharCode(...raw.subarray(i, i + 0x8000));
+        return { name: file.name, mime: file.type || 'application/octet-stream', data: btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') };
+      }));
+      await post('/api/integrations/gmail/send', { to, subject, body, attachments });
+      setSendSuccess('메일을 보냈어요.'); setCompose(false); setTo(''); setSubject(''); setBody(''); setFiles([]); await list.refetch();
+    } catch (err) { setSendError((err as Error).message || '메일을 보내지 못했어요.'); }
+    finally { setSending(false); }
+  }
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>메일</h1>
-          <p>Gmail과 iCloud 메일을 읽기 전용으로 모아 봐요. 메일을 바로 할 일로 바꿀 수 있어요.</p>
+          <p>Gmail과 iCloud 메일을 모아 보고, 첨부파일을 받고 Gmail에서 새 메일을 보낼 수 있어요.</p>
         </div>
         <div className="row">
           <Segmented<Provider> label="메일 계정" value={provider} onChange={(p) => { setProvider(p); setSelected(null); }} options={[{ value: 'gmail', label: 'Gmail' }, { value: 'icloud', label: 'iCloud' }]} />
           {connected[provider] && <button className="icon-btn" onClick={() => list.refetch()} aria-label="새로고침"><RefreshCw /></button>}
+          {connected.gmail && <button className="btn btn-primary btn-sm" onClick={() => { setProvider('gmail'); setSelected(null); setCompose(true); }}><Send size={15}/> 새 메일</button>}
         </div>
       </div>
+      {sendSuccess && <div className="notice notice-ok" role="status">{sendSuccess}</div>}
+      {compose && <form className="panel panel-pad stack" onSubmit={sendMail}>
+        <div className="between"><h2>새 메일 · Gmail</h2><button type="button" className="icon-btn" onClick={() => setCompose(false)} aria-label="작성 닫기"><X /></button></div>
+        <Field label="받는 사람" hint="여러 명은 쉼표로 구분해 주세요."><input className="input" type="text" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@example.com" required /></Field>
+        <Field label="제목"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={500} /></Field>
+        <Field label="내용"><textarea className="input" value={body} onChange={(e) => setBody(e.target.value)} rows={7} style={{ resize: 'vertical' }} /></Field>
+        <Field label="첨부파일" hint="최대 5개, 전체 2MB 이하"><input className="input" type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, 5))} /></Field>
+        {files.length > 0 && <div className="row-wrap">{files.map((f) => <span className="badge" key={`${f.name}-${f.size}`}>{f.name} · {bytes(f.size)}</span>)}</div>}
+        {sendError && <p className="danger-text small" role="alert">{sendError}</p>}
+        <div className="row"><button className="btn btn-primary" disabled={sending}>{sending ? '보내는 중…' : <><Send size={15}/> 보내기</>}</button><button type="button" className="btn" onClick={() => setCompose(false)}>취소</button></div>
+      </form>}
       {!connected[provider] ? (
         <div className="panel">
           <Empty icon={<MailIcon />} title={`${provider === 'gmail' ? 'Gmail' : 'iCloud 메일'}이 연결되지 않았어요`} action={<Link to="/settings/connections" className="btn btn-primary btn-sm">연결하러 가기</Link>}>
@@ -70,7 +105,7 @@ export default function Mail() {
                 </div>
                 <div><button className="btn btn-sm" onClick={() => setToTask(message.data!)}><CheckSquare /> 할 일로 만들기</button></div>
                 {message.data.attachments.length > 0 && (
-                  <div className="row-wrap">{message.data.attachments.map((a) => <span key={a.name} className="badge"><Paperclip size={12} /> {a.name} {a.size ? bytes(a.size) : ''}</span>)}</div>
+                  <div className="row-wrap">{message.data.attachments.map((a) => <span key={a.name} className="badge"><Paperclip size={12} /> {provider === 'gmail' && a.attachmentId ? <a href={`${BASE.gmail}/${message.data!.id}/attachments/${a.attachmentId}`}>{a.name}</a> : a.name} {a.size ? bytes(a.size) : ''}</span>)}</div>
                 )}
                 <div className="pre" style={{ lineHeight: 1.7, maxWidth: '75ch' }}>{message.data.body || '(본문 없음)'}</div>
               </article>
