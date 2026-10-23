@@ -176,9 +176,28 @@ function Profile() {
   const { me, refresh } = useSession();
   const run = useAction();
   const [name, setName] = useState(me.name);
+  const [avatarData, setAvatarData] = useState(me.avatarData || '');
+  const [avatarError, setAvatarError] = useState('');
+  async function chooseAvatar(file?: File) {
+    setAvatarError('');
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setAvatarError('PNG, JPG 또는 WebP 사진만 사용할 수 있어요.'); return; }
+    if (file.size > 900 * 1024) { setAvatarError('사진은 900KB 이하로 선택해 주세요.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => setAvatarData(String(reader.result || ''));
+    reader.onerror = () => setAvatarError('사진을 읽지 못했어요. 다시 선택해 주세요.');
+    reader.readAsDataURL(file);
+  }
   return (
     <Section title="프로필">
-      <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => patch('/api/me', { name }), '저장했어요.')) refresh(); }}>
+      <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => patch('/api/me', { name, avatarData: avatarData || null }), '프로필을 저장했어요.')) refresh(); }}>
+        <Field label="프로필 사진">
+          <div className="profile-photo-row">
+            {avatarData ? <img className="profile-photo-preview" src={avatarData} alt="프로필 미리보기" /> : <div className="profile-photo-preview profile-photo-empty" aria-label="프로필 사진 없음">{(name || 'IT').slice(0, 1)}</div>}
+            <div className="stack-sm"><input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void chooseAvatar(e.target.files?.[0])} /><p className="tiny muted">PNG, JPG, WebP · 900KB 이하</p>{avatarData && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAvatarData('')}>사진 제거</button>}</div>
+          </div>
+          {avatarError && <p className="danger-text small" role="alert">{avatarError}</p>}
+        </Field>
         <Field label="이름"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required /></Field>
         <Field label="휴대전화" hint="등록할 때 쓴 번호예요. 암호화되어 보관돼요."><input className="input" value={me.phone} disabled /></Field>
         <p className="tiny muted">가입 {relativeTime(me.createdAt)}</p>
