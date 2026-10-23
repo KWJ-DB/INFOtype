@@ -26,3 +26,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS weekly_schedule_no_exact_duplicates
 CREATE UNIQUE INDEX IF NOT EXISTS recurring_events_no_exact_duplicates
   ON public.recurring_events(user_id, title, category, weekday, start_time, end_time, location, color,
     (COALESCE(valid_from, DATE '0001-01-01')), (COALESCE(valid_until, DATE '9999-12-31')));
+
+-- Remove only exact duplicate tasks; retain the oldest row and all non-identical work.
+WITH ranked AS (
+  SELECT id, row_number() OVER (
+    PARTITION BY user_id, title, description, due_date, start_time, duration_minutes, category,
+      completed, priority, project_id, assessment_id, deadline, recurrence, subtasks, all_day
+    ORDER BY created_at, id
+  ) AS rn
+  FROM public.tasks
+)
+DELETE FROM public.tasks t USING ranked r WHERE t.id=r.id AND r.rn>1;
