@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Info, Shuffle } from 'lucide-react';
+import { ChevronRight, Info, Shuffle } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useAction } from './ui';
 import { useInvalidateTime } from './tasks';
 import { changeText, type TimetableChange } from '../lib/types';
-import { longDate } from '../lib/format';
+import { longDate, shortDate, WEEKDAYS } from '../lib/format';
 
 export type SchoolStatus = { configured: boolean; comcigan: boolean; hasKey: boolean; grade: string; class: string; schoolName: string };
 
@@ -51,24 +51,26 @@ export type ChangedDay = { date: string; weekday: number; items: TimetableChange
 export function TimetableChanges({ limit = 4 }: { limit?: number }) {
   const { data } = useQuery({ queryKey: ['timetable-changes'], queryFn: () => get<ChangedDay[]>('/api/schedule/changes'), staleTime: 5 * 60_000 });
   if (!data?.length) return null;
+  const days = data.slice(0, limit);
+  const totalChanges = days.reduce((sum, day) => sum + day.items.length, 0);
   return (
-    <section className="notice notice-change" aria-label="바뀐 시간표">
-      <Shuffle />
-      <div className="stack-sm">
-        <strong>바뀐 시간표</strong>
-        {data.slice(0, limit).map((d) => (
-          <div key={d.date} className="change-day small">
-            <b>{longDate(d.date)}</b>
-            <ul className="change-lines">
-              {d.items.map((c) => (
-                <li key={`${c.period}-${c.type}`}>
-                  {c.period > 0 && `${c.period}교시 `}{changeText(c)}
-                </li>
-              ))}
-            </ul>
+    <section className="timetable-changes" aria-label="바뀐 시간표">
+      <div className="timetable-changes-head">
+        <span className="timetable-changes-icon"><Shuffle size={15} /></span>
+        <strong>시간표 변경</strong>
+        <span className="timetable-changes-count">{totalChanges}건</span>
+        <Link to="/schedule" className="timetable-changes-link">주간 시간표 <ChevronRight size={14} /></Link>
+      </div>
+      <div className="timetable-changes-list">
+        {days.map((d) => (
+          <div key={d.date} className="timetable-change-row">
+            <b className="timetable-change-date">{shortDate(d.date)} <span>{WEEKDAYS[d.weekday]}</span></b>
+            <span className="timetable-change-detail">
+              {d.items.map((c) => `${c.period > 0 ? `${c.period}교시 ` : ''}${changeText(c)}`).join(' · ')}
+            </span>
           </div>
         ))}
-        {data.length > limit && <span className="small muted">외 {data.length - limit}일</span>}
+        {data.length > limit && <span className="timetable-change-more">+{data.length - limit}일</span>}
       </div>
     </section>
   );

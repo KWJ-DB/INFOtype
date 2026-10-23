@@ -200,16 +200,6 @@ export default function Today() {
                   ))}
                   {visibleBlocks.length === 0 && <Empty title="등록된 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>}>학교 시간표와 일정을 연결하면 여기에 보여요.</Empty>}
                 </div>
-                <div className="home-agenda-footer">
-                  <div className="home-summary-icon"><CalendarDays size={17} /></div>
-                  <div><b>빈 시간 요약</b><small>할 일을 넣을 수 있는 시간</small></div>
-                  <strong>{durationLabel(freeLeft)}</strong>
-                </div>
-                <div className="home-agenda-footer meal-summary">
-                  <div className="home-summary-icon"><Utensils size={17} /></div>
-                  <div><b>오늘의 급식·종일 일정</b><small>{[...day.allDay, ...day.blocks.filter((b) => b.kind === 'meal' || b.kind === 'lunch')].map((b) => blockTitle(b)).join(' · ') || '학교 급식 정보가 연결되면 표시돼요'}</small></div>
-                  <Link to="/school" aria-label="학교 정보 보기">›</Link>
-                </div>
               </>
             )}
           </div>
