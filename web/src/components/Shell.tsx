@@ -116,14 +116,14 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [location.pathname]);
 
   const initials = (me.name || 'IT').slice(0, me.name && /[가-힣]/.test(me.name) ? 1 : 2);
-  const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2], nav[1].items[0]], [nav]);
+  const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2]], [nav]);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="주 메뉴">
         <div className="brand">
-          <img className="brand-mark" src="/favicon.svg?v=7?v=7" alt="" />
+          <img className="brand-mark" src="/favicon.svg?v=8" alt="" />
           <span className="brand-name">INFOtype</span>
         </div>
         <button className="search-trigger" onClick={() => setPalette(true)} aria-label="검색하거나 이동">
@@ -159,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="mobile-top">
         <div className="brand" style={{ padding: 0 }}>
-          <img className="brand-mark" src="/favicon.svg?v=7?v=7" alt="" />
+          <img className="brand-mark" src="/favicon.svg?v=8" alt="" />
           INFOtype
         </div>
         <div className="row">
@@ -181,6 +181,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <span>{t.label.split('·')[0]}</span>
           </NavLink>
         ))}
+        <button className="tab" onClick={() => setPalette(true)} aria-label="통합 검색" aria-haspopup="dialog">
+          <Search />
+          <span>검색</span>
+        </button>
         <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog">
           <MenuIcon />
           <span>전체</span>
