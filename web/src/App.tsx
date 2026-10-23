@@ -68,6 +68,7 @@ export function App() {
   const { data: me, isLoading, error, refetch } = useMeQuery();
   const qc = useQueryClient();
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
+  const [welcome, setWelcome] = useState(false);
   const [locking, setLocking] = useState(() => !isNativeApp && !isUnlocked());
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export function App() {
           setReveal(origin);
           await qc.invalidateQueries();
           await refetch();
+          setWelcome(true);
         }}
       />
     );
@@ -122,6 +124,12 @@ export function App() {
   return (
     <SessionProvider me={me}>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
+      {welcome && <div className="login-welcome" role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setWelcome(false); }}>
+        <div className="login-welcome-card">
+          <div className="login-welcome-avatar">{me.avatarData ? <img src={me.avatarData} alt="" /> : <span>{(me.name || 'IT').slice(0, 1)}</span>}<span className="login-welcome-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></span></div>
+          <h1>다시 오셨네요, {me.name || '반가워요'}</h1><p>안전하게 로그인했어요.</p>
+        </div>
+      </div>}
       <Shell>
         <Suspense fallback={<PageFallback />}>
           <Routes>
