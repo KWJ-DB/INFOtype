@@ -2956,3 +2956,162 @@ h3 { font-size: 16px; }
 .tasks-page .date-group { display:flex; align-items:center; gap:12px; }
 .tasks-page .date-group > span:first-child { overflow-wrap:anywhere; }
 @media (min-width:641px) and (max-width:1100px) { .tasks-page { max-width:100%; } }
+
+
+/* Final layout fix based on real phone/iPad widths: avoid desktop sidebar stealing
+   width from portrait tablets and mid-size mobile browsers. */
+@media (max-width: 1024px) {
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    min-height: 100dvh;
+    background: var(--bg);
+  }
+  .sidebar { display: none !important; }
+  .mobile-top {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    min-height: 68px;
+    padding: calc(8px + env(safe-area-inset-top)) clamp(16px, 3vw, 28px) 8px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  .mobile-top .brand { padding: 0; gap: 11px; font-size: 20px; font-weight: 760; }
+  .mobile-top .brand-mark { width: 42px; height: 42px; }
+  .mobile-top .row { gap: 8px; }
+  .mobile-top .icon-btn { width: 48px; min-width: 48px; height: 48px; min-height: 48px; }
+  .mobile-top .icon-btn svg { width: 25px; height: 25px; }
+  .main { min-width: 0; width: 100%; max-width: 100%; padding: 20px clamp(18px, 3.5vw, 32px) calc(108px + env(safe-area-inset-bottom)); }
+  .page { width: 100%; max-width: 100%; min-width: 0; }
+  .tabbar {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 50;
+    min-height: 78px;
+    padding: 7px clamp(6px, 2vw, 18px) calc(8px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    border-top: 1px solid var(--line);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    box-shadow: 0 -4px 18px rgba(20, 31, 50, .07);
+  }
+  .tab {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 60px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .tab svg { width: 29px; height: 29px; }
+  .tab span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .tab[aria-current='page'] { color: var(--accent, var(--primary)); background: color-mix(in srgb, var(--accent, var(--primary)) 9%, transparent); font-weight: 750; }
+  .tab[aria-current='page'] svg { stroke-width: 2.5; }
+  .page-actions { flex-wrap: wrap; }
+  .page-actions .btn { min-height: 46px; }
+  .tabs a, .tabs button { min-height: 46px; font-size: 15px; }
+  .segmented button { min-height: 46px; font-size: 15px; }
+  .home-agenda-row { grid-template-columns: minmax(88px, 112px) 42px minmax(0, 1fr) auto; gap: 10px; min-height: 82px; padding: 14px 13px; }
+  .home-agenda-open { display: none !important; }
+  .home-agenda-time { font-size: 13.5px; white-space: normal; line-height: 1.4; }
+  .home-subject-icon { width: 40px; height: 40px; font-size: 22px; }
+  .home-agenda-main b { font-size: 16.5px; line-height: 1.4; }
+  .home-agenda-main small { font-size: 13.5px; }
+  .home-countdown { font-size: 13.5px; }
+  .task { flex-wrap: wrap; align-items: flex-start; }
+  .task-main { flex: 1 1 0; }
+  .task-subchecks { flex: 1 1 calc(100% - 52px); min-width: 0; margin-left: 51px; display: flex; flex-wrap: wrap; align-items: stretch; gap: 7px; }
+  .task-subcheck { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); color: var(--ink-2); font-size: 14px; line-height: 1.4; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .task-subcheck-box { flex: none; }
+  .task-title { font-size: 17px; }
+  .task-meta { font-size: 13.5px; }
+  .quick-add { flex-wrap: wrap; }
+  .quick-add .grow { min-width: 180px; }
+  .all-menu-link { min-height: 58px; font-size: 15px !important; }
+  .all-menu-link > svg { width: 24px !important; height: 24px !important; flex-basis: 24px; }
+}
+
+/* Tablet portrait uses the full width for one readable column; landscape and small
+   laptops can use the side-by-side dashboard only when each panel has real room. */
+@media (max-width: 900px) {
+  .main { padding: 18px 18px calc(108px + env(safe-area-inset-bottom)); }
+  .page { gap: 18px; }
+  .layout-2 { grid-template-columns: minmax(0, 1fr) !important; gap: 16px; }
+  .home-more { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hello { align-items: flex-start; }
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; width: 100%; }
+  .stat { min-width: 0; min-height: 82px; padding: 13px 15px; }
+  .stat b { font-size: 23px; }
+  .stat span { font-size: 13px; line-height: 1.35; white-space: normal; }
+  .home-agenda-row { grid-template-columns: minmax(80px, 104px) 40px minmax(0, 1fr) auto; padding: 13px 11px; gap: 8px; }
+  .home-agenda-time { font-size: 13px; }
+  .home-agenda-main b { font-size: 16px; }
+  .page-head { align-items: flex-start; }
+  .page-actions { display: flex; width: 100%; gap: 8px; }
+  .page-actions .btn { flex: 1 1 auto; min-width: max-content; white-space: normal; }
+  .tasks-page { max-width: 100%; }
+  .week-scroll { max-width: 100%; }
+}
+@media (max-width: 640px) {
+  .main { padding: 16px 13px calc(104px + env(safe-area-inset-bottom)); }
+  .mobile-top { min-height: 64px; padding-left: 13px; padding-right: 13px; }
+  .mobile-top .brand { font-size: 19px; }
+  .mobile-top .brand-mark { width: 40px; height: 40px; }
+  .mobile-top .icon-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .tabbar { min-height: 72px; padding: 5px 3px calc(5px + env(safe-area-inset-bottom)); }
+  .tab { min-height: 55px; font-size: 12px; }
+  .tab svg { width: 27px; height: 27px; }
+  .tab span { font-size: 11.5px; }
+  .hello h1 { font-size: 27px; }
+  .hello .date { font-size: 13px; }
+  .home-agenda-row { grid-template-columns: minmax(65px, 78px) 34px minmax(0, 1fr) auto; gap: 7px; padding: 12px 9px; min-height: 78px; }
+  .home-agenda-time { font-size: 12px; }
+  .home-subject-icon { width: 32px; height: 32px; font-size: 19px; }
+  .home-agenda-main b { font-size: 15.5px; }
+  .home-agenda-main small, .home-countdown { font-size: 12.5px; }
+  .task { margin: 7px 6px; padding: 12px 10px; gap: 10px; }
+  .task-check { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
+  .task-title { font-size: 16px; }
+  .task-meta { font-size: 13px; }
+  .task-subchecks { flex-basis: calc(100% - 46px); margin-left: 46px; }
+  .task-subcheck { min-height: 40px; font-size: 13.5px; }
+  .quick-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 12px; }
+  .quick-add .grow, .quick-add > .btn { grid-column: 1 / -1; width: 100%; min-width: 0; }
+  .quick-add .quick-date, .quick-add .quick-min { width: 100%; min-width: 0; }
+  .page-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .page-actions .btn { min-width: 0; min-height: 46px; font-size: 14px; }
+  .page-actions .btn-primary:only-child { grid-column: 1/-1; }
+  .search-palette .palette-item { min-height: 66px; }
+}
+@media (max-width: 380px) {
+  .main { padding-left: 9px; padding-right: 9px; }
+  .tab { padding-inline: 0; }
+  .tab span { font-size: 10.8px; }
+  .home-agenda-row { grid-template-columns: minmax(61px, 70px) 30px minmax(0,1fr) auto; gap: 6px; padding-inline: 7px; }
+  .task { margin-inline: 4px; }
+}
+
+/* Remove remaining chevron gutters: the whole row is the action. */
+.home-agenda-row { grid-template-columns: minmax(82px, 108px) 40px minmax(0, 1fr) auto; }
+@media (max-width: 640px) {
+  .home-agenda-row { grid-template-columns: minmax(65px, 78px) 34px minmax(0, 1fr) auto; }
+}
