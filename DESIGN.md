@@ -17,7 +17,8 @@ colors:
   teal: "#e8f5f3"
   accent: "#6d91c7"
 typography:
-  family: '"Pretendard Variable", Pretendard, Inter, system-ui, sans-serif'
+  body-family: '"Gowun Dodum", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
+  heading-family: '"Jua", "Gowun Dodum", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
   page-title: { size: "29–35px", weight: 680, line-height: 1.2 }
   section-title: { size: "20px", weight: 650, line-height: 1.4 }
   body: { size: "15.5px", weight: 400, line-height: 1.6 }
@@ -53,7 +54,7 @@ INFOtype is a personal command centre for school, time, studying, tasks, assessm
 
 Use a warm near-white canvas, clean white surfaces and a quiet warm-grey sidebar. The color language is pastel and semantic rather than decorative: sky blue for school, mint for recurring lessons, butter yellow for tasks, lavender for meals and study, peach for changes and rose for assessments. External calendar colors are preserved.
 
-Pretendard is the preferred Korean font. Keep the hierarchy crisp: one expressive page heading, clear section names, body text around 15–16px and readable metadata at 12px or larger. Use warm dark text for contrast.
+Gowun Dodum is the preferred body font for rounded, legible Korean text; Jua is used sparingly for headings and key numbers. Keep the hierarchy crisp: clear section names, body text around 15–16px and readable metadata at 12px or larger. Use warm dark text for contrast.
 
 Cards are rounded (about 18px), schedule rows are 12–14px rounded, and controls are 10–12px rounded. Only small tags and date chips use full pill shapes. Use soft borders and very subtle hover changes rather than generic gradient hero panels or heavy shadows.
 
