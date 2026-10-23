@@ -116,6 +116,30 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           {(task.project_id || task.assessment_id) && <Link2 size={12} />}
         </span>
       </button>
+      {subs.length > 0 && (
+        <div className="task-subchecks" aria-label={`${task.title} 세부 체크리스트`}>
+          {subs.map((sub, index) => (
+            <button
+              key={index}
+              type="button"
+              className={`task-subcheck ${sub.done ? 'is-done' : ''}`}
+              aria-pressed={sub.done}
+              onClick={async () => {
+                const next = subs.map((item, i) => i === index ? { ...item, done: !item.done } : item);
+                try {
+                  await patch<Task>(`/api/tasks/${task.id}`, { subtasks: next });
+                  await invalidate();
+                } catch (error) {
+                  toast((error as Error).message || '세부 항목을 저장하지 못했어요.', 'error');
+                }
+              }}
+            >
+              <span className="task-subcheck-box">{sub.done && <Check size={11} strokeWidth={2.6} />}</span>
+              <span>{sub.title}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

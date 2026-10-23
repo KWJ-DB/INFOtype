@@ -68,3 +68,12 @@ The greeting and four compact pastel summary tiles sit above the day view. The s
 - Offer retry on data failures.
 - Do not make scheduling changes merely because the user opened the app.
 - Preserve imported calendar colors, existing accounts, passkeys, integrations, and stored data.
+
+
+## Final interaction and task treatment
+
+- Use Pretendard Variable for tabs, navigation, form fields, buttons, time/date controls, numeric metadata and task interactions. Keep the rounded display/body face limited to calmer reading surfaces and headings.
+- Interactive controls have a clear hover, active, disabled, and keyboard-focus state. Avoid oversized playful buttons.
+- Form fields use consistent 42px minimum height, subtle borders and a visible blue focus ring. Date and time values use tabular numerals.
+- Task sub-items appear as small inline check chips below their parent task. Each sub-item can be completed independently and persists through the existing task update API.
+- Keep spacing generous but purposeful: 8px between related controls, 14–18px within a card, and 20–24px between major sections. On small phones, stack actions and collapse timeline columns rather than squeezing text.
