@@ -78,7 +78,7 @@ export const config = Object.freeze({
   databaseSsl: env.DATABASE_SSL === 'disable' ? false : (env.DATABASE_SSL === 'require' || isProd || /supabase\.(co|com)/.test(env.DATABASE_URL || '')),
   databasePoolMax: Number(env.DATABASE_POOL_MAX || 5),
   initialRegistrationSecret: env.INITIAL_REGISTRATION_SECRET || '',
-  allowAdditionalUsers: env.ALLOW_ADDITIONAL_USERS === 'true',
+  allowAdditionalUsers: env.ALLOW_ADDITIONAL_USERS !== 'false',
   storage: {
     driver: supabaseUrl && env.SUPABASE_SERVICE_ROLE_KEY ? 'supabase' : 'local',
     supabaseUrl,
