@@ -2950,3 +2950,9 @@ h3 { font-size: 16px; }
   .palette-filters { padding-block: 7px 4px; }
   .search-palette .palette-list { min-height: 60px; }
 }
+
+.tasks-page { max-width: 1120px; }
+.tasks-page > .panel { min-width: 0; width: 100%; }
+.tasks-page .date-group { display:flex; align-items:center; gap:12px; }
+.tasks-page .date-group > span:first-child { overflow-wrap:anywhere; }
+@media (min-width:641px) and (max-width:1100px) { .tasks-page { max-width:100%; } }
