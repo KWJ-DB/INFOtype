@@ -529,7 +529,7 @@ function RecurringList() {
         {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : error && !data ? (
           <LoadError title="반복 일정을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
         ) : !data?.length ? (
-          <Empty icon={<Repeat /> title="반복 일정이 없어요">매주 반복되는 일정을 넣으면 빈 시간 계산에 반영돼요.</Empty>
+          <Empty icon={<Repeat />} title="반복 일정이 없어요">매주 반복되는 일정을 넣으면 빈 시간 계산에 반영돼요.</Empty>
         ) : (
           <div className="list">
             {data.map((r) => (
@@ -647,7 +647,7 @@ function ChangesList() {
         {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : error && !data ? (
           <LoadError title="시간표 변동을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
         ) : !data?.length ? (
-          <Empty icon={<CalendarPlus /> title="2주 안에 변동 사항이 없어요" />
+          <Empty icon={<CalendarPlus />} title="2주 안에 변동 사항이 없어요" />
         ) : (
           <div className="list">
             {data.map((c) => (
