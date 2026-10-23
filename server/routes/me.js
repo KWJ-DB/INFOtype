@@ -68,7 +68,7 @@ router.get('/me', async (req, res) => {
 });
 
 router.patch('/me', async (req, res) => {
-  const body = parse(z.object({ name: zText(40).min(1, '이름을 입력해 주세요.').optional(), noticeConsent: z.boolean().optional(), avatarData: z.union([z.string().max(1_400_000).regex(/^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'PNG, JPG 또는 WebP 이미지로 올려 주세요.'), z.literal(''), z.null()]).optional() }), req.body);
+  const body = parse(z.object({ name: zText(40).min(1, '이름을 입력해 주세요.').optional(), noticeConsent: z.boolean().optional(), avatarData: z.union([z.string().max(1_400_000).regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'PNG, JPG 또는 WebP 이미지로 올려 주세요.'), z.literal(''), z.null()]).optional() }), req.body);
   if (body.name !== undefined) await exec('UPDATE users SET display_name=$1 WHERE id=$2', [body.name, req.session.userId]);
   if (body.noticeConsent !== undefined) await exec('UPDATE users SET notice_consent=$1, consent_at=now() WHERE id=$2', [body.noticeConsent, req.session.userId]);
   if (body.avatarData !== undefined) await exec('UPDATE users SET avatar_data=$1 WHERE id=$2', [body.avatarData || null, req.session.userId]);
