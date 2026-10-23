@@ -7,7 +7,7 @@ import { useSession } from '../lib/session';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
-import { Empty, Progress, Skeleton, useAction } from '../components/ui';
+import { Empty, LoadError, Progress, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
@@ -168,7 +168,9 @@ export default function Today() {
                 );
               })}
             </div>
-            {!day ? <Skeleton h={360} /> : (
+            {week.isLoading && !day ? <Skeleton h={360} /> : week.error && !week.data ? (
+              <LoadError title="시간표를 불러오지 못했어요" error={week.error} onRetry={() => void week.refetch()} />
+            ) : !day ? <Empty title="표시할 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>} /> : (
               <>
                 <div className="home-schedule-caption">
                   <span>{longDate(day.date)}</span>
@@ -218,8 +220,12 @@ export default function Today() {
               </div>
             </div>
             <QuickAdd date={today} />
-            {!d ? (
+            {dash.isLoading && !d ? (
               <div className="panel-pad"><Skeleton h={80} /></div>
+            ) : dash.error && !d ? (
+              <div className="panel-pad"><LoadError title="오늘 할 일을 불러오지 못했어요" error={dash.error} onRetry={() => void dash.refetch()} /></div>
+            ) : !d ? (
+              <Empty title="오늘 요약이 없어요" action={<button className="btn btn-sm" onClick={() => void dash.refetch()}>다시 시도</button>} />
             ) : d.todayTasks.length + d.overdue.length === 0 ? (
               <Empty icon={<Sun />} title="오늘 할 일이 없어요">위 입력칸에 적고 Enter를 누르면 바로 추가돼요.</Empty>
             ) : (

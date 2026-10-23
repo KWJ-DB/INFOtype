@@ -6,7 +6,7 @@ import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { dday, diffDays, longDate, shortDate, todayKST } from '../lib/format';
 import type { Assessment, AssessmentKind } from '../lib/types';
-import { Dialog, Empty, Field, Progress, Segmented, Skeleton, useAction } from '../components/ui';
+import { Dialog, Empty, Field, LoadError, Progress, Segmented, Skeleton, useAction } from '../components/ui';
 
 export const KIND_LABEL: Record<AssessmentKind, string> = { performance: '수행평가', exam: '지필평가', other: '기타' };
 
@@ -14,7 +14,7 @@ export default function Assessments() {
   const { settings } = useSession();
   const [kind, setKind] = useState<'all' | AssessmentKind>('all');
   const [creating, setCreating] = useState(false);
-  const { data, isLoading } = useQuery({ queryKey: ['assessments'], queryFn: () => get<Assessment[]>('/api/assessments') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['assessments'], queryFn: () => get<Assessment[]>('/api/assessments') });
   const [allYears, setAllYears] = useState(false);
   const myYear = settings.defaultSchoolYear;
   const filtered = useMemo(() => (data ?? []).filter((a) => (kind === 'all' || a.kind === kind) && (allYears || a.school_year === myYear)), [data, kind, allYears, myYear]);
@@ -37,6 +37,8 @@ export default function Assessments() {
       </div>
       {isLoading ? (
         <Skeleton h={200} />
+      ) : error && !data ? (
+        <div className="panel"><LoadError title="평가를 불러오지 못했어요" error={error} onRetry={() => void refetch()} /></div>
       ) : !filtered.length ? (
         <div className="panel">
           <Empty icon={<ClipboardList />} title="등록된 평가가 없어요" action={<button className="btn btn-sm" onClick={() => setCreating(true)}>평가 추가</button>}>

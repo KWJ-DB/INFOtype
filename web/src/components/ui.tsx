@@ -216,6 +216,20 @@ export function Skeleton({ h = 18, w = '100%' }: { h?: number; w?: number | stri
   return <div className="skeleton" style={{ height: h, width: w }} />;
 }
 
+/** Consistent network/data failure state with an explicit retry action. */
+export function LoadError({ title = '불러오지 못했어요', error, onRetry }: { title?: string; error: unknown; onRetry: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : '연결 상태를 확인하고 다시 시도해 주세요.';
+  return (
+    <Empty
+      icon={<AlertCircle />}
+      title={title}
+      action={<button type="button" className="btn btn-sm" onClick={onRetry}>다시 시도</button>}
+    >
+      {message}
+    </Empty>
+  );
+}
+
 /** A click-outside popover menu anchored to its trigger. */
 export function Menu({ trigger, children, align = 'right' }: { trigger: (open: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false);

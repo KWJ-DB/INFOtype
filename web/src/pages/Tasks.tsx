@@ -6,7 +6,7 @@ import { SplitDialog } from '../components/study';
 import { get, post } from '../lib/api';
 import { addDays, dday, longDate, todayKST } from '../lib/format';
 import type { Task } from '../lib/types';
-import { Empty, Segmented, Skeleton, useAction } from '../components/ui';
+import { Empty, LoadError, Segmented, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 
 type Filter = 'upcoming' | 'week' | 'done' | 'all';
@@ -20,7 +20,7 @@ export default function Tasks() {
   const today = todayKST();
   const run = useAction();
   const invalidate = useInvalidateTime();
-  const { data, isLoading } = useQuery({ queryKey: ['tasks', 'all'], queryFn: () => get<Task[]>('/api/tasks') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['tasks', 'all'], queryFn: () => get<Task[]>('/api/tasks') });
 
   useEffect(() => {
     const focus = params.get('focus');
@@ -88,6 +88,8 @@ export default function Tasks() {
         <QuickAdd />
         {isLoading ? (
           <div className="panel-pad"><Skeleton h={200} /></div>
+        ) : error && !data ? (
+          <LoadError title="할 일을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
         ) : groups.length === 0 ? (
           <Empty icon={<CheckSquare />} title={filter === 'done' ? '완료한 할 일이 없어요' : '할 일이 없어요'}>위 칸에 적고 Enter를 누르면 오늘 할 일로 들어가요.</Empty>
         ) : (

@@ -3349,3 +3349,46 @@ pre, code { max-width: 100%; overflow-wrap: anywhere; }
   .dialog, .modal, .palette { background: var(--surface); }
   .all-menu-link:hover, .all-menu-link:focus-visible { background: rgba(41,151,255,.10) !important; }
 }
+
+
+/* Final alignment with DESIGN.md: body and caption tracking follow the specified type scale. */
+body { font-size: 17px; letter-spacing: -.374px; }
+small, .tiny, .small, .muted, .field small, .card-foot, .badge { letter-spacing: 0; }
+@media (max-width: 640px) {
+  body { font-size: 17px; }
+  h1, .page-head h1 { font-size: clamp(29px, 8vw, 34px); }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #252527;
+    --surface: #272729;
+    --surface-2: #2a2a2c;
+    --sunken: #252527;
+    --ink: #ffffff;
+    --ink-2: #f5f5f7;
+    --muted: #cccccc;
+    --faint: #7a7a7a;
+    --line: #3c3c3f;
+    --line-strong: #56565a;
+    --primary: #2997ff;
+    --primary-ink: #ffffff;
+    --accent: #2997ff;
+    --accent-soft: #202d3d;
+    --focus: #0071e3;
+    --g1: #2997ff;
+    --g2: #2997ff;
+    --g3: #2997ff;
+    --g0: #cccccc;
+    --g1-soft: #202d3d;
+    --g2-soft: #202d3d;
+    --g3-soft: #202d3d;
+    --g0-soft: #252527;
+  }
+  .mobile-top { background: rgba(37, 37, 39, .88); border-bottom-color: rgba(255,255,255,.08); }
+  .tabbar { background: rgba(39, 39, 41, .9); border-top-color: rgba(255,255,255,.14); }
+  .home-agenda-row.is-current { background: rgba(41, 151, 255, .11); }
+  .segmented { background: #252527; }
+  .segmented button[aria-pressed="true"] { background: #2a2a2c; color: var(--ink); outline-color: var(--line-strong); }
+  .now-chip, .dday-chip { background: var(--surface); border-color: var(--line); color: var(--ink-2); }
+  .dday-chip { color: var(--primary); }
+}

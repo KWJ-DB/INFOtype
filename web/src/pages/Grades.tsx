@@ -5,7 +5,7 @@ import { Plus, Table2 } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Gradebook, GradebookFull, Scale } from '../lib/types';
-import { Dialog, Empty, Field, Skeleton, useAction } from '../components/ui';
+import { Dialog, Empty, Field, LoadError, Skeleton, useAction } from '../components/ui';
 
 export const LETTER_COLORS: Record<string, string> = { A: 'var(--g1)', B: 'var(--g2)', C: 'var(--faint)', D: 'var(--warn)', E: 'var(--g3)', P: 'var(--g1)', F: 'var(--g3)' };
 
@@ -28,7 +28,7 @@ export default function Grades() {
   const { settings } = useSession();
   const [creating, setCreating] = useState(false);
   const [allYears, setAllYears] = useState(false);
-  const { data, isLoading } = useQuery({ queryKey: ['gradebooks'], queryFn: () => get<Gradebook[]>('/api/gradebooks') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['gradebooks'], queryFn: () => get<Gradebook[]>('/api/gradebooks') });
   const myYear = settings.defaultSchoolYear;
   const otherYears = (data ?? []).filter((b) => b.school_year !== myYear).length;
   const terms = new Map<string, Gradebook[]>();
@@ -48,7 +48,9 @@ export default function Grades() {
       </div>
       {data && <GradeTrend books={data} />}
       {otherYears > 0 && <label className="check small"><input type="checkbox" checked={allYears} onChange={(e) => setAllYears(e.target.checked)} /> 지난 학년 성적표도 보기 ({otherYears})</label>}
-      {isLoading ? <Skeleton h={160} /> : !data?.length ? (
+      {isLoading ? <Skeleton h={160} /> : error && !data ? (
+        <div className="panel"><LoadError title="성적표를 불러오지 못했어요" error={error} onRetry={() => void refetch()} /></div>
+      ) : !data?.length ? (
         <div className="panel">
           <Empty icon={<Table2 />} title="성적표가 없어요" action={<button className="btn btn-sm" onClick={() => setCreating(true)}>성적표 만들기</button>}>
             과목마다 성적표를 만들어 지필·수행 점수를 넣으면 환산 점수가 계산돼요.

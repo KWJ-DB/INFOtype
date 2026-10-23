@@ -6,7 +6,7 @@ import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { dday, shortDate, todayKST } from '../lib/format';
 import type { Project } from '../lib/types';
-import { Dialog, Empty, Field, Progress, Segmented, Skeleton, useAction } from '../components/ui';
+import { Dialog, Empty, Field, LoadError, Progress, Segmented, Skeleton, useAction } from '../components/ui';
 
 const STATUS: Record<Project['status'], string> = { active: '진행 중', paused: '보류', done: '완료' };
 type View = 'gallery' | 'table' | 'board';
@@ -27,7 +27,7 @@ export default function Projects() {
   const [status, setStatus] = useState<'open' | 'done'>('open');
   const [view, setViewState] = useState<View>(readView);
   const [creating, setCreating] = useState(false);
-  const { data, isLoading } = useQuery({ queryKey: ['projects'], queryFn: () => get<Project[]>('/api/projects') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['projects'], queryFn: () => get<Project[]>('/api/projects') });
   const setView = (v: View) => {
     setViewState(v);
     try {
@@ -63,6 +63,8 @@ export default function Projects() {
       </div>
       {isLoading ? (
         <Skeleton h={180} />
+      ) : error && !data ? (
+        <div className="panel"><LoadError title="프로젝트를 불러오지 못했어요" error={error} onRetry={() => void refetch()} /></div>
       ) : !list.length ? (
         <div className="panel">
           <Empty icon={<FolderKanban />} title={view !== 'board' && status === 'done' ? '완료한 프로젝트가 없어요' : '진행 중인 프로젝트가 없어요'} action={<button className="btn btn-sm" onClick={() => setCreating(true)}>프로젝트 만들기</button>}>
