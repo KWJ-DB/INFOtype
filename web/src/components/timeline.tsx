@@ -3,14 +3,14 @@ import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/form
 import { blockTitle, type Block, type Day, type Settings } from '../lib/types';
 import { subjectColor, tint } from '../lib/colors';
 
-/** One brand accent for app-created schedule items. Source calendar colours are preserved separately. */
+/** Muted property colours in a Notion-like palette; imported calendar colours remain source-owned. */
 export const CATEGORY_COLORS: Record<string, string> = {
-  학교: '#0066cc',
-  학원: '#0066cc',
-  집: '#0066cc',
-  개인: '#0066cc',
-  대회: '#0066cc',
-  수업: '#0066cc',
+  학교: '#5b8db8',
+  학원: '#b98b45',
+  집: '#54866e',
+  개인: '#85847e',
+  대회: '#b96b60',
+  수업: '#5b8db8',
 };
 export const MAIN_CATEGORIES = ['학교', '학원', '집', '대회'] as const;
 
@@ -20,9 +20,9 @@ export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'assessment') return CATEGORY_COLORS['학교'];
   if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS['학교'];
   if (b.kind === 'lunch') return '#8e8e93';
-  if (b.kind === 'meal') return '#0066cc';
+  if (b.kind === 'meal') return '#5d9298';
   if (b.kind === 'trip') return '#8b939e';
-  if (b.kind === 'session') return '#0066cc';
+  if (b.kind === 'session') return '#907bb7';
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
   if (b.kind === 'task') {
     const s = settings.subjects.find((x) => b.title.includes(x) || (b.category ?? '').includes(x));

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider, ToastProvider } from './components/ui';
 import { App } from './App';
 import './styles/app.css';
+import './styles/notion.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
