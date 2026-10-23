@@ -422,7 +422,7 @@ export interface MailMessage {
   to: string;
   date: string;
   body: string;
-  attachments: { name: string; size: number }[];
+  attachments: { name: string; size: number; attachmentId?: string | null }[];
 }
 
 export interface DriveFile {
