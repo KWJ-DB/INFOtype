@@ -70,6 +70,17 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     setMode('login');
   }
 
+  useEffect(() => {
+    const syncModeFromPath = () => setMode(window.location.pathname === '/register' ? 'register' : 'login');
+    window.addEventListener('popstate', syncModeFromPath);
+    return () => window.removeEventListener('popstate', syncModeFromPath);
+  }, []);
+
+  function goToLogin() {
+    window.history.replaceState({}, '', '/');
+    setMode('login');
+  }
+
   // The native app opens a fresh, private system browser session with ?native=1.
   // Start WebAuthn as soon as that page is ready, so the passkey sheet appears
   // immediately instead of asking the user to tap the login button a second time.
