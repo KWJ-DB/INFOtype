@@ -3392,3 +3392,18 @@ small, .tiny, .small, .muted, .field small, .card-foot, .badge { letter-spacing:
   .now-chip, .dday-chip { background: var(--surface); border-color: var(--line); color: var(--ink-2); }
   .dday-chip { color: var(--primary); }
 }
+
+
+/* Match the Apple utility-card spacing scale: 24px at desktop, compact safe-area spacing on phone. */
+@media (min-width: 641px) {
+  .card { padding: 24px; }
+  .panel-head, .panel-header { padding: 20px 24px 14px; }
+  .panel-body { padding: 4px 24px 24px; }
+  .panel-pad { padding: 24px; }
+}
+@media (max-width: 640px) {
+  .card { padding: 16px; }
+  .panel-head, .panel-header { padding: 16px; }
+  .panel-body { padding: 4px 16px 16px; }
+  .panel-pad { padding: 16px; }
+}

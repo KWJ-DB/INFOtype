@@ -55,15 +55,17 @@ export default function Today() {
 
   const openBlock = (b: Block) => {
     if (b.kind === 'task') {
-      const t = [...(d?.todayTasks ?? [])].find((x) => x.id === b.id);
+      const t = [...(d?.todayTasks ?? []), ...(d?.overdue ?? [])].find((x) => x.id === b.id);
       if (t) setEditing(t);
     } else if ((b.kind === 'session' || b.note) && b.assessmentId) navigate(`/assessments/${b.assessmentId}`);
     else if (b.kind === 'lesson' || b.kind === 'recurring' || b.kind === 'change') navigate('/schedule');
   };
 
-  const nextLesson = day?.blocks.find((b) => b.kind === 'lesson' && !b.cancelled && (b.end ?? 0) > now);
-  // What is on right now and how long is left, for the small chip next to the date.
-  const timed = (day?.blocks ?? []).filter((b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'lunch');
+  const selectedDayOffset = diffDays(today, selectedDate);
+  const visibleBlocks = [...(day?.blocks ?? [])].filter((b) => !b.cancelled).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
+  const nextLesson = selectedDate === today ? visibleBlocks.find((b) => b.kind === 'lesson' && (b.end ?? 0) > now) : undefined;
+  // The live status belongs to today only; a selected future/past day has no current-time chip.
+  const timed = selectedDate === today ? visibleBlocks.filter((b) => b.start != null && b.end != null && b.kind !== 'lunch') : [];
   const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];
   const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];
   const nextCountdown = upNext ? durationLabel((upNext.start as number) - now) : null;
@@ -72,8 +74,11 @@ export default function Today() {
     : upNext
       ? { label: '빈 시간', left: `${blockTitle(upNext)}까지 ${durationLabel((upNext.start as number) - now)}` }
       : null;
-  const freeLeft = day?.free.reduce((sum, [s, e]) => sum + Math.max(0, e - Math.max(s, now)), 0) ?? 0;
-  const selectedDayOffset = diffDays(today, selectedDate);
+  const freeLeft = day?.free.reduce((sum, [s, e]) => {
+    if (selectedDayOffset < 0) return sum;
+    if (selectedDayOffset > 0) return sum + Math.max(0, e - s);
+    return sum + Math.max(0, e - Math.max(s, now));
+  }, 0) ?? 0;
   const blockTimeStatus = (b: Block) => {
     if (b.start == null || b.end == null) {
       const delta = diffDays(today, selectedDate);
@@ -143,11 +148,13 @@ export default function Today() {
             <div>
               <h2 id="tl-title">오늘 시간표</h2>
               <p className="tiny muted">
-                {nextLesson
-                  ? (nextLesson.start ?? 0) <= now
-                    ? `지금 ${nextLesson.title} 수업 중 · ${fromMinutes(nextLesson.end ?? 0)}에 끝나요`
-                    : `다음 수업까지 ${durationLabel((nextLesson.start ?? now) - now)} · ${fromMinutes(nextLesson.start ?? 0)} ${nextLesson.title}`
-                  : '남은 수업이 없어요'}
+                {selectedDate !== today
+                  ? `${visibleBlocks.filter((b) => b.kind === 'lesson').length}개 수업`
+                  : nextLesson
+                    ? (nextLesson.start ?? 0) <= now
+                      ? `지금 ${nextLesson.title} 수업 중 · ${fromMinutes(nextLesson.end ?? 0)}에 끝나요`
+                      : `다음 수업까지 ${durationLabel((nextLesson.start ?? now) - now)} · ${fromMinutes(nextLesson.start ?? 0)} ${nextLesson.title}`
+                    : '남은 수업이 없어요'}
               </p>
             </div>
             <Link to="/schedule" className="btn btn-sm">
@@ -163,7 +170,7 @@ export default function Today() {
                   <button key={date} className={`home-day-pill ${date === selectedDate ? 'selected' : ''} ${date === today ? 'today' : ''}`} onClick={() => setSelectedDate(date)} aria-pressed={date === selectedDate}>
                     <span>{WEEKDAYS[(index + 1) % 7]}</span>
                     <b>{Number(date.slice(8, 10))}</b>
-                    {dateDay?.blocks.length ? <i /> : <i className="empty-dot" />}
+                    {dateDay?.blocks.some((b) => !b.cancelled) ? <i /> : <i className="empty-dot" />}
                   </button>
                 );
               })}
@@ -177,8 +184,8 @@ export default function Today() {
                   <span>{day.blocks.filter((b) => b.start != null && b.end != null && !b.cancelled).length}개 일정{selectedDate === today && nextCountdown ? ` · 다음 일정까지 ${nextCountdown}` : '​'}</span>
                 </div>
                 <div className="home-agenda-list">
-                  {[...day.blocks].filter((b) => !b.cancelled).sort((a, b) => (a.start ?? -1) - (b.start ?? -1)).map((b) => (
-                    <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''} ${b.start != null && b.end != null && b.start <= now && now < b.end ? 'is-current' : ''}`} onClick={() => openBlock(b)}>
+                  {visibleBlocks.map((b) => (
+                    <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''} ${selectedDate === today && b.start != null && b.end != null && b.start <= now && now < b.end ? 'is-current' : ''}`} onClick={() => openBlock(b)}>
                       <span className="home-agenda-time">{b.start == null ? '종일' : fromMinutes(b.start)}{b.end != null ? ` – ${fromMinutes(b.end)}` : ''}</span>
                       <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{subjectIcon(blockTitle(b), b.kind)}</span>
                       <span className="home-agenda-main">
@@ -191,12 +198,12 @@ export default function Today() {
                       <span className="home-agenda-open" aria-hidden><ChevronRight size={23} strokeWidth={2.2} /></span>
                     </button>
                   ))}
-                  {day.blocks.length === 0 && <Empty title="등록된 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>}>학교 시간표와 일정을 연결하면 여기에 보여요.</Empty>}
+                  {visibleBlocks.length === 0 && <Empty title="등록된 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>}>학교 시간표와 일정을 연결하면 여기에 보여요.</Empty>}
                 </div>
                 <div className="home-agenda-footer">
                   <div className="home-summary-icon"><CalendarDays size={17} /></div>
                   <div><b>빈 시간 요약</b><small>할 일을 넣을 수 있는 시간</small></div>
-                  <strong>{durationLabel(day.freeMinutes)}</strong>
+                  <strong>{durationLabel(freeLeft)}</strong>
                 </div>
                 <div className="home-agenda-footer meal-summary">
                   <div className="home-summary-icon"><Utensils size={17} /></div>
