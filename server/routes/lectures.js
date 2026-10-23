@@ -4,7 +4,6 @@ import { buildSet, exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDateOrNull, zText } from '../lib/validate.js';
-import { requireFreshPasskey } from '../middleware.js';
 
 const router = Router();
 
@@ -18,9 +17,9 @@ const lectureSchema = z.object({
   watched: z.boolean().default(false),
 });
 
-/** The list itself is behind a passkey check every time it is opened. */
+/** Viewing saved lecture links requires a signed-in session; extra passkey checks are for protected changes. */
 router.get('/', async (req, res) => {
-  await requireFreshPasskey(req);
+  res.setHeader('Cache-Control', 'no-store');
   res.json(await many('SELECT * FROM lectures WHERE user_id=$1 ORDER BY lecture_date DESC NULLS LAST, created_at DESC', [req.session.userId]));
 });
 

@@ -8,7 +8,7 @@ import { VideoEmbed, youtube } from '../components/media';
 
 export type Lecture = { id: string; title: string; url: string; academy: string; subject: string; lecture_date: string | null; note: string; watched: boolean; created_at: string };
 
-/** Academy lectures (YouTube links) to watch again. Opening the list asks for the passkey every time. */
+/** Academy lectures (YouTube links) to watch again. Reading uses the signed-in session; protected changes still use the passkey policy. */
 export default function Lectures() {
   const qc = useQueryClient();
   const run = useAction();
@@ -44,8 +44,8 @@ export default function Lectures() {
         <div className="panel lock-panel">
           <Lock />
           <h1>강의 다시보기</h1>
-          <p className="muted">강의는 볼 때마다 키체인(패스키)으로 확인해요.</p>
-          <button className="btn btn-primary btn-lg" onClick={() => refetch()}><KeyRound /> 키체인으로 열기</button>
+          <p className="muted">로그인 상태에서 강의 목록을 불러오지 못했어요.</p>
+          <button className="btn btn-primary btn-lg" onClick={() => refetch()}><KeyRound /> 다시 불러오기</button>
           {error && <p className="small danger-text">{(error as Error).message}</p>}
         </div>
       </div>
