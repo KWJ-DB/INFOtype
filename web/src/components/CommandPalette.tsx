@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { CheckSquare, ClipboardList, File, FolderKanban, Lightbulb, Table2, CornerDownLeft, ArrowRight } from 'lucide-react';
-import { get } from '../lib/api';
+import { api } from '../lib/api';
 import type { SearchResult } from '../lib/types';
 import { useNav } from './Shell';
 
@@ -42,7 +42,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     }
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      get<SearchResult[]>(`/api/search?q=${encodeURIComponent(term)}`).then(setResults).catch(() => {});
+      api<SearchResult[]>(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal })
+        .then((next) => { if (!ctrl.signal.aborted) setResults(next); })
+        .catch((error: unknown) => {
+          if (!ctrl.signal.aborted && (error as { name?: string })?.name !== 'AbortError') setResults([]);
+        });
     }, 160);
     return () => {
       clearTimeout(t);

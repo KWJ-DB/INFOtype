@@ -8,7 +8,7 @@ import {
 import { api, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Project, Task } from '../lib/types';
-import { addDays, todayKST } from '../lib/format';
+import { todayKST } from '../lib/format';
 import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
 
@@ -83,17 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
   });
 
   const qc = useQueryClient();
-  // Tasks without a time go into this week's free time, long ones split into sittings (once per visit a day).
-  useEffect(() => {
-    const key = `infotype.autoPlace.${today}`;
-    try {
-      if (sessionStorage.getItem(key)) return;
-      sessionStorage.setItem(key, '1');
-    } catch { /* run anyway */ }
-    api<{ placed: unknown[] }>('/api/tasks/auto-place', { method: 'POST', body: { from: today, to: addDays(today, 6) }, stepUp: false })
-      .then((r) => { if (r.placed?.length) void qc.invalidateQueries(); })
-      .catch(() => undefined);
-  }, [qc, today]);
+  // Scheduling changes are user-triggered from Today/Tasks; opening the app never moves tasks silently.
   // Study café time (그린램프): once a day on visit as well, in case the server slept through its morning run.
   const greenlamp = Boolean(me.integrations.greenlamp?.connected);
   useEffect(() => {

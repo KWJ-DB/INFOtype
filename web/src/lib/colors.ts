@@ -1,5 +1,5 @@
 /** One colour per subject, shared by the timetable, week view, tasks and the study timer. */
-export const PALETTE = ['#2f6feb', '#12a37a', '#d9465f', '#e0912b', '#8a5cf6', '#159eae', '#c2410c', '#64748b', '#db2777', '#4d7c0f'];
+export const PALETTE = ['#0066cc'];
 
 export function subjectColor(subjects: string[], name: string | null | undefined) {
   if (!name) return '#6a707a';
@@ -13,4 +13,4 @@ export function subjectColor(subjects: string[], name: string | null | undefined
 }
 
 /** CSS variables for a tinted block in a given colour. */
-export const tint = (color: string) => ({ '--gc': color, '--gs': `color-mix(in srgb, ${color} 13%, var(--surface))` }) as React.CSSProperties;
+export const tint = (color: string) => ({ '--gc': color, '--gs': `color-mix(in srgb, ${color} 7%, var(--surface))` }) as React.CSSProperties;
