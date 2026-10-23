@@ -6,7 +6,7 @@ import { del, get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { bytes, relativeTime } from '../lib/format';
 import type { DriveFile, FileItem, Project } from '../lib/types';
-import { Empty, Segmented, Skeleton, useAction, useConfirm } from '../components/ui';
+import { Empty, LoadError, Segmented, Skeleton, useAction, useConfirm } from '../components/ui';
 import { FileCard, FilePreview, Uploader } from '../components/files';
 
 type Kind = 'all' | FileItem['kind'];
@@ -18,7 +18,7 @@ export default function Files() {
   const [kind, setKind] = useState<Kind>('all');
   const [q, setQ] = useState('');
   const [preview, setPreview] = useState<FileItem | null>(null);
-  const { data, isLoading } = useQuery({ queryKey: ['files'], queryFn: () => get<FileItem[]>('/api/files') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['files'], queryFn: () => get<FileItem[]>('/api/files') });
   const { data: projects } = useQuery({ queryKey: ['projects'], queryFn: () => get<Project[]>('/api/projects') });
   const { data: legacy } = useQuery({ queryKey: ['files-legacy'], queryFn: () => get<{ count: number; bytes: number }>('/api/files/legacy') });
   const run = useAction();
@@ -72,7 +72,9 @@ export default function Files() {
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="파일 이름 검색" style={{ border: 0, outline: 0, background: 'transparent', width: '100%' }} />
             </label>
           </div>
-          {isLoading ? <Skeleton h={200} /> : !list.length ? (
+          {isLoading ? <Skeleton h={200} /> : error && !data ? (
+            <div className="panel"><LoadError title="파일을 불러오지 못했어요" error={error} onRetry={() => void refetch()} /></div>
+          ) : !list.length ? (
             <div className="panel"><Empty icon={<FolderOpen />} title={q || kind !== 'all' ? '조건에 맞는 파일이 없어요' : '아직 올린 파일이 없어요'}>위 상자에 파일을 끌어다 놓으면 내 구글 드라이브로 바로 올라가요. 파일당 2GB까지예요.</Empty></div>
           ) : (
             <div className="files">{list.map((f) => <FileCard key={f.id} file={f} onOpen={setPreview} />)}</div>

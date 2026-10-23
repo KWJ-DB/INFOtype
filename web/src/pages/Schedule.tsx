@@ -6,7 +6,7 @@ import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, viewWeekOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Period, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
-import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
+import { Dialog, Empty, Field, LoadError, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/tasks';
 import { CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
@@ -128,6 +128,8 @@ function WeekView() {
       <div className="panel panel-flush week-scroll">
         {week.isLoading ? (
           <div className="panel-pad"><Skeleton h={520} /></div>
+        ) : week.error && !week.data ? (
+          <LoadError title="주간 시간표를 불러오지 못했어요" error={week.error} onRetry={() => void week.refetch()} />
         ) : (
           <div className="week" style={{ '--days': visible.length } as React.CSSProperties}>
             <div className="week-head" />
@@ -194,7 +196,7 @@ function useLessons() {
 
 function TimetableEditor() {
   const { settings } = useSession();
-  const { data: lessons, isLoading } = useLessons();
+  const { data: lessons, isLoading, error, refetch } = useLessons();
   const [cell, setCell] = useState<{ weekday: number; period: number } | null>(null);
   const [bells, setBells] = useState(false);
   const run = useAction();
@@ -222,7 +224,9 @@ function TimetableEditor() {
         </div>
       </div>
       <div className="week-scroll">
-        {isLoading ? <Skeleton h={420} /> : (
+        {isLoading ? <Skeleton h={420} /> : error && !lessons ? (
+          <LoadError title="고정 시간표를 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
+        ) : (
           <div className="tt" role="grid" aria-label="주간 고정 시간표" style={{ minWidth: 620 }}>
             <div className="tt-h" />
             {[1, 2, 3, 4, 5].map((w) => <div key={w} className="tt-h">{WEEKDAYS[w]}</div>)}
@@ -513,7 +517,7 @@ function BellDialog({ onClose }: { onClose: () => void }) {
 
 /* Recurring events ---------------------------------------------------------------- */
 function RecurringList() {
-  const { data, isLoading } = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
   const [open, setOpen] = useState<RecurringEvent | Partial<RecurringEvent> | null>(null);
   return (
     <div className="stack">
@@ -522,8 +526,10 @@ function RecurringList() {
         <button className="btn btn-primary btn-sm" onClick={() => setOpen({ weekday: 1, start_time: '16:00', end_time: '17:00', category: '학원' })}><Plus /> 반복 일정</button>
       </div>
       <div className="panel panel-flush">
-        {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : !data?.length ? (
-          <Empty icon={<Repeat />} title="반복 일정이 없어요">매주 반복되는 일정을 넣으면 빈 시간 계산에 반영돼요.</Empty>
+        {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : error && !data ? (
+          <LoadError title="반복 일정을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
+        ) : !data?.length ? (
+          <Empty icon={<Repeat /> title="반복 일정이 없어요">매주 반복되는 일정을 넣으면 빈 시간 계산에 반영돼요.</Empty>
         ) : (
           <div className="list">
             {data.map((r) => (
@@ -624,7 +630,7 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
 function ChangesList() {
   const [from, setFrom] = useState(() => viewWeekOf(todayKST()));
   const to = addDays(from, 13);
-  const { data, isLoading } = useQuery({ queryKey: ['changes', from, 'list'], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['changes', from, 'list'], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
   const [open, setOpen] = useState<Partial<WeekChange> | null>(null);
   return (
     <div className="stack">
@@ -638,8 +644,10 @@ function ChangesList() {
       </div>
       <p className="muted small">시간표가 바뀐 날, 행사, 출장처럼 이번 주에만 있는 일정이에요. 분류를 ‘휴강’으로 하면 겹치는 수업이 빠지고 빈 시간이 돼요.</p>
       <div className="panel panel-flush">
-        {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : !data?.length ? (
-          <Empty icon={<CalendarPlus />} title="2주 안에 변동 사항이 없어요" />
+        {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : error && !data ? (
+          <LoadError title="시간표 변동을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
+        ) : !data?.length ? (
+          <Empty icon={<CalendarPlus /> title="2주 안에 변동 사항이 없어요" />
         ) : (
           <div className="list">
             {data.map((c) => (

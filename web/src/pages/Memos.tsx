@@ -6,7 +6,7 @@ import { del, get, patch, post } from '../lib/api';
 import { uploadToDrive } from '../lib/drive';
 import { relativeTime } from '../lib/format';
 import type { Drawing, Memo, MemoColor, Project } from '../lib/types';
-import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
+import { Dialog, Empty, Field, LoadError, Skeleton, useAction, useConfirm } from '../components/ui';
 import { DrawingBoard, drawingToBlob, emptyDrawing, MemoThumb } from '../components/drawing';
 
 const COLORS: { value: MemoColor; label: string; swatch: string }[] = [
@@ -22,7 +22,7 @@ export default function Memos() {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Memo | 'new' | 'draw' | null>(params.get('new') ? 'new' : null);
-  const { data, isLoading } = useQuery({ queryKey: ['memos'], queryFn: () => get<Memo[]>('/api/memos') });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ['memos'], queryFn: () => get<Memo[]>('/api/memos') });
 
   useEffect(() => {
     const id = params.get('open');
@@ -56,6 +56,8 @@ export default function Memos() {
       </label>
       {isLoading ? (
         <Skeleton h={200} />
+      ) : error && !data ? (
+        <div className="panel"><LoadError title="메모를 불러오지 못했어요" error={error} onRetry={() => void refetch()} /></div>
       ) : !list.length ? (
         <div className="panel">
           <Empty icon={<Lightbulb />} title={q ? '찾는 메모가 없어요' : '첫 아이디어를 적어 보세요'} action={!q && <button className="btn btn-sm" onClick={() => setOpen('new')}>새 메모</button>}>
