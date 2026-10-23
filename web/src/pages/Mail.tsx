@@ -62,6 +62,15 @@ export default function Mail() {
           {connected.gmail && <button className="btn btn-primary btn-sm" onClick={() => { setProvider('gmail'); setSelected(null); setCompose(true); }}><Send size={15}/> 새 메일</button>}
         </div>
       </div>
+      <div className="notice mail-setup-note" role="note">
+        <MailIcon />
+        <div>
+          <strong>{provider === 'gmail' ? 'Gmail 보내기 준비' : 'iCloud 메일 보내기 안내'}</strong>
+          <p>{provider === 'gmail'
+            ? 'Google Cloud에서 Gmail API와 OAuth를 설정하고, Gmail 연결을 다시 승인하면 이 화면에서 메일을 보낼 수 있어요. 기존 연결이 읽기 권한만 승인했다면 설정 → 계정 연결에서 Gmail을 끊고 다시 연결하세요.'
+            : '현재 INFOtype의 iCloud 메일은 받은 메일 읽기만 지원해요. 발신을 추가하려면 서버에 smtp.mail.me.com:587(STARTTLS) 전송 기능과 작성 화면 연결이 필요해요. Apple 앱 전용 암호는 IMAP과 SMTP에 공통으로 사용합니다.'}</p>
+        </div>
+      </div>
       {sendSuccess && <div className="notice notice-ok" role="status">{sendSuccess}</div>}
       {compose && <form className="panel panel-pad stack" onSubmit={sendMail}>
         <div className="between"><h2>새 메일 · Gmail</h2><button type="button" className="icon-btn" onClick={() => setCompose(false)} aria-label="작성 닫기"><X /></button></div>

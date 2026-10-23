@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, CalendarDays, ChevronRight, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, NotebookPen } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, NotebookPen } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -195,7 +195,6 @@ export default function Today() {
                         {selectedDayOffset === 0 && b.start != null && b.end != null && b.start <= now && now < b.end && <span className="home-countdown-track"><i style={{ width: `${Math.min(100, Math.max(0, ((now - b.start) / Math.max(1, b.end - b.start)) * 100))}%` }} /></span>}
                       </span>
                       {b.changed && <span className="home-change-tag">변경</span>}
-                      <span className="home-agenda-open" aria-hidden><ChevronRight size={23} strokeWidth={2.2} /></span>
                     </button>
                   ))}
                   {visibleBlocks.length === 0 && <Empty title="등록된 일정이 없어요" action={<Link to="/schedule" className="btn btn-sm">시간표 관리</Link>}>학교 시간표와 일정을 연결하면 여기에 보여요.</Empty>}

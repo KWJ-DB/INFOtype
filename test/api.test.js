@@ -40,17 +40,18 @@ test('protected routes require a session and CSRF token', async () => {
   assert.equal((await c.post('/api/tasks', { title: 'x' })).status, 201);
 });
 
-test('first registration validates input, then closes', async () => {
+test('registration validates consent and allows separate additional accounts', async () => {
   const c = new Client(base);
-  await c.get('/api/auth/status');
-  const bad = await c.post('/api/auth/register', { name: '김선생', phone: '010-1111-2222', dob: '1990-03-01', setupSecret: 'wrong', agreeTerms: true });
-  assert.equal(bad.status, 401);
-  const noConsent = await c.post('/api/auth/register', { name: '김선생', phone: '010-1111-2222', dob: '1990-03-01', setupSecret: 'test-setup-secret' });
+  const status = await c.get('/api/auth/status');
+  assert.equal(status.data.registrationOpen, true);
+  // Once a first account exists, the setup secret is not needed for a separate account.
+  const firstExtra = await c.post('/api/auth/register', { name: '김선생', phone: '010-1111-2222', dob: '1990-03-01', setupSecret: 'not-required-for-additional-users', agreeTerms: true });
+  assert.equal(firstExtra.status, 201);
+  const noConsent = await c.post('/api/auth/register', { name: '김선생', phone: '010-2222-3333', dob: '1990-03-01' });
   assert.equal(noConsent.status, 400);
   assert.match(noConsent.data.error, /동의/);
-  // A user already exists (created by earlier tests), so a brand-new phone is refused.
-  const closed = await c.post('/api/auth/register', { name: '김선생', phone: '010-1111-2222', dob: '1990-03-01', setupSecret: 'test-setup-secret', agreeTerms: true });
-  assert.equal(closed.status, 403);
+  const another = await c.post('/api/auth/register', { name: '다른 계정', phone: '010-3333-4444', dob: '1990-03-01', agreeTerms: true });
+  assert.equal(another.status, 201);
 });
 
 test('tasks: validation, CRUD and isolation between users', async () => {

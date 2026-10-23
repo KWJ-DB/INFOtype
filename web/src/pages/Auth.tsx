@@ -47,7 +47,7 @@ const BELL = [
 export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin) => Promise<void> }) {
   const toast = useToast();
   const { data: status } = useQuery({ queryKey: ['auth-status'], queryFn: () => get<Status>('/api/auth/status') });
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(() => window.location.pathname === '/register' ? 'register' : 'login');
   const [busy, setBusy] = useState(false);
   const [nativeError, setNativeError] = useState('');
   const nativeHandoff = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('native') === '1';
@@ -58,6 +58,21 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   useEffect(() => {
     if (status) setCsrf(status.csrfToken);
   }, [status]);
+
+  useEffect(() => {
+    const syncModeFromPath = () => setMode(window.location.pathname === '/register' ? 'register' : 'login');
+    window.addEventListener('popstate', syncModeFromPath);
+    return () => window.removeEventListener('popstate', syncModeFromPath);
+  }, []);
+
+  function goToLogin() {
+    window.history.replaceState({}, '', '/');
+    setMode('login');
+  }
+
+
+
+
 
   // The native app opens a fresh, private system browser session with ?native=1.
   // Start WebAuthn as soon as that page is ready, so the passkey sheet appears
@@ -94,7 +109,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     return (
       <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'linear-gradient(160deg, #f7f8ff 0%, #eef2ff 100%)', color: '#20243a', fontFamily: 'inherit' }}>
         <section style={{ width: '100%', maxWidth: 360, padding: '34px 26px 28px', borderRadius: 28, background: '#fff', boxShadow: '0 18px 55px rgba(43, 54, 100, .10)', textAlign: 'center', border: '1px solid rgba(130, 145, 190, .16)' }}>
-          <img src="/favicon.svg" alt="INFOtype" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
+          <img src="/favicon.svg?v=8" alt="INFOtype" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
           <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>INFOtype</div>
           <h1 style={{ margin: '22px 0 8px', fontSize: 21, fontWeight: 720, letterSpacing: '-.035em' }}>패스키로 안전하게 로그인</h1>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: '#737b91' }}>Face ID 또는 기기의 잠금 방식으로 본인 확인을 진행해요.</p>
@@ -115,7 +130,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       <section className="auth-art" aria-hidden="true">
         <div>
           <div className="brand" style={{ padding: 0, color: 'inherit' }}>
-            <img className="brand-mark" src="/favicon.svg" alt="" />
+            <img className="brand-mark" src="/favicon.svg?v=8" alt="" />
             INFOtype
           </div>
         </div>
@@ -154,10 +169,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
               <QrLogin onSignedIn={onSignedIn} />
+              {status?.registrationOpen && <p className="auth-register-link">처음 오셨나요? <a href="/register">새 계정 만들기</a></p>}
               <p className="tiny faint">비밀번호를 저장하지 않아요. 로그인 정보는 기기의 패스키(iCloud 키체인, Google 비밀번호 관리자 등)에 보관돼요.</p>
             </>
           ) : (
-            <Register status={status} onBack={() => setMode('login')} />
+            !status ? <div className="stack-sm"><h1>회원가입 확인 중</h1><p className="muted">서버에서 가입 가능 여부를 확인하고 있어요.</p></div> : status.registrationOpen ? <Register status={status} onBack={goToLogin} /> : <div className="stack-sm"><h1>회원가입이 닫혀 있어요</h1><p className="muted">현재 새 계정 등록이 허용되지 않았어요. 관리자에게 회원가입 활성화를 요청해 주세요.</p><button type="button" className="btn btn-primary btn-block" onClick={goToLogin}>로그인으로 돌아가기</button></div>
           )}
         </div>
       </section>

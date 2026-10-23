@@ -61,7 +61,7 @@ export default function Tasks() {
   }
 
   return (
-    <div className="page page-narrow">
+    <div className="page page-narrow tasks-page">
       <div className="page-head">
         <div>
           <h1>할 일</h1>
