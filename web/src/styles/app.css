@@ -3362,6 +3362,6 @@ h3 { font-size: 16px; }
   }
 }
 @media (max-width: 700px) {
-  .schedule-tabs { width: 100%; }
+  .schedule-tabs { width: fit-content; max-width: 100%; }
   .schedule-tabs a { padding-inline: 8px !important; }
 }
