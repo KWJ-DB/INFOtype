@@ -52,6 +52,15 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const b = parse(taskSchema, req.body);
   await checkLinks(req.session.userId, b);
+  const duplicate = await one(
+    `SELECT * FROM tasks WHERE user_id=$1 AND title=$2 AND description=$3 AND due_date=$4
+      AND start_time IS NOT DISTINCT FROM $5::text AND duration_minutes=$6 AND category=$7 AND completed=$8 AND priority=$9
+      AND project_id IS NOT DISTINCT FROM $10::uuid AND assessment_id IS NOT DISTINCT FROM $11::uuid
+      AND deadline IS NOT DISTINCT FROM $12::date AND recurrence IS NOT DISTINCT FROM $13::text
+      AND subtasks=$14::jsonb AND all_day=$15 LIMIT 1`,
+    [req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day],
+  );
+  if (duplicate) return res.json(duplicate);
   const row = await one(
     `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,created_at,updated_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),now()) RETURNING *`,

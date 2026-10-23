@@ -2711,3 +2711,25 @@ input:not([type="checkbox"]):focus, select:focus, textarea:focus {
 .tabs a { flex: 0 0 auto; border-bottom: 0 !important; margin-bottom: 0 !important; outline-offset: 2px; }
 .tabs a[aria-current='page'] { border-bottom: 0 !important; box-shadow: inset 0 0 0 1px var(--line), 0 1px 3px rgba(30, 35, 50, .06); }
 .tabs a:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+
+/* Profile photo and Face ID-inspired sign-in confirmation */
+.profile-photo-row { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.profile-photo-preview { width:76px; height:76px; border-radius:24px; object-fit:cover; flex:0 0 auto; }
+.profile-photo-empty { display:grid; place-items:center; background:var(--surface-2); border:1px solid var(--line); color:var(--muted); font-size:26px; font-weight:700; }
+.avatar-image { object-fit:cover; padding:0; }
+.login-welcome { position:fixed; inset:0; z-index:120; display:grid; place-items:center; padding:24px; background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(18px); animation:welcome-in 260ms ease-out both, welcome-out 360ms ease-in 1550ms forwards; }
+.login-welcome-card { width:min(100%,360px); padding:32px 24px 30px; text-align:center; border:1px solid var(--line); border-radius:30px; background:var(--surface); box-shadow:0 24px 80px rgba(35,45,70,.16); animation:welcome-card-in 480ms cubic-bezier(.2,.8,.2,1) both; }
+.login-welcome-avatar { width:94px; height:94px; position:relative; margin:0 auto 22px; border-radius:30px; display:grid; place-items:center; background:var(--surface-2); color:var(--ink); font-size:34px; font-weight:750; animation:welcome-avatar-in 550ms cubic-bezier(.2,.8,.2,1) both; }
+.login-welcome-avatar > img { width:100%; height:100%; border-radius:inherit; object-fit:cover; }
+.login-welcome-check { position:absolute; width:32px; height:32px; right:-5px; bottom:-5px; display:grid; place-items:center; border-radius:50%; background:#21a675; border:3px solid var(--surface); color:#fff; animation:welcome-check-in 380ms cubic-bezier(.2,1.5,.5,1) 240ms both; }
+.login-welcome-check svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.8; stroke-linecap:round; stroke-linejoin:round; }
+.login-welcome h1 { margin:0; font-size:23px; letter-spacing:-.04em; animation:welcome-text-in 420ms ease-out 170ms both; }
+.login-welcome p { margin:9px 0 0; color:var(--muted); font-size:14px; animation:welcome-text-in 420ms ease-out 240ms both; }
+@keyframes welcome-in { from { opacity:0; } to { opacity:1; } }
+@keyframes welcome-out { to { opacity:0; visibility:hidden; } }
+@keyframes welcome-card-in { from { opacity:0; transform:translateY(12px) scale(.96); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes welcome-avatar-in { from { opacity:0; transform:scale(.7) rotate(-7deg); } to { opacity:1; transform:scale(1) rotate(0); } }
+@keyframes welcome-check-in { from { opacity:0; transform:scale(.2); } to { opacity:1; transform:scale(1); } }
+@keyframes welcome-text-in { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .login-welcome, .login-welcome-card, .login-welcome-avatar, .login-welcome-check, .login-welcome h1, .login-welcome p { animation:none; } }
