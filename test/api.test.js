@@ -1047,3 +1047,32 @@ test('QR step-up: a signed-in computer gets a fresh passkey check from the phone
   // phone and pc are different test users here: the phone cannot approve another account's request
   assert.equal((await phone.post('/api/auth/qr/approve', { code: start.data.code })).status, 403);
 });
+
+test('signed-in devices: list, and sign another one out', async () => {
+  const a = new Client(base);
+  const uid = await a.login();
+  const b = new Client(base);
+  await b.login(uid);
+  const list = await a.get('/api/security/sessions');
+  assert.equal(list.status, 200);
+  assert.ok(list.data.some((s) => s.current));
+  const other = list.data.find((s) => !s.current);
+  if (other) {
+    assert.equal((await a.del(`/api/security/sessions/${other.id}`)).status, 200);
+    assert.equal((await b.get('/api/tasks')).status, 401);
+  }
+  assert.equal((await a.del('/api/security/sessions/nope')).status, 404);
+});
+
+test('kakao deadline + weekly summaries: quiet when nothing is due, useful when something is', async () => {
+  const { deadlineSummary, weeklySummary } = await import('../server/routes/kakao.js');
+  const c = new Client(base);
+  const uid = await c.login();
+  assert.equal(await deadlineSummary(uid), null);
+  await c.post('/api/tasks', { title: '내일 낼 숙제', due_date: addDays(todayKST(), 1), duration_minutes: 30 });
+  const text = await deadlineSummary(uid);
+  assert.match(String(text), /내일 낼 숙제/);
+  const weekly = await weeklySummary(uid);
+  assert.match(weekly, /이번 주 정리/);
+  assert.match(weekly, /공부 0분/);
+});

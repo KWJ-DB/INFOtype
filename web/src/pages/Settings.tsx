@@ -277,10 +277,12 @@ function Notifications() {
   const [daily, setDaily] = useState(settings.dailyKakao);
   const [time, setTime] = useState(settings.dailyKakaoTime);
   const [morning, setMorning] = useState(settings.morningKakaoTime ?? '06:30');
+  const [deadline, setDeadline] = useState(settings.deadlineKakaoTime ?? '20:00');
+  const [weekly, setWeekly] = useState(settings.weeklyKakao !== false);
   const kakao = me.integrations.kakao?.connected;
   return (
     <>
-      <Section title="매일 카카오톡 알림" desc="새벽과 아침, 하루에 두 번 그날 일정을 카카오톡 ‘나와의 채팅’으로 보내요.">
+      <Section title="매일 카카오톡 알림" desc="그날 일정, 내일 마감, 주간 정리를 카카오톡 ‘나와의 채팅’으로 보내요.">
         {!kakao ? <p className="muted small">먼저 계정 연결에서 카카오톡을 연결해 주세요.</p> : (
           <div className="stack">
             <label className="check"><input type="checkbox" checked={daily} onChange={(e) => setDaily(e.target.checked)} /> 매일 알림 받기</label>
@@ -288,13 +290,17 @@ function Notifications() {
               <Field label="새벽 (그날 일정)"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
               <Field label="아침 (그날 일정)" hint="비우면 아침 알림은 안 보내요."><input className="input" type="time" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
             </div>
+            <div className="row-wrap">
+              <Field label="저녁 (내일 마감 알림)" hint="내일까지인 마감이 있을 때만 보내요. 비우면 안 보내요."><input className="input" type="time" value={deadline} onChange={(e) => setDeadline(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+            </div>
+            <label className="check"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /> 일요일 밤 주간 정리 받기 (공부 시간, 끝낸 할 일, 다음 주 마감)</label>
             {settings.kakaoLast && (
               <p className={`small ${settings.kakaoLast.ok ? 'muted' : 'danger-text'}`}>
                 마지막 자동 발송 {new Date(settings.kakaoLast.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {settings.kakaoLast.ok ? '성공' : `실패 (${settings.kakaoLast.error})`}
               </p>
             )}
             <div className="row">
-              <button className="btn btn-primary" onClick={async () => { if (await run(() => patch('/api/settings', { dailyKakao: daily, dailyKakaoTime: time, morningKakaoTime: morning }), '알림 설정을 저장했어요.')) refresh(); }}>저장</button>
+              <button className="btn btn-primary" onClick={async () => { if (await run(() => patch('/api/settings', { dailyKakao: daily, dailyKakaoTime: time, morningKakaoTime: morning, deadlineKakaoTime: deadline, weeklyKakao: weekly }), '알림 설정을 저장했어요.')) refresh(); }}>저장</button>
               <button className="btn" onClick={() => run(() => post('/api/integrations/kakao/test'), '지금 한 번 보냈어요. 카카오톡을 확인해 주세요.')}>지금 보내 보기</button>
             </div>
           </div>
@@ -548,6 +554,7 @@ function Security() {
           </div>
         )}
       </Section>
+      <Devices />
       <Section title="데이터 백업" desc="할 일, 일정, 성적, 메모, 공부 기록을 JSON 파일 하나로 내려받아요. 올린 파일 자체는 파일 메뉴에서 받아 주세요.">
         <a className="btn" href="/api/export.json" download><Download /> 백업 파일 받기</a>
       </Section>
@@ -562,5 +569,38 @@ function Security() {
         </Dialog>
       )}
     </>
+  );
+}
+
+type SessionRow = { id: string; device: string; via: string; loginAt: number | null; current: boolean };
+
+function Devices() {
+  const run = useAction();
+  const confirm = useConfirm();
+  const { data, refetch } = useQuery({ queryKey: ['sessions'], queryFn: () => get<SessionRow[]>('/api/security/sessions') });
+  const others = (data ?? []).filter((s) => !s.current).length;
+  return (
+    <Section title="로그인된 기기" desc="QR로 로그인한 컴퓨터는 30분 동안 쓰지 않으면 저절로 로그아웃돼요." action={
+      others > 0 ? (
+        <button className="btn btn-sm" onClick={async () => {
+          if (!(await confirm({ title: '다른 기기를 모두 로그아웃할까요?', body: '지금 쓰는 기기만 남아요.', confirm: '모두 로그아웃', danger: true }))) return;
+          if (await run(() => del('/api/security/sessions'), '다른 기기를 모두 로그아웃했어요.')) refetch();
+        }}>다른 기기 모두 로그아웃</button>
+      ) : undefined
+    }>
+      <div className="list" style={{ margin: '0 -16px' }}>
+        {data?.map((s) => (
+          <div key={s.id} className="list-row">
+            <div className="grow">
+              <div className="title">{s.device}{s.current ? ' (이 기기)' : ''}</div>
+              <div className="meta">{s.via === 'qr' ? 'QR 로그인' : '패스키 로그인'}{s.loginAt ? ` · ${relativeTime(new Date(s.loginAt).toISOString())}` : ''}</div>
+            </div>
+            {!s.current && (
+              <button className="btn btn-sm" onClick={async () => { if (await run(() => del(`/api/security/sessions/${s.id}`), '로그아웃했어요.')) refetch(); }}>로그아웃</button>
+            )}
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 }

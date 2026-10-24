@@ -8,6 +8,10 @@ declare module 'express-session' {
     verifiedAt?: number;
     /** When a passkey check was last made, for saves that need a fresh check each time (used up by the save). */
     freshAt?: number;
+    device?: string;
+    loginAt?: number;
+    via?: string;
+    qrUntil?: number;
     webauthn: { challenge: string; mode: 'authentication' | 'registration'; replace?: boolean };
     oauthState: { provider: string; state: string };
   }

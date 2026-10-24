@@ -56,7 +56,7 @@ qrPublic.post('/qr/poll', limiter(90), async (req, res) => {
     return res.json({ status: 'approved' });
   }
   const { signIn } = await import('./auth.js');
-  const csrfToken = await signIn(req, used.user_id, true);
+  const csrfToken = await signIn(req, used.user_id, true, 'qr');
   res.json({ status: 'approved', csrfToken });
 });
 

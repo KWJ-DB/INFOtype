@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { many } from '../db/pool.js';
 import { deleteIntegration, getIntegration, saveIntegration } from '../lib/accounts.js';
 import { randomToken } from '../lib/crypto.js';
-import { addDays, todayKST } from '../lib/dates.js';
+import { addDays, mondayOf, todayKST } from '../lib/dates.js';
 import { badRequest, unavailable, upstream } from '../lib/errors.js';
 import { parse, z } from '../lib/validate.js';
 import { busyForRange } from './schedule.js';
@@ -194,3 +194,66 @@ router.delete('/kakao', async (req, res) => {
 });
 
 export default router;
+
+const md = (/** @type {string} */ d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+
+/** Evening heads-up about what is due tomorrow. Null when there is nothing to warn about. */
+export async function deadlineSummary(/** @type {string} */ userId) {
+  const today = todayKST();
+  const tomorrow = addDays(today, 1);
+  const [tasks, assessments, sessions] = await Promise.all([
+    many('SELECT title FROM tasks WHERE user_id=$1 AND completed=false AND due_date BETWEEN $2 AND $3 ORDER BY due_date, start_time NULLS LAST', [userId, today, tomorrow]),
+    many(`SELECT title, subject, deadline FROM assessments WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 2)]),
+    many(
+      `SELECT a.title, a.subject, s.session_no FROM assessment_sessions s JOIN assessments a ON a.id=s.assessment_id
+       WHERE s.user_id=$1 AND s.date=$2 AND NOT s.done ORDER BY s.period NULLS LAST`,
+      [userId, tomorrow],
+    ),
+  ]);
+  if (!tasks.length && !assessments.length && !sessions.length) return null;
+  const lines = ['내일 전에 챙길 것'];
+  if (assessments.length) {
+    lines.push('', '수행평가·시험 마감');
+    for (const a of assessments) lines.push(`· ${md(a.deadline)} ${a.subject ? `${a.subject} ` : ''}${a.title}`);
+  }
+  if (sessions.length) {
+    lines.push('', '내일 수행평가 차시');
+    for (const x of sessions) lines.push(`· ${x.subject ? `${x.subject} ` : ''}${x.title} ${x.session_no}차시`);
+  }
+  if (tasks.length) {
+    lines.push('', '아직 안 끝낸 할 일');
+    for (const t of tasks.slice(0, 8)) lines.push(`· ${t.title}`);
+    if (tasks.length > 8) lines.push(`· 외 ${tasks.length - 8}개`);
+  }
+  return lines.join('\n');
+}
+
+/** Sunday-night recap of the week and what is coming next week. */
+export async function weeklySummary(/** @type {string} */ userId) {
+  const today = todayKST();
+  const monday = mondayOf(today);
+  const sunday = addDays(monday, 6);
+  const nextEnd = addDays(sunday, 7);
+  const [study, tasks, due, ddays] = await Promise.all([
+    many('SELECT date::text AS date, sum(minutes)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 GROUP BY date ORDER BY date', [userId, monday, sunday]),
+    many('SELECT completed FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3', [userId, monday, sunday]),
+    many(`SELECT title, subject, deadline FROM assessments WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, addDays(sunday, 1), nextEnd]),
+    many('SELECT title, date::text AS date FROM ddays WHERE user_id=$1 AND date >= $2 ORDER BY date LIMIT 2', [userId, today]),
+  ]);
+  const total = study.reduce((n, r) => n + r.minutes, 0);
+  const done = tasks.filter((t) => t.completed).length;
+  const fmt = (/** @type {number} */ m) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
+  const lines = ['이번 주 정리', '', `· 공부 ${fmt(total)}${study.length ? ` (${study.length}일)` : ''}`, `· 끝낸 할 일 ${done}/${tasks.length}`];
+  if (due.length) {
+    lines.push('', '다음 주 마감');
+    for (const a of due.slice(0, 6)) lines.push(`· ${md(a.deadline)} ${a.subject ? `${a.subject} ` : ''}${a.title}`);
+  }
+  if (ddays.length) {
+    lines.push('');
+    for (const d of ddays) {
+      const left = Math.round((Date.parse(d.date) - Date.parse(today)) / 86400000);
+      lines.push(`· ${d.title} D-${left}`);
+    }
+  }
+  return lines.join('\n');
+}

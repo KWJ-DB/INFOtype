@@ -22,6 +22,11 @@ export const requestLog = (req, res, next) => {
 /** @type {import('express').RequestHandler} */
 export function requireAuth(req, _res, next) {
   if (!req.session?.userId) return next(unauthorized());
+  // A computer signed in by QR (often a shared one) signs itself out after 30 minutes without use.
+  if (req.session.via === 'qr') {
+    if (Date.now() > Number(req.session.qrUntil || 0)) return req.session.destroy(() => next(unauthorized('자리를 비운 사이 자동으로 로그아웃됐어요. 다시 로그인해 주세요.')));
+    req.session.qrUntil = Date.now() + 30 * 60 * 1000;
+  }
   next();
 }
 

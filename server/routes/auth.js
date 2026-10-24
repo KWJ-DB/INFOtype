@@ -1,4 +1,5 @@
 // @ts-check
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
   generateAuthenticationOptions,
@@ -40,9 +41,23 @@ export function normalizePhone(/** @type {string} */ input) {
 const regenerate = (/** @type {import('express').Request} */ req) =>
   new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve(undefined))));
 
-export async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId, verified = false) {
+const deviceLabel = (/** @type {string} */ ua) => {
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Windows/i.test(ua) ? 'Windows' : /Mac OS X|Macintosh/i.test(ua) ? 'Mac' : /Android/i.test(ua) ? 'Android' : /Linux/i.test(ua) ? 'Linux' : '기기';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '브라우저';
+  return `${os} · ${br}`;
+};
+
+/** A computer signed in by QR (a shared one, say) logs itself out after this long without use. */
+export const QR_IDLE_MS = 30 * 60 * 1000;
+
+export async function signIn(/** @type {import('express').Request} */ req, /** @type {string} */ userId, verified = false, via = 'passkey') {
+  const ua = String(req.get('user-agent') || '');
   await regenerate(req);
   req.session.userId = userId;
+  req.session.device = deviceLabel(ua);
+  req.session.loginAt = Date.now();
+  req.session.via = via;
+  if (via === 'qr') req.session.qrUntil = Date.now() + QR_IDLE_MS;
   if (verified) req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.csrfToken = randomToken();
   return req.session.csrfToken;
@@ -345,3 +360,28 @@ function guessDeviceName(/** @type {string | undefined} */ ua = '') {
   if (/Windows/.test(ua)) return 'Windows';
   return '이 기기';
 }
+
+// Signed-in devices ----------------------------------------------------------------------
+const sidKey = (/** @type {string} */ sid) => crypto.createHash('sha256').update(sid).digest('hex').slice(0, 16);
+
+passkeyAccountRoutes.get('/security/sessions', async (req, res) => {
+  const rows = await many(
+    `SELECT sid, sess->>'device' AS device, sess->>'via' AS via, (sess->>'loginAt')::bigint AS login_at, expire
+     FROM user_sessions WHERE sess->>'userId'=$1 AND expire > now() ORDER BY expire DESC`,
+    [req.session.userId],
+  );
+  res.json(rows.map((r) => ({ id: sidKey(r.sid), device: r.device || '기기', via: r.via || 'passkey', loginAt: r.login_at ? Number(r.login_at) : null, current: r.sid === req.sessionID })));
+});
+
+passkeyAccountRoutes.delete('/security/sessions/:id', async (req, res) => {
+  const rows = await many(`SELECT sid FROM user_sessions WHERE sess->>'userId'=$1`, [req.session.userId]);
+  const hit = rows.find((r) => sidKey(r.sid) === req.params.id && r.sid !== req.sessionID);
+  if (!hit) throw notFound('이미 로그아웃된 기기예요.');
+  await exec('DELETE FROM user_sessions WHERE sid=$1', [hit.sid]);
+  res.json({ ok: true });
+});
+
+passkeyAccountRoutes.delete('/security/sessions', async (req, res) => {
+  await exec(`DELETE FROM user_sessions WHERE sess->>'userId'=$1 AND sid<>$2`, [req.session.userId, req.sessionID]);
+  res.json({ ok: true });
+});
