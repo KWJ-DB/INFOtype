@@ -1997,3 +1997,21 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .week-scroll > .week > .week-col .tl-free { left: 1px; right: 1px; padding: 0 2px; font-size: 9px; justify-content: center; text-align: center; }
   .week-scroll .timeline-hours span { font-size: 9px; left: 0; right: 2px; text-align: right; letter-spacing: -.05em; }
 }
+
+/* Final design check: small labels that fell below readable contrast. */
+.nav-title { color: #7d776e; }
+.search-trigger kbd { color: #7b7973; }
+.week-toolbar b.num, b.num { color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .field > span, .label, .auth .field > span, .auth .label { color: var(--ink-2) !important; }
+  .nav-title { color: #9a968e; }
+  .search-trigger kbd { color: var(--muted); }
+}
+@media (prefers-color-scheme: dark) { .home-day-pill span { color: var(--muted); } }
+@media (prefers-color-scheme: dark) { .home-schedule-caption, .home-schedule-caption span { color: var(--muted) !important; } }
+@media (prefers-color-scheme: dark) {
+  .task-meta, .tl-block small, .home-day-pill, .home-day-pill span { color: var(--muted); }
+  .home-day-pill:hover { background: var(--surface-2); }
+  .home-day-pill.selected { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .home-day-pill.selected b { color: var(--accent); }
+}

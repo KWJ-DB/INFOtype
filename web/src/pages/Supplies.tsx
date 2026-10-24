@@ -51,9 +51,9 @@ export default function Supplies() {
         )}
       </section>
 
-      <section className="panel">
+      <section className="panel panel-flush">
         <div className="panel-head"><h2>준비물 추가</h2></div>
-        <form className="stack" onSubmit={add}>
+        <form className="stack panel-body" onSubmit={add}>
           <Field label="준비물"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="체육복, 미술 재료 …" maxLength={80} required /></Field>
           <div className="row-wrap">
             <Field label="과목 (그 수업 전날마다)"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="체육" maxLength={30} /></Field>
