@@ -1884,3 +1884,97 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .week-scroll > .week > .week-col .tl-block strong { font-size: 12px; }
   .week-scroll > .week > .week-col .tl-block small, .week-scroll > .week > .week-col .tl-block span { font-size: 10px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Dark mode, final word. The "passes" above hard-code light colours; this restores the dark tokens
+   and darkens what they painted over.
+--------------------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg:#1e1f22; --surface:#26272b; --surface-2:#2c2d31; --sunken:#202125;
+    --ink:#eeece7; --ink-2:#d6d3cc; --muted:#aaa69e; --faint:#858078;
+    --primary:#8bb4e7; --primary-ink:#20242a; --focus:#8bb4e7; --accent:#8bb4e7; --accent-soft:#29394c;
+    --danger:#ed8178; --danger-soft:#3d2523; --warn:#d6a85a; --warn-soft:#3b3324; --ok:#78b994; --ok-soft:#23362a;
+    --g1:#91b6dd; --g1-soft:#29394c; --g2:#92c8a9; --g2-soft:#263c31;
+    --g3:#e0a49b; --g3-soft:#422e2e; --g0:#b5a8d0; --g0-soft:#332d40; --free:#6b6a66;
+    --line: #36373c; --line-strong: #4b4c53;
+    --shadow-card: none; --shadow-lift: 0 6px 18px rgba(0,0,0,.35);
+  }
+  html { background: var(--bg); }
+  body { background: var(--bg) !important; color: var(--ink-2); }
+  h1, h2, h3, h4, .brand-name, .doc-title, .panel-head h2, .page-head h1 { color: var(--ink); }
+  small, .small, .tiny, .muted { color: var(--muted); }
+  .faint { color: var(--faint); }
+  .stats .stat b, .home-agenda-main b, .task-title, .strong { color: var(--ink); }
+  .stats .stat span { color: var(--muted); }
+  .panel { border-color: var(--line) !important; box-shadow: none !important; }
+  .shell { background: var(--bg); }
+  .panel, .panel-head, .dialog, .popover, .palette { background: var(--surface); }
+  .panel-head { border-color: var(--line); }
+  /* Controls */
+  .btn, .icon-btn, .icon-btn.sm, .btn-sm { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+  .btn:hover, .icon-btn:hover { background: var(--sunken); }
+  .btn-primary { background: var(--primary); color: var(--primary-ink); border-color: transparent; }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+  .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+  .btn:disabled, .btn[disabled] { opacity: .5; }
+  input, select, textarea, .input, .select { background: var(--sunken); color: var(--ink); border-color: var(--line-strong); color-scheme: dark; }
+  input::placeholder, textarea::placeholder { color: var(--faint); }
+  .segmented { background: var(--sunken); border-color: var(--line); }
+  .segmented button { color: var(--muted); background: transparent; }
+  .segmented button[aria-pressed="true"], .segmented button[aria-selected="true"], .segmented button.active, .segmented .is-active { background: var(--surface-2); color: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); }
+  .check, label.check { background: transparent; color: var(--ink-2); }
+  .badge { background: var(--surface-2); color: var(--ink-2); border-color: var(--line); }
+  .badge-danger, .task-countdown.overdue { background: var(--danger-soft); color: var(--danger); }
+  .dday-chip { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .tabbar { background: var(--surface); border-top-color: var(--line); }
+  .tab { color: var(--muted); }
+  /* Tasks */
+  .task { background: var(--surface); border-color: var(--line); }
+  .task-check { background: var(--surface-2); border-color: var(--line-strong); }
+  .task-check.high { border-color: var(--danger); }
+  .quick-add, form.quick-add { background: var(--surface-2); border-color: var(--line); }
+  /* Today */
+  .hello { background: linear-gradient(135deg, var(--surface), var(--surface-2)); border-color: var(--line); }
+  .stats > .stat, .stats > a.stat { border-color: var(--line); }
+  .stats > :nth-child(1) { background: var(--danger-soft); }
+  .stats > :nth-child(2) { background: var(--g1-soft); }
+  .stats > :nth-child(3) { background: var(--g0-soft); }
+  .stats > :nth-child(4) { background: var(--warn-soft); }
+  .home-agenda-row { color: var(--ink); }
+  .home-agenda-row.subject-lesson { background: #243241; border-color: #31465a; }
+  .home-agenda-row.subject-recurring { background: #243a30; border-color: #32483c; }
+  .home-agenda-row.subject-task { background: #3a3426; border-color: #4a4130; }
+  .home-agenda-row.subject-meal, .home-agenda-row.subject-lunch { background: #322d3f; border-color: #433b55; }
+  .home-agenda-row.subject-change { background: #3d2b2b; border-color: #523836; }
+  .home-agenda-row.subject-assessment, .home-agenda-row.subject-session { background: #3b2c36; border-color: #51394a; }
+  .home-agenda-row.subject-external { background: #223437; border-color: #2f4a4d; }
+  .home-agenda-row small, .home-agenda-time { color: var(--muted); }
+  .tl-block.is-lunch { background: var(--surface-2); color: var(--ink-2); }
+  /* Rules above this point out-rank the plain ones, so these state their case firmly. */
+  .input, .select, .textarea, input.input, .quick-add .input, .page > .layout-2 .quick-add .input { background: var(--sunken) !important; color: var(--ink) !important; border-color: var(--line-strong) !important; }
+  .hello h1, .hello b, .hello strong { color: var(--ink) !important; }
+  .hello .muted, .hello span { color: var(--muted); }
+  .stats > .stat:nth-child(1), .stats > :nth-child(1) { background: var(--danger-soft) !important; border-color: transparent !important; }
+  .stats > .stat:nth-child(2), .stats > :nth-child(2) { background: var(--g1-soft) !important; border-color: transparent !important; }
+  .stats > .stat:nth-child(3), .stats > :nth-child(3) { background: var(--g0-soft) !important; border-color: transparent !important; }
+  .stats > .stat:nth-child(4), .stats > :nth-child(4) { background: var(--warn-soft) !important; border-color: transparent !important; }
+  .stats .stat b, .stats .stat span { color: var(--ink) !important; }
+  .stats .stat span { color: var(--muted) !important; }
+  .panel-head, .panel > header { background: var(--surface) !important; }
+  .panel-head h2, .panel-head h3 { color: var(--ink) !important; }
+  .btn-ghost, .btn.btn-sm.btn-ghost { background: transparent !important; color: var(--ink-2) !important; }
+  form.quick-add, .quick-add { background: var(--surface-2) !important; }
+  .badge.badge-danger, .task-countdown.overdue, .dday-chip { background: var(--danger-soft) !important; color: var(--danger) !important; }
+  .week-num, .num { color: inherit; }
+  b.num { color: var(--ink-2); }
+  .auth, .auth-form { background: var(--bg) !important; }
+  .auth-art { background: linear-gradient(160deg, #1b2230, #16201f) !important; color: var(--ink) !important; border-color: var(--line) !important; }
+  .auth-art h1, .auth-art .brand, .auth-art .brand-name { color: var(--ink) !important; }
+  .auth-art p { color: var(--muted) !important; }
+  .auth-form-inner { background: var(--surface) !important; border-color: var(--line) !important; box-shadow: none !important; }
+  .auth-form-inner h1 { color: var(--ink) !important; }
+  .bell-bar { box-shadow: none; }
+  .home-subject-icon { border-color: transparent !important; background: transparent !important; outline: 0 !important; box-shadow: none !important; }
+}

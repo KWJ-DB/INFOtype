@@ -28,6 +28,7 @@ export interface Settings {
   dayResetHour: number;
   travelBufferMinutes?: number;
   autoDinner?: boolean;
+  autoPlaceNextDay?: boolean;
   homeTripAt?: string;
   homeTripMinutes?: number;
   subjects: string[];

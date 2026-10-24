@@ -55,7 +55,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, minPart?: number }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
@@ -90,7 +90,8 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   };
   for (const task of ordered) {
     const need = Math.max(step, Number(task.duration_minutes) || 30);
-    const days = dates.filter((d) => d <= task.due_date);
+    // `notBefore` keeps work off earlier days (e.g. today), unless the task is due before that day anyway.
+    const days = dates.filter((d) => d <= task.due_date && (!opts.notBefore || d >= opts.notBefore || task.due_date < opts.notBefore));
     /** @type {{ date: string, start: number, len: number }[]} */
     const got = [];
     // First choice: the whole task in one free gap, the earliest one before it is due.

@@ -124,7 +124,10 @@ router.post('/auto-place', async (req, res) => {
   if (!tasks.length) return res.json({ placed: [], unplaced: [], message: '시간을 정할 할 일이 없어요.' });
   const { free } = await busyForRange(userId, from, to);
   // Tasks keep the same 15 minutes between them as other plans do.
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15 });
+  // By default nothing is planned for today: work goes from tomorrow on (what is due today still lands today).
+  const settings = withDefaults(userSettings(await getUser(userId)));
+  const notBefore = settings.autoPlaceNextDay === false ? undefined : addDays(today, 1);
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15, notBefore });
   const byId = new Map(tasks.map((t) => [t.id, t]));
   await tx(async (client) => {
     for (const p of result.placed) {

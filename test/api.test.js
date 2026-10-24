@@ -1076,3 +1076,23 @@ test('kakao deadline + weekly summaries: quiet when nothing is due, useful when 
   assert.match(weekly, /이번 주 정리/);
   assert.match(weekly, /공부 0분/);
 });
+
+test('auto-place keeps work off today by default, but today-due tasks still land today; the setting turns it off', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const later = (await c.post('/api/tasks', { title: '나중에 할 일', due_date: addDays(today, 3), duration_minutes: 30 })).data;
+  const now = (await c.post('/api/tasks', { title: '오늘 마감', due_date: today, duration_minutes: 30 })).data;
+  await c.post('/api/tasks/auto-place', { from: today, to: addDays(today, 3) });
+  const list = (await c.get('/api/tasks')).data;
+  const a = list.find((t) => t.id === later.id);
+  const b = list.find((t) => t.id === now.id);
+  assert.ok(a.start_time, 'later task placed');
+  assert.ok(a.due_date > today, 'not placed on today');
+  assert.equal(b.due_date, today);
+  await c.patch('/api/settings', { autoPlaceNextDay: false });
+  const again = (await c.post('/api/tasks', { title: '다시', due_date: addDays(today, 3), duration_minutes: 30 })).data;
+  await c.post('/api/tasks/auto-place', { from: today, to: addDays(today, 3), ids: [again.id] });
+  const t = (await c.get('/api/tasks')).data.find((x) => x.id === again.id);
+  assert.ok(t.start_time);
+});
