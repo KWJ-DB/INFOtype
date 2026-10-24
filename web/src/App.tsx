@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
+import { QrStepUpHost } from './components/QrStepUp';
 import { post } from './lib/api';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
@@ -130,6 +131,7 @@ export function App() {
           <h1>다시 오셨네요, {me.name || '반가워요'}</h1><p>안전하게 로그인했어요.</p>
         </div>
       </div>}
+      <QrStepUpHost />
       <Shell>
         <Suspense fallback={<PageFallback />}>
           <Routes>

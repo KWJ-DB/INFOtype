@@ -15,10 +15,26 @@ export class ApiError extends Error {
 /** `stepUp: false` never opens the keychain prompt: a background request just fails instead. */
 type Options = { method?: string; body?: unknown; signal?: AbortSignal; stepUp?: boolean };
 
+const QR_FLAG = 'infotype.viaQr';
+export const qrSession = () => {
+  try { return sessionStorage.getItem(QR_FLAG) === '1'; } catch { return false; }
+};
+export function markQrSession(on: boolean) {
+  try { on ? sessionStorage.setItem(QR_FLAG, '1') : sessionStorage.removeItem(QR_FLAG); } catch { /* private mode */ }
+}
+/** Ask the QR dialog (mounted in the app) to get the phone's confirmation; resolves when it is given. */
+function qrStepUp() {
+  return new Promise<void>((resolve, reject) => {
+    window.dispatchEvent(new CustomEvent('infotype:qr-stepup', { detail: { resolve, reject } }));
+  });
+}
+
 let stepUp: Promise<void> | null = null;
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
 function verifyPasskey() {
   stepUp ??= (async () => {
+    // A computer signed in by QR has no passkey of its own: the phone confirms the save the same way.
+    if (qrSession()) return qrStepUp();
     const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });

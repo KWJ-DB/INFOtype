@@ -1876,3 +1876,11 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .tabbar > .tab > svg { width: 18px; height: 18px; }
   .tabbar > .tab > span { font-size: 9px; }
 }
+
+/* Final pass: iPad portrait / small tablets fit all seven days (the timetable rules above set a wider minimum). */
+@media (min-width: 641px) and (max-width: 900px) {
+  .week-scroll > .week { grid-template-columns: 44px repeat(var(--days, 7), minmax(0, 1fr)); }
+  .week-scroll > .week > .week-col .tl-block { left: 2px; right: 2px; padding: 4px 5px; }
+  .week-scroll > .week > .week-col .tl-block strong { font-size: 12px; }
+  .week-scroll > .week > .week-col .tl-block small, .week-scroll > .week > .week-col .tl-block span { font-size: 10px; }
+}

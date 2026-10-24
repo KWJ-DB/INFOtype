@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { config } from '../config.js';
 import { exec, one } from '../db/pool.js';
 import { randomToken, uuid } from '../lib/crypto.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { requireFreshPasskey } from '../middleware.js';
 
 const TTL_SECONDS = 120;
@@ -25,11 +25,15 @@ export const qrPublic = Router();
 
 qrPublic.post('/qr/start', limiter(10), async (req, res) => {
   await exec(`DELETE FROM qr_logins WHERE expires_at < now() - interval '10 minutes'`);
+  // `stepup`: an already signed-in computer asks its phone to confirm a save.
+  const stepup = req.body?.purpose === 'stepup';
+  if (stepup && !req.session.userId) throw unauthorized();
   const code = randomToken(24);
   const pollToken = randomToken(24);
   const pin = String(crypto.randomInt(0, 10000)).padStart(4, '0');
-  await exec(`INSERT INTO qr_logins(id, code_hash, poll_hash, pin, device, expires_at) VALUES($1,$2,$3,$4,$5, now() + ($6 || ' seconds')::interval)`, [
+  await exec(`INSERT INTO qr_logins(id, code_hash, poll_hash, pin, device, expires_at, purpose, for_user) VALUES($1,$2,$3,$4,$5, now() + ($6 || ' seconds')::interval, $7, $8)`, [
     uuid(), sha(code), sha(pollToken), pin, deviceName(String(req.get('user-agent') || '')), String(TTL_SECONDS),
+    stepup ? 'stepup' : 'login', stepup ? req.session.userId : null,
   ]);
   res.json({ code, pollToken, pin, expiresIn: TTL_SECONDS });
 });
@@ -42,8 +46,15 @@ qrPublic.post('/qr/poll', limiter(90), async (req, res) => {
   if (!row || row.expired) return res.json({ status: 'expired' });
   if (row.status !== 'approved') return res.json({ status: row.status === 'used' ? 'expired' : 'pending' });
   // Single use: only the first poll after approval gets the sign-in.
-  const used = await one(`UPDATE qr_logins SET status='used' WHERE poll_hash=$1 AND status='approved' AND expires_at > now() RETURNING user_id`, [hash]);
+  const peek = await one('SELECT purpose, for_user FROM qr_logins WHERE poll_hash=$1', [hash]);
+  if (peek?.purpose === 'stepup' && peek.for_user !== req.session.userId) throw forbidden('이 컴퓨터의 로그인과 맞지 않아요.');
+  const used = await one(`UPDATE qr_logins SET status='used' WHERE poll_hash=$1 AND status='approved' AND expires_at > now() RETURNING user_id, purpose`, [hash]);
   if (!used) return res.json({ status: 'expired' });
+  if (used.purpose === 'stepup') {
+    // The phone did the passkey check: this session counts as freshly verified, like after a keychain prompt.
+    req.session.verifiedAt = req.session.freshAt = Date.now();
+    return res.json({ status: 'approved' });
+  }
   const { signIn } = await import('./auth.js');
   const csrfToken = await signIn(req, used.user_id, true);
   res.json({ status: 'approved', csrfToken });
@@ -60,8 +71,9 @@ qrAccount.get('/auth/qr/info', async (req, res) => {
 
 qrAccount.post('/auth/qr/approve', async (req, res) => {
   const hash = sha(String(req.body?.code || ''));
-  const row = await one(`SELECT status FROM qr_logins WHERE code_hash=$1 AND expires_at > now()`, [hash]);
+  const row = await one(`SELECT status, for_user FROM qr_logins WHERE code_hash=$1 AND expires_at > now()`, [hash]);
   if (!row || row.status !== 'pending') throw notFound('이 QR 코드는 만료됐어요. 컴퓨터에서 새로 만들어 주세요.');
+  if (row.for_user && row.for_user !== req.session.userId) throw forbidden('다른 계정의 QR 코드예요.');
   await requireFreshPasskey(req);
   const done = await one(`UPDATE qr_logins SET status='approved', user_id=$2 WHERE code_hash=$1 AND status='pending' AND expires_at > now() RETURNING id`, [hash, req.session.userId]);
   if (!done) throw notFound('이 QR 코드는 만료됐어요. 컴퓨터에서 새로 만들어 주세요.');

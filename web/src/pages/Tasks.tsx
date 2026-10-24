@@ -91,7 +91,7 @@ export default function Tasks() {
         ) : error && !data ? (
           <LoadError title="할 일을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
         ) : groups.length === 0 ? (
-          <Empty icon={<CheckSquare />} title={filter === 'done' ? '완료한 할 일이 없어요' : '할 일이 없어요'}>위 칸에 적고 Enter를 누르면 오늘 할 일로 들어가요.</Empty>
+          <Empty icon={<CheckSquare />} title={filter === 'done' ? '완료한 할 일이 없어요' : '할 일이 없어요'}>위 칸에 할 일과 마감일을 적고 Enter를 누르면, 마감 전 빈 시간에 넣어 드려요.</Empty>
         ) : (
           groups.map(([key, tasks]) => (
             <div key={key}>

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import qrcode from 'qrcode-generator';
 import { Fingerprint, Info, KeyRound } from 'lucide-react';
-import { get, post, setCsrf } from '../lib/api';
+import { get, markQrSession, post, setCsrf } from '../lib/api';
 import { Field, useToast } from '../components/ui';
 
 type Status = { registrationOpen: boolean; firstRegistration?: boolean; setupSecretConfigured: boolean; rpId: string; secureOrigin: boolean; csrfToken: string };
@@ -323,6 +323,7 @@ function QrLogin({ onSignedIn }: { onSignedIn: (o: Origin) => Promise<void> }) {
         if (r.status === 'approved' && r.csrfToken) {
           stop = true;
           setCsrf(r.csrfToken);
+          markQrSession(true);
           await onSignedIn(originOf(btn.current));
         } else if (r.status === 'expired') {
           stop = true;

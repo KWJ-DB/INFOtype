@@ -1035,3 +1035,15 @@ test('QR login: a computer waits, a signed-in phone approves once, the computer 
   assert.equal((await pc.get('/api/tasks')).status, 200);
   assert.equal((await pc.post('/api/auth/qr/poll', { pollToken: start.data.pollToken })).data.status, 'expired');
 });
+
+test('QR step-up: a signed-in computer gets a fresh passkey check from the phone, only for its own account', async () => {
+  const phone = new Client(base);
+  await phone.login();
+  const pc = new Client(base);
+  await pc.login();
+  assert.equal((await new Client(base).post('/api/auth/qr/start', { purpose: 'stepup' })).status, 401);
+  const start = await pc.post('/api/auth/qr/start', { purpose: 'stepup' });
+  assert.equal(start.status, 200);
+  // phone and pc are different test users here: the phone cannot approve another account's request
+  assert.equal((await phone.post('/api/auth/qr/approve', { code: start.data.code })).status, 403);
+});

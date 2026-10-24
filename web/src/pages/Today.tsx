@@ -190,7 +190,7 @@ export default function Today() {
                       <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{subjectIcon(blockTitle(b), b.kind)}</span>
                       <span className="home-agenda-main">
                         <b>{blockTitle(b)}</b>
-                        <small>{b.kind === 'lesson' ? `수업 · ${b.period ? `${b.period}교시` : '학교'}` : b.kind === 'task' ? '할 일' : b.kind === 'meal' || b.kind === 'lunch' ? '급식' : b.category || b.location || '일정'}</small>
+                        <small>{b.kind === 'lesson' ? `수업 · ${b.period ? `${b.period}교시` : '학교'}` : b.kind === 'task' ? '할 일' : b.kind === 'lunch' ? '급식' : b.kind === 'meal' ? '식사' : b.category || b.location || '일정'}</small>
                         <span className={`home-countdown ${selectedDayOffset === 0 && b.start != null && b.end != null && b.start <= now && now < b.end ? 'active' : ''} `}>{blockTimeStatus(b)}</span>
                         {selectedDayOffset === 0 && b.start != null && b.end != null && b.start <= now && now < b.end && <span className="home-countdown-track"><i style={{ width: `${Math.min(100, Math.max(0, ((now - b.start) / Math.max(1, b.end - b.start)) * 100))}%` }} /></span>}
                       </span>
