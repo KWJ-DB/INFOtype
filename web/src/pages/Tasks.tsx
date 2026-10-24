@@ -98,6 +98,12 @@ export default function Tasks() {
               <div className={`date-group ${key === today ? 'today' : ''}`}>
                 <span className={key === 'overdue' ? 'danger-text' : ''}>{key === 'overdue' ? '밀린 일' : `${longDate(key)}${key === today ? ' · 오늘' : ''}`}</span>
                 <span className="faint">{key !== 'overdue' && key !== today && dday(key)}</span>
+                {(key === 'overdue' || key === today) && (
+                  <button className="btn btn-sm btn-ghost" onClick={async () => {
+                    const r = await run(() => post<{ moved: number }>('/api/tasks/postpone', { ids: tasks.filter((t) => !t.completed).map((t) => t.id), to: addDays(today, 1) }), '내일로 미뤘어요.');
+                    if (r) invalidate();
+                  }}>내일로 미루기</button>
+                )}
               </div>
               {tasks.map((t) => <TaskRow key={t.id} task={t} onOpen={setEditing} showDate={key === 'overdue'} />)}
             </div>

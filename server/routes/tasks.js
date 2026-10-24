@@ -101,6 +101,21 @@ router.delete('/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Move open tasks to another day in one go (default: tomorrow). Without ids: everything overdue or due today. */
+router.post('/postpone', async (req, res) => {
+  const body = parse(z.object({ ids: z.array(z.string().uuid()).max(200).optional(), to: zDate.optional() }), req.body);
+  const today = todayKST(withDefaults(userSettings(await getUser(req.session.userId))).dayResetHour);
+  const to = body.to ?? addDays(today, 1);
+  if (to <= today) throw badRequest('오늘 이후 날짜로만 미룰 수 있어요.');
+  const params = /** @type {unknown[]} */ ([req.session.userId, to, today]);
+  const which = body.ids?.length ? `id = ANY($${params.push(body.ids)}::uuid[])` : 'due_date <= $3::date';
+  const n = await exec(
+    `UPDATE tasks SET due_date=$2, start_time=NULL, updated_at=now() WHERE user_id=$1 AND completed=false AND ${which} AND due_date < $2::date`,
+    params,
+  );
+  res.json({ ok: true, moved: n, to });
+});
+
 /**
  * Auto-place unscheduled open tasks into free time.
  * Considers tasks due between `from` and `to` (default: today … +6 days).

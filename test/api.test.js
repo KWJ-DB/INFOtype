@@ -1096,3 +1096,17 @@ test('auto-place keeps work off today by default, but today-due tasks still land
   const t = (await c.get('/api/tasks')).data.find((x) => x.id === again.id);
   assert.ok(t.start_time);
 });
+
+test('postpone: overdue and today tasks move to tomorrow, untimed again', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const a = (await c.post('/api/tasks', { title: '밀린 일', due_date: addDays(today, -2), duration_minutes: 30 })).data;
+  const b = (await c.post('/api/tasks', { title: '다음주 일', due_date: addDays(today, 5), duration_minutes: 30 })).data;
+  const r = await c.post('/api/tasks/postpone', {});
+  assert.equal(r.status, 200);
+  const list = (await c.get('/api/tasks')).data;
+  assert.equal(list.find((t) => t.id === a.id).due_date, addDays(today, 1));
+  assert.equal(list.find((t) => t.id === b.id).due_date, addDays(today, 5));
+  assert.equal((await c.post('/api/tasks/postpone', { to: today })).status, 400);
+});
