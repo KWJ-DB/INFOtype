@@ -12,6 +12,8 @@ import SharedProject from './pages/SharedProject';
 
 const Today = lazy(() => import('./pages/Today'));
 const QrApprove = lazy(() => import('./pages/QrApprove'));
+const Supplies = lazy(() => import('./pages/Supplies'));
+const Habits = lazy(() => import('./pages/Habits'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 const Tasks = lazy(() => import('./pages/Tasks'));
 const Assessments = lazy(() => import('./pages/Assessments'));
@@ -138,6 +140,8 @@ export function App() {
             <Route path="/" element={<Today />} />
             <Route path="/schedule/*" element={<Schedule />} />
             <Route path="/qr" element={<QrApprove />} />
+            <Route path="/supplies" element={<Supplies />} />
+            <Route path="/habits" element={<Habits />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/study" element={<Study />} />
             <Route path="/lectures" element={<Lectures />} />

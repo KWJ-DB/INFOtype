@@ -30,6 +30,7 @@ import searchRoutes from './routes/search.js';
 import studyRoutes from './routes/study.js';
 import importRoutes from './routes/import.js';
 import lectureRoutes from './routes/lectures.js';
+import dailyRoutes from './routes/daily.js';
 import greenlampRoutes from './routes/greenlamp.js';
 
 export function createApp() {
@@ -108,6 +109,7 @@ export function createApp() {
   app.use('/api/search', searchRoutes);
   app.use('/api/import', importRoutes);
   app.use('/api/lectures', lectureRoutes);
+  app.use('/api', dailyRoutes);
   app.use('/api', studyRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 

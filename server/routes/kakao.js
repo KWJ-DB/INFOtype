@@ -9,6 +9,7 @@ import { badRequest, unavailable, upstream } from '../lib/errors.js';
 import { parse, z } from '../lib/validate.js';
 import { busyForRange } from './schedule.js';
 import { academicEvents } from './school.js';
+import { nextSchoolDay, suppliesFor } from './daily.js';
 import { sendLimiter } from '../middleware.js';
 
 const router = Router();
@@ -210,8 +211,13 @@ export async function deadlineSummary(/** @type {string} */ userId) {
       [userId, tomorrow],
     ),
   ]);
-  if (!tasks.length && !assessments.length && !sessions.length) return null;
+  const bring = (await suppliesFor(userId, nextSchoolDay(today)).catch(() => /** @type {{ id: string; title: string; subject: string; packed: boolean }[]} */ ([]))).filter((x) => !x.packed);
+  if (!tasks.length && !assessments.length && !sessions.length && !bring.length) return null;
   const lines = ['내일 전에 챙길 것'];
+  if (bring.length) {
+    lines.push('', '준비물');
+    for (const x of bring) lines.push(`· ${x.title}${x.subject ? ` (${x.subject})` : ''}`);
+  }
   if (assessments.length) {
     lines.push('', '수행평가·시험 마감');
     for (const a of assessments) lines.push(`· ${md(a.deadline)} ${a.subject ? `${a.subject} ` : ''}${a.title}`);

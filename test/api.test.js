@@ -1110,3 +1110,30 @@ test('postpone: overdue and today tasks move to tomorrow, untimed again', async 
   assert.equal(list.find((t) => t.id === b.id).due_date, addDays(today, 5));
   assert.equal((await c.post('/api/tasks/postpone', { to: today })).status, 400);
 });
+
+test('supplies: by subject for the next school day, by date, packing, and habits with streaks', async () => {
+  const c = new Client(base);
+  await c.login();
+  const { nextSchoolDay } = await import('../server/routes/daily.js');
+  const day = nextSchoolDay(todayKST());
+  const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
+  await c.put('/api/timetable', { weekday: wd, period: 1, subject: '체육' });
+  assert.equal((await c.post('/api/supplies', { title: '체육복' })).status, 400);
+  await c.post('/api/supplies', { title: '체육복', subject: '체육' });
+  await c.post('/api/supplies', { title: '미술 재료', date: day });
+  await c.post('/api/supplies', { title: '수학 교과서', subject: '수학' });
+  const r = (await c.get('/api/supplies')).data;
+  assert.equal(r.day, day);
+  assert.deepEqual(r.next.map((x) => x.title).sort(), ['미술 재료', '체육복']);
+  assert.equal((await c.post(`/api/supplies/${r.next[0].id}/pack`, { day, packed: true })).status, 200);
+  assert.equal((await c.get('/api/supplies')).data.next.filter((x) => x.packed).length, 1);
+
+  const h = (await c.post('/api/habits', { title: '영단어 10개' })).data;
+  assert.equal((await c.post(`/api/habits/${h.id}/toggle`, { done: true })).status, 200);
+  const list = (await c.get('/api/habits')).data;
+  assert.equal(list.habits[0].doneToday, true);
+  assert.equal(list.habits[0].streak, 1);
+  assert.equal(list.habits[0].week[6], true);
+  await c.post(`/api/habits/${h.id}/toggle`, { done: false });
+  assert.equal((await c.get('/api/habits')).data.habits[0].streak, 0);
+});

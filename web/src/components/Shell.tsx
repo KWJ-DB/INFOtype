@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
+  Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Flame, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer,
 } from 'lucide-react';
 import { api, get } from '../lib/api';
@@ -29,6 +29,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       items: [
         { to: '/study', label: '공부 기록', icon: <Timer /> },
         { to: '/lectures', label: '강의 다시보기', icon: <PlayCircle /> },
+        { to: '/habits', label: '습관', icon: <Flame /> },
       ],
     },
     {
@@ -37,6 +38,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/assessments', label: '수행평가·시험', icon: <ClipboardList /> },
         { to: '/grades', label: '내 성적', icon: <Table2 /> },
         { to: '/school', label: '학교 정보', icon: <School /> },
+        { to: '/supplies', label: '준비물', icon: <Backpack /> },
       ],
     },
     {
