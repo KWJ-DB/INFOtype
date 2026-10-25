@@ -63,7 +63,7 @@ export function calendarColor(/** @type {any} */ c, /** @type {number} */ index)
  * Events from all connected external calendars in [from, to]. Failures are logged and skipped.
  * @returns {Promise<{ uid: string, title: string, date: string, time: string, endTime: string, duration: number, allDay: boolean, dayIndex: number, dayCount: number, source: string, color: string }[]>}
  */
-export async function externalEvents(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to) {
+export async function externalEvents(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to, all = false) {
   const out = [];
   const [publicCal, privateCal] = await Promise.all([getIntegration(userId, 'apple_calendar'), getIntegration(userId, 'apple_caldav')]);
   if (publicCal?.url) {
@@ -85,7 +85,7 @@ export async function externalEvents(/** @type {string} */ userId, /** @type {st
       const timeRange = { start: `${from}T00:00:00+09:00`, end: `${to}T23:59:59+09:00` };
       await Promise.all(
         calendars.map(async (calendar, index) => {
-          if (selected.size && !selected.has(calendar.url)) return;
+          if (!all && selected.size && !selected.has(calendar.url)) return;
           const objects = await client.fetchCalendarObjects({ calendar, timeRange }).catch(() => []);
           for (const object of objects) {
             if (!object?.data) continue;

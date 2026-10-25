@@ -47,7 +47,7 @@ const VTIMEZONE = [
 
 export function makeIcs(/** @type {IcsEvent[]} */ events, name = 'INFOtype') {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//INFOtype//Workspace 2.0//KO', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    `X-WR-CALNAME:${escapeIcs(name)}`, 'X-WR-TIMEZONE:Asia/Seoul', ...VTIMEZONE];
+    `X-WR-CALNAME:${escapeIcs(name)}`, 'X-WR-TIMEZONE:Asia/Seoul', 'REFRESH-INTERVAL;VALUE=DURATION:PT15M', 'X-PUBLISHED-TTL:PT15M', ...VTIMEZONE];
   for (const e of events) {
     lines.push('BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${stamp()}`, ...eventTimeLines(e), `SUMMARY:${escapeIcs(e.title)}`);
     if (e.description) lines.push(`DESCRIPTION:${escapeIcs(e.description)}`);

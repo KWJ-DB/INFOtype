@@ -1167,3 +1167,24 @@ test('day-adjust: the school lunch break moves too, keeping its length', async (
   assert.equal(after.start, before.start + 20);
   assert.equal(after.end - after.start, before.end - before.start);
 });
+
+test('calendar feed: classes, lunch, dinner, plans and tasks are all there, each once', async () => {
+  const c = new Client(base);
+  const uid = await c.login();
+  const { feedEvents } = await import('../server/routes/calendar.js');
+  const monday = addDays(mondayOf(todayKST()), 7);
+  await c.put('/api/timetable', { weekday: 1, period: 1, subject: '국어' });
+  await c.put('/api/timetable', { weekday: 1, period: 5, subject: '사회' });
+  await c.post('/api/weekly-schedule', { date: monday, title: '치과', category: '집', start_time: '17:00', end_time: '17:40' });
+  await c.post('/api/tasks', { title: '영단어', due_date: monday, start_time: '20:00', duration_minutes: 30 });
+  const events = await feedEvents(uid);
+  const on = events.filter((e) => e.date === monday).map((e) => e.title);
+  for (const t of ['1교시 국어', '5교시 사회', '점심시간', '저녁', '치과', '영단어']) assert.ok(on.includes(t), `${t} in feed: ${on.join(', ')}`);
+  const keys = events.map((e) => `${e.date}|${e.time}|${e.title}`);
+  assert.equal(new Set(keys).size, keys.length, 'no repeats');
+  assert.equal(new Set(events.map((e) => e.uid)).size, events.length, 'unique UIDs');
+  const user = await pool.query('SELECT calendar_token FROM users WHERE id=$1', [uid]);
+  const ics = await (await fetch(`${base}/calendar/feed/${user.rows[0].calendar_token}.ics`)).text();
+  assert.match(ics, /SUMMARY:1교시 국어/);
+  assert.match(ics, /REFRESH-INTERVAL/);
+});

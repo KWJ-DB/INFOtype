@@ -35,12 +35,75 @@ async function workspaceEvents(/** @type {string} */ userId, from = '2000-01-01'
   ];
 }
 
+const squash = (/** @type {string} */ t) => String(t || '').replace(/\s+/g, '').toLowerCase();
+const KIND_NOTE = /** @type {Record<string, string>} */ ({ lesson: '수업', lunch: '점심', meal: '식사', trip: '이동', task: '할 일', recurring: '고정 일정', change: '일정', session: '수행평가', assessment: '평가', academic: '학사일정' });
+
+/**
+ * Everything on the site's calendar for Apple Calendar: classes, lunch and meals, the trip home,
+ * fixed and one-off plans, tasks, 수행평가 sessions, school events and deadlines.
+ * Each thing appears once: repeats are dropped, and anything that is already in the student's own
+ * Apple calendars (same day, same title) is left out so it does not show twice there.
+ */
+export async function feedEvents(/** @type {string} */ userId) {
+  const today = todayKST();
+  const from = addDays(today, -14);
+  const to = addDays(today, 60);
+  const [week, apple, wide] = await Promise.all([
+    busyForRange(userId, from, to, { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) })),
+    externalEvents(userId, from, to, true).catch(() => []),
+    workspaceEvents(userId, addDays(today, -120), addDays(today, 400)),
+  ]);
+  const inApple = new Set(apple.map((e) => `${e.date}|${squash(e.title)}`));
+  /** @type {import('../lib/ics.js').IcsEvent[]} */
+  const out = [];
+  const seenUid = new Set();
+  const seen = new Set();
+  const add = (/** @type {import('../lib/ics.js').IcsEvent} */ e) => {
+    if (!e.title || seenUid.has(e.uid)) return;
+    const key = `${e.date}|${e.time || ''}|${squash(e.title)}`;
+    if (seen.has(key) || inApple.has(`${e.date}|${squash(e.title)}`)) return;
+    seenUid.add(e.uid);
+    seen.add(key);
+    out.push(e);
+  };
+  for (const day of week.days) {
+    for (const b of day.blocks ?? []) {
+      if (b.start == null || b.end == null || b.cancelled || b.kind === 'external') continue;
+      const date = b.start >= 1440 ? addDays(day.date, 1) : day.date;
+      const title = b.kind === 'lesson' && b.period ? `${b.period}교시 ${b.title}` : String(b.title || '');
+      add({
+        uid: b.kind === 'task' ? `task-${b.id}@infotype` : `${b.kind}-${squash(String(b.id ?? title))}-${day.date}@infotype`,
+        title,
+        description: [KIND_NOTE[b.kind], b.location || b.room || '', b.changed ? '시간표 변경' : ''].filter(Boolean).join(' · '),
+        date,
+        time: hmText(b.start % 1440),
+        duration: Math.max(5, b.end - b.start),
+        completed: Boolean(b.completed),
+      });
+    }
+    for (const b of day.allDay ?? []) {
+      if (b.cancelled || b.kind === 'external') continue;
+      add({
+        uid: b.kind === 'task' ? `task-${b.id}@infotype` : `${b.kind}-${squash(String(b.id ?? b.title))}-${day.date}@infotype`,
+        title: String(b.title || ''),
+        description: KIND_NOTE[b.kind] || '',
+        date: day.date,
+        time: null,
+        completed: Boolean(b.completed),
+      });
+    }
+  }
+  // Deadlines and tasks outside the next two months (and recent past).
+  for (const e of wide) add(e);
+  return out;
+}
+
 router.get('/export.ics', async (req, res) => {
   const from = isValidDate(req.query.from) ? String(req.query.from) : undefined;
   const to = isValidDate(req.query.to) ? String(req.query.to) : undefined;
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="infotype.ics"');
-  res.send(makeIcs(await workspaceEvents(req.session.userId, from, to)));
+  res.send(makeIcs(from || to ? await workspaceEvents(req.session.userId, from, to) : await feedEvents(req.session.userId)));
 });
 
 router.get('/feed', async (req, res) => {
@@ -141,7 +204,7 @@ export async function publicFeed(req, res) {
   const today = todayKST();
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
   res.setHeader('Cache-Control', 'private, max-age=300');
-  res.send(makeIcs(await workspaceEvents(user.id, addDays(today, -120), addDays(today, 400)), 'INFOtype'));
+  res.send(makeIcs(await feedEvents(user.id), 'INFOtype'));
 }
 
 /** Import an .ics file as tasks; re-importing updates the same events by UID. */
@@ -238,6 +301,31 @@ router.patch('/icloud', async (req, res) => {
 router.delete('/icloud', async (req, res) => {
   await deleteIntegration(req.session.userId, 'apple_caldav');
   res.json({ ok: true });
+});
+
+/**
+ * Remove the events INFOtype once wrote into iCloud (UIDs starting with "infotype-") from every calendar.
+ * The subscription now carries everything, so those old copies only show up twice.
+ */
+router.post('/icloud/cleanup', async (req, res) => {
+  const saved = await getIntegration(req.session.userId, 'apple_caldav');
+  if (!saved?.email) throw badRequest('iCloud 캘린더를 먼저 연결해 주세요.');
+  let removed = 0;
+  try {
+    const { client, calendars } = await openCalDav(saved.email, saved.password);
+    for (const calendar of calendars) {
+      const objects = await client.fetchCalendarObjects({ calendar }).catch(() => []);
+      for (const object of objects || []) {
+        if (!/UID:infotype-/.test(String(object?.data || ''))) continue;
+        await client.deleteCalendarObject({ calendarObject: object }).then(() => { removed++; }).catch(() => {});
+      }
+    }
+  } catch (error) {
+    throw upstream(`iCloud에 연결하지 못했어요. ${/** @type {Error} */ (error).message}`);
+  }
+  // No more writing into iCloud from here on.
+  await saveIntegration(req.session.userId, 'apple_caldav', { ...saved, autoSync: false, syncSnapshots: {} });
+  res.json({ removed, message: removed ? `iCloud에서 예전에 보낸 INFOtype 일정 ${removed}개를 지웠어요.` : '지울 예전 INFOtype 일정이 없어요.' });
 });
 
 /** Run the two-way iCloud sync now. */
