@@ -1153,3 +1153,17 @@ test('day-adjust: dinner and the trip home can be moved on one day and put back'
   assert.equal((await weekOf()).find((b) => b.id === `dinner-${day}`).start, before.start);
   assert.equal((await c.put('/api/day-adjust', { date: day, key: 'nope', start: 10 })).status, 400);
 });
+
+test('day-adjust: the school lunch break moves too, keeping its length', async () => {
+  const c = new Client(base);
+  await c.login();
+  const monday = addDays(mondayOf(todayKST()), 7);
+  await c.put('/api/timetable', { weekday: 1, period: 5, subject: '사회' });
+  const lunchOf = async () => (await c.get(`/api/schedule/week?from=${monday}&days=1`)).data.days[0].blocks.find((b) => b.kind === 'lunch');
+  const before = await lunchOf();
+  assert.ok(before);
+  await c.put('/api/day-adjust', { date: monday, key: 'lunch', start: before.start + 20 });
+  const after = await lunchOf();
+  assert.equal(after.start, before.start + 20);
+  assert.equal(after.end - after.start, before.end - before.start);
+});

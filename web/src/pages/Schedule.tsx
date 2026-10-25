@@ -9,7 +9,7 @@ import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Pe
 import { Dialog, Empty, Field, LoadError, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/tasks';
-import { CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
+import { AdjustDialog, CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { MonthView } from './MonthView';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
@@ -88,7 +88,7 @@ function WeekView() {
     else if (b.kind === 'recurring' && b.category === '학원') setClassOpen({ date: day.date, weekday: day.weekday, block: b });
     else if (b.kind === 'recurring') setRecurringOpen(recurring.data?.find((r) => r.id === b.id) ?? null);
     else if (b.kind === 'change') setChangeOpen(changes.data?.find((c) => c.id === b.id) ?? null);
-    else if (b.kind === 'meal' || b.kind === 'trip') setAdjustOpen({ block: b, date: day.date });
+    else if (b.kind === 'meal' || b.kind === 'trip' || b.kind === 'lunch') setAdjustOpen({ block: b, date: day.date });
   };
 
   /** A block was dragged to `start` (minutes of its day) on `date`. */
@@ -101,7 +101,7 @@ function WeekView() {
     } else if (b.kind === 'change') {
       const end = Math.min(start + length, 1439);
       ok = await run(() => patch(`/api/weekly-schedule/${b.id}`, { date, start_time: fromMinutes(start % 1440), end_time: fromMinutes(end % 1440) }), `${shortDate(date)} ${fromMinutes(start % 1440)}로 옮겼어요.`);
-    } else if (b.kind === 'meal' || b.kind === 'trip') {
+    } else if (b.kind === 'meal' || b.kind === 'trip' || b.kind === 'lunch') {
       // 점심·저녁·귀가 stay on their own day; only the time moves.
       ok = await run(() => put('/api/day-adjust', { date: origin, key: String(b.id).split('-')[0], start }), `${b.title} ${fromMinutes(start % 1440)}로 옮겼어요.`);
     }
@@ -211,42 +211,6 @@ function WeekView() {
   );
 }
 
-/** 점심·저녁·귀가: push it later (미루기), pick a time, or put it back to the automatic time. */
-function AdjustDialog({ block, date, onClose }: { block: Block; date: string; onClose: () => void }) {
-  const run = useAction();
-  const invalidate = useInvalidateTime();
-  const key = String(block.id).split('-')[0];
-  const start = block.start as number;
-  const [time, setTime] = useState(fromMinutes(start % 1440));
-  const save = async (value: number | null, message: string) => {
-    if (await run(() => put('/api/day-adjust', { date, key, start: value }), message)) {
-      invalidate();
-      onClose();
-    }
-  };
-  const toMinutes = (t: string) => {
-    const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-    // A late-night time (귀가 01:00) belongs to the same evening.
-    return start >= 1440 && m < 720 ? m + 1440 : m;
-  };
-  return (
-    <Dialog title={`${block.title} 시간`} onClose={onClose}>
-      <div className="stack">
-        <p className="muted small">{shortDate(date)} · 지금 {fromMinutes(start % 1440)}–{fromMinutes((block.end as number) % 1440)}. 일정에서 끌어서 옮길 수도 있어요.</p>
-        <div className="row-wrap">
-          {[15, 30, 60].map((m) => (
-            <button key={m} className="btn" onClick={() => save(Math.min(start + m, 2880 - 30), `${block.title}을(를) ${durationLabel(m)} 미뤘어요.`)}>{durationLabel(m)} 미루기</button>
-          ))}
-        </div>
-        <form className="row-wrap" onSubmit={(e) => { e.preventDefault(); void save(toMinutes(time), `${block.title} ${time}로 바꿨어요.`); }}>
-          <Field label="시작 시간"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
-          <button className="btn btn-primary" style={{ alignSelf: 'flex-end' }}>바꾸기</button>
-        </form>
-        {block.adjusted && <button className="btn btn-ghost" onClick={() => save(null, '원래 시간으로 돌렸어요.')}>원래 시간으로</button>}
-      </div>
-    </Dialog>
-  );
-}
 
 /* Timetable ------------------------------------------------------------------- */
 function useLessons() {

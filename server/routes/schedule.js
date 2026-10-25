@@ -354,7 +354,11 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     // Lunch break between the morning and afternoon classes on school days; none on days without 5th/6th period.
     if (dayLessons.some((l) => l.period === 5 || l.period === 6) && wd >= 1 && wd <= 5 && settings.lunchStart && settings.lunchEnd) {
       const [ls, le] = interval(settings.lunchStart, settings.lunchEnd);
-      if (le > ls) blocks.push({ kind: 'lunch', id: `lunch-${date}`, title: '점심시간', start: ls, end: le });
+      // Moved by hand for this day (drag / 미루기): same length, new start.
+      const movedLunch = adjusted.get(`${date}:lunch`);
+      if (le > ls) blocks.push(movedLunch != null
+        ? { kind: 'lunch', id: `lunch-${date}`, title: '점심시간', start: movedLunch, end: movedLunch + (le - ls), adjusted: true }
+        : { kind: 'lunch', id: `lunch-${date}`, title: '점심시간', start: ls, end: le });
     }
     for (const x of sessions.filter((q) => q.date === date)) {
       const label = `${x.subject && !x.title.startsWith(x.subject) ? `${x.subject} ` : ''}${x.title} ${x.session_no}차시`;

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
+import { durationLabel, fromMinutes, nowMinutesKST, shortDate, todayKST } from '../lib/format';
+import { put } from '../lib/api';
+import { Dialog, Field, useAction } from './ui';
+import { useInvalidateTime } from './tasks';
 import { blockTitle, type Block, type Day, type Settings } from '../lib/types';
 import { subjectColor, tint } from '../lib/colors';
 
@@ -105,7 +108,7 @@ type ColumnProps = {
 
 /** Blocks that can be dragged: things the student placed or that the app placed for them, never classes. */
 export const canDrag = (b: Block) =>
-  !b.cancelled && !b.completed && (b.kind === 'task' || b.kind === 'change' || b.kind === 'meal' || b.kind === 'trip');
+  !b.cancelled && !b.completed && (b.kind === 'task' || b.kind === 'change' || b.kind === 'meal' || b.kind === 'trip' || b.kind === 'lunch');
 
 const SNAP = 10;
 
@@ -210,7 +213,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
-          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} disabled={b.kind === 'lunch'} style={style} onPointerDown={(e) => drag.begin(e, b, day.date)} onClick={() => { if (!drag.justDragged.current) onBlock?.(b); }} onContextMenu={(e) => { if (onMove && canDrag(b)) e.preventDefault(); }} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
+          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} style={style} onPointerDown={(e) => drag.begin(e, b, day.date)} onClick={() => { if (!drag.justDragged.current) onBlock?.(b); }} onContextMenu={(e) => { if (onMove && canDrag(b)) e.preventDefault(); }} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
             {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : (
               <strong className="ellipsis">{b.kind === 'task' && (
                   <span
@@ -275,5 +278,42 @@ export function HourLabels({ range, scale }: { range: { start: number; end: numb
         </span>
       ))}
     </div>
+  );
+}
+
+/** 점심·저녁·귀가: push it later (미루기), pick a time, or put it back to the automatic time. */
+export function AdjustDialog({ block, date, onClose }: { block: Block; date: string; onClose: () => void }) {
+  const run = useAction();
+  const invalidate = useInvalidateTime();
+  const key = String(block.id).split('-')[0];
+  const start = block.start as number;
+  const [time, setTime] = useState(fromMinutes(start % 1440));
+  const save = async (value: number | null, message: string) => {
+    if (await run(() => put('/api/day-adjust', { date, key, start: value }), message)) {
+      invalidate();
+      onClose();
+    }
+  };
+  const toMinutes = (t: string) => {
+    const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    // A late-night time (귀가 01:00) belongs to the same evening.
+    return start >= 1440 && m < 720 ? m + 1440 : m;
+  };
+  return (
+    <Dialog title={`${block.title} 시간`} onClose={onClose}>
+      <div className="stack">
+        <p className="muted small">{shortDate(date)} · 지금 {fromMinutes(start % 1440)}–{fromMinutes((block.end as number) % 1440)}. 일정에서 끌어서 옮길 수도 있어요.</p>
+        <div className="row-wrap">
+          {[15, 30, 60].map((m) => (
+            <button key={m} className="btn" onClick={() => save(Math.min(start + m, 2880 - 30), `${block.title}을(를) ${durationLabel(m)} 미뤘어요.`)}>{durationLabel(m)} 미루기</button>
+          ))}
+        </div>
+        <form className="row-wrap" onSubmit={(e) => { e.preventDefault(); void save(toMinutes(time), `${block.title} ${time}로 바꿨어요.`); }}>
+          <Field label="시작 시간"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+          <button className="btn btn-primary" style={{ alignSelf: 'flex-end' }}>바꾸기</button>
+        </form>
+        {block.adjusted && <button className="btn btn-ghost" onClick={() => save(null, '원래 시간으로 돌렸어요.')}>원래 시간으로</button>}
+      </div>
+    </Dialog>
   );
 }

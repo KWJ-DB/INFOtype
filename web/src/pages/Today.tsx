@@ -9,7 +9,7 @@ import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, LoadError, Progress, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
-import { useNowMinutes } from '../components/timeline';
+import { AdjustDialog, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
 
@@ -53,11 +53,13 @@ export default function Today() {
   const day = weekDays.find((item) => item.date === selectedDate) ?? weekDays.find((item) => item.date === today) ?? weekDays[0];
   const d = dash.data;
 
+  const [adjusting, setAdjusting] = useState<Block | null>(null);
   const openBlock = (b: Block) => {
     if (b.kind === 'task') {
       const t = [...(d?.todayTasks ?? []), ...(d?.overdue ?? [])].find((x) => x.id === b.id);
       if (t) setEditing(t);
     } else if ((b.kind === 'session' || b.note) && b.assessmentId) navigate(`/assessments/${b.assessmentId}`);
+    else if (b.kind === 'meal' || b.kind === 'lunch' || b.kind === 'trip') setAdjusting(b);
     else if (b.kind === 'lesson' || b.kind === 'recurring' || b.kind === 'change') navigate('/schedule');
   };
 
@@ -337,6 +339,7 @@ export default function Today() {
 
       {ddayOpen && <DdayDialog onClose={() => setDdayOpen(false)} />}
       {wrapUp && <DailyWrapUp onClose={() => setWrapUp(false)} />}
+      {adjusting && day && <AdjustDialog block={adjusting} date={day.date} onClose={() => setAdjusting(null)} />}
       {(editing || preset) && (
         <TaskDialog
           task={editing}
