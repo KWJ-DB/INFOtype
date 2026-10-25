@@ -1137,3 +1137,19 @@ test('supplies: by subject for the next school day, by date, packing, and habits
   await c.post(`/api/habits/${h.id}/toggle`, { done: false });
   assert.equal((await c.get('/api/habits')).data.habits[0].streak, 0);
 });
+
+test('day-adjust: dinner and the trip home can be moved on one day and put back', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = addDays(todayKST(), 2);
+  const weekOf = async () => (await c.get(`/api/schedule/week?from=${day}&days=1`)).data.days[0].blocks;
+  const before = (await weekOf()).find((b) => b.kind === 'meal' && b.id.startsWith('dinner'));
+  assert.ok(before, 'dinner is planned');
+  assert.equal((await c.put('/api/day-adjust', { date: day, key: 'dinner', start: 19 * 60 })).status, 200);
+  const moved = (await weekOf()).find((b) => b.id === `dinner-${day}`);
+  assert.equal(moved.start, 19 * 60);
+  assert.equal(moved.adjusted, true);
+  await c.put('/api/day-adjust', { date: day, key: 'dinner', start: null });
+  assert.equal((await weekOf()).find((b) => b.id === `dinner-${day}`).start, before.start);
+  assert.equal((await c.put('/api/day-adjust', { date: day, key: 'nope', start: 10 })).status, 400);
+});

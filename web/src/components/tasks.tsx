@@ -215,6 +215,27 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
     }
   }
 
+  /** 미루기: 30 minutes later the same day, or to tomorrow (its time is cleared so it is placed again). */
+  async function postpone(by: number | 'tomorrow') {
+    if (!task) return;
+    let body: Partial<Task>;
+    let message: string;
+    if (by === 'tomorrow') {
+      const next = addDays(todayKST() > (task.due_date ?? '') ? todayKST() : (task.due_date as string), 1);
+      body = { due_date: next, start_time: null };
+      message = `${shortDate(next)}로 미뤘어요.`;
+    } else {
+      const [h, m] = String(task.start_time).split(':').map(Number);
+      const t = Math.min(h * 60 + m + by, 23 * 60 + 50);
+      body = { start_time: `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` };
+      message = `${body.start_time}로 미뤘어요.`;
+    }
+    if (await run(() => patch(`/api/tasks/${task.id}`, body), message)) {
+      invalidate();
+      onClose();
+    }
+  }
+
   return (
     <Dialog
       title={task ? '할 일 편집' : '새 할 일'}
@@ -225,6 +246,12 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             <button type="button" className="btn btn-danger" onClick={remove} style={{ marginRight: 'auto' }}>
               <Trash2 /> 삭제
             </button>
+          )}
+          {task && !task.completed && task.start_time && (
+            <button type="button" className="btn" onClick={() => postpone(30)}>30분 미루기</button>
+          )}
+          {task && !task.completed && (
+            <button type="button" className="btn" onClick={() => postpone('tomorrow')}>내일로</button>
           )}
           <button type="button" className="btn" onClick={onClose}>
             취소

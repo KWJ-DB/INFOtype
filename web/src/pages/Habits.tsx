@@ -32,7 +32,7 @@ export default function Habits() {
       </div>
 
       <section className="panel panel-flush">
-        <form className="quick-add" onSubmit={add}>
+        <form className="quick-add is-simple" onSubmit={add}>
           <input className="input grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="영단어 10개, 물 마시기 …" maxLength={40} aria-label="새 습관" />
           <button className="btn" disabled={!title.trim()}>추가</button>
         </form>

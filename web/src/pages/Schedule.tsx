@@ -60,6 +60,7 @@ function WeekView() {
   const [classOpen, setClassOpen] = useState<{ date: string; weekday: number; block: Block } | null>(null);
   const [recurringOpen, setRecurringOpen] = useState<RecurringEvent | null>(null);
   const [changeOpen, setChangeOpen] = useState<Partial<WeekChange> | null>(null);
+  const [adjustOpen, setAdjustOpen] = useState<{ block: Block; date: string } | null>(null);
   const run = useAction();
   const invalidate = useInvalidateTime();
   const toggleTask = useToggleTask();
@@ -87,7 +88,25 @@ function WeekView() {
     else if (b.kind === 'recurring' && b.category === '학원') setClassOpen({ date: day.date, weekday: day.weekday, block: b });
     else if (b.kind === 'recurring') setRecurringOpen(recurring.data?.find((r) => r.id === b.id) ?? null);
     else if (b.kind === 'change') setChangeOpen(changes.data?.find((c) => c.id === b.id) ?? null);
+    else if (b.kind === 'meal' || b.kind === 'trip') setAdjustOpen({ block: b, date: day.date });
   };
+
+  /** A block was dragged to `start` (minutes of its day) on `date`. */
+  async function moveBlock(b: Block, start: number, date: string, origin: string) {
+    const length = (b.end as number) - (b.start as number);
+    let ok: unknown;
+    if (b.kind === 'task') {
+      const day = start >= 1440 ? addDays(date, 1) : date;
+      ok = await run(() => patch(`/api/tasks/${b.id}`, { due_date: day, start_time: fromMinutes(start % 1440) }), `${shortDate(day)} ${fromMinutes(start % 1440)}로 옮겼어요.`);
+    } else if (b.kind === 'change') {
+      const end = Math.min(start + length, 1439);
+      ok = await run(() => patch(`/api/weekly-schedule/${b.id}`, { date, start_time: fromMinutes(start % 1440), end_time: fromMinutes(end % 1440) }), `${shortDate(date)} ${fromMinutes(start % 1440)}로 옮겼어요.`);
+    } else if (b.kind === 'meal' || b.kind === 'trip') {
+      // 점심·저녁·귀가 stay on their own day; only the time moves.
+      ok = await run(() => put('/api/day-adjust', { date: origin, key: String(b.id).split('-')[0], start }), `${b.title} ${fromMinutes(start % 1440)}로 옮겼어요.`);
+    }
+    if (ok) invalidate();
+  }
 
   async function autoPlace() {
     const r = await run(() => post<{ message: string; placed: unknown[] }>('/api/tasks/auto-place', { from, to }));
@@ -121,6 +140,7 @@ function WeekView() {
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
           {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
           <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
+          <span className="faint">할 일·변동·식사·귀가는 끌어서 옮겨요 (폰은 꾹 누른 뒤)</span>
         </div>
         <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
       </div>
@@ -152,7 +172,7 @@ function WeekView() {
             ))}
             <HourLabels range={range} scale={scale} />
             {visible.map((d) => (
-              <div key={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{ height: (range.end - range.start) * scale }}>
+              <div key={d.date} data-date={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{ height: (range.end - range.start) * scale }}>
                 <DayColumn
                   day={d}
                   settings={settings}
@@ -161,6 +181,7 @@ function WeekView() {
                   compact
                   showNow
                   onBlock={(b) => onBlock(b, d)}
+                  onMove={(b, start, date) => void moveBlock(b, start, date, d.date)}
                   onToggleTask={toggleTask}
                   onFree={(date, s, e) => setTaskOpen({ preset: { due_date: date, start_time: fromMinutes(s), duration_minutes: Math.min(60, e - s) } })}
                 />
@@ -185,7 +206,45 @@ function WeekView() {
       )}
       {recurringOpen && <RecurringDialog event={recurringOpen} onClose={() => setRecurringOpen(null)} />}
       {changeOpen && <ChangeDialog change={changeOpen} onClose={() => setChangeOpen(null)} />}
+      {adjustOpen && <AdjustDialog block={adjustOpen.block} date={adjustOpen.date} onClose={() => setAdjustOpen(null)} />}
     </div>
+  );
+}
+
+/** 점심·저녁·귀가: push it later (미루기), pick a time, or put it back to the automatic time. */
+function AdjustDialog({ block, date, onClose }: { block: Block; date: string; onClose: () => void }) {
+  const run = useAction();
+  const invalidate = useInvalidateTime();
+  const key = String(block.id).split('-')[0];
+  const start = block.start as number;
+  const [time, setTime] = useState(fromMinutes(start % 1440));
+  const save = async (value: number | null, message: string) => {
+    if (await run(() => put('/api/day-adjust', { date, key, start: value }), message)) {
+      invalidate();
+      onClose();
+    }
+  };
+  const toMinutes = (t: string) => {
+    const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    // A late-night time (귀가 01:00) belongs to the same evening.
+    return start >= 1440 && m < 720 ? m + 1440 : m;
+  };
+  return (
+    <Dialog title={`${block.title} 시간`} onClose={onClose}>
+      <div className="stack">
+        <p className="muted small">{shortDate(date)} · 지금 {fromMinutes(start % 1440)}–{fromMinutes((block.end as number) % 1440)}. 일정에서 끌어서 옮길 수도 있어요.</p>
+        <div className="row-wrap">
+          {[15, 30, 60].map((m) => (
+            <button key={m} className="btn" onClick={() => save(Math.min(start + m, 2880 - 30), `${block.title}을(를) ${durationLabel(m)} 미뤘어요.`)}>{durationLabel(m)} 미루기</button>
+          ))}
+        </div>
+        <form className="row-wrap" onSubmit={(e) => { e.preventDefault(); void save(toMinutes(time), `${block.title} ${time}로 바꿨어요.`); }}>
+          <Field label="시작 시간"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+          <button className="btn btn-primary" style={{ alignSelf: 'flex-end' }}>바꾸기</button>
+        </form>
+        {block.adjusted && <button className="btn btn-ghost" onClick={() => save(null, '원래 시간으로 돌렸어요.')}>원래 시간으로</button>}
+      </div>
+    </Dialog>
   );
 }
 

@@ -120,6 +120,7 @@ export const blockTitle = (b: { title: string; dayIndex?: number; dayCount?: num
 
 export interface Block {
   allDayTask?: boolean;
+  adjusted?: boolean;
   kind: 'lesson' | 'recurring' | 'change' | 'task' | 'external' | 'lunch' | 'session' | 'assessment' | 'academic' | 'meal' | 'trip';
   id: string;
   title: string;

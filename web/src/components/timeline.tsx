@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
 import { blockTitle, type Block, type Day, type Settings } from '../lib/types';
 import { subjectColor, tint } from '../lib/colors';
@@ -99,11 +99,95 @@ type ColumnProps = {
   onToggleTask?: (b: Block) => void;
   showNow?: boolean;
   compact?: boolean;
+  /** Dragging a block (task, one-off plan, 점심·저녁·귀가) to a new time — or, in the week, to another day. */
+  onMove?: (b: Block, start: number, date: string) => void;
 };
 
+/** Blocks that can be dragged: things the student placed or that the app placed for them, never classes. */
+export const canDrag = (b: Block) =>
+  !b.cancelled && !b.completed && (b.kind === 'task' || b.kind === 'change' || b.kind === 'meal' || b.kind === 'trip');
+
+const SNAP = 10;
+
+/**
+ * Drag to move. Mouse: press and move. Touch: hold for a moment (so scrolling still works), then move.
+ * The block follows the finger; on release the new start (snapped to 10 minutes) and the day under the finger are reported.
+ */
+function useDrag(scale: number, range: { start: number; end: number }, onMove?: ColumnProps['onMove']) {
+  const justDragged = useRef(false);
+  const begin = (e: ReactPointerEvent<HTMLButtonElement>, b: Block, date: string) => {
+    if (!onMove || !canDrag(b) || e.button > 0) return;
+    const el = e.currentTarget;
+    const id = e.pointerId;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const touch = e.pointerType !== 'mouse';
+    const length = (b.end as number) - (b.start as number);
+    let active = false;
+    let dy = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const week = el.closest('.week, .timeline') as HTMLElement | null;
+    const stopScroll = (ev: TouchEvent) => ev.preventDefault();
+    const startAt = () => {
+      const m = Math.round(((b.start as number) + dy / scale) / SNAP) * SNAP;
+      return Math.min(Math.max(m, range.start), range.end - Math.min(length, 30));
+    };
+    const activate = () => {
+      active = true;
+      try { el.setPointerCapture(id); } catch { /* released already */ }
+      el.classList.add('is-dragging');
+      week?.classList.add('is-dragging');
+      el.dataset.dragTime = fromMinutes(b.start as number);
+      document.addEventListener('touchmove', stopScroll, { passive: false });
+      navigator.vibrate?.(8);
+    };
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      const dx = ev.clientX - x0;
+      dy = ev.clientY - y0;
+      if (!active) {
+        if (touch) { if (Math.hypot(dx, dy) > 8) finish(false); return; }
+        if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        activate();
+      }
+      el.style.transform = `translate(${dx}px, ${dy}px)`;
+      el.dataset.dragTime = fromMinutes(startAt());
+    };
+    const finish = (commit: boolean, ev?: PointerEvent) => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      document.removeEventListener('touchmove', stopScroll);
+      if (!active) return;
+      el.style.transform = '';
+      el.classList.remove('is-dragging');
+      week?.classList.remove('is-dragging');
+      delete el.dataset.dragTime;
+      justDragged.current = true;
+      setTimeout(() => { justDragged.current = false; }, 300);
+      if (!commit || !ev) return;
+      el.style.visibility = 'hidden';
+      const col = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest('[data-date]') as HTMLElement | null;
+      el.style.visibility = '';
+      const start = startAt();
+      const to = col?.dataset.date ?? date;
+      if (start !== b.start || to !== date) onMove(b, start, to);
+    };
+    const up = (ev: PointerEvent) => { if (ev.pointerId === id) finish(true, ev); };
+    const cancel = (ev: PointerEvent) => { if (ev.pointerId === id) finish(false); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    if (touch) timer = setTimeout(activate, 350);
+  };
+  return { begin, justDragged };
+}
+
 /** One day's blocks positioned on a minute scale. Used by the Today timeline and the week grid. */
-export function DayColumn({ day, settings, range, scale, onBlock, onFree, onToggleTask, showNow, compact }: ColumnProps) {
+export function DayColumn({ day, settings, range, scale, onBlock, onFree, onToggleTask, showNow, compact, onMove }: ColumnProps) {
   const now = useNowMinutes();
+  const drag = useDrag(scale, range, onMove);
   const top = (m: number) => (m - range.start) * scale;
   const visible = day.blocks.filter((b) => b.start != null && b.end != null && b.end > range.start && b.start < range.end);
   const renderBlock = (b: Block) => {
@@ -119,13 +203,14 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           b.kind === 'lunch' ? 'is-lunch' : '',
           b.changed ? 'is-changed' : '',
           b.note && !b.sessionDone ? 'has-session' : '',
+          onMove && canDrag(b) ? 'is-draggable' : '',
         ].join(' ');
         // Tasks stay plain (white, dashed) so they never look like a plan; plans are tinted by their colour.
         const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' && b.kind !== 'task' ? tint(color) : {}) };
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
-          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} disabled={b.kind === 'lunch'} style={style} onClick={() => onBlock?.(b)} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
+          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} disabled={b.kind === 'lunch'} style={style} onPointerDown={(e) => drag.begin(e, b, day.date)} onClick={() => { if (!drag.justDragged.current) onBlock?.(b); }} onContextMenu={(e) => { if (onMove && canDrag(b)) e.preventDefault(); }} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
             {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : (
               <strong className="ellipsis">{b.kind === 'task' && (
                   <span

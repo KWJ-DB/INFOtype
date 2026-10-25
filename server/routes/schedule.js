@@ -230,6 +230,10 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     academicEvents(userId, from, to).catch(() => []),
     many('SELECT id, date::text AS date, periods, label FROM timetable_overrides WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
   ]);
+  // 점심·저녁·귀가 moved by hand for one day.
+  const adjustRows = await many('SELECT date::text AS date, key, start_minute FROM day_adjustments WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]).catch(() => []);
+  /** @type {Map<string, number>} */
+  const adjusted = new Map(adjustRows.map((/** @type {any} */ r) => /** @type {[string, number]} */ ([`${r.date}:${r.key}`, Number(r.start_minute)])));
   const copiedKeys = new Set(copied.map((/** @type {any} */ c) => c.key));
   // Weeks for which NEIS has my class timetable use it (holidays then show no lessons);
   // other weeks fall back to the fixed timetable I entered.
@@ -431,6 +435,12 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       const meals = /** @type {[string, string, number, number][]} */ ([['dinner', '저녁', 17 * 60 + 30, 22 * 60 + 30]]);
       if (wd === 0 || wd === 6) meals.unshift(['lunch', '점심', 12 * 60, 14 * 60 + 30]);
       for (const [key, title, from0, until] of meals) {
+        const moved = adjusted.get(`${date}:${key}`);
+        if (moved != null) {
+          blocks.push({ kind: 'meal', id: `${key}-${date}`, title, category: '집', start: moved, end: moved + 30, adjusted: true });
+          taken.push(pad([moved, moved + 30]));
+          continue;
+        }
         // A plan that already is a meal (외식, 점심 약속 …) in that window counts as the meal.
         if (blocks.some((b) => b.start != null && b.start < until && b.end > from0 && /외식|식사|밥|점심|저녁|브런치|회식/.test(String(b.title || '')))) continue;
         const len = 30;
@@ -446,7 +456,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     // Going home at night (독서실 → 집): a fixed trip at the set time, nothing is planned after it leaves.
     if (settings.homeTripAt && Number(settings.homeTripMinutes) > 0) {
-      const [s0, e0] = late(interval(settings.homeTripAt, null, Number(settings.homeTripMinutes)));
+      const movedHome = adjusted.get(`${date}:home`);
+      const [s0, e0] = movedHome != null ? [movedHome, movedHome + Number(settings.homeTripMinutes)] : late(interval(settings.homeTripAt, null, Number(settings.homeTripMinutes)));
       if (s0 >= dayStart && s0 < dayEnd) {
         blocks.push({ kind: 'trip', id: `home-${date}`, title: '귀가', category: '이동', start: s0, end: e0 });
         taken.push(pad([s0, Math.max(e0, dayEnd)]));
@@ -495,6 +506,20 @@ router.get('/schedule/free-periods', async (req, res) => {
 });
 
 /** Days in the coming two weeks where the school timetable differs from my usual one. */
+/** Move 점심 / 저녁 / 귀가 on one day (drag or 미루기). `start: null` puts it back to the automatic time. */
+router.put('/day-adjust', async (req, res) => {
+  const b = parse(z.object({ date: zDate, key: z.enum(['lunch', 'dinner', 'home']), start: z.number().int().min(0).max(2880).nullable() }), req.body);
+  if (b.start == null) await exec('DELETE FROM day_adjustments WHERE user_id=$1 AND date=$2 AND key=$3', [req.session.userId, b.date, b.key]);
+  else {
+    await exec(
+      `INSERT INTO day_adjustments(user_id, date, key, start_minute) VALUES($1,$2,$3,$4)
+       ON CONFLICT (user_id, date, key) DO UPDATE SET start_minute=EXCLUDED.start_minute`,
+      [req.session.userId, b.date, b.key, b.start],
+    );
+  }
+  res.json({ ok: true });
+});
+
 router.get('/schedule/changes', async (req, res) => {
   const from = todayKST();
   const { days } = await busyForRange(req.session.userId, from, addDays(from, 13), { external: false });
