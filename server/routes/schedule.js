@@ -12,7 +12,7 @@ import { classTimetableSafe } from '../lib/neis.js';
 import { freeSlots, interval } from '../lib/scheduler.js';
 import { parse, z, zColor, zDate, zInt, zText, zTime, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { withDefaults } from './me.js';
-import { academicEvents } from './school.js';
+import { academicEvents, isSaturdayOff } from './school.js';
 
 const router = Router();
 
@@ -256,7 +256,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const blocks = [];
     /** @type {any[]} */
     const allDay = [];
-    const dayChanges = changes.filter((c) => c.date === date);
+    const dayChanges = changes.filter((c) => c.date === date && !isSaturdayOff(c.title));
     /** @type {{ id: string, iv: [number, number] }[]} */
     const cancels = dayChanges
       .filter((c) => c.category === '휴강' && c.start_time && c.end_time)
@@ -414,7 +414,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     const next = addDays(date, 1);
     const isLate = (/** @type {any} */ e) => Boolean(lateCut && !e.allDay && e.time && toMinutes(e.time) < lateCut);
     // Calendar events just after midnight show in the night of the day before.
-    for (const x of external.filter((e) => (e.date === date && !isLate(e)) || (e.date === next && isLate(e)))) {
+    for (const x of external.filter((e) => !isSaturdayOff(e.title) && ((e.date === date && !isLate(e)) || (e.date === next && isLate(e))))) {
       // Copied into the site already (it shows as the site's own entry), or a copy of a 수행평가·시험: skip.
       const xStart = x.allDay || x.dayIndex > 0 ? '' : x.time || '';
       if (copiedKeys.has(eventKey(x.date, String(x.title || '').trim() || '일정', xStart)) || (x.date === date && sameDay.has(String(x.title || '').trim())) || (x.date === date && dupOfDue(x.title))) continue;

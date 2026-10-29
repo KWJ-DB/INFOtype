@@ -232,3 +232,9 @@ test('autoPlace: routine homework goes after that day\'s classes when there is r
   const r2 = autoPlace([{ id: 'b', due_date: '2026-11-02', duration_minutes: 30, only_on: '2026-11-02' }], { '2026-11-02': [[7 * 60, 8 * 60]] }, { afterByDate: { '2026-11-02': 14 * 60 } });
   assert.equal(r2.placed[0].start_time, '07:00');
 });
+
+test('토요휴업일 in any spelling is recognised', async () => {
+  const { isSaturdayOff } = await import('../server/routes/school.js');
+  for (const t of ['토요휴업일', '토요 휴업일', ' 토요휴업일 ', '토요휴업']) assert.equal(isSaturdayOff(t), true, t);
+  assert.equal(isSaturdayOff('개교기념일'), false);
+});

@@ -174,6 +174,9 @@ router.get('/meals', async (req, res) => {
 
 /** 학사일정 (academic calendar) for a range, filtered to my grade. Shared by the calendar screen and the daily message. */
 /** @type {Map<string, { at: number, data: any[] }>} */
+/** "토요휴업일" (every Saturday) is noise on a calendar; any spelling of it is left out everywhere. */
+export const isSaturdayOff = (/** @type {unknown} */ title) => /토요\s*휴업/.test(String(title || ''));
+
 const academicCache = new Map();
 
 /** The school's calendar for a range. Cached for an hour; if NEIS fails or is slow, the last good copy is shown instead of nothing. */
@@ -199,7 +202,7 @@ async function loadAcademicEvents(/** @type {string} */ userId, /** @type {strin
   const rows = await neis('SchoolSchedule', { ATPT_OFCDC_SC_CODE: s.schoolOfficeCode, SD_SCHUL_CODE: s.schoolCode, AA_FROM_YMD: compact(from), AA_TO_YMD: compact(to) }, await neisKey(userId));
   const myGrade = Number(String(s.schoolGrade || '').replace(/\D/g, '')) || 0;
   return rows
-    .filter((r) => r.EVENT_NM && r.EVENT_NM !== '토요휴업일')
+    .filter((r) => r.EVENT_NM && !isSaturdayOff(r.EVENT_NM))
     .map((r) => ({
       date: expand(r.AA_YMD),
       title: r.EVENT_NM,

@@ -14,7 +14,7 @@ import { config } from '../config.js';
 import { parse, z } from '../lib/validate.js';
 import { smallUpload } from '../middleware.js';
 import { busyForRange } from './schedule.js';
-import { schoolMeals } from './school.js';
+import { isSaturdayOff, schoolMeals } from './school.js';
 import { renderWidget } from '../lib/widget-image.js';
 import { livePage } from '../lib/widget-live.js';
 import { weekPage } from '../lib/week-page.js';
@@ -75,7 +75,7 @@ export async function feedEvents(/** @type {string} */ userId) {
   const seenUid = new Set();
   const seen = new Set();
   const add = (/** @type {import('../lib/ics.js').IcsEvent} */ e) => {
-    if (!e.title || seenUid.has(e.uid)) return;
+    if (!e.title || seenUid.has(e.uid) || isSaturdayOff(e.title)) return;
     const key = `${e.date}|${e.time || ''}|${squash(e.title)}`;
     if (seen.has(key) || inApple.has(`${e.date}|${squash(e.title)}`)) return;
     seenUid.add(e.uid);
