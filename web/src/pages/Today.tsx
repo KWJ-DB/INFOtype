@@ -54,6 +54,7 @@ export default function Today() {
   const d = dash.data;
 
   const [adjusting, setAdjusting] = useState<Block | null>(null);
+  const [showPast, setShowPast] = useState(false);
   const openBlock = (b: Block) => {
     if (b.kind === 'task') {
       const t = [...(d?.todayTasks ?? []), ...(d?.overdue ?? [])].find((x) => x.id === b.id);
@@ -65,6 +66,10 @@ export default function Today() {
 
   const selectedDayOffset = diffDays(today, selectedDate);
   const visibleBlocks = [...(day?.blocks ?? [])].filter((b) => !b.cancelled).sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
+  // Finished plans of today fold away, so what is next is on screen first.
+  const isPast = (b: Block) => selectedDate === today && b.end != null && b.end <= now;
+  const pastCount = visibleBlocks.filter(isPast).length;
+  const shownBlocks = showPast ? visibleBlocks : visibleBlocks.filter((b) => !isPast(b));
   const nextLesson = selectedDate === today ? visibleBlocks.find((b) => b.kind === 'lesson' && (b.end ?? 0) > now) : undefined;
   // The live status belongs to today only; a selected future/past day has no current-time chip.
   const timed = selectedDate === today ? visibleBlocks.filter((b) => b.start != null && b.end != null && b.kind !== 'lunch') : [];
@@ -186,7 +191,10 @@ export default function Today() {
                   <span>{day.blocks.filter((b) => b.start != null && b.end != null && !b.cancelled).length}개 일정{selectedDate === today && nextCountdown ? ` · 다음 일정까지 ${nextCountdown}` : '​'}</span>
                 </div>
                 <div className="home-agenda-list">
-                  {visibleBlocks.map((b) => (
+                  {selectedDate === today && !showPast && pastCount > 0 && (
+                    <button className="home-past-toggle" onClick={() => setShowPast(true)}>지난 일정 {pastCount}개 보기</button>
+                  )}
+                  {shownBlocks.map((b) => (
                     <button key={`${b.kind}-${b.id}`} className={`home-agenda-row subject-${b.kind} ${b.changed ? 'is-changed' : ''} ${selectedDate === today && b.start != null && b.end != null && b.start <= now && now < b.end ? 'is-current' : ''}`} onClick={() => openBlock(b)}>
                       <span className="home-agenda-time">{b.start == null ? '종일' : fromMinutes(b.start)}{b.end != null ? ` – ${fromMinutes(b.end)}` : ''}</span>
                       <span className={`home-subject-icon kind-${b.kind}`} aria-hidden>{subjectIcon(blockTitle(b), b.kind)}</span>

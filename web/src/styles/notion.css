@@ -2033,3 +2033,26 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
 @media (max-width: 640px) { .quick-add > .btn { grid-column: auto; width: auto; } }
 .quick-add.is-simple { grid-template-columns: minmax(0, 1fr) auto; }
 .quick-add.is-simple > .grow { grid-column: auto; }
+
+/* Mobile comfort pass. */
+.home-past-toggle { width: 100%; margin: 0 0 8px; padding: 10px; border: 1px dashed var(--line-strong); border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; }
+.home-past-toggle:hover { background: var(--surface-2); }
+@media (max-width: 640px) {
+  .btn, .btn-sm { white-space: nowrap; }
+  /* Page buttons: the main action on its own line, the others side by side in one row. */
+  .page-head { gap: 10px; }
+  .page-actions { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; width: 100%; }
+  .page-actions { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .page-actions > .btn { min-height: 40px !important; padding: 6px 4px !important; font-size: 13px !important; gap: 4px !important; white-space: nowrap !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .page-actions > .btn svg { width: 15px; height: 15px; flex: none; }
+  .page-actions > .btn-primary, .page-actions > .btn:only-child { grid-column: 1 / -1 !important; order: -1; min-height: 44px !important; font-size: 15px !important; }
+  /* Today: one tight row per plan. */
+  .home-agenda-row { min-height: 0 !important; padding: 10px 12px !important; gap: 8px !important; }
+  .home-agenda-main small { font-size: 12px; }
+  .home-agenda-time { font-size: 12.5px; }
+  /* All menu: an app-style grid, three across. */
+  .all-menu-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+  .all-menu-link { flex-direction: column !important; justify-content: center !important; align-items: center !important; gap: 4px !important; min-height: 70px !important; padding: 8px 4px !important; text-align: center; font-size: 12.5px !important; }
+  .all-menu-arrow { display: none !important; }
+  .all-menu-content { gap: 10px !important; }
+}

@@ -8,22 +8,12 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
-# Reuse the existing INFOtype website app icon so the native app matches
-# the established brand instead of generating a placeholder mark.
+# App icons are drawn from the site logo (web/public/favicon.svg) at 1024x1024 and kept in Icons/:
+# AppIcon-1024.png for iPhone/iPad (square, opaque) and WatchAppIcon-1024.png for the watch (round, larger mark).
 ICON_DIR="App/Assets.xcassets/AppIcon.appiconset"
-SOURCE_ICON="../web/public/apple-touch-icon.png"
-mkdir -p "$ICON_DIR"
-if [ ! -f "$SOURCE_ICON" ]; then
-  echo "ERROR: existing INFOtype icon not found: $SOURCE_ICON" >&2
-  exit 1
-fi
-# Keep the site favicon, Safari touch icon, and native app launcher in sync.
-# Source is an RGBA PNG, suitable for sips on both the CI runner and local Macs.
-sips -s format png -z 1024 1024 "$SOURCE_ICON" --out "$ICON_DIR/AppIcon.png" >/dev/null
-if [ ! -s "$ICON_DIR/AppIcon.png" ]; then
-  echo "ERROR: failed to generate native app icon." >&2
-  exit 1
-fi
+mkdir -p "$ICON_DIR" App/Assets.xcassets
+printf '{\n  "info" : { "author" : "xcode", "version" : 1 }\n}\n' > App/Assets.xcassets/Contents.json
+cp Icons/AppIcon-1024.png "$ICON_DIR/AppIcon.png"
 cat > "$ICON_DIR/Contents.json" <<'JSON'
 {
   "images" : [
@@ -44,7 +34,8 @@ JSON
 # Give the companion Apple Watch app its own launcher icon as well.
 WATCH_ICON_DIR="WatchApp/Assets.xcassets/WatchAppIcon.appiconset"
 mkdir -p "$WATCH_ICON_DIR"
-cp "$ICON_DIR/AppIcon.png" "$WATCH_ICON_DIR/WatchAppIcon.png"
+printf '{\n  "info" : { "author" : "xcode", "version" : 1 }\n}\n' > WatchApp/Assets.xcassets/Contents.json
+cp Icons/WatchAppIcon-1024.png "$WATCH_ICON_DIR/WatchAppIcon.png"
 cat > "$WATCH_ICON_DIR/Contents.json" <<'JSON'
 {
   "images" : [
@@ -109,7 +100,7 @@ if ! grep -q 'ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon' INFOtype.xcodeproj/p
   echo "ERROR: Xcode project is not configured to compile the AppIcon asset." >&2
   exit 1
 fi
-echo "Verified source icon: $SOURCE_ICON"
+echo "Verified source icons: Icons/AppIcon-1024.png, Icons/WatchAppIcon-1024.png"
 echo "Verified packaged iOS asset: $APP_ICON ($ICON_SIZE)"
 echo "Verified packaged watchOS asset: $WATCH_ICON_DIR/WatchAppIcon.png ($WATCH_ICON_SIZE)"
 shasum -a 256 "$APP_ICON" "$WATCH_ICON_DIR/WatchAppIcon.png"
