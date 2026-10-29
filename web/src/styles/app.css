@@ -397,7 +397,7 @@ button.list-row:hover, a.list-row:hover { background: var(--surface-2); }
   .auth-art h1 { font-size: 30px; }
   .bell { display: none; }
 }
-.reveal { position: fixed; inset: 0; z-index: 100; background: var(--bg); pointer-events: none; clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); animation: reveal 620ms var(--ease) forwards; }
+.reveal { position: fixed; inset: 0; z-index: 100; background: var(--bg); pointer-events: none; clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); animation: reveal 160ms ease-out forwards; }
 @keyframes reveal { to { clip-path: circle(150vmax at var(--x, 50%) var(--y, 50%)); } }
 .key-pulse { position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 0 color-mix(in srgb, var(--focus) 45%, transparent); animation: pulse 1.4s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 12px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }

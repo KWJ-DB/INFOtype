@@ -2098,3 +2098,42 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .label-text small { font-size: 7pt; color: #555; }
   @page { size: A4; margin: 10mm 8mm; }
 }
+
+/* Sign-in: quick. The welcome card shows for about half a second. */
+.login-welcome { animation: welcome-in 90ms ease-out both, welcome-out 140ms ease-in 520ms forwards !important; }
+.login-welcome-card { animation: welcome-card-in 160ms cubic-bezier(.2,.8,.2,1) both !important; }
+.login-welcome-avatar { animation: welcome-avatar-in 180ms cubic-bezier(.2,.8,.2,1) both !important; }
+.login-welcome-check { animation: welcome-check-in 160ms cubic-bezier(.2,1.5,.5,1) 80ms both !important; }
+.login-welcome h1, .login-welcome p { animation: welcome-text-in 140ms ease-out 40ms both !important; }
+.app-enter { animation-duration: 160ms !important; }
+.start-head { display: flex; gap: 12px; align-items: center; }
+.start-head div { display: grid; gap: 2px; min-width: 0; }
+.start-head b { font-size: 17px; }
+.start-head small { color: var(--muted); }
+.start-progress { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.start-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.start-history li { display: grid; grid-template-columns: 60px 60px 1fr; }
+.sitting-bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px)); padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--ink); color: var(--surface); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.sitting-dot { width: 9px; height: 9px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 4px rgba(52,199,89,.25); flex: none; }
+.sitting-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 14px; }
+.sitting-clock { font-variant-numeric: tabular-nums; font-size: 15px; }
+@media (max-width: 640px) { .sitting-bar { bottom: calc(84px + env(safe-area-inset-bottom)); width: calc(100vw - 24px); } }
+/* 빠른 스캔 */
+.scan-page { max-width: 520px; margin: 0 auto; padding: 4px 0 24px; display: grid; gap: 12px; }
+.scan-top { display: flex; justify-content: space-between; align-items: center; }
+.scan-top h1 { margin: 0; font-size: 24px; }
+.scan-page .scan-box { aspect-ratio: 3 / 4; max-height: 62vh; }
+.scan-card { display: grid; gap: 14px; padding: 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); }
+.scan-big { display: grid; justify-items: center; gap: 4px; padding: 14px; border-radius: 16px; background: var(--surface-2); text-align: center; }
+.scan-big span { color: var(--muted); font-weight: 650; font-size: 13px; }
+.scan-big b { font-size: 44px; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.scan-big small { color: var(--muted); }
+.scan-clock { text-align: center; font-size: 56px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.scan-page-input { display: grid; gap: 6px; }
+.scan-page-input > span:first-child { font-weight: 700; color: var(--muted); font-size: 14px; }
+.scan-page-input .row { align-items: center; gap: 8px; }
+.scan-page-input b { font-size: 26px; }
+.scan-page-input input { font-size: 28px; font-weight: 800; height: 56px; text-align: center; }
+.scan-page-input .row { display: flex !important; flex-wrap: nowrap !important; }
+.scan-page-input b { white-space: nowrap; flex: none; }
+.scan-page-input input { flex: 1; min-width: 0; font-size: 30px !important; font-weight: 800 !important; height: 60px !important; text-align: center; }

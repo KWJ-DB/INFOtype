@@ -202,17 +202,30 @@ export async function publicFeed(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     return res.type('font/woff2').sendFile(fileURLToPath(new URL(`../assets/fonts/Pretendard-${font[1]}.subset.woff2`, import.meta.url)));
   }
-  const kind = /\.(json|txt|html|png|live|week)$/.exec(file)?.[1];
+  const kind = /\.(json|txt|html|png|live|week|webmanifest)$/.exec(file)?.[1];
   // <token>.ics = everything; <token>.school.ics / .academy.ics / .home.ics = one of the three calendars.
   const group = /** @type {'school' | 'academy' | 'home' | undefined} */ (/\.(school|academy|home)\.ics$/.exec(file)?.[1]);
-  const token = file.replace(/(\.(school|academy|home))?\.(ics|json|txt|html|png|live|week)$/, '');
+  const token = file.replace(/(\.(school|academy|home))?\.(ics|json|txt|html|png|live|week|webmanifest)$/, '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return res.status(404).send('Not found');
   const user = await one('SELECT id FROM users WHERE calendar_token=$1', [token]);
   if (!user) return res.status(404).send('Not found');
+  if (kind === 'webmanifest') {
+    // The quick timetable as its own home-screen app: opens straight to the .week page.
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('application/manifest+json').send(JSON.stringify({
+      name: '시간표', short_name: '시간표', start_url: `/calendar/feed/${token}.week`, scope: `/calendar/feed/${token}.week`, display: 'standalone',
+      background_color: '#f4f5f9', theme_color: '#f4f5f9', lang: 'ko',
+      icons: [
+        { src: '/icon-192.png?v=13', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icon-512.png?v=13', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/icon-512.png?v=13', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    }));
+  }
   if (kind === 'week') {
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'");
-    return res.type('text/html; charset=utf-8').send(await weekPage(user.id));
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+    return res.type('text/html; charset=utf-8').send(await weekPage(user.id, `/calendar/feed/${token}.webmanifest`));
   }
   if (kind) {
     const data = await widgetData(user.id);

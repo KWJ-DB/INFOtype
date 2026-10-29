@@ -2,7 +2,9 @@
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
-import { todayKST } from '../lib/dates.js';
+import { studyDate, todayKST } from '../lib/dates.js';
+import { getUser, userSettings } from '../lib/accounts.js';
+import { withDefaults } from './me.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
 import { parse, z, zText, zTitle } from '../lib/validate.js';
 
@@ -43,6 +45,65 @@ const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url
 
 router.get('/', async (req, res) => {
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
+});
+
+/* Sittings: scan → start → finish with the page reached ---------------------------------- */
+const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes`;
+
+/** The sitting in progress, if any (shown as a bar on every screen). */
+router.get('/active', async (req, res) => {
+  const row = await one(
+    `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done FROM material_sessions s JOIN materials m ON m.id=s.material_id
+     WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`,
+    [req.session.userId],
+  );
+  res.json(row || null);
+});
+
+/** Recent sittings of one item: where it stopped last time. */
+router.get('/:id/history', async (req, res) => {
+  res.json(await many(
+    `SELECT ${SESSION_COLS} FROM material_sessions s WHERE s.user_id=$1 AND s.material_id=$2 AND s.ended_at IS NOT NULL ORDER BY s.started_at DESC LIMIT 10`,
+    [req.session.userId, req.params.id],
+  ));
+});
+
+/** Start a sitting (after scanning the label). A sitting left open elsewhere is closed first. */
+router.post('/:id/start', async (req, res) => {
+  const userId = req.session.userId;
+  const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [req.params.id, userId]);
+  if (!m) throw notFound('자료를 찾을 수 없어요.');
+  await exec(`UPDATE material_sessions SET ended_at=now(), minutes=GREATEST(0, round(extract(epoch from now()-started_at)/60))::int WHERE user_id=$1 AND ended_at IS NULL`, [userId]);
+  const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from) VALUES($1,$2,$3,$4) RETURNING id, started_at, page_from`, [uuid(), userId, m.id, m.pages_done]);
+  if (m.status === 'new') await exec(`UPDATE materials SET status='doing', updated_at=now() WHERE id=$1`, [m.id]);
+  res.status(201).json({ ...row, material: { ...m, status: m.status === 'new' ? 'doing' : m.status } });
+});
+
+/** Finish a sitting: the page reached (books) or whether it is done (printouts). Counts as study time too. */
+router.post('/sessions/:sid/finish', async (req, res) => {
+  const b = parse(z.object({ page_to: z.number().int().min(0).max(5000).nullable().optional(), done: z.boolean().optional() }), req.body ?? {});
+  const userId = req.session.userId;
+  const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [req.params.sid, userId]);
+  if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');
+  const started = new Date(s.started_at);
+  const ended = s.ended_at ? new Date(s.ended_at) : new Date();
+  const minutes = Math.max(0, Math.min(720, Math.round((ended.getTime() - started.getTime()) / 60000)));
+  const pageTo = b.page_to ?? s.page_to ?? null;
+  await exec('UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4 WHERE id=$1', [s.id, ended, minutes, pageTo]);
+  const finished = b.done === true || (s.kind === 'book' && s.pages_total && pageTo != null && pageTo >= s.pages_total);
+  await exec(
+    `UPDATE materials SET pages_done=COALESCE($2, pages_done), status=CASE WHEN $3 THEN 'done' ELSE CASE WHEN status='new' THEN 'doing' ELSE status END END, updated_at=now() WHERE id=$1`,
+    [s.material_id, pageTo, Boolean(finished)],
+  );
+  if (minutes >= 1) {
+    // The sitting also shows up in 공부 기록.
+    const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
+    await exec(
+      `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
+      [uuid(), userId, s.subject || s.title.slice(0, 40), started, ended, minutes, studyDate(started, reset)],
+    );
+  }
+  res.json({ minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished) });
 });
 
 /** Scan result: a label code (P-0001) or an ISBN finds the item. */

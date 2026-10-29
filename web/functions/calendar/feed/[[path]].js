@@ -6,7 +6,7 @@
 // subscriptions then open instantly even while the API server is still waking up.
 const DEFAULT_BACKEND = "https://infotype-api.onrender.com";
 // How old a cached copy may be and still be shown at once. "Now" widgets go stale quickly; calendars and the week page less so.
-const MAX_STALE_MS = (path) => (/\.(ics|week)$/.test(path) ? 24 * 3600e3 : /\.(json|txt|html|png|live)$/.test(path) ? 3 * 60e3 : 0);
+const MAX_STALE_MS = (path) => (/\.(ics|week|webmanifest)$/.test(path) ? 24 * 3600e3 : /\.(json|txt|html|png|live)$/.test(path) ? 3 * 60e3 : 0);
 
 function forward(request, env, incoming) {
   const target = new URL(incoming.pathname + incoming.search, env?.BACKEND_ORIGIN || DEFAULT_BACKEND);

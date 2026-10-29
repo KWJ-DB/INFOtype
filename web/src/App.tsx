@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { QrStepUpHost } from './components/QrStepUp';
+import { ActiveSittingBar } from './pages/Materials';
 import { post } from './lib/api';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
@@ -15,6 +16,7 @@ const QrApprove = lazy(() => import('./pages/QrApprove'));
 const Supplies = lazy(() => import('./pages/Supplies'));
 const Habits = lazy(() => import('./pages/Habits'));
 const Materials = lazy(() => import('./pages/Materials'));
+const ScanStudy = lazy(() => import('./pages/ScanStudy'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 const Tasks = lazy(() => import('./pages/Tasks'));
 const Assessments = lazy(() => import('./pages/Assessments'));
@@ -135,6 +137,7 @@ export function App() {
         </div>
       </div>}
       <QrStepUpHost />
+      <ActiveSittingBar />
       <Shell>
         <Suspense fallback={<PageFallback />}>
           <Routes>
@@ -144,6 +147,7 @@ export function App() {
             <Route path="/supplies" element={<Supplies />} />
             <Route path="/habits" element={<Habits />} />
             <Route path="/materials" element={<Materials />} />
+            <Route path="/scan" element={<ScanStudy />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/study" element={<Study />} />
             <Route path="/lectures" element={<Lectures />} />

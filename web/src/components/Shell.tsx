@@ -39,7 +39,8 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/grades', label: '내 성적', icon: <Table2 /> },
         { to: '/school', label: '학교 정보', icon: <School /> },
         { to: '/supplies', label: '준비물', icon: <Backpack /> },
-        { to: '/materials', label: '자료함', icon: <ScanLine /> },
+        { to: '/scan', label: '빠른 스캔', icon: <ScanLine /> },
+        { to: '/materials', label: '자료함', icon: <BookOpenCheck /> },
       ],
     },
     {

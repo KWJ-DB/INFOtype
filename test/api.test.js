@@ -1263,3 +1263,27 @@ test('자료함: codes are issued per kind, found again by code or ISBN, and edi
   await other.login();
   assert.equal((await other.get('/api/materials/lookup/P-0001')).status, 404);
 });
+
+test('자료함 sittings: scan → start from the last page → finish with the page reached; counts as study time', async () => {
+  const c = new Client(base);
+  await c.login();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학', subject: '수학', pages_total: 200, pages_done: 40 })).data;
+  const start = await c.post(`/api/materials/${book.id}/start`, {});
+  assert.equal(start.status, 201);
+  assert.equal(start.data.page_from, 40);
+  assert.equal(start.data.material.status, 'doing');
+  assert.equal((await c.get('/api/materials/active')).data.material_id, book.id);
+  await pool.query(`UPDATE material_sessions SET started_at=now()-interval '25 minutes' WHERE id=$1`, [start.data.id]);
+  const fin = (await c.post(`/api/materials/sessions/${start.data.id}/finish`, { page_to: 58 })).data;
+  assert.equal(fin.page_to, 58);
+  assert.ok(fin.minutes >= 24);
+  assert.equal((await c.get('/api/materials/lookup/' + book.code)).data.pages_done, 58);
+  assert.equal((await c.get('/api/materials/active')).data, null);
+  assert.equal((await c.get(`/api/materials/${book.id}/history`)).data[0].page_from, 40);
+  const study = await pool.query(`SELECT minutes FROM study_sessions s JOIN users u ON u.id=s.user_id WHERE s.subject='수학' ORDER BY s.created_at DESC LIMIT 1`);
+  assert.ok(study.rows[0].minutes >= 24);
+  const print = (await c.post('/api/materials', { kind: 'print', title: '단원평가' })).data;
+  const s2 = (await c.post(`/api/materials/${print.id}/start`, {})).data;
+  assert.equal((await c.post(`/api/materials/sessions/${s2.id}/finish`, { done: true })).data.done, true);
+  assert.equal((await c.get('/api/materials/lookup/' + print.code)).data.status, 'done');
+});

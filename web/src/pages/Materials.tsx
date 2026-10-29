@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, FileText, Printer, ScanLine, Search, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 
-type Kind = 'print' | 'book' | 'other';
-type Status = 'new' | 'doing' | 'done' | 'filed';
+export type Kind = 'print' | 'book' | 'other';
+export type Status = 'new' | 'doing' | 'done' | 'filed';
 export type Material = {
   id: string; kind: Kind; code: string; title: string; subject: string; isbn: string; author: string; publisher: string;
   cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
@@ -20,7 +21,7 @@ const STATUS: { value: Status; label: string; book: string }[] = [
   { value: 'done', label: '다 함', book: '다 읽음' },
   { value: 'filed', label: '보관', book: '보관' },
 ];
-const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => STATUS.find((s) => s.value === m.status)?.[m.kind === 'book' ? 'book' : 'label'] ?? '';
+export const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => STATUS.find((s) => s.value === m.status)?.[m.kind === 'book' ? 'book' : 'label'] ?? '';
 const KIND_LABEL: Record<Kind, string> = { print: '프린트', book: '책', other: '기타' };
 
 /** A barcode (Code 128) for a label, drawn by JsBarcode into an SVG. Loaded only when needed. */
@@ -49,6 +50,7 @@ export default function Materials() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
   const [labels, setLabels] = useState<Material[] | null>(null);
+  const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const toast = useToast();
 
   const list = useMemo(() => {
@@ -57,12 +59,11 @@ export default function Materials() {
       && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn].some((v) => v.toLowerCase().includes(words))));
   }, [data, kind, status, q]);
 
-  async function onScanned(code: string) {
+  async function onScanned(code: string, viaCamera: boolean) {
     setScanning(false);
     try {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
-      setEditing(found);
-      toast(`${found.code} ${found.title}`);
+      setStarting({ item: found, viaCamera });
     } catch {
       const isbn = code.replace(/[^0-9X]/gi, '');
       if (/^(97[89]\d{10}|\d{9}[\dX])$/i.test(isbn)) {
@@ -80,10 +81,10 @@ export default function Materials() {
       <div className="page-head">
         <div>
           <h1>자료함</h1>
-          <p>프린트와 책마다 바코드를 붙여 두고, 폰으로 찍으면 바로 찾아요.</p>
+          <p>책이나 프린트를 풀기 전에 바코드를 찍어요. 어디까지 했는지 보여 주고, 끝나면 공부 기록에 남아요.</p>
         </div>
         <div className="page-actions">
-          <button className="btn btn-primary" onClick={() => setScanning(true)}><ScanLine /> 바코드 스캔</button>
+          <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 라벨 인쇄</button>
@@ -130,6 +131,7 @@ export default function Materials() {
       {editing && <MaterialDialog draft={editing} onClose={() => { setEditing(null); void refetch(); }} onPrint={(m) => setLabels([m])} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
       {labels && <LabelsDialog items={labels} onClose={() => setLabels(null)} />}
+      {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
     </div>
   );
 }
@@ -203,17 +205,21 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         <Field label="빌려준 사람" hint="돌려받으면 비워 주세요."><input className="input" value={d.lent_to ?? ''} onChange={(e) => set('lent_to', e.target.value)} maxLength={60} /></Field>
         <Field label="메모"><textarea className="textarea" rows={2} value={d.note ?? ''} onChange={(e) => set('note', e.target.value)} maxLength={2000} /></Field>
       </form>
-      {scanIsbn && <ScanDialog title="책 뒤 ISBN 바코드 찍기" onClose={() => setScanIsbn(false)} onCode={(code) => { setScanIsbn(false); set('isbn', code); void fillFromIsbn(code); }} />}
+      {scanIsbn && <ScanDialog title="책 뒤 ISBN 바코드 찍기" onClose={() => setScanIsbn(false)} onCode={(code: string) => { setScanIsbn(false); set('isbn', code); void fillFromIsbn(code); }} />}
     </Dialog>
   );
 }
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
-function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: () => void; onCode: (code: string) => void; title?: string }) {
+/** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
+export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.' }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
   const done = useRef(false);
+  // The latest handler, so a parent re-render does not restart the camera.
+  const handler = useRef(onCode);
+  handler.current = onCode;
 
   useEffect(() => {
     let controls: { stop: () => void } | undefined;
@@ -228,7 +234,7 @@ function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: 
             done.current = true;
             navigator.vibrate?.(30);
             controls?.stop();
-            onCode(result.getText().trim());
+            handler.current(result.getText().trim(), true);
           }
         });
         if (cancelled) controls.stop();
@@ -237,18 +243,24 @@ function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: 
       }
     })();
     return () => { cancelled = true; controls?.stop(); };
-  }, [onCode]);
+  }, []);
 
   return (
+    <div className="stack">
+      <div className="scan-box"><video ref={video} playsInline muted /><span className="scan-line" /></div>
+      {error ? <p className="small danger-text">{error}</p> : <p className="small muted">{hint}</p>}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(typed.trim(), false); }}>
+        <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="P-0001 또는 ISBN" aria-label="코드 직접 입력" />
+        <button className="btn">찾기</button>
+      </form>
+    </div>
+  );
+}
+
+function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: () => void; onCode: (code: string, viaCamera: boolean) => void; title?: string }) {
+  return (
     <Dialog title={title} onClose={onClose}>
-      <div className="stack">
-        <div className="scan-box"><video ref={video} playsInline muted /><span className="scan-line" /></div>
-        {error ? <p className="small danger-text">{error}</p> : <p className="small muted">라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.</p>}
-        <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) onCode(typed.trim()); }}>
-          <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="P-0001 또는 ISBN" aria-label="코드 직접 입력" />
-          <button className="btn">찾기</button>
-        </form>
-      </div>
+      <Scanner onCode={onCode} />
     </Dialog>
   );
 }
@@ -278,6 +290,134 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
         </div>,
         document.body,
       )}
+    </Dialog>
+  );
+}
+
+export type Sitting = { id: string; started_at: string; ended_at: string | null; page_from: number | null; page_to: number | null; minutes: number | null };
+
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
+
+/**
+ * After a scan: where this book or printout was left last time, and the button to start.
+ * Starting needs the camera scan (a typed code only shows the details), so every sitting begins at the real item.
+ */
+function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; viaCamera: boolean; onClose: () => void; onEdit: () => void }) {
+  const run = useAction();
+  const qc = useQueryClient();
+  const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => get<Sitting[]>(`/api/materials/${item.id}/history`) });
+  const isBook = item.kind === 'book';
+  const last = history?.[0];
+  const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
+
+  async function start() {
+    if (await run(() => post(`/api/materials/${item.id}/start`, {}), isBook ? `p.${item.pages_done ?? 0}부터 시작해요.` : '시작해요.')) {
+      void qc.invalidateQueries({ queryKey: ['material-active'] });
+      void qc.invalidateQueries({ queryKey: ['materials'] });
+      onClose();
+    }
+  }
+  async function quickStatus(status: Status) {
+    if (await run(() => patch(`/api/materials/${item.id}`, { status }), '바꿨어요.')) { void qc.invalidateQueries({ queryKey: ['materials'] }); onClose(); }
+  }
+
+  return (
+    <Dialog title={`${item.code} · ${item.title}`} onClose={onClose}>
+      <div className="stack">
+        <div className="start-head">
+          {item.cover_url ? <img className="mat-cover" src={item.cover_url} alt="" /> : <span className={`mat-icon k-${item.kind}`}>{isBook ? <BookOpen size={20} /> : <FileText size={20} />}</span>}
+          <div>
+            <b>{item.title}</b>
+            <small>{[item.subject, item.location && `📍${item.location}`, statusLabel(item)].filter(Boolean).join(' · ')}</small>
+          </div>
+        </div>
+        {isBook && (
+          <div className="start-progress">
+            <div className="between"><b>p.{item.pages_done ?? 0}까지 했어요</b>{item.pages_total ? <span className="muted small">{item.pages_total}쪽 중 {pct}%</span> : null}</div>
+            {pct != null && <span className="mat-progress" style={{ maxWidth: 'none', height: 8 }}><i style={{ width: `${pct}%` }} /></span>}
+          </div>
+        )}
+        <div className="small muted">
+          {last ? `지난번 ${shortDay(last.started_at)} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · p.${last.page_from ?? 0} → p.${last.page_to}` : ''}` : '처음 시작해요.'}
+        </div>
+        {history && history.length > 1 && (
+          <ul className="start-history">
+            {history.slice(1, 4).map((h) => <li key={h.id}><span>{shortDay(h.started_at)}</span><span>{h.minutes ?? 0}분</span>{isBook && <span>{h.page_from != null && h.page_to != null ? `p.${h.page_from}→${h.page_to}` : ''}</span>}</li>)}
+          </ul>
+        )}
+        {viaCamera ? (
+          <button className="btn btn-primary btn-lg btn-block" onClick={start}>{isBook ? `p.${item.pages_done ?? 0}부터 시작` : '풀기 시작'}</button>
+        ) : (
+          <p className="notice notice-warn small">공부 시작은 바코드를 카메라로 찍어야 해요. 직접 입력한 코드로는 정보만 볼 수 있어요.</p>
+        )}
+        {!isBook && (
+          <div className="row-wrap">
+            <button className="btn btn-sm" onClick={() => quickStatus('done')}>다 함으로</button>
+            <button className="btn btn-sm" onClick={() => quickStatus('filed')}>보관함으로</button>
+          </div>
+        )}
+        <button className="btn btn-ghost btn-sm" onClick={onEdit}>정보 수정·라벨</button>
+      </div>
+    </Dialog>
+  );
+}
+
+export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null };
+
+/** The sitting in progress, on every screen: a running clock and the button to finish it. */
+export function ActiveSittingBar() {
+  const onScanPage = useLocation().pathname === '/scan';
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 120_000 });
+  const [now, setNow] = useState(Date.now());
+  const [finishing, setFinishing] = useState(false);
+  useEffect(() => { if (!active) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [active]);
+  if (!active || onScanPage) return null;
+  const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
+  const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  return (
+    <>
+      <div className="sitting-bar" role="status">
+        <span className="sitting-dot" />
+        <span className="sitting-title">{active.title}{active.kind === 'book' && active.page_from != null ? ` · p.${active.page_from}~` : ''}</span>
+        <b className="sitting-clock">{clock}</b>
+        <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
+      </div>
+      {finishing && <FinishDialog active={active} minutes={Math.round(sec / 60)} onClose={() => setFinishing(false)} />}
+    </>
+  );
+}
+
+export function FinishDialog({ active, minutes, onClose }: { active: Active; minutes: number; onClose: () => void }) {
+  const run = useAction();
+  const qc = useQueryClient();
+  const isBook = active.kind === 'book';
+  const [page, setPage] = useState<number>(active.page_from ?? active.pages_done ?? 0);
+  async function finish(body: { page_to?: number; done?: boolean }) {
+    const r = await run(() => post<{ minutes: number; done: boolean }>(`/api/materials/sessions/${active.id}/finish`, body), `${minutes}분 기록했어요.`);
+    if (r) {
+      for (const k of ['material-active', 'materials', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      onClose();
+    }
+  }
+  return (
+    <Dialog title={`${active.title} 끝내기`} onClose={onClose}>
+      <div className="stack">
+        <p className="muted small">{minutes}분 했어요. 공부 기록에도 들어가요.</p>
+        {isBook ? (
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
+            <Field label={`어디까지 했어요? (p.${active.page_from ?? 0}에서 시작)`}>
+              <input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} autoFocus />
+            </Field>
+            <div className="row-wrap">{[2, 5, 10, 20].map((n) => <button type="button" key={n} className="btn btn-sm" onClick={() => setPage((active.page_from ?? 0) + n)}>+{n}쪽</button>)}</div>
+            <button className="btn btn-primary btn-block">p.{page}까지 저장</button>
+          </form>
+        ) : (
+          <div className="row-wrap">
+            <button className="btn btn-primary" onClick={() => finish({ done: true })}>다 풀었어요</button>
+            <button className="btn" onClick={() => finish({})}>아직 남았어요</button>
+          </div>
+        )}
+      </div>
     </Dialog>
   );
 }
