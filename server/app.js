@@ -9,7 +9,7 @@ import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
-import { csrfGuard, requireAuth, requireRecentPasskey, requestLog } from './middleware.js';
+import { csrfGuard, requireAuth, requireRecentPasskey, requestLog, shareLimiter } from './middleware.js';
 
 import authRoutes, { passkeyAccountRoutes } from './routes/auth.js';
 import meRoutes from './routes/me.js';
@@ -22,7 +22,7 @@ import gradeRoutes from './routes/grades.js';
 import memoRoutes from './routes/memos.js';
 import fileRoutes from './routes/files.js';
 import schoolRoutes from './routes/school.js';
-import calendarRoutes, { publicFeed } from './routes/calendar.js';
+import calendarRoutes, { publicFeed, publicScan } from './routes/calendar.js';
 import googleRoutes, { googleCallbacks } from './routes/google.js';
 import mailRoutes from './routes/mail.js';
 import kakaoRoutes, { kakaoCallback } from './routes/kakao.js';
@@ -87,6 +87,7 @@ export function createApp() {
     }
   });
   app.get('/calendar/feed/:file', publicFeed);
+  app.post('/calendar/feed/:file', shareLimiter, publicScan);
   app.use('/api/share', shareRoutes);
   app.use('/api/auth', authRoutes);
   // OAuth providers redirect back with GET; they authenticate via session + state.

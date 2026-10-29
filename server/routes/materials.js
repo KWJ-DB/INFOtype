@@ -51,70 +51,76 @@ router.get('/', async (req, res) => {
 /* Sittings: scan → start → finish with the page reached ---------------------------------- */
 const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes`;
 
-/** The sitting in progress, if any (shown as a bar on every screen). */
-router.get('/active', async (req, res) => {
-  const row = await one(
-    `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done FROM material_sessions s JOIN materials m ON m.id=s.material_id
-     WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`,
-    [req.session.userId],
-  );
-  res.json(row || null);
-});
-
-/** Recent sittings of one item: where it stopped last time. */
-router.get('/:id/history', async (req, res) => {
-  res.json(await many(
-    `SELECT ${SESSION_COLS} FROM material_sessions s WHERE s.user_id=$1 AND s.material_id=$2 AND s.ended_at IS NOT NULL ORDER BY s.started_at DESC LIMIT 10`,
-    [req.session.userId, req.params.id],
-  ));
-});
-
-/** Start a sitting (after scanning the label). A sitting left open elsewhere is closed first. */
-router.post('/:id/start', async (req, res) => {
-  const userId = req.session.userId;
-  const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [req.params.id, userId]);
-  if (!m) throw notFound('자료를 찾을 수 없어요.');
-  await exec(`UPDATE material_sessions SET ended_at=now(), minutes=GREATEST(0, round(extract(epoch from now()-started_at)/60))::int WHERE user_id=$1 AND ended_at IS NULL`, [userId]);
-  const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from) VALUES($1,$2,$3,$4) RETURNING id, started_at, page_from`, [uuid(), userId, m.id, m.pages_done]);
-  if (m.status === 'new') await exec(`UPDATE materials SET status='doing', updated_at=now() WHERE id=$1`, [m.id]);
-  res.status(201).json({ ...row, material: { ...m, status: m.status === 'new' ? 'doing' : m.status } });
-});
-
-/** Finish a sitting: the page reached (books) or whether it is done (printouts). Counts as study time too. */
-router.post('/sessions/:sid/finish', async (req, res) => {
-  const b = parse(z.object({ page_to: z.number().int().min(0).max(5000).nullable().optional(), done: z.boolean().optional() }), req.body ?? {});
-  const userId = req.session.userId;
-  const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [req.params.sid, userId]);
-  if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');
-  const started = new Date(s.started_at);
-  const ended = s.ended_at ? new Date(s.ended_at) : new Date();
-  const minutes = Math.max(0, Math.min(720, Math.round((ended.getTime() - started.getTime()) / 60000)));
-  const pageTo = b.page_to ?? s.page_to ?? null;
-  await exec('UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4 WHERE id=$1', [s.id, ended, minutes, pageTo]);
-  const finished = b.done === true || (s.kind === 'book' && s.pages_total && pageTo != null && pageTo >= s.pages_total);
-  await exec(
-    `UPDATE materials SET pages_done=COALESCE($2, pages_done), status=CASE WHEN $3 THEN 'done' ELSE CASE WHEN status='new' THEN 'doing' ELSE status END END, updated_at=now() WHERE id=$1`,
-    [s.material_id, pageTo, Boolean(finished)],
-  );
-  if (minutes >= 1) {
-    // The sitting also shows up in 공부 기록.
-    const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
+/* The scan actions, shared by the signed-in routes and the link-based quick scan (/calendar/feed/<token>.scan). */
+export const scanActions = {
+  /** The sitting in progress, if any (shown as a bar on every screen). */
+  async active(/** @type {string} */ userId) {
+    return (await one(
+      `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done FROM material_sessions s JOIN materials m ON m.id=s.material_id
+       WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`,
+      [userId],
+    )) || null;
+  },
+  /** Recent sittings of one item: where it stopped last time. */
+  history(/** @type {string} */ userId, /** @type {string} */ id) {
+    return many(`SELECT ${SESSION_COLS} FROM material_sessions s WHERE s.user_id=$1 AND s.material_id=$2 AND s.ended_at IS NOT NULL ORDER BY s.started_at DESC LIMIT 10`, [userId, id]);
+  },
+  /** A label code (P-0001) or an ISBN finds the item. */
+  async lookup(/** @type {string} */ userId, /** @type {string} */ code) {
+    const raw = String(code || '').trim().toUpperCase();
+    const isbn = raw.replace(/[^0-9X]/g, '');
+    const row = await one(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND (upper(code)=$2 OR (isbn<>'' AND isbn=$3)) LIMIT 1`, [userId, raw, isbn]);
+    if (!row) throw notFound('등록된 자료가 없어요.');
+    return row;
+  },
+  /** Start a sitting (after scanning the label). A sitting left open elsewhere is closed first. */
+  async start(/** @type {string} */ userId, /** @type {string} */ id) {
+    const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [id, userId]);
+    if (!m) throw notFound('자료를 찾을 수 없어요.');
+    await exec(`UPDATE material_sessions SET ended_at=now(), minutes=GREATEST(0, round(extract(epoch from now()-started_at)/60))::int WHERE user_id=$1 AND ended_at IS NULL`, [userId]);
+    const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from) VALUES($1,$2,$3,$4) RETURNING id, started_at, page_from`, [uuid(), userId, m.id, m.pages_done]);
+    if (m.status === 'new') await exec(`UPDATE materials SET status='doing', updated_at=now() WHERE id=$1`, [m.id]);
+    return { ...row, material: { ...m, status: m.status === 'new' ? 'doing' : m.status } };
+  },
+  /** Finish a sitting: the page reached (books) or whether it is done (printouts). Counts as study time too. */
+  async finish(/** @type {string} */ userId, /** @type {string} */ sid, /** @type {unknown} */ body) {
+    const b = parse(z.object({ page_to: z.number().int().min(0).max(5000).nullable().optional(), done: z.boolean().optional() }), body ?? {});
+    const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [sid, userId]);
+    if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');
+    const started = new Date(s.started_at);
+    const ended = s.ended_at ? new Date(s.ended_at) : new Date();
+    const minutes = Math.max(0, Math.min(720, Math.round((ended.getTime() - started.getTime()) / 60000)));
+    const pageTo = b.page_to ?? s.page_to ?? null;
+    await exec('UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4 WHERE id=$1', [s.id, ended, minutes, pageTo]);
+    const finished = b.done === true || (s.kind === 'book' && s.pages_total && pageTo != null && pageTo >= s.pages_total);
     await exec(
-      `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
-      [uuid(), userId, s.subject || s.title.slice(0, 40), started, ended, minutes, studyDate(started, reset)],
+      `UPDATE materials SET pages_done=COALESCE($2, pages_done), status=CASE WHEN $3 THEN 'done' ELSE CASE WHEN status='new' THEN 'doing' ELSE status END END, updated_at=now() WHERE id=$1`,
+      [s.material_id, pageTo, Boolean(finished)],
     );
-  }
-  res.json({ minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished) });
-});
+    if (minutes >= 1) {
+      // The sitting also shows up in 공부 기록.
+      const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
+      await exec(
+        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
+        [uuid(), userId, s.subject || s.title.slice(0, 40), started, ended, minutes, studyDate(started, reset)],
+      );
+    }
+    return { minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished) };
+  },
+  /** Just the status (다 함 / 보관 …) from the scan screen. */
+  async status(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ status) {
+    const st = parse(z.enum(STATUS), status);
+    const row = await one(`UPDATE materials SET status=$3, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`, [id, userId, st]);
+    if (!row) throw notFound('자료를 찾을 수 없어요.');
+    return row;
+  },
+};
 
-/** Scan result: a label code (P-0001) or an ISBN finds the item. */
-router.get('/lookup/:code', async (req, res) => {
-  const raw = String(req.params.code || '').trim().toUpperCase();
-  const isbn = raw.replace(/[^0-9X]/g, '');
-  const row = await one(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND (upper(code)=$2 OR (isbn<>'' AND isbn=$3)) LIMIT 1`, [req.session.userId, raw, isbn]);
-  if (!row) throw notFound('등록된 자료가 없어요.');
-  res.json(row);
-});
+router.get('/active', async (req, res) => { res.json(await scanActions.active(req.session.userId)); });
+router.get('/:id/history', async (req, res) => { res.json(await scanActions.history(req.session.userId, req.params.id)); });
+router.post('/:id/start', async (req, res) => { res.status(201).json(await scanActions.start(req.session.userId, req.params.id)); });
+router.post('/sessions/:sid/finish', async (req, res) => { res.json(await scanActions.finish(req.session.userId, req.params.sid, req.body)); });
+router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });
 
 /** First page count in a string like "352 p." or "xii, 300 p.". */
 const pagesOf = (/** @type {unknown} */ v) => Number(String(v ?? '').match(/(\d+)\s*(p|쪽|페이지)/i)?.[1] || String(v ?? '').match(/\d+/)?.[0] || 0) || null;

@@ -1317,3 +1317,20 @@ test('ISBN lookup asks 국립중앙도서관 first when its key is set', async (
     delete process.env.NL_API_KEY;
   }
 });
+
+test('quick scan by link: no sign-in, only that student 자료함, only scan actions', async () => {
+  const c = new Client(base);
+  const uid = await c.login();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '개념원리', pages_total: 100, pages_done: 10 })).data;
+  const token = (await pool.query('SELECT calendar_token FROM users WHERE id=$1', [uid])).rows[0].calendar_token;
+  const call = (body) => fetch(`${base}/calendar/feed/${token}.scan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, data: await r.json() }));
+  assert.equal((await call({ action: 'lookup', code: book.code })).data.title, '개념원리');
+  const s = await call({ action: 'start', id: book.id });
+  assert.equal(s.status, 201);
+  assert.equal((await call({ action: 'active' })).data.material_id, book.id);
+  assert.equal((await call({ action: 'finish', sid: s.data.id, page_to: 22 })).data.page_to, 22);
+  assert.equal((await call({ action: 'lookup', code: book.code })).data.pages_done, 22);
+  assert.equal((await call({ action: 'delete', id: book.id })).status, 400);
+  const wrong = await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.scan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"action":"active"}' });
+  assert.equal(wrong.status, 404);
+});

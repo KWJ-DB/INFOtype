@@ -30,7 +30,7 @@ const KIND = /** @type {Record<string, string>} */ ({ lesson: '수업', lunch: '
  * A light page that opens instantly from the iPhone home screen: today's plan, the school lunch,
  * this week's class timetable and tomorrow. No app to load, no sign-in (the secret link is the key).
  */
-export async function weekPage(/** @type {string} */ userId, manifestHref = '') {
+export async function weekPage(/** @type {string} */ userId, manifestHref = '', scanHref = '/scan') {
   const today = todayKST();
   const wd = weekdayOf(today);
   // On the weekend the week ahead is the useful one.
@@ -166,7 +166,7 @@ ${lunch?.menu?.length ? `<section class="box meal wide"><h2>오늘 급식</h2><p
 </main>
 <nav class="tabs" aria-label="아래 메뉴">
 <a class="on" href="" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>시간표</a>
-<a href="/scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>빠른 스캔</a>
+<a href="${esc(scanHref)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>빠른 스캔</a>
 </nav><script>
 (function(){var box=document.getElementById('now');var B=[];try{B=JSON.parse(box.dataset.blocks||'[]')}catch(e){}
 var hm=function(m){m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};

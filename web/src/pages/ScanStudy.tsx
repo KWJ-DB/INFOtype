@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, FileText, ScanLine } from 'lucide-react';
@@ -6,21 +6,65 @@ import { get, patch, post } from '../lib/api';
 import { useAction, useToast } from '../components/ui';
 import { Scanner, statusLabel, type Active, type Material, type Sitting } from './Materials';
 
+type Client = {
+  active: () => Promise<Active | null>;
+  lookup: (code: string) => Promise<Material>;
+  history: (id: string) => Promise<Sitting[]>;
+  start: (id: string) => Promise<unknown>;
+  finish: (sid: string, body: { page_to?: number; done?: boolean }) => Promise<unknown>;
+  status: (id: string, status: 'done' | 'filed') => Promise<unknown>;
+};
+
+/** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
+function makeClient(token?: string): Client {
+  if (!token) {
+    return {
+      active: () => get<Active | null>('/api/materials/active'),
+      lookup: (code) => get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`),
+      history: (id) => get<Sitting[]>(`/api/materials/${id}/history`),
+      start: (id) => post(`/api/materials/${id}/start`, {}),
+      finish: (sid, body) => post(`/api/materials/sessions/${sid}/finish`, body),
+      status: (id, status) => patch(`/api/materials/${id}`, { status }),
+    };
+  }
+  const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
+    const r = await fetch(`/calendar/feed/${token}.scan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((data as { error?: string }).error || `요청이 실패했어요 (${r.status})`);
+    return data as T;
+  };
+  return {
+    active: () => call<Active | null>({ action: 'active' }),
+    lookup: (code) => call<Material>({ action: 'lookup', code }),
+    history: (id) => call<Sitting[]>({ action: 'history', id }),
+    start: (id) => call({ action: 'start', id }),
+    finish: (sid, body) => call({ action: 'finish', sid, ...body }),
+    status: (id, status) => call({ action: 'status', id, status }),
+  };
+}
+const ClientContext = createContext<Client>(makeClient());
+
 /**
  * 빠른 스캔 — the fast lane for 자료함: the camera is on as soon as the page opens.
  * Scan a book or printout → see where it was left → start → (study) → enter the page reached → back to scanning.
  */
-export default function ScanStudy() {
+export default function ScanStudy({ token }: { token?: string }) {
+  const client = useMemo(() => makeClient(token), [token]);
+  return <ClientContext.Provider value={client}><ScanFlow linked={Boolean(token)} /></ClientContext.Provider>;
+}
+
+function ScanFlow({ linked }: { linked: boolean }) {
+  const client = useContext(ClientContext);
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
-  const { data: active, isLoading } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active') });
+  const { data: active, isLoading } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active() });
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
   const [scanKey, setScanKey] = useState(0);
 
   async function onCode(code: string, viaCamera: boolean) {
     try {
-      const m = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      const m = await client.lookup(code);
       setItem({ m, viaCamera });
     } catch {
       toast(`등록되지 않은 코드예요: ${code}. 자료함에서 먼저 추가해 주세요.`, 'error');
@@ -29,7 +73,7 @@ export default function ScanStudy() {
   }
 
   async function start(m: Material) {
-    if (await run(() => post(`/api/materials/${m.id}/start`, {}))) {
+    if (await run(() => client.start(m.id))) {
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
     }
@@ -41,13 +85,13 @@ export default function ScanStudy() {
     <div className="scan-page">
       <div className="scan-top">
         <h1>빠른 스캔</h1>
-        <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>
+        {linked ? <a href="/" className="btn btn-sm btn-ghost">사이트</a> : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
       {active ? (
         <Running active={active} onDone={() => { setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       ) : item ? (
         <Ready item={item.m} viaCamera={item.viaCamera} onStart={() => start(item.m)} onBack={() => { setItem(null); setScanKey((k) => k + 1); }} onStatus={async (status) => {
-          if (await run(() => patch(`/api/materials/${item.m.id}`, { status }), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
+          if (await run(() => client.status(item.m.id, status), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
         }} />
       ) : (
         <Scanner key={scanKey} onCode={onCode} hint="책이나 프린트의 바코드를 비춰 주세요. 찍히면 바로 보여요." />
@@ -57,7 +101,8 @@ export default function ScanStudy() {
 }
 
 function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material; viaCamera: boolean; onStart: () => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void }) {
-  const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => get<Sitting[]>(`/api/materials/${item.id}/history`) });
+  const client = useContext(ClientContext);
+  const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => client.history(item.id) });
   const isBook = item.kind === 'book';
   const last = history?.[0];
   const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
@@ -86,6 +131,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
 
 /** While studying: a big clock, then the page reached (books) or done / not yet (printouts). */
 function Running({ active, onDone }: { active: Active; onDone: () => void }) {
+  const client = useContext(ClientContext);
   const run = useAction();
   const qc = useQueryClient();
   const [now, setNow] = useState(Date.now());
@@ -96,7 +142,7 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
   const isBook = active.kind === 'book';
 
   async function finish(body: { page_to?: number; done?: boolean }) {
-    const r = await run(() => post(`/api/materials/sessions/${active.id}/finish`, body), `${Math.round(sec / 60)}분 기록했어요.`);
+    const r = await run(() => client.finish(active.id, body), `${Math.round(sec / 60)}분 기록했어요.`);
     if (r) {
       for (const k of ['materials', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onDone();

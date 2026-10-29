@@ -225,7 +225,7 @@ export async function publicFeed(req, res) {
   if (kind === 'week') {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'");
-    return res.type('text/html; charset=utf-8').send(await weekPage(user.id, `/calendar/feed/${token}.webmanifest`));
+    return res.type('text/html; charset=utf-8').send(await weekPage(user.id, `/calendar/feed/${token}.webmanifest`, `/s/${token}`));
   }
   if (kind) {
     const data = await widgetData(user.id);
@@ -389,3 +389,27 @@ router.post('/icloud/sync', async (req, res) => {
 });
 
 export default router;
+
+/**
+ * Quick scan without signing in: the secret link says whose 자료함 it is (the student chose this).
+ * POST /calendar/feed/<token>.scan with { action, ... } — only the scan actions: find, start, finish, status.
+ */
+export async function publicScan(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
+  const file = String(req.params.file || '');
+  const m = /^([A-Za-z0-9_-]{20,})\.scan$/.exec(file);
+  if (!m) return res.status(404).json({ error: 'Not found' });
+  const user = await one('SELECT id FROM users WHERE calendar_token=$1', [m[1]]);
+  if (!user) return res.status(404).json({ error: 'Not found' });
+  res.setHeader('Cache-Control', 'no-store');
+  const b = req.body ?? {};
+  const { scanActions } = await import('./materials.js');
+  switch (b.action) {
+    case 'active': return res.json(await scanActions.active(user.id));
+    case 'lookup': return res.json(await scanActions.lookup(user.id, String(b.code || '')));
+    case 'history': return res.json(await scanActions.history(user.id, String(b.id || '')));
+    case 'start': return res.status(201).json(await scanActions.start(user.id, String(b.id || '')));
+    case 'finish': return res.json(await scanActions.finish(user.id, String(b.sid || ''), { page_to: b.page_to, done: b.done }));
+    case 'status': return res.json(await scanActions.status(user.id, String(b.id || ''), b.status));
+    default: return res.status(400).json({ error: '알 수 없는 요청이에요.' });
+  }
+}

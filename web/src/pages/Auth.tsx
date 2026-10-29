@@ -83,7 +83,15 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     void login();
   }, [status, nativeHandoff]);
 
-  async function login() {
+  // Opening the site asks for the passkey right away. Browsers that only allow it after a tap
+  // turn the attempt down quietly, and the button is there as before.
+  useEffect(() => {
+    if (nativeHandoff || hasNativeAuthBridge() || !status || mode !== 'login' || needsPasskey || !supported || autoLoginStarted.current) return;
+    autoLoginStarted.current = true;
+    void login(true);
+  }, [status, nativeHandoff, mode, needsPasskey, supported]);
+
+  async function login(auto = false) {
     setBusy(true);
     try {
       const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
@@ -99,7 +107,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     } catch (error) {
       const message = passkeyError(error);
       if (nativeHandoff) setNativeError(message);
-      else toast(message, 'error');
+      else if (!auto) toast(message, 'error');
     } finally {
       setBusy(false);
     }
@@ -164,7 +172,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                   <span>이 브라우저는 패스키를 지원하지 않아요. Safari, Chrome, Edge 최신 버전에서 열어 주세요.</span>
                 </div>
               )}
-              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={hasNativeAuthBridge() ? beginNativeAppAuth : login} disabled={busy || (!hasNativeAuthBridge() && !supported)}>
+              <button ref={loginBtn} className="btn btn-primary btn-lg btn-block passkey-btn" onClick={hasNativeAuthBridge() ? beginNativeAppAuth : () => void login()} disabled={busy || (!hasNativeAuthBridge() && !supported)}>
                 {busy && <span className="key-pulse" />}
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
