@@ -19,6 +19,8 @@ export const CATEGORY_COLORS: Record<string, string> = {
   대회: '#d9a099',
   수업: '#86acd7',
 };
+/** Same words the server uses to recognise a 학원 item from its name. */
+const ACADEMY_WORDS = /학원|샘|쌤|선생님|과외|강의|인강|ET\b|틀잡|지대연|김채원|손샘|릴라|클리닉|특강/;
 export const MAIN_CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회'] as const;
 
 /** Colour for a block: lessons and subject tasks by subject, external events by their calendar colour. */
@@ -36,6 +38,8 @@ export function blockColor(b: Block, settings: Settings) {
     return s ? subjectColor(settings.subjects, s) : '';
   }
   if (b.color) return b.color;
+  // A 학원 class saved under a general category (수업, 보강 …) still gets the 학원 colour.
+  if (b.category !== '학교' && b.category !== '학원' && ACADEMY_WORDS.test(b.title)) return CATEGORY_COLORS['학원'];
   return CATEGORY_COLORS[b.category ?? ''] ?? '#6a707a';
 }
 

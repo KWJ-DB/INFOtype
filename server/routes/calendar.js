@@ -14,6 +14,7 @@ import { config } from '../config.js';
 import { parse, z } from '../lib/validate.js';
 import { smallUpload } from '../middleware.js';
 import { busyForRange } from './schedule.js';
+import { categoryOf } from '../lib/classify.js';
 import { isSaturdayOff, schoolMeals } from './school.js';
 import { renderWidget } from '../lib/widget-image.js';
 import { livePage } from '../lib/widget-live.js';
@@ -43,6 +44,8 @@ const SCHOOL_CATEGORIES = new Set(['학교', '수업', '휴강', '보강', '학�
 export function groupOf(/** @type {any} */ b) {
   if (SCHOOL_KINDS.has(b.kind)) return /** @type {const} */ ('school');
   if (b.category === '학원') return /** @type {const} */ ('academy');
+  // A 학원 class saved as 수업, 보강, 휴강 … ("손샘 내신", "ET 특강"): the name says 학원 unless it was set to 학교 on purpose.
+  if (b.category !== '학교' && b.kind !== 'task' && categoryOf(String(b.title || '')) === '학원') return /** @type {const} */ ('academy');
   if (SCHOOL_CATEGORIES.has(b.category)) return /** @type {const} */ ('school');
   return /** @type {const} */ ('home');
 }

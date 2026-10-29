@@ -1393,3 +1393,13 @@ test('books by 회차, and a cover photo taken in the app', async () => {
   assert.equal(pic.headers.get('content-type'), 'image/jpeg');
   assert.equal((await fetch(`${base}/calendar/feed/${'y'.repeat(30)}.cover-${b.id}`)).status, 404);
 });
+
+test('calendar groups: a 학원 class saved as 수업 or 보강 goes to the 학원 calendar', async () => {
+  const { groupOf } = await import('../server/routes/calendar.js');
+  assert.equal(groupOf({ kind: 'recurring', category: '수업', title: '손샘 내신' }), 'academy');
+  assert.equal(groupOf({ kind: 'change', category: '보강', title: 'ET 특강' }), 'academy');
+  assert.equal(groupOf({ kind: 'recurring', category: '학교', title: '손샘 내신' }), 'school');
+  assert.equal(groupOf({ kind: 'lesson', title: '수학' }), 'school');
+  assert.equal(groupOf({ kind: 'recurring', category: '수업', title: '방과후 수학' }), 'school');
+  assert.equal(groupOf({ kind: 'recurring', category: '집', title: '저녁' }), 'home');
+});
