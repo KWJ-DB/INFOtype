@@ -17,6 +17,7 @@ import { busyForRange } from './schedule.js';
 import { schoolMeals } from './school.js';
 import { renderWidget } from '../lib/widget-image.js';
 import { livePage } from '../lib/widget-live.js';
+import { weekPage } from '../lib/week-page.js';
 
 const router = Router();
 
@@ -29,13 +30,28 @@ async function workspaceEvents(/** @type {string} */ userId, from = '2000-01-01'
   ]);
   const kindLabel = /** @type {Record<string, string>} */ ({ performance: '수행평가', exam: '지필평가', other: '평가' });
   return [
-    ...tasks.map((t) => ({ uid: `task-${t.id}@infotype`, title: t.title, description: t.description, date: t.due_date, time: t.start_time, duration: t.duration_minutes, completed: t.completed })),
-    ...assessments.map((a) => ({ uid: `assessment-${a.id}@infotype`, title: `${kindLabel[a.kind] || '평가'} · ${a.title}`, description: [a.subject, a.class_label].filter(Boolean).join(' · '), date: a.deadline, time: null, completed: a.status === 'submitted' })),
-    ...projects.map((p) => ({ uid: `project-${p.id}@infotype`, title: `프로젝트 마감 · ${p.title}`, description: p.description, date: p.due_date, time: null, completed: p.status === 'done' })),
+    ...tasks.map((t) => ({ group: /** @type {const} */ ('home'), uid: `task-${t.id}@infotype`, title: t.title, description: t.description, date: t.due_date, time: t.start_time, duration: t.duration_minutes, completed: t.completed })),
+    ...assessments.map((a) => ({ group: /** @type {const} */ ('school'), uid: `assessment-${a.id}@infotype`, title: `${kindLabel[a.kind] || '평가'} · ${a.title}`, description: [a.subject, a.class_label].filter(Boolean).join(' · '), date: a.deadline, time: null, completed: a.status === 'submitted' })),
+    ...projects.map((p) => ({ group: /** @type {const} */ ('home'), uid: `project-${p.id}@infotype`, title: `프로젝트 마감 · ${p.title}`, description: p.description, date: p.due_date, time: null, completed: p.status === 'done' })),
   ];
 }
 
 const squash = (/** @type {string} */ t) => String(t || '').replace(/\s+/g, '').toLowerCase();
+const SCHOOL_KINDS = new Set(['lesson', 'lunch', 'academic', 'assessment', 'session']);
+const SCHOOL_CATEGORIES = new Set(['학교', '수업', '휴강', '보강', '학사일정', '수행평가', '지필고사', '국가시험']);
+/** Which of the three calendars (학교 · 학원 · 집·그외) a block belongs to. */
+export function groupOf(/** @type {any} */ b) {
+  if (SCHOOL_KINDS.has(b.kind)) return /** @type {const} */ ('school');
+  if (b.category === '학원') return /** @type {const} */ ('academy');
+  if (SCHOOL_CATEGORIES.has(b.category)) return /** @type {const} */ ('school');
+  return /** @type {const} */ ('home');
+}
+export const FEED_GROUPS = /** @type {const} */ ({
+  school: { name: 'INFOtype 학교', color: '#2F7BE5' },
+  academy: { name: 'INFOtype 학원', color: '#F08C2E' },
+  home: { name: 'INFOtype 집·그외', color: '#34A867' },
+});
+
 const KIND_NOTE = /** @type {Record<string, string>} */ ({ lesson: '수업', lunch: '점심', meal: '식사', trip: '이동', task: '할 일', recurring: '고정 일정', change: '일정', session: '수행평가', assessment: '평가', academic: '학사일정' });
 
 /**
@@ -79,6 +95,7 @@ export async function feedEvents(/** @type {string} */ userId) {
         time: hmText(b.start % 1440),
         duration: Math.max(5, b.end - b.start),
         completed: Boolean(b.completed),
+        group: groupOf(b),
       });
     }
     for (const b of day.allDay ?? []) {
@@ -90,6 +107,7 @@ export async function feedEvents(/** @type {string} */ userId) {
         date: day.date,
         time: null,
         completed: Boolean(b.completed),
+        group: groupOf(b),
       });
     }
   }
@@ -184,11 +202,18 @@ export async function publicFeed(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     return res.type('font/woff2').sendFile(fileURLToPath(new URL(`../assets/fonts/Pretendard-${font[1]}.subset.woff2`, import.meta.url)));
   }
-  const kind = /\.(json|txt|html|png|live)$/.exec(file)?.[1];
-  const token = file.replace(/\.(ics|json|txt|html|png|live)$/, '');
+  const kind = /\.(json|txt|html|png|live|week)$/.exec(file)?.[1];
+  // <token>.ics = everything; <token>.school.ics / .academy.ics / .home.ics = one of the three calendars.
+  const group = /** @type {'school' | 'academy' | 'home' | undefined} */ (/\.(school|academy|home)\.ics$/.exec(file)?.[1]);
+  const token = file.replace(/(\.(school|academy|home))?\.(ics|json|txt|html|png|live|week)$/, '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) return res.status(404).send('Not found');
   const user = await one('SELECT id FROM users WHERE calendar_token=$1', [token]);
   if (!user) return res.status(404).send('Not found');
+  if (kind === 'week') {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+    return res.type('text/html; charset=utf-8').send(await weekPage(user.id));
+  }
   if (kind) {
     const data = await widgetData(user.id);
     res.setHeader('Cache-Control', 'no-store');
@@ -204,7 +229,9 @@ export async function publicFeed(req, res) {
   const today = todayKST();
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
   res.setHeader('Cache-Control', 'private, max-age=300');
-  res.send(makeIcs(await feedEvents(user.id), 'INFOtype'));
+  const all = await feedEvents(user.id);
+  if (group) return res.send(makeIcs(all.filter((e) => e.group === group), FEED_GROUPS[group].name, FEED_GROUPS[group].color));
+  res.send(makeIcs(all, 'INFOtype'));
 }
 
 /** Import an .ics file as tasks; re-importing updates the same events by UID. */

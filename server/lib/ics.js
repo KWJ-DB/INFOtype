@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { addDays, kstDate, kstTime, toMinutes, fromMinutes } from './dates.js';
 
-/** @typedef {{ uid: string, title: string, description?: string, date: string, time?: string | null, duration?: number, completed?: boolean }} IcsEvent */
+/** @typedef {{ uid: string, title: string, description?: string, date: string, time?: string | null, duration?: number, completed?: boolean, group?: 'school' | 'academy' | 'home' }} IcsEvent */
 
 export const escapeIcs = (/** @type {unknown} */ v) =>
   String(v ?? '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
@@ -45,9 +45,9 @@ const VTIMEZONE = [
   'TZOFFSETFROM:+0900', 'TZOFFSETTO:+0900', 'TZNAME:KST', 'END:STANDARD', 'END:VTIMEZONE',
 ];
 
-export function makeIcs(/** @type {IcsEvent[]} */ events, name = 'INFOtype') {
+export function makeIcs(/** @type {IcsEvent[]} */ events, name = 'INFOtype', color = '') {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//INFOtype//Workspace 2.0//KO', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    `X-WR-CALNAME:${escapeIcs(name)}`, 'X-WR-TIMEZONE:Asia/Seoul', 'REFRESH-INTERVAL;VALUE=DURATION:PT15M', 'X-PUBLISHED-TTL:PT15M', ...VTIMEZONE];
+    `X-WR-CALNAME:${escapeIcs(name)}`, 'X-WR-TIMEZONE:Asia/Seoul', 'REFRESH-INTERVAL;VALUE=DURATION:PT15M', 'X-PUBLISHED-TTL:PT15M', ...(color ? [`X-APPLE-CALENDAR-COLOR:${color}`] : []), ...VTIMEZONE];
   for (const e of events) {
     lines.push('BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${stamp()}`, ...eventTimeLines(e), `SUMMARY:${escapeIcs(e.title)}`);
     if (e.description) lines.push(`DESCRIPTION:${escapeIcs(e.description)}`);

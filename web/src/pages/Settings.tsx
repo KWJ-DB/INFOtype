@@ -491,8 +491,24 @@ function CalendarFeed() {
             <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.png')); toast('복사했어요.'); } }}><Copy /></button>
           </div>
         </Field>
+        <Field label="빠른 시간표 (아이폰 홈 화면용)" hint="사파리에서 열고 공유 → ‘홈 화면에 추가’를 누르면 앱처럼 바로 열려요. 로그인 없이 오늘 일정, 급식, 이번 주 시간표, 내일 일정이 보여요. 구독 주소와 같은 비밀이에요.">
+          <div className="row">
+            <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.week') : ''} onFocus={(e) => e.target.select()} />
+            <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.week')); toast('복사했어요.'); } }}><Copy /></button>
+            {data && <a className="btn btn-sm" href={data.url.replace(/\.ics$/, '.week')} target="_blank" rel="noreferrer">열기</a>}
+          </div>
+        </Field>
+        <div className="stack-sm">
+          <span className="small muted">색을 나눠 보고 싶으면 따로 구독하세요. 캘린더 앱에서 각각 색을 고를 수 있어요.</span>
+          <div className="row-wrap">
+            {data && <a className="btn btn-sm" href={data.url.replace(/^https?:/, 'webcal:').replace(/\.ics$/, '.school.ics')}><i className="dot" style={{ background: '#2F7BE5' }} /> 학교 구독</a>}
+            {data && <a className="btn btn-sm" href={data.url.replace(/^https?:/, 'webcal:').replace(/\.ics$/, '.academy.ics')}><i className="dot" style={{ background: '#F08C2E' }} /> 학원 구독</a>}
+            {data && <a className="btn btn-sm" href={data.url.replace(/^https?:/, 'webcal:').replace(/\.ics$/, '.home.ics')}><i className="dot" style={{ background: '#34A867' }} /> 집·그외 구독</a>}
+          </div>
+          <span className="tiny muted">셋을 구독했다면 ‘전체’ 구독은 지워야 두 번 보이지 않아요.</span>
+        </div>
         <div className="row-wrap">
-          {data && <a className="btn btn-sm" href={data.url.replace(/^https?:/, 'webcal:')}><CalendarDays /> Apple 캘린더에 추가</a>}
+          {data && <a className="btn btn-sm" href={data.url.replace(/^https?:/, 'webcal:')}><CalendarDays /> 전체를 하나로 구독</a>}
           <a className="btn btn-sm" href="/api/calendar/export.ics"><Download /> .ics 내려받기</a>
           <label className="btn btn-sm"><Upload /> .ics 가져오기
             <input type="file" accept=".ics,text/calendar" hidden onChange={async (e) => {

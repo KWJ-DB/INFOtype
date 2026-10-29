@@ -1188,3 +1188,30 @@ test('calendar feed: classes, lunch, dinner, plans and tasks are all there, each
   assert.match(ics, /SUMMARY:1교시 국어/);
   assert.match(ics, /REFRESH-INTERVAL/);
 });
+
+test('calendar feeds split into 학교 / 학원 / 집·그외, and the quick timetable page renders', async () => {
+  const c = new Client(base);
+  const uid = await c.login();
+  const monday = addDays(mondayOf(todayKST()), 7);
+  await c.put('/api/timetable', { weekday: 1, period: 1, subject: '국어' });
+  await c.post('/api/weekly-schedule', { date: monday, title: '수학학원', category: '학원', start_time: '18:00', end_time: '20:00' });
+  await c.post('/api/weekly-schedule', { date: monday, title: '치과', category: '집', start_time: '16:30', end_time: '17:00' });
+  const token = (await pool.query('SELECT calendar_token FROM users WHERE id=$1', [uid])).rows[0].calendar_token;
+  const get = async (suffix) => (await fetch(`${base}/calendar/feed/${token}${suffix}`)).text();
+  const school = await get('.school.ics');
+  const academy = await get('.academy.ics');
+  const home = await get('.home.ics');
+  assert.match(school, /X-WR-CALNAME:INFOtype 학교/);
+  assert.match(school, /SUMMARY:1교시 국어/);
+  assert.doesNotMatch(school, /수학학원|치과/);
+  assert.match(academy, /SUMMARY:수학학원/);
+  assert.doesNotMatch(academy, /국어|치과/);
+  assert.match(home, /SUMMARY:치과/);
+  assert.doesNotMatch(home, /1교시|수학학원/);
+  const week = await fetch(`${base}/calendar/feed/${token}.week`);
+  assert.equal(week.status, 200);
+  const html = await week.text();
+  assert.match(html, /시간표<\/h2>|시간표/);
+  assert.match(html, /apple-mobile-web-app-capable/);
+  assert.equal((await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.week`)).status, 404);
+});
