@@ -57,7 +57,8 @@ qrPublic.post('/qr/poll', limiter(90), async (req, res) => {
   }
   const { signIn } = await import('./auth.js');
   const csrfToken = await signIn(req, used.user_id, true, 'qr');
-  res.json({ status: 'approved', csrfToken });
+  const u = await one('SELECT display_name, avatar_data FROM users WHERE id=$1', [used.user_id]);
+  res.json({ status: 'approved', csrfToken, name: u?.display_name || '', avatar: u?.avatar_data || null });
 });
 
 /** Signed in (the phone): see who is asking, then approve with a passkey check. */

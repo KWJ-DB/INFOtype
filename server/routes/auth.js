@@ -187,7 +187,8 @@ router.post('/passkey/verify', authLimiter, async (req, res) => {
   await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
   const user = await getUser(passkey.user_id);
   const csrfToken = await signIn(req, passkey.user_id, true);
-  res.json({ ok: true, csrfToken, name: user?.display_name || '' });
+  // Name and photo for the welcome card, shown before the rest of the site has loaded.
+  res.json({ ok: true, csrfToken, name: user?.display_name || '', avatar: user?.avatar_data || null });
 });
 
 router.post('/logout', (req, res, next) => {

@@ -44,7 +44,7 @@ const BELL = [
   { t: '22:00', label: '수학 쎈 p.120–128', color: '#2f6feb' },
 ];
 
-export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin, name?: string) => Promise<void> }) {
+export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin, name?: string, avatar?: string | null) => Promise<void> }) {
   const toast = useToast();
   const { data: status } = useQuery({ queryKey: ['auth-status'], queryFn: () => get<Status>('/api/auth/status') });
   const [mode, setMode] = useState<'login' | 'register'>(() => window.location.pathname === '/register' ? 'register' : 'login');
@@ -96,14 +96,14 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     try {
       const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
       const response = await startAuthentication({ optionsJSON: options });
-      const result = await post<{ csrfToken: string; name?: string }>('/api/auth/passkey/verify', { response });
+      const result = await post<{ csrfToken: string; name?: string; avatar?: string | null }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
       if (nativeHandoff) {
         // Server-side 302 lets ASWebAuthenticationSession intercept the registered app scheme.
         window.location.assign('/api/auth/app-ticket-redirect');
         return;
       }
-      await onSignedIn(originOf(loginBtn.current), result.name);
+      await onSignedIn(originOf(loginBtn.current), result.name, result.avatar);
     } catch (error) {
       const message = passkeyError(error);
       if (nativeHandoff) setNativeError(message);
@@ -303,7 +303,7 @@ function PasskeySetup({ onDone }: { onDone: (o: Origin) => void }) {
 type QrStart = { code: string; pollToken: string; pin: string; expiresIn: number };
 
 /** Sign in by scanning a code with a phone that is already signed in (for computers without the passkey). */
-function QrLogin({ onSignedIn }: { onSignedIn: (o: Origin) => Promise<void> }) {
+function QrLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avatar?: string | null) => Promise<void> }) {
   const toast = useToast();
   const [req, setReq] = useState<QrStart | null>(null);
   const [left, setLeft] = useState(0);
@@ -325,13 +325,13 @@ function QrLogin({ onSignedIn }: { onSignedIn: (o: Origin) => Promise<void> }) {
     const tick = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     const poll = setInterval(async () => {
       try {
-        const r = await post<{ status: string; csrfToken?: string }>('/api/auth/qr/poll', { pollToken: req.pollToken });
+        const r = await post<{ status: string; csrfToken?: string; name?: string; avatar?: string | null }>('/api/auth/qr/poll', { pollToken: req.pollToken });
         if (stop) return;
         if (r.status === 'approved' && r.csrfToken) {
           stop = true;
           setCsrf(r.csrfToken);
           markQrSession(true);
-          await onSignedIn(originOf(btn.current));
+          await onSignedIn(originOf(btn.current), r.name, r.avatar);
         } else if (r.status === 'expired') {
           stop = true;
           setReq(null);

@@ -75,7 +75,7 @@ export function App() {
   const { data: me, isLoading, error, refetch } = useMeQuery();
   const qc = useQueryClient();
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
-  const [welcome, setWelcome] = useState<{ name: string } | null>(null);
+  const [welcome, setWelcome] = useState<{ name: string; avatar?: string | null } | null>(null);
   const [locking, setLocking] = useState(() => !isNativeApp && !isUnlocked());
 
   useEffect(() => {
@@ -108,7 +108,7 @@ export function App() {
   const welcomeCard = welcome && (
     <div className="login-welcome" role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setWelcome(null); }}>
       <div className="login-welcome-card">
-        <div className="login-welcome-avatar">{me?.avatarData ? <img src={me.avatarData} alt="" /> : <span>{(welcome.name || me?.name || 'IT').slice(0, 1)}</span>}<span className="login-welcome-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></span></div>
+        <div className="login-welcome-avatar">{(welcome.avatar || me?.avatarData) ? <img src={welcome.avatar || me?.avatarData || ''} alt="" /> : <span>{(welcome.name || me?.name || 'IT').slice(0, 1)}</span>}<span className="login-welcome-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></span></div>
         <h1>다시 오셨네요, {welcome.name || me?.name || '반가워요'}</h1><p>안전하게 로그인했어요.</p>
       </div>
     </div>
@@ -140,10 +140,10 @@ export function App() {
         {welcomeCard}
         <AuthPage
           needsPasskey={Boolean(me && me.passkeyCount === 0)}
-          onSignedIn={async (origin, name) => {
+          onSignedIn={async (origin, name, avatar) => {
             markUnlocked();
             setReveal(origin);
-            setWelcome({ name: name ?? '' });
+            setWelcome({ name: name ?? '', avatar });
             await Promise.all([qc.invalidateQueries(), refetch()]);
           }}
         />
