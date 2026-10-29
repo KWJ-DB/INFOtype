@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, FileText, ScanLine } from 'lucide-react';
+import { ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useAction, useToast } from '../components/ui';
-import { Scanner, statusLabel, type Active, type Material, type Sitting } from './Materials';
+import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
 type Client = {
   active: () => Promise<Active | null>;
@@ -13,6 +13,8 @@ type Client = {
   start: (id: string) => Promise<unknown>;
   finish: (sid: string, body: { page_to?: number; done?: boolean }) => Promise<unknown>;
   status: (id: string, status: 'done' | 'filed') => Promise<unknown>;
+  open: () => Promise<Material[]>;
+  match: (text: string) => Promise<(Material & { score: number })[]>;
 };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -25,6 +27,8 @@ function makeClient(token?: string): Client {
       start: (id) => post(`/api/materials/${id}/start`, {}),
       finish: (sid, body) => post(`/api/materials/sessions/${sid}/finish`, body),
       status: (id, status) => patch(`/api/materials/${id}`, { status }),
+      open: () => get<Material[]>('/api/materials/open'),
+      match: (text) => post<(Material & { score: number })[]>('/api/materials/match', { text }),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -40,6 +44,8 @@ function makeClient(token?: string): Client {
     start: (id) => call({ action: 'start', id }),
     finish: (sid, body) => call({ action: 'finish', sid, ...body }),
     status: (id, status) => call({ action: 'status', id, status }),
+    open: () => call<Material[]>({ action: 'open' }),
+    match: (text) => call<(Material & { score: number })[]>({ action: 'match', text }),
   };
 }
 const ClientContext = createContext<Client>(makeClient());
@@ -61,11 +67,25 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const { data: active, isLoading } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active() });
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
   const [scanKey, setScanKey] = useState(0);
+  // Without a label: candidates from a photo, or the list of printouts still to do.
+  const [pickFrom, setPickFrom] = useState<{ title: string; items: Material[] } | null>(null);
+
+  async function onPhoto(video: HTMLVideoElement) {
+    try {
+      const { readText } = await import('../lib/ocr');
+      const found = await client.match(await readText(video));
+      if (!found.length) { toast('맞는 자료를 못 찾았어요. 자료함에서 첫 장을 찍어 두거나 목록에서 골라 주세요.', 'error'); return; }
+      setPickFrom({ title: '이 중에 있어요? (비슷한 순)', items: found });
+    } catch (e) { toast((e as Error).message, 'error'); }
+  }
+  async function showOpen() {
+    try { setPickFrom({ title: '아직 안 끝난 자료', items: await client.open() }); } catch (e) { toast((e as Error).message, 'error'); }
+  }
 
   async function onCode(code: string, viaCamera: boolean) {
     try {
       const m = await client.lookup(code);
-      setItem({ m, viaCamera });
+      setItem({ m, viaCamera: viaCamera || m.kind !== 'book' });
     } catch {
       toast(`등록되지 않은 코드예요: ${code}. 자료함에서 먼저 추가해 주세요.`, 'error');
       setScanKey((k) => k + 1);
@@ -93,8 +113,26 @@ function ScanFlow({ linked }: { linked: boolean }) {
         <Ready item={item.m} viaCamera={item.viaCamera} onStart={() => start(item.m)} onBack={() => { setItem(null); setScanKey((k) => k + 1); }} onStatus={async (status) => {
           if (await run(() => client.status(item.m.id, status), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
         }} />
+      ) : pickFrom ? (
+        <div className="scan-card">
+          <b>{pickFrom.title}</b>
+          {pickFrom.items.length ? (
+            <div className="scan-pick">
+              {pickFrom.items.map((m) => (
+                <button key={m.id} type="button" onClick={() => { setPickFrom(null); setItem({ m, viaCamera: pickFrom.title.startsWith('이 중') || m.kind !== 'book' }); }}>
+                  <MatThumb m={m} />
+                  <span><b>{m.title}</b><small>{[m.code, m.subject, statusLabel(m)].filter(Boolean).join(' · ')}</small></span>
+                </button>
+              ))}
+            </div>
+          ) : <p className="small muted">남은 자료가 없어요.</p>}
+          <button className="btn btn-ghost btn-block" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 다시 찍기</button>
+        </div>
       ) : (
-        <Scanner key={scanKey} onCode={onCode} hint="책이나 프린트의 바코드를 비춰 주세요. 찍히면 바로 보여요." />
+        <div className="scan-alt">
+          <Scanner key={scanKey} onCode={onCode} onPhoto={onPhoto} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
+          <button className="btn btn-ghost btn-block" onClick={() => void showOpen()}>바코드 없이 목록에서 고르기</button>
+        </div>
       )}
     </div>
   );
@@ -109,21 +147,21 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
   return (
     <div className="scan-card">
       <div className="start-head">
-        {item.cover_url ? <img className="mat-cover" src={item.cover_url} alt="" /> : <span className={`mat-icon k-${item.kind}`}>{isBook ? <BookOpen size={20} /> : <FileText size={20} />}</span>}
+        <MatThumb m={item} large />
         <div><b>{item.title}</b><small>{[item.code, item.subject, statusLabel(item)].filter(Boolean).join(' · ')}</small></div>
       </div>
       {isBook ? (
         <div className="scan-big">
           <span>여기까지 했어요</span>
-          <b>p.{item.pages_done ?? 0}</b>
-          {pct != null && <><span className="mat-progress" style={{ maxWidth: 'none', height: 8, width: '100%' }}><i style={{ width: `${pct}%` }} /></span><small>{item.pages_total}쪽 중 {pct}%</small></>}
+          <b>{at(item, item.pages_done)}</b>
+          {pct != null && <><span className="mat-progress" style={{ maxWidth: 'none', height: 8, width: '100%' }}><i style={{ width: `${pct}%` }} /></span><small>{item.pages_total}{unitWord(item)} 중 {pct}%</small></>}
         </div>
       ) : null}
-      <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · p.${last.page_from ?? 0}→${last.page_to}` : ''}` : '처음 시작해요.'}</p>
+      <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}</p>
       {viaCamera
-        ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? `p.${item.pages_done ?? 0}부터 시작` : '풀기 시작'}</button>
-        : <p className="notice notice-warn small">시작은 바코드를 카메라로 찍어야 해요.</p>}
-      {!isBook && <div className="row-wrap"><button className="btn btn-sm" onClick={() => onStatus('done')}>다 함으로</button><button className="btn btn-sm" onClick={() => onStatus('filed')}>보관함으로</button></div>}
+        ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : '풀기 시작'}</button>
+        : <p className="notice notice-warn small">책은 바코드를 카메라로 찍어야 시작할 수 있어요.</p>}
+      {item.status !== 'done' && item.status !== 'filed' && <button className="btn btn-sm" onClick={() => onStatus('done')}>완료로 표시</button>}
       <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 다른 거 찍기</button>
     </div>
   );
@@ -135,7 +173,8 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
   const run = useAction();
   const qc = useQueryClient();
   const [now, setNow] = useState(Date.now());
-  const [page, setPage] = useState<number>(active.page_from ?? active.pages_done ?? 0);
+  const round = active.progress_unit === 'round';
+  const [page, setPage] = useState<number>((active.page_from ?? active.pages_done ?? 0) + (round ? 1 : 0));
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -151,16 +190,16 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
 
   return (
     <div className="scan-card">
-      <div className="start-head"><span className="sitting-dot" /><div><b>{active.title}</b><small>{active.code}{isBook && active.page_from != null ? ` · p.${active.page_from}부터` : ''}</small></div></div>
+      <div className="start-head"><span className="sitting-dot" /><div><b>{active.title}</b><small>{active.code}{isBook && active.page_from != null ? (round ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}부터`) : ''}</small></div></div>
       <div className="scan-clock">{clock}</div>
       {isBook ? (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
           <label className="scan-page-input">
-            <span>어디까지 했어요?</span>
-            <span className="row"><b>p.</b><input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} /></span>
+            <span>{round ? '몇 회까지 했어요?' : '어디까지 했어요?'}</span>
+            <span className="row">{!round && <b>p.</b>}<input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} />{round && <b>회</b>}</span>
           </label>
-          <div className="row-wrap">{[1, 2, 5, 10].map((n) => <button type="button" key={n} className="btn btn-sm" onClick={() => setPage((p) => p + n)}>+{n}</button>)}</div>
-          <button className="btn btn-primary btn-lg btn-block">끝내기 · p.{page} 저장</button>
+          <div className="row-wrap">{(round ? [1, 2, 3] : [1, 2, 5, 10]).map((n) => <button type="button" key={n} className="btn btn-sm" onClick={() => setPage((p) => p + n)}>+{n}</button>)}</div>
+          <button className="btn btn-primary btn-lg btn-block">끝내기 · {at(active, page)} 저장</button>
         </form>
       ) : (
         <div className="stack">

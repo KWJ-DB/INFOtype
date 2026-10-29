@@ -25,15 +25,37 @@ const fields = z.object({
   isbn: z.string().trim().max(20).default('').transform((v) => v.replace(/[^0-9X]/gi, '').toUpperCase()),
   author: zText(120).default(''),
   publisher: zText(120).default(''),
-  cover_url: z.union([z.literal(''), z.string().url().max(500)]).default(''),
+  // A picture from a book service, or the photo taken in the app (/api/materials/<id>/cover?v=…).
+  cover_url: z.union([z.literal(''), z.string().url().max(500), z.string().regex(/^\/api\/materials\/[0-9a-f-]{36}\/cover\?v=\d+$/)]).default(''),
   received_on: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
   status: z.enum(STATUS).default('new'),
   location: zText(80).default(''),
   pages_total: z.number().int().min(0).max(5000).nullable().default(null),
   pages_done: z.number().int().min(0).max(5000).nullable().default(null),
+  // Progress counted by page (p.120) or by 회차 (3회).
+  progress_unit: z.enum(['page', 'round']).default('page'),
   lent_to: zText(60).default(''),
   note: zText(2000).default(''),
+  // Codes already printed on the item (a publisher's QR or barcode) that should find it too.
+  alt_codes: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
+  // Text read from a photo of the first page, so the page itself can find it again.
+  page_text: z.string().max(2000).default(''),
 });
+
+/** Pairs of neighbouring letters (Korean, Latin, digits), the unit two readings of a page are compared by. */
+function bigrams(/** @type {string} */ text) {
+  const s = String(text || '').replace(/[^가-힣a-zA-Z0-9]/g, '').toLowerCase();
+  const out = new Set();
+  for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2));
+  return out;
+}
+/** Share of the smaller set found in the other (1 = all of it). */
+function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
+  if (!a.size || !b.size) return 0;
+  let n = 0;
+  for (const x of a) if (b.has(x)) n++;
+  return n / Math.min(a.size, b.size);
+}
 
 /** Next free code for a kind: P-0001, P-0002 … (never reused after a delete within the same number). */
 async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
@@ -42,7 +64,7 @@ async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
 
-const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, created_at, updated_at`;
+const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, created_at, updated_at`;
 
 router.get('/', async (req, res) => {
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
@@ -56,7 +78,7 @@ export const scanActions = {
   /** The sitting in progress, if any (shown as a bar on every screen). */
   async active(/** @type {string} */ userId) {
     return (await one(
-      `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done FROM material_sessions s JOIN materials m ON m.id=s.material_id
+      `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done, m.progress_unit FROM material_sessions s JOIN materials m ON m.id=s.material_id
        WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`,
       [userId],
     )) || null;
@@ -69,9 +91,38 @@ export const scanActions = {
   async lookup(/** @type {string} */ userId, /** @type {string} */ code) {
     const raw = String(code || '').trim().toUpperCase();
     const isbn = raw.replace(/[^0-9X]/g, '');
-    const row = await one(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND (upper(code)=$2 OR (isbn<>'' AND isbn=$3)) LIMIT 1`, [userId, raw, isbn]);
+    const row = await one(
+      `SELECT ${COLS} FROM materials WHERE user_id=$1 AND (upper(code)=$2 OR (isbn<>'' AND isbn=$3) OR $4 = ANY(alt_codes))
+       ORDER BY (upper(code)=$2) DESC, (isbn<>'' AND isbn=$3) DESC LIMIT 1`,
+      [userId, raw, isbn, String(code || '').trim()],
+    );
     if (!row) throw notFound('등록된 자료가 없어요.');
     return row;
+  },
+  /**
+   * Text read from a photo of a page → the items it most likely is (up to 3, best first):
+   * compared with the text saved from each item's first page, and with each item's name in case it is printed on the page.
+   */
+  async match(/** @type {string} */ userId, /** @type {unknown} */ text) {
+    const q = bigrams(parse(z.string().max(4000), text));
+    if (q.size < 6) throw badRequest('글자를 거의 읽지 못했어요. 밝은 곳에서 페이지를 화면에 가득 차게 찍어 주세요.');
+    const rows = await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND status<>'filed' ORDER BY updated_at DESC LIMIT 2000`, [userId]);
+    return rows
+      .map((r) => {
+        const page = bigrams(r.page_text);
+        const title = bigrams(r.title);
+        const byPage = page.size >= 6 ? overlap(q, page) : 0;
+        // The name only counts when most of it appears on the page.
+        const byTitle = title.size >= 3 ? [...title].filter((x) => q.has(x)).length / title.size * 0.9 : 0;
+        return { ...r, score: Math.round(Math.max(byPage, byTitle) * 100) / 100 };
+      })
+      .filter((r) => r.score >= 0.45)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+  },
+  /** Printouts still to do, newest first: pick one by hand when it has no label. */
+  open(/** @type {string} */ userId) {
+    return many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND status IN ('new','doing') ORDER BY (status='doing') DESC, updated_at DESC LIMIT 40`, [userId]);
   },
   /** Start a sitting (after scanning the label). A sitting left open elsewhere is closed first. */
   async start(/** @type {string} */ userId, /** @type {string} */ id) {
@@ -120,6 +171,8 @@ router.get('/active', async (req, res) => { res.json(await scanActions.active(re
 router.get('/:id/history', async (req, res) => { res.json(await scanActions.history(req.session.userId, req.params.id)); });
 router.post('/:id/start', async (req, res) => { res.status(201).json(await scanActions.start(req.session.userId, req.params.id)); });
 router.post('/sessions/:sid/finish', async (req, res) => { res.json(await scanActions.finish(req.session.userId, req.params.sid, req.body)); });
+router.get('/open', async (req, res) => { res.json(await scanActions.open(req.session.userId)); });
+router.post('/match', async (req, res) => { res.json(await scanActions.match(req.session.userId, req.body?.text)); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });
 
 /** First page count in a string like "352 p." or "xii, 300 p.". */
@@ -153,7 +206,7 @@ async function fromGoogleBooks(/** @type {string} */ isbn) {
   const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`, { signal: AbortSignal.timeout(8000) });
   const v = (await r.json().catch(() => null))?.items?.[0]?.volumeInfo;
   if (!v?.title) return null;
-  return { title: [v.title, v.subtitle].filter(Boolean).join(': ').slice(0, 200), author: (v.authors || []).join(', ').slice(0, 120), publisher: String(v.publisher || '').slice(0, 120), pages_total: Number(v.pageCount) || null, cover_url: https(v.imageLinks?.thumbnail), source: 'Google Books' };
+  return { title: [v.title, v.subtitle].filter(Boolean).join(': ').slice(0, 200), author: (v.authors || []).join(', ').slice(0, 120), publisher: String(v.publisher || '').slice(0, 120), pages_total: Number(v.pageCount) || null, cover_url: https(v.imageLinks?.thumbnail).replace('&edge=curl', ''), source: 'Google Books' };
 }
 
 async function fromOpenLibrary(/** @type {string} */ isbn) {
@@ -175,6 +228,12 @@ router.get('/isbn/:isbn', async (req, res) => {
       if (!found) continue;
       // Kakao has no page count: borrow it from Google Books when it knows the book.
       if (!found.pages_total) found.pages_total = (await fromGoogleBooks(isbn).catch(() => null))?.pages_total ?? null;
+      // No picture from the first source: the next ones often have one.
+      for (const other of [fromKakao, fromGoogleBooks]) {
+        if (/^https:\/\//.test(found.cover_url) || other === source) continue;
+        found.cover_url = (await other(isbn).catch(() => null))?.cover_url || '';
+      }
+      if (!/^https:\/\//.test(found.cover_url)) found.cover_url = '';
       return res.json({ isbn, ...found });
     } catch {
       failed++;
@@ -193,9 +252,9 @@ router.post('/', async (req, res) => {
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = await nextCode(userId, b.kind);
     const row = await one(
-      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
-      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note],
+      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
+      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit],
     );
     if (row) return res.status(201).json(row);
   }
@@ -207,10 +266,33 @@ router.patch('/:id', async (req, res) => {
   if (!old) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
   res.json(await one(
-    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,updated_at=now()
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,updated_at=now()
      WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
-    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note],
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit],
   ));
+});
+
+/** The cover photo taken in the app: a JPEG data URL, already shrunk on the phone. */
+const isId = (/** @type {unknown} */ v) => /^[0-9a-f-]{36}$/.test(String(v));
+
+router.put('/:id/cover', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const { data } = parse(z.object({ data: z.string().max(700_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, '사진 형식이 맞지 않아요.') }), req.body);
+  const bytes = Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
+  if (bytes.length < 500 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw badRequest('사진을 읽지 못했어요.');
+  const url = `/api/materials/${req.params.id}/cover?v=${Date.now()}`;
+  const row = await one(`UPDATE materials SET cover_image=$3, cover_url=$4, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`, [req.params.id, req.session.userId, bytes, url]);
+  if (!row) throw notFound('자료를 찾을 수 없어요.');
+  res.json(row);
+});
+
+router.get('/:id/cover', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('표지 사진이 없어요.');
+  const row = await one('SELECT cover_image FROM materials WHERE id=$1 AND user_id=$2 AND cover_image IS NOT NULL', [req.params.id, req.session.userId]);
+  if (!row) throw notFound('표지 사진이 없어요.');
+  // The address changes with every new photo, so the browser may keep it.
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+  res.type('image/jpeg').send(row.cover_image);
 });
 
 router.delete('/:id', async (req, res) => {

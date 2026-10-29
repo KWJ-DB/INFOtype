@@ -16,6 +16,10 @@ struct INFOtypeWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
+        // Cookies and storage survive app restarts, so the sign-in stays.
+        configuration.websiteDataStore = .default()
+        // Lets the site know it is inside the app (no per-visit sign-out), even on pages without ?native=1.
+        configuration.applicationNameForUserAgent = "INFOtypeApp/1 Mobile/15E148"
         configuration.userContentController.add(context.coordinator, name: "infotypeAppAuth")
         let view = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = view
@@ -23,7 +27,7 @@ struct INFOtypeWebView: UIViewRepresentable {
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         view.scrollView.contentInsetAdjustmentBehavior = .never
-        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 45))
+        view.load(URLRequest(url: Self.nativeURL(url), cachePolicy: .useProtocolCachePolicy, timeoutInterval: 45))
         return view
     }
 
@@ -44,7 +48,16 @@ struct INFOtypeWebView: UIViewRepresentable {
             return
         }
         guard view.url == nil else { return }
-        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 45))
+        view.load(URLRequest(url: Self.nativeURL(url), cachePolicy: .useProtocolCachePolicy, timeoutInterval: 45))
+    }
+
+    /// The site address with ?native=1, so the web app knows it is inside the app from the first page.
+    static func nativeURL(_ url: URL) -> URL {
+        guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var items = (c.queryItems ?? []).filter { $0.name != "native" }
+        items.append(URLQueryItem(name: "native", value: "1"))
+        c.queryItems = items
+        return c.url ?? url
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
@@ -243,6 +256,17 @@ struct INFOtypeWebView: UIViewRepresentable {
                     self?.handleSessionStatusError(error.localizedDescription)
                 }
             }
+        }
+
+        /// iOS may end the page's process while the app sits in the background. Reload only then,
+        /// on the same page, instead of leaving a blank screen.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            if webView.url != nil { webView.reload() } else if let url = lastURL { webView.load(URLRequest(url: url)) }
+        }
+        var lastURL: URL?
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            lastURL = webView.url
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

@@ -2076,7 +2076,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
 .mat-side { display: grid; justify-items: end; gap: 4px; }
 .mat-side code { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
 .mat-status { font-size: 11.5px; font-weight: 750; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
-.mat-status.s-new { background: var(--g1-soft); color: var(--g1); }
+.mat-status.s-todo { background: var(--warn-soft); color: var(--warn); }
 .mat-status.s-doing { background: var(--warn-soft); color: var(--warn); }
 .mat-status.s-done { background: var(--ok-soft); color: var(--ok); }
 .mat-barcode { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; border-radius: 12px; background: #fff; }
@@ -2096,6 +2096,18 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .label-text b { font-size: 11pt; letter-spacing: .06em; }
   .label-text span { font-size: 8.5pt; max-width: 58mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .label-text small { font-size: 7pt; color: #555; }
+  .ls-small { grid-template-columns: repeat(5, 1fr); }
+  .ls-small .label { height: 20mm; padding: 1mm 1.5mm; }
+  .ls-small .label svg { height: 11mm; }
+  .ls-small .label-text b { font-size: 8pt; }
+  .ls-flag { grid-template-columns: repeat(2, 1fr); }
+  .label { background: #fff !important; }
+  .label-flag { flex-direction: row; align-items: stretch; height: 24mm; padding: 0; }
+  .flag-glue { width: 14mm; display: grid; place-items: center; font-size: 6pt; color: #999; writing-mode: vertical-rl; background: repeating-linear-gradient(45deg, #fff 0 2mm, #eee 2mm 4mm); border-right: 0.3mm dashed #888; }
+  .flag-face { flex: 1; display: grid; place-items: center; align-content: center; padding: 1mm 2mm; }
+  .flag-face svg { width: 100%; height: 12mm; }
+  .flag-face b { font-size: 8pt; letter-spacing: .06em; }
+  .flag-back { transform: rotate(180deg); border-left: 0.3mm dashed #888; }
   @page { size: A4; margin: 10mm 8mm; }
 }
 
@@ -2137,3 +2149,42 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
 .scan-page-input .row { display: flex !important; flex-wrap: nowrap !important; }
 .scan-page-input b { white-space: nowrap; flex: none; }
 .scan-page-input input { flex: 1; min-width: 0; font-size: 30px !important; font-weight: 800 !important; height: 60px !important; text-align: center; }
+
+/* 자료함: finding a printout without its own label */
+.mat-alt { display: flex; flex-wrap: wrap; gap: 8px; }
+.mat-alt label.btn { cursor: pointer; }
+.mat-code-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--sunken); font-size: 12px; font-family: ui-monospace, monospace; }
+.mat-code-chip button { border: 0; background: none; padding: 2px; display: grid; place-items: center; color: inherit; opacity: .6; cursor: pointer; }
+.scan-alt { display: grid; gap: 8px; }
+.scan-pick { display: grid; gap: 6px; max-height: 55vh; overflow: auto; }
+.scan-pick button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.scan-pick button b { display: block; }
+.scan-pick button small { color: var(--muted); }
+.scan-pick .mat-cover, .scan-pick .mat-icon { flex: none; }
+
+/* 자료함: book covers and the designed blank cover — book proportions (about 1 : 1.4), with a spine and page edges */
+.mat-cover, .book-blank { flex: none; width: 46px; aspect-ratio: 1 / 1.4; height: auto !important; border-radius: 2px 5px 5px 2px; }
+.mat-cover { object-fit: cover; background: var(--sunken); box-shadow: 1px 0 0 #fff, 2px 0 0 #ddd, 3px 1px 0 #fff, 4px 2px 0 #d4d4d4, 0 3px 8px rgba(0,0,0,.18); }
+.mat-cover.lg, .book-blank.lg { width: 150px; border-radius: 3px 8px 8px 3px; }
+.book-blank {
+  position: relative; overflow: hidden; display: flex; flex-direction: column;
+  padding: 0 0 0 5px; color: #fff;
+  background: hsl(var(--h) 45% 50%);
+  box-shadow: 1px 0 0 #fff, 2px 0 0 #ddd, 3px 1px 0 #fff, 4px 2px 0 #d4d4d4, 0 3px 8px rgba(0,0,0,.2);
+}
+/* spine with a fold line */
+.book-blank i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: linear-gradient(90deg, rgba(0,0,0,.28), rgba(0,0,0,.08) 70%, rgba(255,255,255,.35)); }
+/* subject band at the top, like a 문제집 */
+.book-blank small { order: 0; display: block; padding: 3px 3px 2px; background: rgba(255,255,255,.92); color: hsl(var(--h) 50% 35%) !important; font-size: 5.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1 !important; }
+.book-blank b { order: 1; flex: 1; padding: 4px 3px 0; color: #fff !important; font-size: 7px; line-height: 1.2; font-weight: 800; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* coloured block at the bottom */
+.book-blank::after { content: ''; order: 2; height: 22%; background: linear-gradient(135deg, hsl(var(--h) 55% 38%), hsl(calc(var(--h) + 30) 50% 42%)); }
+.book-blank.lg { padding-left: 12px; }
+.book-blank.lg i { width: 12px; }
+.book-blank.lg small { padding: 7px 10px 6px; font-size: 12px; }
+.book-blank.lg b { padding: 12px 10px 0; font-size: 18px; -webkit-line-clamp: 5; }
+.mat-cover-preview { display: flex; justify-content: center; padding: 6px 0 4px; }
+.mat-cover-preview { flex-direction: column; align-items: center; gap: 10px; }
+.mat-cover-actions { display: flex; gap: 8px; }
+.mat-cover-actions label.btn { cursor: pointer; }
+.mat-row .mat-cover, .mat-row .book-blank { margin-right: 4px; }

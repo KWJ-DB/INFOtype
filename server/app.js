@@ -46,7 +46,7 @@ export function createApp() {
           defaultSrc: ["'self'"],
           baseUri: ["'self'"],
           objectSrc: ["'none'"],
-          scriptSrc: ["'self'"],
+          scriptSrc: ["'self'", "'wasm-unsafe-eval'"], // wasm: the page-text reader in 자료함
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com', 'https://books.google.com', 'https://books.googleusercontent.com', 'https://www.nl.go.kr', 'https://seoji.nl.go.kr', 'https://covers.openlibrary.org', 'https://search1.kakaocdn.net'],
           connectSrc: ["'self'", 'https://www.googleapis.com'],

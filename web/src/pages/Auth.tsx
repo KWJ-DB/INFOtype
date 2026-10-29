@@ -44,7 +44,7 @@ const BELL = [
   { t: '22:00', label: '수학 쎈 p.120–128', color: '#2f6feb' },
 ];
 
-export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin) => Promise<void> }) {
+export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin, name?: string) => Promise<void> }) {
   const toast = useToast();
   const { data: status } = useQuery({ queryKey: ['auth-status'], queryFn: () => get<Status>('/api/auth/status') });
   const [mode, setMode] = useState<'login' | 'register'>(() => window.location.pathname === '/register' ? 'register' : 'login');
@@ -96,14 +96,14 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     try {
       const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/passkey/options');
       const response = await startAuthentication({ optionsJSON: options });
-      const result = await post<{ csrfToken: string }>('/api/auth/passkey/verify', { response });
+      const result = await post<{ csrfToken: string; name?: string }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
       if (nativeHandoff) {
         // Server-side 302 lets ASWebAuthenticationSession intercept the registered app scheme.
         window.location.assign('/api/auth/app-ticket-redirect');
         return;
       }
-      await onSignedIn(originOf(loginBtn.current));
+      await onSignedIn(originOf(loginBtn.current), result.name);
     } catch (error) {
       const message = passkeyError(error);
       if (nativeHandoff) setNativeError(message);

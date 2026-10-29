@@ -75,7 +75,9 @@ router.get('/app-exchange', async (req, res) => {
     return res.status(401).send('앱 로그인이 만료되었어요. 앱에서 다시 로그인해 주세요.');
   }
   appAuthTickets.delete(ticket);
-  await signIn(req, entry.userId, true);
+  await signIn(req, entry.userId, true, 'app');
+  // The INFOtype app stays signed in (half a year, renewed whenever it is used); the website still asks each visit.
+  req.session.cookie.maxAge = 180 * 24 * 60 * 60 * 1000;
   // Persist the regenerated session before the WKWebView follows the redirect.
   // This makes the Set-Cookie/session-store handoff deterministic on the native app.
   await new Promise((resolve, reject) => {

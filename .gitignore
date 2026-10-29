@@ -10,3 +10,4 @@ data/
 coverage/
 test-results/
 netlify-site/public/
+web/public/ocr/

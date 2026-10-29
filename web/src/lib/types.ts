@@ -29,6 +29,7 @@ export interface Settings {
   travelBufferMinutes?: number;
   autoDinner?: boolean;
   autoPlaceNextDay?: boolean;
+  materialLocations?: string[];
   homeTripAt?: string;
   homeTripMinutes?: number;
   subjects: string[];

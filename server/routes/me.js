@@ -107,6 +107,7 @@ const settingsSchema = z
     travelBufferMinutes: zInt(0, 60),
     autoDinner: zBool,
     autoPlaceNextDay: zBool,
+    materialLocations: z.array(zText(80).min(1)).max(60),
     homeTripAt: z.union([z.literal(''), zTime]),
     homeTripMinutes: zInt(0, 180),
     subjects: z.array(zText(20).min(1)).max(20),

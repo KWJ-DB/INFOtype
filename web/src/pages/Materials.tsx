@@ -2,26 +2,40 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, FileText, Printer, ScanLine, Search, Trash2 } from 'lucide-react';
-import { del, get, patch, post } from '../lib/api';
+import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { readText } from '../lib/ocr';
+import { del, get, patch, post, put } from '../lib/api';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
+import { useSession } from '../lib/session';
 
 export type Kind = 'print' | 'book' | 'other';
 export type Status = 'new' | 'doing' | 'done' | 'filed';
 export type Material = {
   id: string; kind: Kind; code: string; title: string; subject: string; isbn: string; author: string; publisher: string;
   cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
-  lent_to: string; note: string; created_at: string;
+  lent_to: string; note: string; created_at: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
 };
+/** Books are followed by page (p.120) or by 회차 (3회): 모의고사, 회차별 문제집. */
+export type Unit = 'page' | 'round';
+const byRound = (m: { progress_unit?: Unit }) => m.progress_unit === 'round';
+/** "p.120" or "3회". */
+export const at = (m: { progress_unit?: Unit }, n: number | null | undefined) => (byRound(m) ? `${n ?? 0}회` : `p.${n ?? 0}`);
+export const unitWord = (m: { progress_unit?: Unit }) => (byRound(m) ? '회' : '쪽');
+/** Where the next sitting begins: the page reached, or the next 회차. */
+export const startLabel = (m: { progress_unit?: Unit; pages_done: number | null }) => (byRound(m) ? `${(m.pages_done ?? 0) + 1}회 시작` : `p.${m.pages_done ?? 0}부터 시작`);
+/** "p.10→24" or "3회→5회". */
+export const span = (m: { progress_unit?: Unit }, from: number | null, to: number | null) => (from != null && to != null ? (byRound(m) ? `${from}회→${to}회` : `p.${from}→${to}`) : '');
+
 type Draft = Partial<Material> & { kind: Kind; title: string };
 
-const STATUS: { value: Status; label: string; book: string }[] = [
-  { value: 'new', label: '받음', book: '읽기 전' },
-  { value: 'doing', label: '푸는 중', book: '읽는 중' },
-  { value: 'done', label: '다 함', book: '다 읽음' },
-  { value: 'filed', label: '보관', book: '보관' },
+/** Just two states on screen: 미완료 (not started or in progress) and 완료 (finished, or put away). */
+const isDone = (s: Status | undefined) => s === 'done' || s === 'filed';
+type Done = 'todo' | 'done';
+const STATUS: { value: Done; label: string }[] = [
+  { value: 'todo', label: '미완료' },
+  { value: 'done', label: '완료' },
 ];
-export const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => STATUS.find((s) => s.value === m.status)?.[m.kind === 'book' ? 'book' : 'label'] ?? '';
+export const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => (isDone(m.status) ? '완료' : '미완료');
 const KIND_LABEL: Record<Kind, string> = { print: '프린트', book: '책', other: '기타' };
 
 /** A barcode (Code 128) for a label, drawn by JsBarcode into an SVG. Loaded only when needed. */
@@ -37,6 +51,59 @@ function Barcode({ value, height = 44 }: { value: string; height?: number }) {
   return <svg ref={ref} aria-label={`바코드 ${value}`} />;
 }
 
+/** A cover photo shrunk to book proportions (cropped from the middle) as a small JPEG. */
+async function coverJpeg(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  try {
+    const ratio = 1 / 1.4;
+    let sw = bmp.width, sh = bmp.height;
+    if (sw / sh > ratio) sw = Math.round(sh * ratio); else sh = Math.round(sw / ratio);
+    const c = document.createElement('canvas');
+    c.width = 480; c.height = 672;
+    c.getContext('2d')!.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally { bmp.close(); }
+}
+
+/** Hue picked from the name, so a book keeps its colour everywhere. */
+function hueOf(text: string) {
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % 360;
+}
+
+/** A plain designed cover for a book without a picture (or whose picture would not load). */
+function BlankCover({ m, large }: { m: Pick<Material, 'title' | 'subject'>; large?: boolean }) {
+  const hue = hueOf(m.title || m.subject || '책');
+  return (
+    <span className={`book-blank${large ? ' lg' : ''}`} style={{ '--h': hue } as React.CSSProperties} aria-hidden>
+      <i />
+      <b>{m.title || '책'}</b>
+      <small>{m.subject || '교재'}</small>
+    </span>
+  );
+}
+
+/** Book cover, or the designed blank one; printouts get the sheet icon. */
+export function MatThumb({ m, large }: { m: Pick<Material, 'kind' | 'title' | 'subject' | 'cover_url'>; large?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [m.cover_url]);
+  if (m.kind !== 'book') return <span className={`mat-icon k-${m.kind}`}><FileText size={large ? 22 : 18} /></span>;
+  if (!m.cover_url || broken) return <BlankCover m={m} large={large} />;
+  return (
+    <img
+      className={`mat-cover${large ? ' lg' : ''}`}
+      src={m.cover_url}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setBroken(true)}
+      // Some services answer with a 1×1 or "no image" placeholder instead of an error.
+      onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth < 20 || i.naturalHeight < 20) setBroken(true); }}
+    />
+  );
+}
+
 /**
  * 자료함 — every printout and book gets its own barcode label (P-0001, B-0001 …).
  * Stick the label on, scan it later with the phone camera to find the item, see where it is kept and mark its progress.
@@ -45,7 +112,7 @@ function Barcode({ value, height = 44 }: { value: string; height?: number }) {
 export default function Materials() {
   const { data, isLoading, refetch } = useQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials') });
   const [kind, setKind] = useState<'all' | Kind>('all');
-  const [status, setStatus] = useState<'all' | Status>('all');
+  const [status, setStatus] = useState<'all' | Done>('all');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -55,7 +122,7 @@ export default function Materials() {
 
   const list = useMemo(() => {
     const words = q.trim().toLowerCase();
-    return (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (status === 'all' || m.status === status)
+    return (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (status === 'all' || (status === 'done') === isDone(m.status))
       && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn].some((v) => v.toLowerCase().includes(words))));
   }, [data, kind, status, q]);
 
@@ -63,7 +130,7 @@ export default function Materials() {
     setScanning(false);
     try {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
-      setStarting({ item: found, viaCamera });
+      setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
       const isbn = code.replace(/[^0-9X]/gi, '');
       if (/^(97[89]\d{10}|\d{9}[\dX])$/i.test(isbn)) {
@@ -74,7 +141,7 @@ export default function Materials() {
     }
   }
 
-  const counts = useMemo(() => Object.fromEntries(STATUS.map((s) => [s.value, (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && m.status === s.value).length])), [data, kind]);
+  const counts = useMemo(() => Object.fromEntries(STATUS.map((s) => [s.value, (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (s.value === 'done') === isDone(m.status)).length])), [data, kind]);
 
   return (
     <div className="page page-narrow materials-page">
@@ -100,7 +167,7 @@ export default function Materials() {
       </div>
       <div className="mat-chips">
         <button className={status === 'all' ? 'on' : ''} onClick={() => setStatus('all')}>전부</button>
-        {STATUS.map((s) => <button key={s.value} className={status === s.value ? 'on' : ''} onClick={() => setStatus(s.value)}>{kind === 'book' ? s.book : s.label} {counts[s.value] || 0}</button>)}
+        {STATUS.map((s) => <button key={s.value} className={status === s.value ? 'on' : ''} onClick={() => setStatus(s.value)}>{s.label} {counts[s.value] || 0}</button>)}
       </div>
 
       <section className="panel panel-flush">
@@ -112,15 +179,15 @@ export default function Materials() {
           <div className="mat-list">
             {list.map((m) => (
               <button key={m.id} className="mat-row" onClick={() => setEditing(m)}>
-                {m.kind === 'book' && m.cover_url ? <img className="mat-cover" src={m.cover_url} alt="" loading="lazy" /> : <span className={`mat-icon k-${m.kind}`}>{m.kind === 'book' ? <BookOpen size={18} /> : <FileText size={18} />}</span>}
+                <MatThumb m={m} />
                 <span className="mat-main">
                   <b>{m.title}</b>
-                  <small>{[m.subject, m.kind === 'book' ? m.author : '', m.location && `📍${m.location}`, m.lent_to && `빌려줌: ${m.lent_to}`].filter(Boolean).join(' · ')}</small>
+                  <small>{[m.subject, m.kind === 'book' ? m.author : '', m.location && `📍${m.location}`].filter(Boolean).join(' · ')}</small>
                   {m.kind === 'book' && m.pages_total ? <span className="mat-progress"><i style={{ width: `${Math.min(100, Math.round(((m.pages_done ?? 0) / m.pages_total) * 100))}%` }} /></span> : null}
                 </span>
                 <span className="mat-side">
                   <code>{m.code}</code>
-                  <span className={`mat-status s-${m.status}`}>{statusLabel(m)}</span>
+                  <span className={`mat-status s-${isDone(m.status) ? 'done' : 'todo'}`}>{statusLabel(m)}</span>
                 </span>
               </button>
             ))}
@@ -143,6 +210,8 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
   const qc = useQueryClient();
   const [d, setD] = useState<Draft>({ subject: '', location: '', status: 'new', note: '', isbn: '', author: '', publisher: '', lent_to: '', ...draft });
   const [scanIsbn, setScanIsbn] = useState(false);
+  const [scanAlt, setScanAlt] = useState(false);
+  const [reading, setReading] = useState(false);
   const saved = Boolean(draft.id);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
@@ -155,10 +224,16 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
     }
   }
 
+  // A cover photo taken here waits as a small JPEG until the book is saved.
+  const [coverPhoto, setCoverPhoto] = useState<string | null>(null);
+
   async function save(e: FormEvent) {
     e.preventDefault();
     const body = { ...d, pages_total: d.pages_total ? Number(d.pages_total) : null, pages_done: d.pages_done != null && d.pages_done !== ('' as unknown) ? Number(d.pages_done) : null };
-    const row = await run(() => (saved ? patch<Material>(`/api/materials/${draft.id}`, body) : post<Material>('/api/materials', body)), saved ? '저장했어요.' : '추가했어요. 라벨을 인쇄해 붙여 두세요.');
+    const row = await run(async () => {
+      const r = await (saved ? patch<Material>(`/api/materials/${draft.id}`, body) : post<Material>('/api/materials', body));
+      return coverPhoto ? put<Material>(`/api/materials/${r.id}/cover`, { data: coverPhoto }) : r;
+    }, saved ? '저장했어요.' : '추가했어요. 라벨을 인쇄해 붙여 두세요.');
     if (row) {
       void qc.invalidateQueries({ queryKey: ['materials'] });
       if (!saved) onPrint(row);
@@ -179,6 +254,23 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
       </>
     }>
       <form id="mat-form" className="stack" onSubmit={save}>
+        {isBook && (
+          <div className="mat-cover-preview">
+            <MatThumb m={{ kind: 'book', title: d.title, subject: d.subject ?? '', cover_url: coverPhoto ?? d.cover_url ?? '' }} large />
+            <div className="mat-cover-actions">
+              <label className="btn btn-sm">
+                <Camera /> 표지 찍기
+                <input type="file" accept="image/*" capture="environment" hidden onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!f) return;
+                  try { setCoverPhoto(await coverJpeg(f)); } catch { toast('사진을 읽지 못했어요.', 'error'); }
+                }} />
+              </label>
+              {(coverPhoto || d.cover_url) && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setCoverPhoto(null); set('cover_url', ''); }}>표지 지우기</button>}
+            </div>
+          </div>
+        )}
         {saved && draft.code && <div className="mat-barcode"><Barcode value={draft.code} /><code>{draft.code}</code></div>}
         {isBook && (
           <div className="row-wrap" style={{ alignItems: 'flex-end' }}>
@@ -190,7 +282,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         <Field label={isBook ? '책 이름' : '프린트 이름'}><input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} placeholder={isBook ? '쎈 수학 3-2' : '수학 3단원 형성평가'} /></Field>
         <div className="grid-2">
           <Field label="과목"><input className="input" value={d.subject ?? ''} onChange={(e) => set('subject', e.target.value)} maxLength={40} placeholder="수학" /></Field>
-          <Field label="보관 위치"><input className="input" value={d.location ?? ''} onChange={(e) => set('location', e.target.value)} maxLength={80} placeholder="파란 파일, 책장 2칸" /></Field>
+          <Field label="보관 위치"><LocationPicker value={d.location ?? ''} onChange={(v) => set('location', v)} /></Field>
         </div>
         {isBook && (
           <div className="grid-2">
@@ -198,18 +290,63 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             <Field label="출판사"><input className="input" value={d.publisher ?? ''} onChange={(e) => set('publisher', e.target.value)} maxLength={120} /></Field>
           </div>
         )}
+        {isBook && (
+          <div className="field"><span>진도 세는 법</span>
+            <div className="row-wrap">
+              {([['page', '쪽수로'], ['round', '회차로']] as const).map(([v, l]) => {
+                const on = (d.progress_unit ?? 'page') === v;
+                return <button type="button" key={v} className={`btn btn-sm ${on ? 'btn-primary' : ''}`} aria-pressed={on} onClick={() => set('progress_unit', v)}>{l}</button>;
+              })}
+            </div>
+            <small className="muted">모의고사처럼 1회, 2회로 푸는 책은 회차로 해 주세요.</small>
+          </div>
+        )}
         <div className="field"><span>상태</span>
           <div className="row-wrap">
-            {STATUS.map((s) => <button type="button" key={s.value} className={`btn btn-sm ${d.status === s.value ? 'btn-primary' : ''}`} aria-pressed={d.status === s.value} onClick={() => set('status', s.value)}>{isBook ? s.book : s.label}</button>)}
+            {STATUS.map((s) => {
+              const on = (s.value === 'done') === isDone(d.status);
+              return <button type="button" key={s.value} className={`btn btn-sm ${on ? 'btn-primary' : ''}`} aria-pressed={on} onClick={() => { if (!on) set('status', s.value === 'done' ? 'done' : (draft.status === 'doing' ? 'doing' : 'new')); }}>{s.label}</button>;
+            })}
           </div>
         </div>
         <div className="grid-2">
-          <Field label={isBook ? '읽은 쪽' : '푼 쪽'}><input className="input" type="number" min={0} value={d.pages_done ?? ''} onChange={(e) => set('pages_done', e.target.value === '' ? null : Number(e.target.value))} /></Field>
-          <Field label="전체 쪽"><input className="input" type="number" min={0} value={d.pages_total ?? ''} onChange={(e) => set('pages_total', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+          <Field label={byRound(d) ? '푼 회차' : isBook ? '읽은 쪽' : '푼 쪽'}><input className="input" type="number" min={0} value={d.pages_done ?? ''} onChange={(e) => set('pages_done', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+          <Field label={byRound(d) ? '전체 회차' : '전체 쪽'}><input className="input" type="number" min={0} value={d.pages_total ?? ''} onChange={(e) => set('pages_total', e.target.value === '' ? null : Number(e.target.value))} /></Field>
         </div>
-        <Field label="빌려준 사람" hint="돌려받으면 비워 주세요."><input className="input" value={d.lent_to ?? ''} onChange={(e) => set('lent_to', e.target.value)} maxLength={60} /></Field>
+        {!isBook && (
+          <div className="field"><span>라벨을 못 붙일 때</span>
+            <div className="mat-alt">
+              <label className="btn btn-sm">
+                <Camera /> {reading ? '글자 읽는 중…' : d.page_text ? '첫 장 다시 찍기' : '첫 장 찍어 두기'}
+                <input type="file" accept="image/*" capture="environment" hidden disabled={reading} onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!f) return;
+                  setReading(true);
+                  try {
+                    const text = await readText(f);
+                    if (text.replace(/\s/g, '').length < 8) toast('글자를 거의 못 읽었어요. 밝은 곳에서 페이지가 화면에 가득 차게 다시 찍어 주세요.', 'error');
+                    else { set('page_text', text); toast('첫 장 글자를 읽었어요. 저장하면 페이지 사진으로 찾을 수 있어요.'); }
+                  } catch { toast('사진을 읽지 못했어요.', 'error'); } finally { setReading(false); }
+                }} />
+              </label>
+              <button type="button" className="btn btn-sm" onClick={() => setScanAlt(true)}><QrCode /> 학습지에 있는 QR·바코드 연결</button>
+            </div>
+            <small className="muted">{d.page_text ? `✓ 첫 장 글자 저장됨 (“${d.page_text.replace(/\s+/g, ' ').slice(0, 24)}…”) · ` : ''}여백이 없으면 첫 장을 찍어 두거나 학습지에 원래 있는 QR·바코드를 연결하세요. 구석에 {draft.code || '코드'}를 손으로 적고 직접 입력해도 돼요.</small>
+            {!!d.alt_codes?.length && (
+              <div className="row-wrap">{d.alt_codes.map((c) => (
+                <span key={c} className="mat-code-chip">{c.length > 28 ? `${c.slice(0, 28)}…` : c}<button type="button" aria-label="연결 해제" onClick={() => set('alt_codes', d.alt_codes!.filter((x) => x !== c))}><X size={12} /></button></span>
+              ))}</div>
+            )}
+          </div>
+        )}
         <Field label="메모"><textarea className="textarea" rows={2} value={d.note ?? ''} onChange={(e) => set('note', e.target.value)} maxLength={2000} /></Field>
       </form>
+      {scanAlt && <ScanDialog title="학습지에 이미 있는 QR·바코드 찍기" onClose={() => setScanAlt(false)} onCode={(code: string) => {
+        setScanAlt(false);
+        setD((x) => ({ ...x, alt_codes: [...new Set([...(x.alt_codes ?? []), code])].slice(0, 10) }));
+        toast('연결했어요. 저장하면 이 코드로도 찾아요.');
+      }} />}
       {scanIsbn && <ScanDialog title="책 뒤 ISBN 바코드 찍기" onClose={() => setScanIsbn(false)} onCode={(code: string) => { setScanIsbn(false); set('isbn', code); void fillFromIsbn(code); }} />}
     </Dialog>
   );
@@ -217,10 +354,11 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.' }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string }) {
+export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.' }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
+  const [reading, setReading] = useState(false);
   const done = useRef(false);
   // The latest handler, so a parent re-render does not restart the camera.
   const handler = useRef(onCode);
@@ -254,6 +392,13 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
     <div className="stack">
       <div className="scan-box"><video ref={video} playsInline muted /><span className="scan-line" /></div>
       {error ? <p className="small danger-text">{error}</p> : <p className="small muted">{hint}</p>}
+      {onPhoto && !error && (
+        <button type="button" className="btn btn-block" disabled={reading} onClick={async () => {
+          if (!video.current) return;
+          setReading(true);
+          try { await onPhoto(video.current); } finally { setReading(false); }
+        }}><Camera /> {reading ? '페이지 글자 읽는 중… (처음엔 몇 초 걸려요)' : '라벨이 없으면: 페이지를 비추고 글자로 찾기'}</button>
+      )}
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(typed.trim(), false); }}>
         <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="P-0001 또는 ISBN" aria-label="코드 직접 입력" />
         <button className="btn">찾기</button>
@@ -274,10 +419,22 @@ function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: 
 function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => void }) {
   const [picked, setPicked] = useState(() => new Set(items.map((m) => m.id)));
   const chosen = items.filter((m) => picked.has(m.id));
+  const [size, setSize] = useState<'normal' | 'small' | 'flag'>(() => { try { return (localStorage.getItem('label-size') as 'normal' | 'small' | 'flag') || 'normal'; } catch { return 'normal'; } });
+  const pick = (v: typeof size) => { setSize(v); try { localStorage.setItem('label-size', v); } catch { /* ignore */ } };
+  const tips = {
+    normal: 'A4 한 장에 24개(3×8). 잘라서 프린트 오른쪽 위나 책 표지 안쪽에 붙여 주세요.',
+    small: 'A4 한 장에 65개(5×13), 3.5×2cm. 여백이 없으면 뒷면 구석이나 문제 사이 빈칸에 붙여요.',
+    flag: '종이 밖으로 튀어나오는 깃발형. 왼쪽 칸만 프린트 가장자리에 붙이고, 나머지는 점선에서 반으로 접어 서로 붙이세요. 앞뒤 어느 쪽으로도 찍혀요.',
+  } as const;
   return (
     <Dialog title="바코드 라벨 인쇄" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" disabled={!chosen.length} onClick={() => window.print()}><Printer /> {chosen.length}장 인쇄</button></>}>
       <div className="stack">
-        <p className="small muted">A4 한 장에 24개(3×8)씩 들어가요. 잘라서 프린트 오른쪽 위나 책 표지 안쪽에 붙여 주세요.</p>
+        <div className="row-wrap" role="radiogroup" aria-label="라벨 크기">
+          {([['normal', '기본'], ['small', '작게'], ['flag', '깃발형']] as const).map(([v, l]) => (
+            <button key={v} type="button" role="radio" aria-checked={size === v} className={`btn btn-sm${size === v ? ' btn-primary' : ''}`} onClick={() => pick(v)}>{l}</button>
+          ))}
+        </div>
+        <p className="small muted">{tips[size]}</p>
         <div className="mat-pick">
           {items.map((m) => (
             <label key={m.id} className="check small"><input type="checkbox" checked={picked.has(m.id)} onChange={() => setPicked((s) => { const n = new Set(s); n.has(m.id) ? n.delete(m.id) : n.add(m.id); return n; })} /> {m.code} {m.title}</label>
@@ -285,11 +442,17 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
         </div>
       </div>
       {createPortal(
-        <div className="label-sheet" aria-hidden>
-          {chosen.map((m) => (
+        <div className={`label-sheet ls-${size}`} aria-hidden>
+          {chosen.map((m) => size === 'flag' ? (
+            <div key={m.id} className="label label-flag">
+              <span className="flag-glue">붙이는 곳</span>
+              <div className="flag-face"><Barcode value={m.code} height={34} /><b>{m.code}</b></div>
+              <div className="flag-face flag-back"><Barcode value={m.code} height={34} /><b>{m.code}</b></div>
+            </div>
+          ) : (
             <div key={m.id} className="label">
               <Barcode value={m.code} height={34} />
-              <div className="label-text"><b>{m.code}</b><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></div>
+              <div className="label-text"><b>{m.code}</b>{size === 'normal' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}</div>
             </div>
           ))}
         </div>,
@@ -316,7 +479,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
   const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
 
   async function start() {
-    if (await run(() => post(`/api/materials/${item.id}/start`, {}), isBook ? `p.${item.pages_done ?? 0}부터 시작해요.` : '시작해요.')) {
+    if (await run(() => post(`/api/materials/${item.id}/start`, {}), isBook ? `${startLabel(item)}해요.` : '시작해요.')) {
       void qc.invalidateQueries({ queryKey: ['material-active'] });
       void qc.invalidateQueries({ queryKey: ['materials'] });
       onClose();
@@ -330,7 +493,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
     <Dialog title={`${item.code} · ${item.title}`} onClose={onClose}>
       <div className="stack">
         <div className="start-head">
-          {item.cover_url ? <img className="mat-cover" src={item.cover_url} alt="" /> : <span className={`mat-icon k-${item.kind}`}>{isBook ? <BookOpen size={20} /> : <FileText size={20} />}</span>}
+          <MatThumb m={item} />
           <div>
             <b>{item.title}</b>
             <small>{[item.subject, item.location && `📍${item.location}`, statusLabel(item)].filter(Boolean).join(' · ')}</small>
@@ -338,36 +501,31 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
         </div>
         {isBook && (
           <div className="start-progress">
-            <div className="between"><b>p.{item.pages_done ?? 0}까지 했어요</b>{item.pages_total ? <span className="muted small">{item.pages_total}쪽 중 {pct}%</span> : null}</div>
+            <div className="between"><b>{at(item, item.pages_done)}까지 했어요</b>{item.pages_total ? <span className="muted small">{item.pages_total}{unitWord(item)} 중 {pct}%</span> : null}</div>
             {pct != null && <span className="mat-progress" style={{ maxWidth: 'none', height: 8 }}><i style={{ width: `${pct}%` }} /></span>}
           </div>
         )}
         <div className="small muted">
-          {last ? `지난번 ${shortDay(last.started_at)} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · p.${last.page_from ?? 0} → p.${last.page_to}` : ''}` : '처음 시작해요.'}
+          {last ? `지난번 ${shortDay(last.started_at)} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}
         </div>
         {history && history.length > 1 && (
           <ul className="start-history">
-            {history.slice(1, 4).map((h) => <li key={h.id}><span>{shortDay(h.started_at)}</span><span>{h.minutes ?? 0}분</span>{isBook && <span>{h.page_from != null && h.page_to != null ? `p.${h.page_from}→${h.page_to}` : ''}</span>}</li>)}
+            {history.slice(1, 4).map((h) => <li key={h.id}><span>{shortDay(h.started_at)}</span><span>{h.minutes ?? 0}분</span>{isBook && <span>{span(item, h.page_from, h.page_to)}</span>}</li>)}
           </ul>
         )}
         {viaCamera ? (
-          <button className="btn btn-primary btn-lg btn-block" onClick={start}>{isBook ? `p.${item.pages_done ?? 0}부터 시작` : '풀기 시작'}</button>
+          <button className="btn btn-primary btn-lg btn-block" onClick={start}>{isBook ? startLabel(item) : '풀기 시작'}</button>
         ) : (
           <p className="notice notice-warn small">공부 시작은 바코드를 카메라로 찍어야 해요. 직접 입력한 코드로는 정보만 볼 수 있어요.</p>
         )}
-        {!isBook && (
-          <div className="row-wrap">
-            <button className="btn btn-sm" onClick={() => quickStatus('done')}>다 함으로</button>
-            <button className="btn btn-sm" onClick={() => quickStatus('filed')}>보관함으로</button>
-          </div>
-        )}
+        {!isDone(item.status) && <button className="btn btn-sm" onClick={() => quickStatus('done')}>완료로 표시</button>}
         <button className="btn btn-ghost btn-sm" onClick={onEdit}>정보 수정·라벨</button>
       </div>
     </Dialog>
   );
 }
 
-export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null };
+export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit };
 
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
@@ -383,7 +541,7 @@ export function ActiveSittingBar() {
     <>
       <div className="sitting-bar" role="status">
         <span className="sitting-dot" />
-        <span className="sitting-title">{active.title}{active.kind === 'book' && active.page_from != null ? ` · p.${active.page_from}~` : ''}</span>
+        <span className="sitting-title">{active.title}{active.kind === 'book' && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
         <b className="sitting-clock">{clock}</b>
         <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
       </div>
@@ -396,7 +554,7 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const run = useAction();
   const qc = useQueryClient();
   const isBook = active.kind === 'book';
-  const [page, setPage] = useState<number>(active.page_from ?? active.pages_done ?? 0);
+  const [page, setPage] = useState<number>((active.page_from ?? active.pages_done ?? 0) + (byRound(active) ? 1 : 0));
   async function finish(body: { page_to?: number; done?: boolean }) {
     const r = await run(() => post<{ minutes: number; done: boolean }>(`/api/materials/sessions/${active.id}/finish`, body), `${minutes}분 기록했어요.`);
     if (r) {
@@ -410,11 +568,11 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
         <p className="muted small">{minutes}분 했어요. 공부 기록에도 들어가요.</p>
         {isBook ? (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
-            <Field label={`어디까지 했어요? (p.${active.page_from ?? 0}에서 시작)`}>
+            <Field label={byRound(active) ? `몇 회까지 했어요? (${active.page_from ?? 0}회까지 했었어요)` : `어디까지 했어요? (p.${active.page_from ?? 0}에서 시작)`}>
               <input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} autoFocus />
             </Field>
-            <div className="row-wrap">{[2, 5, 10, 20].map((n) => <button type="button" key={n} className="btn btn-sm" onClick={() => setPage((active.page_from ?? 0) + n)}>+{n}쪽</button>)}</div>
-            <button className="btn btn-primary btn-block">p.{page}까지 저장</button>
+            <div className="row-wrap">{(byRound(active) ? [1, 2, 3] : [2, 5, 10, 20]).map((n) => <button type="button" key={n} className="btn btn-sm" onClick={() => setPage((active.page_from ?? 0) + n)}>+{n}{unitWord(active)}</button>)}</div>
+            <button className="btn btn-primary btn-block">{at(active, page)}까지 저장</button>
           </form>
         ) : (
           <div className="row-wrap">
@@ -424,5 +582,46 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
         )}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * 보관 위치: pick one of the saved places (파란 파일, 책장 2칸 …) or add a new one, which is kept for next time.
+ * The list is the saved places plus any place already used in 자료함.
+ */
+function LocationPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { settings, refresh } = useSession();
+  const run = useAction();
+  const { data: items } = useQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials') });
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const saved = settings.materialLocations ?? [];
+  const options = [...new Set([...saved, ...(items ?? []).map((m) => m.location).filter(Boolean), ...(value ? [value] : [])])];
+
+  async function add() {
+    const v = name.trim();
+    if (!v) return;
+    if (!saved.includes(v) && await run(() => patch('/api/settings', { materialLocations: [...saved, v] }))) refresh();
+    onChange(v);
+    setName('');
+    setAdding(false);
+  }
+
+  if (adding) {
+    return (
+      <div className="row">
+        <input className="input grow" autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="예: 파란 파일, 책장 2칸"
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} aria-label="새 보관 위치" />
+        <button type="button" className="btn btn-primary" onClick={() => void add()} disabled={!name.trim()}>추가</button>
+        <button type="button" className="btn" onClick={() => setAdding(false)}>취소</button>
+      </div>
+    );
+  }
+  return (
+    <select className="select" value={value} onChange={(e) => (e.target.value === '__add' ? setAdding(true) : onChange(e.target.value))}>
+      <option value="">선택 안 함</option>
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      <option value="__add">+ 새 위치 추가…</option>
+    </select>
   );
 }

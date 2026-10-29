@@ -1334,3 +1334,51 @@ test('quick scan by link: no sign-in, only that student 자료함, only scan act
   const wrong = await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.scan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"action":"active"}' });
   assert.equal(wrong.status, 404);
 });
+
+test('보관 위치 list is saved in settings', async () => {
+  const c = new Client(base);
+  await c.login();
+  assert.equal((await c.patch('/api/settings', { materialLocations: ['파란 파일', '책장 2칸'] })).status, 200);
+  assert.deepEqual((await c.get('/api/me')).data.settings.materialLocations, ['파란 파일', '책장 2칸']);
+});
+
+test('printout without a label: found by a QR already on it, by the text on its first page, or from the open list', async () => {
+  const c = new Client(base);
+  const uid = await c.login();
+  const page = '3단원 물질의 구성 형성평가 1. 원자와 분자의 차이를 설명하시오. 2. 다음 중 홑원소 물질을 고르시오.';
+  const p = (await c.post('/api/materials', { kind: 'print', title: '과학 학습지', alt_codes: ['https://pub.example/qr/123'], page_text: page })).data;
+  await c.post('/api/materials', { kind: 'print', title: '국어 문학 갈래 복습', page_text: '국어 문학 갈래 복습 학습지 1. 다음 시의 화자의 정서를 쓰시오.' });
+  assert.equal((await c.get(`/api/materials/lookup/${encodeURIComponent('https://pub.example/qr/123')}`)).data.id, p.id);
+  // A blurry second reading of the same page (as OCR returns it) still finds it, and only it.
+  const m = (await c.post('/api/materials/match', { text: '3단원 몰질의 구성 형성평가 1 원자와 분자의 차이를 설명하시오 2 다음 중 옴원소 물질을 고료시오' })).data;
+  assert.equal(m[0].id, p.id);
+  assert.equal(m.length, 1);
+  // The name printed on a page finds an item that has no saved page.
+  assert.equal((await c.post('/api/materials/match', { text: '국어 문학 갈래 복습 학습지 2번 밑줄 친 부분' })).data[0].title, '국어 문학 갈래 복습');
+  assert.equal((await c.post('/api/materials/match', { text: 'ab' })).status, 400);
+  assert.ok((await c.get('/api/materials/open')).data.some((x) => x.id === p.id));
+  const token = (await pool.query('SELECT calendar_token FROM users WHERE id=$1', [uid])).rows[0].calendar_token;
+  const r = await fetch(`${base}/calendar/feed/${token}.scan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'match', text: page }) });
+  assert.equal((await r.json())[0].id, p.id);
+});
+
+test('books by 회차, and a cover photo taken in the app', async () => {
+  const c = new Client(base);
+  await c.login();
+  const b = (await c.post('/api/materials', { kind: 'book', title: '수능 모의고사', progress_unit: 'round', pages_total: 10 })).data;
+  assert.equal(b.progress_unit, 'round');
+  const s = (await c.post(`/api/materials/${b.id}/start`, {})).data;
+  await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 3 });
+  assert.equal((await c.get(`/api/materials/lookup/${b.code}`)).data.pages_done, 3);
+  // A tiny real JPEG (SOI marker + padding) as the cover.
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(800, 1), Buffer.from([0xff, 0xd9])]);
+  const put = await c.put(`/api/materials/${b.id}/cover`, { data: `data:image/jpeg;base64,${jpeg.toString('base64')}` });
+  assert.equal(put.status, 200);
+  assert.match(put.data.cover_url, /^\/api\/materials\/.+\/cover\?v=\d+$/);
+  assert.equal((await c.put(`/api/materials/${b.id}/cover`, { data: 'data:image/png;base64,AAAA' })).status, 400);
+  // Saving the book again keeps the photo address.
+  const again = await c.patch(`/api/materials/${b.id}`, { note: '메모' });
+  assert.equal(again.data.cover_url, put.data.cover_url);
+  const got = await c.get(put.data.cover_url);
+  assert.equal(got.status, 200);
+});

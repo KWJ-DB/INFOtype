@@ -410,6 +410,8 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'start': return res.status(201).json(await scanActions.start(user.id, String(b.id || '')));
     case 'finish': return res.json(await scanActions.finish(user.id, String(b.sid || ''), { page_to: b.page_to, done: b.done }));
     case 'status': return res.json(await scanActions.status(user.id, String(b.id || ''), b.status));
+    case 'open': return res.json(await scanActions.open(user.id));
+    case 'match': return res.json(await scanActions.match(user.id, b.text));
     default: return res.status(400).json({ error: '알 수 없는 요청이에요.' });
   }
 }

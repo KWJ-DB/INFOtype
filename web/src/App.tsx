@@ -38,7 +38,17 @@ const Study = lazy(() => import('./pages/Study'));
 const UNLOCK_KEY = 'infotype.unlocked';
 // The native iOS shell uses its own explicit passkey flow. It must not run the
 // browser-tab auto-lock effect, because WKWebView has a separate sessionStorage.
-const isNativeApp = new URLSearchParams(window.location.search).get('native') === '1';
+// The app marks itself in the user agent (and the first address it opens); remembered in its own
+// storage so a page the system reloads later (e.g. /schedule after a while in the background) still counts.
+const isNativeApp = (() => {
+  const marked = new URLSearchParams(window.location.search).get('native') === '1' || /INFOtypeApp/.test(navigator.userAgent);
+  try {
+    if (marked) localStorage.setItem('infotype.native', '1');
+    return marked || (localStorage.getItem('infotype.native') === '1' && /AppleWebKit/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent));
+  } catch {
+    return marked;
+  }
+})();
 const isUnlocked = () => {
   try {
     return sessionStorage.getItem(UNLOCK_KEY) === '1';
@@ -74,7 +84,7 @@ export function App() {
   const { data: me, isLoading, error, refetch } = useMeQuery();
   const qc = useQueryClient();
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
-  const [welcome, setWelcome] = useState(false);
+  const [welcome, setWelcome] = useState<{ name: string } | null>(null);
   const [locking, setLocking] = useState(() => !isNativeApp && !isUnlocked());
 
   useEffect(() => {
@@ -94,6 +104,16 @@ export function App() {
     window.addEventListener('infotype:signed-out', onOut);
     return () => window.removeEventListener('infotype:signed-out', onOut);
   }, [qc]);
+
+  // The welcome shows the moment the passkey is accepted, before the rest of the site has loaded.
+  const welcomeCard = welcome && (
+    <div className="login-welcome" role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setWelcome(null); }}>
+      <div className="login-welcome-card">
+        <div className="login-welcome-avatar">{me?.avatarData ? <img src={me.avatarData} alt="" /> : <span>{(welcome.name || me?.name || 'IT').slice(0, 1)}</span>}<span className="login-welcome-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></span></div>
+        <h1>다시 오셨네요, {welcome.name || me?.name || '반가워요'}</h1><p>안전하게 로그인했어요.</p>
+      </div>
+    </div>
+  );
 
   // Opened from a KakaoTalk message: no sign-in needed to get there.
   if (window.location.pathname === '/open') return <OpenInBrowser />;
@@ -117,28 +137,25 @@ export function App() {
   }
   if (!me || me.passkeyCount === 0) {
     return (
-      <AuthPage
-        needsPasskey={Boolean(me && me.passkeyCount === 0)}
-        onSignedIn={async (origin) => {
-          markUnlocked();
-          setReveal(origin);
-          await qc.invalidateQueries();
-          await refetch();
-          setWelcome(true);
-        }}
-      />
+      <>
+        {welcomeCard}
+        <AuthPage
+          needsPasskey={Boolean(me && me.passkeyCount === 0)}
+          onSignedIn={async (origin, name) => {
+            markUnlocked();
+            setReveal(origin);
+            setWelcome({ name: name ?? '' });
+            await Promise.all([qc.invalidateQueries(), refetch()]);
+          }}
+        />
+      </>
     );
   }
 
   return (
     <SessionProvider me={me}>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
-      {welcome && <div className="login-welcome" role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setWelcome(false); }}>
-        <div className="login-welcome-card">
-          <div className="login-welcome-avatar">{me.avatarData ? <img src={me.avatarData} alt="" /> : <span>{(me.name || 'IT').slice(0, 1)}</span>}<span className="login-welcome-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></span></div>
-          <h1>다시 오셨네요, {me.name || '반가워요'}</h1><p>안전하게 로그인했어요.</p>
-        </div>
-      </div>}
+      {welcomeCard}
       <QrStepUpHost />
       <ActiveSittingBar />
       <Shell>
