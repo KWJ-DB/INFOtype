@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadIfStale } from '../lib/stale';
+import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
 import { ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
@@ -78,6 +79,16 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const [scanKey, setScanKey] = useState(0);
   // Without a label: candidates from a photo, or the list of printouts still to do.
   const [pickFrom, setPickFrom] = useState<{ title: string; items: Material[] } | null>(null);
+
+  // Opened from an NFC sticker (…/s/<link>?c=B-7K3QX): the item is right there, like a camera scan.
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('c');
+    if (!code) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    void onCode(code, true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Android Chrome: holding a sticker to the phone while this page is open works too.
+  useEffect(() => listenTags((code) => void onCode(code, true)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function onPhoto(video: HTMLVideoElement) {
     try {

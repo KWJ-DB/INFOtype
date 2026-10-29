@@ -6,6 +6,7 @@ import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, 
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { SplitDialog } from '../components/study';
+import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import type { ScanControls } from '../lib/scan';
 import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
@@ -38,6 +39,40 @@ function Barcode({ value, height = 44 }: { value: string; height?: number }) {
     return () => { alive = false; };
   }, [value, height]);
   return <svg ref={ref} aria-label={`바코드 ${value}`} />;
+}
+
+/**
+ * NFC sticker for this item: the sticker holds a web address that opens the quick-scan page on this item.
+ * iPhone reads it by itself (XS and newer); writing needs an NFC app there. Android Chrome writes it from here.
+ */
+function NfcTag({ code }: { code: string }) {
+  const run = useAction();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const { data } = useQuery({ queryKey: ['calendar-feed'], queryFn: () => get<{ url: string }>('/api/calendar/feed'), enabled: open, staleTime: 600_000 });
+  const token = data?.url.match(/feed\/([^/.]+)\.ics/)?.[1];
+  const url = token ? tagUrl(token, code) : '';
+  if (!open) return <div className="field"><span>NFC 스티커</span><button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>📶 NFC 스티커로 쓰기</button><small className="muted">바코드 대신 스티커에 폰을 대면 이 자료가 바로 열려요.</small></div>;
+  return (
+    <div className="field"><span>NFC 스티커</span>
+      <div className="nfc-box">
+        <code className="nfc-url">{url || '주소 만드는 중…'}</code>
+        <div className="row-wrap">
+          <button type="button" className="btn btn-sm" disabled={!url} onClick={async () => { try { await navigator.clipboard.writeText(url); toast('주소를 복사했어요.'); } catch { toast('복사하지 못했어요. 길게 눌러 복사해 주세요.', 'error'); } }}>주소 복사</button>
+          {webNfc && <button type="button" className="btn btn-sm btn-primary" disabled={!url} onClick={() => void run(() => writeTag(url), '스티커에 썼어요. 이제 폰을 대면 열려요.')}>이 폰으로 스티커에 쓰기</button>}
+        </div>
+        {!webNfc && (
+          <ol className="nfc-steps small">
+            <li>App Store에서 <b>NFC Tools</b>(무료)를 받아요.</li>
+            <li>쓰기 → 레코드 추가 → <b>URL</b> → 위 주소를 붙여 넣어요.</li>
+            <li>쓰기를 누르고 아이폰 윗부분을 스티커에 대요.</li>
+            <li>다 되면 스티커에 폰을 대고 뜨는 알림을 누르면 이 자료가 열려요. 카메라를 켜 둔 동안에는 안 읽혀요.</li>
+          </ol>
+        )}
+        <small className="muted">NTAG213 같은 일반 NFC 스티커면 돼요. 책 표지 안쪽에 붙이면 안 보여요. 캘린더 구독 주소를 바꾸면 스티커도 다시 써야 해요.</small>
+      </div>
+    </div>
+  );
 }
 
 /** Tasks tied to this book (분량 나누기 or made by hand): what is coming, and making more. */
@@ -477,6 +512,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             {d.target_date && <button type="button" className="btn btn-sm btn-ghost" onClick={() => set('target_date', null)}>없음</button>}
           </div>
         </Field>}
+        {saved && draft.code && <NfcTag code={draft.code} />}
         {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}

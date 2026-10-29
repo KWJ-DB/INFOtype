@@ -88,7 +88,7 @@ export const byRound = (m: { progress_unit?: Unit }) => m.progress_unit === 'rou
 export const at = (m: { progress_unit?: Unit }, n: number | null | undefined) => (byRound(m) ? `${n ?? 0}회` : `p.${n ?? 0}`);
 export const unitWord = (m: { progress_unit?: Unit }) => (byRound(m) ? '회' : '쪽');
 /** Where the next sitting begins: the page reached, or the next 회차. */
-export const startLabel = (m: { progress_unit?: Unit; pages_done: number | null }) => (byRound(m) ? `${(m.pages_done ?? 0) + 1}회 시작` : `p.${m.pages_done ?? 0}부터 시작`);
+export const startLabel = (m: { progress_unit?: Unit; pages_done: number | null }) => (byRound(m) ? `${(m.pages_done ?? 0) + 1}회 시작` : m.pages_done ? `p.${m.pages_done}부터 시작` : '처음부터 시작');
 /** "p.10→24" or "3회→5회". */
 export const span = (m: { progress_unit?: Unit }, from: number | null, to: number | null) => (from != null && to != null ? (byRound(m) ? `${from}회→${to}회` : `p.${from}→${to}`) : '');
 
