@@ -213,7 +213,7 @@ export async function publicFeed(req, res) {
     // The quick timetable as its own home-screen app: opens straight to the .week page.
     res.setHeader('Cache-Control', 'no-store');
     return res.type('application/manifest+json').send(JSON.stringify({
-      name: '시간표', short_name: '시간표', start_url: `/calendar/feed/${token}.week`, scope: `/calendar/feed/${token}.week`, display: 'standalone',
+      name: '시간표', short_name: '시간표', start_url: `/calendar/feed/${token}.week`, scope: '/', display: 'standalone',
       background_color: '#f4f5f9', theme_color: '#f4f5f9', lang: 'ko',
       icons: [
         { src: '/icon-192.png?v=13', sizes: '192x192', type: 'image/png', purpose: 'any' },
