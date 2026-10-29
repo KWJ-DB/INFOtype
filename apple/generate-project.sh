@@ -42,7 +42,7 @@ cat > "$WATCH_ICON_DIR/Contents.json" <<'JSON'
     {
       "filename" : "WatchAppIcon.png",
       "idiom" : "universal",
-      "platform" : "watchOS",
+      "platform" : "watchos",
       "size" : "1024x1024"
     }
   ],
