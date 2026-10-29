@@ -5,8 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import type { ScanControls } from '../lib/scan';
-import { at, byRound, span, startLabel, unitWord, type Kind, type Material, type Sitting, type Status } from './materials-common';
-export { ActiveSittingBar, FinishDialog, at, span, startLabel, unitWord } from './materials-common';
+import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
+export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
 export type { Active, Kind, Material, Sitting, Status, Unit } from './materials-common';
 import { del, get, patch, post, put } from '../lib/api';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
@@ -36,6 +36,67 @@ function Barcode({ value, height = 44 }: { value: string; height?: number }) {
     return () => { alive = false; };
   }, [value, height]);
   return <svg ref={ref} aria-label={`바코드 ${value}`} />;
+}
+
+/** 단원 (chapters) to tick off: paste a table of contents, one per line. */
+function UnitsEditor({ materialId }: { materialId: string }) {
+  const qc = useQueryClient();
+  const run = useAction();
+  const { data: units } = useQuery({ queryKey: ['material-units', materialId], queryFn: () => get<MatUnit[]>(`/api/materials/${materialId}/units`) });
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState('');
+  const refresh = () => { for (const k of ['material-units', 'materials-today', 'material-insight']) void qc.invalidateQueries({ queryKey: [k] }); };
+  const done = (units ?? []).filter((u) => u.done).length;
+  return (
+    <div className="field"><span>단원 {units?.length ? <small className="muted">{done}/{units.length}</small> : null}</span>
+      {!!units?.length && (
+        <ul className="mat-units">
+          {units.map((u) => (
+            <li key={u.id} className={u.done ? 'done' : ''}>
+              <label className="check"><input type="checkbox" checked={u.done} onChange={async () => { if (await run(() => patch(`/api/materials/units/${u.id}`, { done: !u.done }))) refresh(); }} /> <span>{u.title}</span></label>
+              <button type="button" className="icon-btn" aria-label={`${u.title} 지우기`} onClick={async () => { if (await run(() => del(`/api/materials/units/${u.id}`))) refresh(); }}><X size={14} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <div className="stack">
+          <textarea className="textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'한 줄에 하나씩 (목차를 붙여 넣어도 돼요)\n1. 수와 연산\n2. 문자와 식'} autoFocus />
+          <div className="row">
+            <button type="button" className="btn btn-sm btn-primary" disabled={!text.trim()} onClick={async () => {
+              const titles = text.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 200);
+              if (await run(() => post(`/api/materials/${materialId}/units`, { titles }), `단원 ${titles.length}개를 넣었어요.`)) { setText(''); setAdding(false); refresh(); }
+            }}>넣기</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAdding(false)}>취소</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>+ 단원 추가</button>
+      )}
+    </div>
+  );
+}
+
+/** 회독: how many times through this book, and starting the next pass from the beginning. */
+function PassRow({ m, onDone }: { m: Material; onDone: () => void }) {
+  const run = useAction();
+  const confirm = useConfirm();
+  const qc = useQueryClient();
+  const pass = m.pass_no ?? 1;
+  return (
+    <div className="field"><span>회독</span>
+      <div className="row-wrap" style={{ alignItems: 'center' }}>
+        <b>{pass}회독 중</b>
+        <button type="button" className="btn btn-sm" onClick={async () => {
+          if (!(await confirm({ title: `${pass + 1}회독을 시작할까요?`, body: '처음 쪽부터 다시 세고, 단원 체크도 비워요. 지난 기록은 남아요.', confirm: `${pass + 1}회독 시작` }))) return;
+          if (await run(() => post(`/api/materials/${m.id}/next-pass`, {}), `${pass + 1}회독을 시작해요.`)) {
+            for (const k of ['materials', 'materials-today', 'material-units']) void qc.invalidateQueries({ queryKey: [k] });
+            onDone();
+          }
+        }}>{pass + 1}회독 시작</button>
+      </div>
+    </div>
+  );
 }
 
 /** A QR code for a label: phones read it from any angle and much more reliably than a thin barcode. */
@@ -109,6 +170,8 @@ export function MatThumb({ m, large }: { m: Pick<Material, 'kind' | 'title' | 's
  */
 export default function Materials() {
   const { data, isLoading, refetch } = useQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials') });
+  const { data: todayPlan } = useQuery({ queryKey: ['materials-today'], queryFn: () => get<TodayPlan>('/api/materials/today') });
+  const planById = useMemo(() => new Map((todayPlan?.items ?? []).map((x) => [x.id, x.plan])), [todayPlan]);
   const [kind, setKind] = useState<'all' | Kind>('all');
   const [status, setStatus] = useState<'all' | Done>('all');
   const [q, setQ] = useState('');
@@ -158,6 +221,13 @@ export default function Materials() {
         </div>
       </div>
 
+      {!!todayPlan?.items.length && (
+        <section className="panel panel-flush" style={{ marginBottom: 14 }}>
+          <div className="panel-head"><h2>오늘 할 분량</h2><span className="muted small">목표일까지 남은 양을 날마다 나눠요</span></div>
+          <TodayPlanList data={todayPlan} onOpen={(id) => { const m = data?.find((x) => x.id === id); if (m) setEditing(m); }} />
+        </section>
+      )}
+
       <Segmented<'all' | Kind> label="종류" value={kind} onChange={setKind} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }]} />
       <div className="row-wrap" style={{ margin: '10px 0' }}>
         <label className="input-icon grow" style={{ position: 'relative', flex: '1 1 200px' }}>
@@ -181,7 +251,8 @@ export default function Materials() {
               <button key={m.id} className="mat-row" onClick={() => setEditing(m)}>
                 <MatThumb m={m} />
                 <span className="mat-main">
-                  <b>{m.title}</b>
+                  <b>{m.title}{(m.pass_no ?? 1) > 1 && <span className="mat-pass">{m.pass_no}회독</span>}</b>
+                  {planById.get(m.id) && !isDone(m.status) && <span className="mat-plan-line">{planText(planById.get(m.id))}</span>}
                   <small>{[m.subject, m.kind === 'book' && (m.pages_done || m.pages_total) ? `${at(m, m.pages_done)}${m.pages_total ? ` / ${m.pages_total}${unitWord(m)}` : ''}` : '', m.location && `📍${m.location}`].filter(Boolean).join(' · ')}</small>
                   {m.kind === 'book' && m.pages_total ? <span className="mat-progress"><i style={{ width: `${Math.min(100, Math.round(((m.pages_done ?? 0) / m.pages_total) * 100))}%` }} /></span> : null}
                 </span>
@@ -313,6 +384,14 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
           <Field label={byRound(d) ? '푼 회차' : isBook ? '읽은 쪽' : '푼 쪽'}><input className="input" type="number" min={0} value={d.pages_done ?? ''} onChange={(e) => set('pages_done', e.target.value === '' ? null : Number(e.target.value))} /></Field>
           <Field label={byRound(d) ? '전체 회차' : '전체 쪽'}><input className="input" type="number" min={0} value={d.pages_total ?? ''} onChange={(e) => set('pages_total', e.target.value === '' ? null : Number(e.target.value))} /></Field>
         </div>
+        <Field label="언제까지 끝낼까요?" hint={d.target_date ? (d.pages_total ? '남은 양을 오늘부터 그날까지 나눠 하루 분량을 알려 줘요. 못 한 날은 남은 날에 다시 나눠요.' : '전체 쪽(또는 회차)이나 단원을 넣어야 하루 분량을 계산해요.') : '정하면 하루에 얼마나 하면 되는지 알려 줘요.'}>
+          <div className="row">
+            <input className="input grow" type="date" value={d.target_date ?? ''} onChange={(e) => set('target_date', e.target.value || null)} />
+            {d.target_date && <button type="button" className="btn btn-sm btn-ghost" onClick={() => set('target_date', null)}>없음</button>}
+          </div>
+        </Field>
+        {saved && <UnitsEditor materialId={draft.id!} />}
+        {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
         {!isBook && (
           <div className="field"><span>라벨을 못 붙일 때</span>
             <div className="mat-alt">
@@ -486,6 +565,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
   const run = useAction();
   const qc = useQueryClient();
   const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => get<Sitting[]>(`/api/materials/${item.id}/history`) });
+  const { data: insight } = useQuery({ queryKey: ['material-insight', item.id], queryFn: () => get<Insight>(`/api/materials/${item.id}/insight`) });
   const isBook = item.kind === 'book';
   const last = history?.[0];
   const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
@@ -517,12 +597,14 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
             {pct != null && <span className="mat-progress" style={{ maxWidth: 'none', height: 8 }}><i style={{ width: `${pct}%` }} /></span>}
           </div>
         )}
+        <InsightView data={insight} />
+        {last?.note && <p className="mat-last-note">📝 {last.note}</p>}
         <div className="small muted">
           {last ? `지난번 ${shortDay(last.started_at)} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}
         </div>
         {history && history.length > 1 && (
           <ul className="start-history">
-            {history.slice(1, 4).map((h) => <li key={h.id}><span>{shortDay(h.started_at)}</span><span>{h.minutes ?? 0}분</span>{isBook && <span>{span(item, h.page_from, h.page_to)}</span>}</li>)}
+            {history.slice(1, 4).map((h) => <li key={h.id}><span>{shortDay(h.started_at)}</span><span>{h.minutes ?? 0}분</span>{isBook && <span>{span(item, h.page_from, h.page_to)}</span>}{h.note && <span className="muted">📝 {h.note}</span>}</li>)}
           </ul>
         )}
         {viaCamera ? (

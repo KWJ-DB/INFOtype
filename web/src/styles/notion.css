@@ -2203,3 +2203,42 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
 .scan-tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
 .scan-tools button { border: 0; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); cursor: pointer; }
 .scan-tools button[aria-pressed="true"] { background: #fff; color: #111; }
+
+/* 자료함 plans: today's share, 단원, 회독, notes */
+.today-plan { display: grid; }
+.tp-row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; width: 100%; }
+.today-plan .tp-row:first-child { border-top: 0; }
+button.tp-row { cursor: pointer; }
+button.tp-row:hover { background: var(--surface-2); }
+.tp-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.tp-main b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-main small { color: var(--muted); font-size: 12px; }
+.tp-main .mat-progress { max-width: none; }
+.tp-left { flex: none; display: grid; justify-items: end; line-height: 1.1; font-size: 12px; color: var(--g1); font-weight: 700; }
+.tp-left b { font-size: 20px; font-weight: 800; }
+.tp-left small { color: var(--muted); font-weight: 600; font-size: 11px; margin-top: 2px; }
+.tp-left.ok { color: var(--ok); font-size: 18px; }
+.tp-left.late, .mat-plan.late b { color: var(--danger, #d64545); }
+.mat-plan-line { font-size: 12px; font-weight: 700; color: var(--g1); }
+.mat-pass { margin-left: 6px; font-size: 11px; font-weight: 750; padding: 1px 7px; border-radius: 999px; background: var(--g2-soft); color: var(--g2); vertical-align: 2px; }
+.mat-insight { display: grid; gap: 8px; }
+.mat-plan { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--g1-soft); }
+.mat-plan b { font-size: 16px; color: var(--g1); }
+.mat-plan span { font-size: 12.5px; color: var(--ink-2); }
+.mat-plan.ok { background: var(--ok-soft); }
+.mat-plan.ok b { color: var(--ok); }
+.mat-next-unit { font-size: 13px; color: var(--ink-2); }
+.mat-next-unit b { color: var(--ink); }
+.mat-last-note { margin: 0; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); color: var(--ink); }
+.mat-units { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; max-height: 260px; overflow: auto; }
+.mat-units li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 2px; border-bottom: 1px solid var(--line); }
+.mat-units li.done span { text-decoration: line-through; color: var(--muted); }
+.mat-unit-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.mat-unit-picks .check { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; }
+.mat-unit-picks .check.on { border-color: var(--g1); background: var(--g1-soft); }
+.tp-num { white-space: nowrap; display: inline-flex; align-items: baseline; gap: 1px; }
+.mat-units .check { background: none; border: 0; padding: 4px 0; }
+.scan-card .start-head .mat-cover.lg, .scan-card .start-head .book-blank.lg { width: 84px; padding-left: 8px; }
+.scan-card .start-head .book-blank.lg b { font-size: 12px; padding: 7px 6px 0; }
+.scan-card .start-head .book-blank.lg small { font-size: 9px; padding: 5px 6px 4px; }
+.scan-card .start-head .book-blank.lg i { width: 7px; }

@@ -168,6 +168,27 @@ export async function dailySummary(/** @type {string} */ userId, /** @type {'tom
     for (const x of sessions) lines.push(`· ${x.period ? `${x.period}교시 ` : ''}${x.subject ? `${x.subject} ` : ''}${x.title} ${x.session_no}차시`);
   }
 
+  // 자료함: how much of each book or printout with a target date to do that day.
+  const mats = await many(
+    `SELECT m.title, m.pages_total, m.pages_done, m.progress_unit, m.target_date::text AS target_date,
+            (SELECT count(*)::int FROM material_units u WHERE u.material_id=m.id) AS units_total,
+            (SELECT count(*)::int FROM material_units u WHERE u.material_id=m.id AND u.done) AS units_done
+       FROM materials m WHERE m.user_id=$1 AND m.target_date IS NOT NULL AND m.status NOT IN ('done','filed') ORDER BY m.target_date LIMIT 8`,
+    [userId],
+  ).catch(() => []);
+  const share = mats.map((m) => {
+    const byUnits = !m.pages_total && m.units_total > 0;
+    const left = byUnits ? m.units_total - m.units_done : (m.pages_total ?? 0) - (m.pages_done ?? 0);
+    if (!(byUnits || m.pages_total) || left <= 0) return null;
+    const days = Math.max(1, Math.round((Date.parse(m.target_date) - Date.parse(tomorrow)) / 86400000) + 1);
+    const unit = byUnits ? '단원' : m.progress_unit === 'round' ? '회' : '쪽';
+    return `· ${m.title} ${Math.ceil(left / days)}${unit} (${m.target_date < tomorrow ? '목표일 지남' : days === 1 ? '목표일' : `D-${days - 1}`})`;
+  }).filter(Boolean);
+  if (share.length) {
+    lines.push('', '자료 분량');
+    lines.push(.../** @type {string[]} */ (share));
+  }
+
   if (deadlines.length) {
     lines.push('', '다가오는 마감');
     for (const a of deadlines.slice(0, 6)) lines.push(`· ${a.deadline.slice(5).replace('-', '/')} ${a.subject ? `${a.subject} ` : ''}${a.title}`);

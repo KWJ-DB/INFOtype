@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useAction, useToast } from '../components/ui';
+import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
 type Client = {
@@ -11,7 +12,9 @@ type Client = {
   lookup: (code: string) => Promise<Material>;
   history: (id: string) => Promise<Sitting[]>;
   start: (id: string) => Promise<unknown>;
-  finish: (sid: string, body: { page_to?: number; done?: boolean }) => Promise<unknown>;
+  finish: (sid: string, body: { page_to?: number; done?: boolean; note?: string; units?: string[] }) => Promise<unknown>;
+  insight: (id: string) => Promise<Insight>;
+  units: (id: string) => Promise<MatUnit[]>;
   status: (id: string, status: 'done' | 'filed') => Promise<unknown>;
   open: () => Promise<Material[]>;
   match: (text: string) => Promise<(Material & { score: number })[]>;
@@ -26,6 +29,8 @@ function makeClient(token?: string): Client {
       history: (id) => get<Sitting[]>(`/api/materials/${id}/history`),
       start: (id) => post(`/api/materials/${id}/start`, {}),
       finish: (sid, body) => post(`/api/materials/sessions/${sid}/finish`, body),
+      insight: (id) => get<Insight>(`/api/materials/${id}/insight`),
+      units: (id) => get<MatUnit[]>(`/api/materials/${id}/units`),
       status: (id, status) => patch(`/api/materials/${id}`, { status }),
       open: () => get<Material[]>('/api/materials/open'),
       match: (text) => post<(Material & { score: number })[]>('/api/materials/match', { text }),
@@ -43,6 +48,8 @@ function makeClient(token?: string): Client {
     history: (id) => call<Sitting[]>({ action: 'history', id }),
     start: (id) => call({ action: 'start', id }),
     finish: (sid, body) => call({ action: 'finish', sid, ...body }),
+    insight: (id) => call<Insight>({ action: 'insight', id }),
+    units: (id) => call<MatUnit[]>({ action: 'units', id }),
     status: (id, status) => call({ action: 'status', id, status }),
     open: () => call<Material[]>({ action: 'open' }),
     match: (text) => call<(Material & { score: number })[]>({ action: 'match', text }),
@@ -143,6 +150,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
   const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => client.history(item.id) });
   const isBook = item.kind === 'book';
   const last = history?.[0];
+  const { data: insight } = useQuery({ queryKey: ['material-insight', item.id], queryFn: () => client.insight(item.id) });
   const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
   return (
     <div className="scan-card">
@@ -157,6 +165,8 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
           {pct != null && <><span className="mat-progress" style={{ maxWidth: 'none', height: 8, width: '100%' }}><i style={{ width: `${pct}%` }} /></span><small>{item.pages_total}{unitWord(item)} 중 {pct}%</small></>}
         </div>
       ) : null}
+      <InsightView data={insight} />
+      {last?.note && <p className="mat-last-note">📝 {last.note}</p>}
       <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}</p>
       {viaCamera
         ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : '풀기 시작'}</button>
@@ -180,10 +190,13 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
 
+  const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => client.units(active.material_id) });
+  const [picked, setPicked] = useState<string[]>([]);
+  const [note, setNote] = useState('');
   async function finish(body: { page_to?: number; done?: boolean }) {
-    const r = await run(() => client.finish(active.id, body), `${Math.round(sec / 60)}분 기록했어요.`);
+    const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${Math.round(sec / 60)}분 기록했어요.`);
     if (r) {
-      for (const k of ['materials', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onDone();
     }
   }
@@ -192,6 +205,7 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
     <div className="scan-card">
       <div className="start-head"><span className="sitting-dot" /><div><b>{active.title}</b><small>{active.code}{isBook && active.page_from != null ? (round ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}부터`) : ''}</small></div></div>
       <div className="scan-clock">{clock}</div>
+      <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {isBook ? (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
           <label className="scan-page-input">

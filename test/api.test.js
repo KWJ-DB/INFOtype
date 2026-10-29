@@ -1406,3 +1406,48 @@ test('calendar groups: a 학원 class saved as 수업 or 보강 goes to the 학�
   assert.equal(groupOf({ kind: 'recurring', category: '수업', title: '방과후 수학' }), 'school');
   assert.equal(groupOf({ kind: 'recurring', category: '집', title: '저녁' }), 'home');
 });
+
+test('자료함 plan: target date spreads what is left, 단원, 회독, notes and pace', async () => {
+  const { planOf } = await import('../server/routes/materials.js');
+  // 100쪽 중 40쪽, 오늘 10쪽 함, 5일 남음 → 오늘 몫은 아침 기준 (100-30)/5 = 14쪽, 4쪽 남음.
+  const p = planOf({ pages_total: 100, pages_done: 40, target_date: '2026-11-05' }, { doneToday: 10, unitsTotal: 0, unitsDone: 0, unitsToday: 0, perDayPace: 5 }, '2026-11-01');
+  assert.equal(p.perDay, 14);
+  assert.equal(p.leftToday, 4);
+  assert.equal(p.daysLeft, 5);
+  assert.equal(p.finishBy, '2026-11-13');
+  // 단원으로만 세는 자료
+  const u = planOf({ pages_total: null, pages_done: 0, target_date: '2026-11-02' }, { doneToday: 0, unitsTotal: 6, unitsDone: 2, unitsToday: 0, perDayPace: null }, '2026-11-01');
+  assert.equal(u.unit, '단원');
+  assert.equal(u.perDay, 2);
+
+  const c = new Client(base);
+  const uid = await c.login();
+  const day = studyToday();
+  const b = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학', pages_total: 100, target_date: addDays(day, 4) })).data;
+  const { dailySummary } = await import('../server/routes/kakao.js');
+  assert.match(await dailySummary(uid, 'today'), /자료 분량\n· 쎈 수학 \d+쪽/);
+  assert.equal(b.target_date, addDays(day, 4));
+  const units = (await c.post(`/api/materials/${b.id}/units`, { titles: ['1단원 수와 연산', '2단원 문자와 식'] })).data;
+  assert.equal(units.length, 2);
+  const s = (await c.post(`/api/materials/${b.id}/start`, {})).data;
+  await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 20, note: '2번 어려움', units: [units[0].id] });
+  const today = (await c.get('/api/materials/today')).data;
+  const item = today.items.find((x) => x.id === b.id);
+  assert.equal(item.plan.doneToday, 20);
+  assert.equal(item.plan.perDay, 20); // 100쪽 / 5일
+  assert.equal(item.plan.leftToday, 0);
+  const ins = (await c.get(`/api/materials/${b.id}/insight`)).data;
+  assert.equal(ins.nextUnit.title, '2단원 문자와 식');
+  assert.equal(ins.sittings, 1);
+  assert.equal((await c.get(`/api/materials/${b.id}/history`)).data[0].note, '2번 어려움');
+  // 2회독: 처음부터, 단원도 다시
+  const again = (await c.post(`/api/materials/${b.id}/next-pass`, {})).data;
+  assert.equal(again.pass_no, 2);
+  assert.equal(again.pages_done, 0);
+  assert.ok((await c.get(`/api/materials/${b.id}/units`)).data.every((x) => !x.done));
+  // A printout followed only by 단원 is done when the last one is ticked.
+  const pr = (await c.post('/api/materials', { kind: 'print', title: '단원 프린트' })).data;
+  const pu = (await c.post(`/api/materials/${pr.id}/units`, { titles: ['A', 'B'] })).data;
+  const s2 = (await c.post(`/api/materials/${pr.id}/start`, {})).data;
+  assert.equal((await c.post(`/api/materials/sessions/${s2.id}/finish`, { units: pu.map((x) => x.id) })).data.done, true);
+});

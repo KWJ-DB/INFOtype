@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { TodayPlanList, type TodayPlan } from './materials-common';
 import { CalendarClock, CalendarDays, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, NotebookPen } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -244,6 +245,8 @@ export default function Today() {
             )}
           </section>
 
+          <TodayMaterials />
+
           <section className="panel">
             <div className="panel-head">
               <h2>다가오는 마감</h2>
@@ -359,5 +362,20 @@ export default function Today() {
         />
       )}
     </div>
+  );
+}
+
+/** 오늘 할 분량 from 자료함 (books and printouts with a target date); hidden when there are none. */
+function TodayMaterials() {
+  const { data } = useQuery({ queryKey: ['materials-today'], queryFn: () => get<TodayPlan>('/api/materials/today') });
+  if (!data?.items.length) return null;
+  return (
+    <section className="panel panel-flush">
+      <div className="panel-head">
+        <h2>오늘 할 분량</h2>
+        <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>
+      </div>
+      <TodayPlanList data={data} />
+    </section>
   );
 }

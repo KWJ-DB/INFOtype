@@ -15,9 +15,73 @@ export type Material = {
   id: string; kind: Kind; code: string; title: string; subject: string; isbn: string; author: string; publisher: string;
   cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
   lent_to: string; note: string; created_at: string; updated_at?: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
+  target_date?: string | null; pass_no?: number;
 };
 /** Books are followed by page (p.120) or by 회차 (3회): 모의고사, 회차별 문제집. */
 export type Unit = 'page' | 'round';
+
+/** Where an item stands against its target date (from the server). */
+export type Plan = { unit: string; total: number | null; done: number; doneToday: number; remaining: number | null; daysLeft: number | null; perDay: number | null; leftToday: number | null; finishBy: string | null; late?: boolean };
+export type Insight = { minutes: number; sittings: number; perHour: number | null; plan: Plan; nextUnit: { id: string; title: string } | null };
+export type MatUnit = { id: string; title: string; done: boolean; sort: number };
+
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+const hm = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분` : ''}`.trim() : `${m}분`);
+
+/** "오늘 12쪽 남음 · D-5" — today's share against the target date, or the estimated finish at the current pace. */
+export function planText(p: Plan | undefined | null) {
+  if (!p || p.total == null) return '';
+  if (p.remaining === 0) return '다 했어요';
+  if (p.perDay != null) {
+    const dday = p.late ? '목표일 지남' : p.daysLeft === 1 ? '오늘까지' : `D-${(p.daysLeft ?? 1) - 1}`;
+    return p.leftToday ? `오늘 ${p.leftToday}${p.unit} 남음 · ${dday}` : `오늘 몫 끝 · ${dday}`;
+  }
+  return p.finishBy ? `이 속도면 ${md(p.finishBy)} 끝` : '';
+}
+
+/** Plan, totals and the next 단원, shown before starting. */
+export function InsightView({ data }: { data: Insight | undefined }) {
+  if (!data) return null;
+  const p = data.plan;
+  const parts = [
+    data.minutes ? `누적 ${hm(data.minutes)} · ${data.sittings}번` : '',
+    data.perHour ? `시간당 ${data.perHour}${p.unit === '단원' ? '쪽' : p.unit}` : '',
+    p.perDay == null && p.finishBy && p.remaining ? `이 속도면 ${md(p.finishBy)} 끝` : '',
+  ].filter(Boolean);
+  return (
+    <div className="mat-insight">
+      {p.perDay != null && (
+        <div className={`mat-plan${p.leftToday ? '' : ' ok'}${p.late ? ' late' : ''}`}>
+          <b>{p.leftToday ? `오늘 ${p.leftToday}${p.unit} 더` : '오늘 몫은 끝냈어요'}</b>
+          <span>하루 {p.perDay}{p.unit} · {planText(p).split(' · ')[1]}{p.finishBy && p.remaining ? ` · 이 속도면 ${md(p.finishBy)}` : ''}</span>
+        </div>
+      )}
+      {data.nextUnit && <div className="mat-next-unit">다음 단원 <b>{data.nextUnit.title}</b></div>}
+      {parts.length > 0 && <div className="small muted">{parts.join(' · ')}</div>}
+    </div>
+  );
+}
+
+/** When finishing: tick the 단원 done in this sitting and leave a one-line note. */
+export function FinishExtras({ units, picked, onPick, note, onNote }: { units: MatUnit[] | undefined; picked: string[]; onPick: (ids: string[]) => void; note: string; onNote: (v: string) => void }) {
+  const open = (units ?? []).filter((u) => !u.done).slice(0, 8);
+  return (
+    <div className="stack">
+      {open.length > 0 && (
+        <div className="field"><span>끝낸 단원</span>
+          <div className="mat-unit-picks">
+            {open.map((u) => (
+              <label key={u.id} className={`check small${picked.includes(u.id) ? ' on' : ''}`}>
+                <input type="checkbox" checked={picked.includes(u.id)} onChange={() => onPick(picked.includes(u.id) ? picked.filter((x) => x !== u.id) : [...picked, u.id])} /> {u.title}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      <input className="input" value={note} onChange={(e) => onNote(e.target.value)} maxLength={500} placeholder="한 줄 메모 (예: 3번 다시 보기)" aria-label="한 줄 메모" />
+    </div>
+  );
+}
 export const byRound = (m: { progress_unit?: Unit }) => m.progress_unit === 'round';
 /** "p.120" or "3회". */
 export const at = (m: { progress_unit?: Unit }, n: number | null | undefined) => (byRound(m) ? `${n ?? 0}회` : `p.${n ?? 0}`);
@@ -27,7 +91,7 @@ export const startLabel = (m: { progress_unit?: Unit; pages_done: number | null 
 /** "p.10→24" or "3회→5회". */
 export const span = (m: { progress_unit?: Unit }, from: number | null, to: number | null) => (from != null && to != null ? (byRound(m) ? `${from}회→${to}회` : `p.${from}→${to}`) : '');
 
-export type Sitting = { id: string; started_at: string; ended_at: string | null; page_from: number | null; page_to: number | null; minutes: number | null };
+export type Sitting = { id: string; started_at: string; ended_at: string | null; page_from: number | null; page_to: number | null; minutes: number | null; pass_no?: number; note?: string };
 
 export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit };
 
@@ -59,10 +123,13 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const qc = useQueryClient();
   const isBook = active.kind === 'book';
   const [page, setPage] = useState<number>((active.page_from ?? active.pages_done ?? 0) + (byRound(active) ? 1 : 0));
+  const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => get<MatUnit[]>(`/api/materials/${active.material_id}/units`) });
+  const [picked, setPicked] = useState<string[]>([]);
+  const [note, setNote] = useState('');
   async function finish(body: { page_to?: number; done?: boolean }) {
-    const r = await run(() => post<{ minutes: number; done: boolean }>(`/api/materials/sessions/${active.id}/finish`, body), `${minutes}분 기록했어요.`);
+    const r = await run(() => post<{ minutes: number; done: boolean }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
     if (r) {
-      for (const k of ['material-active', 'materials', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
     }
   }
@@ -70,10 +137,11 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
     <Dialog title={`${active.title} 끝내기`} onClose={onClose}>
       <div className="stack">
         <p className="muted small">{minutes}분 했어요. 공부 기록에도 들어가요.</p>
+        <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
         {isBook ? (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
             <Field label={byRound(active) ? `몇 회까지 했어요? (${active.page_from ?? 0}회까지 했었어요)` : `어디까지 했어요? (p.${active.page_from ?? 0}에서 시작)`}>
-              <input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} autoFocus />
+              <input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} />
             </Field>
             <div className="row-wrap">{(byRound(active) ? [1, 2, 3] : [2, 5, 10, 20]).map((n) => <button type="button" key={n} className="btn btn-sm" onClick={() => setPage((active.page_from ?? 0) + n)}>+{n}{unitWord(active)}</button>)}</div>
             <button className="btn btn-primary btn-block">{at(active, page)}까지 저장</button>
@@ -89,3 +157,29 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   );
 }
 
+
+export type TodayPlan = { today: string; items: (Pick<Material, 'id' | 'code' | 'title' | 'kind' | 'subject' | 'cover_url' | 'progress_unit' | 'pages_done' | 'target_date' | 'pass_no'> & { plan: Plan })[] };
+
+/** 오늘 할 분량: every item with a target date, with today's share and how far along it is. */
+export function TodayPlanList({ data, onOpen }: { data: TodayPlan | undefined; onOpen?: (id: string) => void }) {
+  if (!data?.items.length) return null;
+  return (
+    <div className="today-plan">
+      {data.items.map((x) => {
+        const p = x.plan;
+        const pct = p.total ? Math.min(100, Math.round((p.done / p.total) * 100)) : 0;
+        const body = (
+          <>
+            <span className="tp-main">
+              <b>{x.title}</b>
+              <small>{[x.subject, (x.pass_no ?? 1) > 1 ? `${x.pass_no}회독` : '', `${p.done}/${p.total}${p.unit}`].filter(Boolean).join(' · ')}</small>
+              <span className="mat-progress"><i style={{ width: `${pct}%` }} /></span>
+            </span>
+            <span className={`tp-left${p.leftToday ? '' : ' ok'}${p.late ? ' late' : ''}`}><span className="tp-num">{p.leftToday ? <><b>{p.leftToday}</b>{p.unit}</> : '✓'}</span><small>{p.late ? '지남' : p.daysLeft === 1 ? '오늘까지' : `D-${(p.daysLeft ?? 1) - 1}`}</small></span>
+          </>
+        );
+        return onOpen ? <button key={x.id} type="button" className="tp-row" onClick={() => onOpen(x.id)}>{body}</button> : <div key={x.id} className="tp-row">{body}</div>;
+      })}
+    </div>
+  );
+}

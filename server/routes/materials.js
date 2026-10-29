@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
-import { studyDate, todayKST } from '../lib/dates.js';
+import { addDays, diffDays, studyDate, todayKST } from '../lib/dates.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { withDefaults } from './me.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
@@ -34,6 +34,8 @@ const fields = z.object({
   pages_done: z.number().int().min(0).max(5000).nullable().default(null),
   // Progress counted by page (p.120) or by 회차 (3회).
   progress_unit: z.enum(['page', 'round']).default('page'),
+  // Finish by this day: the pages (or 회차, or 단원) left are spread over the days until then.
+  target_date: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
   lent_to: zText(60).default(''),
   note: zText(2000).default(''),
   // Codes already printed on the item (a publisher's QR or barcode) that should find it too.
@@ -64,14 +66,80 @@ async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
 
-const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, created_at, updated_at`;
+const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, created_at, updated_at`;
 
 router.get('/', async (req, res) => {
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
 });
 
 /* Sittings: scan → start → finish with the page reached ---------------------------------- */
-const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes`;
+const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes, s.pass_no, s.note`;
+
+/**
+ * Where an item stands against its target date (Todait-style spreading): today's share is worked out from where
+ * the day started, so it does not shrink while you study, and a missed day is spread over the days that are left.
+ * Counted in pages (or 회차), or in 단원 when no total is set.
+ */
+export function planOf(/** @type {any} */ m, /** @type {{ doneToday: number, unitsTotal: number, unitsDone: number, unitsToday: number, perDayPace: number | null }} */ x, /** @type {string} */ today) {
+  const byUnits = !m.pages_total && x.unitsTotal > 0;
+  const total = byUnits ? x.unitsTotal : m.pages_total;
+  const done = byUnits ? x.unitsDone : (m.pages_done ?? 0);
+  const doneToday = byUnits ? x.unitsToday : x.doneToday;
+  const unit = byUnits ? '단원' : m.progress_unit === 'round' ? '회' : '쪽';
+  if (!total) return { unit, total: null, done, doneToday, remaining: null, daysLeft: null, perDay: null, leftToday: null, finishBy: null };
+  const remaining = Math.max(0, total - done);
+  // Estimated finish at the recent pace (last 14 days).
+  const finishBy = remaining === 0 ? today : x.perDayPace && x.perDayPace > 0 ? addDays(today, Math.ceil(remaining / x.perDayPace)) : null;
+  if (!m.target_date) return { unit, total, done, doneToday, remaining, daysLeft: null, perDay: null, leftToday: null, finishBy };
+  const daysLeft = Math.max(1, diffDays(today, m.target_date) + 1);
+  const atDayStart = Math.max(0, total - (done - doneToday));
+  const perDay = Math.ceil(atDayStart / daysLeft);
+  return { unit, total, done, doneToday, remaining, daysLeft, perDay, leftToday: Math.max(0, perDay - doneToday), finishBy, late: m.target_date < today && remaining > 0 };
+}
+
+/** What a set of items did today and lately: progress today, 단원 counts, pace over the last 14 days. */
+async function progressFacts(/** @type {string} */ userId, /** @type {string[]} */ ids, /** @type {string} */ today, /** @type {number} */ reset) {
+  if (!ids.length) return new Map();
+  const shift = `${reset} hours`;
+  const [sess, units] = await Promise.all([
+    many(
+      `SELECT material_id,
+              COALESCE(sum(GREATEST(0, page_to - COALESCE(page_from, 0))) FILTER (WHERE ((started_at AT TIME ZONE 'Asia/Seoul') - $3::interval)::date = $2::date), 0)::int AS today,
+              COALESCE(sum(GREATEST(0, page_to - COALESCE(page_from, 0))) FILTER (WHERE started_at > now() - interval '14 days'), 0)::int AS recent,
+              COALESCE(sum(minutes), 0)::int AS minutes, count(*)::int AS sittings,
+              COALESCE(sum(GREATEST(0, page_to - COALESCE(page_from, 0))), 0)::int AS moved
+         FROM material_sessions WHERE user_id=$1 AND material_id = ANY($4::uuid[]) AND ended_at IS NOT NULL GROUP BY material_id`,
+      [userId, today, shift, ids],
+    ),
+    many(
+      `SELECT material_id, count(*)::int AS total, count(*) FILTER (WHERE done)::int AS done,
+              count(*) FILTER (WHERE done AND ((done_at AT TIME ZONE 'Asia/Seoul') - $3::interval)::date = $2::date)::int AS today
+         FROM material_units WHERE user_id=$1 AND material_id = ANY($4::uuid[]) GROUP BY material_id`,
+      [userId, today, shift, ids],
+    ),
+  ]);
+  const out = new Map();
+  for (const id of ids) {
+    const a = sess.find((r) => r.material_id === id);
+    const u = units.find((r) => r.material_id === id);
+    out.set(id, {
+      doneToday: a?.today ?? 0,
+      perDayPace: a?.recent ? a.recent / 14 : null,
+      minutes: a?.minutes ?? 0,
+      sittings: a?.sittings ?? 0,
+      perHour: a?.minutes ? Math.round(((a.moved ?? 0) / a.minutes) * 60) : null,
+      unitsTotal: u?.total ?? 0,
+      unitsDone: u?.done ?? 0,
+      unitsToday: u?.today ?? 0,
+    });
+  }
+  return out;
+}
+
+async function dayInfo(/** @type {string} */ userId) {
+  const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
+  return { reset, today: todayKST(reset) };
+}
 
 /* The scan actions, shared by the signed-in routes and the link-based quick scan (/calendar/feed/<token>.scan). */
 export const scanActions = {
@@ -129,21 +197,32 @@ export const scanActions = {
     const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [id, userId]);
     if (!m) throw notFound('자료를 찾을 수 없어요.');
     await exec(`UPDATE material_sessions SET ended_at=now(), minutes=GREATEST(0, round(extract(epoch from now()-started_at)/60))::int WHERE user_id=$1 AND ended_at IS NULL`, [userId]);
-    const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from) VALUES($1,$2,$3,$4) RETURNING id, started_at, page_from`, [uuid(), userId, m.id, m.pages_done]);
+    const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from,pass_no) VALUES($1,$2,$3,$4,$5) RETURNING id, started_at, page_from, pass_no`, [uuid(), userId, m.id, m.pages_done, m.pass_no]);
     if (m.status === 'new') await exec(`UPDATE materials SET status='doing', updated_at=now() WHERE id=$1`, [m.id]);
     return { ...row, material: { ...m, status: m.status === 'new' ? 'doing' : m.status } };
   },
   /** Finish a sitting: the page reached (books) or whether it is done (printouts). Counts as study time too. */
   async finish(/** @type {string} */ userId, /** @type {string} */ sid, /** @type {unknown} */ body) {
-    const b = parse(z.object({ page_to: z.number().int().min(0).max(5000).nullable().optional(), done: z.boolean().optional() }), body ?? {});
+    const b = parse(z.object({
+      page_to: z.number().int().min(0).max(5000).nullable().optional(),
+      done: z.boolean().optional(),
+      // A line about the sitting ("3단원 어려움") and the 단원 finished in it.
+      note: z.string().trim().max(500).optional(),
+      units: z.array(z.string().uuid()).max(100).optional(),
+    }), body ?? {});
     const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [sid, userId]);
     if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');
     const started = new Date(s.started_at);
     const ended = s.ended_at ? new Date(s.ended_at) : new Date();
     const minutes = Math.max(0, Math.min(720, Math.round((ended.getTime() - started.getTime()) / 60000)));
     const pageTo = b.page_to ?? s.page_to ?? null;
-    await exec('UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4 WHERE id=$1', [s.id, ended, minutes, pageTo]);
-    const finished = b.done === true || (s.kind === 'book' && s.pages_total && pageTo != null && pageTo >= s.pages_total);
+    await exec('UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4, note=COALESCE($5, note) WHERE id=$1', [s.id, ended, minutes, pageTo, b.note ?? null]);
+    if (b.units?.length) await exec('UPDATE material_units SET done=true, done_at=now() WHERE user_id=$1 AND material_id=$2 AND id = ANY($3::uuid[]) AND NOT done', [userId, s.material_id, b.units]);
+    const units = await one('SELECT count(*)::int AS total, count(*) FILTER (WHERE done)::int AS done FROM material_units WHERE material_id=$1', [s.material_id]);
+    const finished = b.done === true
+      || (s.kind === 'book' && s.pages_total && pageTo != null && pageTo >= s.pages_total)
+      // Followed by 단원 only: done when the last one is ticked.
+      || (!s.pages_total && Number(units?.total) > 0 && units?.done === units?.total);
     await exec(
       `UPDATE materials SET pages_done=COALESCE($2, pages_done), status=CASE WHEN $3 THEN 'done' ELSE CASE WHEN status='new' THEN 'doing' ELSE status END END, updated_at=now() WHERE id=$1`,
       [s.material_id, pageTo, Boolean(finished)],
@@ -158,6 +237,21 @@ export const scanActions = {
     }
     return { minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished) };
   },
+  /** 단원 of an item, in order. */
+  async units(/** @type {string} */ userId, /** @type {string} */ id) {
+    if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
+    return many('SELECT id, title, done, sort FROM material_units WHERE user_id=$1 AND material_id=$2 ORDER BY sort, created_at', [userId, id]);
+  },
+  /** Totals, pace and the plan for one item (shown before starting). */
+  async insight(/** @type {string} */ userId, /** @type {string} */ id) {
+    if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
+    const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [id, userId]);
+    if (!m) throw notFound('자료를 찾을 수 없어요.');
+    const { reset, today } = await dayInfo(userId);
+    const f = (await progressFacts(userId, [m.id], today, reset)).get(m.id);
+    const next = await one('SELECT id, title FROM material_units WHERE material_id=$1 AND NOT done ORDER BY sort, created_at LIMIT 1', [m.id]);
+    return { minutes: f.minutes, sittings: f.sittings, perHour: f.perHour, plan: planOf(m, f, today), nextUnit: next ?? null };
+  },
   /** Just the status (다 함 / 보관 …) from the scan screen. */
   async status(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ status) {
     const st = parse(z.enum(STATUS), status);
@@ -171,6 +265,62 @@ router.get('/active', async (req, res) => { res.json(await scanActions.active(re
 router.get('/:id/history', async (req, res) => { res.json(await scanActions.history(req.session.userId, req.params.id)); });
 router.post('/:id/start', async (req, res) => { res.status(201).json(await scanActions.start(req.session.userId, req.params.id)); });
 router.post('/sessions/:sid/finish', async (req, res) => { res.json(await scanActions.finish(req.session.userId, req.params.sid, req.body)); });
+router.get('/:id/units', async (req, res) => { res.json(await scanActions.units(req.session.userId, req.params.id)); });
+router.get('/:id/insight', async (req, res) => { res.json(await scanActions.insight(req.session.userId, req.params.id)); });
+
+/** Add 단원: one per line (a table of contents pasted in works). */
+router.post('/:id/units', async (req, res) => {
+  const { titles } = parse(z.object({ titles: z.array(z.string().trim().min(1).max(120)).min(1).max(200) }), req.body);
+  const m = await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!m) throw notFound('자료를 찾을 수 없어요.');
+  const base = Number((await one('SELECT COALESCE(max(sort), 0)::int AS n FROM material_units WHERE material_id=$1', [m.id]))?.n || 0);
+  const count = Number((await one('SELECT count(*)::int AS c FROM material_units WHERE material_id=$1', [m.id]))?.c || 0);
+  if (count + titles.length > 300) throw badRequest('단원은 300개까지 넣을 수 있어요.');
+  for (const [i, title] of titles.entries()) {
+    await exec('INSERT INTO material_units(id,user_id,material_id,title,sort) VALUES($1,$2,$3,$4,$5)', [uuid(), req.session.userId, m.id, title, base + i + 1]);
+  }
+  res.status(201).json(await scanActions.units(req.session.userId, m.id));
+});
+
+router.patch('/units/:uid', async (req, res) => {
+  const b = parse(z.object({ done: z.boolean().optional(), title: z.string().trim().min(1).max(120).optional() }), req.body);
+  const row = await one(
+    `UPDATE material_units SET done=COALESCE($3, done), done_at=CASE WHEN $3 IS TRUE AND NOT done THEN now() WHEN $3 IS FALSE THEN NULL ELSE done_at END, title=COALESCE($4, title)
+     WHERE id=$1 AND user_id=$2 RETURNING id, title, done, sort, material_id`,
+    [req.params.uid, req.session.userId, b.done ?? null, b.title ?? null],
+  );
+  if (!row) throw notFound('단원을 찾을 수 없어요.');
+  res.json(row);
+});
+
+router.delete('/units/:uid', async (req, res) => {
+  if (!(await exec('DELETE FROM material_units WHERE id=$1 AND user_id=$2', [req.params.uid, req.session.userId]))) throw notFound('단원을 찾을 수 없어요.');
+  res.json({ ok: true });
+});
+
+/** 다음 회독: start the book again from the beginning, counting the pass. */
+router.post('/:id/next-pass', async (req, res) => {
+  const row = await one(
+    `UPDATE materials SET pass_no=pass_no+1, pages_done=0, status='doing', updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
+    [req.params.id, req.session.userId],
+  );
+  if (!row) throw notFound('자료를 찾을 수 없어요.');
+  await exec('UPDATE material_units SET done=false, done_at=NULL WHERE material_id=$1', [row.id]);
+  res.json(row);
+});
+
+/** Today's share for every item that has a target date (오늘 할 분량), most behind first. */
+router.get('/today', async (req, res) => {
+  const userId = req.session.userId;
+  const { reset, today } = await dayInfo(userId);
+  const rows = await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND target_date IS NOT NULL AND status NOT IN ('done','filed') ORDER BY target_date LIMIT 50`, [userId]);
+  const facts = await progressFacts(userId, rows.map((r) => r.id), today, reset);
+  const out = rows.map((m) => ({ id: m.id, code: m.code, title: m.title, kind: m.kind, subject: m.subject, cover_url: m.cover_url, progress_unit: m.progress_unit, pages_done: m.pages_done, target_date: m.target_date, pass_no: m.pass_no, plan: planOf(m, facts.get(m.id), today) }))
+    .filter((x) => x.plan.total)
+    .sort((a, b) => Number((b.plan.leftToday ?? 0) > 0) - Number((a.plan.leftToday ?? 0) > 0) || (a.plan.daysLeft ?? 999) - (b.plan.daysLeft ?? 999));
+  res.json({ today, items: out });
+});
+
 router.get('/open', async (req, res) => { res.json(await scanActions.open(req.session.userId)); });
 router.post('/match', async (req, res) => { res.json(await scanActions.match(req.session.userId, req.body?.text)); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });
@@ -252,9 +402,9 @@ router.post('/', async (req, res) => {
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = await nextCode(userId, b.kind);
     const row = await one(
-      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
-      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit],
+      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
+      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date],
     );
     if (row) return res.status(201).json(row);
   }
@@ -266,9 +416,9 @@ router.patch('/:id', async (req, res) => {
   if (!old) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
   res.json(await one(
-    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,updated_at=now()
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,updated_at=now()
      WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
-    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit],
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date],
   ));
 });
 
