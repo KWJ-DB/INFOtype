@@ -139,6 +139,16 @@ async function fromNationalLibrary(/** @type {string} */ isbn) {
   return { title: String(d.TITLE).slice(0, 200), author: String(d.AUTHOR || '').slice(0, 120), publisher: String(d.PUBLISHER || '').slice(0, 120), pages_total: pagesOf(d.PAGE), cover_url: https(d.TITLE_URL), source: '국립중앙도서관' };
 }
 
+/** 카카오 책 검색 (uses the Kakao REST key the site already has): strong on Korean books, no page count. */
+async function fromKakao(/** @type {string} */ isbn) {
+  const key = config.kakao.restKey;
+  if (!key) return null;
+  const r = await fetch(`https://dapi.kakao.com/v3/search/book?target=isbn&query=${isbn}`, { headers: { Authorization: `KakaoAK ${key}` }, signal: AbortSignal.timeout(8000) });
+  const d = (await r.json().catch(() => null))?.documents?.[0];
+  if (!d?.title) return null;
+  return { title: String(d.title).slice(0, 200), author: (d.authors || []).join(', ').slice(0, 120), publisher: String(d.publisher || '').slice(0, 120), pages_total: null, cover_url: https(d.thumbnail), source: '카카오 책 검색' };
+}
+
 async function fromGoogleBooks(/** @type {string} */ isbn) {
   const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`, { signal: AbortSignal.timeout(8000) });
   const v = (await r.json().catch(() => null))?.items?.[0]?.volumeInfo;
@@ -153,20 +163,24 @@ async function fromOpenLibrary(/** @type {string} */ isbn) {
   return { title: String(v.title).slice(0, 200), author: (v.authors || []).map((/** @type {any} */ a) => a.name).join(', ').slice(0, 120), publisher: (v.publishers || []).map((/** @type {any} */ p) => p.name).join(', ').slice(0, 120), pages_total: Number(v.number_of_pages) || null, cover_url: https(v.cover?.medium), source: 'Open Library' };
 }
 
-/** Book details for an ISBN: 국립중앙도서관 first (Korean books), then Google Books, then Open Library. */
+/** Book details for an ISBN: 국립중앙도서관 (with NL_API_KEY), 카카오 책 검색, Google Books, then Open Library. */
 router.get('/isbn/:isbn', async (req, res) => {
   const isbn = String(req.params.isbn || '').replace(/[^0-9X]/gi, '');
   if (!/^(\d{9}[\dX]|\d{13})$/i.test(isbn)) throw badRequest('ISBN은 10자리나 13자리 숫자예요.');
   let failed = 0;
-  for (const source of [fromNationalLibrary, fromGoogleBooks, fromOpenLibrary]) {
+  const sources = [fromNationalLibrary, fromKakao, fromGoogleBooks, fromOpenLibrary];
+  for (const source of sources) {
     try {
       const found = await source(isbn);
-      if (found) return res.json({ isbn, ...found });
+      if (!found) continue;
+      // Kakao has no page count: borrow it from Google Books when it knows the book.
+      if (!found.pages_total) found.pages_total = (await fromGoogleBooks(isbn).catch(() => null))?.pages_total ?? null;
+      return res.json({ isbn, ...found });
     } catch {
       failed++;
     }
   }
-  if (failed === 3) throw upstream('책 정보를 가져오지 못했어요. 직접 입력해 주세요.');
+  if (failed === sources.length) throw upstream('책 정보를 가져오지 못했어요. 직접 입력해 주세요.');
   throw notFound(config.nlApiKey || process.env.NL_API_KEY ? '이 ISBN의 책 정보를 찾지 못했어요. 직접 입력해 주세요.' : '책 정보를 찾지 못했어요. 국립중앙도서관 API 키(NL_API_KEY)를 넣으면 국내 책도 찾을 수 있어요.');
 });
 
