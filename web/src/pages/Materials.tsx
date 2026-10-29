@@ -13,7 +13,7 @@ export type Status = 'new' | 'doing' | 'done' | 'filed';
 export type Material = {
   id: string; kind: Kind; code: string; title: string; subject: string; isbn: string; author: string; publisher: string;
   cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
-  lent_to: string; note: string; created_at: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
+  lent_to: string; note: string; created_at: string; updated_at?: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
 };
 /** Books are followed by page (p.120) or by 회차 (3회): 모의고사, 회차별 문제집. */
 export type Unit = 'page' | 'round';
@@ -123,7 +123,9 @@ export default function Materials() {
   const list = useMemo(() => {
     const words = q.trim().toLowerCase();
     return (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (status === 'all' || (status === 'done') === isDone(m.status))
-      && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn].some((v) => v.toLowerCase().includes(words))));
+      && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn, m.page_text ?? '', ...(m.alt_codes ?? [])].some((v) => v.toLowerCase().includes(words))))
+      // Not finished first, then the ones touched most recently.
+      .sort((a, b) => Number(isDone(a.status)) - Number(isDone(b.status)) || (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
   }, [data, kind, status, q]);
 
   async function onScanned(code: string, viaCamera: boolean) {
@@ -162,7 +164,7 @@ export default function Materials() {
       <div className="row-wrap" style={{ margin: '10px 0' }}>
         <label className="input-icon grow" style={{ position: 'relative', flex: '1 1 200px' }}>
           <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }} />
-          <input className="input" style={{ paddingLeft: 36, width: '100%' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 과목, 코드, 보관 위치로 찾기" aria-label="자료 찾기" />
+          <input className="input" style={{ paddingLeft: 36, width: '100%' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 과목, 코드, 위치, 첫 장 글자로 찾기" aria-label="자료 찾기" />
         </label>
       </div>
       <div className="mat-chips">
@@ -182,7 +184,7 @@ export default function Materials() {
                 <MatThumb m={m} />
                 <span className="mat-main">
                   <b>{m.title}</b>
-                  <small>{[m.subject, m.kind === 'book' ? m.author : '', m.location && `📍${m.location}`].filter(Boolean).join(' · ')}</small>
+                  <small>{[m.subject, m.kind === 'book' && (m.pages_done || m.pages_total) ? `${at(m, m.pages_done)}${m.pages_total ? ` / ${m.pages_total}${unitWord(m)}` : ''}` : '', m.location && `📍${m.location}`].filter(Boolean).join(' · ')}</small>
                   {m.kind === 'book' && m.pages_total ? <span className="mat-progress"><i style={{ width: `${Math.min(100, Math.round(((m.pages_done ?? 0) / m.pages_total) * 100))}%` }} /></span> : null}
                 </span>
                 <span className="mat-side">

@@ -202,6 +202,14 @@ export async function publicFeed(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     return res.type('font/woff2').sendFile(fileURLToPath(new URL(`../assets/fonts/Pretendard-${font[1]}.subset.woff2`, import.meta.url)));
   }
+  // A cover photo taken in the app, for the quick-scan page opened by link (no sign-in there).
+  const cover = /^([A-Za-z0-9_-]{20,})\.cover-([0-9a-f-]{36})$/.exec(file);
+  if (cover) {
+    const row = await one('SELECT m.cover_image FROM materials m JOIN users u ON u.id=m.user_id WHERE u.calendar_token=$1 AND m.id=$2 AND m.cover_image IS NOT NULL', [cover[1], cover[2]]);
+    if (!row) return res.status(404).send('Not found');
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    return res.type('image/jpeg').send(row.cover_image);
+  }
   const kind = /\.(json|txt|html|png|live|week|webmanifest)$/.exec(file)?.[1];
   // <token>.ics = everything; <token>.school.ics / .academy.ics / .home.ics = one of the three calendars.
   const group = /** @type {'school' | 'academy' | 'home' | undefined} */ (/\.(school|academy|home)\.ics$/.exec(file)?.[1]);
@@ -403,6 +411,21 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
   res.setHeader('Cache-Control', 'no-store');
   const b = req.body ?? {};
   const { scanActions } = await import('./materials.js');
+  // In-app cover photos sit behind sign-in; on this page they come through the link instead.
+  const token = m[1];
+  /** @param {any} v */
+  const relink = (v) => {
+    if (Array.isArray(v)) return v.map(relink);
+    if (v && typeof v === 'object') {
+      const out = { ...v };
+      for (const k of ['cover_url']) if (typeof out[k] === 'string' && out[k].startsWith('/api/materials/')) out[k] = `/calendar/feed/${token}.cover-${out[k].split('/')[3]}?${out[k].split('?')[1] || ''}`;
+      if (out.material) out.material = relink(out.material);
+      return out;
+    }
+    return v;
+  };
+  const json = res.json.bind(res);
+  res.json = (/** @type {any} */ body) => json(relink(body));
   switch (b.action) {
     case 'active': return res.json(await scanActions.active(user.id));
     case 'lookup': return res.json(await scanActions.lookup(user.id, String(b.code || '')));

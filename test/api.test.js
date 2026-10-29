@@ -1364,7 +1364,7 @@ test('printout without a label: found by a QR already on it, by the text on its 
 
 test('books by 회차, and a cover photo taken in the app', async () => {
   const c = new Client(base);
-  await c.login();
+  const uid = await c.login();
   const b = (await c.post('/api/materials', { kind: 'book', title: '수능 모의고사', progress_unit: 'round', pages_total: 10 })).data;
   assert.equal(b.progress_unit, 'round');
   const s = (await c.post(`/api/materials/${b.id}/start`, {})).data;
@@ -1381,4 +1381,12 @@ test('books by 회차, and a cover photo taken in the app', async () => {
   assert.equal(again.data.cover_url, put.data.cover_url);
   const got = await c.get(put.data.cover_url);
   assert.equal(got.status, 200);
+  // On the quick-scan link page the photo comes through the link, not the signed-in API.
+  const token = (await pool.query('SELECT calendar_token FROM users WHERE id=$1', [uid])).rows[0].calendar_token;
+  const found = await (await fetch(`${base}/calendar/feed/${token}.scan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'lookup', code: b.code }) })).json();
+  assert.match(found.cover_url, new RegExp(`^/calendar/feed/${token}\\.cover-${b.id}\\?v=\\d+$`));
+  const pic = await fetch(`${base}${found.cover_url}`);
+  assert.equal(pic.status, 200);
+  assert.equal(pic.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await fetch(`${base}/calendar/feed/${'y'.repeat(30)}.cover-${b.id}`)).status, 404);
 });
