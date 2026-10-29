@@ -125,7 +125,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="shell">
       <aside className="sidebar" aria-label="주 메뉴">
         <div className="brand">
-          <img className="brand-mark" src="/favicon.svg?v=11" alt="" />
+          <img className="brand-mark" src="/favicon.svg?v=12" alt="" />
           <span className="brand-name">INFOtype</span>
         </div>
         <button className="search-trigger" onClick={() => setPalette(true)} aria-label="검색하거나 이동">
@@ -161,7 +161,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="mobile-top">
         <div className="brand" style={{ padding: 0 }}>
-          <img className="brand-mark" src="/favicon.svg?v=11" alt="" />
+          <img className="brand-mark" src="/favicon.svg?v=12" alt="" />
           INFOtype
         </div>
         <div className="row">
