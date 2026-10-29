@@ -2242,3 +2242,4 @@ button.tp-row:hover { background: var(--surface-2); }
 .scan-card .start-head .book-blank.lg b { font-size: 12px; padding: 7px 6px 0; }
 .scan-card .start-head .book-blank.lg small { font-size: 9px; padding: 5px 6px 4px; }
 .scan-card .start-head .book-blank.lg i { width: 7px; }
+.brand-link { color: inherit; text-decoration: none; cursor: pointer; }

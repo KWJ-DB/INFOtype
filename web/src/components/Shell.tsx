@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Flame, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
@@ -125,10 +125,10 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="주 메뉴">
-        <div className="brand">
-          <img className="brand-mark" src="/favicon.svg?v=12" alt="" />
+        <Link to="/" className="brand brand-link" aria-label="INFOtype 홈으로">
+          <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
           <span className="brand-name">INFOtype</span>
-        </div>
+        </Link>
         <button className="search-trigger" onClick={() => setPalette(true)} aria-label="검색하거나 이동">
           <Search size={16} /> <span className="search-label">검색하거나 이동</span>
           <kbd>{isMac ? '⌘K' : 'Ctrl K'}</kbd>
@@ -161,10 +161,10 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="mobile-top">
-        <div className="brand" style={{ padding: 0 }}>
-          <img className="brand-mark" src="/favicon.svg?v=12" alt="" />
+        <Link to="/" className="brand brand-link" style={{ padding: 0 }} aria-label="INFOtype 홈으로">
+          <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
           INFOtype
-        </div>
+        </Link>
         <div className="row">
           <button className="icon-btn" onClick={() => setPalette(true)} aria-label="검색">
             <Search />
