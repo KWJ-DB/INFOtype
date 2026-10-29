@@ -31,6 +31,7 @@ import studyRoutes from './routes/study.js';
 import importRoutes from './routes/import.js';
 import lectureRoutes from './routes/lectures.js';
 import dailyRoutes from './routes/daily.js';
+import materialRoutes from './routes/materials.js';
 import greenlampRoutes from './routes/greenlamp.js';
 
 export function createApp() {
@@ -47,7 +48,7 @@ export function createApp() {
           objectSrc: ["'none'"],
           scriptSrc: ["'self'"],
           styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com', 'https://books.google.com', 'https://books.googleusercontent.com'],
           connectSrc: ["'self'", 'https://www.googleapis.com'],
           fontSrc: ["'self'", 'data:'],
           frameSrc: ["'self'", 'blob:', 'https://www.youtube-nocookie.com'],
@@ -110,6 +111,7 @@ export function createApp() {
   app.use('/api/import', importRoutes);
   app.use('/api/lectures', lectureRoutes);
   app.use('/api', dailyRoutes);
+  app.use('/api/materials', materialRoutes);
   app.use('/api', studyRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 

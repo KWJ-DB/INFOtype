@@ -1240,3 +1240,26 @@ test('반복 숙제: tasks are made for the chosen weekdays and placed on their 
   await c.del(`/api/tasks/routines/${r.data.id}`);
   assert.equal((await c.get('/api/tasks')).data.filter((t) => t.title === '영어 숙제' && t.due_date >= today && !t.completed).length, 0);
 });
+
+test('자료함: codes are issued per kind, found again by code or ISBN, and edited', async () => {
+  const c = new Client(base);
+  await c.login();
+  const p1 = (await c.post('/api/materials', { kind: 'print', title: '수학 단원평가 1', subject: '수학', location: '파란 파일' })).data;
+  const p2 = (await c.post('/api/materials', { kind: 'print', title: '영어 본문 정리' })).data;
+  const b1 = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학 3-2', isbn: '978-89-6747-1234', pages_total: 300 })).data;
+  assert.equal(p1.code, 'P-0001');
+  assert.equal(p2.code, 'P-0002');
+  assert.equal(b1.code, 'B-0001');
+  assert.equal(b1.isbn, '978896747 1234'.replace(' ', ''));
+  assert.equal((await c.get('/api/materials/lookup/p-0002')).data.title, '영어 본문 정리');
+  assert.equal((await c.get('/api/materials/lookup/9788967471234')).data.code, 'B-0001');
+  assert.equal((await c.get('/api/materials/lookup/X-9999')).status, 404);
+  const done = (await c.patch(`/api/materials/${p1.id}`, { status: 'done', pages_done: 2 })).data;
+  assert.equal(done.status, 'done');
+  assert.equal(done.location, '파란 파일');
+  assert.equal((await c.get('/api/materials')).data.length, 3);
+  assert.equal((await c.get('/api/materials/isbn/123')).status, 400);
+  const other = new Client(base);
+  await other.login();
+  assert.equal((await other.get('/api/materials/lookup/P-0001')).status, 404);
+});

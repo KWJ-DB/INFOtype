@@ -14,6 +14,7 @@ const Today = lazy(() => import('./pages/Today'));
 const QrApprove = lazy(() => import('./pages/QrApprove'));
 const Supplies = lazy(() => import('./pages/Supplies'));
 const Habits = lazy(() => import('./pages/Habits'));
+const Materials = lazy(() => import('./pages/Materials'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 const Tasks = lazy(() => import('./pages/Tasks'));
 const Assessments = lazy(() => import('./pages/Assessments'));
@@ -142,6 +143,7 @@ export function App() {
             <Route path="/qr" element={<QrApprove />} />
             <Route path="/supplies" element={<Supplies />} />
             <Route path="/habits" element={<Habits />} />
+            <Route path="/materials" element={<Materials />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/study" element={<Study />} />
             <Route path="/lectures" element={<Lectures />} />

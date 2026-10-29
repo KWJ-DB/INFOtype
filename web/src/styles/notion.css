@@ -2056,3 +2056,45 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .all-menu-arrow { display: none !important; }
   .all-menu-content { gap: 10px !important; }
 }
+
+/* 자료함 */
+.mat-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; }
+.mat-chips button { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.mat-chips button.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.mat-list { display: grid; }
+.mat-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mat-row:first-child { border-top: 0; }
+.mat-row:hover { background: var(--surface-2); }
+.mat-cover { width: 40px; height: 54px; object-fit: cover; border-radius: 5px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.mat-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--g1-soft); color: var(--g1); }
+.mat-icon.k-book { background: var(--g2-soft); color: var(--g2); }
+.mat-main { display: grid; gap: 2px; min-width: 0; }
+.mat-main b { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mat-main small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mat-progress { display: block; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 3px; max-width: 180px; }
+.mat-progress i { display: block; height: 100%; background: var(--g2); }
+.mat-side { display: grid; justify-items: end; gap: 4px; }
+.mat-side code { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+.mat-status { font-size: 11.5px; font-weight: 750; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+.mat-status.s-new { background: var(--g1-soft); color: var(--g1); }
+.mat-status.s-doing { background: var(--warn-soft); color: var(--warn); }
+.mat-status.s-done { background: var(--ok-soft); color: var(--ok); }
+.mat-barcode { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; border-radius: 12px; background: #fff; }
+.mat-barcode svg { max-width: 100%; height: 48px; }
+.mat-barcode code { color: #111; font-weight: 800; letter-spacing: .08em; }
+.mat-pick { display: grid; gap: 6px; max-height: 40vh; overflow: auto; }
+.scan-box { position: relative; border-radius: 16px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+.scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-line { position: absolute; left: 12%; right: 12%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 10px #ff3b30; }
+.label-sheet { display: none; }
+@media print {
+  body:has(.label-sheet) > *:not(.label-sheet) { display: none !important; }
+  .label-sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; width: 100%; }
+  .label { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 33mm; padding: 2mm 3mm; border: 0.2mm dashed #bbb; break-inside: avoid; color: #111; }
+  .label svg { width: 100%; height: 13mm; }
+  .label-text { display: grid; text-align: center; line-height: 1.15; }
+  .label-text b { font-size: 11pt; letter-spacing: .06em; }
+  .label-text span { font-size: 8.5pt; max-width: 58mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label-text small { font-size: 7pt; color: #555; }
+  @page { size: A4; margin: 10mm 8mm; }
+}
