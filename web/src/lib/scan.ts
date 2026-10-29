@@ -1,0 +1,130 @@
+/**
+ * Camera code reader for 자료함 labels (QR and Code 128), book ISBNs (EAN-13) and codes already printed on worksheets.
+ *
+ * Why not the library's one-liner: it opens the camera at a low resolution and looks at the whole frame twice a second,
+ * so thin printed barcodes were often missed. Here the camera opens at full HD with continuous focus, and every ~90 ms
+ * the middle of the picture (where the box is) is read at full detail; every few frames the whole picture and a
+ * sideways copy are read too. Phones that have the built-in BarcodeDetector (Chrome on Android) use it first.
+ */
+
+type Hit = (text: string) => void;
+export type ScanControls = {
+  stop: () => void;
+  /** Present when the camera has a flashlight. */
+  torch?: (on: boolean) => Promise<void>;
+  /** Present when the camera can zoom; values from the camera's own range. */
+  zoom?: { min: number; max: number; set: (v: number) => Promise<void> };
+};
+
+type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
+
+async function nativeDetector(): Promise<Detector | null> {
+  const BD = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
+  if (!BD) return null;
+  try {
+    const supported = (await BD.getSupportedFormats?.()) ?? [];
+    const want = ['qr_code', 'code_128', 'ean_13', 'ean_8', 'code_39', 'upc_a', 'data_matrix'].filter((f) => supported.includes(f));
+    return want.length ? new BD({ formats: want }) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function zxingReader() {
+  const lib = await import('@zxing/library');
+  const { HTMLCanvasElementLuminanceSource } = await import('@zxing/browser');
+  const hints = new Map();
+  hints.set(lib.DecodeHintType.POSSIBLE_FORMATS, [
+    lib.BarcodeFormat.QR_CODE, lib.BarcodeFormat.CODE_128, lib.BarcodeFormat.EAN_13, lib.BarcodeFormat.EAN_8,
+    lib.BarcodeFormat.CODE_39, lib.BarcodeFormat.UPC_A, lib.BarcodeFormat.DATA_MATRIX,
+  ]);
+  hints.set(lib.DecodeHintType.TRY_HARDER, true);
+  const reader = new lib.MultiFormatReader();
+  reader.setHints(hints);
+  return (canvas: HTMLCanvasElement): string | null => {
+    try {
+      const bitmap = new lib.BinaryBitmap(new lib.HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
+      return reader.decode(bitmap).getText();
+    } catch {
+      return null; // nothing in this frame
+    } finally {
+      reader.reset();
+    }
+  };
+}
+
+export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise<ScanControls> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+  });
+  const track = stream.getVideoTracks()[0];
+  type Caps = MediaTrackCapabilities & { torch?: boolean; zoom?: { min: number; max: number }; focusMode?: string[] };
+  const caps = (track.getCapabilities?.() ?? {}) as Caps;
+  if (caps.focusMode?.includes('continuous')) {
+    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => undefined);
+  }
+  video.srcObject = stream;
+  video.setAttribute('playsinline', 'true');
+  video.muted = true;
+  await video.play().catch(() => undefined);
+
+  const native = await nativeDetector();
+  const zxing = await zxingReader();
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  let stopped = false;
+  let frame = 0;
+
+  /** Draw part of the frame (fractions of the picture), at most `maxW` pixels wide, optionally turned 90°. */
+  const grab = (x: number, y: number, w: number, h: number, maxW: number, turn = false) => {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const sx = vw * x, sy = vh * y, sw = vw * w, sh = vh * h;
+    const scale = Math.min(1, maxW / sw);
+    const cw = Math.round(sw * scale), ch = Math.round(sh * scale);
+    canvas.width = turn ? ch : cw;
+    canvas.height = turn ? cw : ch;
+    ctx.save();
+    if (turn) { ctx.translate(ch, 0); ctx.rotate(Math.PI / 2); }
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
+    ctx.restore();
+    return canvas;
+  };
+
+  const tick = async () => {
+    if (stopped) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      frame++;
+      // Most frames: the middle band where the box is, at full detail. Every 3rd: the whole picture; every 5th: sideways.
+      const which = frame % 5 === 0 ? 'turn' : frame % 3 === 0 ? 'full' : 'middle';
+      const c = which === 'middle' ? grab(0.1, 0.2, 0.8, 0.6, 1400) : which === 'full' ? grab(0, 0, 1, 1, 1280) : grab(0.15, 0.1, 0.7, 0.8, 1200, true);
+      let text: string | null = null;
+      if (native) {
+        try { text = (await native.detect(c))[0]?.rawValue ?? null; } catch { /* fall through to ZXing */ }
+      }
+      if (!text) text = zxing(c);
+      if (text && !stopped) {
+        stopped = true;
+        stop();
+        onHit(text.trim());
+        return;
+      }
+    }
+    setTimeout(() => void tick(), 90);
+  };
+
+  function stop() {
+    stopped = true;
+    stream.getTracks().forEach((t) => t.stop());
+    video.srcObject = null;
+  }
+
+  void tick();
+  return {
+    stop,
+    torch: caps.torch ? (on) => track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }) : undefined,
+    zoom: caps.zoom && caps.zoom.max > caps.zoom.min
+      ? { min: caps.zoom.min, max: caps.zoom.max, set: (v) => track.applyConstraints({ advanced: [{ zoom: v } as MediaTrackConstraintSet] }) }
+      : undefined,
+  };
+}

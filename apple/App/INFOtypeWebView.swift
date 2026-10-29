@@ -20,6 +20,9 @@ struct INFOtypeWebView: UIViewRepresentable {
         configuration.websiteDataStore = .default()
         // Lets the site know it is inside the app (no per-visit sign-out), even on pages without ?native=1.
         configuration.applicationNameForUserAgent = "INFOtypeApp/1 Mobile/15E148"
+        // The barcode scanner shows the camera inside the page, not full screen.
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.add(context.coordinator, name: "infotypeAppAuth")
         let view = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = view
@@ -186,6 +189,12 @@ struct INFOtypeWebView: UIViewRepresentable {
                 .compactMap { $0 as? UIWindowScene }
                 .flatMap { $0.windows }
                 .first(where: \.isKeyWindow) ?? UIWindow()
+        }
+
+        /// Camera for the scanner: allowed for INFOtype's own pages (iOS still asks once, using the text in Info.plist).
+        @available(iOS 15.0, *)
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            decisionHandler(origin.host == Config.siteURL.host && type == .camera ? .grant : .prompt)
         }
 
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {

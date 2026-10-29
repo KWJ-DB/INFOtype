@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
+import type { ScanControls } from '../lib/scan';
 import { del, get, patch, post, put } from '../lib/api';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { useSession } from '../lib/session';
@@ -44,11 +45,22 @@ function Barcode({ value, height = 44 }: { value: string; height?: number }) {
   useEffect(() => {
     let alive = true;
     void import('jsbarcode').then(({ default: JsBarcode }) => {
-      if (alive && ref.current) JsBarcode(ref.current, value, { format: 'CODE128', height, width: 1.8, margin: 0, displayValue: false, background: 'transparent', lineColor: '#111' });
+      if (alive && ref.current) JsBarcode(ref.current, value, { format: 'CODE128', height, width: 2, margin: 12, displayValue: false, background: '#ffffff', lineColor: '#000' });
     });
     return () => { alive = false; };
   }, [value, height]);
   return <svg ref={ref} aria-label={`바코드 ${value}`} />;
+}
+
+/** A QR code for a label: phones read it from any angle and much more reliably than a thin barcode. */
+function Qr({ value }: { value: string }) {
+  const [svg, setSvg] = useState('');
+  useEffect(() => {
+    let alive = true;
+    void import('qrcode').then((QR) => QR.toString(value, { type: 'svg', errorCorrectionLevel: 'M', margin: 2, color: { dark: '#000000', light: '#ffffff' } })).then((s) => { if (alive) setSvg(s); });
+    return () => { alive = false; };
+  }, [value]);
+  return <span className="label-qr" aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 /** A cover photo shrunk to book proportions (cropped from the middle) as a small JPEG. */
@@ -366,23 +378,24 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   const handler = useRef(onCode);
   handler.current = onCode;
 
+  const [cam, setCam] = useState<ScanControls | null>(null);
+  const [torchOn, setTorchOn] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+
   useEffect(() => {
-    let controls: { stop: () => void } | undefined;
+    let controls: ScanControls | undefined;
     let cancelled = false;
     (async () => {
       try {
-        const { BrowserMultiFormatReader } = await import('@zxing/browser');
-        const reader = new BrowserMultiFormatReader();
+        const { startScanner } = await import('../lib/scan');
         if (cancelled || !video.current) return;
-        controls = await reader.decodeFromConstraints({ video: { facingMode: { ideal: 'environment' } } }, video.current, (result) => {
-          if (result && !done.current) {
-            done.current = true;
-            navigator.vibrate?.(30);
-            controls?.stop();
-            handler.current(result.getText().trim(), true);
-          }
+        controls = await startScanner(video.current, (text) => {
+          if (done.current) return;
+          done.current = true;
+          navigator.vibrate?.(30);
+          handler.current(text, true);
         });
-        if (cancelled) controls.stop();
+        if (cancelled) controls.stop(); else setCam(controls);
       } catch (e) {
         setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 설정에서 사파리 카메라를 허용해 주세요.' : '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.');
       }
@@ -392,8 +405,17 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
 
   return (
     <div className="stack">
-      <div className="scan-box"><video ref={video} playsInline muted /><span className="scan-line" /></div>
-      {error ? <p className="small danger-text">{error}</p> : <p className="small muted">{hint}</p>}
+      <div className="scan-box">
+        <video ref={video} playsInline muted />
+        <span className="scan-frame" /><span className="scan-line" />
+        {(cam?.torch || cam?.zoom) && (
+          <div className="scan-tools">
+            {cam.torch && <button type="button" aria-pressed={torchOn} onClick={async () => { await cam.torch!(!torchOn).catch(() => undefined); setTorchOn(!torchOn); }}>{torchOn ? '플래시 끄기' : '플래시'}</button>}
+            {cam.zoom && <button type="button" aria-pressed={zoomed} onClick={async () => { const z = cam.zoom!; await z.set(zoomed ? z.min : Math.min(z.max, Math.max(z.min, 2))).catch(() => undefined); setZoomed(!zoomed); }}>{zoomed ? '1×' : '2×'}</button>}
+          </div>
+        )}
+      </div>
+      {error ? <p className="small danger-text">{error}</p> : <p className="small muted">{hint} 너무 가까우면 초점이 안 맞아요. 한 뼘쯤 떨어뜨려 주세요.</p>}
       {onPhoto && !error && (
         <button type="button" className="btn btn-block" disabled={reading} onClick={async () => {
           if (!video.current) return;
@@ -424,8 +446,8 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
   const [size, setSize] = useState<'normal' | 'small' | 'flag'>(() => { try { return (localStorage.getItem('label-size') as 'normal' | 'small' | 'flag') || 'normal'; } catch { return 'normal'; } });
   const pick = (v: typeof size) => { setSize(v); try { localStorage.setItem('label-size', v); } catch { /* ignore */ } };
   const tips = {
-    normal: 'A4 한 장에 24개(3×8). 잘라서 프린트 오른쪽 위나 책 표지 안쪽에 붙여 주세요.',
-    small: 'A4 한 장에 65개(5×13), 3.5×2cm. 여백이 없으면 뒷면 구석이나 문제 사이 빈칸에 붙여요.',
+    normal: 'A4 한 장에 24개(3×8). QR과 바코드가 같이 들어가요. 잘라서 프린트 오른쪽 위나 책 표지 안쪽에 붙여 주세요.',
+    small: 'A4 한 장에 65개(5×13), 3.5×2cm짜리 QR 라벨. 여백이 없으면 뒷면 구석이나 문제 사이 빈칸에 붙여요.',
     flag: '종이 밖으로 튀어나오는 깃발형. 왼쪽 칸만 프린트 가장자리에 붙이고, 나머지는 점선에서 반으로 접어 서로 붙이세요. 앞뒤 어느 쪽으로도 찍혀요.',
   } as const;
   return (
@@ -448,13 +470,16 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
           {chosen.map((m) => size === 'flag' ? (
             <div key={m.id} className="label label-flag">
               <span className="flag-glue">붙이는 곳</span>
-              <div className="flag-face"><Barcode value={m.code} height={34} /><b>{m.code}</b></div>
-              <div className="flag-face flag-back"><Barcode value={m.code} height={34} /><b>{m.code}</b></div>
+              <div className="flag-face"><Qr value={m.code} /><b>{m.code}</b></div>
+              <div className="flag-face flag-back"><Qr value={m.code} /><b>{m.code}</b></div>
             </div>
           ) : (
-            <div key={m.id} className="label">
-              <Barcode value={m.code} height={34} />
-              <div className="label-text"><b>{m.code}</b>{size === 'normal' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}</div>
+            <div key={m.id} className={`label label-${size}`}>
+              <Qr value={m.code} />
+              <div className="label-side">
+                {size === 'normal' && <Barcode value={m.code} height={34} />}
+                <div className="label-text"><b>{m.code}</b>{size === 'normal' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}</div>
+              </div>
             </div>
           ))}
         </div>,

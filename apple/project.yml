@@ -56,6 +56,7 @@ targets:
         CFBundleDisplayName: INFOtype
         CFBundleName: INFOtype
         UILaunchScreen: {}
+        NSCameraUsageDescription: 자료함에서 책과 프린트의 바코드·QR을 찍고, 표지와 첫 장 사진을 찍을 때 카메라를 써요.
         CFBundleURLTypes:
           - CFBundleURLName: com.infotype.auth
             CFBundleURLSchemes: [infotype]
