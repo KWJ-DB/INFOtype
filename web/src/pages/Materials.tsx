@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
+import { SplitDialog } from '../components/study';
 import type { ScanControls } from '../lib/scan';
 import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
@@ -37,6 +38,36 @@ function Barcode({ value, height = 44 }: { value: string; height?: number }) {
     return () => { alive = false; };
   }, [value, height]);
   return <svg ref={ref} aria-label={`바코드 ${value}`} />;
+}
+
+/** Tasks tied to this book (분량 나누기 or made by hand): what is coming, and making more. */
+function LinkedTasks({ m }: { m: Material }) {
+  const qc = useQueryClient();
+  const run = useAction();
+  const [splitting, setSplitting] = useState(false);
+  const { data } = useQuery({ queryKey: ['material-tasks', m.id], queryFn: () => get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/tasks`) });
+  const open = (data ?? []).filter((t) => !t.completed);
+  const done = (data ?? []).length - open.length;
+  const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  return (
+    <div className="field"><span>연결된 할 일 {data?.length ? <small className="muted">남은 {open.length} · 끝낸 {done}</small> : null}</span>
+      {open.length > 0 && (
+        <ul className="mat-linked">
+          {open.slice(0, 5).map((t) => <li key={t.id}><span>{t.title}</span><small>{md(t.due_date)}</small></li>)}
+          {open.length > 5 && <li className="muted small">외 {open.length - 5}개</li>}
+        </ul>
+      )}
+      {!data?.length && <small className="muted">할 일을 끝내면 이 책 진도가 올라가고, 공부로 그 범위를 넘기면 할 일이 체크돼요.</small>}
+      <div className="row-wrap">
+        <button type="button" className="btn btn-sm" onClick={async () => {
+          const r = await run(() => post<{ linked: number }>(`/api/materials/${m.id}/link-tasks`, {}));
+          if (r) { run(async () => r, r.linked ? `할 일 ${r.linked}개를 연결했어요.` : '새로 연결할 할 일이 없어요.'); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); }
+        }}>이름 같은 할 일 연결</button>
+        <button type="button" className="btn btn-sm" onClick={() => setSplitting(true)}>분량 나눠 할 일 만들기</button>
+      </div>
+      {splitting && <SplitDialog onClose={() => { setSplitting(false); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); }} initial={{ material: m }} />}
+    </div>
+  );
 }
 
 /** Tie a book to a test: its range (up to which page) is finished by the day before the test. */
@@ -446,6 +477,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             {d.target_date && <button type="button" className="btn btn-sm btn-ghost" onClick={() => set('target_date', null)}>없음</button>}
           </div>
         </Field>}
+        {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}

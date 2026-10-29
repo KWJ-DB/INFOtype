@@ -30,6 +30,8 @@ const taskSchema = z.object({
   recurrence: z.union([z.null(), z.literal(''), z.enum(['daily', 'weekdays', 'weekly', 'monthly'])]).transform((v) => v || null).default(null),
   subtasks: z.array(z.object({ title: zText(200).min(1), done: z.boolean().default(false) })).max(50).default([]),
   all_day: z.boolean().default(false),
+  // The 자료함 book or printout this task is about.
+  material_id: zUuidOrNull.default(null),
 });
 const patchSchema = taskSchema.partial();
 
@@ -37,6 +39,8 @@ const patchSchema = taskSchema.partial();
 async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?: string | null, assessment_id?: string | null }} */ b) {
   if (b.project_id && !(await one('SELECT 1 FROM projects WHERE id=$1 AND user_id=$2', [b.project_id, userId]))) throw badRequest('연결할 프로젝트를 찾을 수 없어요.');
   if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
+  const m = /** @type {{ material_id?: string | null }} */ (b).material_id;
+  if (m && !(await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2', [m, userId]))) throw badRequest('연결할 자료를 찾을 수 없어요.');
 }
 
 router.get('/', async (req, res) => {
@@ -67,9 +71,9 @@ router.post('/', async (req, res) => {
   );
   if (duplicate) return res.json(duplicate);
   const row = await one(
-    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),now()) RETURNING *`,
-    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day],
+    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,material_id,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id],
   );
   res.status(201).json(row);
 });
@@ -84,6 +88,11 @@ router.patch('/:id', async (req, res) => {
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
   if (!row) throw notFound('할 일을 찾을 수 없어요.');
+  // A finished task for a book ("쎈 수학 p.31–50") moves the book's page forward.
+  if (row.material_id && row.completed && !before.completed) {
+    const { progressFromTask } = await import('./materials.js');
+    await progressFromTask(req.session.userId, row).catch(() => undefined);
+  }
   // Completing a repeating task schedules its next occurrence (once).
   let next = null;
   if (row.recurrence && row.completed && !before.completed) {

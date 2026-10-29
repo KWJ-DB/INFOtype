@@ -1501,3 +1501,30 @@ test('자료함 links: today share as a task (ticked when done), a book tied to 
   const { weeklySummary } = await import('../server/routes/kakao.js');
   assert.match(await weeklySummary(uid), /자료 진도\n· 개념 쎈 \+25쪽/);
 });
+
+test('tasks already made for a book are tied to it: no double task, finishing one moves the page, a sitting ticks covered ones', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = studyToday();
+  const b = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학', pages_total: 200, target_date: addDays(day, 9) })).data;
+  // 분량 나누기 made these before (named after the book), not tied to it.
+  const t1 = (await c.post('/api/tasks', { title: '쎈 수학 p.1–20', due_date: day })).data;
+  const t2 = (await c.post('/api/tasks', { title: '쎈 수학 p.21–40', due_date: addDays(day, 1) })).data;
+  await c.post('/api/tasks', { title: '영어 단어', due_date: day });
+  const list = (await c.get('/api/tasks')).data;
+  assert.equal(list.find((t) => t.id === t1.id).material_id, b.id);
+  assert.equal(list.find((t) => t.id === t2.id).material_id, b.id);
+  // The book already has today's task: no extra 📖 task.
+  assert.equal(list.filter((t) => t.material_id === b.id && t.due_date === day).length, 1);
+  // Finishing the task moves the book to p.20.
+  await c.patch(`/api/tasks/${t1.id}`, { completed: true });
+  assert.equal((await c.get(`/api/materials/lookup/${b.code}`)).data.pages_done, 20);
+  // A sitting that reaches p.45 ticks the p.21–40 task.
+  const s = (await c.post(`/api/materials/${b.id}/start`, {})).data;
+  await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 45 });
+  assert.equal((await c.get(`/api/materials/${b.id}/tasks`)).data.find((t) => t.id === t2.id).completed, true);
+  // 분량 나누기 straight from a book ties the tasks.
+  const r = await c.post('/api/study/split', { title: '쎈 수학', start: 46, end: 60, from: day, to: addDays(day, 2), weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: b.id });
+  assert.equal(r.status, 201);
+  assert.ok((await c.get(`/api/materials/${b.id}/tasks`)).data.filter((t) => /p\.4[6-9]|p\.5/.test(t.title)).length >= 1);
+});

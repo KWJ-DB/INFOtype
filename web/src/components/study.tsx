@@ -51,7 +51,12 @@ export function DdayDialog({ onClose }: { onClose: () => void }) {
 /* Split a workbook over days -------------------------------------------------------- */
 type SplitPart = { date: string; from: number; to: number; title: string };
 
-export function SplitDialog({ onClose, initial }: { onClose: () => void; initial?: { to?: string; subject?: string; assessment_id?: string } }) {
+type SplitMaterial = { id: string; title: string; subject: string; kind: string; status: string; pages_done: number | null; pages_total: number | null; range_end?: number | null; progress_unit?: string; target_date?: string | null; exam_date?: string | null };
+
+export function SplitDialog({ onClose, initial }: { onClose: () => void; initial?: { to?: string; subject?: string; assessment_id?: string; material?: SplitMaterial } }) {
+  // A 자료함 book to split: its name, where it is and where it ends fill in, and the tasks are tied to it.
+  const { data: mats } = useQuery({ queryKey: ['materials'], queryFn: () => get<SplitMaterial[]>('/api/materials'), staleTime: 60_000 });
+  const [materialId, setMaterialId] = useState<string>(initial?.material?.id ?? '');
   const { settings } = useSession();
   const run = useAction();
   const invalidate = useInvalidateTime();
@@ -67,7 +72,15 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
     duration_minutes: 60,
   });
   const [preview, setPreview] = useState<SplitPart[] | null>(null);
-  const body = { ...f, assessment_id: initial?.assessment_id ?? null };
+  const body = { ...f, assessment_id: initial?.assessment_id ?? null, material_id: materialId || null };
+  const pickMaterial = (m: SplitMaterial | undefined) => {
+    setMaterialId(m?.id ?? '');
+    if (!m) return;
+    const end = m.range_end || m.pages_total || f.end;
+    const due = m.exam_date ? addDays(m.exam_date, -1) : m.target_date;
+    setF((x) => ({ ...x, title: m.title, subject: m.subject && settings.subjects.includes(m.subject) ? m.subject : x.subject, unit: m.progress_unit === 'round' ? '회' : '쪽', start: (m.pages_done ?? 0) + 1, end: Math.max(end, (m.pages_done ?? 0) + 1), ...(due ? { to: due } : {}) }));
+  };
+  useEffect(() => { if (initial?.material) pickMaterial(initial.material); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!f.title.trim() || f.end < f.start || f.to < f.from || !f.weekdays.length) return setPreview(null);
@@ -90,6 +103,14 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
   return (
     <Dialog title="분량 나누기" size="wide" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="split-form" disabled={!preview?.length}>{preview?.length ? `할 일 ${preview.length}개 만들기` : '만들기'}</button></>}>
       <form id="split-form" className="stack" onSubmit={create}>
+        {!!mats?.some((m) => m.kind === 'book' && m.status !== 'filed') && (
+          <Field label="자료함 책" hint="고르면 이름·진도가 채워지고, 만든 할 일이 그 책과 연결돼요.">
+            <select className="select" value={materialId} onChange={(e) => pickMaterial(mats?.find((m) => m.id === e.target.value))}>
+              <option value="">직접 입력</option>
+              {mats.filter((m) => m.kind === 'book' && m.status !== 'done' && m.status !== 'filed').map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+            </select>
+          </Field>
+        )}
         <div className="grid-3">
           <Field label="교재·강의 이름"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={120} placeholder="수학 쎈 B" autoFocus /></Field>
           <Field label="과목"><select className="select" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })}>{settings.subjects.map((x) => <option key={x}>{x}</option>)}</select></Field>

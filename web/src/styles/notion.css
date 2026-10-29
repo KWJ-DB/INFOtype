@@ -2269,3 +2269,6 @@ button.tp-row:hover { background: var(--surface-2); }
 .focus-plans button[aria-checked="true"] { background: #f2f3f7; color: #12141c; }
 .focus-done { margin-top: 6px; border: 0; background: rgba(255,255,255,.12); color: inherit; border-radius: 14px; padding: 12px 22px; font: inherit; font-weight: 700; cursor: pointer; }
 .focus-mode { left: 0; top: 0; width: 100vw; height: 100dvh; max-width: none; margin: 0; border-radius: 0; }
+.mat-linked { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mat-linked li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.mat-linked li small { color: var(--muted); flex: none; }

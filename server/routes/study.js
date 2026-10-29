@@ -123,6 +123,8 @@ const splitSchema = z
     subject: zText(40).default(''),
     duration_minutes: zInt(5, 600).default(60),
     assessment_id: zUuidOrNull.default(null),
+    // 자료함 book these days are for: the tasks are tied to it.
+    material_id: zUuidOrNull.default(null),
   })
   .refine((v) => v.end >= v.start, '끝 번호가 시작 번호보다 커야 해요.')
   .refine((v) => v.to >= v.from, '끝나는 날이 시작일보다 늦어야 해요.')
@@ -145,11 +147,12 @@ router.post('/study/split', async (req, res) => {
   if (!parts.length) throw badRequest('고른 기간에 공부할 날이 없어요.');
   if (parts.length > 366) throw badRequest('기간이 너무 길어요.');
   if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, req.session.userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
+  if (b.material_id && !(await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2', [b.material_id, req.session.userId]))) throw badRequest('연결할 자료를 찾을 수 없어요.');
   await tx(async (client) => {
     for (const p of parts) {
       await exec(
-        `INSERT INTO tasks(id,user_id,title,due_date,duration_minutes,category,assessment_id,kind,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,'split',now(),now())`,
-        [uuid(), req.session.userId, splitTitle(b, p), p.date, b.duration_minutes, b.subject || '공부', b.assessment_id],
+        `INSERT INTO tasks(id,user_id,title,due_date,duration_minutes,category,assessment_id,material_id,kind,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'split',now(),now())`,
+        [uuid(), req.session.userId, splitTitle(b, p), p.date, b.duration_minutes, b.subject || '공부', b.assessment_id, b.material_id],
         client,
       );
     }

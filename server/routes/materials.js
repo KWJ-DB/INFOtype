@@ -169,6 +169,56 @@ export async function todayPlans(/** @type {string} */ userId) {
   return { today, items };
 }
 
+/** Name without spaces or marks, for matching "쎈 수학 p.31–50" to the book "쎈수학". */
+const plain = (/** @type {string} */ t) => String(t || '').replace(/[\s·.,:()\[\]{}_\-–~📖]/g, '').toLowerCase();
+
+/** The last page (or 회차) a task's name covers: "p.31–50" → 50, "3–4회" → 4, "p.31" → 31. */
+export function taskEnd(/** @type {string} */ title) {
+  const t = String(title || '');
+  const range = /(?:p\.?\s*)?(\d{1,4})\s*[–~\-]\s*(\d{1,4})\s*(쪽|회|p)?/i.exec(t);
+  if (range && (/p\./i.test(t) || range[3])) return Number(range[2]);
+  const one = /p\.?\s*(\d{1,4})\b/i.exec(t) || /(\d{1,4})\s*(쪽|회)/.exec(t);
+  return one ? Number(one[1]) : null;
+}
+
+/**
+ * Tasks that are already about a book (made by hand or by 분량 나누기, named after it) get tied to it:
+ * the book's own task for the day is then not made again, and finishing them moves the book forward.
+ */
+export async function linkExistingTasks(/** @type {string} */ userId, /** @type {string | null} */ materialId = null) {
+  const mats = await many(`SELECT id, title FROM materials WHERE user_id=$1 AND status NOT IN ('filed') ${materialId ? 'AND id=$2' : ''}`, materialId ? [userId, materialId] : [userId]);
+  const named = mats.map((m) => ({ id: m.id, key: plain(m.title) })).filter((m) => m.key.length >= 3).sort((a, b) => b.key.length - a.key.length);
+  if (!named.length) return 0;
+  const tasks = await many(`SELECT id, title FROM tasks WHERE user_id=$1 AND material_id IS NULL AND due_date >= $2::date - 60`, [userId, todayKST()]);
+  let n = 0;
+  for (const t of tasks) {
+    const key = plain(t.title);
+    const hit = named.find((m) => key.startsWith(m.key) || (m.key.length >= 4 && key.includes(m.key)));
+    if (hit) { await exec('UPDATE tasks SET material_id=$1 WHERE id=$2 AND material_id IS NULL', [hit.id, t.id]); n++; }
+  }
+  return n;
+}
+
+/** A finished task for a book: its last page becomes the page reached (never backwards). */
+export async function progressFromTask(/** @type {string} */ userId, /** @type {any} */ task) {
+  const end = taskEnd(task.title);
+  if (end == null) return;
+  const m = await one('SELECT id, kind, pages_total, pages_done, range_end FROM materials WHERE id=$1 AND user_id=$2', [task.material_id, userId]);
+  if (!m || (m.pages_done ?? 0) >= end) return;
+  const done = Boolean(m.pages_total && end >= m.pages_total);
+  await exec(`UPDATE materials SET pages_done=$2, status=CASE WHEN $3 THEN 'done' WHEN status='new' THEN 'doing' ELSE status END, updated_at=now() WHERE id=$1`, [m.id, end, done]);
+}
+
+/** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
+async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
+  if (pageTo == null) return;
+  const open = await many('SELECT id, title FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
+  for (const t of open) {
+    const end = taskEnd(t.title);
+    if (end != null && end <= pageTo) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1', [t.id]);
+  }
+}
+
 const ensuring = new Set();
 /**
  * 오늘 할 분량 as tasks: each item with a target date gets a task for today ("📖 쎈 수학 23쪽"), placed in free time.
@@ -178,12 +228,15 @@ export async function ensureMaterialTasks(/** @type {string} */ userId) {
   if (ensuring.has(userId)) return 0;
   ensuring.add(userId);
   try {
+    await linkExistingTasks(userId).catch(() => 0);
     if (withDefaults(userSettings(await getUser(userId))).materialTasks === false) return 0;
     const { today, items } = await todayPlans(userId);
     /** @type {string[]} */
     const made = [];
     for (const x of items) {
       if (!x.plan.leftToday) continue;
+      // The book already has a task for today (made by hand or by 분량 나누기): use that one.
+      if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND material_id=$2 AND due_date=$3', [userId, x.id, today])) continue;
       const run = await one('INSERT INTO material_task_runs(material_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [x.id, today]);
       if (!run) continue;
       const id = uuid();
@@ -313,6 +366,7 @@ export const scanActions = {
       );
     }
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
+    await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);
     if (finished) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, s.material_id]);
     return { minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished) };
   },
@@ -355,6 +409,22 @@ router.get('/:id/days', async (req, res) => {
       GROUP BY 1 ORDER BY 1`,
     [req.session.userId, req.params.id, `${reset} hours`],
   ));
+});
+
+/** The tasks tied to a book: coming ones first, then recently finished. */
+router.get('/:id/tasks', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  res.json(await many(
+    `SELECT id, title, due_date::text AS due_date, completed, start_time FROM tasks WHERE user_id=$1 AND material_id=$2
+      ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 40`,
+    [req.session.userId, req.params.id],
+  ));
+});
+
+/** Tie this book's tasks named after it (made earlier) to it now. */
+router.post('/:id/link-tasks', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  res.json({ linked: await linkExistingTasks(req.session.userId, req.params.id) });
 });
 
 router.get('/:id/units', async (req, res) => { res.json(await scanActions.units(req.session.userId, req.params.id)); });

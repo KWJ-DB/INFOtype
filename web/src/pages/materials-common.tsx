@@ -131,7 +131,7 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   async function finish(body: { page_to?: number; done?: boolean }) {
     const r = await run(() => post<{ minutes: number; done: boolean }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
     if (r) {
-      for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'material-days', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
     }
   }

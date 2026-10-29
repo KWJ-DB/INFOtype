@@ -199,7 +199,7 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
   async function finish(body: { page_to?: number; done?: boolean }) {
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${Math.round(sec / 60)}분 기록했어요.`);
     if (r) {
-      for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onDone();
     }
   }
