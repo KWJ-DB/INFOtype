@@ -227,8 +227,8 @@ export async function publicFeed(req, res) {
       name: '시간표', short_name: '시간표', start_url: `/calendar/feed/${token}.week`, scope: '/', display: 'standalone',
       background_color: '#f4f5f9', theme_color: '#f4f5f9', lang: 'ko',
       icons: [
-        { src: '/icon-192.png?v=13', sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: '/icon-512.png?v=13', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/icon-round-192.png?v=14', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icon-round-512.png?v=14', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: '/icon-512.png?v=13', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     }));

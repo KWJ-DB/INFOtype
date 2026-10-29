@@ -113,7 +113,7 @@ ${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join(
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${title}"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=13"><link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png?v=13"><link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png?v=13"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=13"><link rel="manifest" href="${esc(manifestHref)}"><title>${title}</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=13"><link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png?v=13"><link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png?v=13"><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=14"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=14"><link rel="icon" type="image/png" sizes="192x192" href="/icon-round-192.png?v=14"><link rel="manifest" href="${esc(manifestHref)}"><title>${title}</title>
 <style>
 :root{--bg:#f4f5f9;--card:#fff;--ink:#191c24;--muted:#7a808c;--line:#e9ebf0;--accent:#4f63e7;--soft:#eef0fd;--warn:#d9480f;--warn-soft:#fff0e6;--mix:#ffffff}
 @media (prefers-color-scheme:dark){:root{--bg:#121316;--card:#1c1e23;--ink:#eef0f3;--muted:#9097a3;--line:#2a2d33;--accent:#8c9cff;--soft:#232845;--warn:#ffa36b;--warn-soft:#3a2617;--mix:#1c1e23}}
