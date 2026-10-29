@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -66,7 +66,7 @@ function WeekView() {
   const toggleTask = useToggleTask();
   const to = addDays(from, 6);
 
-  const week = useQuery({ queryKey: ['week', from, 7, external], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${from}&days=7&external=${external ? 1 : 0}`) });
+  const week = useQuery({ queryKey: ['week', from, 7, external], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${from}&days=7&external=${external ? 1 : 0}`), placeholderData: keepPreviousData });
   const tasks = useQuery({ queryKey: ['tasks', from, to], queryFn: () => get<Task[]>(`/api/tasks?from=${from}&to=${to}`) });
   const recurring = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
   const changes = useQuery({ queryKey: ['changes', from], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });

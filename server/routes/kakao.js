@@ -10,6 +10,7 @@ import { parse, z } from '../lib/validate.js';
 import { busyForRange } from './schedule.js';
 import { academicEvents } from './school.js';
 import { nextSchoolDay, suppliesFor } from './daily.js';
+import { ensureRoutineTasks } from '../lib/routines.js';
 import { sendLimiter } from '../middleware.js';
 
 const router = Router();
@@ -114,6 +115,7 @@ const hm = (/** @type {number} */ m) => `${String(Math.floor(m / 60) % 24).padSt
 
 /** Everything I need to know about tomorrow (evening message) or today (morning message), in plain lines. */
 export async function dailySummary(/** @type {string} */ userId, /** @type {'tomorrow' | 'today'} */ which = 'tomorrow') {
+  await ensureRoutineTasks(userId).catch(() => 0);
   const today = todayKST();
   const tomorrow = which === 'today' ? today : addDays(today, 1);
   const [tasks, deadlines, sessions, academic, day] = await Promise.all([

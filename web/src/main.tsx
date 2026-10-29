@@ -15,7 +15,9 @@ const queryClient = new QueryClient({
       refetchOnReconnect: true,
       // Do not poll every query globally. Explicitly opt time-sensitive widgets into polling;
       // otherwise playback/auth-protected routes can retrigger requests in the background.
-      staleTime: 5_000,
+      // Data stays fresh for a minute: moving between screens shows it at once; saves refresh what they change.
+      staleTime: 60_000,
+      gcTime: 30 * 60_000,
     },
   },
 });

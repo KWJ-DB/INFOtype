@@ -53,9 +53,9 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * Place unscheduled tasks into free slots across one or more days.
  * Tasks are ordered by due date, then priority, then duration (longest first),
  * and are only placed on or before their own due date.
- * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string }[]} tasks
+ * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number> }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
@@ -76,12 +76,18 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   /** @type {Record<string, number>} minutes that did not fit before the deadline */
   const remaining = {};
   /** Take `want` minutes (or at least `least`) from the first slot of `date` that has room. */
-  const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least) => {
+  /** `after`: ignore free time before this minute (e.g. homework goes after school). */
+  const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least, after = 0) => {
     for (const slot of slots[date] ?? []) {
-      const start = Math.ceil(slot[0] / step) * step;
+      const start = Math.ceil(Math.max(slot[0], after) / step) * step;
       const room = Math.floor((slot[1] - start) / step) * step;
       if (room >= least) {
         const len = Math.min(want, room);
+        if (start > slot[0] + gap) {
+          // Keep the part of the gap before it free (split the slot).
+          const list = slots[date];
+          list.splice(list.indexOf(slot), 0, /** @type {Interval} */ ([slot[0], start - gap]));
+        }
         slot[0] = start + len + gap;
         return { start, len };
       }
@@ -91,11 +97,19 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   for (const task of ordered) {
     const need = Math.max(step, Number(task.duration_minutes) || 30);
     // `notBefore` keeps work off earlier days (e.g. today), unless the task is due before that day anyway.
-    const days = dates.filter((d) => d <= task.due_date && (!opts.notBefore || d >= opts.notBefore || task.due_date < opts.notBefore));
+    const days = task.only_on
+      ? dates.filter((d) => d === task.only_on)
+      : dates.filter((d) => d <= task.due_date && (!opts.notBefore || d >= opts.notBefore || task.due_date < opts.notBefore));
     /** @type {{ date: string, start: number, len: number }[]} */
     const got = [];
+    // Routine homework goes after that day's classes when there is room then.
+    const after = task.only_on ? opts.afterByDate?.[task.only_on] ?? 0 : 0;
+    if (after) {
+      const t = take(/** @type {string} */ (task.only_on), need, need, after);
+      if (t) got.push({ date: /** @type {string} */ (task.only_on), ...t });
+    }
     // First choice: the whole task in one free gap, the earliest one before it is due.
-    for (const d of days) {
+    for (const d of got.length ? [] : days) {
       const t = take(d, need, need);
       if (t) { got.push({ date: d, ...t }); break; }
     }

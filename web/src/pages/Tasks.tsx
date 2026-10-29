@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckSquare, Plus, Sparkles } from 'lucide-react';
+import { BookOpen, CheckSquare, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import { SplitDialog } from '../components/study';
-import { get, post } from '../lib/api';
+import { del, get, post } from '../lib/api';
 import { addDays, dday, longDate, todayKST } from '../lib/format';
 import type { Task } from '../lib/types';
-import { Empty, LoadError, Segmented, Skeleton, useAction } from '../components/ui';
+import { Dialog, Empty, Field, LoadError, Segmented, Skeleton, useAction } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 
 type Filter = 'upcoming' | 'week' | 'done' | 'all';
@@ -17,6 +17,7 @@ export default function Tasks() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [creating, setCreating] = useState(params.get('new') === '1');
   const [splitting, setSplitting] = useState(false);
+  const [routinesOpen, setRoutinesOpen] = useState(false);
   const today = todayKST();
   const run = useAction();
   const invalidate = useInvalidateTime();
@@ -68,6 +69,7 @@ export default function Tasks() {
           <p>{unscheduled ? `시간이 정해지지 않은 할 일 ${unscheduled}개가 2주 안에 있어요.` : '날짜와 걸리는 시간을 적어 두면 빈 시간에 넣어 드려요.'}</p>
         </div>
         <div className="page-actions">
+          <button className="btn" onClick={() => setRoutinesOpen(true)}><Repeat /> 반복 숙제</button>
           <button className="btn" onClick={() => setSplitting(true)}><BookOpen /> 분량 나누기</button>
           <button className="btn" onClick={autoPlace} disabled={!unscheduled}><Sparkles /> 빈 시간에 배치</button>
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 할 일</button>
@@ -120,7 +122,61 @@ export default function Tasks() {
           }}
         />
       )}
+      {routinesOpen && <RoutinesDialog onClose={() => setRoutinesOpen(false)} />}
       {splitting && <SplitDialog onClose={() => setSplitting(false)} />}
     </div>
+  );
+}
+
+type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string };
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 반복 숙제: the same homework on fixed weekdays. Each day's task is made a week ahead and placed into that day's free time. */
+function RoutinesDialog({ onClose }: { onClose: () => void }) {
+  const run = useAction();
+  const invalidate = useInvalidateTime();
+  const { data, refetch } = useQuery({ queryKey: ['routines'], queryFn: () => get<Routine[]>('/api/tasks/routines') });
+  const [title, setTitle] = useState('');
+  const [days, setDays] = useState<number[]>([]);
+  const [minutes, setMinutes] = useState(30);
+  const toggle = (d: number) => setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]));
+  return (
+    <Dialog title="반복 숙제" onClose={onClose}>
+      <div className="stack">
+        <p className="small muted">요일을 정해 두면 그날마다 할 일이 생기고, 그날 빈 시간에 알아서 들어가요.</p>
+        <form className="stack" onSubmit={async (e) => {
+          e.preventDefault();
+          if (await run(() => post('/api/tasks/routines', { title, weekdays: days, duration_minutes: minutes }), '반복 숙제를 만들었어요.')) {
+            setTitle(''); setDays([]); refetch(); invalidate();
+          }
+        }}>
+          <Field label="숙제"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="영어 단어 외우기" maxLength={120} required /></Field>
+          <div className="field"><span>요일</span>
+            <div className="row-wrap">
+              {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                <button type="button" key={d} className={`btn btn-sm ${days.includes(d) ? 'btn-primary' : ''}`} aria-pressed={days.includes(d)} onClick={() => toggle(d)} style={{ minWidth: 44 }}>{WD[d]}</button>
+              ))}
+            </div>
+          </div>
+          <Field label="걸리는 시간">
+            <select className="select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} style={{ maxWidth: 160 }}>
+              {[10, 15, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m >= 60 ? `${m / 60}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`}</option>)}
+            </select>
+          </Field>
+          <div><button className="btn btn-primary" disabled={!title.trim() || !days.length}>추가</button></div>
+        </form>
+        {!!data?.length && (
+          <div className="list" style={{ margin: '0 -16px' }}>
+            {data.map((r) => (
+              <div key={r.id} className="list-row">
+                <Repeat size={16} />
+                <div className="grow"><div className="title">{r.title}</div><div className="meta">매주 {[1, 2, 3, 4, 5, 6, 0].filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('·')} · {r.duration_minutes}분</div></div>
+                <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/tasks/routines/${r.id}`), '삭제했어요. 앞으로의 숙제도 같이 지웠어요.')) { refetch(); invalidate(); } }}><Trash2 /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Dialog>
   );
 }

@@ -223,3 +223,12 @@ test('컴시간 names match NEIS subjects: sections ignored, abbreviations accep
   assert.equal(sameSubject('수학', '영어A'), false);
   assert.equal(sameSubject('반별체험', '국어'), false);
 });
+
+test('autoPlace: routine homework goes after that day\'s classes when there is room, else earlier', async () => {
+  const { autoPlace } = await import('../server/lib/scheduler.js');
+  const free = { '2026-11-02': [[7 * 60, 8 * 60 + 25], [15 * 60, 22 * 60]] };
+  const r = autoPlace([{ id: 'a', due_date: '2026-11-02', duration_minutes: 30, only_on: '2026-11-02' }], free, { afterByDate: { '2026-11-02': 14 * 60 + 40 } });
+  assert.equal(r.placed[0].start_time, '15:00');
+  const r2 = autoPlace([{ id: 'b', due_date: '2026-11-02', duration_minutes: 30, only_on: '2026-11-02' }], { '2026-11-02': [[7 * 60, 8 * 60]] }, { afterByDate: { '2026-11-02': 14 * 60 } });
+  assert.equal(r2.placed[0].start_time, '07:00');
+});

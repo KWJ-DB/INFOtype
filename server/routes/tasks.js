@@ -6,6 +6,7 @@ import { addDays, isValidDate, todayKST } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
+import { ensureRoutineTasks } from '../lib/routines.js';
 import { nextOccurrence } from '../lib/study.js';
 import { busyForRange } from './schedule.js';
 import { withDefaults } from './me.js';
@@ -38,6 +39,8 @@ async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?
 }
 
 router.get('/', async (req, res) => {
+  // 반복 숙제: make the coming days' tasks before listing (cheap when nothing is due).
+  await ensureRoutineTasks(req.session.userId).catch(() => 0);
   const from = isValidDate(req.query.from) ? String(req.query.from) : null;
   const to = isValidDate(req.query.to) ? String(req.query.to) : null;
   const params = [req.session.userId];
@@ -101,6 +104,39 @@ router.delete('/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+/* 반복 숙제 ------------------------------------------------------------------- */
+const routineSchema = z.object({
+  title: zTitle(120, '숙제'),
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1, '요일을 하나 이상 골라 주세요.').max(7),
+  duration_minutes: z.number().int().min(5).max(600).default(30),
+  category: zText(30).default('숙제'),
+});
+
+router.get('/routines', async (req, res) => {
+  res.json(await many('SELECT id, title, weekdays, duration_minutes, category FROM task_routines WHERE user_id=$1 ORDER BY created_at', [req.session.userId]));
+});
+
+router.post('/routines', async (req, res) => {
+  const b = parse(routineSchema, req.body);
+  const n = Number((await one('SELECT count(*)::int AS c FROM task_routines WHERE user_id=$1', [req.session.userId]))?.c || 0);
+  if (n >= 30) throw badRequest('반복 숙제는 30개까지 만들 수 있어요.');
+  const row = await one(
+    'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category) VALUES($1,$2,$3,$4,$5,$6) RETURNING id, title, weekdays, duration_minutes, category',
+    [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제'],
+  );
+  const made = await ensureRoutineTasks(req.session.userId);
+  res.status(201).json({ ...row, made });
+});
+
+router.delete('/routines/:id', async (req, res) => {
+  const userId = req.session.userId;
+  if (!(await one('SELECT 1 FROM task_routines WHERE id=$1 AND user_id=$2', [req.params.id, userId]))) throw notFound('반복 숙제를 찾을 수 없어요.');
+  // Upcoming, unfinished tasks it made go with it; done ones stay as history.
+  await exec('DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND completed=false AND due_date >= $3', [userId, req.params.id, todayKST()]);
+  await exec('DELETE FROM task_routines WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  res.json({ ok: true });
+});
+
 /** Move open tasks to another day in one go (default: tomorrow). Without ids: everything overdue or due today. */
 router.post('/postpone', async (req, res) => {
   const body = parse(z.object({ ids: z.array(z.string().uuid()).max(200).optional(), to: zDate.optional() }), req.body);
@@ -120,29 +156,39 @@ router.post('/postpone', async (req, res) => {
  * Auto-place unscheduled open tasks into free time.
  * Considers tasks due between `from` and `to` (default: today … +6 days).
  */
-router.post('/auto-place', async (req, res) => {
-  const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional() }), req.body);
-  const today = todayKST(withDefaults(userSettings(await getUser(req.session.userId))).dayResetHour);
+/**
+ * Put untimed open tasks into free time. Routine tasks (반복 숙제) only ever go on their own day.
+ * @param {string} userId
+ * @param {{ from?: string, to?: string, ids?: string[] }} body
+ */
+export async function autoPlaceTasks(userId, body) {
+  const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
   const from = body.from && body.from > today ? body.from : today;
   const to = body.to ?? addDays(from, 6);
   if (to < from || to > addDays(from, 31)) throw badRequest('기간은 최대 한 달까지 고를 수 있어요.');
-  const userId = req.session.userId;
   const params = /** @type {unknown[]} */ ([userId, from, to]);
   let extra = '';
   if (body.ids?.length) extra = ` AND id = ANY($${params.push(body.ids)}::uuid[])`;
   // Untimed tasks in the window, plus overdue ones from the last two weeks (those go in as soon as possible).
   const tasks = await many(
-    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text
+    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text, CASE WHEN routine_id IS NOT NULL THEN due_date::text END AS only_on
      FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND NOT all_day AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
     params,
   );
-  if (!tasks.length) return res.json({ placed: [], unplaced: [], message: '시간을 정할 할 일이 없어요.' });
-  const { free } = await busyForRange(userId, from, to);
+  if (!tasks.length) return { placed: [], unplaced: [], remaining: {}, message: '시간을 정할 할 일이 없어요.' };
+  const { free, days } = await busyForRange(userId, from, to);
+  // End of each day's classes (homework is placed after it when it can be).
+  /** @type {Record<string, number>} */
+  const afterByDate = {};
+  for (const d of /** @type {any[]} */ (days)) {
+    const ends = d.blocks.filter((/** @type {any} */ b) => (b.kind === 'lesson' || b.kind === 'lunch') && !b.cancelled && b.end != null).map((/** @type {any} */ b) => b.end);
+    if (ends.length) afterByDate[d.date] = Math.max(...ends);
+  }
   // Tasks keep the same 15 minutes between them as other plans do.
   // By default nothing is planned for today: work goes from tomorrow on (what is due today still lands today).
   const settings = withDefaults(userSettings(await getUser(userId)));
   const notBefore = settings.autoPlaceNextDay === false ? undefined : addDays(today, 1);
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15, notBefore });
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15, notBefore, afterByDate });
   const byId = new Map(tasks.map((t) => [t.id, t]));
   await tx(async (client) => {
     for (const p of result.placed) {
@@ -181,12 +227,17 @@ router.post('/auto-place', async (req, res) => {
   const short = Object.keys(result.remaining).length;
   const split = new Set(result.placed.filter((p) => p.parts > 1).map((p) => p.id)).size;
   const tasksPlaced = new Set(result.placed.map((p) => p.id)).size;
-  res.json({
+  return {
     ...result,
     message: result.placed.length
       ? `${tasksPlaced}개 할 일을 빈 시간에 넣었어요.${split ? ` 긴 일 ${split}개는 여러 번으로 나눴어요.` : ''}${short ? ` ${short}개는 마감 전 빈 시간이 모자라 들어간 만큼만 넣고 남은 시간은 할 일로 남겨 뒀어요.` : ''}${result.unplaced.length ? ` ${result.unplaced.length}개는 마감 전 빈 시간이 없어요.` : ''}`
       : '빈 시간이 부족해 배치하지 못했어요.',
-  });
+  };
+}
+
+router.post('/auto-place', async (req, res) => {
+  const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional() }), req.body);
+  res.json(await autoPlaceTasks(req.session.userId, body));
 });
 
 export default router;

@@ -1,0 +1,50 @@
+// @ts-check
+import { exec, many, one } from '../db/pool.js';
+import { getUser, userSettings } from './accounts.js';
+import { uuid } from './crypto.js';
+import { addDays, todayKST, weekdayOf } from './dates.js';
+import { logger } from './logger.js';
+import { withDefaults } from '../routes/me.js';
+
+/** How far ahead routine tasks are made (and placed). */
+export const ROUTINE_DAYS = 7;
+const busy = new Set();
+
+/**
+ * Make the next week's tasks for every 반복 숙제 and put them into free time on their own day.
+ * Safe to call often: each (routine, day) is made once, even when called twice at the same moment.
+ */
+export async function ensureRoutineTasks(/** @type {string} */ userId) {
+  if (busy.has(userId)) return 0;
+  busy.add(userId);
+  try {
+    const routines = await many('SELECT * FROM task_routines WHERE user_id=$1', [userId]);
+    if (!routines.length) return 0;
+    const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
+    /** @type {string[]} */
+    const made = [];
+    for (let i = 0; i < ROUTINE_DAYS; i++) {
+      const date = addDays(today, i);
+      const wd = weekdayOf(date);
+      for (const r of routines) {
+        if (!(r.weekdays || []).map(Number).includes(wd)) continue;
+        const run = await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
+        if (!run) continue;
+        const id = uuid();
+        await exec(
+          `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,created_at,updated_at)
+           VALUES($1,$2,$3,'',$4,$4,NULL,$5,$6,'normal',NULL,'[]',$7,now(),now())`,
+          [id, userId, r.title, date, r.duration_minutes, r.category || '숙제', r.id],
+        );
+        made.push(id);
+      }
+    }
+    if (made.length) {
+      const { autoPlaceTasks } = await import('../routes/tasks.js');
+      await autoPlaceTasks(userId, { from: today, to: addDays(today, ROUTINE_DAYS - 1), ids: made }).catch((e) => logger.warn({ userId, err: e.message }, 'routine placement failed'));
+    }
+    return made.length;
+  } finally {
+    busy.delete(userId);
+  }
+}

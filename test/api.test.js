@@ -1215,3 +1215,28 @@ test('calendar feeds split into 학교 / 학원 / 집·그외, and the quick tim
   assert.match(html, /apple-mobile-web-app-capable/);
   assert.equal((await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.week`)).status, 404);
 });
+
+test('반복 숙제: tasks are made for the chosen weekdays and placed on their own day only', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const wd = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
+  const days = [2, 3, 4].map((i) => addDays(today, i));
+  assert.equal((await c.post('/api/tasks/routines', { title: '영어 숙제', weekdays: [] })).status, 400);
+  const r = await c.post('/api/tasks/routines', { title: '영어 숙제', weekdays: days.map(wd), duration_minutes: 30 });
+  assert.equal(r.status, 201);
+  assert.ok(r.data.made >= 3);
+  const tasks = (await c.get('/api/tasks')).data.filter((t) => t.title === '영어 숙제');
+  for (const d of days) {
+    const t = tasks.find((x) => x.due_date === d);
+    assert.ok(t, `made for ${d}`);
+    assert.ok(t.start_time, `placed a time on ${d}`);
+  }
+  // Calling again makes nothing new; deleting one does not bring it back.
+  const before = (await c.get('/api/tasks')).data.filter((t) => t.title === '영어 숙제').length;
+  await c.del(`/api/tasks/${tasks[0].id}`);
+  assert.equal((await c.get('/api/tasks')).data.filter((t) => t.title === '영어 숙제').length, before - 1);
+  assert.equal((await c.get('/api/tasks/routines')).data.length, 1);
+  await c.del(`/api/tasks/routines/${r.data.id}`);
+  assert.equal((await c.get('/api/tasks')).data.filter((t) => t.title === '영어 숙제' && t.due_date >= today && !t.completed).length, 0);
+});

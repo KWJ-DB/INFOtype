@@ -63,7 +63,35 @@ export function calendarColor(/** @type {any} */ c, /** @type {number} */ index)
  * Events from all connected external calendars in [from, to]. Failures are logged and skipped.
  * @returns {Promise<{ uid: string, title: string, date: string, time: string, endTime: string, duration: number, allDay: boolean, dayIndex: number, dayCount: number, source: string, color: string }[]>}
  */
+const extCache = new Map();
+/** Drop cached external events for a user (after connecting, disconnecting or choosing calendars). */
+export function clearExternalCache(/** @type {string} */ userId) {
+  for (const k of extCache.keys()) if (k.startsWith(`${userId}|`)) extCache.delete(k);
+}
+
+/**
+ * Cached: fresh for 5 minutes; up to an hour old it is returned at once and refreshed in the background,
+ * so the week view and the feeds do not wait for Apple's servers on every load.
+ */
 export async function externalEvents(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to, all = false) {
+  const key = `${userId}|${from}|${to}|${all ? 1 : 0}`;
+  const hit = extCache.get(key);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age < 5 * 60_000) return hit.data;
+  const load = fetchExternal(userId, from, to, all).then((data) => {
+    extCache.set(key, { at: Date.now(), data });
+    if (extCache.size > 300) extCache.delete(/** @type {string} */ (extCache.keys().next().value));
+    return data;
+  });
+  if (hit && age < 60 * 60_000) {
+    load.catch(() => {});
+    return hit.data;
+  }
+  return load;
+}
+
+/** @returns {Promise<{ uid: string, title: string, date: string, time: string, endTime: string, duration: number, allDay: boolean, dayIndex: number, dayCount: number, source: string, color: string }[]>} */
+async function fetchExternal(/** @type {string} */ userId, /** @type {string} */ from, /** @type {string} */ to, all = false) {
   const out = [];
   const [publicCal, privateCal] = await Promise.all([getIntegration(userId, 'apple_calendar'), getIntegration(userId, 'apple_caldav')]);
   if (publicCal?.url) {

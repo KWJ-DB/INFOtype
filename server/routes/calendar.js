@@ -7,7 +7,7 @@ import { deleteIntegration, getIntegration, saveIntegration } from '../lib/accou
 import { randomToken, uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, kstTime, todayKST } from '../lib/dates.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
-import { calendarColor, calendarName, externalEvents, fetchAppleText, normalizeAppleUrl, openCalDav } from '../lib/external-calendar.js';
+import { calendarColor, calendarName, clearExternalCache, externalEvents, fetchAppleText, normalizeAppleUrl, openCalDav } from '../lib/external-calendar.js';
 import { syncIcloud } from '../lib/icloud-sync.js';
 import { makeIcs, normalizeEvent } from '../lib/ics.js';
 import { config } from '../config.js';
@@ -282,10 +282,12 @@ router.post('/apple-source', async (req, res) => {
   const url = normalizeAppleUrl(req.body?.url);
   await fetchAppleText(url);
   await saveIntegration(req.session.userId, 'apple_calendar', { url });
+  clearExternalCache(req.session.userId);
   res.json({ ok: true });
 });
 router.delete('/apple-source', async (req, res) => {
   await deleteIntegration(req.session.userId, 'apple_calendar');
+  clearExternalCache(req.session.userId);
   res.json({ ok: true });
 });
 
@@ -301,6 +303,7 @@ router.post('/icloud', async (req, res) => {
   }
   const calendars = opened.calendars.map((c, i) => ({ url: c.url, name: calendarName(c), color: calendarColor(c, i) }));
   await saveIntegration(req.session.userId, 'apple_caldav', { email: b.email, password: b.appPassword, selectedCalendarUrls: calendars.map((c) => c.url), writeCalendarUrl: calendars[0]?.url });
+  clearExternalCache(req.session.userId);
   res.json({ ok: true, calendars });
 });
 
@@ -322,11 +325,13 @@ router.patch('/icloud', async (req, res) => {
   const saved = await getIntegration(req.session.userId, 'apple_caldav');
   if (!saved?.email) throw badRequest('iCloud 캘린더를 먼저 연결해 주세요.');
   await saveIntegration(req.session.userId, 'apple_caldav', { ...saved, selectedCalendarUrls: b.selected, writeCalendarUrl: b.writeCalendarUrl ?? saved.writeCalendarUrl, autoSync: b.autoSync ?? saved.autoSync ?? true });
+  clearExternalCache(req.session.userId);
   res.json({ ok: true });
 });
 
 router.delete('/icloud', async (req, res) => {
   await deleteIntegration(req.session.userId, 'apple_caldav');
+  clearExternalCache(req.session.userId);
   res.json({ ok: true });
 });
 
