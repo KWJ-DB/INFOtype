@@ -25,6 +25,27 @@ const queryClient = new QueryClient({
   },
 });
 
+/*
+ * After a new version is published, a page opened earlier still asks for the old version's code files,
+ * which no longer exist (the server answers with the page itself: "text/html is not a valid JavaScript").
+ * Reload once to get the new version instead of showing an error. At most once a minute, so it cannot loop.
+ */
+function reloadForNewVersion() {
+  try {
+    const last = Number(sessionStorage.getItem('infotype.reloadedAt') || 0);
+    if (Date.now() - last < 60_000) return false;
+    sessionStorage.setItem('infotype.reloadedAt', String(Date.now()));
+  } catch { /* no storage: still reload */ }
+  window.location.reload();
+  return true;
+}
+window.addEventListener('vite:preloadError', (event) => { if (reloadForNewVersion()) event.preventDefault(); });
+window.addEventListener('unhandledrejection', (event) => {
+  const msg = String((event.reason as Error)?.message ?? event.reason ?? '');
+  if (/valid JavaScript MIME type|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)) reloadForNewVersion();
+});
+(window as { __infotypeReload?: () => boolean }).__infotypeReload = reloadForNewVersion;
+
 // Signing out (or switching account) empties what is kept.
 window.addEventListener('infotype:signed-out', () => queryClient.clear());
 

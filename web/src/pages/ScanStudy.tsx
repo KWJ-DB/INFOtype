@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { reloadIfStale } from '../lib/stale';
 import { ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useAction, useToast } from '../components/ui';
@@ -83,7 +84,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const found = await client.match(await readText(video));
       if (!found.length) { toast('맞는 자료를 못 찾았어요. 자료함에서 첫 장을 찍어 두거나 목록에서 골라 주세요.', 'error'); return; }
       setPickFrom({ title: '이 중에 있어요? (비슷한 순)', items: found });
-    } catch (e) { toast((e as Error).message, 'error'); }
+    } catch (e) { if (!reloadIfStale(e)) toast((e as Error).message, 'error'); }
   }
   async function showOpen() {
     try { setPickFrom({ title: '아직 안 끝난 자료', items: await client.open() }); } catch (e) { toast((e as Error).message, 'error'); }

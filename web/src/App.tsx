@@ -3,6 +3,12 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { isNativeApp } from './lib/native';
+import { reloadIfStale } from './lib/stale';
+
+/** A screen loaded when first opened; if its file is from a version replaced since, reload to the new one. */
+function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
+}
 import { QrStepUpHost } from './components/QrStepUp';
 import { ActiveSittingBar } from './pages/materials-common';
 import { post } from './lib/api';
@@ -12,28 +18,28 @@ import { Skeleton } from './components/ui';
 import OpenInBrowser from './pages/OpenInBrowser';
 import SharedProject from './pages/SharedProject';
 
-const Today = lazy(() => import('./pages/Today'));
-const QrApprove = lazy(() => import('./pages/QrApprove'));
-const Supplies = lazy(() => import('./pages/Supplies'));
-const Habits = lazy(() => import('./pages/Habits'));
-const Materials = lazy(() => import('./pages/Materials'));
-const ScanStudy = lazy(() => import('./pages/ScanStudy'));
-const Schedule = lazy(() => import('./pages/Schedule'));
-const Tasks = lazy(() => import('./pages/Tasks'));
-const Assessments = lazy(() => import('./pages/Assessments'));
-const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'));
-const Projects = lazy(() => import('./pages/Projects'));
-const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
-const LogPage = lazy(() => import('./pages/LogPage'));
-const Lectures = lazy(() => import('./pages/Lectures'));
-const Grades = lazy(() => import('./pages/Grades'));
-const GradebookPage = lazy(() => import('./pages/Gradebook'));
-const Memos = lazy(() => import('./pages/Memos'));
-const Files = lazy(() => import('./pages/Files'));
-const Mail = lazy(() => import('./pages/Mail'));
-const School = lazy(() => import('./pages/School'));
-const SettingsPage = lazy(() => import('./pages/Settings'));
-const Study = lazy(() => import('./pages/Study'));
+const Today = lazyPage(() => import('./pages/Today'));
+const QrApprove = lazyPage(() => import('./pages/QrApprove'));
+const Supplies = lazyPage(() => import('./pages/Supplies'));
+const Habits = lazyPage(() => import('./pages/Habits'));
+const Materials = lazyPage(() => import('./pages/Materials'));
+const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
+const Schedule = lazyPage(() => import('./pages/Schedule'));
+const Tasks = lazyPage(() => import('./pages/Tasks'));
+const Assessments = lazyPage(() => import('./pages/Assessments'));
+const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
+const Projects = lazyPage(() => import('./pages/Projects'));
+const ProjectDetail = lazyPage(() => import('./pages/ProjectDetail'));
+const LogPage = lazyPage(() => import('./pages/LogPage'));
+const Lectures = lazyPage(() => import('./pages/Lectures'));
+const Grades = lazyPage(() => import('./pages/Grades'));
+const GradebookPage = lazyPage(() => import('./pages/Gradebook'));
+const Memos = lazyPage(() => import('./pages/Memos'));
+const Files = lazyPage(() => import('./pages/Files'));
+const Mail = lazyPage(() => import('./pages/Mail'));
+const School = lazyPage(() => import('./pages/School'));
+const SettingsPage = lazyPage(() => import('./pages/Settings'));
+const Study = lazyPage(() => import('./pages/Study'));
 
 /** Each visit (new tab, reopened home-screen app) starts signed out; a reload in the same tab does not. */
 const UNLOCK_KEY = 'infotype.unlocked';

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
+import { reloadIfStale } from '../lib/stale';
 import type { ScanControls } from '../lib/scan';
 import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
@@ -406,7 +407,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
                     const text = await readText(f);
                     if (text.replace(/\s/g, '').length < 8) toast('글자를 거의 못 읽었어요. 밝은 곳에서 페이지가 화면에 가득 차게 다시 찍어 주세요.', 'error');
                     else { set('page_text', text); toast('첫 장 글자를 읽었어요. 저장하면 페이지 사진으로 찾을 수 있어요.'); }
-                  } catch { toast('사진을 읽지 못했어요.', 'error'); } finally { setReading(false); }
+                  } catch (err) { if (!reloadIfStale(err)) toast('사진을 읽지 못했어요.', 'error'); } finally { setReading(false); }
                 }} />
               </label>
               <button type="button" className="btn btn-sm" onClick={() => setScanAlt(true)}><QrCode /> 학습지에 있는 QR·바코드 연결</button>
