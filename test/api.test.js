@@ -2,7 +2,10 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client, pool, resetDatabase, startServer } from './helpers.js';
-import { addDays, mondayOf, todayKST } from '../server/lib/dates.js';
+import { addDays, mondayOf, studyDate, todayKST } from '../server/lib/dates.js';
+
+/** The student's day: until 4 a.m. it is still the day before (the default day-reset hour). */
+const studyToday = () => studyDate(new Date(), 4);
 
 /** @type {import('node:http').Server} */
 let server;
@@ -1080,7 +1083,7 @@ test('kakao deadline + weekly summaries: quiet when nothing is due, useful when 
 test('auto-place keeps work off today by default, but today-due tasks still land today; the setting turns it off', async () => {
   const c = new Client(base);
   await c.login();
-  const today = todayKST();
+  const today = studyToday();
   const later = (await c.post('/api/tasks', { title: '나중에 할 일', due_date: addDays(today, 3), duration_minutes: 30 })).data;
   const now = (await c.post('/api/tasks', { title: '오늘 마감', due_date: today, duration_minutes: 30 })).data;
   await c.post('/api/tasks/auto-place', { from: today, to: addDays(today, 3) });
@@ -1100,7 +1103,7 @@ test('auto-place keeps work off today by default, but today-due tasks still land
 test('postpone: overdue and today tasks move to tomorrow, untimed again', async () => {
   const c = new Client(base);
   await c.login();
-  const today = todayKST();
+  const today = studyToday();
   const a = (await c.post('/api/tasks', { title: '밀린 일', due_date: addDays(today, -2), duration_minutes: 30 })).data;
   const b = (await c.post('/api/tasks', { title: '다음주 일', due_date: addDays(today, 5), duration_minutes: 30 })).data;
   const r = await c.post('/api/tasks/postpone', {});
@@ -1115,7 +1118,7 @@ test('supplies: by subject for the next school day, by date, packing, and habits
   const c = new Client(base);
   await c.login();
   const { nextSchoolDay } = await import('../server/routes/daily.js');
-  const day = nextSchoolDay(todayKST());
+  const day = nextSchoolDay(studyToday());
   const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
   await c.put('/api/timetable', { weekday: wd, period: 1, subject: '체육' });
   assert.equal((await c.post('/api/supplies', { title: '체육복' })).status, 400);
