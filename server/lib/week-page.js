@@ -92,7 +92,7 @@ ${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join(
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${title}"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#16181c" media="(prefers-color-scheme: dark)">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=10"><title>${title}</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=11"><title>${title}</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d2129;--muted:#6b7280;--line:#e6e8ec;--accent:#2f7be5;--accent-soft:#e8f1fd;--warn:#c2410c;--warn-soft:#fff1e6;--ok:#15803d}
 @media (prefers-color-scheme:dark){:root{--bg:#16181c;--card:#1f2227;--ink:#eceef1;--muted:#9aa1ab;--line:#2e3238;--accent:#7cb0f5;--accent-soft:#1f3048;--warn:#fdba74;--warn-soft:#3a2a1c;--ok:#4ade80}}
