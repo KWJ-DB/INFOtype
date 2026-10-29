@@ -73,6 +73,19 @@ export async function weekPage(/** @type {string} */ userId) {
   const hasLesson = (/** @type {{ period: number, start: string, end: string }} */ p) => schoolDays.some((d) => cell(d, p) !== '<td class="none"></td>');
   const lunch = /** @type {any[]} */ (meals).find((x) => x.meal === '중식') ?? /** @type {any[]} */ (meals)[0];
   const tomorrow = addDays(today, 1);
+  // The widget card at the top (same look as the .png widget): now, next three, lunch, tasks, school events.
+  const todayDay = byDate.get(today);
+  const cardBlocks = (todayDay?.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && !b.cancelled && !b.completed && b.kind !== 'external' && b.kind !== 'lunch' || (b.kind === 'lunch' && !b.cancelled))
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start)
+    .map((/** @type {any} */ b) => ({ t: b.kind === 'lesson' && b.period ? `${b.period}교시 ${b.title}` : String(b.title || ''), s: b.start, e: b.end }));
+  const events = (todayDay?.allDay ?? []).filter((/** @type {any} */ b) => b.kind === 'academic' || b.kind === 'change').map((/** @type {any} */ b) => String(b.title));
+  const card = `<section class="card" id="card" data-blocks="${esc(JSON.stringify(cardBlocks))}">
+<div class="c-top"><span>${esc(`${Number(today.slice(5, 7))}/${Number(today.slice(8, 10))} ${WD[weekdayOf(today)]}요일`)}</span><b id="c-time">${esc(kstTime())}</b></div>
+<div id="c-now"></div><div id="c-next"></div>
+${lunch?.menu?.length ? `<p class="c-line c-meal">급식 ${esc(lunch.menu.slice(0, 6).join(', '))}</p>` : ''}
+${tasks.length ? `<p class="c-line c-task">할 일 ${tasks.length}개 · ${esc(tasks[0].title)}</p>` : ''}
+${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join('')}
+</section>`;
   const title = '시간표';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -85,7 +98,16 @@ export async function weekPage(/** @type {string} */ userId) {
 @media (prefers-color-scheme:dark){:root{--bg:#16181c;--card:#1f2227;--ink:#eceef1;--muted:#9aa1ab;--line:#2e3238;--accent:#7cb0f5;--accent-soft:#1f3048;--warn:#fdba74;--warn-soft:#3a2a1c;--ok:#4ade80}}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:720px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom))}
-header h1{font-size:24px;margin:2px 0 2px;letter-spacing:-.02em}#now{color:var(--accent);font-weight:700;min-height:1.4em}
+header h1{font-size:24px;margin:2px 0 2px;letter-spacing:-.02em}
+.card{background:#0d0e12;border-color:#0d0e12;color:#f2f2f7;padding:16px 18px 14px}
+.c-top{display:flex;justify-content:space-between;align-items:baseline;color:#8e8e93;font-size:15px}.c-top b{color:#f2f2f7;font-size:17px;font-variant-numeric:tabular-nums}
+#c-now{margin-top:10px}.c-title{font-size:28px;font-weight:800;line-height:1.2;letter-spacing:-.02em;color:#30d158;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-title.idle{color:#8e8e93;font-size:22px}.c-sub{color:#8e8e93;font-size:14px;margin-top:3px;font-variant-numeric:tabular-nums}
+.c-bar{height:7px;border-radius:4px;background:#1a1c23;margin-top:9px;overflow:hidden}.c-bar i{display:block;height:100%;background:#30d158;border-radius:4px}
+#c-next{margin-top:12px}.c-row{display:grid;grid-template-columns:58px 1fr;gap:8px;font-size:17px;padding:3px 0;color:#d1d1d6}.c-row time{font-weight:700;color:#8e8e93;font-variant-numeric:tabular-nums}
+.c-row.first time{color:#64d2ff}.c-row.first span{color:#f2f2f7;font-weight:700}.c-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-line{margin:8px 0 0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-meal{color:#ffd60a}.c-task{color:#ff9f0a}.c-event{color:#bf5af2}
+
 section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:12px}
 h2{font-size:15px;margin:0 0 8px;color:var(--muted);font-weight:700}
 .agenda{list-style:none;margin:0;padding:0}.agenda li{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:baseline;padding:8px 6px;border-radius:10px}
@@ -100,8 +122,9 @@ td{background:color-mix(in srgb,var(--c,var(--bg)) 30%,var(--card))}td.none{back
 th.p{width:34px;font-variant-numeric:tabular-nums}th.p small{display:block;font-weight:500;font-size:10px}
 footer{color:var(--muted);font-size:12px;text-align:center;margin-top:14px}
 </style></head><body><main>
-<header><h1>${esc(md(today))}</h1><div id="now"></div>${ddays.map((d) => `<span class="dd">${esc(d.title)} D-${dleft(d.date) || 'DAY'}</span>`).join('')}</header>
-<section><h2>오늘</h2>${agenda(byDate.get(today))}</section>
+<header><h1>${esc(md(today))}</h1>${ddays.map((d) => `<span class="dd">${esc(d.title)} D-${dleft(d.date) || 'DAY'}</span>`).join('')}</header>
+${card}
+<section class="today"><h2>오늘</h2>${agenda(byDate.get(today))}</section>
 ${tasks.length ? `<section><h2>할 일</h2><ul class="list">${tasks.map((t) => `<li${t.due_date < today ? ' class="soon"' : ''}><span>${esc(t.title)}</span><small>${t.due_date < today ? '밀림' : t.start_time ? esc(String(t.start_time).slice(0, 5)) : '오늘'}</small></li>`).join('')}</ul></section>` : ''}
 ${lunch?.menu?.length ? `<section><h2>오늘 급식</h2><p class="menu">${esc(lunch.menu.join(', '))}</p></section>` : ''}
 <section><h2>${today < monday ? '다음 주' : '이번 주'} 시간표</h2><table><thead><tr><th class="p"></th>${schoolDays.map((d) => `<th class="${d.date === today ? 'today' : ''}">${WD[d.weekday]}<br>${Number(d.date.slice(8))}</th>`).join('')}</tr></thead><tbody>
@@ -112,9 +135,15 @@ ${bring.length ? `<section><h2>${esc(md(bringDay))} 준비물</h2><ul class="lis
 <section><h2>내일 · ${esc(md(tomorrow))}</h2>${agenda(byDate.get(tomorrow))}</section>
 <footer>${esc(kstTime())} 기준 · 화면을 다시 열면 새로 받아요</footer>
 </main><script>
-(function(){var el=document.getElementById('now');function tick(){var d=new Date(Date.now()+9*3600e3);var m=d.getUTCHours()*60+d.getUTCMinutes();var cur=null,next=null;
-document.querySelectorAll('section:nth-of-type(1) .agenda li').forEach(function(li){var s=+li.dataset.s,e=+li.dataset.e;li.classList.toggle('now',s<=m&&m<e);li.classList.toggle('past',e<=m);if(s<=m&&m<e&&!cur)cur=li;if(s>m&&!next)next=li;});
-var t=function(li){return li.querySelector('b').textContent};if(cur){el.textContent='지금 '+t(cur)+' · '+(+cur.dataset.e-m)+'분 남음';}else if(next){var r=+next.dataset.s-m;el.textContent='다음 '+t(next)+' · '+(r>=60?Math.floor(r/60)+'시간 ':'')+(r%60)+'분 뒤';}else el.textContent='';}
-tick();setInterval(tick,30000);var loaded=Date.now();document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-loaded>5*60e3)location.reload();});})();
+(function(){var card=document.getElementById('card');var blocks=[];try{blocks=JSON.parse(card.dataset.blocks||'[]')}catch(e){}
+var hm=function(m){m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+var esc=function(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+function tick(){var d=new Date(Date.now()+9*3600e3);var m=d.getUTCHours()*60+d.getUTCMinutes();
+document.getElementById('c-time').textContent=hm(m);
+var cur=blocks.find(function(b){return b.s<=m&&m<b.e});var next=blocks.filter(function(b){return b.s>m}).slice(0,3);
+document.getElementById('c-now').innerHTML=cur?'<div class="c-title">'+esc(cur.t)+'</div><div class="c-sub">'+(cur.e-m)+'분 남음 · '+hm(cur.s)+'–'+hm(cur.e)+'</div><div class="c-bar"><i style="width:'+Math.max(4,Math.round((m-cur.s)/Math.max(1,cur.e-cur.s)*100))+'%"></i></div>':'<div class="c-title idle">지금은 빈 시간</div>';
+document.getElementById('c-next').innerHTML=next.length?next.map(function(b,i){return '<div class="c-row'+(i?'':' first')+'"><time>'+hm(b.s)+'</time><span>'+esc(b.t)+'</span></div>'}).join(''):'<div class="c-sub">오늘 남은 일정이 없어요</div>';
+document.querySelectorAll('section.today .agenda li').forEach(function(li){var s=+li.dataset.s,e=+li.dataset.e;li.classList.toggle('now',s<=m&&m<e);li.classList.toggle('past',e<=m);});}
+tick();setInterval(tick,15000);var loaded=Date.now();document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-loaded>5*60e3)location.reload();});})();
 </script></body></html>`;
 }
