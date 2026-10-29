@@ -1287,3 +1287,33 @@ test('자료함 sittings: scan → start from the last page → finish with the 
   assert.equal((await c.post(`/api/materials/sessions/${s2.id}/finish`, { done: true })).data.done, true);
   assert.equal((await c.get('/api/materials/lookup/' + print.code)).data.status, 'done');
 });
+
+test('ISBN lookup asks 국립중앙도서관 first when its key is set', async () => {
+  const c = new Client(base);
+  await c.login();
+  const realFetch = globalThis.fetch;
+  process.env.NL_API_KEY = 'test-key';
+  /** @type {string[]} */
+  const asked = [];
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ url, /** @type {any} */ init) => {
+    const u = String(url);
+    if (u.includes('nl.go.kr')) {
+      asked.push(u);
+      return new Response(JSON.stringify({ TOTAL_COUNT: '1', docs: [{ TITLE: '쎈 중등 수학 3-2', AUTHOR: '좋은책신사고 편집부', PUBLISHER: '좋은책신사고', PAGE: '312 p.', TITLE_URL: 'http://seoji.nl.go.kr/cover.jpg' }] }), { headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(url, init);
+  });
+  try {
+    const r = await c.get('/api/materials/isbn/9791125123456');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.title, '쎈 중등 수학 3-2');
+    assert.equal(r.data.pages_total, 312);
+    assert.equal(r.data.cover_url, 'https://seoji.nl.go.kr/cover.jpg');
+    assert.equal(r.data.source, '국립중앙도서관');
+    assert.match(asked[0], /cert_key=test-key/);
+    assert.match(asked[0], /isbn=9791125123456/);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.NL_API_KEY;
+  }
+});

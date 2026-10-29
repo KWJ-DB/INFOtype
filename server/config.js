@@ -99,6 +99,8 @@ export const config = Object.freeze({
     redirect: (env.KAKAO_REDIRECT_URI || '').trim() || `${baseUrl}/api/integrations/kakao/callback`,
   },
   neisApiKey: env.NEIS_API_KEY || '',
+  /** 국립중앙도서관 ISBN 서지정보 API key (www.nl.go.kr → Open API → 인증키 신청). Korean books are looked up there first. */
+  nlApiKey: env.NL_API_KEY || '',
   webDist: path.join(ROOT, 'web', 'dist'),
   logLevel: env.LOG_LEVEL || (isTest ? 'silent' : 'info'),
 });

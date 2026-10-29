@@ -41,5 +41,7 @@ services:
         sync: false
       - key: KAKAO_CLIENT_SECRET
         sync: false
+      - key: NL_API_KEY
+        sync: false
       - key: NEIS_API_KEY
         sync: false

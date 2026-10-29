@@ -138,6 +138,7 @@ export default function Materials() {
 
 function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: () => void; onPrint: (m: Material) => void }) {
   const run = useAction();
+  const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
   const [d, setD] = useState<Draft>({ subject: '', location: '', status: 'new', note: '', isbn: '', author: '', publisher: '', lent_to: '', ...draft });
@@ -146,8 +147,12 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
   async function fillFromIsbn(isbn = d.isbn ?? '') {
-    const info = await run(() => get<Partial<Material>>(`/api/materials/isbn/${encodeURIComponent(isbn)}`));
-    if (info) setD((x) => ({ ...x, ...info, title: info.title || x.title }));
+    const info = await run(() => get<Partial<Material> & { source?: string }>(`/api/materials/isbn/${encodeURIComponent(isbn)}`));
+    if (info) {
+      const { source, ...rest } = info;
+      setD((x) => ({ ...x, ...rest, title: rest.title || x.title }));
+      if (source) toast(`${source}에서 책 정보를 가져왔어요.`);
+    }
   }
 
   async function save(e: FormEvent) {

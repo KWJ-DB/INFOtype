@@ -48,7 +48,7 @@ export function createApp() {
           objectSrc: ["'none'"],
           scriptSrc: ["'self'"],
           styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com', 'https://books.google.com', 'https://books.googleusercontent.com'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com', 'https://books.google.com', 'https://books.googleusercontent.com', 'https://www.nl.go.kr', 'https://seoji.nl.go.kr', 'https://covers.openlibrary.org'],
           connectSrc: ["'self'", 'https://www.googleapis.com'],
           fontSrc: ["'self'", 'data:'],
           frameSrc: ["'self'", 'blob:', 'https://www.youtube-nocookie.com'],
