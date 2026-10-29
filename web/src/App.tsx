@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
+import { isNativeApp } from './lib/native';
 import { QrStepUpHost } from './components/QrStepUp';
-import { ActiveSittingBar } from './pages/Materials';
+import { ActiveSittingBar } from './pages/materials-common';
 import { post } from './lib/api';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
@@ -38,17 +39,7 @@ const Study = lazy(() => import('./pages/Study'));
 const UNLOCK_KEY = 'infotype.unlocked';
 // The native iOS shell uses its own explicit passkey flow. It must not run the
 // browser-tab auto-lock effect, because WKWebView has a separate sessionStorage.
-// The app marks itself in the user agent (and the first address it opens); remembered in its own
-// storage so a page the system reloads later (e.g. /schedule after a while in the background) still counts.
-const isNativeApp = (() => {
-  const marked = new URLSearchParams(window.location.search).get('native') === '1' || /INFOtypeApp/.test(navigator.userAgent);
-  try {
-    if (marked) localStorage.setItem('infotype.native', '1');
-    return marked || (localStorage.getItem('infotype.native') === '1' && /AppleWebKit/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent));
-  } catch {
-    return marked;
-  }
-})();
+
 const isUnlocked = () => {
   try {
     return sessionStorage.getItem(UNLOCK_KEY) === '1';
@@ -98,6 +89,14 @@ export function App() {
         setLocking(false);
       });
   }, [locking, isLoading, me, qc]);
+
+  // Once signed in, fetch the main screens' code in the background so moving between them is instant.
+  useEffect(() => {
+    if (!me) return;
+    const load = () => { for (const f of [() => import('./pages/Today'), () => import('./pages/Schedule'), () => import('./pages/Tasks'), () => import('./pages/Study'), () => import('./pages/Materials'), () => import('./pages/Assessments')]) void f().catch(() => undefined); };
+    const w = window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 1200);
+  }, [me]);
 
   useEffect(() => {
     const onOut = () => qc.setQueryData(['me'], null);

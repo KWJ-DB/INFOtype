@@ -10,6 +10,12 @@ import { randomToken } from './lib/crypto.js';
 /** @type {import('express').RequestHandler} */
 export const requestLog = (req, res, next) => {
   const started = process.hrtime.bigint();
+  // How long the server itself took (shows in the browser's network panel), to tell server time from network time.
+  const writeHead = res.writeHead;
+  res.writeHead = /** @type {any} */ (function (/** @type {any[]} */ ...args) {
+    if (!res.headersSent) res.setHeader('Server-Timing', `app;dur=${(Number(process.hrtime.bigint() - started) / 1e6).toFixed(1)}`);
+    return writeHead.apply(res, /** @type {any} */ (args));
+  });
   res.on('finish', () => {
     if (!req.path.startsWith('/api/') || req.path === '/api/health') return;
     const ms = Number(process.hrtime.bigint() - started) / 1e6;

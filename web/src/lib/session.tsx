@@ -31,6 +31,17 @@ export function useMeQuery() {
   return useQuery({
     queryKey: ['me'],
     queryFn: async () => {
+      // The page already asked while it was loading (wake.js): use that answer once.
+      const early = (window as { __infotypeMe?: Promise<Response> }).__infotypeMe;
+      (window as { __infotypeMe?: Promise<Response> }).__infotypeMe = undefined;
+      if (early) {
+        const r = await early.catch(() => null);
+        if (r?.status === 401) return null;
+        if (r?.ok) {
+          const me = (await r.json().catch(() => null)) as Me | null;
+          if (me?.csrfToken) { setCsrf(me.csrfToken); return me; }
+        }
+      }
       try {
         const me = await get<Me>('/api/me');
         setCsrf(me.csrfToken);

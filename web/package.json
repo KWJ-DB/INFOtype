@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
+    "@tanstack/query-sync-storage-persister": "^5.104.3",
     "@tanstack/react-query": "^5.104.3",
+    "@tanstack/react-query-persist-client": "^5.104.3",
     "@tesseract.js-data/kor": "^1.0.0",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",

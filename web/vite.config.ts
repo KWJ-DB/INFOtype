@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // Each build has its own id, so the iPhone app's saved data from an older version is dropped.
+  define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(String(Date.now())) },
   server: {
     port: 5173,
     proxy: {
