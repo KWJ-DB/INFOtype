@@ -3,6 +3,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client, pool, resetDatabase, startServer } from './helpers.js';
 import { addDays, mondayOf, studyDate, todayKST } from '../server/lib/dates.js';
+import { forgetSessions } from '../server/lib/session-store.js';
 
 /** The student's day: until 4 a.m. it is still the day before (the default day-reset hour). */
 const studyToday = () => studyDate(new Date(), 4);
@@ -756,6 +757,7 @@ test('the page body asks for a fresh passkey check on every save', async () => {
   const confirm = async () => {
     const now = Date.now();
     await pool.query(`UPDATE user_sessions SET sess=(sess::jsonb || jsonb_build_object('verifiedAt', $2::bigint, 'freshAt', $2::bigint))::json WHERE sid=$1`, [sid, now]);
+    forgetSessions(sid); // the server keeps recent sessions in memory; it must see this change
   };
   await confirm();
   assert.equal((await c.patch(`/api/projects/${project.id}`, body)).status, 200, 'a fresh check lets one save through');
@@ -787,6 +789,7 @@ test('a log is a page: block body, video and bookmark blocks, and a fresh passke
   await pool.query(`INSERT INTO passkeys(id,user_id,name,credential_id,public_key,counter,transports_json,created_at) VALUES(gen_random_uuid(),$1,'테스트','cred-log','AA',0,'[]',now())`, [userId]);
   const sid = decodeURIComponent(c.cookie.split('=')[1]).slice(2).split('.')[0];
   await pool.query(`UPDATE user_sessions SET sess=(sess::jsonb || jsonb_build_object('verifiedAt', $2::bigint))::json WHERE sid=$1`, [sid, Date.now()]);
+  forgetSessions(sid);
   const refused = await c.patch(`/api/projects/${project.id}/logs/${log.id}`, { content: [{ id: 'a', type: 'text', text: '바꿈' }] });
   assert.equal(refused.data.code, 'PASSKEY_REQUIRED', 'a log body save asks for the passkey every time');
   assert.equal((await c.patch(`/api/projects/${project.id}/logs/${log.id}`, { title: '제목만' })).status, 200, 'title alone keeps the 10-minute window');

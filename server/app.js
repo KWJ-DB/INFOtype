@@ -9,6 +9,7 @@ import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
+import { cachedStore } from './lib/session-store.js';
 import { csrfGuard, requireAuth, requireRecentPasskey, requestLog, shareLimiter } from './middleware.js';
 
 import authRoutes, { passkeyAccountRoutes } from './routes/auth.js';
@@ -64,7 +65,7 @@ export function createApp() {
   app.use(express.json({ limit: '4mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-  const PgStore = PgSession(session);
+  const PgStore = /** @type {ReturnType<typeof PgSession>} */ (cachedStore(PgSession(session)));
   app.use(
     session({
       name: 'infotype.sid',

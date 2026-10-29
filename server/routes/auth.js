@@ -1,4 +1,5 @@
 // @ts-check
+import { forgetSessions } from '../lib/session-store.js';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import {
@@ -380,10 +381,12 @@ passkeyAccountRoutes.delete('/security/sessions/:id', async (req, res) => {
   const hit = rows.find((r) => sidKey(r.sid) === req.params.id && r.sid !== req.sessionID);
   if (!hit) throw notFound('이미 로그아웃된 기기예요.');
   await exec('DELETE FROM user_sessions WHERE sid=$1', [hit.sid]);
+  forgetSessions(hit.sid);
   res.json({ ok: true });
 });
 
 passkeyAccountRoutes.delete('/security/sessions', async (req, res) => {
   await exec(`DELETE FROM user_sessions WHERE sess->>'userId'=$1 AND sid<>$2`, [req.session.userId, req.sessionID]);
+  forgetSessions();
   res.json({ ok: true });
 });
