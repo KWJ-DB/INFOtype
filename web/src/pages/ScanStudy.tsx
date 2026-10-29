@@ -104,7 +104,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   return (
     <div className="scan-page">
       <div className="scan-top">
-        <h1>빠른 스캔</h1>
+        <h1>{linked ? '빠른 스캔' : '자료함 스캔'}</h1>
         {linked ? <a href="/" className="btn btn-sm btn-ghost">사이트</a> : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
       {active ? (
