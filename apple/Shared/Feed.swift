@@ -9,6 +9,32 @@ struct FeedBlock: Codable, Hashable, Identifiable {
     var id: String { "\(start)-\(end)-\(title)" }
 }
 
+/// 자료함: the book or printout being studied right now (started by scanning its label).
+struct FeedSitting: Codable, Hashable {
+    let id: String
+    let title: String
+    let kind: String
+    let unit: String
+    let pageFrom: Int
+    let startedAt: String
+
+    var started: Date {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: startedAt) ?? ISO8601DateFormatter().date(from: startedAt) ?? Date()
+    }
+    var isBook: Bool { kind == "book" }
+}
+
+/// 자료함: today's share of a book with a target date.
+struct FeedPlan: Codable, Hashable {
+    let title: String
+    let left: Int
+    let unit: String
+    let done: Int
+    let total: Int
+}
+
 /// Today as the site's widget feed describes it (`.json` address, the `live` part).
 struct LiveFeed: Codable, Hashable {
     let date: String
@@ -16,6 +42,8 @@ struct LiveFeed: Codable, Hashable {
     let lunch: [String]
     let tasks: [String]
     let events: [String]
+    var sitting: FeedSitting? = nil
+    var plans: [FeedPlan]? = nil
 }
 
 private struct FeedEnvelope: Codable { let live: LiveFeed }
@@ -33,6 +61,22 @@ enum FeedError: LocalizedError {
 }
 
 extension LiveFeed {
+    /// Finish the sitting in progress from the watch, through the same secret link (no sign-in needed).
+    static func finishSitting(id: String, pageTo: Int?, done: Bool) async throws {
+        guard let url = URL(string: Config.feedURL.replacingOccurrences(of: ".json", with: ".scan")) else { throw FeedError.notConfigured }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var body: [String: Any] = ["action": "finish", "sid": id]
+        if let pageTo { body["page_to"] = pageTo }
+        if done { body["done"] = true }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.timeoutInterval = 30
+        let (_, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw FeedError.badResponse(status) }
+    }
+
     static let kst: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current

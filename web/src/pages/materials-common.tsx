@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
 import { Dialog, Field, useAction } from '../components/ui';
@@ -16,6 +16,7 @@ export type Material = {
   cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
   lent_to: string; note: string; created_at: string; updated_at?: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
   target_date?: string | null; pass_no?: number;
+  exam_id?: string | null; range_end?: number | null; exam_title?: string | null; exam_date?: string | null;
 };
 /** Books are followed by page (p.120) or by 회차 (3회): 모의고사, 회차별 문제집. */
 export type Unit = 'page' | 'round';
@@ -111,6 +112,7 @@ export function ActiveSittingBar() {
         <span className="sitting-dot" />
         <span className="sitting-title">{active.title}{active.kind === 'book' && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
         <b className="sitting-clock">{clock}</b>
+        <Link className="btn btn-sm" to="/scan">집중</Link>
         <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
       </div>
       {finishing && <FinishDialog active={active} minutes={Math.round(sec / 60)} onClose={() => setFinishing(false)} />}
@@ -129,7 +131,7 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   async function finish(body: { page_to?: number; done?: boolean }) {
     const r = await run(() => post<{ minutes: number; done: boolean }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
     if (r) {
-      for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'material-days', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
     }
   }

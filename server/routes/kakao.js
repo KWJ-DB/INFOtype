@@ -116,6 +116,7 @@ const hm = (/** @type {number} */ m) => `${String(Math.floor(m / 60) % 24).padSt
 /** Everything I need to know about tomorrow (evening message) or today (morning message), in plain lines. */
 export async function dailySummary(/** @type {string} */ userId, /** @type {'tomorrow' | 'today'} */ which = 'tomorrow') {
   await ensureRoutineTasks(userId).catch(() => 0);
+  await import('./materials.js').then((m) => m.ensureMaterialTasks(userId)).catch(() => 0);
   const today = todayKST();
   const tomorrow = which === 'today' ? today : addDays(today, 1);
   const [tasks, deadlines, sessions, academic, day] = await Promise.all([
@@ -273,6 +274,31 @@ export async function weeklySummary(/** @type {string} */ userId) {
   const done = tasks.filter((t) => t.completed).length;
   const fmt = (/** @type {number} */ m) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
   const lines = ['이번 주 정리', '', `· 공부 ${fmt(total)}${study.length ? ` (${study.length}일)` : ''}`, `· 끝낸 할 일 ${done}/${tasks.length}`];
+  // Time by subject, and how far each book got this week (자료함).
+  const [bySubject, mats, plans] = await Promise.all([
+    many('SELECT subject, sum(minutes)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 GROUP BY subject ORDER BY 2 DESC LIMIT 5', [userId, monday, sunday]).catch(() => []),
+    many(
+      `SELECT m.title, m.progress_unit, sum(COALESCE(s.minutes,0))::int AS minutes, sum(GREATEST(0, COALESCE(s.page_to,0) - COALESCE(s.page_from,0)))::int AS moved
+         FROM material_sessions s JOIN materials m ON m.id=s.material_id
+        WHERE s.user_id=$1 AND s.ended_at IS NOT NULL AND (s.started_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3
+        GROUP BY m.id, m.title, m.progress_unit ORDER BY 3 DESC LIMIT 5`,
+      [userId, monday, sunday],
+    ).catch(() => []),
+    import('./materials.js').then((m) => m.todayPlans(userId)).catch(() => ({ items: [] })),
+  ]);
+  if (bySubject.length) {
+    lines.push('', '과목별');
+    for (const r of bySubject) if (r.minutes > 0) lines.push(`· ${r.subject || '기타'} ${fmt(r.minutes)}`);
+  }
+  if (mats.length) {
+    lines.push('', '자료 진도');
+    for (const r of mats) lines.push(`· ${r.title} ${r.moved ? `+${r.moved}${r.progress_unit === 'round' ? '회' : '쪽'} · ` : ''}${fmt(r.minutes)}`);
+  }
+  const behind = plans.items.filter((x) => x.plan.late || (x.plan.daysLeft != null && x.plan.daysLeft <= 7));
+  if (behind.length) {
+    lines.push('', '다음 주 분량');
+    for (const x of behind.slice(0, 5)) lines.push(`· ${x.title} 하루 ${x.plan.perDay}${x.plan.unit}${x.plan.late ? ' (목표일 지남)' : ` (D-${(x.plan.daysLeft ?? 1) - 1})`}`);
+  }
   if (due.length) {
     lines.push('', '다음 주 마감');
     for (const a of due.slice(0, 6)) lines.push(`· ${md(a.deadline)} ${a.subject ? `${a.subject} ` : ''}${a.title}`);

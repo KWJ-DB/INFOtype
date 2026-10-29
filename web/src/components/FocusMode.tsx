@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+
+type Plan = { label: string; work: number; rest: number } | null;
+const PLANS: Plan[] = [null, { label: '25·5', work: 25, rest: 5 }, { label: '50·10', work: 50, rest: 10 }];
+
+/**
+ * 집중 모드: the whole screen is the clock. Optional 뽀모도로 (25분 공부·5분 휴식, or 50·10) counted from when the
+ * sitting started, the screen kept on while it is open, and a note when you come back from another app.
+ */
+export function FocusMode({ title, startedAt, onClose }: { title: string; startedAt: string; onClose: () => void }) {
+  const [now, setNow] = useState(Date.now());
+  const [plan, setPlan] = useState<Plan>(() => { try { const v = localStorage.getItem('infotype.pomodoro'); return PLANS.find((p) => p?.label === v) ?? null; } catch { return null; } });
+  const [away, setAway] = useState<number | null>(null);
+  const leftAt = useRef<number | null>(null);
+  const lastPhase = useRef<string>('');
+
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+
+  // Keep the screen on while focusing (where the browser allows it).
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
+    const get = () => { void nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); };
+    get();
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') leftAt.current = Date.now();
+      else {
+        get();
+        if (leftAt.current && Date.now() - leftAt.current > 15_000) setAway(Math.round((Date.now() - leftAt.current) / 60000));
+        leftAt.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { document.removeEventListener('visibilitychange', onVis); void lock?.release().catch(() => undefined); };
+  }, []);
+
+  const sec = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
+  const fmt = (s: number) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  let phase = '집중';
+  let phaseLeft = 0;
+  let cycle = 1;
+  let pct = 0;
+  if (plan) {
+    const len = (plan.work + plan.rest) * 60;
+    const into = sec % len;
+    cycle = Math.floor(sec / len) + 1;
+    const working = into < plan.work * 60;
+    phase = working ? '집중' : '휴식';
+    phaseLeft = working ? plan.work * 60 - into : len - into;
+    pct = working ? into / (plan.work * 60) : (into - plan.work * 60) / (plan.rest * 60);
+  }
+  // A short buzz when 집중 turns into 휴식 and back.
+  useEffect(() => {
+    if (!plan) return;
+    if (lastPhase.current && lastPhase.current !== phase) navigator.vibrate?.([200, 100, 200]);
+    lastPhase.current = phase;
+  }, [phase, plan]);
+
+  return createPortal(
+    <div className={`focus-mode${plan && phase === '휴식' ? ' rest' : ''}`} role="dialog" aria-label="집중 모드">
+      <button className="focus-close" onClick={onClose} aria-label="집중 모드 닫기"><X /></button>
+      <div className="focus-title">{title}</div>
+      {plan ? (
+        <>
+          <div className="focus-phase">{phase} · {cycle}번째</div>
+          <div className="focus-clock">{fmt(phaseLeft)}</div>
+          <div className="focus-bar"><i style={{ width: `${Math.round(pct * 100)}%` }} /></div>
+          <div className="focus-sub">전체 {fmt(sec)}</div>
+        </>
+      ) : (
+        <div className="focus-clock">{fmt(sec)}</div>
+      )}
+      {away != null && <p className="focus-away" onClick={() => setAway(null)}>다른 앱에 {away || 1}분 있었어요. 다시 집중!</p>}
+      <div className="focus-plans" role="radiogroup" aria-label="뽀모도로">
+        {PLANS.map((p) => (
+          <button key={p?.label ?? 'off'} role="radio" aria-checked={plan?.label === p?.label} onClick={() => { setPlan(p); try { localStorage.setItem('infotype.pomodoro', p?.label ?? ''); } catch { /* ignore */ } }}>
+            {p ? `${p.work}분·${p.rest}분` : '타이머만'}
+          </button>
+        ))}
+      </div>
+      <button className="focus-done" onClick={onClose}>끝내러 가기</button>
+    </div>,
+    document.body,
+  );
+}

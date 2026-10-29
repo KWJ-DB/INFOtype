@@ -144,7 +144,13 @@ const WATCH_COLORS = { meal: '#ffd60a', now: '#30d158', next: '#64d2ff', later: 
 /** What a watch face or home-screen widget needs: up to 8 coloured lines — what is on now, what comes next, tasks and school events. */
 async function widgetData(/** @type {string} */ userId) {
   const today = todayKST();
-  const [day0, meals] = await Promise.all([busyForRange(userId, today, today, { external: true }), schoolMeals(userId, today, today).catch(() => [])]);
+  const mat = await import('./materials.js');
+  const [day0, meals, sitting, plans] = await Promise.all([
+    busyForRange(userId, today, today, { external: true }),
+    schoolMeals(userId, today, today).catch(() => []),
+    mat.scanActions.active(userId).catch(() => null),
+    mat.todayPlans(userId).catch(() => ({ items: [] })),
+  ]);
   const day = day0.days[0];
   const [h, m] = kstTime().split(':').map(Number);
   const now = h * 60 + m;
@@ -172,7 +178,12 @@ async function widgetData(/** @type {string} */ userId) {
     next: upcoming[0] ? { title: upcoming[0].title, start: hmText(upcoming[0].start), end: hmText(upcoming[0].end) } : null,
     tasksLeft: tasks.length,
     events,
-    live: { date: today, blocks: blocks.map((/** @type {any} */ b) => ({ title: b.title, start: b.start, end: b.end })), lunch: lunch?.menu.slice(0, 6) ?? [], tasks, events },
+    live: {
+      date: today, blocks: blocks.map((/** @type {any} */ b) => ({ title: b.title, start: b.start, end: b.end })), lunch: lunch?.menu.slice(0, 6) ?? [], tasks, events,
+      // 자료함 on the watch: the sitting in progress (finish it from the watch) and today's shares.
+      sitting: sitting ? { id: sitting.id, title: sitting.title, kind: sitting.kind, unit: sitting.progress_unit === 'round' ? '회' : '쪽', pageFrom: sitting.page_from ?? sitting.pages_done ?? 0, startedAt: new Date(sitting.started_at).toISOString() } : null,
+      plans: plans.items.slice(0, 5).map((x) => ({ title: x.title, left: x.plan.leftToday ?? 0, unit: x.plan.unit, done: x.plan.done, total: x.plan.total ?? 0 })),
+    },
     image: {
       date: today,
       time: hmText(now),

@@ -39,6 +39,56 @@ function Barcode({ value, height = 44 }: { value: string; height?: number }) {
   return <svg ref={ref} aria-label={`바코드 ${value}`} />;
 }
 
+/** Tie a book to a test: its range (up to which page) is finished by the day before the test. */
+function ExamLink({ d, set }: { d: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void }) {
+  const { data: tests } = useQuery({ queryKey: ['assessments'], queryFn: () => get<{ id: string; title: string; subject: string; deadline: string | null; status: string }[]>('/api/assessments'), staleTime: 60_000 });
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const upcoming = (tests ?? []).filter((t) => t.deadline && t.deadline >= today && t.status !== 'submitted').sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''));
+  const chosen = upcoming.find((t) => t.id === d.exam_id) ?? (tests ?? []).find((t) => t.id === d.exam_id);
+  return (
+    <div className="field"><span>시험 범위로 하기</span>
+      <select className="input" value={d.exam_id ?? ''} onChange={(e) => set('exam_id', e.target.value || null)}>
+        <option value="">연결 안 함</option>
+        {chosen && !upcoming.includes(chosen) && <option value={chosen.id}>{chosen.title}</option>}
+        {upcoming.map((t) => <option key={t.id} value={t.id}>{t.deadline?.slice(5).replace('-', '/')} {t.subject ? `${t.subject} ` : ''}{t.title}</option>)}
+      </select>
+      {d.exam_id && (
+        <div className="row" style={{ alignItems: 'center' }}>
+          <span className="small">범위 끝</span>
+          <input className="input" style={{ maxWidth: 120 }} type="number" min={0} inputMode="numeric" value={d.range_end ?? ''} placeholder={String(d.pages_total ?? '')} onChange={(e) => set('range_end', e.target.value === '' ? null : Number(e.target.value))} />
+          <span className="small muted">{unitWord(d)}까지 · {chosen?.deadline ? `${Number(chosen.deadline.slice(5, 7))}/${Number(chosen.deadline.slice(8, 10)) } 시험 전날까지 끝내요` : ''}</span>
+        </div>
+      )}
+      {!d.exam_id && <small className="muted">시험을 고르면 그 날 전날까지 범위를 나눠서 하루 분량을 알려 줘요.</small>}
+    </div>
+  );
+}
+
+/** One item's days as a 잔디 calendar (last 20 weeks): darker = more pages that day. */
+function DaysCalendar({ materialId, unit }: { materialId: string; unit: string }) {
+  const { data } = useQuery({ queryKey: ['material-days', materialId], queryFn: () => get<{ date: string; minutes: number; pages: number }[]>(`/api/materials/${materialId}/days`) });
+  if (!data?.length) return null;
+  const by = new Map(data.map((x) => [x.date, x]));
+  const today = new Date(Date.now() + 9 * 3600_000);
+  const start = new Date(today);
+  start.setUTCDate(start.getUTCDate() - 7 * 19 - today.getUTCDay());
+  const cells = Array.from({ length: 7 * 20 }, (_, i) => { const x = new Date(start); x.setUTCDate(start.getUTCDate() + i); return x.toISOString().slice(0, 10); });
+  const max = Math.max(1, ...data.map((x) => x.pages || x.minutes / 10));
+  const total = data.reduce((a, x) => ({ m: a.m + x.minutes, p: a.p + x.pages }), { m: 0, p: 0 });
+  const todayStr = today.toISOString().slice(0, 10);
+  return (
+    <div className="field"><span>기록 <small className="muted">{data.length}일 · {total.p}{unit} · {total.m >= 60 ? `${Math.round(total.m / 6) / 10}시간` : `${total.m}분`}</small></span>
+      <div className="mat-days" role="img" aria-label={`${data.length}일 공부한 기록`}>
+        {cells.map((c) => {
+          const x = by.get(c);
+          const level = x ? Math.min(4, Math.max(1, Math.ceil(((x.pages || x.minutes / 10) / max) * 4))) : 0;
+          return <i key={c} className={`l${level}${c > todayStr ? ' future' : ''}`} title={x ? `${c} · ${x.pages}${unit} · ${x.minutes}분` : c} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** 단원 (chapters) to tick off: paste a table of contents, one per line. */
 function UnitsEditor({ materialId }: { materialId: string }) {
   const qc = useQueryClient();
@@ -336,7 +386,11 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
                   const f = e.target.files?.[0];
                   e.target.value = '';
                   if (!f) return;
-                  try { setCoverPhoto(await coverJpeg(f)); } catch { toast('사진을 읽지 못했어요.', 'error'); }
+                  try {
+                    setCoverPhoto(await coverJpeg(f));
+                    // The words on the cover (title, publisher) let the scanner find this book from a photo too.
+                    if (!d.page_text) void readText(f).then((t) => { if (t.replace(/\s/g, '').length >= 6) set('page_text', t); }).catch(() => undefined);
+                  } catch { toast('사진을 읽지 못했어요.', 'error'); }
                 }} />
               </label>
               {(coverPhoto || d.cover_url) && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setCoverPhoto(null); set('cover_url', ''); }}>표지 지우기</button>}
@@ -385,12 +439,14 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
           <Field label={byRound(d) ? '푼 회차' : isBook ? '읽은 쪽' : '푼 쪽'}><input className="input" type="number" min={0} value={d.pages_done ?? ''} onChange={(e) => set('pages_done', e.target.value === '' ? null : Number(e.target.value))} /></Field>
           <Field label={byRound(d) ? '전체 회차' : '전체 쪽'}><input className="input" type="number" min={0} value={d.pages_total ?? ''} onChange={(e) => set('pages_total', e.target.value === '' ? null : Number(e.target.value))} /></Field>
         </div>
-        <Field label="언제까지 끝낼까요?" hint={d.target_date ? (d.pages_total ? '남은 양을 오늘부터 그날까지 나눠 하루 분량을 알려 줘요. 못 한 날은 남은 날에 다시 나눠요.' : '전체 쪽(또는 회차)이나 단원을 넣어야 하루 분량을 계산해요.') : '정하면 하루에 얼마나 하면 되는지 알려 줘요.'}>
+        <ExamLink d={d} set={set} />
+        {!d.exam_id && <Field label="언제까지 끝낼까요?" hint={d.target_date ? (d.pages_total ? '남은 양을 오늘부터 그날까지 나눠 하루 분량을 알려 줘요. 못 한 날은 남은 날에 다시 나눠요.' : '전체 쪽(또는 회차)이나 단원을 넣어야 하루 분량을 계산해요.') : '정하면 하루에 얼마나 하면 되는지 알려 줘요.'}>
           <div className="row">
             <input className="input grow" type="date" value={d.target_date ?? ''} onChange={(e) => set('target_date', e.target.value || null)} />
             {d.target_date && <button type="button" className="btn btn-sm btn-ghost" onClick={() => set('target_date', null)}>없음</button>}
           </div>
-        </Field>
+        </Field>}
+        {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
         {!isBook && (
@@ -487,7 +543,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           if (!video.current) return;
           setReading(true);
           try { await onPhoto(video.current); } finally { setReading(false); }
-        }}><Camera /> {reading ? '페이지 글자 읽는 중… (처음엔 몇 초 걸려요)' : '라벨이 없으면: 페이지를 비추고 글자로 찾기'}</button>
+        }}><Camera /> {reading ? '페이지 글자 읽는 중… (처음엔 몇 초 걸려요)' : '라벨이 없으면: 첫 장이나 표지를 비추고 글자로 찾기'}</button>
       )}
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(typed.trim(), false); }}>
         <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="P-0001 또는 ISBN" aria-label="코드 직접 입력" />

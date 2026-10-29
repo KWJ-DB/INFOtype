@@ -36,6 +36,9 @@ const fields = z.object({
   progress_unit: z.enum(['page', 'round']).default('page'),
   // Finish by this day: the pages (or 회차, or 단원) left are spread over the days until then.
   target_date: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
+  // Tied to a test (수행평가·시험): finish its range (up to this page or 회차) by the day before it.
+  exam_id: z.union([z.literal(''), z.null(), z.string().uuid()]).transform((v) => v || null).default(null),
+  range_end: z.number().int().min(0).max(5000).nullable().default(null),
   lent_to: zText(60).default(''),
   note: zText(2000).default(''),
   // Codes already printed on the item (a publisher's QR or barcode) that should find it too.
@@ -76,7 +79,8 @@ async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
 
-const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, created_at, updated_at`;
+const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
+  (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date, created_at, updated_at`;
 
 router.get('/', async (req, res) => {
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
@@ -91,8 +95,10 @@ const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from
  * Counted in pages (or 회차), or in 단원 when no total is set.
  */
 export function planOf(/** @type {any} */ m, /** @type {{ doneToday: number, unitsTotal: number, unitsDone: number, unitsToday: number, perDayPace: number | null }} */ x, /** @type {string} */ today) {
-  const byUnits = !m.pages_total && x.unitsTotal > 0;
-  const total = byUnits ? x.unitsTotal : m.pages_total;
+  const byUnits = !m.pages_total && !m.range_end && x.unitsTotal > 0;
+  // A test's range ends earlier than the book: count up to there, and finish the day before the test.
+  const total = byUnits ? x.unitsTotal : (m.range_end || m.pages_total);
+  if (m.exam_date) m = { ...m, target_date: addDays(m.exam_date, -1) };
   const done = byUnits ? x.unitsDone : (m.pages_done ?? 0);
   const doneToday = byUnits ? x.unitsToday : x.doneToday;
   const unit = byUnits ? '단원' : m.progress_unit === 'round' ? '회' : '쪽';
@@ -144,6 +150,67 @@ async function progressFacts(/** @type {string} */ userId, /** @type {string[]} 
     });
   }
   return out;
+}
+
+/** Only the student's own test can be tied to a book. */
+async function ownExam(/** @type {string} */ userId, /** @type {string | null} */ id) {
+  if (!id) return null;
+  return (await one('SELECT id FROM assessments WHERE id=$1 AND user_id=$2', [id, userId]))?.id ?? null;
+}
+
+/** Today's share for every unfinished item with a target date (or a test), most urgent first. */
+export async function todayPlans(/** @type {string} */ userId) {
+  const { reset, today } = await dayInfo(userId);
+  const rows = await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND (target_date IS NOT NULL OR exam_id IS NOT NULL) AND status NOT IN ('done','filed') ORDER BY target_date NULLS LAST LIMIT 50`, [userId]);
+  const facts = await progressFacts(userId, rows.map((r) => r.id), today, reset);
+  const items = rows.map((m) => ({ id: m.id, code: m.code, title: m.title, kind: m.kind, subject: m.subject, cover_url: m.cover_url, progress_unit: m.progress_unit, pages_done: m.pages_done, target_date: m.target_date, pass_no: m.pass_no, exam_title: m.exam_title, exam_date: m.exam_date, minutesPerUnit: facts.get(m.id)?.perHour ? 60 / /** @type {number} */ (facts.get(m.id).perHour) : null, plan: planOf(m, facts.get(m.id), today) }))
+    .filter((x) => x.plan.total && x.plan.perDay != null)
+    .sort((a, b) => Number((b.plan.leftToday ?? 0) > 0) - Number((a.plan.leftToday ?? 0) > 0) || (a.plan.daysLeft ?? 999) - (b.plan.daysLeft ?? 999));
+  return { today, items };
+}
+
+const ensuring = new Set();
+/**
+ * 오늘 할 분량 as tasks: each item with a target date gets a task for today ("📖 쎈 수학 23쪽"), placed in free time.
+ * Made once per item and day (a deleted one stays deleted), and ticked by itself when the day's share is done.
+ */
+export async function ensureMaterialTasks(/** @type {string} */ userId) {
+  if (ensuring.has(userId)) return 0;
+  ensuring.add(userId);
+  try {
+    if (withDefaults(userSettings(await getUser(userId))).materialTasks === false) return 0;
+    const { today, items } = await todayPlans(userId);
+    /** @type {string[]} */
+    const made = [];
+    for (const x of items) {
+      if (!x.plan.leftToday) continue;
+      const run = await one('INSERT INTO material_task_runs(material_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [x.id, today]);
+      if (!run) continue;
+      const id = uuid();
+      // How long it takes at this item's own pace (3 minutes a page until there is a pace), 10 minutes to 3 hours.
+      const minutes = Math.min(180, Math.max(10, Math.round(((x.minutesPerUnit ?? (x.plan.unit === '쪽' ? 3 : 30)) * x.plan.leftToday) / 5) * 5));
+      await exec(
+        `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,NULL,$6,$7,'normal',$8,now(),now())`,
+        [id, userId, `📖 ${x.title} ${x.plan.leftToday}${x.plan.unit}`, x.exam_title ? `${x.exam_title} 범위` : '자료함 오늘 분량', today, minutes, x.subject || '공부', x.id],
+      );
+      made.push(id);
+    }
+    if (made.length) {
+      const { autoPlaceTasks } = await import('./tasks.js');
+      await autoPlaceTasks(userId, { from: today, to: today, ids: made }).catch(() => undefined);
+    }
+    return made.length;
+  } finally {
+    ensuring.delete(userId);
+  }
+}
+
+/** After a sitting: when today's share of that item is done, its task for today is ticked too. */
+async function tickMaterialTask(/** @type {string} */ userId, /** @type {string} */ materialId) {
+  const { today, items } = await todayPlans(userId);
+  const x = items.find((i) => i.id === materialId);
+  if (x && x.plan.leftToday === 0) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND due_date=$3 AND NOT completed', [userId, materialId, today]);
 }
 
 async function dayInfo(/** @type {string} */ userId) {
@@ -245,6 +312,8 @@ export const scanActions = {
         [uuid(), userId, s.subject || s.title.slice(0, 40), started, ended, minutes, studyDate(started, reset)],
       );
     }
+    await tickMaterialTask(userId, s.material_id).catch(() => undefined);
+    if (finished) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, s.material_id]);
     return { minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished) };
   },
   /** 단원 of an item, in order. */
@@ -275,6 +344,19 @@ router.get('/active', async (req, res) => { res.json(await scanActions.active(re
 router.get('/:id/history', async (req, res) => { res.json(await scanActions.history(req.session.userId, req.params.id)); });
 router.post('/:id/start', async (req, res) => { res.status(201).json(await scanActions.start(req.session.userId, req.params.id)); });
 router.post('/sessions/:sid/finish', async (req, res) => { res.json(await scanActions.finish(req.session.userId, req.params.sid, req.body)); });
+/** One item's days: minutes and pages per day for the last 20 weeks (a 잔디-style calendar). */
+router.get('/:id/days', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const { reset } = await dayInfo(req.session.userId);
+  res.json(await many(
+    `SELECT ((started_at AT TIME ZONE 'Asia/Seoul') - $3::interval)::date::text AS date, sum(COALESCE(minutes,0))::int AS minutes,
+            sum(GREATEST(0, COALESCE(page_to, 0) - COALESCE(page_from, 0)))::int AS pages
+       FROM material_sessions WHERE user_id=$1 AND material_id=$2 AND ended_at IS NOT NULL AND started_at > now() - interval '140 days'
+      GROUP BY 1 ORDER BY 1`,
+    [req.session.userId, req.params.id, `${reset} hours`],
+  ));
+});
+
 router.get('/:id/units', async (req, res) => { res.json(await scanActions.units(req.session.userId, req.params.id)); });
 router.get('/:id/insight', async (req, res) => { res.json(await scanActions.insight(req.session.userId, req.params.id)); });
 
@@ -321,14 +403,7 @@ router.post('/:id/next-pass', async (req, res) => {
 
 /** Today's share for every item that has a target date (오늘 할 분량), most behind first. */
 router.get('/today', async (req, res) => {
-  const userId = req.session.userId;
-  const { reset, today } = await dayInfo(userId);
-  const rows = await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND target_date IS NOT NULL AND status NOT IN ('done','filed') ORDER BY target_date LIMIT 50`, [userId]);
-  const facts = await progressFacts(userId, rows.map((r) => r.id), today, reset);
-  const out = rows.map((m) => ({ id: m.id, code: m.code, title: m.title, kind: m.kind, subject: m.subject, cover_url: m.cover_url, progress_unit: m.progress_unit, pages_done: m.pages_done, target_date: m.target_date, pass_no: m.pass_no, plan: planOf(m, facts.get(m.id), today) }))
-    .filter((x) => x.plan.total)
-    .sort((a, b) => Number((b.plan.leftToday ?? 0) > 0) - Number((a.plan.leftToday ?? 0) > 0) || (a.plan.daysLeft ?? 999) - (b.plan.daysLeft ?? 999));
-  res.json({ today, items: out });
+  res.json(await todayPlans(req.session.userId));
 });
 
 router.get('/open', async (req, res) => { res.json(await scanActions.open(req.session.userId)); });
@@ -412,9 +487,9 @@ router.post('/', async (req, res) => {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = await nextCode(userId, b.kind);
     const row = await one(
-      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
-      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date],
+      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
+      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
     );
     if (row) return res.status(201).json(row);
   }
@@ -426,9 +501,9 @@ router.patch('/:id', async (req, res) => {
   if (!old) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
   res.json(await one(
-    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,updated_at=now()
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,updated_at=now()
      WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
-    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date],
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end],
   ));
 });
 

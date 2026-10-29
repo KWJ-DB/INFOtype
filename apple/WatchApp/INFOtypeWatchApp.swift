@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 @main
 struct INFOtypeWatchApp: App {
@@ -26,6 +27,11 @@ struct WatchRootView: View {
             Group {
                 if let feed {
                     TabView(selection: $page) {
+                        if let sitting = feed.sitting {
+                            SittingPage(sitting: sitting, finished: { Task { await reload() } })
+                                .tag(-1)
+                                .containerBackground(Color.nowGreen.opacity(0.32).gradient, for: .tabView)
+                        }
                         NowPage(feed: feed, now: now, isSample: isSample, problem: problem, retry: { Task { await reload() } })
                             .tag(0)
                             .containerBackground(nowTint(feed, now).gradient, for: .tabView)
@@ -83,8 +89,74 @@ struct WatchRootView: View {
             feed = fresh
             isSample = false
             problem = nil
+            // Studying something: open on that page; when it is finished, back to 지금.
+            if fresh.sitting != nil && page == 0 { page = -1 }
+            if fresh.sitting == nil && page == -1 { page = 0 }
         } else {
             problem = result.problem
+        }
+    }
+}
+
+// MARK: - 자료함: the sitting in progress
+
+/// Studying a book or printout (started by scanning it): a running clock, and finishing it from the wrist.
+/// Turn the Digital Crown to set the page reached.
+struct SittingPage: View {
+    let sitting: FeedSitting
+    let finished: () -> Void
+    @State private var page: Double
+    @State private var busy = false
+    @State private var problem: String?
+
+    init(sitting: FeedSitting, finished: @escaping () -> Void) {
+        self.sitting = sitting
+        self.finished = finished
+        _page = State(initialValue: Double(sitting.pageFrom + (sitting.unit == "회" ? 1 : 0)))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                Text("공부 중").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.nowGreen)
+                Text(sitting.title).font(.system(size: 16, weight: .bold)).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(.white)
+                Text(timerInterval: sitting.started...Date.distantFuture, countsDown: false, showsHours: true)
+                    .font(.system(size: 30, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                if sitting.isBook {
+                    let label = sitting.unit == "회" ? "\(Int(page))회까지" : "p.\(Int(page))까지"
+                    Text(label)
+                        .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                        .padding(.vertical, 4).padding(.horizontal, 12)
+                        .background(.white.opacity(0.14), in: Capsule())
+                        .focusable()
+                        .digitalCrownRotation($page, from: 0, through: 5000, by: 1, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
+                    Text("크라운을 돌려 쪽을 맞추세요").font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
+                    Button(busy ? "저장 중…" : "끝내기") { finish(pageTo: Int(page), done: false) }
+                        .tint(.nowGreen).disabled(busy)
+                } else {
+                    Button(busy ? "저장 중…" : "다 풀었어요") { finish(pageTo: nil, done: true) }
+                        .tint(.nowGreen).disabled(busy)
+                    Button("아직 남았어요") { finish(pageTo: nil, done: false) }.disabled(busy)
+                }
+                if let problem { Text(problem).font(.system(size: 10)).foregroundStyle(Color.taskOrange) }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func finish(pageTo: Int?, done: Bool) {
+        busy = true
+        problem = nil
+        Task {
+            do {
+                try await LiveFeed.finishSitting(id: sitting.id, pageTo: pageTo, done: done)
+                WKInterfaceDevice.current().play(.success)
+                finished()
+            } catch {
+                problem = "저장하지 못했어요. 다시 눌러 주세요."
+            }
+            busy = false
         }
     }
 }
@@ -232,6 +304,10 @@ struct TodayInfoPage: View {
                 Text("오늘").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
                 InfoCard(icon: "fork.knife", title: "급식", tint: .mealYellow,
                          lines: feed.lunch.isEmpty ? ["급식 정보 없음"] : Array(feed.lunch.prefix(6)))
+                if let plans = feed.plans, !plans.isEmpty {
+                    InfoCard(icon: "books.vertical.fill", title: "오늘 분량", tint: .nextBlue,
+                             lines: plans.prefix(4).map { $0.left > 0 ? "\($0.title) \($0.left)\($0.unit)" : "✓ \($0.title)" })
+                }
                 InfoCard(icon: "checklist", title: "할 일 \(feed.tasks.count)개", tint: .taskOrange,
                          lines: feed.tasks.isEmpty ? ["남은 할 일 없음"] : Array(feed.tasks.prefix(4)))
                 if !feed.events.isEmpty {

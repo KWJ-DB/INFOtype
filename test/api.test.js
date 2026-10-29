@@ -1465,3 +1465,39 @@ test('old counting book codes become random, and the old label still scans', asy
   assert.equal((await c.get('/api/materials/lookup/B-0007')).data.id, b.id);
   assert.ok(uid);
 });
+
+test('자료함 links: today share as a task (ticked when done), a book tied to a test, day records, watch feed, week page, weekly report', async () => {
+  const c = new Client(base);
+  const uid = await c.login();
+  const day = studyToday();
+  const b = (await c.post('/api/materials', { kind: 'book', title: '개념 쎈', subject: '수학', pages_total: 100, target_date: addDays(day, 4) })).data;
+  // The share becomes a task once; deleting it does not bring it back today.
+  const tasks = (await c.get('/api/tasks')).data.filter((t) => t.material_id === b.id);
+  assert.equal(tasks.length, 1);
+  assert.match(tasks[0].title, /개념 쎈 20쪽/);
+  assert.equal((await c.get('/api/tasks')).data.filter((t) => t.material_id === b.id).length, 1);
+  // Doing the share ticks the task.
+  const s = (await c.post(`/api/materials/${b.id}/start`, {})).data;
+  // The watch feed shows the sitting while it runs.
+  const token = (await pool.query('SELECT calendar_token FROM users WHERE id=$1', [uid])).rows[0].calendar_token;
+  const live = (await (await fetch(`${base}/calendar/feed/${token}.json`)).json()).live;
+  assert.equal(live.sitting.title, '개념 쎈');
+  assert.equal(live.plans[0].left, 20);
+  await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 25 });
+  assert.equal((await c.get('/api/tasks')).data.find((t) => t.material_id === b.id).completed, true);
+  // Day records
+  const days = (await c.get(`/api/materials/${b.id}/days`)).data;
+  assert.equal(days.at(-1).pages, 25);
+  // Tied to a test: finish its range (p.60) by the day before.
+  const exam = (await c.post('/api/assessments', { title: '2학기 기말', subject: '수학', kind: 'exam', deadline: addDays(day, 6) })).data;
+  const tied = (await c.patch(`/api/materials/${b.id}`, { exam_id: exam.id, range_end: 60 })).data;
+  assert.equal(tied.exam_title, '2학기 기말');
+  const item = (await c.get('/api/materials/today')).data.items.find((x) => x.id === b.id);
+  assert.equal(item.plan.total, 60);
+  assert.equal(item.plan.daysLeft, 6);
+  // Week page and weekly report
+  const page = await (await fetch(`${base}/calendar/feed/${token}.week`)).text();
+  assert.match(page, /오늘 할 분량/);
+  const { weeklySummary } = await import('../server/routes/kakao.js');
+  assert.match(await weeklySummary(uid), /자료 진도\n· 개념 쎈 \+25쪽/);
+});

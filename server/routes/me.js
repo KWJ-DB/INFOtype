@@ -44,6 +44,8 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     morningKakaoTime: '06:30',
     deadlineKakaoTime: '20:00',
     weeklyKakao: true,
+    // 오늘 할 분량 from 자료함 becomes a task each day.
+    materialTasks: true,
     dailyStudyGoal: 180,
     subjectAliases: {},
     subjects: ['국어', '수학', '영어', '과학', '사회', '정보'],
@@ -102,6 +104,7 @@ const settingsSchema = z
     morningKakaoTime: z.union([z.literal(''), zTime]),
     deadlineKakaoTime: z.union([z.literal(''), zTime]),
     weeklyKakao: zBool,
+    materialTasks: zBool,
     dailyStudyGoal: zInt(10, 960),
     dayResetHour: zInt(0, 6),
     travelBufferMinutes: zInt(0, 60),
@@ -136,6 +139,8 @@ router.patch('/settings', async (req, res) => {
 /** Everything the home screen needs in one round trip. */
 router.get('/dashboard', async (req, res) => {
   const userId = req.session.userId;
+  // 자료함's share for today becomes a task before the list is read.
+  await import('./materials.js').then((m) => m.ensureMaterialTasks(userId)).catch(() => 0);
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
   const monday = mondayOf(today);
   const sunday = addDays(monday, 6);

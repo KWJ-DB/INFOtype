@@ -7,6 +7,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
 import { ensureRoutineTasks } from '../lib/routines.js';
+import { ensureMaterialTasks } from './materials.js';
 import { nextOccurrence } from '../lib/study.js';
 import { busyForRange } from './schedule.js';
 import { withDefaults } from './me.js';
@@ -41,6 +42,7 @@ async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?
 router.get('/', async (req, res) => {
   // 반복 숙제: make the coming days' tasks before listing (cheap when nothing is due).
   await ensureRoutineTasks(req.session.userId).catch(() => 0);
+  await ensureMaterialTasks(req.session.userId).catch(() => 0);
   const from = isValidDate(req.query.from) ? String(req.query.from) : null;
   const to = isValidDate(req.query.to) ? String(req.query.to) : null;
   const params = [req.session.userId];

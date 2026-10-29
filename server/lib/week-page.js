@@ -38,13 +38,14 @@ export async function weekPage(/** @type {string} */ userId, manifestHref = '', 
   const from = today < monday ? today : monday;
   const to = addDays(monday, 6);
   const bringDay = nextSchoolDay(today);
-  const [week, meals, tasks, due, ddays, bring] = await Promise.all([
+  const [week, meals, tasks, due, ddays, bring, mats] = await Promise.all([
     busyForRange(userId, from, to, { external: false }),
     schoolMeals(userId, today, today).catch(() => []),
     many(`SELECT title, due_date::text AS due_date, start_time FROM tasks WHERE user_id=$1 AND completed=false AND due_date <= $2 AND due_date >= $3 ORDER BY due_date, start_time NULLS LAST LIMIT 12`, [userId, today, addDays(today, -14)]),
     many(`SELECT title, subject, kind, deadline::text AS deadline FROM assessments WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2 AND $3 ORDER BY deadline LIMIT 6`, [userId, today, addDays(today, 21)]),
     many(`SELECT title, date::text AS date FROM ddays WHERE user_id=$1 AND date >= $2 ORDER BY pinned DESC, date LIMIT 2`, [userId, today]).catch(() => []),
     suppliesFor(userId, bringDay).catch(() => []),
+    import('../routes/materials.js').then((m) => m.todayPlans(userId)).catch(() => ({ items: [] })),
   ]);
   const days = /** @type {any[]} */ (week.days);
   const byDate = new Map(days.map((d) => [d.date, d]));
@@ -158,6 +159,7 @@ ${shownPeriods.map((p) => `<div class="p">${p.period}<small>${esc(p.start)}</sma
 <div class="cards">
 ${lunch?.menu?.length ? `<section class="box meal wide"><h2>오늘 급식</h2><p>${esc(lunch.menu.join(' · '))}</p></section>` : ''}
 <section class="box wide"><h2>오늘 일정 <em>${plans(todayDay).length || ''}</em></h2>${planRows(plans(todayDay))}</section>
+${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul class="list">${mats.items.slice(0, 5).map((x) => `<li${x.plan.late ? ' class="soon"' : ''}><span>${esc(x.title)}</span><small>${x.plan.leftToday ? `${x.plan.leftToday}${esc(x.plan.unit)} 남음` : '✓ 끝'} · ${x.plan.done}/${x.plan.total}</small></li>`).join('')}</ul></section>` : ''}
 <section class="box"><h2>할 일 <em>${tasks.length || ''}</em></h2>${tasks.length ? `<ul class="list">${tasks.slice(0, 6).map((t) => `<li${t.due_date < today ? ' class="soon"' : ''}><span>${esc(t.title)}</span><small>${t.due_date < today ? '밀림' : t.start_time ? esc(String(t.start_time).slice(0, 5)) : ''}</small></li>`).join('')}</ul>` : '<p class="empty">다 했어요</p>'}</section>
 <section class="box"><h2>마감</h2>${due.length ? `<ul class="list">${due.slice(0, 5).map((a) => `<li${dleft(a.deadline) <= 3 ? ' class="soon"' : ''}><span>${esc(a.title)}</span><small>D-${dleft(a.deadline) || 'DAY'}</small></li>`).join('')}</ul>` : '<p class="empty">3주 안에 없어요</p>'}</section>
 <section class="box wide"><h2>내일 · ${esc(md(tomorrow))}</h2>${tFirst ? `<p class="empty" style="margin-bottom:6px">첫 수업 ${hm(tFirst.start)} ${esc(tFirst.title)}</p>` : ''}${planRows(plans(tomorrowDay))}${bring.length ? `<p class="empty" style="margin-top:8px">준비물 · ${bring.map((x) => esc(`${x.packed ? '✓ ' : ''}${x.title}`)).join(', ')}</p>` : ''}</section>

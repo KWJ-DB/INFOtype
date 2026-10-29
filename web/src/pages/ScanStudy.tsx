@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadIfStale } from '../lib/stale';
+import { FocusMode } from '../components/FocusMode';
 import { ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useAction, useToast } from '../components/ui';
@@ -192,12 +193,13 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
   const isBook = active.kind === 'book';
 
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => client.units(active.material_id) });
+  const [focus, setFocus] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   async function finish(body: { page_to?: number; done?: boolean }) {
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${Math.round(sec / 60)}분 기록했어요.`);
     if (r) {
-      for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onDone();
     }
   }
@@ -206,6 +208,8 @@ function Running({ active, onDone }: { active: Active; onDone: () => void }) {
     <div className="scan-card">
       <div className="start-head"><span className="sitting-dot" /><div><b>{active.title}</b><small>{active.code}{isBook && active.page_from != null ? (round ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}부터`) : ''}</small></div></div>
       <div className="scan-clock">{clock}</div>
+      <button className="btn btn-block" onClick={() => setFocus(true)}>집중 모드 (화면 켜 두기 · 뽀모도로)</button>
+      {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} />}
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {isBook ? (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
