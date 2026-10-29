@@ -70,30 +70,6 @@ struct TodayWidgetView: View {
         }
     }
 
-    /// A compact, multicolor schedule strip inspired by Pocket Time's at-a-glance timeline.
-    private func segmentedTimeline(_ current: FeedBlock) -> some View {
-        let colors: [Color] = [
-            Color(hex: 0xFF6B6B), Color(hex: 0xFF9F43), Color(hex: 0xFFD166),
-            Color(hex: 0xA8D672), Color(hex: 0x55C7A5), Color(hex: 0x54A9FF),
-            Color(hex: 0x9A83FF), Color(hex: 0xE879F9)
-        ]
-        let duration = max(1, current.end - current.start)
-        let clock = LiveFeed.kst.dateComponents([.hour, .minute, .second], from: entry.date)
-        let nowMinutes = Double((clock.hour ?? 0) * 60 + (clock.minute ?? 0)) + Double(clock.second ?? 0) / 60
-        let elapsed = min(1, max(0, (nowMinutes - Double(current.start)) / Double(duration)))
-        return GeometryReader { geometry in
-            HStack(spacing: 3) {
-                ForEach(colors.indices, id: \.self) { index in
-                    Capsule()
-                        .fill(colors[index].opacity(Double(index) / Double(colors.count) < elapsed ? 1 : 0.42))
-                        .frame(width: max(3, (geometry.size.width - CGFloat(colors.count - 1) * 3) / CGFloat(colors.count) * (index == Int(elapsed * Double(colors.count)) ? 1.35 : 1)))
-                }
-            }
-        }
-        .frame(height: 6)
-        .accessibilityLabel("오늘의 시간표 진행 표시")
-    }
-
     // MARK: color system
 
     /// A stable accent by subject/category, with a vivid timeline palette inspired by Pocket Time.
@@ -164,31 +140,54 @@ struct TodayWidgetView: View {
                 }
             }
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 3) {
+            // A live progress bar (it moves by itself between updates): through the current class,
+            // or, in free time, towards the next one; plus how far through the day's schedule.
+            let sorted = feed.blocks.sorted { $0.start < $1.start }
+            let finished = sorted.filter { feed.time($0.end) <= entry.date }.count
+            VStack(alignment: .leading, spacing: 2) {
                 if let current {
                     HStack(spacing: 5) {
                         Circle().fill(accent(for: current.title)).frame(width: 6, height: 6)
                         Text(current.title).font(.headline.bold()).lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text("\(finished + 1)/\(sorted.count)").font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.dim)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("종료까지").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dim)
                         countdown(feed, current)
-                            .font(.system(size: 25, weight: .heavy, design: .rounded).monospacedDigit())
+                            .font(.system(size: 20, weight: .heavy, design: .rounded).monospacedDigit())
                             .foregroundStyle(accent(for: current.title))
+                        Text("남음 · \(hhmm(current.end))까지").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.dim).lineLimit(1)
                     }
-                    segmentedTimeline(current)
-                        .padding(.top, 1)
-                } else {
+                    ProgressView(timerInterval: feed.time(current.start)...feed.time(current.end), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.linear)
+                        .tint(accent(for: current.title))
+                } else if let first = next.first {
+                    let since = sorted.last(where: { feed.time($0.end) <= entry.date }).map { feed.time($0.end) } ?? entry.date
                     HStack(spacing: 5) {
                         Image(systemName: "sparkles").foregroundStyle(Color.nextBlue)
-                        Text("지금은 빈 시간").font(.headline.bold())
+                        Text("빈 시간").font(.headline.bold())
+                        Spacer(minLength: 2)
+                        Text("\(finished)/\(sorted.count)").font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.dim)
                     }
-                }
-                if let first = next.first {
-                    Text("\(hhmm(first.start))  \(first.title)")
-                        .font(.caption.bold()).foregroundStyle(Color.nextBlue).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(timerInterval: entry.date...feed.time(first.start), pauseTime: nil, countsDown: true, showsHours: true)
+                            .font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color.nextBlue)
+                        Text("뒤 \(first.title)").font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                    }
+                    ProgressView(timerInterval: min(since, entry.date)...feed.time(first.start), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.linear)
+                        .tint(Color.nextBlue)
                 } else {
-                    Text("오늘 일정 끝").font(.caption2).foregroundStyle(Color.dim)
+                    HStack(spacing: 5) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.nowGreen)
+                        Text("오늘 일정 끝").font(.headline.bold())
+                    }
+                    ProgressView(value: 1).progressViewStyle(.linear).tint(Color.nowGreen)
+                }
+                if current != nil, let first = next.first {
+                    Text("다음 \(hhmm(first.start)) \(first.title)")
+                        .font(.caption2.bold()).foregroundStyle(Color.nextBlue).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

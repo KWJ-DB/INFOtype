@@ -1255,10 +1255,10 @@ test('자료함: codes are issued per kind, found again by code or ISBN, and edi
   const b1 = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학 3-2', isbn: '978-89-6747-1234', pages_total: 300 })).data;
   assert.equal(p1.code, 'P-0001');
   assert.equal(p2.code, 'P-0002');
-  assert.equal(b1.code, 'B-0001');
+  assert.match(b1.code, /^B-[2-9A-HJ-NP-Z]{5}$/, 'books get a random code');
   assert.equal(b1.isbn, '978896747 1234'.replace(' ', ''));
   assert.equal((await c.get('/api/materials/lookup/p-0002')).data.title, '영어 본문 정리');
-  assert.equal((await c.get('/api/materials/lookup/9788967471234')).data.code, 'B-0001');
+  assert.equal((await c.get('/api/materials/lookup/9788967471234')).data.code, b1.code);
   assert.equal((await c.get('/api/materials/lookup/X-9999')).status, 404);
   const done = (await c.patch(`/api/materials/${p1.id}`, { status: 'done', pages_done: 2 })).data;
   assert.equal(done.status, 'done');
@@ -1450,4 +1450,18 @@ test('자료함 plan: target date spreads what is left, 단원, 회독, notes an
   const pu = (await c.post(`/api/materials/${pr.id}/units`, { titles: ['A', 'B'] })).data;
   const s2 = (await c.post(`/api/materials/${pr.id}/start`, {})).data;
   assert.equal((await c.post(`/api/materials/sessions/${s2.id}/finish`, { units: pu.map((x) => x.id) })).data.done, true);
+});
+
+test('old counting book codes become random, and the old label still scans', async () => {
+  const c = new Client(base);
+  const uid = await c.login();
+  const b = (await c.post('/api/materials', { kind: 'book', title: '옛 라벨 책' })).data;
+  await pool.query(`UPDATE materials SET code='B-0007' WHERE id=$1`, [b.id]);
+  const { readFileSync } = await import('node:fs');
+  await pool.query(readFileSync(new URL('../server/migrations/029_random_book_codes.sql', import.meta.url), 'utf8'));
+  const now = (await c.get('/api/materials')).data.find((x) => x.id === b.id);
+  assert.match(now.code, /^B-[2-9A-HJ-NP-Z]{5}$/);
+  assert.ok(now.alt_codes.includes('B-0007'));
+  assert.equal((await c.get('/api/materials/lookup/B-0007')).data.id, b.id);
+  assert.ok(uid);
 });

@@ -59,9 +59,19 @@ function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
   return n / Math.min(a.size, b.size);
 }
 
-/** Next free code for a kind: P-0001, P-0002 … (never reused after a delete within the same number). */
+/** Letters and digits that cannot be mistaken for each other (no 0/O, 1/I). */
+const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+/**
+ * Next code for a kind. Books get a random one (B-7K3QX); printouts and others count up: P-0001, P-0002 …
+ * A clash is caught by the unique index and the caller tries again.
+ */
 async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
   const p = PREFIX[kind];
+  if (kind === 'book') {
+    const bytes = crypto.getRandomValues(new Uint8Array(5));
+    return `B-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('')}`;
+  }
   const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+$`]);
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
@@ -399,7 +409,7 @@ router.post('/', async (req, res) => {
   const n = Number((await one('SELECT count(*)::int AS c FROM materials WHERE user_id=$1', [userId]))?.c || 0);
   if (n >= 5000) throw badRequest('자료는 5000개까지 등록할 수 있어요.');
   // Two quick adds at once could pick the same number: try again with the next one.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     const code = await nextCode(userId, b.kind);
     const row = await one(
       `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date)
