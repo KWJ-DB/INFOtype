@@ -41,13 +41,17 @@ export default function HomeStation() {
   async function saveLocation(name: string) {
     const value = name.trim().slice(0, 80);
     if (!value) return;
-    if (!locations.includes(value)) {
-      await patch('/api/settings', { materialLocations: [...locations, value] });
-      await refresh();
+    try {
+      if (!locations.includes(value)) {
+        await patch('/api/settings', { materialLocations: [...locations, value] });
+        await refresh();
+      }
+      setDestination(value);
+      setNewLocation('');
+      setMessage(`보관 위치를 ‘${value}’로 선택했어요. 책을 스캔하세요.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '보관 위치를 저장하지 못했어요.');
     }
-    setDestination(value);
-    setNewLocation('');
-    setMessage(`보관 위치를 ‘${value}’로 선택했어요. 책을 스캔하세요.`);
   }
 
   async function moveBook(code: string) {
