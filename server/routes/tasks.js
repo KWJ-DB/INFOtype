@@ -45,7 +45,7 @@ async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?
   const hasFrom = b.material_page_from != null;
   const hasTo = b.material_page_to != null;
   if (hasFrom !== hasTo) throw badRequest('책 범위의 시작 쪽과 끝 쪽을 모두 입력해 주세요.');
-  if (hasFrom && hasTo && b.material_page_to < b.material_page_from) throw badRequest('책 범위의 끝 쪽은 시작 쪽보다 커야 해요.');
+  if (hasFrom && hasTo && (b.material_page_to ?? 0) < (b.material_page_from ?? 0)) throw badRequest('책 범위의 끝 쪽은 시작 쪽보다 커야 해요.');
   if (hasFrom && !b.material_id) throw badRequest('쪽수 범위를 지정하려면 책을 먼저 연결해 주세요.');
 }
 
@@ -73,8 +73,9 @@ router.post('/', async (req, res) => {
       AND project_id IS NOT DISTINCT FROM $10::uuid AND assessment_id IS NOT DISTINCT FROM $11::uuid
       AND deadline IS NOT DISTINCT FROM $12::date AND recurrence IS NOT DISTINCT FROM $13::text
       AND subtasks=$14::jsonb AND all_day=$15
-      AND material_page_from IS NOT DISTINCT FROM $16::int AND material_page_to IS NOT DISTINCT FROM $17::int LIMIT 1`,
-    [req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_page_from, b.material_page_to],
+      AND material_page_from IS NOT DISTINCT FROM $16::int AND material_page_to IS NOT DISTINCT FROM $17::int
+      AND material_id IS NOT DISTINCT FROM $18::uuid LIMIT 1`,
+    [req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_page_from, b.material_page_to, b.material_id],
   );
   if (duplicate) return res.json(duplicate);
   const row = await one(
