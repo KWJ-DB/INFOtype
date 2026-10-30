@@ -17,6 +17,7 @@ export default function HomeCamera() {
   const [joinCode, setJoinCode] = useState('');
   const [status, setStatus] = useState('라즈베리파이 연결 코드를 입력하세요.');
   const [active, setActive] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [wakeLocked, setWakeLocked] = useState(false);
   const [error, setError] = useState('');
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
@@ -74,6 +75,7 @@ export default function HomeCamera() {
     await keepScreenAwake();
     setStatus('라즈베리파이와 연결하는 중…');
     setActive(false);
+    setConnecting(true);
     let stream: MediaStream | null = null;
     let peer: RTCPeerConnection | null = null;
     try {
@@ -97,9 +99,11 @@ export default function HomeCamera() {
         if (peer?.connectionState === 'connected') {
           setStatus('연결됨 · 후면 카메라 송출 중');
           setActive(true);
+          setConnecting(false);
         } else if (peer?.connectionState === 'failed') {
           setStatus('연결이 끊겼어요. 다시 연결해 주세요.');
           setActive(false);
+          setConnecting(false);
         } else if (peer?.connectionState === 'disconnected') {
           setStatus('연결이 잠시 끊겼어요. 재연결을 기다리는 중…');
           setActive(false);
@@ -125,6 +129,7 @@ export default function HomeCamera() {
       peer?.close();
       setCameraStream(null);
       cameraStreamRef.current = null;
+      setConnecting(false);
       stopSignalsRef.current?.();
       stopSignalsRef.current = null;
       setError(reason instanceof Error ? reason.message : '카메라를 연결하지 못했어요.');
@@ -145,6 +150,7 @@ export default function HomeCamera() {
     cameraStreamRef.current = null;
     setCameraStream(null);
     setActive(false);
+    setConnecting(false);
     setStatus('카메라 송출을 종료했어요.');
     if (roomIdRef.current) await closeCameraRoom(roomIdRef.current);
     roomIdRef.current = '';
@@ -179,7 +185,7 @@ export default function HomeCamera() {
           {!cameraStream && <div className="home-camera-preview-empty"><CameraOff size={25} /><span>연결하면 카메라가 켜져요</span></div>}
         </div>
 
-        {!active ? (
+        {!active && !connecting ? (
           <form className="home-camera-join" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
             <label htmlFor="home-camera-code">라즈베리파이 연결 코드</label>
             <input id="home-camera-code" autoCapitalize="characters" autoCorrect="off" autoComplete="off"
@@ -188,7 +194,7 @@ export default function HomeCamera() {
             <button type="submit" disabled={joinCode.length !== 8}><Camera size={18} /> 카메라 연결</button>
           </form>
         ) : (
-          <button className="home-camera-stop" type="button" onClick={() => void disconnect()}>카메라 송출 끄기</button>
+          <button className="home-camera-stop" type="button" onClick={() => void disconnect()}>{connecting ? '연결 취소' : '카메라 송출 끄기'}</button>
         )}
         {error && <p className="home-camera-error" role="alert">{error}</p>}
         <p className="home-camera-hint">{wakeLocked ? '화면 켜짐 유지가 활성화됐어요.' : '화면이 꺼지면 카메라 송출도 중단될 수 있어요. 자동 잠금을 해제하면 더 안정적이에요.'}</p>
