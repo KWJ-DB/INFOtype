@@ -276,11 +276,11 @@ export function DayColumn({ day, settings, range, scale, printScale = 1, onBlock
   );
 }
 
-export function HourLabels({ range, scale }: { range: { start: number; end: number }; scale: number }) {
+export function HourLabels({ range, scale, printScale = 1 }: { range: { start: number; end: number }; scale: number; printScale?: number }) {
   return (
-    <div className="timeline-hours" style={{ height: (range.end - range.start) * scale }}>
+    <div className="timeline-hours" style={{ height: (range.end - range.start) * scale * printScale }}>
       {Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, i) => (
-        <span key={i} style={{ top: i * 60 * scale }}>
+        <span key={i} style={{ top: i * 60 * scale * printScale }}>
           {fromMinutes(range.start + i * 60)}
         </span>
       ))}
