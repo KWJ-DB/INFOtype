@@ -558,6 +558,17 @@ router.get('/isbn/:isbn', async (req, res) => {
   throw notFound(config.nlApiKey || process.env.NL_API_KEY ? '이 ISBN의 책 정보를 찾지 못했어요. 직접 입력해 주세요.' : '책 정보를 찾지 못했어요. 국립중앙도서관 API 키(NL_API_KEY)를 넣으면 국내 책도 찾을 수 있어요.');
 });
 
+/** Unassigned book labels can be reprinted until a barcode is attached to a book. */
+router.get('/book-labels/stock', async (req, res) => {
+  const rows = await many(
+    `SELECT code, created_at FROM material_book_labels
+      WHERE user_id=$1 AND material_id IS NULL
+      ORDER BY created_at DESC LIMIT 240`,
+    [req.session.userId],
+  );
+  res.json(rows);
+});
+
 /** Generate a batch of random book labels before the student has chosen which books to attach them to. */
 router.post('/book-labels', async (req, res) => {
   const { count } = parse(z.object({ count: z.number().int().min(1).max(240).default(48) }), req.body ?? {});
