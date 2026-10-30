@@ -34,6 +34,7 @@ import lectureRoutes from './routes/lectures.js';
 import dailyRoutes from './routes/daily.js';
 import materialRoutes from './routes/materials.js';
 import greenlampRoutes from './routes/greenlamp.js';
+import homeCameraRoutes from './routes/home-camera.js';
 
 export function createApp() {
   const app = express();
@@ -50,7 +51,7 @@ export function createApp() {
           scriptSrc: ["'self'", "'wasm-unsafe-eval'"], // wasm: the page-text reader in 자료함
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com', 'https://books.google.com', 'https://books.googleusercontent.com', 'https://www.nl.go.kr', 'https://seoji.nl.go.kr', 'https://covers.openlibrary.org', 'https://search1.kakaocdn.net'],
-          connectSrc: ["'self'", 'https://www.googleapis.com'],
+          connectSrc: ["'self'", 'https://www.googleapis.com', 'stun:'],
           fontSrc: ["'self'", 'data:'],
           frameSrc: ["'self'", 'blob:', 'https://www.youtube-nocookie.com'],
           workerSrc: ["'self'", 'blob:'],
@@ -95,7 +96,11 @@ export function createApp() {
   app.use('/api/integrations', googleCallbacks, kakaoCallback);
 
   // Everything else requires a signed-in session and a CSRF token on writes.
-  app.use('/api', requireAuth, csrfGuard, requireRecentPasskey);
+  app.use('/api', requireAuth, csrfGuard);
+  // Camera-pairing messages contain no saved user data; keep this ephemeral transport
+  // session/CSRF protected without triggering a passkey prompt every polling cycle.
+  app.use('/api/home-camera', homeCameraRoutes);
+  app.use('/api', requireRecentPasskey);
   // Apple Calendar is no longer written to automatically: the site's own schedule is the calendar.
   app.use('/api', passkeyAccountRoutes);
   app.use('/api', meRoutes);
