@@ -53,7 +53,7 @@ async function zxingReader() {
   };
 }
 
-export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise<ScanControls> {
+export async function startScanner(video: HTMLVideoElement, onHit: Hit, options: { continuous?: boolean } = {}): Promise<ScanControls> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
     video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -75,6 +75,9 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   let stopped = false;
   let frame = 0;
+  // In continuous mode, emit each distinct label once until the scanner is closed.
+  const continuous = options.continuous === true;
+  const seen = new Set<string>();
 
   /** Draw part of the frame (fractions of the picture), at most `maxW` pixels wide, optionally turned 90°. */
   const grab = (x: number, y: number, w: number, h: number, maxW: number, turn = false) => {
@@ -104,10 +107,17 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise
       }
       if (!text) text = zxing(c);
       if (text && !stopped) {
-        stopped = true;
-        stop();
-        onHit(text.trim());
-        return;
+        const clean = text.trim();
+        if (!continuous) {
+          stopped = true;
+          stop();
+          onHit(clean);
+          return;
+        }
+        if (!seen.has(clean)) {
+          seen.add(clean);
+          onHit(clean);
+        }
       }
     }
     setTimeout(() => void tick(), 90);
