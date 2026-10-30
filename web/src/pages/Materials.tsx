@@ -299,6 +299,26 @@ export default function Materials() {
   const [makingShells, setMakingShells] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();
+  const recodedLegacyWorksheets = useRef(false);
+
+  useEffect(() => {
+    if (!data || recodedLegacyWorksheets.current) return;
+    recodedLegacyWorksheets.current = true;
+    const hasOldStarterCodes = data.some((item) =>
+      item.kind === 'print' &&
+      /^학습지 (?:0[1-9]|10)$/.test(item.title) &&
+      /^P-[0-9]{4}$/.test(item.code)
+    );
+    if (!hasOldStarterCodes) return;
+    void post<{ updated: number }>('/api/materials/randomize-worksheet-codes', {})
+      .then(async (result) => {
+        if (result.updated > 0) {
+          await refetch();
+          toast(`기존 학습지 ${result.updated}개의 번호를 무작위로 바꿨어요. 새 번호로 라벨을 다시 인쇄해 주세요.`);
+        }
+      })
+      .catch((error) => toast(`학습지 번호를 바꾸지 못했어요: ${(error as Error).message}`, 'error'));
+  }, [data, refetch, toast]);
 
   async function makeEmptyShells() {
     if (!data || makingShells) return;
@@ -701,7 +721,7 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
               <Qr value={m.code} />
               <div className="label-side">
                 {size === 'normal' && <Barcode value={m.code} height={34} />}
-                <div className="label-text"><b>{m.code}</b>{size === 'normal' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}</div>
+                <div className="label-text"><b>{m.code}</b>{size === 'normal' && m.kind !== 'book' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}</div>
               </div>
             </div>
           ))}
