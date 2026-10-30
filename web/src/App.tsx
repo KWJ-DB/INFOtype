@@ -84,7 +84,9 @@ export function App() {
   const qc = useQueryClient();
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
   const [welcome, setWelcome] = useState<{ name: string; avatar?: string | null } | null>(null);
-  const [locking, setLocking] = useState(() => !isNativeApp && !isUnlocked());
+  // The dedicated, physically controlled home station keeps its signed-in kiosk
+  // session across browser restarts; all normal browser visits retain the usual lock.
+  const [locking, setLocking] = useState(() => !isNativeApp && window.location.pathname !== '/home-station' && !isUnlocked());
 
   useEffect(() => {
     if (isNativeApp || !locking || isLoading) return;
