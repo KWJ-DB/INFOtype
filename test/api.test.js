@@ -1573,20 +1573,30 @@ test('existing tasks can be assigned individual page ranges in one request and s
   const book = (await c.post('/api/materials', { kind: 'book', title: '수학 유형서', pages_total: 240 })).data;
   const a = (await c.post('/api/tasks', { title: '유형서 1단원 복습', due_date: day })).data;
   const b = (await c.post('/api/tasks', { title: '유형서 2단원 복습', due_date: addDays(day, 1) })).data;
+  const later = (await c.post('/api/tasks', { title: '유형서 3단원 복습', due_date: addDays(day, 2) })).data;
+  const last = (await c.post('/api/tasks', { title: '유형서 4단원 복습', due_date: addDays(day, 3) })).data;
   const linked = await c.post(`/api/materials/${book.id}/link-tasks`, {
     assignments: [
       { task_id: a.id, page_from: 1, page_to: 30 },
       { task_id: b.id, page_from: 31, page_to: 55 },
+      { task_id: later.id, page_from: 56, page_to: 80 },
+      { task_id: last.id, page_from: 81, page_to: 100 },
     ],
   });
   assert.equal(linked.status, 200);
-  assert.equal(linked.data.linked, 2);
+  assert.equal(linked.data.linked, 4);
   const tasks = (await c.get(`/api/materials/${book.id}/tasks`)).data;
   assert.equal(tasks.find((x) => x.id === a.id).material_page_to, 30);
   assert.equal(tasks.find((x) => x.id === b.id).material_page_from, 31);
-  await c.patch(`/api/tasks/${a.id}`, { completed: true });
-  assert.equal((await c.get(`/api/materials/lookup/${book.code}`)).data.pages_done, 30);
+  // Completing a later assignment advances the book and ticks any earlier ranges already covered.
+  await c.patch(`/api/tasks/${later.id}`, { completed: true });
+  assert.equal((await c.get(`/api/materials/lookup/${book.code}`)).data.pages_done, 80);
+  let linkedTasks = (await c.get(`/api/materials/${book.id}/tasks`)).data;
+  assert.equal(linkedTasks.find((x) => x.id === b.id).completed, true);
+  // A real sitting advances the book too, and completes the next assigned range when it is covered.
   const sitting = (await c.post(`/api/materials/${book.id}/start`, {})).data;
-  await c.post(`/api/materials/sessions/${sitting.id}/finish`, { page_to: 60 });
-  assert.equal((await c.get(`/api/materials/${book.id}/tasks`)).data.find((x) => x.id === b.id).completed, true);
+  await c.post(`/api/materials/sessions/${sitting.id}/finish`, { page_to: 105 });
+  linkedTasks = (await c.get(`/api/materials/${book.id}/tasks`)).data;
+  assert.equal(linkedTasks.find((x) => x.id === last.id).completed, true);
+  assert.equal((await c.get(`/api/materials/lookup/${book.code}`)).data.pages_done, 105);
 });
