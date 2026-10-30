@@ -474,6 +474,7 @@ export default function Materials() {
           <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
+          <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 자료집 추가</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 등록된 라벨</button>
           <button className="btn" onClick={() => setLabelPoolOpen(true)}><Printer /> 빈 바코드 미리 출력</button>
           <button className="btn" onClick={() => setFoldersOpen(true)}><FolderOpen /> L자파일 관리</button>
@@ -487,7 +488,7 @@ export default function Materials() {
         </section>
       )}
 
-      <Segmented<'all' | Kind> label="종류" value={kind} onChange={setKind} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }]} />
+      <Segmented<'all' | Kind> label="종류" value={kind} onChange={setKind} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }, { value: 'other', label: '자료집·기타' }]} />
       <div className="row-wrap" style={{ margin: '10px 0' }}>
         <label className="input-icon grow" style={{ position: 'relative', flex: '1 1 200px' }}>
           <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }} />
@@ -625,7 +626,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             <button type="button" className="btn" disabled={!(d.isbn ?? '').replace(/\D/g, '')} onClick={() => fillFromIsbn()}>정보 가져오기</button>
           </div>
         )}
-        <Field label={isBook ? '책 이름' : '프린트 이름'}><input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} placeholder={isBook ? '쎈 수학 3-2' : '수학 3단원 형성평가'} /></Field>
+        <Field label={isBook ? '책 이름' : d.kind === 'print' ? '프린트 이름' : '자료 이름'}><input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} placeholder={isBook ? '쎈 수학 3-2' : d.kind === 'print' ? '수학 3단원 형성평가' : '수학 자료집'} /></Field>
         <div className="grid-2">
           <Field label="과목"><input className="input" value={d.subject ?? ''} onChange={(e) => set('subject', e.target.value)} maxLength={40} placeholder="수학" /></Field>
           <Field label="보관 위치"><LocationPicker value={d.location ?? ''} onChange={(v) => set('location', v)} /></Field>
