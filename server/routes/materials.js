@@ -1,6 +1,6 @@
 // @ts-check
 import { Router } from 'express';
-import { exec, many, one } from '../db/pool.js';
+import { exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, diffDays, studyDate, todayKST } from '../lib/dates.js';
 import { getUser, userSettings } from '../lib/accounts.js';
@@ -204,20 +204,22 @@ export async function linkExistingTasks(/** @type {string} */ userId, /** @type 
 
 /** A finished task for a book: its last page becomes the page reached (never backwards). */
 export async function progressFromTask(/** @type {string} */ userId, /** @type {any} */ task) {
-  const end = taskEnd(task.title);
+  // Explicitly assigned page range wins; the title parser remains as a backward-compatible fallback.
+  const end = task.material_page_to == null ? taskEnd(task.title) : Number(task.material_page_to);
   if (end == null) return;
   const m = await one('SELECT id, kind, pages_total, pages_done, range_end FROM materials WHERE id=$1 AND user_id=$2', [task.material_id, userId]);
   if (!m || (m.pages_done ?? 0) >= end) return;
   const done = Boolean(m.pages_total && end >= m.pages_total);
-  await exec(`UPDATE materials SET pages_done=$2, status=CASE WHEN $3 THEN 'done' WHEN status='new' THEN 'doing' ELSE status END, updated_at=now() WHERE id=$1`, [m.id, end, done]);
+  await exec(`UPDATE materials SET pages_done=GREATEST(COALESCE(pages_done,0),$2), status=CASE WHEN $3 THEN 'done' WHEN status='new' THEN 'doing' ELSE status END, updated_at=now() WHERE id=$1`, [m.id, end, done]);
+  await tickCoveredTasks(userId, m.id, end);
 }
 
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
   if (pageTo == null) return;
-  const open = await many('SELECT id, title FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
+  const open = await many('SELECT id, title, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
   for (const t of open) {
-    const end = taskEnd(t.title);
+    const end = t.material_page_to == null ? taskEnd(t.title) : Number(t.material_page_to);
     if (end != null && end <= pageTo) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1', [t.id]);
   }
 }
@@ -418,10 +420,59 @@ router.get('/:id/days', async (req, res) => {
 router.get('/:id/tasks', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
   res.json(await many(
-    `SELECT id, title, due_date::text AS due_date, completed, start_time FROM tasks WHERE user_id=$1 AND material_id=$2
-      ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 40`,
+    `SELECT id, title, due_date::text AS due_date, completed, start_time, material_page_from, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2
+      ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 100`,
     [req.session.userId, req.params.id],
   ));
+});
+
+/** Existing tasks that have not yet been connected to any book. */
+router.get('/:id/available-tasks', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('책을 찾을 수 없어요.');
+  const book = await one('SELECT id, kind FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!book || book.kind !== 'book') throw notFound('책을 찾을 수 없어요.');
+  res.json(await many(
+    `SELECT id, title, due_date::text AS due_date, completed, material_id
+       FROM tasks
+      WHERE user_id=$1 AND material_id IS NULL
+      ORDER BY completed ASC, due_date DESC, created_at DESC
+      LIMIT 500`,
+    [req.session.userId],
+  ));
+});
+
+/** Assign many existing tasks to a book with an explicit from/to page range. */
+router.post('/:id/assign-tasks', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('책을 찾을 수 없어요.');
+  const { assignments } = parse(z.object({
+    assignments: z.array(z.object({
+      task_id: z.string().uuid(),
+      page_from: z.number().int().min(0).max(5000),
+      page_to: z.number().int().min(0).max(5000),
+    }).refine((x) => x.page_to >= x.page_from, '끝 쪽은 시작 쪽보다 커야 해요.')).min(1).max(200),
+  }), req.body);
+  const book = await one('SELECT id, kind FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!book || book.kind !== 'book') throw notFound('책을 찾을 수 없어요.');
+  const ids = assignments.map((x) => x.task_id);
+  if (new Set(ids).size !== ids.length) throw badRequest('같은 할 일을 두 번 선택했어요.');
+  await tx(async (client) => {
+    for (const item of assignments) {
+      const changed = await exec(
+        `UPDATE tasks
+            SET material_id=$1, material_page_from=$2, material_page_to=$3, updated_at=now()
+          WHERE id=$4 AND user_id=$5 AND material_id IS NULL`,
+        [book.id, item.page_from, item.page_to, item.task_id, req.session.userId],
+        client,
+      );
+      if (!changed) throw badRequest('선택한 할 일 중 이미 다른 책에 연결되었거나 찾을 수 없는 항목이 있어요. 새로고침 후 다시 선택해 주세요.');
+    }
+  });
+  const completed = await many(
+    'SELECT id, title, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND completed=true AND id=ANY($3::uuid[])',
+    [req.session.userId, book.id, ids],
+  );
+  for (const task of completed) await progressFromTask(req.session.userId, { ...task, material_id: book.id });
+  res.json({ linked: assignments.length, updatedProgress: completed.length });
 });
 
 /** Tie this book's tasks named after it (made earlier) to it now. */
