@@ -19,7 +19,6 @@ export default function HomeCamera() {
   const [active, setActive] = useState(false);
   const [wakeLocked, setWakeLocked] = useState(false);
   const [error, setError] = useState('');
-  const [roomId, setRoomId] = useState('');
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const roomIdRef = useRef('');
@@ -34,10 +33,9 @@ export default function HomeCamera() {
   }, []);
 
   useEffect(() => {
-    if (preview.current && cameraStream) {
-      preview.current.srcObject = cameraStream;
-      void preview.current.play().catch(() => undefined);
-    }
+    if (!preview.current) return;
+    preview.current.srcObject = cameraStream;
+    if (cameraStream) void preview.current.play().catch(() => undefined);
   }, [cameraStream]);
 
   useEffect(() => () => {
@@ -80,7 +78,6 @@ export default function HomeCamera() {
     let peer: RTCPeerConnection | null = null;
     try {
       const joined = await joinCameraRoom(code);
-      setRoomId(joined.roomId);
       roomIdRef.current = joined.roomId;
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -135,7 +132,6 @@ export default function HomeCamera() {
       if (roomIdRef.current) {
         void closeCameraRoom(roomIdRef.current);
         roomIdRef.current = '';
-        setRoomId('');
       }
     }
   }
@@ -152,7 +148,6 @@ export default function HomeCamera() {
     setStatus('카메라 송출을 종료했어요.');
     if (roomIdRef.current) await closeCameraRoom(roomIdRef.current);
     roomIdRef.current = '';
-    setRoomId('');
     await wakeLockRef.current?.release().catch(() => undefined);
     wakeLockRef.current = null;
     setWakeLocked(false);
