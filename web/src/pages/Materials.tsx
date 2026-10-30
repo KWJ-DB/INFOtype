@@ -732,7 +732,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean }) {
+export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
@@ -759,7 +759,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           if (!continuous) done.current = true;
           navigator.vibrate?.(30);
           handler.current(text, true);
-        }, { continuous });
+        }, { continuous, stream: sourceStream ?? undefined });
         if (cancelled) controls.stop();
         else {
           setCam(controls);
@@ -773,7 +773,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
       }
     })();
     return () => { cancelled = true; controls?.stop(); };
-  }, [continuous, manualEntry]);
+  }, [continuous, manualEntry, sourceStream]);
 
   async function refocus() {
     if (!cam?.focus) return;
