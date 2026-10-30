@@ -43,8 +43,11 @@ async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?
   if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
   const link = /** @type {{ material_id?: string | null, material_page_from?: number | null, material_page_to?: number | null }} */ (b);
   const m = link.material_id;
-  if ((link.material_page_from != null || link.material_page_to != null) && !m) throw badRequest('쪽수 범위를 지정하려면 먼저 책을 연결해 주세요.');
-  if (link.material_page_from != null && link.material_page_to != null && link.material_page_to < link.material_page_from) throw badRequest('끝 쪽은 시작 쪽보다 앞설 수 없어요.');
+  const hasStart = link.material_page_from != null;
+  const hasEnd = link.material_page_to != null;
+  if (hasStart !== hasEnd) throw badRequest('책의 시작 쪽과 끝 쪽을 모두 입력해 주세요.');
+  if ((hasStart || hasEnd) && !m) throw badRequest('쪽수 범위를 지정하려면 먼저 책을 연결해 주세요.');
+  if (hasStart && hasEnd && link.material_page_to < link.material_page_from) throw badRequest('끝 쪽은 시작 쪽보다 앞설 수 없어요.');
   if (m) {
     const item = await one('SELECT kind FROM materials WHERE id=$1 AND user_id=$2', [m, userId]);
     if (!item) throw badRequest('연결할 자료를 찾을 수 없어요.');
