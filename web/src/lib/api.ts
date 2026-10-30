@@ -1,4 +1,5 @@
 import { startAuthentication } from '@simplewebauthn/browser';
+import { isNativeApp } from './native';
 /** Thin fetch wrapper: JSON in/out, session cookie, CSRF header, Korean error messages. */
 
 let csrfToken = '';
@@ -29,12 +30,52 @@ function qrStepUp() {
   });
 }
 
+type NativeAuthWindow = Window & {
+  webkit?: { messageHandlers?: { infotypeAppAuth?: { postMessage: (message: unknown) => void } } };
+};
+
+/** The app must leave WKWebView and let the INFOtype website perform WebAuthn in Apple's auth browser. */
+function nativeAppStepUp() {
+  return new Promise<void>((resolve, reject) => {
+    const bridge = (window as NativeAuthWindow).webkit?.messageHandlers?.infotypeAppAuth;
+    if (!bridge) {
+      reject(new Error('앱의 웹 인증 연결을 찾지 못했어요. 앱을 다시 열어 주세요.'));
+      return;
+    }
+    let finished = false;
+    const finish = (error?: unknown) => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timeout);
+      window.removeEventListener('infotype:app-stepup-result', onResult);
+      if (error) reject(error); else resolve();
+    };
+    const timeout = window.setTimeout(() => finish(new Error('웹사이트 인증 시간이 초과되었어요. 다시 시도해 주세요.')), 120_000);
+    const onResult = (event: Event) => {
+      const detail = (event as CustomEvent<{ ticket?: string; error?: string }>).detail || {};
+      if (detail.error) return finish(new Error(detail.error));
+      if (!detail.ticket) return finish(new Error('웹사이트에서 인증 완료 정보를 받지 못했어요.'));
+      void api('/api/auth/app-step-up-exchange', { method: 'POST', body: { ticket: detail.ticket } })
+        .then(() => finish())
+        .catch((error) => finish(error));
+    };
+    window.addEventListener('infotype:app-stepup-result', onResult);
+    void api<{ url: string }>('/api/auth/app-step-up-ticket', { method: 'POST', body: {} })
+      .then(({ url }) => {
+        if (finished) return;
+        bridge.postMessage({ action: 'stepUp', url });
+      })
+      .catch((error) => finish(error));
+  });
+}
+
 let stepUp: Promise<void> | null = null;
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
 function verifyPasskey() {
   stepUp ??= (async () => {
     // A computer signed in by QR has no passkey of its own: the phone confirms the save the same way.
     if (qrSession()) return qrStepUp();
+    if (isNativeApp) return nativeAppStepUp();
     const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });
