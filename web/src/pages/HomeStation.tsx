@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, CheckCircle2, MapPin, Play, Square } from 'lucide-react';
+import { ArrowLeft, BookOpen, Camera, CheckCircle2, MapPin, Play, Square, Wifi, WifiOff } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Scanner } from './Materials';
 import { unlockScanSound } from '../lib/scan-feedback';
+import { closeCameraRoom, createCameraPeer, createCameraRoom, listenCameraSignals, sendCameraSignal, waitForCameraIce } from '../lib/home-camera';
 import type { Active, Material } from './Materials';
 
 type Mode = 'home' | 'location' | 'study';
@@ -19,7 +20,80 @@ export default function HomeStation() {
   const [page, setPage] = useState(0);
   const [scanKey, setScanKey] = useState(0);
   const [message, setMessage] = useState('무엇을 할까요?');
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraRoom, setCameraRoom] = useState<{ roomId: string; joinCode: string } | null>(null);
+  const [cameraState, setCameraState] = useState<'off' | 'waiting' | 'connecting' | 'connected' | 'error'>('off');
+  const [cameraError, setCameraError] = useState('');
+  const cameraPeerRef = useRef<RTCPeerConnection | null>(null);
+  const cameraRoomIdRef = useRef('');
+  const stopCameraSignalsRef = useRef<(() => void) | null>(null);
   const locations = useMemo(() => [...new Set(settings.materialLocations ?? [])], [settings.materialLocations]);
+
+  async function disconnectPhoneCamera(removeRoom = true) {
+    stopCameraSignalsRef.current?.();
+    stopCameraSignalsRef.current = null;
+    cameraPeerRef.current?.close();
+    cameraPeerRef.current = null;
+    setCameraStream(null);
+    setCameraState('off');
+    setCameraRoom(null);
+    setCameraError('');
+    const roomId = cameraRoomIdRef.current;
+    cameraRoomIdRef.current = '';
+    if (removeRoom && roomId) await closeCameraRoom(roomId);
+  }
+
+  async function connectPhoneCamera() {
+    await disconnectPhoneCamera();
+    setCameraState('waiting');
+    setCameraError('');
+    try {
+      const room = await createCameraRoom();
+      cameraRoomIdRef.current = room.roomId;
+      setCameraRoom(room);
+      const peer = createCameraPeer();
+      cameraPeerRef.current = peer;
+      peer.addTransceiver('video', { direction: 'recvonly' });
+      peer.ontrack = (event) => {
+        const incoming = event.streams[0] ?? new MediaStream([event.track]);
+        setCameraStream(incoming);
+        setCameraState('connected');
+        setCameraError('');
+      };
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState === 'connected') setCameraState('connected');
+        else if (peer.connectionState === 'connecting') setCameraState('connecting');
+        else if (peer.connectionState === 'failed') {
+          setCameraState('error');
+          setCameraError('아이폰과 직접 연결하지 못했어요. 두 기기가 같은 Wi-Fi에 연결되어 있는지 확인해 주세요.');
+        } else if (peer.connectionState === 'disconnected') setCameraState('connecting');
+      };
+      stopCameraSignalsRef.current = listenCameraSignals(room.roomId, 'station', async (signal) => {
+        if (signal.type !== 'answer' || peer.signalingState !== 'have-local-offer') return;
+        await peer.setRemoteDescription(signal.payload);
+        setCameraState('connecting');
+      }, (reason) => {
+        if (reason instanceof Error) setCameraError(reason.message);
+      });
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      await waitForCameraIce(peer);
+      if (!peer.localDescription) throw new Error('카메라 연결 정보를 만들지 못했어요.');
+      await sendCameraSignal(room.roomId, 'station', 'offer', peer.localDescription);
+      setCameraState('waiting');
+      setMessage('아이폰에서 /home-camera를 열고 연결 코드를 입력하세요.');
+    } catch (error) {
+      setCameraState('error');
+      setCameraError(error instanceof Error ? error.message : '아이폰 카메라 연결을 준비하지 못했어요.');
+    }
+  }
+
+  useEffect(() => () => {
+    stopCameraSignalsRef.current?.();
+    cameraPeerRef.current?.close();
+    const roomId = cameraRoomIdRef.current;
+    if (roomId) void closeCameraRoom(roomId);
+  }, []);
 
   const { data: active, isLoading: activeLoading, refetch: refreshActive } = useQuery({
     queryKey: ['material-active'],
@@ -134,7 +208,14 @@ export default function HomeStation() {
     <main className="home-station">
       <header className="home-station-header">
         <div className="home-station-brand"><span className="home-station-mark">I</span><div><b>INFOtype</b><small>HOME STATION</small></div></div>
-        {mode !== 'home' && <button className="home-station-back" type="button" onClick={goHome}><ArrowLeft size={18} /> 처음</button>}
+        <div className="home-station-header-actions">
+          <span className={'home-station-camera-state' + (cameraState === 'connected' ? ' is-connected' : '')}>
+            {cameraState === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
+            {cameraState === 'connected' ? '아이폰 연결됨' : '카메라'}
+          </span>
+          <button className="home-station-pair-button" type="button" onClick={() => void connectPhoneCamera()}><Camera size={16} /> 아이폰 연결</button>
+          {mode !== 'home' && <button className="home-station-back" type="button" onClick={goHome}><ArrowLeft size={18} /> 처음</button>}
+        </div>
       </header>
 
       {mode === 'home' && (
@@ -146,6 +227,16 @@ export default function HomeStation() {
               <span><b>공부 진행 중 · {active.title}</b><small>아래 ‘공부 마치기’에서 진도를 저장하세요.</small></span>
               <Square size={22} />
             </div>
+          )}
+          {cameraRoom && cameraState !== 'connected' && (
+            <div className="home-station-pair-card" role="status">
+              <div><b>아이폰에서 카메라 연결</b><small>아이폰 Safari에서 https://infotype.pages.dev/home-camera 를 열고 아래 코드를 입력하세요.</small></div>
+              <strong>{cameraRoom.joinCode}</strong>
+              {cameraError && <small className="home-station-pair-error">{cameraError}</small>}
+            </div>
+          )}
+          {cameraState === 'connected' && (
+            <div className="home-station-pair-connected" role="status"><Wifi size={17} /> 아이폰 후면 카메라 연결 완료 · 아래 기능에서 책을 스캔할 수 있어요.</div>
           )}
           <div className="home-station-actions">
             <button type="button" className="home-station-action location" onClick={() => { void unlockScanSound(); setMode('location'); setMessage('책을 옮길 위치를 선택한 뒤 책 QR을 스캔하세요.'); }}>
@@ -173,7 +264,7 @@ export default function HomeStation() {
               <button type="submit" disabled={!newLocation.trim()}>추가</button>
             </form>
           </div>
-          <div className="home-station-camera"><Scanner continuous manualEntry={false} scanSound hint="선택한 위치로 옮길 책의 기존 QR·바코드를 차례로 비춰 주세요." onCode={(code) => { void moveBook(code); }} /></div>
+          <div className="home-station-camera"><Scanner continuous manualEntry={false} scanSound sourceStream={cameraStream} hint="선택한 위치로 옮길 책의 기존 QR·바코드를 차례로 비춰 주세요." onCode={(code) => { void moveBook(code); }} /></div>
           <p className="home-station-status" role="status">{message}</p>
         </section>
       )}
@@ -198,7 +289,7 @@ export default function HomeStation() {
               <button type="button" className="home-station-secondary" onClick={() => { setSelected(null); setMessage('다른 책을 스캔하세요.'); }}>다른 책 스캔</button>
             </div>
           ) : (
-            <div className="home-station-camera"><Scanner key={scanKey} manualEntry={false} scanSound hint="등록된 책의 QR·바코드를 카메라에 보여 주세요." onCode={(code) => { void findBook(code); }} /></div>
+            <div className="home-station-camera"><Scanner key={scanKey} manualEntry={false} scanSound sourceStream={cameraStream} hint="등록된 책의 QR·바코드를 카메라에 보여 주세요." onCode={(code) => { void findBook(code); }} /></div>
           )}
           <p className="home-station-status" role="status">{message}</p>
         </section>
