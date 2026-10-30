@@ -188,6 +188,49 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   );
 }
 
+
+/** Passkey prompt hosted by infotype.pages.dev inside ASWebAuthenticationSession for native-app step-up. */
+export function NativeStepUpPage({ expired = false }: { expired?: boolean }) {
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const started = useRef(false);
+  const supported = browserSupportsWebAuthn();
+
+  useEffect(() => {
+    if (expired || !supported || started.current) return;
+    started.current = true;
+    setBusy(true);
+    void (async () => {
+      const status = await get<Status>('/api/auth/status');
+      setCsrf(status.csrfToken);
+      const options = await post<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', {});
+      const response = await startAuthentication({ optionsJSON: options });
+      await post('/api/auth/step-up/verify', { response });
+      window.location.replace('/api/auth/app-step-up-redirect');
+    })().catch((reason) => {
+      setError(passkeyError(reason));
+      started.current = false;
+    }).finally(() => setBusy(false));
+  }, [attempt, expired, supported]);
+
+  return (
+    <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'linear-gradient(160deg, #f7f8ff 0%, #eef2ff 100%)', color: '#20243a' }}>
+      <section style={{ width: '100%', maxWidth: 360, padding: '34px 26px 28px', borderRadius: 28, background: '#fff', boxShadow: '0 18px 55px rgba(43, 54, 100, .10)', textAlign: 'center', border: '1px solid rgba(130, 145, 190, .16)' }}>
+        <img src="/favicon.svg?v=12" alt="INFOtype" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
+        <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>INFOtype</div>
+        <h1 style={{ margin: '22px 0 8px', fontSize: 20, fontWeight: 720 }}>앱 저장을 위한 본인 확인</h1>
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: '#737b91' }}>웹사이트에서 Face ID 또는 패스키로 확인한 뒤 앱으로 돌아갑니다.</p>
+        {busy && <p role="status" style={{ marginTop: 18, color: '#5267bb', fontSize: 13 }}>패스키 인증을 여는 중…</p>}
+        {error && <p role="alert" style={{ margin: '15px 0 0', padding: 12, borderRadius: 12, background: '#fff1f1', color: '#b42318', fontSize: 13, lineHeight: 1.5 }}>{error}</p>}
+        {expired && <p role="alert" style={{ marginTop: 14, color: '#b42318', fontSize: 13 }}>앱 인증 연결이 만료됐어요. 앱에서 다시 저장해 주세요.</p>}
+        {!supported && <p role="alert" style={{ marginTop: 14, color: '#b42318', fontSize: 13 }}>이 브라우저에서 패스키를 지원하지 않아요.</p>}
+        {(error || expired) && <button type="button" onClick={() => { setError(''); started.current = false; setAttempt((x) => x + 1); }} disabled={busy || !supported} style={{ marginTop: 18, minHeight: 46, padding: '0 20px', border: 0, borderRadius: 13, background: '#2f6feb', color: '#fff', fontWeight: 700 }}>다시 인증</button>}
+      </section>
+    </main>
+  );
+}
+
 function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
   const toast = useToast();
   const [form, setForm] = useState({ name: '', phone: '', dob: '', setupSecret: '', agreeTerms: false, noticeConsent: false });
