@@ -19,6 +19,7 @@ export type ScanControls = {
     autofocus: () => Promise<boolean>;
     distance?: { min: number; max: number; step: number; value: number; set: (v: number) => Promise<boolean> };
     supported: boolean;
+    autofocusAvailable: boolean;
   };
 };
 
@@ -242,6 +243,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
       // Always show a retry action: some UVC drivers accept focus constraints
       // even when they omit focusMode from getCapabilities().
       supported: true,
+      autofocusAvailable: autofocusAtOpen,
     },
   };
 }
