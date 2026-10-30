@@ -107,6 +107,13 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code);
       setItem({ m, viaCamera: viaCamera || m.kind !== 'book' });
     } catch {
+      if (!linked) {
+        const folder = await get<{ id: string }>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
+        if (folder) {
+          window.location.assign('/materials?folder=' + encodeURIComponent(folder.id));
+          return;
+        }
+      }
       // A loose label from the preprinted pool is a registration shortcut, not an unknown-code error.
       if (!linked && /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
         window.location.assign('/materials?label=' + encodeURIComponent(code));
