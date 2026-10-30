@@ -16,11 +16,19 @@ sudo apt update
 sudo apt install -y chromium
 git clone https://github.com/KWJ-DB/INFOtype.git
 cd INFOtype
-chmod +x raspberry-pi/start-kiosk.sh
+chmod +x raspberry-pi/start-kiosk.sh raspberry-pi/install-autostart.sh
 ./raspberry-pi/start-kiosk.sh
 ```
 
 The kiosk opens `https://infotype.pages.dev/home-station` in a dedicated Chromium profile and requests camera access for the INFOtype scanner. Sign in with the existing INFOtype account on the first run.
+
+To open the kiosk automatically after each Raspberry Pi desktop login, run:
+
+```bash
+./raspberry-pi/install-autostart.sh
+```
+
+For a hands-off power-on experience, enable Desktop Auto Login in Raspberry Pi Configuration. The INFOtype kiosk then opens automatically after the desktop session starts.
 
 To use another host, set `INFOTYPE_HOME_URL` before launching the script.
 
