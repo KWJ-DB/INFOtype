@@ -88,6 +88,17 @@ async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book
 const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, folder_color, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
   (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date, created_at, updated_at`;
 
+router.get('/book-labels/available', async (req, res) => {
+  const labels = await many(
+    `SELECT id, code FROM material_label_codes
+      WHERE user_id=$1 AND material_id IS NULL
+      ORDER BY created_at DESC LIMIT 2000`,
+    [req.session.userId],
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ labels });
+});
+
 router.get('/', async (req, res) => {
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
 });
