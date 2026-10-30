@@ -85,11 +85,99 @@ function NfcTag({ code }: { code: string }) {
 }
 
 /** Tasks tied to this book (분량 나누기 or made by hand): what is coming, and making more. */
+type TaskRangeCandidate = {
+  id: string; title: string; due_date: string; completed: boolean;
+  material_id?: string | null; material_page_from?: number | null; material_page_to?: number | null;
+};
+type SelectedTaskRange = { from: string; to: string };
+
+/** Assign multiple existing homework tasks to page ranges in this book. */
+function BookTaskRangeDialog({ m, onClose }: { m: Material; onClose: () => void }) {
+  const run = useAction();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['material-task-candidates', m.id],
+    queryFn: () => get<TaskRangeCandidate[]>('/api/tasks?open=1'),
+  });
+  const candidates = (data ?? []).filter((t) => !t.completed && (!t.material_id || t.material_id === m.id));
+  const [ranges, setRanges] = useState<Record<string, SelectedTaskRange>>({});
+  const dateLabel = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  const initialRange = (task: TaskRangeCandidate): SelectedTaskRange => {
+    if (task.material_page_from != null && task.material_page_to != null) {
+      return { from: String(task.material_page_from), to: String(task.material_page_to) };
+    }
+    const parsed = /(?:p\.?\s*)?(\d{1,4})\s*[–~\-]\s*(\d{1,4})/i.exec(task.title);
+    if (parsed) return { from: parsed[1], to: parsed[2] };
+    const from = (m.pages_done ?? 0) + 1;
+    return { from: String(from), to: String(Math.min(m.pages_total ?? from + 9, from + 9)) };
+  };
+  const toggle = (task: TaskRangeCandidate) => setRanges((old) => {
+    if (old[task.id]) {
+      const next = { ...old };
+      delete next[task.id];
+      return next;
+    }
+    return { ...old, [task.id]: initialRange(task) };
+  });
+  const changeRange = (id: string, key: keyof SelectedTaskRange, value: string) => {
+    setRanges((old) => ({ ...old, [id]: { ...old[id], [key]: value } }));
+  };
+  async function save() {
+    const selected = Object.entries(ranges).map(([task_id, range]) => ({
+      task_id, page_from: Number(range.from), page_to: Number(range.to),
+    }));
+    if (!selected.length) return toast('할 일을 하나 이상 선택해 주세요.', 'error');
+    if (selected.some((x) => !Number.isInteger(x.page_from) || !Number.isInteger(x.page_to) || x.page_from < 0 || x.page_to < x.page_from || x.page_to > 5000)) {
+      return toast('각 할 일의 시작 쪽과 끝 쪽을 확인해 주세요.', 'error');
+    }
+    const result = await run(() => post<{ linked: number }>(`/api/materials/${m.id}/link-tasks`, { tasks: selected }), `할 일 ${selected.length}개에 책 범위를 연결했어요.`);
+    if (result) {
+      await qc.invalidateQueries({ queryKey: ['material-tasks', m.id] });
+      await qc.invalidateQueries({ queryKey: ['tasks'] });
+      await qc.invalidateQueries({ queryKey: ['materials'] });
+      onClose();
+    }
+  }
+  return (
+    <Dialog title="기존 할 일에 책 범위 배정" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" onClick={() => void save()} disabled={!Object.keys(ranges).length}>선택한 {Object.keys(ranges).length}개 연결</button></>}>
+      <div className="stack">
+        <p className="small muted">할 일을 여러 개 선택하고 각각 시작 쪽과 끝 쪽을 지정하세요. 해당 할 일을 완료하면 책 진도가 올라가고, 스캔으로 그 쪽까지 풀었다면 할 일도 자동 완료됩니다.</p>
+        {isLoading ? <p className="muted small">할 일을 불러오는 중…</p> : !candidates.length ? <p className="muted small">연결할 미완료 할 일이 없어요.</p> : (
+          <div className="mat-pick" style={{ maxHeight: '52vh' }}>
+            {candidates.map((task) => (
+              <div key={task.id} className="stack-sm" style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+                <label className="check small">
+                  <input type="checkbox" checked={Boolean(ranges[task.id])} onChange={() => toggle(task)} />
+                  <span className="grow">{task.title}<small className="muted" style={{ display: 'block' }}>{dateLabel(task.due_date)}</small></span>
+                </label>
+                {ranges[task.id] && (
+                  <div className="row-wrap" style={{ paddingLeft: 28, alignItems: 'center' }}>
+                    <span className="small muted">p.</span>
+                    <input className="input" type="number" min={0} max={5000} aria-label={`${task.title} 시작 쪽`} value={ranges[task.id].from} onChange={(e) => changeRange(task.id, 'from', e.target.value)} style={{ width: 76, minWidth: 76 }} />
+                    <span className="small muted">부터</span>
+                    <input className="input" type="number" min={0} max={5000} aria-label={`${task.title} 끝 쪽`} value={ranges[task.id].to} onChange={(e) => changeRange(task.id, 'to', e.target.value)} style={{ width: 76, minWidth: 76 }} />
+                    <span className="small muted">쪽까지</span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
 function LinkedTasks({ m }: { m: Material }) {
   const qc = useQueryClient();
   const run = useAction();
   const [splitting, setSplitting] = useState(false);
-  const { data } = useQuery({ queryKey: ['material-tasks', m.id], queryFn: () => get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/tasks`) });
+  const [assigning, setAssigning] = useState(false);
+  const { data } = useQuery({
+    queryKey: ['material-tasks', m.id],
+    queryFn: () => get<{ id: string; title: string; due_date: string; completed: boolean; material_page_from?: number | null; material_page_to?: number | null }[]>(`/api/materials/${m.id}/tasks`),
+  });
   const open = (data ?? []).filter((t) => !t.completed);
   const done = (data ?? []).length - open.length;
   const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
@@ -97,23 +185,24 @@ function LinkedTasks({ m }: { m: Material }) {
     <div className="field"><span>연결된 할 일 {data?.length ? <small className="muted">남은 {open.length} · 끝낸 {done}</small> : null}</span>
       {open.length > 0 && (
         <ul className="mat-linked">
-          {open.slice(0, 5).map((t) => <li key={t.id}><span>{t.title}</span><small>{md(t.due_date)}</small></li>)}
-          {open.length > 5 && <li className="muted small">외 {open.length - 5}개</li>}
+          {open.slice(0, 6).map((t) => <li key={t.id}><span>{t.title}{t.material_page_from != null && t.material_page_to != null ? <small className="muted"> · p.{t.material_page_from}–{t.material_page_to}</small> : null}</span><small>{md(t.due_date)}</small></li>)}
+          {open.length > 6 && <li className="muted small">외 {open.length - 6}개</li>}
         </ul>
       )}
-      {!data?.length && <small className="muted">할 일을 끝내면 이 책 진도가 올라가고, 공부로 그 범위를 넘기면 할 일이 체크돼요.</small>}
+      {!data?.length && <small className="muted">기존 할 일을 여러 개 골라 책의 쪽수 범위를 배정할 수 있어요.</small>}
       <div className="row-wrap">
+        <button type="button" className="btn btn-sm" onClick={() => setAssigning(true)}>기존 할 일 여러 개 연결</button>
         <button type="button" className="btn btn-sm" onClick={async () => {
           const r = await run(() => post<{ linked: number }>(`/api/materials/${m.id}/link-tasks`, {}));
-          if (r) { run(async () => r, r.linked ? `할 일 ${r.linked}개를 연결했어요.` : '새로 연결할 할 일이 없어요.'); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); }
-        }}>이름 같은 할 일 연결</button>
+          if (r) { run(async () => r, r.linked ? `이름 같은 할 일 ${r.linked}개를 연결했어요.` : '새로 연결할 할 일이 없어요.'); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); }
+        }}>이름으로 자동 연결</button>
         <button type="button" className="btn btn-sm" onClick={() => setSplitting(true)}>분량 나눠 할 일 만들기</button>
       </div>
+      {assigning && <BookTaskRangeDialog m={m} onClose={() => { setAssigning(false); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); }} />}
       {splitting && <SplitDialog onClose={() => { setSplitting(false); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); }} initial={{ material: m }} />}
     </div>
   );
 }
-
 /** Tie a book to a test: its range (up to which page) is finished by the day before the test. */
 function ExamLink({ d, set }: { d: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void }) {
   const { data: tests } = useQuery({ queryKey: ['assessments'], queryFn: () => get<{ id: string; title: string; subject: string; deadline: string | null; status: string }[]>('/api/assessments'), staleTime: 60_000 });
