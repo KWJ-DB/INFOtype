@@ -21,6 +21,8 @@ export default function HomeCamera() {
   const [error, setError] = useState('');
   const [roomId, setRoomId] = useState('');
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const roomIdRef = useRef('');
   const preview = useRef<HTMLVideoElement>(null);
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const stopSignalsRef = useRef<(() => void) | null>(null);
@@ -41,10 +43,10 @@ export default function HomeCamera() {
   useEffect(() => () => {
     stopSignalsRef.current?.();
     peerRef.current?.close();
-    cameraStream?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
     void wakeLockRef.current?.release();
-    if (roomId) void closeCameraRoom(roomId);
-  }, [cameraStream, roomId]);
+    if (roomIdRef.current) void closeCameraRoom(roomIdRef.current);
+  }, []);
 
   async function keepScreenAwake() {
     try {
@@ -71,6 +73,7 @@ export default function HomeCamera() {
       return;
     }
     setError('');
+    await keepScreenAwake();
     setStatus('라즈베리파이와 연결하는 중…');
     setActive(false);
     let stream: MediaStream | null = null;
@@ -78,8 +81,7 @@ export default function HomeCamera() {
     try {
       const joined = await joinCameraRoom(code);
       setRoomId(joined.roomId);
-
-      await keepScreenAwake();
+      roomIdRef.current = joined.roomId;
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
@@ -90,6 +92,7 @@ export default function HomeCamera() {
         },
       });
       setCameraStream(stream);
+      cameraStreamRef.current = stream;
       peer = createCameraPeer();
       peerRef.current = peer;
       for (const track of stream.getVideoTracks()) peer.addTrack(track, stream);
@@ -124,12 +127,14 @@ export default function HomeCamera() {
       stream?.getTracks().forEach((track) => track.stop());
       peer?.close();
       setCameraStream(null);
+      cameraStreamRef.current = null;
       stopSignalsRef.current?.();
       stopSignalsRef.current = null;
       setError(reason instanceof Error ? reason.message : '카메라를 연결하지 못했어요.');
       setStatus('연결하지 못했어요.');
-      if (roomId) {
-        void closeCameraRoom(roomId);
+      if (roomIdRef.current) {
+        void closeCameraRoom(roomIdRef.current);
+        roomIdRef.current = '';
         setRoomId('');
       }
     }
@@ -140,11 +145,13 @@ export default function HomeCamera() {
     stopSignalsRef.current = null;
     peerRef.current?.close();
     peerRef.current = null;
-    cameraStream?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current = null;
     setCameraStream(null);
     setActive(false);
     setStatus('카메라 송출을 종료했어요.');
-    if (roomId) await closeCameraRoom(roomId);
+    if (roomIdRef.current) await closeCameraRoom(roomIdRef.current);
+    roomIdRef.current = '';
     setRoomId('');
     await wakeLockRef.current?.release().catch(() => undefined);
     wakeLockRef.current = null;
