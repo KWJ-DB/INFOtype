@@ -100,6 +100,8 @@ type ColumnProps = {
   settings: Settings;
   range: { start: number; end: number };
   scale: number;
+  /** Vertical scale used only by the compact one-page print layout. */
+  printScale?: number;
   onBlock?: (b: Block) => void;
   onFree?: (date: string, start: number, end: number) => void;
   /** Ticks a task done (or undone) right on the calendar. */
@@ -192,7 +194,7 @@ function useDrag(scale: number, range: { start: number; end: number }, onMove?: 
 }
 
 /** One day's blocks positioned on a minute scale. Used by the Today timeline and the week grid. */
-export function DayColumn({ day, settings, range, scale, onBlock, onFree, onToggleTask, showNow, compact, onMove }: ColumnProps) {
+export function DayColumn({ day, settings, range, scale, printScale = 1, onBlock, onFree, onToggleTask, showNow, compact, onMove }: ColumnProps) {
   const now = useNowMinutes();
   const drag = useDrag(scale, range, onMove);
   const top = (m: number) => (m - range.start) * scale;
@@ -213,7 +215,8 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           onMove && canDrag(b) ? 'is-draggable' : '',
         ].join(' ');
         // Tasks stay plain (white, dashed) so they never look like a plan; plans are tinted by their colour.
-        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' && b.kind !== 'task' ? tint(color) : {}) };
+        const blockTop = top(b.start as number) + 1;
+        const style: CSSProperties & Record<string, string | number> = { top: blockTop, height: h, '--print-top': `${blockTop * printScale}px`, '--print-height': `${Math.max(12, h * printScale)}px`, ...(color && b.kind !== 'external' && b.kind !== 'task' ? tint(color) : {}) };
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
@@ -256,7 +259,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           <button
             key={`free-${s}`}
             className="tl-free"
-            style={{ top: top(s) + 2, height: Math.max(18, (e - s) * scale - 4) }}
+            style={{ top: top(s) + 2, height: Math.max(18, (e - s) * scale - 4), '--print-top': `${(top(s) + 2) * printScale}px`, '--print-height': `${Math.max(12, Math.max(18, (e - s) * scale - 4) * printScale)}px` } as CSSProperties}
             onClick={() => onFree?.(day.date, s, e)}
             title={`${fromMinutes(s)}–${fromMinutes(e)} 빈 시간`}
           >
