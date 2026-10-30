@@ -14,6 +14,12 @@ export type ScanControls = {
   torch?: (on: boolean) => Promise<void>;
   /** Present when the camera can zoom; values from the camera's own range. */
   zoom?: { min: number; max: number; set: (v: number) => Promise<void> };
+  /** Camera focus controls, when exposed by the USB camera and browser. */
+  focus?: {
+    autofocus: () => Promise<boolean>;
+    distance?: { min: number; max: number; step: number; value: number; set: (v: number) => Promise<boolean> };
+    supported: boolean;
+  };
 };
 
 type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
@@ -77,11 +83,65 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     },
   });
   const track = stream.getVideoTracks()[0];
-  type Caps = MediaTrackCapabilities & { torch?: boolean; zoom?: { min: number; max: number }; focusMode?: string[] };
+  type NumericRange = { min: number; max: number; step?: number };
+  type Caps = MediaTrackCapabilities & {
+    torch?: boolean;
+    zoom?: NumericRange;
+    focusMode?: string[];
+    focusDistance?: NumericRange;
+  };
+  type FocusSettings = MediaTrackSettings & { focusDistance?: number };
   const caps = (track.getCapabilities?.() ?? {}) as Caps;
-  if (caps.focusMode?.includes('continuous')) {
-    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => undefined);
+  const focusModes = caps.focusMode ?? [];
+  const focusMode = focusModes.includes('continuous')
+    ? 'continuous'
+    : focusModes.includes('single-shot') ? 'single-shot' : undefined;
+
+  // Ask autofocus to prioritize the center of the preview, where the scan guide sits.
+  // Some UVC webcams expose focusMode but reject pointsOfInterest, so retry without it.
+  async function autofocus(): Promise<boolean> {
+    if (!focusMode) return false;
+    try {
+      await track.applyConstraints({
+        advanced: [{
+          focusMode,
+          pointsOfInterest: [{ x: 0.5, y: 0.5 }],
+        } as MediaTrackConstraintSet],
+      });
+      return true;
+    } catch {
+      try {
+        await track.applyConstraints({ advanced: [{ focusMode } as MediaTrackConstraintSet] });
+        return true;
+      } catch {
+        return false;
+      }
+    }
   }
+
+  if (focusMode) await autofocus().catch(() => false);
+
+  const focusRange = caps.focusDistance;
+  const focusSetting = (track.getSettings() as FocusSettings).focusDistance;
+  const focusDistance = focusRange && focusModes.includes('manual') ? {
+    min: focusRange.min,
+    max: focusRange.max,
+    step: focusRange.step && focusRange.step > 0 ? focusRange.step : Math.max((focusRange.max - focusRange.min) / 100, 0.01),
+    value: typeof focusSetting === 'number' ? focusSetting : (focusRange.min + focusRange.max) / 2,
+    set: async (value: number): Promise<boolean> => {
+      try {
+        await track.applyConstraints({
+          advanced: [{
+            focusMode: 'manual',
+            focusDistance: Math.min(focusRange.max, Math.max(focusRange.min, value)),
+          } as MediaTrackConstraintSet],
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  } : undefined;
   video.srcObject = stream;
   video.setAttribute('playsinline', 'true');
   video.muted = true;
@@ -170,5 +230,10 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     zoom: caps.zoom && caps.zoom.max > caps.zoom.min
       ? { min: caps.zoom.min, max: caps.zoom.max, set: (v) => track.applyConstraints({ advanced: [{ zoom: v } as MediaTrackConstraintSet] }) }
       : undefined,
+    focus: {
+      autofocus,
+      distance: focusDistance,
+      supported: Boolean(focusMode || focusDistance),
+    },
   };
 }
