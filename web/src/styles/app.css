@@ -3456,6 +3456,43 @@ h3 { font-size: 16px; }
 
 
 
+/* Website passkey confirmation opened by the native INFOtype app. */
+.app-step-up-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 24px;
+  background: linear-gradient(155deg, #f6f7ff 0%, #edf1ff 100%);
+  color: #20243a;
+}
+.app-step-up-card {
+  width: min(100%, 370px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 34px 28px 27px;
+  border: 1px solid rgba(130,145,190,.18);
+  border-radius: 25px;
+  background: #fff;
+  box-shadow: 0 18px 55px rgba(43,54,100,.10);
+  text-align: center;
+}
+.app-step-up-card h1 { margin: 2px 0 0; font-size: 21px; letter-spacing: -.035em; }
+.app-step-up-card p { min-height: 44px; margin: 0; color: #69738a; font-size: 14px; line-height: 1.65; }
+.app-step-up-card small { color: #929bad; font-size: 11px; line-height: 1.5; }
+.app-step-up-pulse {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #e1e8ff;
+  border-top-color: #4777e5;
+  border-radius: 50%;
+  animation: app-step-up-spin .9s linear infinite;
+}
+@keyframes app-step-up-spin { to { transform: rotate(360deg); } }
+
 /* The interactive week stays untouched; this print-only grid is composed to fit a single A4 landscape sheet. */
 .schedule-print-sheet { display: none; }
 @media print {
