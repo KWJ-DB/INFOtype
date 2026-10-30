@@ -737,8 +737,9 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
   const [reading, setReading] = useState(false);
+  const [focusDistance, setFocusDistance] = useState<number | null>(null);
+  const [focusMessage, setFocusMessage] = useState('');
   const done = useRef(false);
-  // The latest handler, so a parent re-render does not restart the camera.
   const handler = useRef(onCode);
   handler.current = onCode;
 
@@ -759,26 +760,59 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           navigator.vibrate?.(30);
           handler.current(text, true);
         });
-        if (cancelled) controls.stop(); else setCam(controls);
+        if (cancelled) controls.stop();
+        else {
+          setCam(controls);
+          setFocusDistance(controls.focus?.distance?.value ?? null);
+          setFocusMessage(controls.focus?.autofocusAvailable
+            ? '자동 초점이 활성화됐어요.'
+            : '자동 초점 응답이 없어요. 버튼으로 다시 시도해 보세요.');
+        }
       } catch (e) {
-        setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 설정에서 사파리 카메라를 허용해 주세요.' : '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.');
+        setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 사이트 설정에서 카메라를 허용해 주세요.' : '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.');
       }
     })();
     return () => { cancelled = true; controls?.stop(); };
   }, []);
+
+  async function refocus() {
+    if (!cam?.focus) return;
+    const ok = await cam.focus.autofocus();
+    setFocusMessage(ok
+      ? '중앙 QR에 자동 초점을 다시 맞췄어요.'
+      : '카메라가 자동 초점 명령에 응답하지 않아요. 렌즈 테두리를 손으로 돌릴 수 있는 모델인지 확인해 주세요.');
+  }
+
+  async function changeFocus(value: number) {
+    if (!cam?.focus?.distance) return;
+    setFocusDistance(value);
+    const ok = await cam.focus.distance.set(value);
+    setFocusMessage(ok ? `초점 거리 ${value.toFixed(2)}로 설정했어요.` : '수동 초점 설정을 적용하지 못했어요.');
+  }
 
   return (
     <div className="stack">
       <div className="scan-box">
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
-        {(cam?.torch || cam?.zoom) && (
+        {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
+            {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
             {cam.torch && <button type="button" aria-pressed={torchOn} onClick={async () => { await cam.torch!(!torchOn).catch(() => undefined); setTorchOn(!torchOn); }}>{torchOn ? '플래시 끄기' : '플래시'}</button>}
             {cam.zoom && <button type="button" aria-pressed={zoomed} onClick={async () => { const z = cam.zoom!; await z.set(zoomed ? z.min : Math.min(z.max, Math.max(z.min, 2))).catch(() => undefined); setZoomed(!zoomed); }}>{zoomed ? '1×' : '2×'}</button>}
           </div>
         )}
       </div>
+      {cam?.focus?.distance && focusDistance != null && (
+        <label className="field">
+          <span className="between"><span>수동 초점</span><b>{focusDistance.toFixed(2)}</b></span>
+          <input type="range" min={cam.focus.distance.min} max={cam.focus.distance.max}
+            step={cam.focus.distance.step} value={focusDistance}
+            onChange={(e) => void changeFocus(Number(e.target.value))} />
+          <small className="muted">QR 테두리가 가장 선명해지는 지점으로 조절하세요.</small>
+        </label>
+      )}
+      {focusMessage && <p className="small muted" role="status">{focusMessage}</p>}
       {error ? <p className="small danger-text">{error}</p> : <p className="small muted">{hint} 너무 가까우면 초점이 안 맞아요. 한 뼘쯤 떨어뜨려 주세요.</p>}
       {onPhoto && !error && (
         <button type="button" className="btn btn-block" disabled={reading} onClick={async () => {
@@ -794,7 +828,6 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
     </div>
   );
 }
-
 function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: () => void; onCode: (code: string, viaCamera: boolean) => void; title?: string }) {
   return (
     <Dialog title={title} onClose={onClose}>
