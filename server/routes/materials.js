@@ -42,7 +42,7 @@ const fields = z.object({
   lent_to: zText(60).default(''),
   note: zText(2000).default(''),
   // Codes already printed on the item (a publisher's QR or barcode) that should find it too.
-  alt_codes: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
+  alt_codes: z.array(z.string().trim().min(1).max(300)).max(11).default([]),
   // Text read from a photo of the first page, so the page itself can find it again.
   page_text: z.string().max(2000).default(''),
 });
@@ -65,16 +65,19 @@ function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
 /** Letters and digits that cannot be mistaken for each other (no 0/O, 1/I). */
 const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
+/** Random five-character code; excludes characters that look alike (0/O, 1/I). */
+function randomMaterialCode(/** @type {string} */ prefix) {
+  const bytes = crypto.getRandomValues(new Uint8Array(5));
+  return `${prefix}-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('')}`;
+}
+
 /**
- * Next code for a kind. Books get a random one (B-7K3QX); printouts and others count up: P-0001, P-0002 …
- * A clash is caught by the unique index and the caller tries again.
+ * Books and worksheets get random codes (B-7K3QX / P-4H8TM).
+ * Other material types retain their existing sequential M-0001 style.
  */
 async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
   const p = PREFIX[kind];
-  if (kind === 'book') {
-    const bytes = crypto.getRandomValues(new Uint8Array(5));
-    return `B-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('')}`;
-  }
+  if (kind === 'book' || kind === 'print') return randomMaterialCode(p);
   const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+$`]);
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
@@ -564,6 +567,47 @@ router.post('/', async (req, res) => {
     if (row) return res.status(201).json(row);
   }
   throw badRequest('코드를 만들지 못했어요. 다시 시도해 주세요.');
+});
+
+/** Reissue legacy sequential worksheet codes as random codes for the signed-in user only. */
+router.post('/randomize-worksheet-codes', async (req, res) => {
+  const userId = req.session.userId;
+  const rows = await many(
+    `SELECT id, code FROM materials
+      WHERE user_id=$1 AND kind='print' AND code ~ '^P-[0-9]+$'
+      ORDER BY created_at, id`,
+    [userId],
+  );
+  const changed = [];
+  for (const item of rows) {
+    let saved = false;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const code = randomMaterialCode('P');
+      try {
+        const row = await one(
+          `UPDATE materials
+              SET code=$3,
+                  alt_codes=CASE
+                    WHEN NOT ($4 = ANY(COALESCE(alt_codes, ARRAY[]::text[])))
+                     AND cardinality(COALESCE(alt_codes, ARRAY[]::text[])) < 11
+                    THEN array_append(COALESCE(alt_codes, ARRAY[]::text[]), $4)
+                    ELSE COALESCE(alt_codes, ARRAY[]::text[])
+                  END,
+                  updated_at=now()
+            WHERE id=$1 AND user_id=$2 AND code=$4
+            RETURNING id, code`,
+          [item.id, userId, code, item.code],
+        );
+        if (row) changed.push(row);
+        saved = true;
+        break;
+      } catch (error) {
+        if ((/** @type {any} */ (error)).code !== '23505') throw error;
+      }
+    }
+    if (!saved) throw badRequest('학습지 번호 재발급 중 충돌이 발생했어요. 다시 시도해 주세요.');
+  }
+  res.json({ updated: changed.length });
 });
 
 router.patch('/:id', async (req, res) => {
