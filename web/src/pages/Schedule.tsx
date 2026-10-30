@@ -9,7 +9,7 @@ import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Pe
 import { Dialog, Empty, Field, LoadError, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/tasks';
-import { AdjustDialog, CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
+import { AdjustDialog, CATEGORY_COLORS, blockColor, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { MonthView } from './MonthView';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
@@ -79,6 +79,12 @@ function WeekView() {
   const scale = 1.05;
   const freeTotal = visible.reduce((s, d) => s + d.freeMinutes, 0);
   const today = todayKST();
+  const printMinutes = Math.max(1, range.end - range.start);
+  const printHours = Array.from(
+    { length: Math.floor((range.end - range.start) / 60) + 1 },
+    (_, i) => range.start + i * 60,
+  );
+  const printClock = (minutes: number) => `${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
   const navigate = useNavigate();
   const onBlock = (b: Block, day: Day) => {
@@ -131,7 +137,7 @@ function WeekView() {
         <div className="row-wrap">
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--ok)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
-          <button className="btn btn-sm" onClick={() => window.print()}><Printer /> 일정표 출력</button>
+          <button className="btn btn-sm" onClick={() => window.print()} disabled={week.isLoading || !week.data}><Printer /> 일정표 출력</button>
           <button className="btn btn-sm btn-primary" onClick={autoPlace}><Sparkles /> 할 일 자동 배치</button>
         </div>
       </div>
@@ -145,6 +151,61 @@ function WeekView() {
         </div>
         <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
       </div>
+
+      <section className="week-print-only" aria-hidden="true">
+        <header className="week-print-title">
+          <div>
+            <h1>주간 일정표</h1>
+            <p>{shortDate(from)} – {shortDate(to)}</p>
+          </div>
+          <span>INFOtype</span>
+        </header>
+        <div className="week-print-grid" style={{ '--days': visible.length } as React.CSSProperties}>
+          <div className="week-print-corner">시간</div>
+          {visible.map((d) => (
+            <div key={d.date} className={`week-print-day-head ${d.date === today ? 'is-today' : ''}`}>
+              <b>{WEEKDAYS[d.weekday]}</b><strong>{Number(d.date.slice(8))}일</strong>
+            </div>
+          ))}
+          <div className="week-print-allday-label">종일</div>
+          {visible.map((d) => (
+            <div key={d.date} className="week-print-allday">
+              {topRow(d.allDay).map((b) => (
+                <span key={`${b.kind}-${b.id}`} style={{ '--print-color': blockColor(b, settings) } as React.CSSProperties}>{blockTitle(b)}</span>
+              ))}
+            </div>
+          ))}
+          <div className="week-print-hours">
+            {printHours.map((minute) => (
+              <span key={minute} style={{ top: `${((minute - range.start) / printMinutes) * 100}%` }}>{printClock(minute)}</span>
+            ))}
+          </div>
+          {visible.map((d) => (
+            <div key={d.date} className="week-print-day" data-date={d.date}>
+              {printHours.map((minute) => (
+                <i key={minute} style={{ top: `${((minute - range.start) / printMinutes) * 100}%` }} />
+              ))}
+              {d.blocks.filter((b) => !b.cancelled && b.start != null && b.end != null && b.end > range.start && b.start < range.end).map((b) => {
+                const start = Math.max(range.start, b.start as number);
+                const end = Math.min(range.end, b.end as number);
+                const top = ((start - range.start) / printMinutes) * 100;
+                const height = ((end - start) / printMinutes) * 100;
+                return (
+                  <div
+                    key={`${b.kind}-${b.id}-${b.start}`}
+                    className="week-print-event"
+                    style={{ top: `${top}%`, height: `${height}%`, '--print-color': blockColor(b, settings) || '#8993a6' } as React.CSSProperties}
+                  >
+                    <b>{blockTitle(b)}</b>
+                    <small>{printClock(b.start as number)}–{printClock(b.end as number)}</small>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <footer className="week-print-footer">학교 · 학원 · 일정 · 할 일 통합 시간표</footer>
+      </section>
 
       <div className="panel panel-flush week-scroll">
         {week.isLoading ? (
