@@ -44,6 +44,7 @@ export default function HomeStation() {
   }
 
   async function connectPhoneCamera() {
+    setMode('home');
     await disconnectPhoneCamera();
     setCameraState('waiting');
     setCameraError('');
