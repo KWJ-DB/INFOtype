@@ -16,7 +16,7 @@ import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useTo
 import { useSession } from '../lib/session';
 
 
-type Draft = Partial<Material> & { kind: Kind; title: string };
+type Draft = Partial<Material> & { kind: Kind; title: string; labelCode?: string };
 
 /** Just two states on screen: 미완료 (not started or in progress) and 완료 (finished, or put away). */
 const isDone = (s: Status | undefined) => s === 'done' || s === 'filed';
@@ -318,6 +318,7 @@ export default function Materials() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
   const [labels, setLabels] = useState<Material[] | null>(null);
+  const [bookLabelBatchOpen, setBookLabelBatchOpen] = useState(false);
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const toast = useToast();
   const recodedLegacyWorksheets = useRef(false);
@@ -347,7 +348,12 @@ export default function Materials() {
   async function onScanned(code: string, viaCamera: boolean) {
     setScanning(false);
     try {
-      const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      const found = await get<Material & { unassignedLabel?: boolean }>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      if (found.unassignedLabel) {
+        setEditing({ kind: 'book', title: '', labelCode: found.code });
+        toast('미리 출력한 책 라벨이에요. 책 정보를 입력하면 이 번호가 연결돼요.');
+        return;
+      }
       setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
       const isbn = code.replace(/[^0-9X]/gi, '');
@@ -373,6 +379,7 @@ export default function Materials() {
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 라벨 인쇄</button>
+          <button className="btn" onClick={() => setBookLabelBatchOpen(true)}><Printer /> 책 라벨 묶음</button>
         </div>
       </div>
 
@@ -424,6 +431,7 @@ export default function Materials() {
       {editing && <MaterialDialog draft={editing} onClose={() => { setEditing(null); void refetch(); }} onPrint={(m) => setLabels([m])} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
       {labels && <LabelsDialog items={labels} onClose={() => setLabels(null)} />}
+      {bookLabelBatchOpen && <BookLabelBatchDialog onClose={() => setBookLabelBatchOpen(false)} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
     </div>
   );
@@ -455,14 +463,14 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const body = { ...d, pages_total: d.pages_total ? Number(d.pages_total) : null, pages_done: d.pages_done != null && d.pages_done !== ('' as unknown) ? Number(d.pages_done) : null };
+    const body = { ...d, label_code: d.labelCode, pages_total: d.pages_total ? Number(d.pages_total) : null, pages_done: d.pages_done != null && d.pages_done !== ('' as unknown) ? Number(d.pages_done) : null };
     const row = await run(async () => {
       const r = await (saved ? patch<Material>(`/api/materials/${draft.id}`, body) : post<Material>('/api/materials', body));
       return coverPhoto ? put<Material>(`/api/materials/${r.id}/cover`, { data: coverPhoto }) : r;
-    }, saved ? '저장했어요.' : '추가했어요. 라벨을 인쇄해 붙여 두세요.');
+    }, saved ? '저장했어요.' : d.labelCode ? '미리 붙인 바코드에 책을 연결했어요.' : '추가했어요. 라벨을 인쇄해 붙여 두세요.');
     if (row) {
       void qc.invalidateQueries({ queryKey: ['materials'] });
-      if (!saved) onPrint(row);
+      if (!saved && !d.labelCode) onPrint(row);
       onClose();
     }
   }
@@ -480,6 +488,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
       </>
     }>
       <form id="mat-form" className="stack" onSubmit={save}>
+        {!saved && d.labelCode && <div className="notice notice-info"><b>미리 출력한 책 바코드</b><span><code>{d.labelCode}</code>를 이 책에 연결합니다. 새 라벨을 인쇄할 필요가 없어요.</span></div>
         {isBook && (
           <div className="mat-cover-preview">
             <MatThumb m={{ kind: 'book', title: d.title, subject: d.subject ?? '', cover_url: coverPhoto ?? d.cover_url ?? '' }} large />
@@ -752,6 +761,78 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
                   <b>{m.code}</b>
                   {size === 'normal' && m.kind !== 'book' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}
                 </div>
+              </div>
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </Dialog>
+  );
+}
+
+
+/** Bulk print a stock of random book labels; a later scan claims one for the chosen book. */
+function BookLabelBatchDialog({ onClose }: { onClose: () => void }) {
+  const [count, setCount] = useState(48);
+  const [codes, setCodes] = useState<string[]>([]);
+  const [ready, setReady] = useState<Set<string>>(() => new Set());
+  const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const { data: stock, refetch } = useQuery({
+    queryKey: ['book-label-stock'],
+    queryFn: () => get<{ code: string; created_at: string }[]>('/api/materials/book-labels/stock'),
+  });
+  const printCodes = codes.length ? codes : (stock ?? []).map((x) => x.code);
+  const onReady = (key: string) => setReady((old) => old.has(key) ? old : new Set(old).add(key));
+  const onError = (key: string) => setFailed((old) => new Set(old).add(key));
+  const printReady = printCodes.length > 0 && printCodes.every((code) => ready.has(code)) && failed.size === 0;
+
+  async function generate() {
+    setBusy(true);
+    setReady(new Set());
+    setFailed(new Set());
+    try {
+      const result = await post<{ codes: string[] }>('/api/materials/book-labels', { count });
+      setCodes(result.codes);
+      await refetch();
+      toast(`책 라벨 ${result.codes.length}개를 발급했어요.`);
+    } catch (error) {
+      toast((error as Error).message || '책 라벨을 만들지 못했어요.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="책 바코드 묶음 출력" onClose={onClose} footer={
+      <>
+        <button className="btn" onClick={onClose}>닫기</button>
+        <button className="btn btn-primary" disabled={!printReady} onClick={() => window.print()}><Printer /> {printReady ? `${printCodes.length}개 인쇄` : failed.size ? '코드 생성 실패' : '인쇄 준비 중…'}</button>
+      </>
+    }>
+      <div className="stack">
+        <p className="small muted">랜덤 바코드를 미리 여러 장 출력해 책에 아무거나 붙여 두세요. 나중에 그 바코드를 스캔하고 책 이름을 등록하면 해당 번호가 자동으로 연결됩니다. ISBN이 없는 책도 쓸 수 있어요.</p>
+        <div className="row-wrap" style={{ alignItems: 'flex-end' }}>
+          <Field label="새 라벨 수량">
+            <select className="select" value={count} onChange={(e) => setCount(Number(e.target.value))} style={{ maxWidth: 150 }}>
+              {[24, 48, 72, 96, 120, 240].map((n) => <option key={n} value={n}>{n}개</option>)}
+            </select>
+          </Field>
+          <button className="btn btn-primary" onClick={() => void generate()} disabled={busy}>{busy ? '번호 발급 중…' : '랜덤 번호 발급'}</button>
+        </div>
+        {!!stock?.length && <p className="small muted">아직 책에 연결하지 않은 라벨이 {stock.length}개 있어요. 아래 인쇄 버튼으로 다시 출력할 수 있어요.</p>}
+        {printCodes.length > 0 && <p className="small muted" role="status">QR과 바코드가 모두 준비되면 인쇄할 수 있어요.</p>}
+      </div>
+      {printCodes.length > 0 && createPortal(
+        <div className="label-sheet ls-normal" aria-hidden>
+          {printCodes.map((code) => (
+            <div key={code} className="label label-normal">
+              <Qr value={code} readinessKey={code} onReady={onReady} onError={onError} />
+              <div className="label-side">
+                <Barcode value={code} height={34} readinessKey={code + ':barcode'} onReady={onReady} onError={onError} />
+                <div className="label-text"><b>{code}</b><span>미등록 책</span></div>
               </div>
             </div>
           ))}
