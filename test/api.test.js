@@ -1595,3 +1595,66 @@ test('app website passkey handoff creates an account-bound short-lived ticket', 
   const unauthenticated = await anonymous.post('/api/auth/native-step-up-ticket', {});
   assert.equal(unauthenticated.status, 401);
 });
+
+
+test('preprinted random labels can be claimed once by materials or L-files and released when deleted', async () => {
+  const c = new Client(base);
+  await c.login();
+
+  const generated = await c.post('/api/materials/labels/batch', { count: 3 });
+  assert.equal(generated.status, 201);
+  assert.equal(generated.data.codes.length, 3);
+  assert.ok(generated.data.codes.every((code) => /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)));
+
+  const book = (await c.post('/api/materials', {
+    kind: 'book',
+    title: 'ISBN 없는 제본 자료',
+    pages_total: 80,
+    reserved_code: generated.data.codes[0],
+  })).data;
+  assert.equal(book.code, generated.data.codes[0]);
+
+  const folder = (await c.post('/api/materials/folders', {
+    name: '수학 L자파일',
+    subject: '수학',
+    color: 'blue',
+    location: '책상 왼쪽',
+    reserved_code: generated.data.codes[1],
+  })).data;
+  assert.equal(folder.code, generated.data.codes[1]);
+
+  const added = await c.post('/api/materials/folders/' + folder.id + '/items', {
+    material_ids: [book.id],
+    pocket: '앞쪽',
+  });
+  assert.equal(added.data.added, 1);
+  const contents = (await c.get('/api/materials/folders/' + folder.id + '/items')).data;
+  assert.equal(contents.length, 1);
+  assert.equal(contents[0].id, book.id);
+  assert.equal(contents[0].pocket, '앞쪽');
+
+  const available = (await c.get('/api/materials/labels/available')).data.map((x) => x.code);
+  assert.ok(!available.includes(generated.data.codes[0]));
+  assert.ok(!available.includes(generated.data.codes[1]));
+  assert.ok(available.includes(generated.data.codes[2]));
+
+  const reused = await c.post('/api/materials', {
+    kind: 'print',
+    title: '중복 바코드 등록 시도',
+    reserved_code: generated.data.codes[0],
+  });
+  assert.equal(reused.status, 400);
+
+  const other = new Client(base);
+  await other.login();
+  assert.equal((await other.get('/api/materials/folders/' + folder.id + '/items')).status, 404);
+  const otherFolder = (await other.post('/api/materials/folders', { name: '다른 계정 파일' })).data;
+  const crossAccount = await other.post('/api/materials/folders/' + otherFolder.id + '/items', { material_ids: [book.id] });
+  assert.equal(crossAccount.status, 400);
+
+  await c.del('/api/materials/folders/' + folder.id);
+  await c.del('/api/materials/' + book.id);
+  const released = (await c.get('/api/materials/labels/available')).data.map((x) => x.code);
+  assert.ok(released.includes(generated.data.codes[0]));
+  assert.ok(released.includes(generated.data.codes[1]));
+});
