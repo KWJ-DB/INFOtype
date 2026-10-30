@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Camera, FileText, MapPin, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { SplitDialog } from '../components/study';
@@ -402,6 +402,8 @@ export default function Materials() {
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [movingLocation, setMovingLocation] = useState(false);
+  const [locationLabels, setLocationLabels] = useState(false);
   const [labels, setLabels] = useState<Material[] | null>(null);
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const toast = useToast();
@@ -455,6 +457,8 @@ export default function Materials() {
         </div>
         <div className="page-actions">
           <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
+          <button className="btn" onClick={() => setMovingLocation(true)}><MapPin /> 위치 이동 스캔</button>
+          <button className="btn" onClick={() => setLocationLabels(true)}><QrCode /> 위치 QR 인쇄</button>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 라벨 인쇄</button>
@@ -508,6 +512,8 @@ export default function Materials() {
 
       {editing && <MaterialDialog draft={editing} onClose={() => { setEditing(null); void refetch(); }} onPrint={(m) => setLabels([m])} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
+      {movingLocation && <LocationBatchDialog onClose={() => setMovingLocation(false)} />}
+      {locationLabels && <LocationLabelsDialog onClose={() => setLocationLabels(false)} />}
       {labels && <LabelsDialog items={labels} onClose={() => setLabels(null)} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
     </div>
@@ -681,7 +687,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.' }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string }) {
+export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
@@ -707,6 +713,8 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           done.current = true;
           navigator.vibrate?.(30);
           handler.current(text, true);
+          // In location-move mode, keep the camera open for the next book label.
+          if (continuous) window.setTimeout(() => { done.current = false; }, 1100);
         });
         if (cancelled) controls.stop(); else setCam(controls);
       } catch (e) {
@@ -748,6 +756,141 @@ function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: 
   return (
     <Dialog title={title} onClose={onClose}>
       <Scanner onCode={onCode} />
+    </Dialog>
+  );
+}
+
+/**
+ * Batch location changes: scan a location QR (ITPLOC:<encoded name>) once, then scan any number of item labels.
+ * The user's existing materials and settings APIs remain the source of truth; no separate inventory is created.
+ */
+function LocationBatchDialog({ onClose }: { onClose: () => void }) {
+  const { settings, refresh } = useSession();
+  const { data: items } = useQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials') });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [destination, setDestination] = useState('');
+  const [lastResult, setLastResult] = useState('보관 위치 QR을 먼저 찍거나 아래에서 위치를 선택하세요.');
+  const busy = useRef(false);
+  const lastScan = useRef({ code: '', at: 0 });
+  const saved = settings.materialLocations ?? [];
+  const options = [...new Set([...saved, ...(items ?? []).map((m) => m.location).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'ko'));
+
+  async function setTarget(name: string) {
+    const value = name.trim().slice(0, 80);
+    if (!value) return;
+    setDestination(value);
+    setLastResult(`목적지: ${value} · 이제 책 라벨을 차례로 찍으세요.`);
+    if (!saved.includes(value)) {
+      try {
+        await patch('/api/settings', { materialLocations: [...new Set([...saved, value])] });
+        refresh();
+      } catch {
+        // The location is still usable for this move; it can be saved from the item's editor later.
+      }
+    }
+  }
+
+  async function handleCode(code: string) {
+    const raw = code.trim();
+    if (!raw) return;
+    const now = Date.now();
+    if (lastScan.current.code === raw && now - lastScan.current.at < 1800) return;
+    lastScan.current = { code: raw, at: now };
+    if (raw.startsWith('ITPLOC:')) {
+      let name = '';
+      try { name = decodeURIComponent(raw.slice(7)); } catch { name = ''; }
+      if (!name.trim()) { toast('위치 QR을 읽지 못했어요.', 'error'); return; }
+      await setTarget(name);
+      navigator.vibrate?.(45);
+      return;
+    }
+    if (!destination) {
+      toast('먼저 위치 QR을 찍거나 보관 위치를 선택해 주세요.', 'error');
+      return;
+    }
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(raw)}`);
+      if (item.location === destination) {
+        setLastResult(`${item.title} · 이미 ${destination}에 있어요.`);
+        toast('이미 해당 위치로 등록되어 있어요.');
+      } else {
+        await patch<Material>(`/api/materials/${item.id}`, { location: destination });
+        setLastResult(`${item.title} → ${destination}`);
+        toast(`${item.title} 위치를 바꿨어요.`);
+        void qc.invalidateQueries({ queryKey: ['materials'] });
+      }
+      navigator.vibrate?.(35);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '자료를 찾지 못했어요.';
+      setLastResult(message);
+      toast(message, 'error');
+    } finally {
+      window.setTimeout(() => { busy.current = false; }, 500);
+    }
+  }
+
+  return (
+    <Dialog title="책 보관 위치 이동" onClose={onClose}>
+      <div className="stack">
+        <div className="notice notice-info small">1. 위치 QR을 한 번 찍어요. 2. 옮길 책의 QR을 연속으로 찍어요. 각 책의 현재 정보와 진도는 그대로 두고 위치만 바꿔요.</div>
+        <label className="field">
+          <span>이동할 보관 위치</span>
+          <select className="select" value={destination} onChange={(e) => void setTarget(e.target.value)}>
+            <option value="">위치 QR을 찍거나 선택하세요</option>
+            {options.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <div className="mat-insight" role="status"><b>{lastResult}</b></div>
+        <Scanner continuous hint={destination ? `현재 목적지: ${destination} · 책 라벨을 차례대로 비춰 주세요. 다른 위치 QR을 찍으면 목적지가 바뀝니다.` : '먼저 위치 QR을 비춰 주세요. 위치를 선택한 뒤 책 라벨을 연속으로 찍어도 돼요.'} onCode={(code) => { void handleCode(code); }} />
+      </div>
+    </Dialog>
+  );
+}
+
+/** Print QR labels for saved home locations. These labels are distinct from book QR codes. */
+function LocationLabelsDialog({ onClose }: { onClose: () => void }) {
+  const { settings, refresh } = useSession();
+  const run = useAction();
+  const [name, setName] = useState('');
+  const [ready, setReady] = useState<Set<string>>(() => new Set());
+  const saved = [...new Set(settings.materialLocations ?? [])];
+  const printReady = saved.length > 0 && saved.every((value) => ready.has(value));
+
+  async function addLocation(e: FormEvent) {
+    e.preventDefault();
+    const value = name.trim();
+    if (!value || value.length > 80 || saved.includes(value)) return;
+    if (await run(() => patch('/api/settings', { materialLocations: [...saved, value] }), '보관 위치를 저장했어요.')) {
+      setName('');
+      setReady(new Set());
+      refresh();
+    }
+  }
+
+  return (
+    <Dialog title="보관 위치 QR 인쇄" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" disabled={!printReady} onClick={() => window.print()}><Printer /> {printReady ? '위치 라벨 인쇄' : 'QR 준비 중…'}</button></>}>
+      <div className="stack">
+        <p className="small muted">책장·서랍·가방처럼 집에서 자주 쓰는 위치를 저장하고 QR로 출력해 붙여 두세요. 기존 책 라벨과 다른 위치 전용 QR이에요.</p>
+        <form className="row" onSubmit={addLocation}>
+          <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="예: 책장 A · 2단" aria-label="새 보관 위치" />
+          <button className="btn" disabled={!name.trim() || name.trim().length > 80 || saved.includes(name.trim())}>위치 추가</button>
+        </form>
+        {!saved.length ? <p className="notice notice-warn small">먼저 보관 위치를 하나 추가해 주세요.</p> : <p className="small muted">등록된 위치 {saved.length}개 · 모두 인쇄해 붙일 수 있어요.</p>}
+      </div>
+      {createPortal(
+        <div className="label-sheet ls-qr" aria-hidden>
+          {saved.map((value) => (
+            <div key={value} className="label label-qr-only">
+              <div className="label-qr-frame"><Qr value={`ITPLOC:${encodeURIComponent(value)}`} readinessKey={value} onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))} onError={() => undefined} /></div>
+              <div className="label-qr-caption"><b>{value}</b><small>INFOtype 보관 위치</small></div>
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
     </Dialog>
   );
 }
