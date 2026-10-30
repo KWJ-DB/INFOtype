@@ -2492,7 +2492,7 @@ button.tp-row:hover { background: var(--surface-2); }
 .home-station-action.study > svg { color:#36966b; }
 .home-station-action b { font-size:clamp(25px,3vw,34px); letter-spacing:-.8px; }
 .home-station-action span { color:var(--muted); font-size:clamp(14px,1.5vw,17px); }
-.home-station-active { display:flex; align-items:center; gap:12px; width:100%; padding:14px 18px; border:1px solid var(--line); border-radius:16px; background:var(--surface); color:var(--ink); text-align:left; cursor:pointer; }
+.home-station-active { display:flex; align-items:center; gap:12px; width:100%; padding:14px 18px; border:1px solid var(--line); border-radius:16px; background:var(--surface); color:var(--ink); text-align:left; }
 .home-station-active > span:nth-child(2) { display:grid; gap:4px; flex:1; }
 .home-station-active small { color:var(--muted); }
 .home-station-live { width:10px; height:10px; flex:none; border-radius:50%; background:#28a66a; box-shadow:0 0 0 5px rgba(40,166,106,.12); }
