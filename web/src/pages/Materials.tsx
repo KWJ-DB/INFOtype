@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Camera, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { SplitDialog } from '../components/study';
@@ -26,7 +26,15 @@ const STATUS: { value: Done; label: string }[] = [
   { value: 'done', label: '완료' },
 ];
 export const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => (isDone(m.status) ? '완료' : '미완료');
-const KIND_LABEL: Record<Kind, string> = { print: '프린트', book: '책', other: '기타' };
+const KIND_LABEL: Record<Kind, string> = { print: '프린트', book: '책', other: '기타', folder: 'L자파일' };
+const FOLDER_COLORS = [
+  { value: '#E7A0A8', name: '분홍' },
+  { value: '#E7C36B', name: '노랑' },
+  { value: '#79B9A0', name: '초록' },
+  { value: '#7FAEDB', name: '파랑' },
+  { value: '#A99AE0', name: '보라' },
+  { value: '#A1A8B3', name: '회색' },
+] as const;
 
 /** A barcode (Code 128) for a label, drawn by JsBarcode into an SVG. Loaded only when needed. */
 function Barcode({ value, height = 44, width = 2, margin = 12, readinessKey, onReady, onError }: { value: string; height?: number; width?: number; margin?: number; readinessKey?: string; onReady?: (key: string) => void; onError?: (key: string) => void }) {
@@ -394,9 +402,10 @@ function BlankCover({ m, large }: { m: Pick<Material, 'title' | 'subject'>; larg
 }
 
 /** Book cover, or the designed blank one; printouts get the sheet icon. */
-export function MatThumb({ m, large }: { m: Pick<Material, 'kind' | 'title' | 'subject' | 'cover_url'>; large?: boolean }) {
+export function MatThumb({ m, large }: { m: Pick<Material, 'kind' | 'title' | 'subject' | 'cover_url' | 'folder_color'>; large?: boolean }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [m.cover_url]);
+  if (m.kind === 'folder') return <span className="mat-icon k-folder" style={{ color: m.folder_color || '#8B9ACB', background: `color-mix(in srgb, ${m.folder_color || '#8B9ACB'} 16%, white)` }}><FolderOpen size={large ? 22 : 18} /></span>;
   if (m.kind !== 'book') return <span className={`mat-icon k-${m.kind}`}><FileText size={large ? 22 : 18} /></span>;
   if (!m.cover_url || broken) return <BlankCover m={m} large={large} />;
   return (
@@ -487,6 +496,7 @@ export default function Materials() {
           <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
+          <button className="btn" onClick={() => setEditing({ kind: 'folder', title: '', folder_color: '#7FAEDB' })}><FolderOpen /> L자파일 등록</button>
           <button className="btn" onClick={() => setBookLabelsOpen(true)}><Printer /> 책 라벨 미리 발급</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 라벨 인쇄</button>
         </div>
@@ -499,7 +509,7 @@ export default function Materials() {
         </section>
       )}
 
-      <Segmented<'all' | Kind> label="종류" value={kind} onChange={setKind} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }]} />
+      <Segmented<'all' | Kind> label="종류" value={kind} onChange={setKind} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }, { value: 'folder', label: 'L자파일' }]} />
       <div className="row-wrap" style={{ margin: '10px 0' }}>
         <label className="input-icon grow" style={{ position: 'relative', flex: '1 1 200px' }}>
           <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }} />
@@ -588,7 +598,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
-  const [d, setD] = useState<Draft>({ subject: '', location: '', status: 'new', note: '', isbn: '', author: '', publisher: '', lent_to: '', ...draft });
+  const [d, setD] = useState<Draft>({ subject: '', location: '', folder_color: '#8B9ACB', status: 'new', note: '', isbn: '', author: '', publisher: '', lent_to: '', ...draft });
   const [scanIsbn, setScanIsbn] = useState(false);
   const [scanAlt, setScanAlt] = useState(false);
   const [reading, setReading] = useState(false);
@@ -622,6 +632,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
   }
 
   const isBook = d.kind === 'book';
+  const isFolder = d.kind === 'folder';
   return (
     <Dialog title={saved ? `${draft.code} · ${KIND_LABEL[d.kind]}` : `${KIND_LABEL[d.kind]} 추가`} onClose={onClose} footer={
       <>
@@ -664,11 +675,17 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             <button type="button" className="btn" disabled={!(d.isbn ?? '').replace(/\D/g, '')} onClick={() => fillFromIsbn()}>정보 가져오기</button>
           </div>
         )}
-        <Field label={isBook ? '책 이름' : '프린트 이름'}><input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} placeholder={isBook ? '쎈 수학 3-2' : '수학 3단원 형성평가'} /></Field>
+        <Field label={isBook ? '책 이름' : isFolder ? '파일 이름' : '프린트 이름'}><input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} placeholder={isBook ? '쎈 수학 3-2' : isFolder ? '수학 오답·형성평가' : '수학 3단원 형성평가'} /></Field>
         <div className="grid-2">
           <Field label="과목"><input className="input" value={d.subject ?? ''} onChange={(e) => set('subject', e.target.value)} maxLength={40} placeholder="수학" /></Field>
           <Field label="보관 위치"><LocationPicker value={d.location ?? ''} onChange={(v) => set('location', v)} /></Field>
         </div>
+        {isFolder && <div className="field"><span>파일 색상 · 컬러 인쇄</span>
+          <div className="row-wrap folder-color-options">
+            {FOLDER_COLORS.map((color) => <button key={color.value} type="button" className={`folder-color-chip ${(d.folder_color || '#8B9ACB') === color.value ? 'selected' : ''}`} style={{ background: color.value }} aria-label={color.name} aria-pressed={(d.folder_color || '#8B9ACB') === color.value} onClick={() => set('folder_color', color.value)} />)}
+          </div>
+          <small className="muted">과목별 L자파일을 구분하기 위한 색상이에요. 라벨을 컬러로 인쇄하면 같은 색으로 표시돼요.</small>
+        </div>}
         {isBook && (
           <div className="grid-2">
             <Field label="지은이"><input className="input" value={d.author ?? ''} onChange={(e) => set('author', e.target.value)} maxLength={120} /></Field>
@@ -891,7 +908,7 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
               </div>
             </div>
           ) : (
-            <div key={m.id} className={`label label-${size}`}>
+            <div key={m.id} className={`label label-${size} ${m.kind === 'folder' ? 'label-material-folder' : ''}`} style={m.kind === 'folder' ? { '--folder-color': m.folder_color || '#8B9ACB' } as React.CSSProperties : undefined}>
               <Qr value={m.code} readinessKey={`${m.id}:${size}-qr`} onReady={markReady} onError={markFailed} />
               <div className="label-side">
                 <Barcode
