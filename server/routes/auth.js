@@ -23,10 +23,18 @@ router.use(qrPublic);
 // Short-lived, one-use tickets bridge the system authentication session to WKWebView.
 // Keep the map bounded; tickets expire quickly and are invalidated on first redemption.
 const appAuthTickets = new Map();
+/** Short-lived browser passkey checks initiated by the native WKWebView. */
+const appStepUpTickets = new Map();
+/** A successful browser check is exchanged back into the original WKWebView session once. */
+const appStepUpCompleteTickets = new Map();
 function pruneAppAuthTickets() {
   const now = Date.now();
   for (const [ticket, entry] of appAuthTickets) if (entry.expiresAt <= now) appAuthTickets.delete(ticket);
+  for (const [ticket, entry] of appStepUpTickets) if (entry.expiresAt <= now) appStepUpTickets.delete(ticket);
+  for (const [ticket, entry] of appStepUpCompleteTickets) if (entry.expiresAt <= now) appStepUpCompleteTickets.delete(ticket);
   while (appAuthTickets.size > 500) appAuthTickets.delete(appAuthTickets.keys().next().value);
+  while (appStepUpTickets.size > 500) appStepUpTickets.delete(appStepUpTickets.keys().next().value);
+  while (appStepUpCompleteTickets.size > 500) appStepUpCompleteTickets.delete(appStepUpCompleteTickets.keys().next().value);
 }
 
 /** Normalise Korean and international numbers to E.164. */
@@ -189,6 +197,95 @@ router.post('/passkey/verify', authLimiter, async (req, res) => {
   const csrfToken = await signIn(req, passkey.user_id, true);
   // Name and photo for the welcome card, shown before the rest of the site has loaded.
   res.json({ ok: true, csrfToken, name: user?.display_name || '', avatar: user?.avatar_data || null });
+});
+
+/**
+ * Native WKWebView cannot reliably perform the platform passkey request itself.
+ * It asks for a short-lived ticket, opens the site's own authentication page in
+ * ASWebAuthenticationSession, then exchanges the returned proof in the original app session.
+ */
+router.post('/app-step-up-ticket', async (req, res) => {
+  if (!req.session.userId) throw unauthorized();
+  const sent = req.get('x-csrf-token');
+  if (!sent || sent !== req.session.csrfToken) throw new HttpError(403, '보안 토큰이 만료되었어요.');
+  const count = Number((await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]))?.c || 0);
+  if (!count) throw badRequest('이 계정에는 등록된 패스키가 없어요.');
+  pruneAppAuthTickets();
+  const ticket = randomToken();
+  appStepUpTickets.set(ticket, { userId: req.session.userId, challenge: null, expiresAt: Date.now() + 2 * 60 * 1000 });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ticket, url: `${config.baseUrl}/app-step-up?ticket=${encodeURIComponent(ticket)}` });
+});
+
+router.get('/app-step-up/options', authLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+  pruneAppAuthTickets();
+  const entry = appStepUpTickets.get(ticket);
+  if (!entry || entry.expiresAt <= Date.now()) throw unauthorized('앱 인증 요청이 만료되었어요. 다시 시도해 주세요.');
+  const mine = await passkeyRows(entry.userId);
+  const options = await generateAuthenticationOptions({
+    rpID: config.rpId,
+    userVerification: 'required',
+    allowCredentials: mine.map((p) => ({ id: p.credential_id, transports: Array.isArray(p.transports_json) ? p.transports_json : [] })),
+    timeout: 60_000,
+  });
+  entry.challenge = options.challenge;
+  res.json(options);
+});
+
+router.post('/app-step-up/verify', authLimiter, async (req, res) => {
+  const ticket = typeof req.body?.ticket === 'string' ? req.body.ticket : '';
+  const response = req.body?.response;
+  pruneAppAuthTickets();
+  const entry = appStepUpTickets.get(ticket);
+  if (!entry || entry.expiresAt <= Date.now() || !entry.challenge || !response?.id) {
+    throw badRequest('앱 인증 요청이 만료되었어요. 다시 시도해 주세요.');
+  }
+  const passkey = await one('SELECT * FROM passkeys WHERE credential_id=$1 AND user_id=$2', [response.id, entry.userId]);
+  if (!passkey) throw unauthorized('이 계정에 등록된 패스키가 아니에요.');
+  let result;
+  try {
+    result = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: entry.challenge,
+      expectedOrigin: config.baseUrl,
+      expectedRPID: config.rpId,
+      requireUserVerification: true,
+      credential: {
+        id: passkey.credential_id,
+        publicKey: Buffer.from(passkey.public_key, 'base64url'),
+        counter: Number(passkey.counter),
+        transports: Array.isArray(passkey.transports_json) ? passkey.transports_json : [],
+      },
+    });
+  } catch {
+    throw unauthorized('웹사이트에서 패스키를 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+  if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
+  await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
+  appStepUpTickets.delete(ticket);
+  const completionTicket = randomToken();
+  appStepUpCompleteTickets.set(completionTicket, { userId: entry.userId, expiresAt: Date.now() + 60_000 });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ callbackUrl: `infotype://auth?step_up_ticket=${encodeURIComponent(completionTicket)}` });
+});
+
+router.post('/app-step-up-exchange', async (req, res) => {
+  if (!req.session.userId) throw unauthorized();
+  const sent = req.get('x-csrf-token');
+  if (!sent || sent !== req.session.csrfToken) throw new HttpError(403, '보안 토큰이 만료되었어요.');
+  const ticket = typeof req.body?.ticket === 'string' ? req.body.ticket : '';
+  pruneAppAuthTickets();
+  const entry = appStepUpCompleteTickets.get(ticket);
+  if (!entry || entry.expiresAt <= Date.now() || entry.userId !== req.session.userId) {
+    throw unauthorized('앱으로 돌아온 인증 정보가 만료되었어요. 다시 확인해 주세요.');
+  }
+  appStepUpCompleteTickets.delete(ticket);
+  req.session.verifiedAt = req.session.freshAt = Date.now();
+  await new Promise((resolve, reject) => req.session.save((error) => error ? reject(error) : resolve(undefined)));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true });
 });
 
 router.post('/logout', (req, res, next) => {
