@@ -95,6 +95,13 @@ struct INFOtypeWebView: UIViewRepresentable {
                 handleSessionStatusError(payload["message"] as? String ?? "상태 확인 요청에 실패했어요.")
                 return
             }
+            if let payload = message.body as? [String: Any],
+               payload["action"] as? String == "stepUp",
+               let ticket = payload["ticket"] as? String,
+               !ticket.isEmpty {
+                startWebStepUp(ticket: ticket)
+                return
+            }
             startWebAuthentication()
         }
 
@@ -180,6 +187,73 @@ struct INFOtypeWebView: UIViewRepresentable {
             if !session.start() {
                 webAuthenticationSession = nil
                 showError("안전한 로그인 창을 열지 못했어요. 다시 시도해 주세요.")
+            }
+        }
+
+        /// Run the fresh passkey check on INFOtype's website, then return a one-use result to WKWebView.
+        private func startWebStepUp(ticket: String) {
+            guard var components = URLComponents(
+                url: Config.siteURL.appendingPathComponent("native-step-up"),
+                resolvingAgainstBaseURL: false
+            ) else {
+                dispatchStepUpError("인증 사이트 주소를 준비하지 못했어요.")
+                return
+            }
+            components.queryItems = [URLQueryItem(name: "ticket", value: ticket)]
+            guard let authURL = components.url else {
+                dispatchStepUpError("인증 사이트 주소를 준비하지 못했어요.")
+                return
+            }
+
+            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "infotype") { [weak self] callbackURL, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.webAuthenticationSession = nil
+                    if let callbackURL,
+                       let components = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false),
+                       components.host == "step-up",
+                       let returnTicket = components.queryItems?.first(where: { $0.name == "ticket" })?.value,
+                       !returnTicket.isEmpty {
+                        self.dispatchStepUpReturn(returnTicket)
+                        return
+                    }
+                    let message = error?.localizedDescription ?? "사이트에서 인증 완료 정보를 받지 못했어요."
+                    self.dispatchStepUpError(message)
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = true
+            webAuthenticationSession = session
+            if !session.start() {
+                webAuthenticationSession = nil
+                dispatchStepUpError("사이트 인증 창을 열지 못했어요. 다시 저장해 주세요.")
+            }
+        }
+
+        private func dispatchStepUpReturn(_ ticket: String) {
+            guard let data = try? JSONSerialization.data(withJSONObject: ticket),
+                  let literal = String(data: data, encoding: .utf8) else {
+                dispatchStepUpError("인증 결과를 앱으로 전달하지 못했어요.")
+                return
+            }
+            webView?.evaluateJavaScript(
+                "window.dispatchEvent(new CustomEvent('infotype:app-step-up-return', { detail: { ticket: \(literal) } }));"
+            ) { _, error in
+                if let error {
+                    print("[INFOtypeAuth] Could not deliver website step-up ticket: \(error.localizedDescription)")
+                }
+            }
+        }
+
+        private func dispatchStepUpError(_ message: String) {
+            guard let data = try? JSONSerialization.data(withJSONObject: message),
+                  let literal = String(data: data, encoding: .utf8) else { return }
+            webView?.evaluateJavaScript(
+                "window.dispatchEvent(new CustomEvent('infotype:app-step-up-error', { detail: { message: \(literal) } }));"
+            ) { _, error in
+                if let error {
+                    print("[INFOtypeAuth] Could not deliver website step-up error: \(error.localizedDescription)")
+                }
             }
         }
 

@@ -16,6 +16,7 @@ import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
 import { Skeleton } from './components/ui';
 import OpenInBrowser from './pages/OpenInBrowser';
+import NativeStepUp from './pages/NativeStepUp';
 import SharedProject from './pages/SharedProject';
 
 const Today = lazyPage(() => import('./pages/Today'));
@@ -119,6 +120,9 @@ export function App() {
       </div>
     </div>
   );
+
+  // A one-use app ticket authorizes passkey confirmation in Apple's system browser session.
+  if (window.location.pathname === '/native-step-up') return <NativeStepUp />;
 
   // Opened from a KakaoTalk message: no sign-in needed to get there.
   if (window.location.pathname === '/open') return <OpenInBrowser />;

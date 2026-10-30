@@ -1,4 +1,5 @@
 import { startAuthentication } from '@simplewebauthn/browser';
+import { isNativeApp, nativeStepUp } from './native';
 /** Thin fetch wrapper: JSON in/out, session cookie, CSRF header, Korean error messages. */
 
 let csrfToken = '';
@@ -35,6 +36,15 @@ function verifyPasskey() {
   stepUp ??= (async () => {
     // A computer signed in by QR has no passkey of its own: the phone confirms the save the same way.
     if (qrSession()) return qrStepUp();
+    // WKWebView does not perform this site's WebAuthn assertion reliably. Send it to
+    // the same website in ASWebAuthenticationSession, then exchange a one-use result
+    // ticket back into this app's existing cookie-backed session.
+    if (isNativeApp) {
+      const { ticket } = await api<{ ticket: string }>('/api/auth/native-step-up-ticket', { method: 'POST', body: {} });
+      const returnTicket = await nativeStepUp(ticket);
+      await api('/api/auth/native-step-up-exchange', { method: 'POST', body: { ticket: returnTicket }, stepUp: false });
+      return;
+    }
     const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });
