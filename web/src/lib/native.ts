@@ -26,10 +26,11 @@ export function nativeStepUp(ticket: string): Promise<string> {
       return;
     }
     let settled = false;
+    let timer: number | undefined;
     const cleanup = () => {
       window.removeEventListener('infotype:app-step-up-return', onReturn as EventListener);
       window.removeEventListener('infotype:app-step-up-error', onError as EventListener);
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
     const finish = (fn: (value: any) => void, value: any) => {
       if (settled) return;
@@ -46,7 +47,7 @@ export function nativeStepUp(ticket: string): Promise<string> {
       const message = (event as CustomEvent<{ message?: string }>).detail?.message;
       finish(reject, new Error(message || '사이트 패스키 인증이 취소되었어요.'));
     };
-    const timer = window.setTimeout(() => finish(reject, new Error('인증 시간이 초과되었어요. 다시 저장해 주세요.')), 130_000);
+    timer = window.setTimeout(() => finish(reject, new Error('인증 시간이 초과되었어요. 다시 저장해 주세요.')), 130_000);
     window.addEventListener('infotype:app-step-up-return', onReturn as EventListener);
     window.addEventListener('infotype:app-step-up-error', onError as EventListener);
     try {
