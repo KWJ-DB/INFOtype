@@ -2,9 +2,9 @@
  * Camera code reader for 자료함 labels (QR and Code 128), book ISBNs (EAN-13) and codes already printed on worksheets.
  *
  * Why not the library's one-liner: it opens the camera at a low resolution and looks at the whole frame twice a second,
- * so thin printed barcodes were often missed. Here the camera opens at full HD with continuous focus, and every ~90 ms
- * the middle of the picture (where the box is) is read at full detail; every few frames the whole picture and a
- * sideways copy are read too. Phones that have the built-in BarcodeDetector (Chrome on Android) use it first.
+ * so thin printed barcodes were often missed. Here the camera requests full HD at 30 fps with continuous focus.
+ * Decoding is paced separately from preview rendering; 4-core/low-power devices scan less aggressively so the
+ * video remains smooth. The full image and a rotated copy are still checked periodically for difficult labels.
  */
 
 type Hit = (text: string) => void;
