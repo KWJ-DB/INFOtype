@@ -559,39 +559,47 @@ export default function Materials() {
 function BookLabelBatchDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (items: Material[]) => void }) {
   const run = useAction();
   const [count, setCount] = useState(48);
+  const { data: available } = useQuery({
+    queryKey: ['book-labels-available'],
+    queryFn: () => get<{ labels: { id: string; code: string }[] }>('/api/materials/book-labels/available'),
+  });
+  const asMaterials = (labels: { id: string; code: string }[]) => labels.map((label) => ({
+    id: label.id,
+    code: label.code,
+    title: '등록 전 책',
+    subject: '책',
+    kind: 'book',
+    status: 'new',
+    location: '',
+  } as Material));
   return (
     <Dialog
       title="책 바코드 미리 발급"
       onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" onClick={async () => {
+      footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" onClick={async () => {
         const result = await run(() => post<{ labels: { id: string; code: string }[] }>('/api/materials/book-labels/batch', { count }), `미등록 책 라벨 ${count}장을 만들었어요.`);
-        if (result) {
-          const items = result.labels.map((label) => ({
-            id: label.id,
-            code: label.code,
-            title: '등록 전 책',
-            subject: '책',
-            kind: 'book',
-            status: 'new',
-            location: '',
-          } as Material));
-          onCreated(items);
-        }
-      }}>발급하고 인쇄</button></>}
+        if (result) onCreated(asMaterials(result.labels));
+      }}>새 라벨 발급·인쇄</button></>}
     >
       <div className="stack">
         <p className="small muted">먼저 랜덤 바코드를 여러 장 인쇄해 빈 책에 붙여 두세요. 나중에 앱에서 바코드를 스캔하고 책 이름을 저장하면 해당 라벨이 그 책에 연결돼요.</p>
-        <Field label="발급할 라벨 수">
+        <Field label="새로 발급할 라벨 수">
           <select className="input" value={count} onChange={(e) => setCount(Number(e.target.value))}>
             {[24, 48, 72, 96, 144, 192, 240, 300].map((n) => <option key={n} value={n}>{n}장</option>)}
           </select>
         </Field>
-        <small className="muted">발급된 라벨은 내 계정에만 예약돼요. 아직 책에 연결하지 않은 라벨은 다시 인쇄할 수 있어요.</small>
+        <small className="muted">발급된 라벨은 내 계정에만 예약돼요. 책에 연결하기 전에는 다시 인쇄할 수 있어요.</small>
+        <div className="between">
+          <span className="small"><b>아직 책에 연결하지 않은 라벨</b> · {available?.labels.length ?? '불러오는 중'}장</span>
+          <button type="button" className="btn btn-sm" disabled={!available?.labels.length} onClick={async () => {
+            const result = await run(() => get<{ labels: { id: string; code: string }[] }>('/api/materials/book-labels/available'));
+            if (result?.labels.length) onCreated(asMaterials(result.labels));
+          }}>미등록 라벨 재인쇄</button>
+        </div>
       </div>
     </Dialog>
   );
 }
-
 function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: () => void; onPrint: (m: Material) => void }) {
   const run = useAction();
   const toast = useToast();
