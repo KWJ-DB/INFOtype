@@ -296,7 +296,39 @@ export default function Materials() {
   const [scanning, setScanning] = useState(false);
   const [labels, setLabels] = useState<Material[] | null>(null);
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
+  const [makingShells, setMakingShells] = useState(false);
   const toast = useToast();
+  const qc = useQueryClient();
+
+  async function makeEmptyShells() {
+    if (!data || makingShells) return;
+    const targets = [
+      ...Array.from({ length: 10 }, (_, i) => ({ kind: 'book' as const, title: `책 ${String(i + 1).padStart(2, '0')}` })),
+      ...Array.from({ length: 10 }, (_, i) => ({ kind: 'print' as const, title: `학습지 ${String(i + 1).padStart(2, '0')}` })),
+    ];
+    const existing = new Set(data.map((item) => `${item.kind}:${item.title.trim()}`));
+    const missing = targets.filter((item) => !existing.has(`${item.kind}:${item.title}`));
+    if (!missing.length) {
+      toast('책 10개와 학습지 10개가 이미 자료함에 있어요.');
+      return;
+    }
+    setMakingShells(true);
+    let created = 0;
+    try {
+      // Add one by one so every placeholder receives its own unique label code.
+      for (const item of missing) {
+        await post<Material>('/api/materials', item);
+        created++;
+      }
+      await Promise.all([refetch(), qc.invalidateQueries({ queryKey: ['materials-today'] })]);
+      toast(`빈 항목 ${created}개를 만들었어요. 이제 하나씩 열어 내용을 입력하면 돼요.`);
+    } catch (error) {
+      await Promise.all([refetch(), qc.invalidateQueries({ queryKey: ['materials-today'] })]);
+      toast(`${created}개 만든 뒤 멈췄어요: ${(error as Error).message}`, 'error');
+    } finally {
+      setMakingShells(false);
+    }
+  }
 
   const list = useMemo(() => {
     const words = q.trim().toLowerCase();
@@ -335,6 +367,7 @@ export default function Materials() {
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 라벨 인쇄</button>
+          <button className="btn" onClick={() => void makeEmptyShells()} disabled={isLoading || makingShells || !data}><BookOpen /> {makingShells ? '빈 자료 만드는 중…' : '책 10개 + 학습지 10개 빈 항목'}</button>
         </div>
       </div>
 
