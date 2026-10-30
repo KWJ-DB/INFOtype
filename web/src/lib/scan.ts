@@ -73,8 +73,9 @@ async function zxingReader() {
   };
 }
 
-export async function startScanner(video: HTMLVideoElement, onHit: Hit, options: { continuous?: boolean } = {}): Promise<ScanControls> {
-  const stream = await navigator.mediaDevices.getUserMedia({
+export async function startScanner(video: HTMLVideoElement, onHit: Hit, options: { continuous?: boolean; stream?: MediaStream } = {}): Promise<ScanControls> {
+  const ownsStream = !options.stream;
+  const stream = options.stream ?? await navigator.mediaDevices.getUserMedia({
     audio: false,
     video: {
       facingMode: { ideal: 'environment' },
@@ -92,7 +93,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     focusDistance?: NumericRange;
   };
   type FocusSettings = MediaTrackSettings & { focusDistance?: number };
-  const caps = (track.getCapabilities?.() ?? {}) as Caps;
+  const caps = (ownsStream ? track.getCapabilities?.() ?? {} : {}) as Caps;
   const focusModes = caps.focusMode ?? [];
   const focusModeCandidates = focusModes.length
     ? ['continuous', 'single-shot'].filter((mode) => focusModes.includes(mode))
@@ -123,7 +124,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     return false;
   }
 
-  const autofocusAtOpen = await autofocus().catch(() => false);
+  const autofocusAtOpen = ownsStream ? await autofocus().catch(() => false) : false;
   if (!autofocusAtOpen && !focusModes.includes('manual')) {
     console.info('[INFOtype scanner] Camera does not expose a working autofocus mode.');
   }
@@ -232,7 +233,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
 
   function stop() {
     stopped = true;
-    stream.getTracks().forEach((t) => t.stop());
+    if (ownsStream) stream.getTracks().forEach((t) => t.stop());
     video.srcObject = null;
   }
 
@@ -243,13 +244,13 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     zoom: caps.zoom && caps.zoom.max > caps.zoom.min
       ? { min: caps.zoom.min, max: caps.zoom.max, set: (v) => track.applyConstraints({ advanced: [{ zoom: v } as MediaTrackConstraintSet] }) }
       : undefined,
-    focus: {
+    focus: ownsStream ? {
       autofocus,
       distance: focusDistance,
       // Always show a retry action: some UVC drivers accept focus constraints
       // even when they omit focusMode from getCapabilities().
       supported: true,
       autofocusAvailable: autofocusAtOpen,
-    },
+    } : undefined,
   };
 }

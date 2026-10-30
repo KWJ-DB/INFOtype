@@ -25,6 +25,7 @@ const Supplies = lazyPage(() => import('./pages/Supplies'));
 const Habits = lazyPage(() => import('./pages/Habits'));
 const Materials = lazyPage(() => import('./pages/Materials'));
 const HomeStation = lazyPage(() => import('./pages/HomeStation'));
+const HomeCamera = lazyPage(() => import('./pages/HomeCamera'));
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const Schedule = lazyPage(() => import('./pages/Schedule'));
 const Tasks = lazyPage(() => import('./pages/Tasks'));
@@ -86,7 +87,7 @@ export function App() {
   const [welcome, setWelcome] = useState<{ name: string; avatar?: string | null } | null>(null);
   // The dedicated, physically controlled home station keeps its signed-in kiosk
   // session across browser restarts; all normal browser visits retain the usual lock.
-  const [locking, setLocking] = useState(() => !isNativeApp && window.location.pathname !== '/home-station' && !isUnlocked());
+  const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname) && !isUnlocked());
 
   useEffect(() => {
     if (isNativeApp || !locking || isLoading) return;
@@ -102,7 +103,7 @@ export function App() {
 
   // Once signed in, fetch the main screens' code in the background so moving between them is instant.
   useEffect(() => {
-    if (!me || window.location.pathname === '/home-station') return;
+    if (!me || ['/home-station', '/home-camera'].includes(window.location.pathname)) return;
     const load = () => { for (const f of [() => import('./pages/Today'), () => import('./pages/Schedule'), () => import('./pages/Tasks'), () => import('./pages/Study'), () => import('./pages/Materials'), () => import('./pages/Assessments')]) void f().catch(() => undefined); };
     const w = window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 1200);
@@ -172,6 +173,16 @@ export function App() {
         <QrStepUpHost />
         <Suspense fallback={<PageFallback />}>
           <HomeStation />
+        </Suspense>
+      </SessionProvider>
+    );
+  }
+
+  if (window.location.pathname === '/home-camera') {
+    return (
+      <SessionProvider me={me}>
+        <Suspense fallback={<PageFallback />}>
+          <HomeCamera />
         </Suspense>
       </SessionProvider>
     );
