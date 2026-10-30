@@ -40,6 +40,7 @@ const Mail = lazyPage(() => import('./pages/Mail'));
 const School = lazyPage(() => import('./pages/School'));
 const SettingsPage = lazyPage(() => import('./pages/Settings'));
 const Study = lazyPage(() => import('./pages/Study'));
+const AppStepUp = lazyPage(() => import('./pages/AppStepUp'));
 
 /** Each visit (new tab, reopened home-screen app) starts signed out; a reload in the same tab does not. */
 const UNLOCK_KEY = 'infotype.unlocked';
@@ -122,6 +123,8 @@ export function App() {
 
   // Opened from a KakaoTalk message: no sign-in needed to get there.
   if (window.location.pathname === '/open') return <OpenInBrowser />;
+  // Passkey verification for the native app runs on this website in Apple's system auth browser.
+  if (window.location.pathname === '/app-step-up') return <Suspense fallback={<PageFallback />}><AppStepUp /></Suspense>;
   // A project shared by link: anyone with the address can read it, so no sign-in.
   if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
   // Quick scan by secret link (from the quick timetable): no sign-in, only the scan actions.
