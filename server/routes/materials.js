@@ -455,7 +455,7 @@ router.post('/:id/link-tasks', async (req, res) => {
       if (a.page_to < a.page_from) throw badRequest('끝 쪽은 시작 쪽보다 앞설 수 없어요.');
       if (book.pages_total && a.page_to > book.pages_total) throw badRequest(`끝 쪽은 전체 ${book.pages_total}쪽을 넘을 수 없어요.`);
     }
-    const existing = await many('SELECT id, material_id FROM tasks WHERE user_id=$1 AND id=ANY($2::uuid[])', [userId, assignments.map((x) => x.task_id)]);
+    const existing = await many('SELECT id, material_id, completed FROM tasks WHERE user_id=$1 AND id=ANY($2::uuid[])', [userId, assignments.map((x) => x.task_id)]);
     if (existing.length !== assignments.length) throw badRequest('일부 할 일을 찾을 수 없어요.');
     if (existing.some((x) => x.material_id && x.material_id !== book.id)) throw badRequest('이미 다른 책에 연결된 할 일이 있어요. 기존 연결을 먼저 해제해 주세요.');
     await tx(async (client) => {
@@ -467,6 +467,11 @@ router.post('/:id/link-tasks', async (req, res) => {
         );
       }
     });
+    // A task that was already completed still contributes its newly assigned range to the book.
+    const alreadyDone = new Set(existing.filter((task) => task.completed).map((task) => task.id));
+    for (const a of assignments) {
+      if (alreadyDone.has(a.task_id)) await progressFromTask(userId, { material_id: book.id, material_page_to: a.page_to });
+    }
     return res.json({ linked: assignments.length });
   }
   res.json({ linked: await linkExistingTasks(userId, req.params.id) });
