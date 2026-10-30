@@ -9,9 +9,14 @@ struct INFOtypeWebView: UIViewRepresentable {
     let url: URL
     @Binding var isLoading: Bool
     @Binding var authTicket: String?
+    @Binding var authStepUpTicket: String?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isLoading: $isLoading, onAuthTicket: { ticket in authTicket = ticket })
+        Coordinator(
+            isLoading: $isLoading,
+            onAuthTicket: { ticket in authTicket = ticket },
+            onStepUpTicket: { ticket in authStepUpTicket = ticket }
+        )
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -35,6 +40,17 @@ struct INFOtypeWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
+        if let ticket = authStepUpTicket, !ticket.isEmpty, context.coordinator.lastStepUpCallbackTicket != ticket {
+            context.coordinator.lastStepUpCallbackTicket = ticket
+            let data = try? JSONSerialization.data(withJSONObject: ["ticket": ticket])
+            if let data, let detail = String(data: data, encoding: .utf8) {
+                view.evaluateJavaScript("window.dispatchEvent(new CustomEvent('infotype:native-stepup-complete', { detail: \(detail) }));") { _, error in
+                    if let error { print("[INFOtypeAuth] step-up callback dispatch failed: \(error.localizedDescription)") }
+                }
+            }
+            DispatchQueue.main.async { authStepUpTicket = nil }
+            return
+        }
         if let ticket = authTicket, !ticket.isEmpty, context.coordinator.lastExchangeTicket != ticket {
             context.coordinator.lastExchangeTicket = ticket
             guard var exchange = URLComponents(
@@ -72,19 +88,29 @@ struct INFOtypeWebView: UIViewRepresentable {
                              ASWebAuthenticationPresentationContextProviding {
         @Binding private var isLoading: Bool
         private let onAuthTicket: (String) -> Void
+        private let onStepUpTicket: (String) -> Void
         weak var webView: WKWebView?
         var lastExchangeTicket: String?
+        var lastStepUpCallbackTicket: String?
         var isExchangingAppSession = false
         private var webAuthenticationSession: ASWebAuthenticationSession?
 
-        init(isLoading: Binding<Bool>, onAuthTicket: @escaping (String) -> Void) {
+        init(isLoading: Binding<Bool>, onAuthTicket: @escaping (String) -> Void, onStepUpTicket: @escaping (String) -> Void) {
             _isLoading = isLoading
             self.onAuthTicket = onAuthTicket
+            self.onStepUpTicket = onStepUpTicket
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == "infotypeAppAuth" else { return }
             print("[INFOtypeAuth] script message received: \(String(describing: message.body))")
+            if let payload = message.body as? [String: Any],
+               payload["action"] as? String == "stepUp",
+               let ticket = payload["ticket"] as? String,
+               !ticket.isEmpty {
+                startStepUpAuthentication(ticket: ticket)
+                return
+            }
             if let payload = message.body as? [String: Any],
                payload["action"] as? String == "sessionStatus" {
                 handleSessionStatus(payload["data"] as? [String: Any] ?? [:])
@@ -127,6 +153,55 @@ struct INFOtypeWebView: UIViewRepresentable {
                 self.isExchangingAppSession = false
                 self.showError("앱 로그인 세션 확인 실패\n\(message)")
             }
+        }
+
+        /// Reauthenticate on INFOtype's website, then return a one-use proof to the original WKWebView session.
+        private func startStepUpAuthentication(ticket: String) {
+            guard var components = URLComponents(
+                url: Config.siteURL.appendingPathComponent("api/auth/app-step-up"),
+                resolvingAgainstBaseURL: false
+            ) else {
+                dispatchStepUpError("웹사이트 인증 주소를 준비하지 못했어요.")
+                return
+            }
+            components.queryItems = [URLQueryItem(name: "ticket", value: ticket)]
+            guard let authURL = components.url else {
+                dispatchStepUpError("웹사이트 인증 주소를 준비하지 못했어요.")
+                return
+            }
+
+            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "infotype") { [weak self] callbackURL, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.webAuthenticationSession = nil
+                    print("[INFOtypeAuth] website step-up callback: \(callbackURL?.absoluteString ?? "nil"), error=\(error.map { String(describing: $0) } ?? "nil")")
+                    if let callbackURL,
+                       let value = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first(where: { $0.name == "stepUpTicket" })?.value,
+                       !value.isEmpty {
+                        self.onStepUpTicket(value)
+                        return
+                    }
+                    let message = error?.localizedDescription ?? "웹사이트에서 인증 완료 정보를 받지 못했어요."
+                    self.dispatchStepUpError(message)
+                }
+            }
+            session.presentationContextProvider = self
+            // Use the normal website authentication context; the site session is bootstrapped
+            // with a one-use ticket, and WebAuthn is performed on the website rather than WKWebView.
+            session.prefersEphemeralWebBrowserSession = false
+            webAuthenticationSession = session
+            if !session.start() {
+                webAuthenticationSession = nil
+                dispatchStepUpError("웹사이트 인증 창을 열지 못했어요. 다시 시도해 주세요.")
+            }
+        }
+
+        private func dispatchStepUpError(_ message: String) {
+            let payload: [String: String] = ["message": message]
+            guard let data = try? JSONSerialization.data(withJSONObject: payload),
+                  let detail = String(data: data, encoding: .utf8) else { return }
+            webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('infotype:native-stepup-error', { detail: \(detail) }));")
         }
 
         /// WebAuthn runs on the website in Apple's system authentication session.
