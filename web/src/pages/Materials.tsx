@@ -770,6 +770,7 @@ function LocationBatchDialog({ onClose }: { onClose: () => void }) {
   const [destination, setDestination] = useState('');
   const [lastResult, setLastResult] = useState('보관 위치 QR을 먼저 찍거나 아래에서 위치를 선택하세요.');
   const busy = useRef(false);
+  const queue = useRef<{ code: string; destination: string }[]>([]);
   const lastScan = useRef({ code: '', at: 0 });
   const saved = settings.materialLocations ?? [];
   const options = [...new Set([...saved, ...(items ?? []).map((m) => m.location).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'ko'));
@@ -789,6 +790,33 @@ function LocationBatchDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function processQueue() {
+    if (busy.current) return;
+    const next = queue.current.shift();
+    if (!next) return;
+    busy.current = true;
+    try {
+      const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(next.code)}`);
+      if (item.location === next.destination) {
+        setLastResult(`${item.title} · 이미 ${next.destination}에 있어요.`);
+        toast('이미 해당 위치로 등록되어 있어요.');
+      } else {
+        await patch<Material>(`/api/materials/${item.id}`, { location: next.destination });
+        setLastResult(`${item.title} → ${next.destination}`);
+        toast(`${item.title} 위치를 바꿨어요.`);
+        void qc.invalidateQueries({ queryKey: ['materials'] });
+      }
+      navigator.vibrate?.(35);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '자료를 찾지 못했어요.';
+      setLastResult(message);
+      toast(message, 'error');
+    } finally {
+      busy.current = false;
+      if (queue.current.length) void processQueue();
+    }
+  }
+
   async function handleCode(code: string) {
     const raw = code.trim();
     if (!raw) return;
@@ -803,31 +831,14 @@ function LocationBatchDialog({ onClose }: { onClose: () => void }) {
       navigator.vibrate?.(45);
       return;
     }
-    if (!destination) {
+    const target = destination;
+    if (!target) {
       toast('먼저 위치 QR을 찍거나 보관 위치를 선택해 주세요.', 'error');
       return;
     }
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(raw)}`);
-      if (item.location === destination) {
-        setLastResult(`${item.title} · 이미 ${destination}에 있어요.`);
-        toast('이미 해당 위치로 등록되어 있어요.');
-      } else {
-        await patch<Material>(`/api/materials/${item.id}`, { location: destination });
-        setLastResult(`${item.title} → ${destination}`);
-        toast(`${item.title} 위치를 바꿨어요.`);
-        void qc.invalidateQueries({ queryKey: ['materials'] });
-      }
-      navigator.vibrate?.(35);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '자료를 찾지 못했어요.';
-      setLastResult(message);
-      toast(message, 'error');
-    } finally {
-      window.setTimeout(() => { busy.current = false; }, 500);
-    }
+    // Queue quick scans while a previous item is being saved, so a fast scan is not lost.
+    queue.current.push({ code: raw, destination: target });
+    void processQueue();
   }
 
   return (
