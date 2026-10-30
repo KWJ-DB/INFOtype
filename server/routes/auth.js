@@ -23,10 +23,13 @@ router.use(qrPublic);
 // Short-lived, one-use tickets bridge the system authentication session to WKWebView.
 // Keep the map bounded; tickets expire quickly and are invalidated on first redemption.
 const appAuthTickets = new Map();
+const appStepUpReturnTickets = new Map();
 function pruneAppAuthTickets() {
   const now = Date.now();
   for (const [ticket, entry] of appAuthTickets) if (entry.expiresAt <= now) appAuthTickets.delete(ticket);
+  for (const [ticket, entry] of appStepUpReturnTickets) if (entry.expiresAt <= now) appStepUpReturnTickets.delete(ticket);
   while (appAuthTickets.size > 500) appAuthTickets.delete(appAuthTickets.keys().next().value);
+  while (appStepUpReturnTickets.size > 500) appStepUpReturnTickets.delete(appStepUpReturnTickets.keys().next().value);
 }
 
 /** Normalise Korean and international numbers to E.164. */
@@ -72,7 +75,7 @@ router.get('/app-exchange', async (req, res) => {
   const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
   pruneAppAuthTickets();
   const entry = appAuthTickets.get(ticket);
-  if (!ticket || !entry || entry.expiresAt <= Date.now()) {
+  if (!ticket || !entry || entry.purpose !== 'login' || entry.expiresAt <= Date.now()) {
     return res.status(401).send('앱 로그인이 만료되었어요. 앱에서 다시 로그인해 주세요.');
   }
   appAuthTickets.delete(ticket);
@@ -85,6 +88,21 @@ router.get('/app-exchange', async (req, res) => {
     req.session.save((error) => error ? reject(error) : resolve(undefined));
   });
   return res.redirect(303, '/');
+});
+
+router.get('/app-step-up', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+  pruneAppAuthTickets();
+  const entry = appAuthTickets.get(ticket);
+  if (!ticket || !entry || entry.purpose !== 'step-up' || entry.expiresAt <= Date.now()) {
+    return res.status(401).send('앱 인증 요청이 만료되었어요. 앱에서 다시 시도해 주세요.');
+  }
+  appAuthTickets.delete(ticket);
+  await signIn(req, entry.userId, false, 'app');
+  req.session.cookie.maxAge = 180 * 24 * 60 * 60 * 1000;
+  await new Promise((resolve, reject) => req.session.save((error) => error ? reject(error) : resolve(undefined)));
+  return res.redirect(303, '/?native=1&nativeStepUp=1');
 });
 
 router.get('/csrf', (req, res) => {
@@ -224,7 +242,7 @@ passkeyAccountRoutes.post('/auth/app-ticket', async (req, res) => {
   if (!req.session.userId) throw unauthorized();
   pruneAppAuthTickets();
   const ticket = randomToken();
-  appAuthTickets.set(ticket, { userId: req.session.userId, expiresAt: Date.now() + 60_000 });
+  appAuthTickets.set(ticket, { userId: req.session.userId, purpose: 'step-up', expiresAt: Date.now() + 60_000 });
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ticket, expiresIn: 60 });
 });
@@ -235,9 +253,31 @@ passkeyAccountRoutes.get('/auth/app-ticket-redirect', async (req, res) => {
   if (!req.session.userId) throw unauthorized();
   pruneAppAuthTickets();
   const ticket = randomToken();
-  appAuthTickets.set(ticket, { userId: req.session.userId, expiresAt: Date.now() + 60_000 });
+  appAuthTickets.set(ticket, { userId: req.session.userId, purpose: 'login', expiresAt: Date.now() + 60_000 });
   res.setHeader('Cache-Control', 'no-store');
   return res.redirect(302, `infotype://auth?ticket=${encodeURIComponent(ticket)}`);
+});
+
+passkeyAccountRoutes.get('/auth/app-step-up-redirect', async (req, res) => {
+  if (!req.session.userId || !req.session.verifiedAt || Date.now() - req.session.verifiedAt > 2 * 60_000) throw unauthorized('웹사이트에서 패스키 확인이 완료되지 않았어요.');
+  pruneAppAuthTickets();
+  const ticket = randomToken();
+  appStepUpReturnTickets.set(ticket, { userId: req.session.userId, expiresAt: Date.now() + 60_000 });
+  res.setHeader('Cache-Control', 'no-store');
+  return res.redirect(302, `infotype://auth?stepUpTicket=${encodeURIComponent(ticket)}`);
+});
+
+passkeyAccountRoutes.post('/auth/app-step-up-return', async (req, res) => {
+  const ticket = typeof req.body?.ticket === 'string' ? req.body.ticket : '';
+  pruneAppAuthTickets();
+  const entry = appStepUpReturnTickets.get(ticket);
+  if (!ticket || !entry || entry.expiresAt <= Date.now() || entry.userId !== req.session.userId) {
+    throw unauthorized('웹사이트 인증 결과가 만료되었거나 이 계정과 일치하지 않아요.');
+  }
+  appStepUpReturnTickets.delete(ticket);
+  req.session.verifiedAt = req.session.freshAt = Date.now();
+  await new Promise((resolve, reject) => req.session.save((error) => error ? reject(error) : resolve(undefined)));
+  res.json({ ok: true });
 });
 
 passkeyAccountRoutes.post('/auth/passkey/register/options', async (req, res) => {
