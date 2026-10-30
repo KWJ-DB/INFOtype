@@ -732,7 +732,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.' }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string }) {
+export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
@@ -755,11 +755,11 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
         const { startScanner } = await import('../lib/scan');
         if (cancelled || !video.current) return;
         controls = await startScanner(video.current, (text) => {
-          if (done.current) return;
-          done.current = true;
+          if (!continuous && done.current) return;
+          if (!continuous) done.current = true;
           navigator.vibrate?.(30);
           handler.current(text, true);
-        });
+        }, { continuous });
         if (cancelled) controls.stop();
         else {
           setCam(controls);
@@ -773,7 +773,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
       }
     })();
     return () => { cancelled = true; controls?.stop(); };
-  }, []);
+  }, [continuous]);
 
   async function refocus() {
     if (!cam?.focus) return;
@@ -821,10 +821,10 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           try { await onPhoto(video.current); } finally { setReading(false); }
         }}><Camera /> {reading ? '페이지 글자 읽는 중… (처음엔 몇 초 걸려요)' : '라벨이 없으면: 첫 장이나 표지를 비추고 글자로 찾기'}</button>
       )}
-      <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(typed.trim(), false); }}>
+      {manualEntry && <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(typed.trim(), false); }}>
         <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="P-0001 또는 ISBN" aria-label="코드 직접 입력" />
         <button className="btn">찾기</button>
-      </form>
+      </form>}
     </div>
   );
 }
