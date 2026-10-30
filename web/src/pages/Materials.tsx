@@ -705,13 +705,13 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
   const tips = {
     normal: 'A4 한 장에 24개(3×8). QR과 일반 크기 바코드가 함께 들어가요.',
     small: 'A4 한 장에 65개(5×13). QR과 작은 바코드를 함께 넣고 자료 이름은 생략해요.',
-    qr: 'QR만 인쇄해요. 바코드와 자료 이름은 표시하지 않아요.',
+    qr: '정사각형 테두리 안에 QR을 넣고, 아래에 자료 이름과 과목을 표시해요.',
   } as const;
   return (
     <Dialog title="바코드 라벨 인쇄" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" disabled={!printReady} onClick={() => window.print()}><Printer /> {printReady ? `${chosen.length}장 인쇄` : failedAssets.size ? '코드 생성 실패' : '코드 준비 중…'}</button></>}>
       <div className="stack">
         <div className="row-wrap" role="radiogroup" aria-label="라벨 크기">
-          {([['normal', '기본'], ['small', '작게'], ['qr', 'QR 전용']] as const).map(([v, l]) => (
+          {([['normal', '기본'], ['small', '작게'], ['qr', 'QR 라벨']] as const).map(([v, l]) => (
             <button key={v} type="button" role="radio" aria-checked={size === v} className={`btn btn-sm${size === v ? ' btn-primary' : ''}`} onClick={() => pick(v)}>{l}</button>
           ))}
         </div>
@@ -727,7 +727,13 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
         <div className={`label-sheet ls-${size}`} aria-hidden>
           {chosen.map((m) => size === 'qr' ? (
             <div key={m.id} className="label label-qr-only">
-              <Qr value={m.code} readinessKey={`${m.id}:qr-only`} onReady={markReady} onError={markFailed} />
+              <div className="label-qr-frame">
+                <Qr value={m.code} readinessKey={`${m.id}:qr-only`} onReady={markReady} onError={markFailed} />
+              </div>
+              <div className="label-qr-caption">
+                <b>{m.title}</b>
+                <small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small>
+              </div>
             </div>
           ) : (
             <div key={m.id} className={`label label-${size}`}>
