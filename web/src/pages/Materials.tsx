@@ -405,19 +405,32 @@ export default function Materials() {
   const [labels, setLabels] = useState<Material[] | null>(null);
   const [labelPoolOpen, setLabelPoolOpen] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
+  const [initialFolderId, setInitialFolderId] = useState('');
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const toast = useToast();
   const recodedLegacyWorksheets = useRef(false);
 
-  // A scanned, unused preprinted code returns here so its paper/book can be registered.
+  // A scanned loose label opens registration; a folder label opens that physical file's contents.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('label') || '';
-    if (!/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) return;
-    setEditing({ kind: 'other', title: '', reserved_code: code });
-    params.delete('label');
-    const query = params.toString();
-    window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+    const folderId = params.get('folder') || '';
+    let consumed = false;
+    if (/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
+      setEditing({ kind: 'other', title: '', reserved_code: code });
+      params.delete('label');
+      consumed = true;
+    }
+    if (/^[0-9a-f-]{36}$/i.test(folderId)) {
+      setInitialFolderId(folderId);
+      setFoldersOpen(true);
+      params.delete('folder');
+      consumed = true;
+    }
+    if (consumed) {
+      const query = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+    }
   }, []);
 
   useEffect(() => {
@@ -448,6 +461,12 @@ export default function Materials() {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
       setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
+      const folder = await get<{ id: string }>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
+      if (folder) {
+        setInitialFolderId(folder.id);
+        setFoldersOpen(true);
+        return;
+      }
       if (/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
         setEditing({ kind: 'other', title: '', reserved_code: code });
         return;
@@ -530,7 +549,7 @@ export default function Materials() {
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
       {labels && <LabelsDialog items={labels} onClose={() => setLabels(null)} />}
       {labelPoolOpen && <LabelPoolDialog onClose={() => setLabelPoolOpen(false)} />}
-      {foldersOpen && <MaterialFoldersDialog materials={data ?? []} onClose={() => setFoldersOpen(false)} />}
+      {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); }} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
     </div>
   );
@@ -946,14 +965,14 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Manage physical subject L-files and their many catalogued papers/books. */
-function MaterialFoldersDialog({ materials, onClose }: { materials: Material[]; onClose: () => void }) {
+function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materials: Material[]; initialFolderId?: string; onClose: () => void }) {
   const qc = useQueryClient();
   const run = useAction();
   const { data: folders, refetch: refreshFolders } = useQuery({
     queryKey: ['material-folders'],
     queryFn: () => get<MaterialFolder[]>('/api/materials/folders'),
   });
-  const [selectedId, setSelectedId] = useState('');
+  const [selectedId, setSelectedId] = useState(initialFolderId ?? '');
   const [printFolder, setPrintFolder] = useState<MaterialFolder | null>(null);
   const [printFolderReady, setPrintFolderReady] = useState(false);
   const [name, setName] = useState('');
