@@ -77,6 +77,7 @@ function WeekView() {
   const range = rangeFor(visible, settings);
   const hasTop = visible.some((d) => topRow(d.allDay).length > 0);
   const scale = 1.05;
+  const printScale = Math.min(0.82, 530 / Math.max(1, (range.end - range.start) * scale));
   const freeTotal = visible.reduce((s, d) => s + d.freeMinutes, 0);
   const today = todayKST();
 
@@ -173,19 +174,26 @@ function WeekView() {
             ))}
             <HourLabels range={range} scale={scale} />
             {visible.map((d) => (
-              <div key={d.date} data-date={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{ height: (range.end - range.start) * scale }}>
-                <DayColumn
-                  day={d}
-                  settings={settings}
-                  range={range}
-                  scale={scale}
-                  compact
-                  showNow
-                  onBlock={(b) => onBlock(b, d)}
-                  onMove={(b, start, date) => void moveBlock(b, start, date, d.date)}
-                  onToggleTask={toggleTask}
-                  onFree={(date, s, e) => setTaskOpen({ preset: { due_date: date, start_time: fromMinutes(s), duration_minutes: Math.min(60, e - s) } })}
-                />
+              <div key={d.date} data-date={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{
+                height: (range.end - range.start) * scale,
+                '--day-height': `${(range.end - range.start) * scale}px`,
+                '--print-height': `${(range.end - range.start) * scale * printScale}px`,
+                '--print-scale': String(printScale),
+              } as React.CSSProperties}>
+                <div className="week-col-print-inner">
+                  <DayColumn
+                    day={d}
+                    settings={settings}
+                    range={range}
+                    scale={scale}
+                    compact
+                    showNow
+                    onBlock={(b) => onBlock(b, d)}
+                    onMove={(b, start, date) => void moveBlock(b, start, date, d.date)}
+                    onToggleTask={toggleTask}
+                    onFree={(date, s, e) => setTaskOpen({ preset: { due_date: date, start_time: fromMinutes(s), duration_minutes: Math.min(60, e - s) } })}
+                  />
+                </div>
               </div>
             ))}
           </div>
