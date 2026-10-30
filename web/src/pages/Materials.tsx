@@ -89,7 +89,11 @@ function LinkedTasks({ m }: { m: Material }) {
   const qc = useQueryClient();
   const run = useAction();
   const [splitting, setSplitting] = useState(false);
-  const { data } = useQuery({ queryKey: ['material-tasks', m.id], queryFn: () => get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/tasks`) });
+  const [assigning, setAssigning] = useState(false);
+  const { data } = useQuery({
+    queryKey: ['material-tasks', m.id],
+    queryFn: () => get<{ id: string; title: string; due_date: string; completed: boolean; material_page_from: number | null; material_page_to: number | null }[]>(`/api/materials/${m.id}/tasks`),
+  });
   const open = (data ?? []).filter((t) => !t.completed);
   const done = (data ?? []).length - open.length;
   const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
@@ -97,12 +101,18 @@ function LinkedTasks({ m }: { m: Material }) {
     <div className="field"><span>연결된 할 일 {data?.length ? <small className="muted">남은 {open.length} · 끝낸 {done}</small> : null}</span>
       {open.length > 0 && (
         <ul className="mat-linked">
-          {open.slice(0, 5).map((t) => <li key={t.id}><span>{t.title}</span><small>{md(t.due_date)}</small></li>)}
-          {open.length > 5 && <li className="muted small">외 {open.length - 5}개</li>}
+          {open.slice(0, 8).map((t) => (
+            <li key={t.id}>
+              <span>{t.title}{t.material_page_from != null && t.material_page_to != null ? <small className="muted"> · {t.material_page_from}–{t.material_page_to}{unitWord(m)}</small> : null}</span>
+              <small>{md(t.due_date)}</small>
+            </li>
+          ))}
+          {open.length > 8 && <li className="muted small">외 {open.length - 8}개</li>}
         </ul>
       )}
-      {!data?.length && <small className="muted">할 일을 끝내면 이 책 진도가 올라가고, 공부로 그 범위를 넘기면 할 일이 체크돼요.</small>}
+      {!data?.length && <small className="muted">할 일을 끝내면 지정한 끝 쪽까지 책 진도가 올라가고, 실제로 책을 더 풀면 범위가 끝난 할 일이 자동으로 체크돼요.</small>}
       <div className="row-wrap">
+        {m.kind === 'book' && <button type="button" className="btn btn-sm" onClick={() => setAssigning(true)}>기존 할 일 여러 개에 쪽수 배정</button>}
         <button type="button" className="btn btn-sm" onClick={async () => {
           const r = await run(() => post<{ linked: number }>(`/api/materials/${m.id}/link-tasks`, {}));
           if (r) { run(async () => r, r.linked ? `할 일 ${r.linked}개를 연결했어요.` : '새로 연결할 할 일이 없어요.'); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); }
@@ -110,9 +120,109 @@ function LinkedTasks({ m }: { m: Material }) {
         <button type="button" className="btn btn-sm" onClick={() => setSplitting(true)}>분량 나눠 할 일 만들기</button>
       </div>
       {splitting && <SplitDialog onClose={() => { setSplitting(false); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); }} initial={{ material: m }} />}
+      {assigning && <AssignExistingTasksDialog m={m} onClose={() => { setAssigning(false); void qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); }} />}
     </div>
   );
 }
+
+type AssignableTask = {
+  id: string;
+  title: string;
+  due_date: string;
+  completed: boolean;
+  material_id: string | null;
+  material_page_from: number | null;
+  material_page_to: number | null;
+};
+
+function suggestedTaskRange(title: string) {
+  const match = /(?:p\\.?\\s*)?(\\d{1,4})\\s*[–~\\-]\\s*(\\d{1,4})\\s*(쪽|회|p)?/i.exec(title);
+  return match ? { from: match[1], to: match[2] } : { from: '1', to: '' };
+}
+
+/** Assign several existing tasks to this book, with an independent page range for every task. */
+function AssignExistingTasksDialog({ m, onClose }: { m: Material; onClose: () => void }) {
+  const qc = useQueryClient();
+  const run = useAction();
+  const { data, isLoading } = useQuery({
+    queryKey: ['task-link-available', m.id],
+    queryFn: () => get<AssignableTask[]>('/api/tasks'),
+  });
+  const available = (data ?? []).filter((task) => !task.material_id || task.material_id === m.id);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [ranges, setRanges] = useState<Record<string, { from: string; to: string }>>({});
+  const rangeFor = (task: AssignableTask) => ranges[task.id] ?? {
+    from: task.material_page_from != null ? String(task.material_page_from) : suggestedTaskRange(task.title).from,
+    to: task.material_page_to != null ? String(task.material_page_to) : suggestedTaskRange(task.title).to,
+  };
+  const toggle = (id: string) => setPicked((old) => {
+    const next = new Set(old);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const selected = available.filter((task) => picked.has(task.id));
+  const canSubmit = selected.length > 0 && selected.every((task) => {
+    const range = rangeFor(task);
+    return range.from !== '' && range.to !== '' && Number.isInteger(Number(range.from)) && Number.isInteger(Number(range.to))
+      && Number(range.from) >= 0 && Number(range.to) >= Number(range.from)
+      && Number(range.to) <= 5000 && (!m.pages_total || Number(range.to) <= m.pages_total);
+  });
+  return (
+    <Dialog
+      title="기존 할 일에 책 쪽수 배정"
+      onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>취소</button><button type="button" className="btn btn-primary" disabled={!canSubmit} onClick={async () => {
+        const assignments = selected.map((task) => ({ task_id: task.id, page_from: Number(rangeFor(task).from), page_to: Number(rangeFor(task).to) }));
+        const result = await run(() => post<{ linked: number }>(`/api/materials/${m.id}/link-tasks`, { assignments }), `할 일 ${assignments.length}개에 책 범위를 연결했어요.`);
+        if (result) {
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ['material-tasks', m.id] }),
+            qc.invalidateQueries({ queryKey: ['tasks'] }),
+            qc.invalidateQueries({ queryKey: ['week'] }),
+            qc.invalidateQueries({ queryKey: ['materials'] }),
+          ]);
+          onClose();
+        }
+      }}>선택한 {selected.length}개 연결</button></>}
+    >
+      <div className="stack">
+        <p className="small muted">{m.title}의 기존 할 일을 여러 개 선택하고, 각 할 일의 시작 쪽과 끝 쪽을 지정해요. 숙제를 완료하면 끝 쪽까지 진도가 올라가고, 책을 스캔해 그 쪽을 넘기면 해당 할 일도 자동 완료돼요.</p>
+        {m.pages_total ? <small className="muted">전체 {m.pages_total}{unitWord(m)}</small> : null}
+        {isLoading ? <Skeleton h={100} /> : !available.length ? (
+          <Empty icon={<BookOpen />} title="연결할 기존 할 일이 없어요">다른 책에 연결되지 않은 할 일이 여기에 표시돼요.</Empty>
+        ) : (
+          <div className="task-range-pick">
+            {available.map((task) => {
+              const range = rangeFor(task);
+              const selected = picked.has(task.id);
+              return (
+                <div key={task.id} className={`task-range-row ${selected ? 'selected' : ''}`}>
+                  <label className="check small">
+                    <input type="checkbox" checked={selected} onChange={() => toggle(task.id)} />
+                    <span><b>{task.title}</b><small>{mdTaskDate(task.due_date)}{task.completed ? ' · 완료' : ''}{task.material_id === m.id ? ' · 이 책에 연결됨' : ''}</small></span>
+                  </label>
+                  {selected && (
+                    <div className="task-range-fields">
+                      <label><small>시작</small><input className="input" type="number" min={0} max={5000} value={range.from} onChange={(e) => setRanges((old) => ({ ...old, [task.id]: { ...range, from: e.target.value } }))} /></label>
+                      <span>–</span>
+                      <label><small>끝</small><input className="input" type="number" min={0} max={m.pages_total || 5000} value={range.to} onChange={(e) => setRanges((old) => ({ ...old, [task.id]: { ...range, to: e.target.value } }))} /></label>
+                      <small>{unitWord(m)}</small>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function mdTaskDate(date: string) {
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+}
+
 
 /** Tie a book to a test: its range (up to which page) is finished by the day before the test. */
 function ExamLink({ d, set }: { d: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void }) {
