@@ -2682,3 +2682,57 @@ button.tp-row:hover { background: var(--surface-2); }
   .home-station-location-picker form { display: none; }
   .home-station-camera { padding: 4px; }
 }
+
+
+/* Paired iPhone clock/camera and Raspberry Pi pairing controls. */
+.home-station-header-actions { display:flex; align-items:center; gap:8px; }
+.home-station-camera-state { display:inline-flex; align-items:center; gap:5px; color:#77756f; font-size:12px; white-space:nowrap; }
+.home-station-camera-state.is-connected { color:#28734e; }
+.home-station-pair-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 11px; border:1px solid var(--line-strong); border-radius:6px; background:#fff; color:var(--ink); font-size:12px; font-weight:600; }
+.home-station-pair-card { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:7px 16px; width:min(100%,760px); margin:0 auto 16px; padding:14px 18px; border:1px solid var(--line); border-radius:8px; background:#fbfbfa; }
+.home-station-pair-card > div { display:grid; gap:4px; }
+.home-station-pair-card small { color:var(--muted); font-size:12px; line-height:1.45; }
+.home-station-pair-card > strong { font-size:clamp(26px,4vw,38px); font-weight:750; letter-spacing:.16em; font-variant-numeric:tabular-nums; }
+.home-station-pair-error { grid-column:1/-1; color:#b43e38 !important; }
+.home-station-pair-connected { display:flex; align-items:center; justify-content:center; gap:8px; margin:0 auto 14px; color:#28734e; font-size:13px; }
+.home-camera { position:fixed; inset:0; display:flex; flex-direction:column; overflow:auto; min-height:100dvh; padding:calc(18px + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom)); background:#101113; color:#f6f6f5; font-family:inherit; }
+.home-camera-top { display:flex; align-items:center; justify-content:space-between; width:min(100%,720px); margin:0 auto; }
+.home-camera-brand { display:flex; align-items:baseline; gap:9px; font-size:15px; font-weight:750; letter-spacing:-.02em; }
+.home-camera-brand small { color:#898b90; font-size:10px; font-weight:650; letter-spacing:.12em; }
+.home-camera-state { display:inline-flex; align-items:center; gap:6px; color:#9b9da2; font-size:12px; }
+.home-camera-state.is-on { color:#7ed8a0; }
+.home-camera-clock { display:flex; flex:1 0 auto; flex-direction:column; align-items:center; justify-content:center; min-height:190px; padding:26px 0 34px; text-align:center; }
+.home-camera-date { color:#a8a9ae; font-size:clamp(15px,3vw,19px); font-weight:500; letter-spacing:.02em; }
+.home-camera-time { margin:8px 0 2px; font-size:clamp(76px,20vw,146px); font-weight:250; line-height:1; letter-spacing:-.075em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.home-camera-clock-caption { display:flex; align-items:center; gap:7px; margin-top:16px; color:#85878c; font-size:12px; }
+.home-camera-panel { width:min(100%,520px); margin:0 auto; padding:16px; border:1px solid #303237; border-radius:14px; background:#191a1e; }
+.home-camera-panel-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+.home-camera-panel-head > span:first-child { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:650; }
+.home-camera-status { color:#a2a4a9; font-size:11px; text-align:right; }
+.home-camera-preview { position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; border-radius:8px; background:#0b0c0e; }
+.home-camera-preview video { display:block; width:100%; height:100%; object-fit:cover; }
+.home-camera-preview-empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#777980; font-size:12px; }
+.home-camera-join { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px; margin-top:13px; }
+.home-camera-join label { grid-column:1/-1; color:#b4b5ba; font-size:12px; }
+.home-camera-join input { min-width:0; width:100%; min-height:46px; padding:0 12px; border:1px solid #3c3f45; border-radius:7px; outline:none; background:#101114; color:#fff; font:inherit; font-size:20px; font-weight:700; letter-spacing:.16em; text-align:center; text-transform:uppercase; }
+.home-camera-join input:focus { border-color:#8aaed6; }
+.home-camera-join button,.home-camera-stop { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:46px; padding:0 16px; border:0; border-radius:7px; background:#e8eef7; color:#1d2c3b; font-size:13px; font-weight:700; white-space:nowrap; }
+.home-camera-join button:disabled { opacity:.4; }
+.home-camera-stop { width:100%; margin-top:13px; background:#39343a; color:#f3dfe0; }
+.home-camera-error { margin:10px 0 0; color:#ff9b97; font-size:12px; }
+.home-camera-hint { margin:12px 0 0; color:#85878c; font-size:11px; line-height:1.5; }
+.home-camera-footer { margin:13px auto 0; color:#66696f; font-size:11px; text-align:center; }
+@media (max-width:640px) {
+  .home-station-header-actions { gap:5px; }
+  .home-station-camera-state { font-size:10px; }
+  .home-station-pair-button { min-height:31px; padding:0 8px; font-size:11px; }
+  .home-station-pair-card { padding:12px; }
+  .home-camera { padding-inline:15px; }
+  .home-camera-clock { min-height:155px; padding:18px 0 24px; }
+  .home-camera-time { font-size:clamp(68px,21vw,116px); }
+  .home-camera-panel { padding:12px; }
+  .home-camera-panel-head { align-items:flex-start; flex-direction:column; gap:4px; }
+  .home-camera-status { text-align:left; }
+  .home-camera-join { grid-template-columns:minmax(0,1fr); }
+  .home-camera-join label { grid-column:auto; }
+}
