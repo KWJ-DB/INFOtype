@@ -1253,11 +1253,12 @@ test('자료함: codes are issued per kind, found again by code or ISBN, and edi
   const p1 = (await c.post('/api/materials', { kind: 'print', title: '수학 단원평가 1', subject: '수학', location: '파란 파일' })).data;
   const p2 = (await c.post('/api/materials', { kind: 'print', title: '영어 본문 정리' })).data;
   const b1 = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학 3-2', isbn: '978-89-6747-1234', pages_total: 300 })).data;
-  assert.equal(p1.code, 'P-0001');
-  assert.equal(p2.code, 'P-0002');
+  assert.match(p1.code, /^P-[2-9A-HJ-NP-Z]{5}$/, 'worksheets get a random code');
+  assert.match(p2.code, /^P-[2-9A-HJ-NP-Z]{5}$/, 'worksheets get a random code');
+  assert.notEqual(p1.code, p2.code, 'each worksheet gets a different code');
   assert.match(b1.code, /^B-[2-9A-HJ-NP-Z]{5}$/, 'books get a random code');
   assert.equal(b1.isbn, '978896747 1234'.replace(' ', ''));
-  assert.equal((await c.get('/api/materials/lookup/p-0002')).data.title, '영어 본문 정리');
+  assert.equal((await c.get(`/api/materials/lookup/${p2.code.toLowerCase()}`)).data.title, '영어 본문 정리');
   assert.equal((await c.get('/api/materials/lookup/9788967471234')).data.code, b1.code);
   assert.equal((await c.get('/api/materials/lookup/X-9999')).status, 404);
   const done = (await c.patch(`/api/materials/${p1.id}`, { status: 'done', pages_done: 2 })).data;
@@ -1267,7 +1268,7 @@ test('자료함: codes are issued per kind, found again by code or ISBN, and edi
   assert.equal((await c.get('/api/materials/isbn/123')).status, 400);
   const other = new Client(base);
   await other.login();
-  assert.equal((await other.get('/api/materials/lookup/P-0001')).status, 404);
+  assert.equal((await other.get(`/api/materials/lookup/${p1.code}`)).status, 404);
 });
 
 test('자료함 sittings: scan → start from the last page → finish with the page reached; counts as study time', async () => {
