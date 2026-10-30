@@ -95,6 +95,18 @@ struct INFOtypeWebView: UIViewRepresentable {
                 handleSessionStatusError(payload["message"] as? String ?? "상태 확인 요청에 실패했어요.")
                 return
             }
+            if let payload = message.body as? [String: Any],
+               payload["action"] as? String == "stepUp" {
+                guard let rawURL = payload["url"] as? String,
+                      let authURL = URL(string: rawURL),
+                      authURL.scheme == "https",
+                      authURL.host == Config.siteURL.host else {
+                    sendAppStepUpResult(error: "INFOtype 인증 사이트 주소가 올바르지 않아요.")
+                    return
+                }
+                startAppStepUp(at: authURL)
+                return
+            }
             startWebAuthentication()
         }
 
@@ -126,6 +138,54 @@ struct INFOtypeWebView: UIViewRepresentable {
                 guard self.isExchangingAppSession else { return }
                 self.isExchangingAppSession = false
                 self.showError("앱 로그인 세션 확인 실패\n\(message)")
+            }
+        }
+
+        /// Run the 10-minute passkey check on INFOtype's website, then return a one-use proof to WKWebView.
+        private func startAppStepUp(at authURL: URL) {
+            guard webAuthenticationSession == nil else {
+                sendAppStepUpResult(error: "이미 인증 창이 열려 있어요. 열린 창에서 인증을 마쳐 주세요.")
+                return
+            }
+            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "infotype") { [weak self] callbackURL, error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.webAuthenticationSession = nil
+                    if let callbackURL,
+                       let ticket = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first(where: { $0.name == "step_up_ticket" })?.value,
+                       !ticket.isEmpty {
+                        self.sendAppStepUpResult(ticket: ticket)
+                        return
+                    }
+                    if let error {
+                        self.sendAppStepUpResult(error: "웹사이트 패스키 인증이 끝나지 않았어요. \(error.localizedDescription)")
+                    } else {
+                        self.sendAppStepUpResult(error: "웹사이트에서 앱으로 인증 완료 정보를 받지 못했어요.")
+                    }
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = true
+            webAuthenticationSession = session
+            if !session.start() {
+                webAuthenticationSession = nil
+                sendAppStepUpResult(error: "웹사이트 인증 창을 열지 못했어요. 다시 시도해 주세요.")
+            }
+        }
+
+        private func sendAppStepUpResult(ticket: String? = nil, error: String? = nil) {
+            var payload: [String: String] = [:]
+            if let ticket { payload["ticket"] = ticket }
+            if let error { payload["error"] = error }
+            guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed]),
+                  let json = String(data: data, encoding: .utf8) else {
+                print("[INFOtypeAuth] Could not serialize step-up callback")
+                return
+            }
+            let script = "window.dispatchEvent(new CustomEvent('infotype:app-stepup-result', { detail: \(json) }));"
+            webView?.evaluateJavaScript(script) { _, evalError in
+                if let evalError { print("[INFOtypeAuth] step-up callback delivery failed: \(evalError.localizedDescription)") }
             }
         }
 
