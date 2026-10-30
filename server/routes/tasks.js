@@ -91,9 +91,9 @@ router.post('/', async (req, res) => {
 
 router.patch('/:id', async (req, res) => {
   const patch = parse(patchSchema, req.body);
-  await checkLinks(req.session.userId, patch);
   const before = await one('SELECT * FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!before) throw notFound('할 일을 찾을 수 없어요.');
+  await checkLinks(req.session.userId, { ...before, ...patch });
   const finalMaterialId = patch.material_id === undefined ? before.material_id : patch.material_id;
   const finalPageFrom = patch.material_page_from === undefined ? before.material_page_from : patch.material_page_from;
   const finalPageTo = patch.material_page_to === undefined ? before.material_page_to : patch.material_page_to;
