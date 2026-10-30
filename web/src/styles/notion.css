@@ -2438,3 +2438,21 @@ button.tp-row:hover { background: var(--surface-2); }
   .folder-print-label > svg { width: 100% !important; height: 18mm !important; }
   .label-pool-sheet .label-side svg { height: 9mm !important; }
 }
+
+
+/* Raspberry Pi / desktop scanner: use the USB camera's native landscape frame. */
+@media (min-width: 641px) {
+  .scan-page {
+    width: min(900px, calc(100vw - 48px));
+    max-width: 900px;
+  }
+  .scan-page .scan-box {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    max-height: min(68vh, 620px);
+  }
+  .scan-page .scan-box video {
+    object-fit: contain;
+  }
+}
