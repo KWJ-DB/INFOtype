@@ -38,9 +38,10 @@ async function zxingReader() {
     lib.BarcodeFormat.QR_CODE, lib.BarcodeFormat.CODE_128, lib.BarcodeFormat.EAN_13, lib.BarcodeFormat.EAN_8,
     lib.BarcodeFormat.CODE_39, lib.BarcodeFormat.UPC_A, lib.BarcodeFormat.DATA_MATRIX,
   ]);
-  const makeReader = (tryHarder: boolean) => {
+  const makeReader = (tryHarder: boolean, onlyQr = false) => {
     const reader = new lib.MultiFormatReader();
     const readerHints = new Map(hints);
+    if (onlyQr) readerHints.set(lib.DecodeHintType.POSSIBLE_FORMATS, [lib.BarcodeFormat.QR_CODE]);
     if (tryHarder) readerHints.set(lib.DecodeHintType.TRY_HARDER, true);
     reader.setHints(readerHints);
     return (canvas: HTMLCanvasElement): string | null => {
@@ -54,12 +55,15 @@ async function zxingReader() {
       }
     };
   };
-  // The normal reader is much lighter on small ARM CPUs. Keep a thorough fallback
-  // for difficult/angled labels, but do not run it on every preview frame.
+  // Keep the normal reader light for the live preview. On periodic full-resolution
+  // frames, use TRY_HARDER and a QR-only fallback for tiny printed QR labels.
   const fast = makeReader(false);
   const thorough = makeReader(true);
-  return (canvas: HTMLCanvasElement, tryHarder = false): string | null =>
-    (tryHarder ? thorough : fast)(canvas);
+  const qrThorough = makeReader(true, true);
+  return (canvas: HTMLCanvasElement, tryHarder = false, qrOnlyFallback = false): string | null => {
+    const found = (tryHarder ? thorough : fast)(canvas);
+    return found || (qrOnlyFallback ? qrThorough(canvas) : null);
+  };
 }
 
 export async function startScanner(video: HTMLVideoElement, onHit: Hit, options: { continuous?: boolean } = {}): Promise<ScanControls> {
@@ -121,14 +125,21 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
       // Keep the live preview responsive on 4-core ARM boards: scan the center
       // most often, and inspect the full/rotated image less frequently.
       const which = lowPowerDevice
-        ? frame % 8 === 0 ? 'turn' : frame % 4 === 0 ? 'full' : 'middle'
+        ? frame % 16 === 0 ? 'turn' : frame % 4 === 0 ? 'full' : 'middle'
         : frame % 5 === 0 ? 'turn' : frame % 3 === 0 ? 'full' : 'middle';
-      const c = which === 'middle' ? grab(0.1, 0.2, 0.8, 0.6, 1400) : which === 'full' ? grab(0, 0, 1, 1, 1280) : grab(0.15, 0.1, 0.7, 0.8, 1200, true);
+      // Do not shrink the periodic full-frame pass on Raspberry Pi: small QR
+      // modules need as many source pixels as possible.
+      const thoroughFrame = lowPowerDevice ? frame % 8 === 0 : frame % 3 === 0;
+      const c = which === 'middle'
+        ? grab(0.1, 0.2, 0.8, 0.6, 1536)
+        : which === 'full'
+          ? grab(0, 0, 1, 1, 1920)
+          : grab(0.15, 0.1, 0.7, 0.8, 1440, true);
       let text: string | null = null;
       if (native) {
         try { text = (await native.detect(c))[0]?.rawValue ?? null; } catch { /* fall through to ZXing */ }
       }
-      if (!text) text = zxing(c, frame % (lowPowerDevice ? 8 : 3) === 0);
+      if (!text) text = zxing(c, thoroughFrame, thoroughFrame);
       if (text && !stopped) {
         const clean = text.trim();
         if (!continuous) {
