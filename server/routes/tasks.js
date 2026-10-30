@@ -32,6 +32,8 @@ const taskSchema = z.object({
   all_day: z.boolean().default(false),
   // The 자료함 book or printout this task is about.
   material_id: zUuidOrNull.default(null),
+  material_page_from: z.number().int().min(0).max(5000).nullable().default(null),
+  material_page_to: z.number().int().min(0).max(5000).nullable().default(null),
 });
 const patchSchema = taskSchema.partial();
 
@@ -83,6 +85,15 @@ router.patch('/:id', async (req, res) => {
   await checkLinks(req.session.userId, patch);
   const before = await one('SELECT * FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!before) throw notFound('할 일을 찾을 수 없어요.');
+  const finalMaterialId = patch.material_id === undefined ? before.material_id : patch.material_id;
+  const finalPageFrom = patch.material_page_from === undefined ? before.material_page_from : patch.material_page_from;
+  const finalPageTo = patch.material_page_to === undefined ? before.material_page_to : patch.material_page_to;
+  if ((finalPageFrom != null || finalPageTo != null) && !finalMaterialId) throw badRequest('쪽수 범위를 연결할 책을 먼저 골라 주세요.');
+  if (finalPageFrom != null && finalPageTo != null && finalPageTo < finalPageFrom) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
+  if (finalMaterialId && (finalPageFrom != null || finalPageTo != null)) {
+    const material = await one('SELECT kind FROM materials WHERE id=$1 AND user_id=$2', [finalMaterialId, req.session.userId]);
+    if (!material || material.kind !== 'book') throw badRequest('쪽수 범위는 책에만 연결할 수 있어요.');
+  }
   if (patch.all_day) patch.start_time = null;
   const { sql, values, count } = buildSet(patch, 3);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
