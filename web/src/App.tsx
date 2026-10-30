@@ -145,19 +145,6 @@ export function App() {
       </div>
     );
   }
-  // A dedicated, minimal interface for the Raspberry Pi home station.
-  // It deliberately bypasses the regular navigation and dashboard.
-  if (window.location.pathname === '/home-station') {
-    return (
-      <SessionProvider me={me}>
-        <QrStepUpHost />
-        <Suspense fallback={<PageFallback />}>
-          <HomeStation />
-        </Suspense>
-      </SessionProvider>
-    );
-  }
-
   if (!me || me.passkeyCount === 0) {
     return (
       <>
@@ -172,6 +159,19 @@ export function App() {
           }}
         />
       </>
+    );
+  }
+
+  // A dedicated, minimal interface for the Raspberry Pi home station.
+  // It deliberately bypasses the regular navigation and dashboard.
+  if (window.location.pathname === '/home-station') {
+    return (
+      <SessionProvider me={me}>
+        <QrStepUpHost />
+        <Suspense fallback={<PageFallback />}>
+          <HomeStation />
+        </Suspense>
+      </SessionProvider>
     );
   }
 
