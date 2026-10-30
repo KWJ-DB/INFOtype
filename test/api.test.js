@@ -1529,3 +1529,64 @@ test('tasks already made for a book are tied to it: no double task, finishing on
   assert.equal(r.status, 201);
   assert.ok((await c.get(`/api/materials/${b.id}/tasks`)).data.filter((t) => /p\.4[6-9]|p\.5/.test(t.title)).length >= 1);
 });
+
+
+test('bulk book labels can be printed first and claimed by scanning later', async () => {
+  const c = new Client(base);
+  await c.login();
+  const batch = await c.post('/api/materials/book-labels/batch', { count: 5 });
+  assert.equal(batch.status, 201);
+  assert.equal(batch.data.labels.length, 5);
+  const codes = batch.data.labels.map((x) => x.code);
+  assert.equal(new Set(codes).size, 5);
+  for (const code of codes) {
+    assert.match(code, /^B-[2-9A-HJ-NP-Z]{5}$/);
+    const found = await c.get(`/api/materials/lookup/${code}`);
+    assert.deepEqual(found.data, { reservedLabel: true, code, kind: 'book', title: '' });
+  }
+  const book = await c.post('/api/materials', { kind: 'book', title: '미적분 문제집', subject: '수학', label_code: codes[0], pages_total: 320 });
+  assert.equal(book.status, 201);
+  assert.equal(book.data.code, codes[0]);
+  assert.equal((await c.get(`/api/materials/lookup/${codes[0]}`)).data.id, book.data.id);
+  assert.equal((await c.post('/api/materials', { kind: 'book', title: '중복 등록', label_code: codes[0] })).status, 400);
+  const other = new Client(base);
+  await other.login();
+  assert.equal((await other.get(`/api/materials/lookup/${codes[1]}`)).status, 404);
+});
+
+test('L-shaped subject folders are first-class, color-coded materials', async () => {
+  const c = new Client(base);
+  await c.login();
+  const folder = await c.post('/api/materials', { kind: 'folder', title: '수학 오답 L자파일', subject: '수학', folder_color: '#7FAEDB', location: '책상 오른쪽' });
+  assert.equal(folder.status, 201);
+  assert.match(folder.data.code, /^F-[2-9A-HJ-NP-Z]{5}$/);
+  assert.equal(folder.data.kind, 'folder');
+  assert.equal(folder.data.folder_color, '#7FAEDB');
+  const changed = await c.patch(`/api/materials/${folder.data.id}`, { folder_color: '#A99AE0' });
+  assert.equal(changed.data.folder_color, '#A99AE0');
+});
+
+test('existing tasks can be assigned individual page ranges in one request and stay linked to book progress', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = studyToday();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '수학 유형서', pages_total: 240 })).data;
+  const a = (await c.post('/api/tasks', { title: '유형서 1단원 복습', due_date: day })).data;
+  const b = (await c.post('/api/tasks', { title: '유형서 2단원 복습', due_date: addDays(day, 1) })).data;
+  const linked = await c.post(`/api/materials/${book.id}/link-tasks`, {
+    assignments: [
+      { task_id: a.id, page_from: 1, page_to: 30 },
+      { task_id: b.id, page_from: 31, page_to: 55 },
+    ],
+  });
+  assert.equal(linked.status, 200);
+  assert.equal(linked.data.linked, 2);
+  const tasks = (await c.get(`/api/materials/${book.id}/tasks`)).data;
+  assert.equal(tasks.find((x) => x.id === a.id).material_page_to, 30);
+  assert.equal(tasks.find((x) => x.id === b.id).material_page_from, 31);
+  await c.patch(`/api/tasks/${a.id}`, { completed: true });
+  assert.equal((await c.get(`/api/materials/lookup/${book.code}`)).data.pages_done, 30);
+  const sitting = (await c.post(`/api/materials/${book.id}/start`, {})).data;
+  await c.post(`/api/materials/sessions/${sitting.id}/finish`, { page_to: 60 });
+  assert.equal((await c.get(`/api/materials/${book.id}/tasks`)).data.find((x) => x.id === b.id).completed, true);
+});
