@@ -185,7 +185,7 @@ export default function HomeCamera() {
           {!cameraStream && <div className="home-camera-preview-empty"><CameraOff size={25} /><span>연결하면 카메라가 켜져요</span></div>}
         </div>
 
-        {!active && !connecting ? (
+        {!active && !connecting && !cameraStream ? (
           <form className="home-camera-join" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
             <label htmlFor="home-camera-code">라즈베리파이 연결 코드</label>
             <input id="home-camera-code" autoCapitalize="characters" autoCorrect="off" autoComplete="off"
