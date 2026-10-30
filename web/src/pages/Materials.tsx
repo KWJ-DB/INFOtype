@@ -16,7 +16,7 @@ import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useTo
 import { useSession } from '../lib/session';
 
 
-type Draft = Partial<Material> & { kind: Kind; title: string };
+type Draft = Partial<Material> & { kind: Kind; title: string; label_code?: string };
 
 /** Just two states on screen: 미완료 (not started or in progress) and 완료 (finished, or put away). */
 const isDone = (s: Status | undefined) => s === 'done' || s === 'filed';
@@ -428,6 +428,7 @@ export default function Materials() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
   const [labels, setLabels] = useState<Material[] | null>(null);
+  const [bookLabelsOpen, setBookLabelsOpen] = useState(false);
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const toast = useToast();
   const recodedLegacyWorksheets = useRef(false);
@@ -457,7 +458,11 @@ export default function Materials() {
   async function onScanned(code: string, viaCamera: boolean) {
     setScanning(false);
     try {
-      const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      const found = await get<Material | { reservedLabel: true; code: string }>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      if ('reservedLabel' in found && found.reservedLabel) {
+        setEditing({ kind: 'book', title: '', code: found.code, label_code: found.code });
+        return;
+      }
       setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
       const isbn = code.replace(/[^0-9X]/gi, '');
@@ -482,6 +487,7 @@ export default function Materials() {
           <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
+          <button className="btn" onClick={() => setBookLabelsOpen(true)}><Printer /> 책 라벨 미리 발급</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 라벨 인쇄</button>
         </div>
       </div>
@@ -534,8 +540,46 @@ export default function Materials() {
       {editing && <MaterialDialog draft={editing} onClose={() => { setEditing(null); void refetch(); }} onPrint={(m) => setLabels([m])} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
       {labels && <LabelsDialog items={labels} onClose={() => setLabels(null)} />}
+      {bookLabelsOpen && <BookLabelBatchDialog onClose={() => setBookLabelsOpen(false)} onCreated={(items) => { setBookLabelsOpen(false); setLabels(items); }} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
     </div>
+  );
+}
+
+
+function BookLabelBatchDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (items: Material[]) => void }) {
+  const run = useAction();
+  const [count, setCount] = useState(48);
+  return (
+    <Dialog
+      title="책 바코드 미리 발급"
+      onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" onClick={async () => {
+        const result = await run(() => post<{ labels: { id: string; code: string }[] }>('/api/materials/book-labels/batch', { count }), `미등록 책 라벨 ${count}장을 만들었어요.`);
+        if (result) {
+          const items = result.labels.map((label) => ({
+            id: label.id,
+            code: label.code,
+            title: '등록 전 책',
+            subject: '책',
+            kind: 'book',
+            status: 'new',
+            location: '',
+          } as Material));
+          onCreated(items);
+        }
+      }}>발급하고 인쇄</button></>}
+    >
+      <div className="stack">
+        <p className="small muted">먼저 랜덤 바코드를 여러 장 인쇄해 빈 책에 붙여 두세요. 나중에 앱에서 바코드를 스캔하고 책 이름을 저장하면 해당 라벨이 그 책에 연결돼요.</p>
+        <Field label="발급할 라벨 수">
+          <select className="input" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+            {[24, 48, 72, 96, 144, 192, 240, 300].map((n) => <option key={n} value={n}>{n}장</option>)}
+          </select>
+        </Field>
+        <small className="muted">발급된 라벨은 내 계정에만 예약돼요. 아직 책에 연결하지 않은 라벨은 다시 인쇄할 수 있어요.</small>
+      </div>
+    </Dialog>
   );
 }
 
@@ -590,6 +634,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
       </>
     }>
       <form id="mat-form" className="stack" onSubmit={save}>
+        {d.label_code && !saved && <p className="small muted">미리 붙인 라벨 {d.label_code}을 이 책에 연결해 등록해요. 등록 후에는 이 바코드로 바로 찾을 수 있어요.</p>}
         {isBook && (
           <div className="mat-cover-preview">
             <MatThumb m={{ kind: 'book', title: d.title, subject: d.subject ?? '', cover_url: coverPhoto ?? d.cover_url ?? '' }} large />
