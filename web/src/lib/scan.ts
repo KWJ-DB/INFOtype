@@ -93,33 +93,39 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
   type FocusSettings = MediaTrackSettings & { focusDistance?: number };
   const caps = (track.getCapabilities?.() ?? {}) as Caps;
   const focusModes = caps.focusMode ?? [];
-  const focusMode = focusModes.includes('continuous')
-    ? 'continuous'
-    : focusModes.includes('single-shot') ? 'single-shot' : undefined;
+  const focusModeCandidates = focusModes.length
+    ? ['continuous', 'single-shot'].filter((mode) => focusModes.includes(mode))
+    : ['continuous', 'single-shot'];
 
   // Ask autofocus to prioritize the center of the preview, where the scan guide sits.
-  // Some UVC webcams expose focusMode but reject pointsOfInterest, so retry without it.
+  // Some UVC webcams do not report focusMode in getCapabilities(), so probe the
+  // standard autofocus modes and gracefully fall back when the driver rejects them.
   async function autofocus(): Promise<boolean> {
-    if (!focusMode) return false;
-    try {
-      await track.applyConstraints({
-        advanced: [{
-          focusMode,
-          pointsOfInterest: [{ x: 0.5, y: 0.5 }],
-        } as MediaTrackConstraintSet],
-      });
-      return true;
-    } catch {
+    for (const mode of focusModeCandidates) {
       try {
-        await track.applyConstraints({ advanced: [{ focusMode } as MediaTrackConstraintSet] });
+        await track.applyConstraints({
+          advanced: [{
+            focusMode: mode,
+            pointsOfInterest: [{ x: 0.5, y: 0.5 }],
+          } as MediaTrackConstraintSet],
+        });
         return true;
       } catch {
-        return false;
+        try {
+          await track.applyConstraints({ advanced: [{ focusMode: mode } as MediaTrackConstraintSet] });
+          return true;
+        } catch {
+          // Try the next standard autofocus mode.
+        }
       }
     }
+    return false;
   }
 
-  if (focusMode) await autofocus().catch(() => false);
+  const autofocusAtOpen = await autofocus().catch(() => false);
+  if (!autofocusAtOpen && !focusModes.includes('manual')) {
+    console.info('[INFOtype scanner] Camera does not expose a working autofocus mode.');
+  }
 
   const focusRange = caps.focusDistance;
   const focusSetting = (track.getSettings() as FocusSettings).focusDistance;
@@ -233,7 +239,9 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     focus: {
       autofocus,
       distance: focusDistance,
-      supported: Boolean(focusMode || focusDistance),
+      // Always show a retry action: some UVC drivers accept focus constraints
+      // even when they omit focusMode from getCapabilities().
+      supported: true,
     },
   };
 }
