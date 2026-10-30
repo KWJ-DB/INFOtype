@@ -1576,3 +1576,22 @@ test('existing tasks can be assigned to a book in bulk with explicit page ranges
   });
   assert.equal(forbidden.status, 400);
 });
+
+test('app website passkey handoff creates an account-bound short-lived ticket', async () => {
+  const c = new Client(base);
+  const uid = await c.login();
+  const response = await c.post('/api/auth/native-step-up-ticket', {});
+  assert.equal(response.status, 200);
+  assert.equal(typeof response.data.ticket, 'string');
+  assert.ok(response.data.ticket.length >= 32);
+  assert.equal(response.data.expiresIn, 120);
+
+  const other = new Client(base);
+  await other.login();
+  const denied = await other.post('/api/auth/native-step-up-exchange', { ticket: response.data.ticket });
+  assert.equal(denied.status, 401);
+
+  const anonymous = new Client(base);
+  const unauthenticated = await anonymous.post('/api/auth/native-step-up-ticket', {});
+  assert.equal(unauthenticated.status, 401);
+});
