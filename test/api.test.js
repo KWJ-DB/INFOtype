@@ -1622,6 +1622,7 @@ test('preprinted random labels can be claimed once by materials or L-files and r
     reserved_code: generated.data.codes[1],
   })).data;
   assert.equal(folder.code, generated.data.codes[1]);
+  assert.equal((await c.get('/api/materials/folders/lookup/' + encodeURIComponent(folder.code))).data.id, folder.id);
 
   const added = await c.post('/api/materials/folders/' + folder.id + '/items', {
     material_ids: [book.id],
@@ -1648,6 +1649,7 @@ test('preprinted random labels can be claimed once by materials or L-files and r
   const other = new Client(base);
   await other.login();
   assert.equal((await other.get('/api/materials/folders/' + folder.id + '/items')).status, 404);
+  assert.equal((await other.get('/api/materials/folders/lookup/' + encodeURIComponent(folder.code))).status, 404);
   const otherFolder = (await other.post('/api/materials/folders', { name: '다른 계정 파일' })).data;
   const crossAccount = await other.post('/api/materials/folders/' + otherFolder.id + '/items', { material_ids: [book.id] });
   assert.equal(crossAccount.status, 400);
