@@ -210,9 +210,14 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
   const end = task.material_page_to ?? taskEnd(task.title);
   if (end == null) return;
   const m = await one('SELECT id, kind, pages_total, pages_done, range_end FROM materials WHERE id=$1 AND user_id=$2', [task.material_id, userId]);
-  if (!m || (m.pages_done ?? 0) >= end) return;
-  const done = Boolean(m.pages_total && end >= m.pages_total);
-  await exec(`UPDATE materials SET pages_done=$2, status=CASE WHEN $3 THEN 'done' WHEN status='new' THEN 'doing' ELSE status END, updated_at=now() WHERE id=$1`, [m.id, end, done]);
+  if (!m) return;
+  const reached = Math.max(m.pages_done ?? 0, end);
+  if ((m.pages_done ?? 0) < reached) {
+    const done = Boolean(m.pages_total && reached >= m.pages_total);
+    await exec(`UPDATE materials SET pages_done=$2, status=CASE WHEN $3 THEN 'done' WHEN status='new' THEN 'doing' ELSE status END, updated_at=now() WHERE id=$1`, [m.id, reached, done]);
+  }
+  // Completing a later range also completes any earlier linked tasks now covered.
+  await tickCoveredTasks(userId, m.id, reached);
 }
 
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
