@@ -217,14 +217,28 @@ function PassRow({ m, onDone }: { m: Material; onDone: () => void }) {
 }
 
 /** A QR code for a label: phones read it from any angle and much more reliably than a thin barcode. */
-function Qr({ value }: { value: string }) {
+function Qr({ value, onReady, onError }: { value: string; onReady?: (value: string) => void; onError?: (value: string) => void }) {
   const [svg, setSvg] = useState('');
+  const readyRef = useRef(onReady);
+  const errorRef = useRef(onError);
+  readyRef.current = onReady;
+  errorRef.current = onError;
   useEffect(() => {
     let alive = true;
-    void import('qrcode').then((QR) => QR.toString(value, { type: 'svg', errorCorrectionLevel: 'M', margin: 2, color: { dark: '#000000', light: '#ffffff' } })).then((s) => { if (alive) setSvg(s); });
+    setSvg('');
+    void import('qrcode')
+      .then((QR) => QR.toString(value, { type: 'svg', errorCorrectionLevel: 'H', margin: 3, color: { dark: '#000000', light: '#ffffff' } }))
+      .then((s) => {
+        if (!alive) return;
+        setSvg(s);
+        readyRef.current?.(value);
+      })
+      .catch(() => {
+        if (alive) errorRef.current?.(value);
+      });
     return () => { alive = false; };
   }, [value]);
-  return <span className="label-qr" aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <span className="label-qr" aria-label={`QR ${value}`} data-qr-ready={svg ? 'true' : 'false'} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 /** A cover photo shrunk to book proportions (cropped from the middle) as a small JPEG. */
@@ -685,14 +699,22 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
   const [picked, setPicked] = useState(() => new Set(items.map((m) => m.id)));
   const chosen = items.filter((m) => picked.has(m.id));
   const [size, setSize] = useState<'normal' | 'small' | 'flag'>(() => { try { return (localStorage.getItem('label-size') as 'normal' | 'small' | 'flag') || 'normal'; } catch { return 'normal'; } });
+  const [readyCodes, setReadyCodes] = useState<Set<string>>(() => new Set());
+  const [failedCodes, setFailedCodes] = useState<Set<string>>(() => new Set());
   const pick = (v: typeof size) => { setSize(v); try { localStorage.setItem('label-size', v); } catch { /* ignore */ } };
+  const markReady = (code: string) => {
+    setReadyCodes((old) => old.has(code) ? old : new Set(old).add(code));
+    setFailedCodes((old) => { if (!old.has(code)) return old; const next = new Set(old); next.delete(code); return next; });
+  };
+  const markFailed = (code: string) => setFailedCodes((old) => new Set(old).add(code));
+  const qrReady = chosen.length > 0 && chosen.every((m) => readyCodes.has(m.code)) && !chosen.some((m) => failedCodes.has(m.code));
   const tips = {
     normal: 'A4 한 장에 24개(3×8). QR과 바코드가 같이 들어가요. 잘라서 프린트 오른쪽 위나 책 표지 안쪽에 붙여 주세요.',
     small: 'A4 한 장에 65개(5×13), 3.5×2cm짜리 QR 라벨. 여백이 없으면 뒷면 구석이나 문제 사이 빈칸에 붙여요.',
     flag: '종이 밖으로 튀어나오는 깃발형. 왼쪽 칸만 프린트 가장자리에 붙이고, 나머지는 점선에서 반으로 접어 서로 붙이세요. 앞뒤 어느 쪽으로도 찍혀요.',
   } as const;
   return (
-    <Dialog title="바코드 라벨 인쇄" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" disabled={!chosen.length} onClick={() => window.print()}><Printer /> {chosen.length}장 인쇄</button></>}>
+    <Dialog title="바코드 라벨 인쇄" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" disabled={!qrReady} onClick={() => window.print()}><Printer /> {qrReady ? `${chosen.length}장 인쇄` : failedCodes.size ? 'QR 생성 실패' : 'QR 준비 중…'}</button></>}>
       <div className="stack">
         <div className="row-wrap" role="radiogroup" aria-label="라벨 크기">
           {([['normal', '기본'], ['small', '작게'], ['flag', '깃발형']] as const).map(([v, l]) => (
@@ -700,6 +722,7 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
           ))}
         </div>
         <p className="small muted">{tips[size]}</p>
+        {!qrReady && <p className="small muted" role="status">{failedCodes.size ? 'QR을 만들지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.' : 'QR 코드를 준비하고 있어요. 준비가 끝나면 인쇄 버튼이 활성화돼요.'}</p>}
         <div className="mat-pick">
           {items.map((m) => (
             <label key={m.id} className="check small"><input type="checkbox" checked={picked.has(m.id)} onChange={() => setPicked((s) => { const n = new Set(s); n.has(m.id) ? n.delete(m.id) : n.add(m.id); return n; })} /> {m.code} {m.title}</label>
@@ -711,12 +734,12 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
           {chosen.map((m) => size === 'flag' ? (
             <div key={m.id} className="label label-flag">
               <span className="flag-glue">붙이는 곳</span>
-              <div className="flag-face"><Qr value={m.code} /><b>{m.code}</b></div>
-              <div className="flag-face flag-back"><Qr value={m.code} /><b>{m.code}</b></div>
+              <div className="flag-face"><Qr value={m.code} onReady={markReady} onError={markFailed} /><b>{m.code}</b></div>
+              <div className="flag-face flag-back"><Qr value={m.code} onReady={markReady} onError={markFailed} /><b>{m.code}</b></div>
             </div>
           ) : (
             <div key={m.id} className={`label label-${size}`}>
-              <Qr value={m.code} />
+              <Qr value={m.code} onReady={markReady} onError={markFailed} />
               <div className="label-side">
                 {size === 'normal' && <Barcode value={m.code} height={34} />}
                 <div className="label-text"><b>{m.code}</b>{size === 'normal' && m.kind !== 'book' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}</div>
