@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, CheckCircle2, Home, MapPin, Play, Square } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, MapPin, Play, Square } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Scanner } from './Materials';
@@ -56,6 +56,10 @@ export default function HomeStation() {
     }
     try {
       const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      if (item.kind !== 'book') {
+        setMessage('등록된 책 QR 라벨을 스캔해 주세요.');
+        return;
+      }
       await patch(`/api/materials/${item.id}`, { location: destination });
       setMessage(`✓ ${item.title} → ${destination}`);
       navigator.vibrate?.(45);
