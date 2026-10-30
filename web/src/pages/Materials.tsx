@@ -587,6 +587,15 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
       </>
     }>
       <form id="mat-form" className="stack" onSubmit={save}>
+        {!saved && draft.reserved_code && (
+          <div className="field"><span>이 바코드를 무엇에 붙였나요?</span>
+            <div className="row-wrap">
+              {([['book', '책'], ['print', '프린트'], ['other', '기타']] as const).map(([value, label]) => (
+                <button type="button" key={value} className={'btn btn-sm' + (d.kind === value ? ' btn-primary' : '')} aria-pressed={d.kind === value} onClick={() => set('kind', value)}>{label}</button>
+              ))}
+            </div>
+          </div>
+        )}
         {isBook && (
           <div className="mat-cover-preview">
             <MatThumb m={{ kind: 'book', title: d.title, subject: d.subject ?? '', cover_url: coverPhoto ?? d.cover_url ?? '' }} large />
@@ -888,6 +897,10 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
   const [ready, setReady] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<Set<string>>(new Set());
   const printReady = codes.length > 0 && codes.every((code) => ready.has(code)) && failed.size === 0;
+  async function loadExisting() {
+    const result = await run(() => get<{ code: string }[]>('/api/materials/labels/available'), '미사용 바코드를 불러왔어요.');
+    if (result) { setCodes(result.map((item) => item.code)); setReady(new Set()); setFailed(new Set()); }
+  }
   async function generate() {
     const result = await run(() => post<{ codes: string[] }>('/api/materials/labels/batch', { count }), '새 바코드를 만들었어요.');
     if (result) { setCodes(result.codes); setReady(new Set()); setFailed(new Set()); }
@@ -906,6 +919,7 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
         <div className="row-wrap">
           <Field label="출력 개수"><input className="input" type="number" min={1} max={500} value={count} onChange={(e) => setCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} style={{ width: 110 }} /></Field>
           <button type="button" className="btn btn-primary" onClick={() => void generate()}>새 바코드 만들기</button>
+          <button type="button" className="btn" onClick={() => void loadExisting()}>미사용 바코드 다시 불러오기</button>
         </div>
         {codes.length > 0 && <p className="small muted" role="status">{codes.length}개를 만들었어요. 자료에 연결되기 전까지는 미사용 코드로 보관돼요.</p>}
         {failed.size > 0 && <p className="small danger-text">일부 바코드를 그리지 못했어요. 새로 만들어 다시 인쇄해 주세요.</p>}
