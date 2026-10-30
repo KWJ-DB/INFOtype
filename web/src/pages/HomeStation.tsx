@@ -239,6 +239,7 @@ export default function HomeStation() {
           {cameraState === 'connected' && (
             <div className="home-station-pair-connected" role="status"><Wifi size={17} /> 아이폰 후면 카메라 연결 완료 · 아래 기능에서 책을 스캔할 수 있어요.</div>
           )}
+          {cameraState === 'error' && !cameraRoom && cameraError && <p className="home-station-pair-error" role="alert">{cameraError}</p>}
           <div className="home-station-actions">
             <button type="button" className="home-station-action location" onClick={() => { void unlockScanSound(); setMode('location'); setMessage('책을 옮길 위치를 선택한 뒤 책 QR을 스캔하세요.'); }}>
               <MapPin size={38} strokeWidth={1.8} /><b>위치 변경</b><span>보관 위치를 선택하고 책을 스캔</span>
