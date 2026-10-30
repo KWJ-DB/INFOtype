@@ -13,7 +13,7 @@ import { QrStepUpHost } from './components/QrStepUp';
 import { ActiveSittingBar } from './pages/materials-common';
 import { post } from './lib/api';
 import { Shell } from './components/Shell';
-import { AuthPage } from './pages/Auth';
+import { AuthPage, NativeStepUpPage } from './pages/Auth';
 import { Skeleton } from './components/ui';
 import OpenInBrowser from './pages/OpenInBrowser';
 import SharedProject from './pages/SharedProject';
@@ -83,6 +83,7 @@ export function App() {
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
   const [welcome, setWelcome] = useState<{ name: string; avatar?: string | null } | null>(null);
   const [locking, setLocking] = useState(() => !isNativeApp && !isUnlocked());
+  const nativeStepUp = new URLSearchParams(window.location.search).get('nativeStepUp') === '1';
 
   useEffect(() => {
     if (isNativeApp || !locking || isLoading) return;
@@ -140,6 +141,12 @@ export function App() {
       </div>
     );
   }
+  if (nativeStepUp) {
+    return me && me.passkeyCount > 0
+      ? <NativeStepUpPage />
+      : <NativeStepUpPage expired />;
+  }
+
   if (!me || me.passkeyCount === 0) {
     return (
       <>
