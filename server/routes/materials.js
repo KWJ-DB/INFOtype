@@ -1,6 +1,6 @@
 // @ts-check
 import { Router } from 'express';
-import { exec, many, one } from '../db/pool.js';
+import { exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, diffDays, studyDate, todayKST } from '../lib/dates.js';
 import { getUser, userSettings } from '../lib/accounts.js';
@@ -23,6 +23,8 @@ const fields = z.object({
   title: zTitle(200, '이름'),
   subject: zText(40).default(''),
   isbn: z.string().trim().max(20).default('').transform((v) => v.replace(/[^0-9X]/gi, '').toUpperCase()),
+  // A pre-generated, unassigned book label scanned from a physical sticker.
+  label_code: z.string().trim().regex(/^B-[2-9A-HJ-NP-Z]{5}$/).optional(),
   author: zText(120).default(''),
   publisher: zText(120).default(''),
   // A picture from a book service, or the photo taken in the app (/api/materials/<id>/cover?v=…).
@@ -297,8 +299,13 @@ export const scanActions = {
        ORDER BY (upper(code)=$2) DESC, (isbn<>'' AND isbn=$3) DESC LIMIT 1`,
       [userId, raw, isbn, String(code || '').trim()],
     );
-    if (!row) throw notFound('등록된 자료가 없어요.');
-    return row;
+    if (row) return row;
+    const spare = await one(
+      `SELECT code FROM material_book_labels WHERE user_id=$1 AND code=$2 AND material_id IS NULL`,
+      [userId, raw],
+    );
+    if (spare) return { unassignedLabel: true, kind: 'book', code: spare.code };
+    throw notFound('등록된 자료가 없어요.');
   },
   /**
    * Text read from a photo of a page → the items it most likely is (up to 3, best first):
@@ -551,11 +558,58 @@ router.get('/isbn/:isbn', async (req, res) => {
   throw notFound(config.nlApiKey || process.env.NL_API_KEY ? '이 ISBN의 책 정보를 찾지 못했어요. 직접 입력해 주세요.' : '책 정보를 찾지 못했어요. 국립중앙도서관 API 키(NL_API_KEY)를 넣으면 국내 책도 찾을 수 있어요.');
 });
 
+/** Generate a batch of random book labels before the student has chosen which books to attach them to. */
+router.post('/book-labels', async (req, res) => {
+  const { count } = parse(z.object({ count: z.number().int().min(1).max(240).default(48) }), req.body ?? {});
+  const userId = req.session.userId;
+  const codes = [];
+  for (let attempt = 0; codes.length < count && attempt < count * 20; attempt++) {
+    const code = randomMaterialCode('B');
+    const used = await one(
+      `SELECT 1 FROM materials WHERE user_id=$1 AND code=$2
+       UNION ALL
+       SELECT 1 FROM material_book_labels WHERE user_id=$1 AND code=$2 LIMIT 1`,
+      [userId, code],
+    );
+    if (used) continue;
+    const row = await one(
+      `INSERT INTO material_book_labels(id,user_id,code) VALUES($1,$2,$3)
+       ON CONFLICT (user_id,code) DO NOTHING RETURNING code`,
+      [uuid(), userId, code],
+    );
+    if (row) codes.push(row.code);
+  }
+  if (codes.length !== count) throw badRequest('라벨 번호를 충분히 만들지 못했어요. 다시 시도해 주세요.');
+  res.status(201).json({ codes });
+});
+
 router.post('/', async (req, res) => {
   const b = parse(fields, req.body);
   const userId = req.session.userId;
   const n = Number((await one('SELECT count(*)::int AS c FROM materials WHERE user_id=$1', [userId]))?.c || 0);
   if (n >= 5000) throw badRequest('자료는 5000개까지 등록할 수 있어요.');
+
+  if (b.label_code) {
+    if (b.kind !== 'book') throw badRequest('책 라벨은 책 등록에만 연결할 수 있어요.');
+    const id = uuid();
+    const row = await tx(async (client) => {
+      const claimed = await one(
+        `UPDATE material_book_labels SET material_id=$3
+          WHERE user_id=$1 AND code=$2 AND material_id IS NULL RETURNING code`,
+        [userId, b.label_code, id],
+        client,
+      );
+      if (!claimed) throw badRequest('이미 등록했거나 사용할 수 없는 책 라벨이에요.');
+      return one(
+        `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
+         VALUES($1,$2,'book',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING ${COLS}`,
+        [id, userId, b.label_code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
+        client,
+      );
+    });
+    return res.status(201).json(row);
+  }
+
   // Two quick adds at once could pick the same number: try again with the next one.
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = await nextCode(userId, b.kind);
