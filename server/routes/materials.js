@@ -21,7 +21,7 @@ const STATUS = /** @type {const} */ (['new', 'doing', 'done', 'filed']);
 const fields = z.object({
   kind: z.enum(['print', 'book', 'other', 'folder']).default('print'),
   // A previously printed, unassigned book label. Only valid for this account and only once.
-  label_code: z.string().trim().regex(/^B-[2-9A-HJ-NP-Z]{5}$/).optional().default(''),
+  label_code: z.union([z.literal(''), z.string().trim().regex(/^B-[2-9A-HJ-NP-Z]{5}$/)]).default(''),
   title: zTitle(200, '이름'),
   subject: zText(40).default(''),
   isbn: z.string().trim().max(20).default('').transform((v) => v.replace(/[^0-9X]/gi, '').toUpperCase()),
