@@ -2389,3 +2389,21 @@ button.tp-row:hover { background: var(--surface-2); }
 .nfc-box { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
 .nfc-url { font-size: 12px; word-break: break-all; user-select: all; }
 .nfc-steps { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+
+
+/* Raspberry Pi / desktop home station: use the camera's native landscape shape,
+   show the whole frame, and give the scanner enough physical screen area. */
+@media (min-width: 641px) {
+  .scan-page {
+    width: min(900px, 100%);
+    max-width: 900px;
+  }
+  .scan-page .scan-box {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: min(68vh, 620px);
+  }
+  .scan-page .scan-box video {
+    object-fit: contain;
+  }
+}
