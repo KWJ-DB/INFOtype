@@ -3496,8 +3496,8 @@ h3 { font-size: 16px; }
 /* The interactive week stays untouched; this print-only grid is composed to fit a single A4 landscape sheet. */
 .schedule-print-sheet { display: none; }
 @media print {
-  @page { size: A4 landscape; margin: 5mm; }
-  html, body { width: 287mm !important; height: 200mm !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  body:has(.schedule-print-sheet) { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #172033 !important; }
+  body:has(.schedule-print-sheet) .schedule-print-sheet { page: schedule !important; }
   body:has(.schedule-print-sheet) * { visibility: hidden !important; }
   body:has(.schedule-print-sheet) .schedule-print-sheet,
   body:has(.schedule-print-sheet) .schedule-print-sheet * { visibility: visible !important; }
