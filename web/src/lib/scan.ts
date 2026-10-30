@@ -38,25 +38,39 @@ async function zxingReader() {
     lib.BarcodeFormat.QR_CODE, lib.BarcodeFormat.CODE_128, lib.BarcodeFormat.EAN_13, lib.BarcodeFormat.EAN_8,
     lib.BarcodeFormat.CODE_39, lib.BarcodeFormat.UPC_A, lib.BarcodeFormat.DATA_MATRIX,
   ]);
-  hints.set(lib.DecodeHintType.TRY_HARDER, true);
-  const reader = new lib.MultiFormatReader();
-  reader.setHints(hints);
-  return (canvas: HTMLCanvasElement): string | null => {
-    try {
-      const bitmap = new lib.BinaryBitmap(new lib.HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
-      return reader.decode(bitmap).getText();
-    } catch {
-      return null; // nothing in this frame
-    } finally {
-      reader.reset();
-    }
+  const makeReader = (tryHarder: boolean) => {
+    const reader = new lib.MultiFormatReader();
+    const readerHints = new Map(hints);
+    if (tryHarder) readerHints.set(lib.DecodeHintType.TRY_HARDER, true);
+    reader.setHints(readerHints);
+    return (canvas: HTMLCanvasElement): string | null => {
+      try {
+        const bitmap = new lib.BinaryBitmap(new lib.HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
+        return reader.decode(bitmap).getText();
+      } catch {
+        return null; // nothing in this frame
+      } finally {
+        reader.reset();
+      }
+    };
   };
+  // The normal reader is much lighter on small ARM CPUs. Keep a thorough fallback
+  // for difficult/angled labels, but do not run it on every preview frame.
+  const fast = makeReader(false);
+  const thorough = makeReader(true);
+  return (canvas: HTMLCanvasElement, tryHarder = false): string | null =>
+    (tryHarder ? thorough : fast)(canvas);
 }
 
 export async function startScanner(video: HTMLVideoElement, onHit: Hit, options: { continuous?: boolean } = {}): Promise<ScanControls> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    video: {
+      facingMode: { ideal: 'environment' },
+      width: { ideal: 1920, max: 1920 },
+      height: { ideal: 1080, max: 1080 },
+      frameRate: { ideal: 30, max: 30 },
+    },
   });
   const track = stream.getVideoTracks()[0];
   type Caps = MediaTrackCapabilities & { torch?: boolean; zoom?: { min: number; max: number }; focusMode?: string[] };
@@ -71,6 +85,12 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
 
   const native = await nativeDetector();
   const zxing = await zxingReader();
+  const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4;
+  const scanDelayMs = lowPowerDevice ? 180 : 90;
+  const settings = track.getSettings();
+  console.info(
+    `[INFOtype scanner] ${track.label || 'camera'} · ${settings.width ?? '?'}×${settings.height ?? '?'} · ${settings.frameRate ?? '?'}fps · ${native ? 'native detector' : 'ZXing'}`,
+  );
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   let stopped = false;
@@ -98,14 +118,17 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     if (stopped) return;
     if (video.readyState >= 2 && video.videoWidth) {
       frame++;
-      // Most frames: the middle band where the box is, at full detail. Every 3rd: the whole picture; every 5th: sideways.
-      const which = frame % 5 === 0 ? 'turn' : frame % 3 === 0 ? 'full' : 'middle';
+      // Keep the live preview responsive on 4-core ARM boards: scan the center
+      // most often, and inspect the full/rotated image less frequently.
+      const which = lowPowerDevice
+        ? frame % 8 === 0 ? 'turn' : frame % 4 === 0 ? 'full' : 'middle'
+        : frame % 5 === 0 ? 'turn' : frame % 3 === 0 ? 'full' : 'middle';
       const c = which === 'middle' ? grab(0.1, 0.2, 0.8, 0.6, 1400) : which === 'full' ? grab(0, 0, 1, 1, 1280) : grab(0.15, 0.1, 0.7, 0.8, 1200, true);
       let text: string | null = null;
       if (native) {
         try { text = (await native.detect(c))[0]?.rawValue ?? null; } catch { /* fall through to ZXing */ }
       }
-      if (!text) text = zxing(c);
+      if (!text) text = zxing(c, frame % (lowPowerDevice ? 8 : 3) === 0);
       if (text && !stopped) {
         const clean = text.trim();
         if (!continuous) {
@@ -120,7 +143,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
         }
       }
     }
-    setTimeout(() => void tick(), 90);
+    setTimeout(() => void tick(), scanDelayMs);
   };
 
   function stop() {
