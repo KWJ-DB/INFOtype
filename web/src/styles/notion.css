@@ -2521,3 +2521,164 @@ button.tp-row:hover { background: var(--surface-2); }
   .home-station-action { min-height:165px; border-radius:18px; }
   .home-station-camera { padding:10px; }
 }
+
+
+/* Compact, no-scroll Raspberry Pi kiosk layout (all controls remain in one viewport). */
+.home-station {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  padding: 10px clamp(14px, 2.4vw, 30px) 8px;
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) 14px;
+  gap: 8px;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--ink);
+}
+.home-station-header { min-height: 40px; height: 40px; }
+.home-station-brand { gap: 9px; }
+.home-station-brand b { font-size: 16px; }
+.home-station-brand small { font-size: 9px; }
+.home-station-mark { width: 32px; height: 32px; border-radius: 9px; font-size: 18px; }
+.home-station-back { min-height: 34px; padding: 6px 11px; font-size: 13px; }
+.home-station-content {
+  width: min(1040px, 100%);
+  max-width: 1040px;
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  gap: 10px;
+  overflow: hidden;
+}
+.home-station-screen-home {
+  align-content: center;
+  grid-template-rows: auto auto auto;
+  gap: clamp(10px, 2vh, 18px);
+}
+.home-station-welcome > span { margin-bottom: 4px; font-size: 10px; }
+.home-station-welcome h1 { font-size: clamp(25px, 3vw, 34px); letter-spacing: -1px; }
+.home-station-welcome p { margin-top: 4px; font-size: 13px; }
+.home-station-active { min-height: 48px; padding: 9px 13px; border-radius: 12px; gap: 10px; }
+.home-station-active > span:nth-child(2) { gap: 2px; }
+.home-station-active b { font-size: 14px; }
+.home-station-active small { font-size: 11px; }
+.home-station-actions { gap: 12px; }
+.home-station-action {
+  min-height: clamp(125px, 22vh, 170px);
+  padding: clamp(16px, 2.4vw, 25px);
+  gap: 8px;
+  border-radius: 17px;
+}
+.home-station-action > svg { width: 28px; height: 28px; }
+.home-station-action b { font-size: clamp(21px, 2.3vw, 27px); }
+.home-station-action span { font-size: 13px; }
+.home-station-status {
+  min-height: 18px;
+  max-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.home-station-footer { margin: 0; padding: 0; font-size: 9px; line-height: 14px; }
+.home-station-screen-location {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-content: stretch;
+}
+.home-station-screen-location .home-station-welcome h1,
+.home-station-screen-study .home-station-welcome h1 { font-size: clamp(23px, 2.6vw, 30px); }
+.home-station-screen-location .home-station-welcome p,
+.home-station-screen-study .home-station-welcome p { margin-top: 3px; font-size: 12px; }
+.home-station-location-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  border-radius: 12px;
+}
+.home-station-location-picker > label { display: none; }
+.home-station-location-picker select { min-width: 0; min-height: 40px; height: 40px; padding: 6px 10px; border-radius: 9px; font-size: 14px; }
+.home-station-location-picker form { min-width: 0; gap: 6px; }
+.home-station-location-picker input { min-width: 0; min-height: 40px; height: 40px; padding: 6px 9px; border-radius: 9px; font-size: 12px; }
+.home-station-location-picker form button { min-width: 54px; border-radius: 9px; font-size: 12px; }
+.home-station-camera {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  height: 100%;
+  padding: 7px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+.home-station-camera > .stack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
+}
+.home-station-camera .scan-box {
+  width: auto;
+  height: 100%;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+}
+.home-station-camera .scan-box video { width: 100%; height: 100%; object-fit: contain; }
+.home-station-camera .stack > p,
+.home-station-camera .stack > .field { display: none !important; }
+.home-station-screen-study {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.home-station-screen-study .home-station-study-card {
+  align-self: center;
+  width: min(600px, 100%);
+  max-height: 100%;
+  gap: 9px;
+  padding: clamp(16px, 2.5vw, 24px);
+  border-radius: 16px;
+  overflow: auto;
+}
+.home-station-screen-study .home-station-study-card h2 { font-size: clamp(22px, 2.6vw, 29px); }
+.home-station-screen-study .home-station-study-card input { min-height: 50px; height: 50px; font-size: 24px; }
+.home-station-screen-study .home-station-primary,
+.home-station-screen-study .home-station-secondary { min-height: 48px; font-size: 15px; }
+.home-station-screen-study .home-station-camera { min-height: 0; }
+@media (max-height: 620px) {
+  .home-station { padding-top: 6px; padding-bottom: 5px; gap: 5px; grid-template-rows: 34px minmax(0,1fr) 10px; }
+  .home-station-header { min-height: 34px; height: 34px; }
+  .home-station-mark { width: 28px; height: 28px; }
+  .home-station-screen-home { gap: 8px; }
+  .home-station-action { min-height: 112px; padding: 13px; }
+  .home-station-location-picker select,
+  .home-station-location-picker input,
+  .home-station-location-picker form button { min-height: 34px; height: 34px; }
+  .home-station-status { min-height: 15px; max-height: 17px; }
+  .home-station-footer { display: none; }
+}
+@media (max-width: 700px) {
+  .home-station { padding: 8px 10px; }
+  .home-station-screen-home { gap: 10px; }
+  .home-station-actions { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .home-station-action { min-height: 116px; padding: 12px; border-radius: 13px; gap: 6px; }
+  .home-station-action b { font-size: 19px; }
+  .home-station-action span { font-size: 11px; }
+  .home-station-location-picker { grid-template-columns: 1fr; }
+  .home-station-location-picker form { display: none; }
+  .home-station-camera { padding: 4px; }
+}
