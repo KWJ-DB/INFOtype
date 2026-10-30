@@ -16,7 +16,8 @@ export default function HomeStation() {
   const [newLocation, setNewLocation] = useState('');
   const [selected, setSelected] = useState<Material | null>(null);
   const [page, setPage] = useState(0);
-  const [message, setMessage] = useState('책 라벨을 카메라에 보여 주세요.');
+  const [scanKey, setScanKey] = useState(0);
+  const [message, setMessage] = useState('무엇을 할까요?');
   const locations = useMemo(() => [...new Set(settings.materialLocations ?? [])], [settings.materialLocations]);
 
   const { data: active, isLoading: activeLoading, refetch: refreshActive } = useQuery({
@@ -74,12 +75,14 @@ export default function HomeStation() {
       const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
       if (item.kind !== 'book') {
         setMessage('등록된 책 QR 라벨을 스캔해 주세요.');
+        setScanKey((key) => key + 1);
         return;
       }
       setSelected(item);
       setMessage(`${item.title}을(를) 찾았어요.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '등록된 책을 찾지 못했어요.');
+      setScanKey((key) => key + 1);
     }
   }
 
@@ -190,7 +193,7 @@ export default function HomeStation() {
               <button type="button" className="home-station-secondary" onClick={() => { setSelected(null); setMessage('다른 책을 스캔하세요.'); }}>다른 책 스캔</button>
             </div>
           ) : (
-            <div className="home-station-camera"><Scanner manualEntry={false} hint="등록된 책의 QR·바코드를 카메라에 보여 주세요." onCode={(code) => { void findBook(code); }} /></div>
+            <div className="home-station-camera"><Scanner key={scanKey} manualEntry={false} hint="등록된 책의 QR·바코드를 카메라에 보여 주세요." onCode={(code) => { void findBook(code); }} /></div>
           )}
           <p className="home-station-status" role="status">{message}</p>
         </section>
