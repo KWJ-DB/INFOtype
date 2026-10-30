@@ -77,6 +77,9 @@ function WeekView() {
   const range = rangeFor(visible, settings);
   const hasTop = visible.some((d) => topRow(d.allDay).length > 0);
   const scale = 1.05;
+  // Keep the entire visible time span inside the printable A4 landscape grid.
+  const printScale = Math.min(scale, 520 / Math.max(1, range.end - range.start));
+  const printColumnHeight = (range.end - range.start) * printScale;
   const freeTotal = visible.reduce((s, d) => s + d.freeMinutes, 0);
   const today = todayKST();
 
@@ -171,14 +174,15 @@ function WeekView() {
                 ))}
               </div>
             ))}
-            <HourLabels range={range} scale={scale} />
+            <HourLabels range={range} scale={scale} printScale={printScale} />
             {visible.map((d) => (
-              <div key={d.date} data-date={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{ height: (range.end - range.start) * scale }}>
+              <div key={d.date} data-date={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{ height: (range.end - range.start) * scale, '--print-height': `${printColumnHeight}px` } as React.CSSProperties}>
                 <DayColumn
                   day={d}
                   settings={settings}
                   range={range}
                   scale={scale}
+                  printScale={printScale}
                   compact
                   showNow
                   onBlock={(b) => onBlock(b, d)}
