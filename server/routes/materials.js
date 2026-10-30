@@ -96,9 +96,9 @@ const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url
 /** Unassigned labels can be printed in advance and later attached to any book, worksheet or folder. */
 router.get('/labels/available', async (req, res) => {
   res.json(await many(
-    \`SELECT code, created_at FROM material_label_codes
+    `SELECT code, created_at FROM material_label_codes
       WHERE user_id=$1 AND assigned_material_id IS NULL AND assigned_folder_id IS NULL
-      ORDER BY created_at DESC LIMIT 1000\`,
+      ORDER BY created_at DESC LIMIT 1000`,
     [req.session.userId],
   ));
 });
@@ -113,15 +113,15 @@ router.post('/labels/batch', async (req, res) => {
       for (let attempt = 0; attempt < 40; attempt++) {
         const candidate = randomReservedLabelCode();
         const used = await one(
-          \`SELECT 1 FROM materials WHERE user_id=$1 AND (code=$2 OR $2=ANY(alt_codes))
-           UNION ALL SELECT 1 FROM material_folders WHERE user_id=$1 AND code=$2 LIMIT 1\`,
+          `SELECT 1 FROM materials WHERE user_id=$1 AND (code=$2 OR $2=ANY(alt_codes))
+           UNION ALL SELECT 1 FROM material_folders WHERE user_id=$1 AND code=$2 LIMIT 1`,
           [userId, candidate],
           client,
         );
         if (used) continue;
         const inserted = await one(
-          \`INSERT INTO material_label_codes(id,user_id,code) VALUES($1,$2,$3)
-           ON CONFLICT (user_id,code) DO NOTHING RETURNING code\`,
+          `INSERT INTO material_label_codes(id,user_id,code) VALUES($1,$2,$3)
+           ON CONFLICT (user_id,code) DO NOTHING RETURNING code`,
           [uuid(), userId, candidate],
           client,
         );
@@ -661,16 +661,16 @@ router.post('/', async (req, res) => {
   const id = uuid();
   const examId = await ownExam(userId, b.exam_id);
   const insertValues = (code) => [id, userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, examId, b.range_end];
-  const insertSql = \`INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
+  const insertSql = `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
-    ON CONFLICT (user_id, code) DO NOTHING RETURNING \${COLS}\`;
+    ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`;
 
   if (reservedCode) {
     const row = await tx(async (client) => {
       const claimed = await one(
-        \`UPDATE material_label_codes SET assigned_material_id=$3, assigned_at=now()
+        `UPDATE material_label_codes SET assigned_material_id=$3, assigned_at=now()
           WHERE user_id=$1 AND code=$2 AND assigned_material_id IS NULL AND assigned_folder_id IS NULL
-          RETURNING code\`,
+          RETURNING code`,
         [userId, reservedCode, id],
         client,
       );
@@ -779,13 +779,13 @@ const folderPatchFields = folderFields.omit({ reserved_code: true }).partial();
 /** Subject-specific physical L-files: a folder can contain many catalogued papers and books. */
 router.get('/folders', async (req, res) => {
   res.json(await many(
-    \`SELECT f.id, f.code, f.name, f.subject, f.color, f.location, f.note, f.created_at, f.updated_at,
+    `SELECT f.id, f.code, f.name, f.subject, f.color, f.location, f.note, f.created_at, f.updated_at,
             count(i.material_id)::int AS item_count
        FROM material_folders f
        LEFT JOIN material_folder_items i ON i.folder_id=f.id
       WHERE f.user_id=$1
       GROUP BY f.id
-      ORDER BY f.subject, f.name, f.created_at DESC\`,
+      ORDER BY f.subject, f.name, f.created_at DESC`,
     [req.session.userId],
   ));
 });
@@ -798,17 +798,17 @@ router.post('/folders', async (req, res) => {
   const folder = await tx(async (client) => {
     if (b.reserved_code) {
       const claimed = await one(
-        \`UPDATE material_label_codes SET assigned_folder_id=$3, assigned_at=now()
+        `UPDATE material_label_codes SET assigned_folder_id=$3, assigned_at=now()
           WHERE user_id=$1 AND code=$2 AND assigned_material_id IS NULL AND assigned_folder_id IS NULL
-          RETURNING code\`,
+          RETURNING code`,
         [userId, b.reserved_code, id],
         client,
       );
       if (!claimed) throw badRequest('이 바코드는 준비된 라벨이 아니거나 이미 다른 자료에 연결됐어요.');
     }
     return one(
-      \`INSERT INTO material_folders(id,user_id,code,name,subject,color,location,note)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *\`,
+      `INSERT INTO material_folders(id,user_id,code,name,subject,color,location,note)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
       [id, userId, code, b.name, b.subject, b.color, b.location, b.note],
       client,
     );
@@ -824,10 +824,10 @@ router.patch('/folders/:id', async (req, res) => {
   const allowed = new Set(['name', 'subject', 'color', 'location', 'note']);
   if (keys.some((key) => !allowed.has(key))) throw badRequest('수정할 수 없는 항목이에요.');
   const values = keys.map((key) => b[key]);
-  const set = keys.map((key, index) => \`\${key}=$\${index + 3}\`).join(', ');
+  const set = keys.map((key, index) => `${key}=$${index + 3}`).join(', ');
   const folder = await one(
-    \`UPDATE material_folders SET \${set}, updated_at=now()
-      WHERE id=$1 AND user_id=$2 RETURNING *\`,
+    `UPDATE material_folders SET ${set}, updated_at=now()
+      WHERE id=$1 AND user_id=$2 RETURNING *`,
     [req.params.id, req.session.userId, ...values],
   );
   if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
@@ -839,10 +839,10 @@ router.get('/folders/:id/items', async (req, res) => {
   const folder = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
   res.json(await many(
-    \`SELECT m.*, i.pocket, i.note AS folder_note, i.sort AS folder_sort, i.created_at AS added_at
+    `SELECT m.*, i.pocket, i.note AS folder_note, i.sort AS folder_sort, i.created_at AS added_at
        FROM material_folder_items i JOIN materials m ON m.id=i.material_id
       WHERE i.user_id=$1 AND i.folder_id=$2
-      ORDER BY i.sort, i.created_at, m.title\`,
+      ORDER BY i.sort, i.created_at, m.title`,
     [req.session.userId, req.params.id],
   ));
 });
@@ -862,9 +862,9 @@ router.post('/folders/:id/items', async (req, res) => {
   await tx(async (client) => {
     for (const materialId of material_ids) {
       await exec(
-        \`INSERT INTO material_folder_items(user_id,folder_id,material_id,pocket,note)
+        `INSERT INTO material_folder_items(user_id,folder_id,material_id,pocket,note)
          VALUES($1,$2,$3,$4,$5)
-         ON CONFLICT(folder_id,material_id) DO UPDATE SET pocket=EXCLUDED.pocket, note=EXCLUDED.note\`,
+         ON CONFLICT(folder_id,material_id) DO UPDATE SET pocket=EXCLUDED.pocket, note=EXCLUDED.note`,
         [req.session.userId, req.params.id, materialId, pocket, note],
         client,
       );
@@ -876,8 +876,8 @@ router.post('/folders/:id/items', async (req, res) => {
 router.delete('/folders/:id/items/:materialId', async (req, res) => {
   if (!isId(req.params.id) || !isId(req.params.materialId)) throw notFound('자료를 찾을 수 없어요.');
   const deleted = await exec(
-    \`DELETE FROM material_folder_items i USING material_folders f
-      WHERE i.folder_id=f.id AND f.user_id=$1 AND i.folder_id=$2 AND i.material_id=$3\`,
+    `DELETE FROM material_folder_items i USING material_folders f
+      WHERE i.folder_id=f.id AND f.user_id=$1 AND i.folder_id=$2 AND i.material_id=$3`,
     [req.session.userId, req.params.id, req.params.materialId],
   );
   if (!deleted) throw notFound('파일 안의 자료를 찾을 수 없어요.');
