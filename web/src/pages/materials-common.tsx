@@ -9,10 +9,10 @@ import { Dialog, Field, useAction } from '../components/ui';
  * kept apart so the 자료함 page itself loads only when opened.
  */
 
-export type Kind = 'print' | 'book' | 'other';
+export type Kind = 'print' | 'book' | 'other' | 'folder' | 'packet';
 export type Status = 'new' | 'doing' | 'done' | 'filed';
 export type Material = {
-  id: string; kind: Kind; code: string; title: string; subject: string; isbn: string; author: string; publisher: string;
+  id: string; kind: Kind; code: string; title: string; subject: string; isbn: string; author: string; publisher: string; color: string; folder_id?: string | null;
   cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
   lent_to: string; note: string; created_at: string; updated_at?: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
   target_date?: string | null; pass_no?: number;
