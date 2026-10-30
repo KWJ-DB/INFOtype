@@ -421,7 +421,7 @@ router.get('/:id/days', async (req, res) => {
 router.get('/:id/tasks', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
   res.json(await many(
-    `SELECT id, title, due_date::text AS due_date, completed, start_time FROM tasks WHERE user_id=$1 AND material_id=$2
+    `SELECT id, title, due_date::text AS due_date, completed, start_time, material_page_from, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2
       ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 40`,
     [req.session.userId, req.params.id],
   ));
@@ -637,6 +637,117 @@ router.post('/randomize-worksheet-codes', async (req, res) => {
     if (!saved) throw badRequest('학습지 번호 재발급 중 충돌이 발생했어요. 다시 시도해 주세요.');
   }
   res.json({ updated: changed.length });
+});
+
+/** Create a batch of blank, reusable book labels before any book is registered. */
+router.post('/labels/batch', async (req, res) => {
+  const { count } = parse(z.object({ count: z.number().int().min(1).max(300) }), req.body);
+  const userId = req.session.userId;
+  const made = [];
+  for (let i = 0; i < count; i++) {
+    let saved = false;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const code = randomMaterialCode('B');
+      const row = await one(
+        `INSERT INTO material_label_codes(id,user_id,kind,code)
+         VALUES($1,$2,'book',$3) ON CONFLICT(user_id,code) DO NOTHING RETURNING code`,
+        [uuid(), userId, code],
+      );
+      if (row) { made.push(row.code); saved = true; break; }
+    }
+    if (!saved) throw badRequest('빈 책 라벨을 만들지 못했어요. 다시 시도해 주세요.');
+  }
+  res.status(201).json({ labels: made, count: made.length });
+});
+
+/** Unassigned, already-reserved labels: reprint them without generating new codes. */
+router.get('/labels/available', async (req, res) => {
+  const limit = Math.min(300, Math.max(1, Number(req.query.limit) || 120));
+  res.json(await many(
+    `SELECT code, created_at FROM material_label_codes
+      WHERE user_id=$1 AND state='available' ORDER BY created_at, id LIMIT $2`,
+    [req.session.userId, limit],
+  ));
+});
+
+/** Check whether a scanned preprinted book label can still be assigned. */
+router.get('/labels/available/:code', async (req, res) => {
+  const code = String(req.params.code || '').trim().toUpperCase();
+  const row = await one(
+    "SELECT code FROM material_label_codes WHERE user_id=$1 AND code=$2 AND state='available'",
+    [req.session.userId, code],
+  );
+  if (!row) throw notFound('사용할 수 있는 미리 출력 책 라벨이 아니에요.');
+  res.json({ available: true, code: row.code });
+});
+
+/** Add or move multiple materials into one physical L-file. */
+router.post('/:id/contents', async (req, res) => {
+  const { material_ids } = parse(z.object({ material_ids: z.array(z.string().uuid()).min(1).max(200) }), req.body);
+  const folder = await one("SELECT id FROM materials WHERE id=$1 AND user_id=$2 AND kind='folder'", [req.params.id, req.session.userId]);
+  if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
+  const ids = [...new Set(material_ids)].filter((id) => id !== folder.id);
+  const rows = await many(
+    "SELECT id, kind FROM materials WHERE user_id=$1 AND id=ANY($2::uuid[]) AND kind<>'folder'",
+    [req.session.userId, ids],
+  );
+  if (rows.length !== ids.length) throw badRequest('내 자료함에 있는 책·자료집·프린트만 넣을 수 있어요.');
+  await tx(async (client) => {
+    for (const id of ids) await exec('UPDATE materials SET folder_id=$1, updated_at=now() WHERE id=$2 AND user_id=$3', [folder.id, id, req.session.userId], client);
+  });
+  res.json({ assigned: ids.length, contents: await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND folder_id=$2 ORDER BY subject,title,created_at`, [req.session.userId, folder.id]) });
+});
+
+/** Contents of one L-file. */
+router.get('/:id/contents', async (req, res) => {
+  const folder = await one("SELECT id FROM materials WHERE id=$1 AND user_id=$2 AND kind='folder'", [req.params.id, req.session.userId]);
+  if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
+  res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND folder_id=$2 ORDER BY subject,title,created_at`, [req.session.userId, folder.id]));
+});
+
+/** Remove one sheet/book from an L-file without deleting the material itself. */
+router.delete('/:id/contents/:itemId', async (req, res) => {
+  const folder = await one("SELECT id FROM materials WHERE id=$1 AND user_id=$2 AND kind='folder'", [req.params.id, req.session.userId]);
+  if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
+  await exec('UPDATE materials SET folder_id=NULL, updated_at=now() WHERE id=$1 AND user_id=$2 AND folder_id=$3', [req.params.itemId, req.session.userId, folder.id]);
+  res.json({ ok: true });
+});
+
+/** Assign several existing homework tasks to this book/packet with explicit ranges. */
+router.post('/:id/assign-tasks', async (req, res) => {
+  const { assignments } = parse(z.object({
+    assignments: z.array(z.object({
+      task_id: z.string().uuid(),
+      page_from: z.number().int().min(0).max(5000),
+      page_to: z.number().int().min(0).max(5000),
+    }).refine((x) => x.page_to >= x.page_from, '끝 쪽은 시작 쪽보다 작을 수 없어요.')).min(1).max(100),
+  }), req.body);
+  const material = await one("SELECT id, kind FROM materials WHERE id=$1 AND user_id=$2 AND kind IN ('book','packet')", [req.params.id, req.session.userId]);
+  if (!material) throw notFound('책이나 자료집을 찾을 수 없어요.');
+  const ids = [...new Set(assignments.map((x) => x.task_id))];
+  if (ids.length !== assignments.length) throw badRequest('같은 할 일을 두 번 선택했어요.');
+  const rows = await many('SELECT id, material_id FROM tasks WHERE user_id=$1 AND id=ANY($2::uuid[])', [req.session.userId, ids]);
+  if (rows.length !== ids.length) throw badRequest('내 계정에 있는 할 일만 연결할 수 있어요.');
+  if (rows.some((x) => x.material_id && x.material_id !== material.id)) throw badRequest('다른 책에 이미 연결된 할 일이 있어요. 먼저 기존 연결을 해제해 주세요.');
+  await tx(async (client) => {
+    for (const item of assignments) {
+      await exec(
+        'UPDATE tasks SET material_id=$1, material_page_from=$2, material_page_to=$3, updated_at=now() WHERE id=$4 AND user_id=$5',
+        [material.id, item.page_from, item.page_to, item.task_id, req.session.userId],
+        client,
+      );
+    }
+  });
+  res.json({ assigned: assignments.length });
+});
+
+/** Remove a task from a book without deleting the task itself. */
+router.delete('/:id/tasks/:taskId', async (req, res) => {
+  await exec(
+    'UPDATE tasks SET material_id=NULL, material_page_from=NULL, material_page_to=NULL, updated_at=now() WHERE id=$1 AND user_id=$2 AND material_id=$3',
+    [req.params.taskId, req.session.userId, req.params.id],
+  );
+  res.json({ ok: true });
 });
 
 router.patch('/:id', async (req, res) => {
