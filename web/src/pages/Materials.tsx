@@ -898,7 +898,7 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
       {createPortal(
         <div className={`label-sheet ls-${size}`} aria-hidden>
           {chosen.map((m) => size === 'qr' ? (
-            <div key={m.id} className="label label-qr-only">
+            <div key={m.id} className={`label label-qr-only ${m.kind === 'folder' ? 'label-material-folder' : ''}`} style={m.kind === 'folder' ? { '--folder-color': m.folder_color || '#8B9ACB' } as React.CSSProperties : undefined}>
               <div className="label-qr-frame">
                 <Qr value={m.code} readinessKey={`${m.id}:qr-only`} onReady={markReady} onError={markFailed} />
               </div>
