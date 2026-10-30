@@ -3539,9 +3539,15 @@ h3 { font-size: 16px; }
     left: 0 !important;
     right: 0 !important;
     top: 0 !important;
-    height: var(--day-height) !important;
-    transform: scaleY(var(--print-scale)) !important;
-    transform-origin: top left !important;
+    height: var(--print-height) !important;
+  }
+  .schedule-page .week-scroll .tl-block,
+  .schedule-page .week-scroll .tl-free {
+    top: var(--print-top) !important;
+    height: var(--print-height) !important;
+  }
+  .schedule-page .week-scroll .timeline-hours {
+    height: var(--print-height) !important;
   }
   .schedule-page .week-scroll .tl-block,
   .schedule-page .week-scroll .tl-free,
