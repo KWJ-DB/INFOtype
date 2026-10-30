@@ -1,6 +1,6 @@
 // @ts-check
 import { Router } from 'express';
-import { exec, many, one } from '../db/pool.js';
+import { exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, diffDays, studyDate, todayKST } from '../lib/dates.js';
 import { getUser, userSettings } from '../lib/accounts.js';
@@ -15,11 +15,11 @@ import { parse, z, zText, zTitle } from '../lib/validate.js';
  */
 const router = Router();
 
-const PREFIX = /** @type {const} */ ({ print: 'P', book: 'B', other: 'M' });
+const PREFIX = /** @type {const} */ ({ print: 'P', book: 'B', other: 'M', folder: 'F', packet: 'D' });
 const STATUS = /** @type {const} */ (['new', 'doing', 'done', 'filed']);
 
 const fields = z.object({
-  kind: z.enum(['print', 'book', 'other']).default('print'),
+  kind: z.enum(['print', 'book', 'other', 'folder', 'packet']).default('print'),
   title: zTitle(200, '이름'),
   subject: zText(40).default(''),
   isbn: z.string().trim().max(20).default('').transform((v) => v.replace(/[^0-9X]/gi, '').toUpperCase()),
@@ -29,6 +29,8 @@ const fields = z.object({
   cover_url: z.union([z.literal(''), z.string().url().max(500), z.string().regex(/^\/api\/materials\/[0-9a-f-]{36}\/cover\?v=\d+$/)]).default(''),
   received_on: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
   status: z.enum(STATUS).default('new'),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i).default('#8AA6D9'),
+  folder_id: z.union([z.literal(''), z.null(), z.string().uuid()]).transform((v) => v || null).default(null),
   location: zText(80).default(''),
   pages_total: z.number().int().min(0).max(5000).nullable().default(null),
   pages_done: z.number().int().min(0).max(5000).nullable().default(null),
@@ -64,6 +66,7 @@ function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
 
 /** Letters and digits that cannot be mistaken for each other (no 0/O, 1/I). */
 const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const createFields = fields.extend({ label_code: z.string().trim().max(20).default('') });
 
 /** Random five-character code; excludes characters that look alike (0/O, 1/I). */
 function randomMaterialCode(/** @type {string} */ prefix) {
@@ -75,14 +78,14 @@ function randomMaterialCode(/** @type {string} */ prefix) {
  * Books and worksheets get random codes (B-7K3QX / P-4H8TM).
  * Other material types retain their existing sequential M-0001 style.
  */
-async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
+async function nextCode(/** @type {string} */ userId, /** @type {keyof typeof PREFIX} */ kind) {
   const p = PREFIX[kind];
-  if (kind === 'book' || kind === 'print') return randomMaterialCode(p);
+  if (kind !== 'other') return randomMaterialCode(p);
   const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+$`]);
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
 
-const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
+const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, color, folder_id, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
   (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date, created_at, updated_at`;
 
 router.get('/', async (req, res) => {
@@ -189,7 +192,7 @@ export function taskEnd(/** @type {string} */ title) {
  * the book's own task for the day is then not made again, and finishing them moves the book forward.
  */
 export async function linkExistingTasks(/** @type {string} */ userId, /** @type {string | null} */ materialId = null) {
-  const mats = await many(`SELECT id, title FROM materials WHERE user_id=$1 AND status NOT IN ('filed') ${materialId ? 'AND id=$2' : ''}`, materialId ? [userId, materialId] : [userId]);
+  const mats = await many(`SELECT id, title FROM materials WHERE user_id=$1 AND kind IN ('book','packet') AND status NOT IN ('filed') ${materialId ? 'AND id=$2' : ''}`, materialId ? [userId, materialId] : [userId]);
   const named = mats.map((m) => ({ id: m.id, key: plain(m.title) })).filter((m) => m.key.length >= 3).sort((a, b) => b.key.length - a.key.length);
   if (!named.length) return 0;
   const tasks = await many(`SELECT id, title FROM tasks WHERE user_id=$1 AND material_id IS NULL AND due_date >= $2::date - 60`, [userId, todayKST()]);
@@ -204,10 +207,10 @@ export async function linkExistingTasks(/** @type {string} */ userId, /** @type 
 
 /** A finished task for a book: its last page becomes the page reached (never backwards). */
 export async function progressFromTask(/** @type {string} */ userId, /** @type {any} */ task) {
-  const end = taskEnd(task.title);
+  const end = task.material_page_to ?? taskEnd(task.title);
   if (end == null) return;
   const m = await one('SELECT id, kind, pages_total, pages_done, range_end FROM materials WHERE id=$1 AND user_id=$2', [task.material_id, userId]);
-  if (!m || (m.pages_done ?? 0) >= end) return;
+  if (!m || !['book', 'packet'].includes(m.kind) || (m.pages_done ?? 0) >= end) return;
   const done = Boolean(m.pages_total && end >= m.pages_total);
   await exec(`UPDATE materials SET pages_done=$2, status=CASE WHEN $3 THEN 'done' WHEN status='new' THEN 'doing' ELSE status END, updated_at=now() WHERE id=$1`, [m.id, end, done]);
 }
@@ -215,9 +218,9 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
   if (pageTo == null) return;
-  const open = await many('SELECT id, title FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
+  const open = await many('SELECT id, title, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
   for (const t of open) {
-    const end = taskEnd(t.title);
+    const end = t.material_page_to ?? taskEnd(t.title);
     if (end != null && end <= pageTo) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1', [t.id]);
   }
 }
@@ -353,7 +356,7 @@ export const scanActions = {
     if (b.units?.length) await exec('UPDATE material_units SET done=true, done_at=now() WHERE user_id=$1 AND material_id=$2 AND id = ANY($3::uuid[]) AND NOT done', [userId, s.material_id, b.units]);
     const units = await one('SELECT count(*)::int AS total, count(*) FILTER (WHERE done)::int AS done FROM material_units WHERE material_id=$1', [s.material_id]);
     const finished = b.done === true
-      || (s.kind === 'book' && s.pages_total && pageTo != null && pageTo >= s.pages_total)
+      || (['book', 'packet'].includes(s.kind) && s.pages_total && pageTo != null && pageTo >= s.pages_total)
       // Followed by 단원 only: done when the last one is ticked.
       || (!s.pages_total && Number(units?.total) > 0 && units?.done === units?.total);
     await exec(
@@ -552,17 +555,43 @@ router.get('/isbn/:isbn', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const b = parse(fields, req.body);
+  const b = parse(createFields, req.body);
   const userId = req.session.userId;
   const n = Number((await one('SELECT count(*)::int AS c FROM materials WHERE user_id=$1', [userId]))?.c || 0);
   if (n >= 5000) throw badRequest('자료는 5000개까지 등록할 수 있어요.');
-  // Two quick adds at once could pick the same number: try again with the next one.
-  for (let attempt = 0; attempt < 5; attempt++) {
+  if (b.folder_id) {
+    const folder = await one("SELECT id FROM materials WHERE id=$1 AND user_id=$2 AND kind='folder'", [b.folder_id, userId]);
+    if (!folder) throw badRequest('연결할 L자파일을 찾을 수 없어요.');
+  }
+  if (b.kind === 'folder' && b.folder_id) throw badRequest('L자파일은 다른 L자파일 안에 넣을 수 없어요.');
+
+  const insert = async (code, client) => one(
+    `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,color,folder_id,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING ${COLS}`,
+    [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.color, b.folder_id, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
+    client,
+  );
+
+  if (b.label_code) {
+    if (b.kind !== 'book') throw badRequest('미리 출력한 책 라벨은 책을 등록할 때만 쓸 수 있어요.');
+    const row = await tx(async (client) => {
+      const label = await one("SELECT id FROM material_label_codes WHERE user_id=$1 AND code=$2 AND state='available' FOR UPDATE", [userId, b.label_code.toUpperCase()], client);
+      if (!label) throw badRequest('사용할 수 있는 미리 출력 라벨이 아니에요. 다른 계정의 코드인지, 이미 등록했는지 확인해 주세요.');
+      const created = await insert(b.label_code.toUpperCase(), client);
+      await exec("UPDATE material_label_codes SET state='assigned', material_id=$3, assigned_at=now() WHERE id=$1 AND user_id=$2", [label.id, userId, created.id], client);
+      return created;
+    });
+    return res.status(201).json(row);
+  }
+
+  // Two quick adds at once can pick the same code: retry the random code if a collision occurs.
+  for (let attempt = 0; attempt < 8; attempt++) {
     const code = await nextCode(userId, b.kind);
     const row = await one(
-      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
-      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
+      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,color,folder_id,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+       ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
+      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.color, b.folder_id, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
     );
     if (row) return res.status(201).json(row);
   }
@@ -614,10 +643,14 @@ router.patch('/:id', async (req, res) => {
   const old = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
   if (!old) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
+  if (b.folder_id) {
+    const folder = await one("SELECT id FROM materials WHERE id=$1 AND user_id=$2 AND kind='folder' AND id<>$3", [b.folder_id, req.session.userId, old.id]);
+    if (!folder) throw badRequest('연결할 L자파일을 찾을 수 없어요.');
+  }
   res.json(await one(
-    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,updated_at=now()
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,color=$11,folder_id=$12,location=$13,pages_total=$14,pages_done=$15,lent_to=$16,note=$17,alt_codes=$18,page_text=$19,progress_unit=$20,target_date=$21,exam_id=$22,range_end=$23,updated_at=now()
      WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
-    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end],
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.color, b.folder_id, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end],
   ));
 });
 
