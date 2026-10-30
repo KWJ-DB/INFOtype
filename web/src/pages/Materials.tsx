@@ -144,10 +144,9 @@ type AssignableTask = {
 };
 
 function suggestedTaskRange(title: string) {
-  const match = /(?:p\\.?\\s*)?(\\d{1,4})\\s*[–~\\-]\\s*(\\d{1,4})\\s*(쪽|회|p)?/i.exec(title);
+  const match = /(?:p\.?\s*)?(\d{1,4})\s*[–~\-]\s*(\d{1,4})\s*(쪽|회|p)?/i.exec(title);
   return match ? { from: match[1], to: match[2] } : { from: '1', to: '' };
 }
-
 /** Assign several existing tasks to this book, with an independent page range for every task. */
 function AssignExistingTasksDialog({ m, onClose }: { m: Material; onClose: () => void }) {
   const qc = useQueryClient();
