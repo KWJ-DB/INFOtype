@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, FileText, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Camera, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { SplitDialog } from '../components/study';
@@ -16,7 +16,7 @@ import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useTo
 import { useSession } from '../lib/session';
 
 
-type Draft = Partial<Material> & { kind: Kind; title: string };
+type Draft = Partial<Material> & { kind: Kind; title: string; reserved_code?: string };
 
 /** Just two states on screen: 미완료 (not started or in progress) and 완료 (finished, or put away). */
 const isDone = (s: Status | undefined) => s === 'done' || s === 'filed';
@@ -403,9 +403,22 @@ export default function Materials() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
   const [labels, setLabels] = useState<Material[] | null>(null);
+  const [labelPoolOpen, setLabelPoolOpen] = useState(false);
+  const [foldersOpen, setFoldersOpen] = useState(false);
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const toast = useToast();
   const recodedLegacyWorksheets = useRef(false);
+
+  // A scanned, unused preprinted code returns here so its paper/book can be registered.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('label') || '';
+    if (!/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) return;
+    setEditing({ kind: 'other', title: '', reserved_code: code });
+    params.delete('label');
+    const query = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+  }, []);
 
   useEffect(() => {
     if (!data || recodedLegacyWorksheets.current) return;
@@ -435,6 +448,10 @@ export default function Materials() {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
       setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
+      if (/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
+        setEditing({ kind: 'other', title: '', reserved_code: code });
+        return;
+      }
       const isbn = code.replace(/[^0-9X]/gi, '');
       if (/^(97[89]\d{10}|\d{9}[\dX])$/i.test(isbn)) {
         // A book that is not in the list yet: start adding it with what the ISBN tells us.
@@ -457,7 +474,9 @@ export default function Materials() {
           <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
-          <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 라벨 인쇄</button>
+          <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 등록된 라벨</button>
+          <button className="btn" onClick={() => setLabelPoolOpen(true)}><Printer /> 빈 바코드 미리 출력</button>
+          <button className="btn" onClick={() => setFoldersOpen(true)}><FolderOpen /> L자파일 관리</button>
         </div>
       </div>
 
@@ -509,6 +528,8 @@ export default function Materials() {
       {editing && <MaterialDialog draft={editing} onClose={() => { setEditing(null); void refetch(); }} onPrint={(m) => setLabels([m])} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
       {labels && <LabelsDialog items={labels} onClose={() => setLabels(null)} />}
+      {labelPoolOpen && <LabelPoolDialog onClose={() => setLabelPoolOpen(false)} />}
+      {foldersOpen && <MaterialFoldersDialog materials={data ?? []} onClose={() => setFoldersOpen(false)} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
     </div>
   );
@@ -544,15 +565,16 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
     const row = await run(async () => {
       const r = await (saved ? patch<Material>(`/api/materials/${draft.id}`, body) : post<Material>('/api/materials', body));
       return coverPhoto ? put<Material>(`/api/materials/${r.id}/cover`, { data: coverPhoto }) : r;
-    }, saved ? '저장했어요.' : '추가했어요. 라벨을 인쇄해 붙여 두세요.');
+    }, saved ? '저장했어요.' : draft.reserved_code ? '미리 출력한 바코드에 자료를 연결했어요.' : '추가했어요. 라벨을 인쇄해 붙여 두세요.');
     if (row) {
       void qc.invalidateQueries({ queryKey: ['materials'] });
-      if (!saved) onPrint(row);
+      if (!saved && !draft.reserved_code) onPrint(row);
       onClose();
     }
   }
 
   const isBook = d.kind === 'book';
+  const visibleCode = saved ? draft.code : d.reserved_code;
   return (
     <Dialog title={saved ? `${draft.code} · ${KIND_LABEL[d.kind]}` : `${KIND_LABEL[d.kind]} 추가`} onClose={onClose} footer={
       <>
@@ -586,7 +608,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             </div>
           </div>
         )}
-        {saved && draft.code && <div className="mat-barcode"><Barcode value={draft.code} /><code>{draft.code}</code></div>}
+        {visibleCode && <div className="mat-barcode"><Barcode value={visibleCode} /><code>{visibleCode}</code></div>}
         {isBook && (
           <div className="row-wrap" style={{ alignItems: 'flex-end' }}>
             <Field label="ISBN (책 뒤 바코드)" className="grow"><input className="input" inputMode="numeric" value={d.isbn ?? ''} onChange={(e) => set('isbn', e.target.value)} placeholder="9788967471234" /></Field>
@@ -849,6 +871,199 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
 
 
 const shortDay = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
+
+type MaterialFolder = {
+  id: string; code: string; name: string; subject: string; color: string; location: string; note: string; item_count: number;
+};
+const FOLDER_COLORS: Record<string, string> = {
+  blue: '#4387db', red: '#df6262', orange: '#e18b3b', yellow: '#c9a52c',
+  green: '#39a477', purple: '#9870c9', gray: '#87909e',
+};
+
+/** Generate unassigned Code 128 stickers in bulk before attaching them to physical materials. */
+function LabelPoolDialog({ onClose }: { onClose: () => void }) {
+  const run = useAction();
+  const [count, setCount] = useState(65);
+  const [codes, setCodes] = useState<string[]>([]);
+  const [ready, setReady] = useState<Set<string>>(new Set());
+  const [failed, setFailed] = useState<Set<string>>(new Set());
+  const printReady = codes.length > 0 && codes.every((code) => ready.has(code)) && failed.size === 0;
+  async function generate() {
+    const result = await run(() => post<{ codes: string[] }>('/api/materials/labels/batch', { count }), '새 바코드를 만들었어요.');
+    if (result) { setCodes(result.codes); setReady(new Set()); setFailed(new Set()); }
+  }
+  return (
+    <Dialog title="빈 바코드 미리 출력" onClose={onClose} footer={
+      <>
+        <button type="button" className="btn" onClick={onClose}>닫기</button>
+        <button type="button" className="btn btn-primary" disabled={!printReady} onClick={() => window.print()}>
+          <Printer /> {printReady ? codes.length + '개 바코드 인쇄' : '바코드 준비 중…'}
+        </button>
+      </>
+    }>
+      <div className="stack">
+        <p className="small muted">책이나 프린트에 먼저 붙여 두세요. 나중에 카메라로 찍으면 이 코드에 자료 정보를 연결할 수 있어요. ISBN이 없어도 됩니다.</p>
+        <div className="row-wrap">
+          <Field label="출력 개수"><input className="input" type="number" min={1} max={500} value={count} onChange={(e) => setCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} style={{ width: 110 }} /></Field>
+          <button type="button" className="btn btn-primary" onClick={() => void generate()}>새 바코드 만들기</button>
+        </div>
+        {codes.length > 0 && <p className="small muted" role="status">{codes.length}개를 만들었어요. 자료에 연결되기 전까지는 미사용 코드로 보관돼요.</p>}
+        {failed.size > 0 && <p className="small danger-text">일부 바코드를 그리지 못했어요. 새로 만들어 다시 인쇄해 주세요.</p>}
+      </div>
+      {codes.length > 0 && createPortal(
+        <div className="label-sheet ls-small label-pool-sheet" aria-hidden>
+          {codes.map((code) => (
+            <div key={code} className="label label-small">
+              <div className="label-side">
+                <Barcode value={code} height={18} width={1.2} margin={1}
+                  readinessKey={code}
+                  onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
+                  onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
+                <div className="label-text"><b>{code}</b></div>
+              </div>
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </Dialog>
+  );
+}
+
+/** Manage physical subject L-files and their many catalogued papers/books. */
+function MaterialFoldersDialog({ materials, onClose }: { materials: Material[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const run = useAction();
+  const { data: folders, refetch: refreshFolders } = useQuery({
+    queryKey: ['material-folders'],
+    queryFn: () => get<MaterialFolder[]>('/api/materials/folders'),
+  });
+  const [selectedId, setSelectedId] = useState('');
+  const [name, setName] = useState('');
+  const [subject, setSubject] = useState('');
+  const [color, setColor] = useState('blue');
+  const [location, setLocation] = useState('');
+  const [note, setNote] = useState('');
+  const [reservedCode, setReservedCode] = useState('');
+  const [pocket, setPocket] = useState('');
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+  const selectedFolder = (folders ?? []).find((folder) => folder.id === selectedId);
+  const { data: contents, refetch: refreshContents } = useQuery({
+    queryKey: ['material-folder-items', selectedId],
+    queryFn: () => get<(Material & { pocket: string })[]>('/api/materials/folders/' + selectedId + '/items'),
+    enabled: Boolean(selectedId),
+  });
+  const contentIds = new Set((contents ?? []).map((item) => item.id));
+  const available = materials.filter((item) => !contentIds.has(item.id)
+    && (!search.trim() || [item.title, item.subject, item.code].some((value) => value.toLowerCase().includes(search.trim().toLowerCase()))));
+
+  async function createFolder(e: FormEvent) {
+    e.preventDefault();
+    const result = await run(() => post<MaterialFolder>('/api/materials/folders', {
+      name, subject, color, location, note, reserved_code: reservedCode.trim() || null,
+    }), 'L자파일을 등록했어요.');
+    if (result) {
+      setName(''); setSubject(''); setLocation(''); setNote(''); setReservedCode('');
+      setSelectedId(result.id);
+      await refreshFolders();
+    }
+  }
+  async function addItems() {
+    if (!selectedId || !chosen.length) return;
+    const result = await run(() => post('/api/materials/folders/' + selectedId + '/items', { material_ids: chosen, pocket }), '선택한 자료를 파일에 넣었어요.');
+    if (result) {
+      setChosen([]);
+      setPocket('');
+      await refreshContents();
+      await refreshFolders();
+    }
+  }
+  async function removeItem(id: string) {
+    if (await run(() => del('/api/materials/folders/' + selectedId + '/items/' + id), '파일에서 뺐어요.')) {
+      await refreshContents();
+      await refreshFolders();
+    }
+  }
+
+  return (
+    <Dialog title="과목별 L자파일" onClose={onClose}>
+      <div className="folder-manager">
+        <form className="folder-create stack-sm" onSubmit={createFolder}>
+          <b>새 L자파일 등록</b>
+          <div className="grid-2">
+            <Field label="파일 이름"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 수학 수행평가" required maxLength={120} /></Field>
+            <Field label="과목"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="수학" maxLength={40} /></Field>
+          </div>
+          <div className="grid-2">
+            <Field label="색상">
+              <select className="input" value={color} onChange={(e) => setColor(e.target.value)}>
+                <option value="blue">파랑</option><option value="red">빨강</option><option value="orange">주황</option>
+                <option value="yellow">노랑</option><option value="green">초록</option><option value="purple">보라</option><option value="gray">회색</option>
+              </select>
+            </Field>
+            <Field label="보관 위치"><input className="input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="책상 왼쪽" maxLength={80} /></Field>
+          </div>
+          <Field label="미리 출력한 바코드 코드 (선택)"><input className="input" value={reservedCode} onChange={(e) => setReservedCode(e.target.value.toUpperCase())} placeholder="I-7K3QX9M" maxLength={9} /></Field>
+          <Field label="메모"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="시험지 보관용" /></Field>
+          <button className="btn btn-primary" disabled={!name.trim()}>L자파일 등록</button>
+        </form>
+
+        <section className="folder-list">
+          <b>등록된 파일 {folders?.length ?? 0}개</b>
+          {(folders ?? []).map((folder) => (
+            <button type="button" key={folder.id} className={'folder-row' + (selectedId === folder.id ? ' selected' : '')} onClick={() => { setSelectedId(folder.id); setChosen([]); }}>
+              <i style={{ background: FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray }} />
+              <span><b>{folder.name}</b><small>{[folder.subject, folder.location, folder.code].filter(Boolean).join(' · ')}</small></span>
+              <strong>{folder.item_count}</strong>
+            </button>
+          ))}
+          {!folders?.length && <p className="small muted">과목별 L자파일을 등록하면 안에 넣은 자료를 함께 관리할 수 있어요.</p>}
+        </section>
+
+        {selectedFolder && (
+          <section className="folder-detail">
+            <div className="between">
+              <div><b>{selectedFolder.name}</b><small className="muted" style={{ display: 'block' }}>{[selectedFolder.subject, selectedFolder.location, selectedFolder.code].filter(Boolean).join(' · ')}</small></div>
+              <button type="button" className="btn btn-sm btn-danger" onClick={async () => {
+                if (!window.confirm('이 L자파일을 삭제할까요? 안의 실제 자료 기록은 삭제되지 않아요.')) return;
+                if (await run(() => del('/api/materials/folders/' + selectedFolder.id), 'L자파일을 삭제했어요.')) {
+                  setSelectedId('');
+                  await refreshFolders();
+                  void qc.invalidateQueries({ queryKey: ['material-folders'] });
+                }
+              }}>파일 삭제</button>
+            </div>
+            <div className="folder-detail-items">
+              {(contents ?? []).map((item) => (
+                <div className="folder-item" key={item.id}>
+                  <span><b>{item.title}</b><small>{[item.subject, item.code, item.location, item.pocket].filter(Boolean).join(' · ')}</small></span>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => void removeItem(item.id)} aria-label={item.title + ' 파일에서 빼기'}><X size={14} /></button>
+                </div>
+              ))}
+              {!contents?.length && <p className="small muted">아직 이 파일에 넣은 자료가 없어요.</p>}
+            </div>
+            <div className="folder-attach">
+              <b>기존 자료 넣기</b>
+              <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="자료 이름·과목·바코드 검색" />
+              <Field label="꽂아 둘 위치 (선택)"><input className="input" value={pocket} onChange={(e) => setPocket(e.target.value)} placeholder="예: 앞쪽, 1번 칸" /></Field>
+              <div className="folder-material-options">
+                {available.slice(0, 120).map((item) => (
+                  <label className="check small" key={item.id}>
+                    <input type="checkbox" checked={chosen.includes(item.id)} onChange={(e) => setChosen((old) => e.target.checked ? [...old, item.id] : old.filter((id) => id !== item.id))} />
+                    <span>{item.title}<small className="muted" style={{ display: 'block' }}>{[item.subject, item.code].filter(Boolean).join(' · ')}</small></span>
+                  </label>
+                ))}
+                {!available.length && <small className="muted">추가할 자료가 없어요.</small>}
+              </div>
+              <button type="button" className="btn btn-primary" disabled={!chosen.length} onClick={() => void addItems()}>{chosen.length}개 파일에 넣기</button>
+            </div>
+          </section>
+        )}
+      </div>
+    </Dialog>
+  );
+}
 
 /**
  * After a scan: where this book or printout was left last time, and the button to start.
