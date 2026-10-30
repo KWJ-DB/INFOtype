@@ -136,7 +136,7 @@ router.post('/native-step-up/verify', authLimiter, async (req, res) => {
   let result;
   try {
     result = await verifyAuthenticationResponse({
-      response: /** @type {import('@simplewebauthn/server').AuthenticationResponseJSON} */ (response),
+      response: /** @type {import('@simplewebauthn/server').AuthenticationResponseJSON} */ (/** @type {unknown} */ (response)),
       expectedChallenge: entry.challenge,
       expectedOrigin: config.baseUrl,
       expectedRPID: config.rpId,
