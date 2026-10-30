@@ -15,11 +15,11 @@ import { parse, z, zText, zTitle } from '../lib/validate.js';
  */
 const router = Router();
 
-const PREFIX = /** @type {const} */ ({ print: 'P', book: 'B', other: 'M' });
+const PREFIX = /** @type {const} */ ({ print: 'P', book: 'B', other: 'M', folder: 'F' });
 const STATUS = /** @type {const} */ (['new', 'doing', 'done', 'filed']);
 
 const fields = z.object({
-  kind: z.enum(['print', 'book', 'other']).default('print'),
+  kind: z.enum(['print', 'book', 'other', 'folder']).default('print'),
   // A previously printed, unassigned book label. Only valid for this account and only once.
   label_code: z.string().trim().regex(/^B-[2-9A-HJ-NP-Z]{5}$/).optional().default(''),
   title: zTitle(200, '이름'),
@@ -32,6 +32,7 @@ const fields = z.object({
   received_on: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
   status: z.enum(STATUS).default('new'),
   location: zText(80).default(''),
+  folder_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).default('#8B9ACB'),
   pages_total: z.number().int().min(0).max(5000).nullable().default(null),
   pages_done: z.number().int().min(0).max(5000).nullable().default(null),
   // Progress counted by page (p.120) or by 회차 (3회).
@@ -77,14 +78,14 @@ function randomMaterialCode(/** @type {string} */ prefix) {
  * Books and worksheets get random codes (B-7K3QX / P-4H8TM).
  * Other material types retain their existing sequential M-0001 style.
  */
-async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
+async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other' | 'folder'} */ kind) {
   const p = PREFIX[kind];
-  if (kind === 'book' || kind === 'print') return randomMaterialCode(p);
+  if (kind === 'book' || kind === 'print' || kind === 'folder') return randomMaterialCode(p);
   const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+$`]);
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
 
-const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
+const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, folder_color, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
   (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date, created_at, updated_at`;
 
 router.get('/', async (req, res) => {
@@ -642,9 +643,9 @@ router.post('/', async (req, res) => {
         if (!reserved) throw badRequest('이 미리 발급한 라벨은 이미 사용했거나 내 계정의 라벨이 아니에요.');
       }
       const inserted = await one(
-        `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
-        [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
+        `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,folder_color,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
+        [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.folder_color, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
         client,
       );
       if (inserted && b.label_code) {
@@ -708,9 +709,9 @@ router.patch('/:id', async (req, res) => {
   if (!old) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
   res.json(await one(
-    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,updated_at=now()
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,folder_color=$12,pages_total=$13,pages_done=$14,lent_to=$15,note=$16,alt_codes=$17,page_text=$18,progress_unit=$19,target_date=$20,exam_id=$21,range_end=$22,updated_at=now()
      WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
-    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end],
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.folder_color, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end],
   ));
 });
 
