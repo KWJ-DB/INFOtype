@@ -56,21 +56,7 @@ function Barcode({ value, height = 44, readinessKey, onReady, onError }: { value
 function NfcTag({ code }: { code: string }) {
   const run = useAction();
   const toast = useToast();
-  const recodedLegacyWorksheets = useRef(false);
 
-  useEffect(() => {
-    if (!data || recodedLegacyWorksheets.current) return;
-    recodedLegacyWorksheets.current = true;
-    if (!data.some((item) => item.kind === 'print' && /^P-[0-9]+$/.test(item.code))) return;
-    void post<{ updated: number }>('/api/materials/randomize-worksheet-codes', {})
-      .then(async (result) => {
-        if (result.updated > 0) {
-          await refetch();
-          toast(`기존 학습지 ${result.updated}개의 번호를 무작위로 바꿨어요. 이전 번호로도 계속 찾을 수 있어요.`);
-        }
-      })
-      .catch((error) => toast(`학습지 번호 변경 실패: ${(error as Error).message}`, 'error'));
-  }, [data, refetch, toast]);
   const [open, setOpen] = useState(false);
   const { data } = useQuery({ queryKey: ['calendar-feed'], queryFn: () => get<{ url: string }>('/api/calendar/feed'), enabled: open, staleTime: 600_000 });
   const token = data?.url.match(/feed\/([^/.]+)\.ics/)?.[1];
@@ -334,6 +320,21 @@ export default function Materials() {
   const [labels, setLabels] = useState<Material[] | null>(null);
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const toast = useToast();
+  const recodedLegacyWorksheets = useRef(false);
+
+  useEffect(() => {
+    if (!data || recodedLegacyWorksheets.current) return;
+    recodedLegacyWorksheets.current = true;
+    if (!data.some((item) => item.kind === 'print' && /^P-[0-9]+$/.test(item.code))) return;
+    void post<{ updated: number }>('/api/materials/randomize-worksheet-codes', {})
+      .then(async (result) => {
+        if (result.updated > 0) {
+          await refetch();
+          toast(`기존 학습지 ${result.updated}개의 번호를 무작위로 바꿨어요. 이전 번호로도 계속 찾을 수 있어요.`);
+        }
+      })
+      .catch((error) => toast(`학습지 번호 변경 실패: ${(error as Error).message}`, 'error'));
+  }, [data, refetch, toast]);
 
   const list = useMemo(() => {
     const words = q.trim().toLowerCase();
