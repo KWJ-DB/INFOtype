@@ -3460,7 +3460,7 @@ h3 { font-size: 16px; }
 @media print {
   @page { size: A4 landscape; margin: 9mm; }
   html, body { background: #fff !important; color: #172033 !important; }
-  body * { visibility: hidden !important; }
+  body:has(.schedule-page) * { visibility: hidden !important; }
   .schedule-page .page-head,
   .schedule-page .page-head *,
   .schedule-page .week-toolbar,
