@@ -769,11 +769,11 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
             : '자동 초점 응답이 없어요. 버튼으로 다시 시도해 보세요.');
         }
       } catch (e) {
-        setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 사이트 설정에서 카메라를 허용해 주세요.' : '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.');
+        setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 사이트 설정에서 카메라를 허용해 주세요.' : manualEntry ? '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.' : '카메라를 열지 못했어요. 카메라 연결과 사이트 권한을 확인해 주세요.');
       }
     })();
     return () => { cancelled = true; controls?.stop(); };
-  }, [continuous]);
+  }, [continuous, manualEntry]);
 
   async function refocus() {
     if (!cam?.focus) return;
