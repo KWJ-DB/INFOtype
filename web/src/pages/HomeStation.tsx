@@ -4,6 +4,7 @@ import { ArrowLeft, BookOpen, CheckCircle2, MapPin, Play, Square } from 'lucide-
 import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Scanner } from './Materials';
+import { unlockScanSound } from '../lib/scan-feedback';
 import type { Active, Material } from './Materials';
 
 type Mode = 'home' | 'location' | 'study';
@@ -147,10 +148,10 @@ export default function HomeStation() {
             </div>
           )}
           <div className="home-station-actions">
-            <button type="button" className="home-station-action location" onClick={() => { setMode('location'); setMessage('책을 옮길 위치를 선택한 뒤 책 QR을 스캔하세요.'); }}>
+            <button type="button" className="home-station-action location" onClick={() => { void unlockScanSound(); setMode('location'); setMessage('책을 옮길 위치를 선택한 뒤 책 QR을 스캔하세요.'); }}>
               <MapPin size={38} strokeWidth={1.8} /><b>위치 변경</b><span>보관 위치를 선택하고 책을 스캔</span>
             </button>
-            <button type="button" className="home-station-action study" onClick={() => { setMode('study'); setSelected(null); setMessage(active ? '진행 중인 공부를 마무리하세요.' : '공부할 책의 QR을 스캔하세요.'); }}>
+            <button type="button" className="home-station-action study" onClick={() => { void unlockScanSound(); setMode('study'); setSelected(null); setMessage(active ? '진행 중인 공부를 마무리하세요.' : '공부할 책의 QR을 스캔하세요.'); }}>
               <BookOpen size={38} strokeWidth={1.8} /><b>{active ? '공부 마치기' : '공부하기'}</b><span>{active ? '진도와 공부 시간을 저장' : '책을 스캔하고 시작 버튼 누르기'}</span>
             </button>
           </div>
@@ -172,7 +173,7 @@ export default function HomeStation() {
               <button type="submit" disabled={!newLocation.trim()}>추가</button>
             </form>
           </div>
-          <div className="home-station-camera"><Scanner continuous manualEntry={false} hint="선택한 위치로 옮길 책의 기존 QR·바코드를 차례로 비춰 주세요." onCode={(code) => { void moveBook(code); }} /></div>
+          <div className="home-station-camera"><Scanner continuous manualEntry={false} scanSound hint="선택한 위치로 옮길 책의 기존 QR·바코드를 차례로 비춰 주세요." onCode={(code) => { void moveBook(code); }} /></div>
           <p className="home-station-status" role="status">{message}</p>
         </section>
       )}
@@ -197,7 +198,7 @@ export default function HomeStation() {
               <button type="button" className="home-station-secondary" onClick={() => { setSelected(null); setMessage('다른 책을 스캔하세요.'); }}>다른 책 스캔</button>
             </div>
           ) : (
-            <div className="home-station-camera"><Scanner key={scanKey} manualEntry={false} hint="등록된 책의 QR·바코드를 카메라에 보여 주세요." onCode={(code) => { void findBook(code); }} /></div>
+            <div className="home-station-camera"><Scanner key={scanKey} manualEntry={false} scanSound hint="등록된 책의 QR·바코드를 카메라에 보여 주세요." onCode={(code) => { void findBook(code); }} /></div>
           )}
           <p className="home-station-status" role="status">{message}</p>
         </section>
