@@ -649,7 +649,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
           </div>
         </Field>}
         {saved && draft.code && <NfcTag code={draft.code} />}
-        {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
+        {saved && isBook && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
@@ -876,7 +876,7 @@ function BookLabelBatchDialog({ onClose }: { onClose: () => void }) {
   const printCodes = codes.length ? codes : (stock ?? []).map((x) => x.code);
   const onReady = (key: string) => setReady((old) => old.has(key) ? old : new Set(old).add(key));
   const onError = (key: string) => setFailed((old) => new Set(old).add(key));
-  const printReady = printCodes.length > 0 && printCodes.every((code) => ready.has(code)) && failed.size === 0;
+  const printReady = printCodes.length > 0 && printCodes.every((code) => ready.has(code) && ready.has(code + ':barcode')) && failed.size === 0;
 
   async function generate() {
     setBusy(true);
