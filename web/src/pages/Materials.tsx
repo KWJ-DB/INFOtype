@@ -304,17 +304,15 @@ export default function Materials() {
   useEffect(() => {
     if (!data || recodedLegacyWorksheets.current) return;
     recodedLegacyWorksheets.current = true;
-    const hasOldStarterCodes = data.some((item) =>
-      item.kind === 'print' &&
-      /^학습지 (?:0[1-9]|10)$/.test(item.title) &&
-      /^P-[0-9]{4}$/.test(item.code)
+    const hasOldSequentialCodes = data.some((item) =>
+      item.kind === 'print' && /^P-[0-9]{4}$/.test(item.code)
     );
-    if (!hasOldStarterCodes) return;
+    if (!hasOldSequentialCodes) return;
     void post<{ updated: number }>('/api/materials/randomize-worksheet-codes', {})
       .then(async (result) => {
         if (result.updated > 0) {
           await refetch();
-          toast(`기존 학습지 ${result.updated}개의 번호를 무작위로 바꿨어요. 새 번호로 라벨을 다시 인쇄해 주세요.`);
+          toast(`기존 학습지 ${result.updated}개의 번호를 무작위로 바꿨어요. 예전 라벨 코드도 계속 인식돼요.`);
         }
       })
       .catch((error) => toast(`학습지 번호를 바꾸지 못했어요: ${(error as Error).message}`, 'error'));
