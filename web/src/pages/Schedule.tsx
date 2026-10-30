@@ -172,7 +172,7 @@ function WeekView() {
                 ))}
               </div>
             ))}
-            <HourLabels range={range} scale={scale} />
+            <HourLabels range={range} scale={scale} printScale={printScale} />
             {visible.map((d) => (
               <div key={d.date} data-date={d.date} className={`week-col ${d.date === today ? 'is-today' : ''}`} style={{
                 height: (range.end - range.start) * scale,
@@ -186,6 +186,7 @@ function WeekView() {
                     settings={settings}
                     range={range}
                     scale={scale}
+                    printScale={printScale}
                     compact
                     showNow
                     onBlock={(b) => onBlock(b, d)}
