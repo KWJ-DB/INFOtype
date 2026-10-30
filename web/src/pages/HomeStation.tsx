@@ -136,11 +136,11 @@ export default function HomeStation() {
         <section className="home-station-content">
           <div className="home-station-welcome"><span>HOME</span><h1>무엇을 할까요?</h1></div>
           {active && (
-            <button className="home-station-active" type="button" onClick={() => setMode('study')}>
+            <div className="home-station-active" role="status">
               <span className="home-station-live" />
-              <span><b>공부 진행 중 · {active.title}</b><small>누르면 종료하고 진도를 저장할 수 있어요.</small></span>
+              <span><b>공부 진행 중 · {active.title}</b><small>아래 ‘공부 마치기’에서 진도를 저장하세요.</small></span>
               <Square size={22} />
-            </button>
+            </div>
           )}
           <div className="home-station-actions">
             <button type="button" className="home-station-action location" onClick={() => { setMode('location'); setMessage('책을 옮길 위치를 선택한 뒤 책 QR을 스캔하세요.'); }}>
