@@ -626,7 +626,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
     }, saved ? '저장했어요.' : '추가했어요. 라벨을 인쇄해 붙여 두세요.');
     if (row) {
       void qc.invalidateQueries({ queryKey: ['materials'] });
-      if (!saved) onPrint(row);
+      if (!saved && !d.label_code) onPrint(row);
       onClose();
     }
   }
