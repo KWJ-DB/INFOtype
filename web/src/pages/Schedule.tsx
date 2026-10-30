@@ -5,11 +5,11 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repea
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, viewWeekOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
-import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Period, type RecurringEvent, type Task, type WeekChange } from '../lib/types';
+import { blockTitle, type Block, type Day, type FreePeriod, type Lesson, type Period, type RecurringEvent, type Settings, type Task, type WeekChange } from '../lib/types';
 import { Dialog, Empty, Field, LoadError, Skeleton, useAction, useConfirm } from '../components/ui';
 import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/tasks';
-import { AdjustDialog, CATEGORY_COLORS, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
+import { AdjustDialog, CATEGORY_COLORS, blockColor, blockLabel, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { MonthView } from './MonthView';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 
@@ -46,6 +46,76 @@ export default function Schedule() {
         <Route path="changes" element={<ChangesList />} />
       </Routes>
     </div>
+  );
+}
+
+
+/** A dedicated compact print layout; independent of the interactive timeline's scroll/height styles. */
+function SchedulePrintSheet({ days, range, settings, from, to }: {
+  days: Day[];
+  range: { start: number; end: number };
+  settings: Settings;
+  from: string;
+  to: string;
+}) {
+  const total = Math.max(1, range.end - range.start);
+  const hours = Array.from({ length: Math.floor(total / 60) + 1 }, (_, i) => range.start + i * 60);
+  return (
+    <section className="schedule-print-sheet" aria-hidden="true">
+      <header className="schedule-print-heading">
+        <div>
+          <strong>INFOtype · 주간 일정표</strong>
+          <span>{shortDate(from)} – {shortDate(to)}</span>
+        </div>
+        <small>수업 · 학사일정 · 할 일 · 개인 일정</small>
+      </header>
+      <div className="schedule-print-grid" style={{ '--print-days': days.length } as React.CSSProperties}>
+        <div className="schedule-print-day-head schedule-print-time-head">시간</div>
+        {days.map((day) => (
+          <div key={day.date} className="schedule-print-day-head">
+            <b>{WEEKDAYS[day.weekday]}요일 {Number(day.date.slice(8))}일</b>
+            <small>{shortDate(day.date)}</small>
+          </div>
+        ))}
+        <div className="schedule-print-allday-label">종일</div>
+        {days.map((day) => (
+          <div key={day.date} className="schedule-print-allday">
+            {topRow(day.allDay).map((block) => (
+              <span key={`${block.kind}-${block.id}`} title={blockTitle(block)}>{blockTitle(block)}</span>
+            ))}
+          </div>
+        ))}
+        <div className="schedule-print-time-axis">
+          {hours.map((minute) => (
+            <span key={minute} style={{ top: `${((minute - range.start) / total) * 100}%` }}>{fromMinutes(minute)}</span>
+          ))}
+        </div>
+        {days.map((day) => (
+          <div key={day.date} className="schedule-print-day-grid">
+            {hours.map((minute) => (
+              <i key={minute} style={{ top: `${((minute - range.start) / total) * 100}%` }} />
+            ))}
+            {day.blocks.filter((block) => !block.cancelled && block.start != null && block.end != null && block.end > range.start && block.start < range.end).map((block) => {
+              const start = Math.max(range.start, block.start as number);
+              const end = Math.min(range.end, block.end as number);
+              const color = blockColor(block, settings) || '#87909c';
+              const style = {
+                top: `${((start - range.start) / total) * 100}%`,
+                height: `${Math.max(1.5, ((end - start) / total) * 100)}%`,
+                background: `color-mix(in srgb, ${color} 16%, #fff)`,
+                borderLeftColor: color,
+              } as React.CSSProperties;
+              return (
+                <div key={`${block.kind}-${block.id}-${block.start}`} className="schedule-print-event" style={style}>
+                  <b>{blockTitle(block)}</b>
+                  <small>{fromMinutes(block.start as number)}–{fromMinutes(block.end as number)}{blockLabel(block) ? ` · ${blockLabel(block)}` : ''}</small>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -191,6 +261,8 @@ function WeekView() {
           </div>
         )}
       </div>
+
+      <SchedulePrintSheet days={visible} range={range} settings={settings} from={from} to={to} />
 
       {taskOpen && <TaskDialog task={taskOpen.task} preset={taskOpen.preset} onClose={() => setTaskOpen(null)} />}
       {lessonOpen && <LessonDialog cell={lessonOpen} onClose={() => setLessonOpen(null)} />}
