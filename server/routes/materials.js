@@ -651,6 +651,14 @@ router.post('/', async (req, res) => {
           client,
         );
         if (!reserved) throw badRequest('이 미리 발급한 라벨은 이미 사용했거나 내 계정의 라벨이 아니에요.');
+      } else if (b.kind === 'book') {
+        // An ordinary book registration must not accidentally take a code already printed in advance.
+        const reserved = await one(
+          'SELECT 1 FROM material_label_codes WHERE user_id=$1 AND code=$2',
+          [userId, code],
+          client,
+        );
+        if (reserved) return null;
       }
       const inserted = await one(
         `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,folder_color,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
