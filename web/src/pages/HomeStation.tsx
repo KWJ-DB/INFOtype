@@ -137,7 +137,7 @@ export default function HomeStation() {
       </header>
 
       {mode === 'home' && (
-        <section className="home-station-content">
+        <section className="home-station-content home-station-screen-home">
           <div className="home-station-welcome"><span>HOME</span><h1>무엇을 할까요?</h1></div>
           {active && (
             <div className="home-station-active" role="status">
@@ -159,7 +159,7 @@ export default function HomeStation() {
       )}
 
       {mode === 'location' && (
-        <section className="home-station-content">
+        <section className="home-station-content home-station-screen-location">
           <div className="home-station-welcome"><span>LOCATION</span><h1>책 위치 변경</h1><p>위치를 선택한 다음 책 라벨을 카메라에 보여 주세요.</p></div>
           <div className="home-station-location-picker">
             <label htmlFor="home-station-location">이동할 위치</label>
@@ -178,7 +178,7 @@ export default function HomeStation() {
       )}
 
       {mode === 'study' && (
-        <section className="home-station-content">
+        <section className="home-station-content home-station-screen-study">
           <div className="home-station-welcome"><span>STUDY</span><h1>{active ? '공부 중' : selected ? '공부 시작' : '책 스캔'}</h1><p>{active ? '끝낸 쪽이나 회차를 입력하고 저장하세요.' : '공부할 책의 기존 QR 라벨을 카메라에 보여 주세요.'}</p></div>
           {active ? (
             <div className="home-station-study-card">
