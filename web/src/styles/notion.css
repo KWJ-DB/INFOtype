@@ -2089,34 +2089,76 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
 .label-sheet { display: none; }
 @media print {
   body:has(.label-sheet) > *:not(.label-sheet) { display: none !important; }
-  .label-sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; width: 100%; }
-  .label { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 33mm; padding: 2mm 3mm; border: 0.2mm dashed #bbb; break-inside: avoid; color: #111; }
-  .label svg { width: 100%; height: 13mm; }
+  body:has(.label-sheet) > .label-sheet,
+  body:has(.label-sheet) > .label-sheet * { visibility: visible !important; }
+  .label-sheet {
+    display: grid !important;
+    position: fixed !important;
+    inset: 0 auto auto 0 !important;
+    z-index: 2147483647 !important;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    width: 100%;
+    margin: 0 !important;
+    background: #fff !important;
+  }
+  .label {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2mm;
+    height: 33mm;
+    padding: 2mm 3mm;
+    border: 0.2mm dashed #bbb;
+    break-inside: avoid;
+    color: #111;
+    background: #fff !important;
+  }
+  .label-qr {
+    flex: none;
+    display: block;
+    width: 22mm;
+    height: 22mm;
+  }
+  .label-qr svg { width: 100% !important; height: 100% !important; display: block; }
+  .label-side {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 1mm;
+    justify-items: center;
+  }
+  .label-side svg { width: 100%; height: 11mm; }
   .label-text { display: grid; text-align: center; line-height: 1.15; }
   .label-text b { font-size: 11pt; letter-spacing: .06em; }
-  .label-text span { font-size: 8.5pt; max-width: 58mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label-text span {
+    font-size: 8.5pt;
+    max-width: 34mm;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .label-text small { font-size: 7pt; color: #555; }
+
+  /* Small: QR plus a narrow, reduced-height Code 128 barcode. */
   .ls-small { grid-template-columns: repeat(5, 1fr); }
-  .ls-small .label { height: 20mm; padding: 1mm 1.5mm; }
-  .ls-small .label svg { height: 11mm; }
-  .ls-small .label-text b { font-size: 8pt; }
-  .ls-flag { grid-template-columns: repeat(2, 1fr); }
-  .label { background: #fff !important; }
-  .label.label-normal, .label.label-small { flex-direction: row; gap: 2mm; justify-content: flex-start; }
-  .label-qr { flex: none; display: block; width: 22mm; height: 22mm; }
-  .label-qr svg { width: 100% !important; height: 100% !important; display: block; }
-  .label-side { flex: 1; min-width: 0; display: grid; gap: 1mm; justify-items: center; }
-  .label-side svg { width: 100%; height: 11mm; }
-  .label-side .label-text span { max-width: 34mm; }
-  .ls-small .label-qr { width: 15mm; height: 15mm; }
-  .ls-small .label-side { justify-items: start; }
-  .flag-face .label-qr { width: 15mm; height: 15mm; }
-  .label-flag { flex-direction: row; align-items: stretch; height: 24mm; padding: 0; }
-  .flag-glue { width: 14mm; display: grid; place-items: center; font-size: 6pt; color: #999; writing-mode: vertical-rl; background: repeating-linear-gradient(45deg, #fff 0 2mm, #eee 2mm 4mm); border-right: 0.3mm dashed #888; }
-  .flag-face { flex: 1; display: grid; place-items: center; align-content: center; padding: 1mm 2mm; }
-  .flag-face svg { width: 100%; height: 12mm; }
-  .flag-face b { font-size: 8pt; letter-spacing: .06em; }
-  .flag-back { transform: rotate(180deg); border-left: 0.3mm dashed #888; }
+  .ls-small .label { height: 20mm; padding: 1mm 1.5mm; gap: 1mm; }
+  .ls-small .label-qr { width: 12mm; height: 12mm; }
+  .ls-small .label-side { justify-items: stretch; gap: 0.5mm; }
+  .ls-small .label-side svg { width: 100%; height: 5mm; }
+  .ls-small .label-text { text-align: left; }
+  .ls-small .label-text b { font-size: 5.5pt; letter-spacing: 0; }
+
+  /* QR-only: no barcode, item name, or printed code text. */
+  .ls-qr { grid-template-columns: repeat(5, 1fr); }
+  .ls-qr .label-qr-only {
+    height: 20mm;
+    padding: 1mm;
+    justify-content: center;
+    align-items: center;
+  }
+  .ls-qr .label-qr { width: 15mm; height: 15mm; }
   @page { size: A4; margin: 10mm 8mm; }
 }
 
