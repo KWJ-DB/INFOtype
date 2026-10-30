@@ -20,6 +20,8 @@ const STATUS = /** @type {const} */ (['new', 'doing', 'done', 'filed']);
 
 const fields = z.object({
   kind: z.enum(['print', 'book', 'other']).default('print'),
+  // A previously printed, unassigned book label. Only valid for this account and only once.
+  label_code: z.string().trim().regex(/^B-[2-9A-HJ-NP-Z]{5}$/).optional().default(''),
   title: zTitle(200, '이름'),
   subject: zText(40).default(''),
   isbn: z.string().trim().max(20).default('').transform((v) => v.replace(/[^0-9X]/gi, '').toUpperCase()),
@@ -297,7 +299,14 @@ export const scanActions = {
        ORDER BY (upper(code)=$2) DESC, (isbn<>'' AND isbn=$3) DESC LIMIT 1`,
       [userId, raw, isbn, String(code || '').trim()],
     );
-    if (!row) throw notFound('등록된 자료가 없어요.');
+    if (!row) {
+      const reserved = await one(
+        'SELECT code FROM material_label_codes WHERE user_id=$1 AND code=$2 AND material_id IS NULL',
+        [userId, raw],
+      );
+      if (reserved) return { reservedLabel: true, code: reserved.code, kind: 'book', title: '' };
+      throw notFound('등록된 자료가 없어요.');
+    }
     return row;
   },
   /**
@@ -583,19 +592,71 @@ router.get('/isbn/:isbn', async (req, res) => {
   throw notFound(config.nlApiKey || process.env.NL_API_KEY ? '이 ISBN의 책 정보를 찾지 못했어요. 직접 입력해 주세요.' : '책 정보를 찾지 못했어요. 국립중앙도서관 API 키(NL_API_KEY)를 넣으면 국내 책도 찾을 수 있어요.');
 });
 
+router.post('/book-labels/batch', async (req, res) => {
+  const { count } = parse(z.object({ count: z.number().int().min(1).max(300) }), req.body);
+  const userId = req.session.userId;
+  const available = Number((await one('SELECT count(*)::int AS c FROM material_label_codes WHERE user_id=$1 AND material_id IS NULL', [userId]))?.c || 0);
+  if (available + count > 2000) throw badRequest('미등록 책 라벨은 한 계정에 2000개까지 보관할 수 있어요.');
+  const labels = await tx(async (client) => {
+    const made = [];
+    for (let i = 0; i < count; i++) {
+      let saved = null;
+      for (let attempt = 0; attempt < 12 && !saved; attempt++) {
+        const code = randomMaterialCode('B');
+        const exists = await one(
+          'SELECT 1 FROM materials WHERE user_id=$1 AND code=$2 UNION ALL SELECT 1 FROM material_label_codes WHERE user_id=$1 AND code=$2 LIMIT 1',
+          [userId, code],
+          client,
+        );
+        if (exists) continue;
+        saved = await one(
+          'INSERT INTO material_label_codes(id,user_id,code) VALUES($1,$2,$3) ON CONFLICT(user_id,code) DO NOTHING RETURNING id,code',
+          [uuid(), userId, code],
+          client,
+        );
+      }
+      if (!saved) throw badRequest('라벨 코드를 발급하지 못했어요. 다시 시도해 주세요.');
+      made.push(saved);
+    }
+    return made;
+  });
+  res.status(201).json({ labels });
+});
+
 router.post('/', async (req, res) => {
   const b = parse(fields, req.body);
   const userId = req.session.userId;
   const n = Number((await one('SELECT count(*)::int AS c FROM materials WHERE user_id=$1', [userId]))?.c || 0);
   if (n >= 5000) throw badRequest('자료는 5000개까지 등록할 수 있어요.');
-  // Two quick adds at once could pick the same number: try again with the next one.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const code = await nextCode(userId, b.kind);
-    const row = await one(
-      `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
-      [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
-    );
+  if (b.label_code && b.kind !== 'book') throw badRequest('미리 발급한 라벨은 책에만 연결할 수 있어요.');
+  // A pre-issued label is claimed atomically so it can never be attached to two books.
+  for (let attempt = 0; attempt < (b.label_code ? 1 : 5); attempt++) {
+    const code = b.label_code || await nextCode(userId, b.kind);
+    const row = await tx(async (client) => {
+      if (b.label_code) {
+        const reserved = await one(
+          'SELECT id FROM material_label_codes WHERE user_id=$1 AND code=$2 AND material_id IS NULL FOR UPDATE',
+          [userId, code],
+          client,
+        );
+        if (!reserved) throw badRequest('이 미리 발급한 라벨은 이미 사용했거나 내 계정의 라벨이 아니에요.');
+      }
+      const inserted = await one(
+        `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`,
+        [uuid(), userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(userId, b.exam_id), b.range_end],
+        client,
+      );
+      if (inserted && b.label_code) {
+        const claimed = await exec(
+          'UPDATE material_label_codes SET material_id=$1, assigned_at=now() WHERE user_id=$2 AND code=$3 AND material_id IS NULL',
+          [inserted.id, userId, code],
+          client,
+        );
+        if (!claimed) throw badRequest('라벨을 책에 연결하지 못했어요. 다시 스캔해 주세요.');
+      }
+      return inserted;
+    });
     if (row) return res.status(201).json(row);
   }
   throw badRequest('코드를 만들지 못했어요. 다시 시도해 주세요.');
