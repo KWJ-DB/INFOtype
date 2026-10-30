@@ -7,6 +7,7 @@ const router = Router();
 const rooms = new Map();
 const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const ROOM_TTL_MS = 30 * 60 * 1000;
+const ROOM_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_EVENTS = 24;
 
 function makeCode() {
@@ -17,7 +18,7 @@ function makeCode() {
 function pruneRooms() {
   const now = Date.now();
   for (const [id, room] of rooms) {
-    if (now - room.lastActivity > ROOM_TTL_MS) rooms.delete(id);
+    if (now - room.lastActivity > ROOM_TTL_MS || now - room.createdAt > ROOM_MAX_AGE_MS) rooms.delete(id);
   }
 }
 
@@ -25,7 +26,6 @@ function ownRoom(req) {
   pruneRooms();
   const room = rooms.get(String(req.params.roomId));
   if (!room || room.userId !== String(req.session.userId)) throw notFound('카메라 연결이 만료됐어요. 라즈베리파이에서 새 연결 코드를 만들어 주세요.');
-  room.lastActivity = Date.now();
   return room;
 }
 
@@ -72,6 +72,9 @@ router.get('/rooms/:roomId/messages', (req, res) => {
   const room = ownRoom(req);
   const side = String(req.query.side ?? '');
   if (side !== 'station' && side !== 'camera') throw badRequest('잘못된 연결 구분이에요.');
+  // The iPhone's polling is a lightweight heartbeat; station polling alone must not
+  // keep a camera pairing alive after the phone has closed the clock page.
+  if (side === 'camera') room.lastActivity = Date.now();
   const after = Math.max(0, Number(req.query.after) || 0);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
