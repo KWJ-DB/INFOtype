@@ -791,6 +791,16 @@ router.get('/folders', async (req, res) => {
   ));
 });
 
+router.get('/folders/lookup/:code', async (req, res) => {
+  const folder = await one(
+    `SELECT id, code, name, subject, color, location, note
+       FROM material_folders WHERE user_id=$1 AND code=$2`,
+    [req.session.userId, String(req.params.code || '').trim()],
+  );
+  if (!folder) throw notFound('이 바코드에 연결된 L자파일이 없어요.');
+  res.json(folder);
+});
+
 router.post('/folders', async (req, res) => {
   const b = parse(folderFields, req.body);
   const userId = req.session.userId;
