@@ -3456,85 +3456,206 @@ h3 { font-size: 16px; }
 
 
 
-/* Print the currently selected weekly timetable on one landscape A4 sheet. */
+/* Dedicated one-page print layout for the selected weekly timetable. */
+.week-print-only { display: none; }
+
 @media print {
-  @page { size: A4 landscape; margin: 9mm; }
-  html, body { background: #fff !important; color: #172033 !important; }
-  body:has(.schedule-page) * { visibility: hidden !important; }
-  .schedule-page .page-head,
-  .schedule-page .page-head *,
-  .schedule-page .week-toolbar,
-  .schedule-page .week-toolbar *,
-  .schedule-page .week-legend,
-  .schedule-page .week-legend *,
-  .schedule-page .week-scroll,
-  .schedule-page .week-scroll * {
-    visibility: visible !important;
-  }
-  .schedule-page .schedule-tabs,
-  .schedule-page .week-toolbar button,
-  .schedule-page .week-toolbar .row-wrap,
-  .schedule-page .week-legend > label,
-  .schedule-page .week-legend .faint,
-  .schedule-page .week-scroll .hour-line,
-  .schedule-page .week-scroll .now-line {
-    display: none !important;
-  }
-  .schedule-page {
-    position: absolute !important;
-    inset: 0 auto auto 0 !important;
-    width: 100% !important;
-    max-width: none !important;
-    padding: 0 !important;
+  @page { size: A4 landscape; margin: 6mm; }
+  html, body {
+    width: auto !important;
+    min-width: 0 !important;
     margin: 0 !important;
-    gap: 4mm !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #172033 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
-  .schedule-page .page-head { margin: 0 0 2mm !important; }
-  .schedule-page .page-head h1 { font-size: 19pt !important; }
-  .schedule-page .page-head p { font-size: 8pt !important; }
-  .schedule-page .week-toolbar { margin: 0 0 1mm !important; }
-  .schedule-page .week-toolbar h2 { font-size: 12pt !important; }
-  .schedule-page .week-legend { margin: 0 0 2mm !important; font-size: 7.5pt !important; }
-  .schedule-page .week-scroll {
+  body:has(.schedule-page) * { visibility: hidden !important; }
+  .schedule-page .week-print-only,
+  .schedule-page .week-print-only * { visibility: visible !important; }
+  .schedule-page .page-head,
+  .schedule-page .schedule-tabs,
+  .schedule-page .week-toolbar,
+  .schedule-page .week-legend,
+  .schedule-page .week-scroll { display: none !important; }
+  .schedule-page .week-print-only {
     display: block !important;
-    overflow: visible !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 999999 !important;
     width: 100% !important;
-    max-width: none !important;
     height: auto !important;
-    border: 1px solid #cbd3df !important;
-    box-shadow: none !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #172033 !important;
+    font-family: Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif !important;
+    box-sizing: border-box !important;
+  }
+  .week-print-only * { box-sizing: border-box !important; }
+  .week-print-title {
+    height: 9mm;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: .35mm solid #303849;
+    margin: 0 0 1.5mm;
+    padding: 0 1mm;
+  }
+  .week-print-title h1 {
+    margin: 0;
+    font-size: 14pt !important;
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: -.04em;
+  }
+  .week-print-title p {
+    margin: 1mm 0 0;
+    font-size: 8pt !important;
+    color: #596273;
+  }
+  .week-print-title > span {
+    font-size: 8pt;
+    font-weight: 750;
+    letter-spacing: .04em;
+  }
+  .week-print-grid {
+    display: grid !important;
+    grid-template-columns: 11mm repeat(var(--days, 7), minmax(0, 1fr)) !important;
+    grid-template-rows: 9mm 13mm 156mm !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 178mm !important;
+    border-top: .3mm solid #9aa4b4;
+    border-left: .3mm solid #c2cad5;
+    background: #fff !important;
+    gap: 0 !important;
+  }
+  .week-print-corner,
+  .week-print-day-head {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1.5mm;
+    min-width: 0;
+    padding: 1mm;
+    border-right: .3mm solid #c2cad5;
+    border-bottom: .3mm solid #9aa4b4;
+    background: #eff2f8 !important;
+    font-size: 8pt;
+    color: #273246;
+  }
+  .week-print-corner { font-size: 7pt; color: #657084; }
+  .week-print-day-head b { font-size: 8pt; font-weight: 700; }
+  .week-print-day-head strong { font-size: 11pt; font-weight: 800; }
+  .week-print-day-head.is-today { background: #e6edff !important; }
+  .week-print-day-head.is-today strong { color: #315dc4; }
+  .week-print-allday-label,
+  .week-print-allday {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-right: .3mm solid #c2cad5;
+    border-bottom: .3mm solid #c2cad5;
+    background: #fafbfe !important;
+  }
+  .week-print-allday-label {
+    display: grid;
+    place-items: center;
+    font-size: 6.5pt;
+    color: #697386;
+    background: #f5f6fa !important;
+  }
+  .week-print-allday {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .6mm;
+    padding: .8mm;
+  }
+  .week-print-allday span {
+    display: block;
+    min-width: 0;
+    padding: .5mm 1mm;
+    overflow: hidden;
+    border-left: 1mm solid var(--print-color, #9aa4b4);
+    border-radius: .6mm;
+    background: color-mix(in srgb, var(--print-color, #9aa4b4) 14%, white);
+    color: #273246;
+    font-size: 6pt;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .week-print-hours,
+  .week-print-day {
+    position: relative;
+    min-width: 0;
+    height: 156mm;
+    border-right: .3mm solid #c2cad5;
+    border-bottom: .3mm solid #c2cad5;
+    background: #fff !important;
+  }
+  .week-print-hours { overflow: visible; }
+  .week-print-hours span {
+    position: absolute;
+    right: 1mm;
+    transform: translateY(-1.7mm);
+    font-size: 6.2pt;
+    color: #687386;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .week-print-day { overflow: hidden; }
+  .week-print-day > i {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: .2mm solid #e4e8ef;
+    pointer-events: none;
+  }
+  .week-print-event {
+    position: absolute;
+    left: .6mm;
+    right: .6mm;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: .4mm;
+    min-height: 3.8mm;
+    overflow: hidden;
+    padding: .7mm .8mm;
+    border-left: 1mm solid var(--print-color, #8993a6);
+    border-radius: .7mm;
+    background: color-mix(in srgb, var(--print-color, #8993a6) 15%, white);
+    color: #1d2738;
+    line-height: 1.08;
     break-inside: avoid;
   }
-  .schedule-page .week-scroll > .week {
-    display: grid !important;
-    grid-template-columns: 12mm repeat(var(--days, 7), minmax(0, 1fr)) !important;
-    min-width: 0 !important;
-    width: 100% !important;
-    background: #fff !important;
+  .week-print-event b {
+    display: block;
+    font-size: 6.4pt;
+    font-weight: 750;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
   }
-  .schedule-page .week-scroll > .week > .week-head {
-    position: static !important;
-    padding: 2.5mm 1mm !important;
-    background: #f1f3fa !important;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
+  .week-print-event small {
+    display: block;
+    font-size: 5.7pt;
+    color: #4c586c;
+    line-height: 1;
+    white-space: nowrap;
   }
-  .schedule-page .week-scroll > .week > .week-col {
-    height: auto !important;
-    min-height: 165mm;
-    border-left: 1px solid #dce2eb !important;
-    background: #fff !important;
-    position: relative !important;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
+  .week-print-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    height: 4mm;
+    padding-right: 1mm;
+    color: #788294;
+    font-size: 6pt;
   }
-  .schedule-page .week-scroll .tl-block,
-  .schedule-page .week-scroll .tl-free,
-  .schedule-page .week-scroll .chip-event {
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-  }
-  .schedule-page .week-scroll .tl-block { font-size: 6.8pt !important; padding: 1mm !important; }
-  .schedule-page .week-scroll .tl-block strong { font-size: 7pt !important; }
-  .schedule-page .week-scroll .tl-block small { font-size: 6pt !important; }
 }
