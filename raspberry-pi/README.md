@@ -54,7 +54,7 @@ The iPhone can remain on a large clock screen while its rear camera sends video 
 4. Enter the code and allow camera access. Keep both devices on the same Wi-Fi network.
 5. The iPhone shows the clock and a small rear-camera preview. The Pi's scanner reads that stream in the existing **위치 변경** and **공부하기** screens.
 
-The camera video travels directly between the two devices over WebRTC. The INFOtype API is used only to exchange short-lived pairing/connection messages; video is not uploaded to INFOtype or stored. Pairing codes and signaling are temporary in server memory and expire after 30 minutes. A server restart requires pairing again. No database migration or Supabase change is involved.
+The camera video travels directly between the two devices over WebRTC. The INFOtype API is used only to exchange short-lived pairing/connection messages; video is not uploaded to INFOtype or stored. Pairing codes and signaling are temporary in server memory. They expire after 30 minutes without the iPhone heartbeat, with a hard 24-hour maximum. A server restart requires pairing again. No database migration or Supabase change is involved.
 
 A short two-note beep plays on the Raspberry Pi whenever a new label is recognized. Connect speakers or use the monitor's audio output and make sure the Pi's volume is turned up.
 
