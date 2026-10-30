@@ -667,6 +667,9 @@ router.post('/', async (req, res) => {
 
   if (reservedCode) {
     const row = await tx(async (client) => {
+      // Insert first to satisfy the label table's immediate foreign key, then claim the label.
+      const created = await one(insertSql, insertValues(reservedCode), client);
+      if (!created) throw badRequest('이 바코드는 이미 사용 중이에요.');
       const claimed = await one(
         `UPDATE material_label_codes SET assigned_material_id=$3, assigned_at=now()
           WHERE user_id=$1 AND code=$2 AND assigned_material_id IS NULL AND assigned_folder_id IS NULL
@@ -675,8 +678,6 @@ router.post('/', async (req, res) => {
         client,
       );
       if (!claimed) throw badRequest('이 바코드는 준비된 라벨이 아니거나 이미 다른 자료에 연결됐어요.');
-      const created = await one(insertSql, insertValues(reservedCode), client);
-      if (!created) throw badRequest('이 바코드는 이미 사용 중이에요.');
       return created;
     });
     return res.status(201).json(row);
@@ -796,6 +797,12 @@ router.post('/folders', async (req, res) => {
   const id = uuid();
   const code = b.reserved_code || randomMaterialCode('F');
   const folder = await tx(async (client) => {
+    const created = await one(
+      `INSERT INTO material_folders(id,user_id,code,name,subject,color,location,note)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [id, userId, code, b.name, b.subject, b.color, b.location, b.note],
+      client,
+    );
     if (b.reserved_code) {
       const claimed = await one(
         `UPDATE material_label_codes SET assigned_folder_id=$3, assigned_at=now()
@@ -806,12 +813,7 @@ router.post('/folders', async (req, res) => {
       );
       if (!claimed) throw badRequest('이 바코드는 준비된 라벨이 아니거나 이미 다른 자료에 연결됐어요.');
     }
-    return one(
-      `INSERT INTO material_folders(id,user_id,code,name,subject,color,location,note)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [id, userId, code, b.name, b.subject, b.color, b.location, b.note],
-      client,
-    );
+    return created;
   });
   res.status(201).json(folder);
 });
