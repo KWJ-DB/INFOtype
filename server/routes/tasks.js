@@ -30,8 +30,10 @@ const taskSchema = z.object({
   recurrence: z.union([z.null(), z.literal(''), z.enum(['daily', 'weekdays', 'weekly', 'monthly'])]).transform((v) => v || null).default(null),
   subtasks: z.array(z.object({ title: zText(200).min(1), done: z.boolean().default(false) })).max(50).default([]),
   all_day: z.boolean().default(false),
-  // The 자료함 book or printout this task is about.
+  // The 자료함 book or printout this task is about, and the exact page/round range.
   material_id: zUuidOrNull.default(null),
+  material_page_from: zInt(0, 5000).nullable().default(null),
+  material_page_to: zInt(0, 5000).nullable().default(null),
 });
 const patchSchema = taskSchema.partial();
 
@@ -39,8 +41,15 @@ const patchSchema = taskSchema.partial();
 async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?: string | null, assessment_id?: string | null }} */ b) {
   if (b.project_id && !(await one('SELECT 1 FROM projects WHERE id=$1 AND user_id=$2', [b.project_id, userId]))) throw badRequest('연결할 프로젝트를 찾을 수 없어요.');
   if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
-  const m = /** @type {{ material_id?: string | null }} */ (b).material_id;
-  if (m && !(await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2', [m, userId]))) throw badRequest('연결할 자료를 찾을 수 없어요.');
+  const link = /** @type {{ material_id?: string | null, material_page_from?: number | null, material_page_to?: number | null }} */ (b);
+  const m = link.material_id;
+  if ((link.material_page_from != null || link.material_page_to != null) && !m) throw badRequest('쪽수 범위를 지정하려면 먼저 책을 연결해 주세요.');
+  if (link.material_page_from != null && link.material_page_to != null && link.material_page_to < link.material_page_from) throw badRequest('끝 쪽은 시작 쪽보다 앞설 수 없어요.');
+  if (m) {
+    const item = await one('SELECT kind FROM materials WHERE id=$1 AND user_id=$2', [m, userId]);
+    if (!item) throw badRequest('연결할 자료를 찾을 수 없어요.');
+    if ((link.material_page_from != null || link.material_page_to != null) && item.kind !== 'book') throw badRequest('쪽수 범위는 책에만 연결할 수 있어요.');
+  }
 }
 
 router.get('/', async (req, res) => {
@@ -66,14 +75,16 @@ router.post('/', async (req, res) => {
       AND start_time IS NOT DISTINCT FROM $5::text AND duration_minutes=$6 AND category=$7 AND completed=$8 AND priority=$9
       AND project_id IS NOT DISTINCT FROM $10::uuid AND assessment_id IS NOT DISTINCT FROM $11::uuid
       AND deadline IS NOT DISTINCT FROM $12::date AND recurrence IS NOT DISTINCT FROM $13::text
-      AND subtasks=$14::jsonb AND all_day=$15 LIMIT 1`,
-    [req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day],
+      AND subtasks=$14::jsonb AND all_day=$15
+      AND material_id IS NOT DISTINCT FROM $16::uuid
+      AND material_page_from IS NOT DISTINCT FROM $17::int AND material_page_to IS NOT DISTINCT FROM $18::int LIMIT 1`,
+    [req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id, b.material_page_from, b.material_page_to],
   );
   if (duplicate) return res.json(duplicate);
   const row = await one(
-    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,material_id,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,now(),now()) RETURNING *`,
-    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id],
+    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,material_id,material_page_from,material_page_to,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id, b.material_page_from, b.material_page_to],
   );
   res.status(201).json(row);
 });
