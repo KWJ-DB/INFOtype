@@ -1529,3 +1529,50 @@ test('tasks already made for a book are tied to it: no double task, finishing on
   assert.equal(r.status, 201);
   assert.ok((await c.get(`/api/materials/${b.id}/tasks`)).data.filter((t) => /p\.4[6-9]|p\.5/.test(t.title)).length >= 1);
 });
+
+
+test('existing tasks can be assigned to a book in bulk with explicit page ranges and stay in sync', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = studyToday();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '수학 개념서', pages_total: 300 })).data;
+  const first = (await c.post('/api/tasks', { title: '숙제 A', due_date: day })).data;
+  const second = (await c.post('/api/tasks', { title: '숙제 B', due_date: addDays(day, 1) })).data;
+
+  const available = (await c.get(`/api/materials/${book.id}/available-tasks`)).data;
+  assert.ok(available.some((x) => x.id === first.id));
+  assert.ok(available.some((x) => x.id === second.id));
+
+  const assigned = await c.post(`/api/materials/${book.id}/assign-tasks`, {
+    assignments: [
+      { task_id: first.id, page_from: 1, page_to: 20 },
+      { task_id: second.id, page_from: 21, page_to: 40 },
+    ],
+  });
+  assert.equal(assigned.status, 200);
+  assert.equal(assigned.data.linked, 2);
+
+  let linked = (await c.get(`/api/materials/${book.id}/tasks`)).data;
+  assert.equal(linked.find((x) => x.id === first.id).material_page_from, 1);
+  assert.equal(linked.find((x) => x.id === first.id).material_page_to, 20);
+  assert.equal(linked.find((x) => x.id === second.id).material_page_to, 40);
+
+  // Completing an assigned task advances the book to that task's explicit end page.
+  await c.patch(`/api/tasks/${first.id}`, { completed: true });
+  assert.equal((await c.get(`/api/materials/lookup/${book.code}`)).data.pages_done, 20);
+
+  // A scan that moves beyond the second range completes the matching task.
+  const sitting = (await c.post(`/api/materials/${book.id}/start`, {})).data;
+  await c.post(`/api/materials/sessions/${sitting.id}/finish`, { page_to: 45 });
+  linked = (await c.get(`/api/materials/${book.id}/tasks`)).data;
+  assert.equal(linked.find((x) => x.id === second.id).completed, true);
+
+  // A different account cannot attach another user's task to their own book.
+  const other = new Client(base);
+  await other.login();
+  const otherBook = (await other.post('/api/materials', { kind: 'book', title: '다른 사람 책' })).data;
+  const forbidden = await other.post(`/api/materials/${otherBook.id}/assign-tasks`, {
+    assignments: [{ task_id: first.id, page_from: 1, page_to: 20 }],
+  });
+  assert.equal(forbidden.status, 400);
+});
