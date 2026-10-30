@@ -709,20 +709,18 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
         const { startScanner } = await import('../lib/scan');
         if (cancelled || !video.current) return;
         controls = await startScanner(video.current, (text) => {
-          if (done.current) return;
-          done.current = true;
+          if (!continuous && done.current) return;
+          if (!continuous) done.current = true;
           navigator.vibrate?.(30);
           handler.current(text, true);
-          // In location-move mode, keep the camera open for the next book label.
-          if (continuous) window.setTimeout(() => { done.current = false; }, 1100);
-        });
+        }, { continuous });
         if (cancelled) controls.stop(); else setCam(controls);
       } catch (e) {
         setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 설정에서 사파리 카메라를 허용해 주세요.' : '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.');
       }
     })();
     return () => { cancelled = true; controls?.stop(); };
-  }, []);
+  }, [continuous]);
 
   return (
     <div className="stack">
