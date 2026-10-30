@@ -681,8 +681,9 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
     try { localStorage.setItem('label-size', v); } catch { /* ignore */ }
   };
   const togglePicked = (id: string) => {
-    setReadyAssets(new Set());
-    setFailedAssets(new Set());
+    const prefix = `${id}:`;
+    setReadyAssets((old) => new Set([...old].filter((key) => !key.startsWith(prefix))));
+    setFailedAssets((old) => new Set([...old].filter((key) => !key.startsWith(prefix))));
     setPicked((old) => {
       const next = new Set(old);
       next.has(id) ? next.delete(id) : next.add(id);
@@ -692,8 +693,8 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
   const markReady = (key: string) => setReadyAssets((old) => old.has(key) ? old : new Set(old).add(key));
   const markFailed = (key: string) => setFailedAssets((old) => new Set(old).add(key));
   const requiredAssets = chosen.flatMap((m) => size === 'flag'
-    ? [`${m.id}:front`, `${m.id}:back`]
-    : size === 'normal' ? [`${m.id}:qr`, `${m.id}:barcode`] : [`${m.id}:qr`]);
+    ? [`${m.id}:flag-front`, `${m.id}:flag-back`]
+    : size === 'normal' ? [`${m.id}:normal-qr`, `${m.id}:normal-barcode`] : [`${m.id}:small-qr`]);
   const printReady = requiredAssets.length > 0 && requiredAssets.every((key) => readyAssets.has(key)) && !requiredAssets.some((key) => failedAssets.has(key));
   const tips = {
     normal: 'A4 한 장에 24개(3×8). QR과 바코드가 같이 들어가요. 잘라서 프린트 오른쪽 위나 책 표지 안쪽에 붙여 주세요.',
@@ -721,14 +722,14 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
           {chosen.map((m) => size === 'flag' ? (
             <div key={m.id} className="label label-flag">
               <span className="flag-glue">붙이는 곳</span>
-              <div className="flag-face"><Qr value={m.code} readinessKey={`${m.id}:front`} onReady={markReady} onError={markFailed} /><b>{m.code}</b></div>
-              <div className="flag-face flag-back"><Qr value={m.code} readinessKey={`${m.id}:back`} onReady={markReady} onError={markFailed} /><b>{m.code}</b></div>
+              <div className="flag-face"><Qr value={m.code} readinessKey={`${m.id}:flag-front`} onReady={markReady} onError={markFailed} /><b>{m.code}</b></div>
+              <div className="flag-face flag-back"><Qr value={m.code} readinessKey={`${m.id}:flag-back`} onReady={markReady} onError={markFailed} /><b>{m.code}</b></div>
             </div>
           ) : (
             <div key={m.id} className={`label label-${size}`}>
-              <Qr value={m.code} readinessKey={`${m.id}:qr`} onReady={markReady} onError={markFailed} />
+              <Qr value={m.code} readinessKey={`${m.id}:${size}-qr`} onReady={markReady} onError={markFailed} />
               <div className="label-side">
-                {size === 'normal' && <Barcode value={m.code} height={34} readinessKey={`${m.id}:barcode`} onReady={markReady} onError={markFailed} />}
+                {size === 'normal' && <Barcode value={m.code} height={34} readinessKey={`${m.id}:normal-barcode`} onReady={markReady} onError={markFailed} />}
                 <div className="label-text"><b>{m.code}</b>{size === 'normal' && m.kind !== 'book' && <><span>{m.title}</span><small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small></>}</div>
               </div>
             </div>
