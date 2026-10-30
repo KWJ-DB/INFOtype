@@ -2150,15 +2150,61 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .ls-small .label-text { text-align: left; }
   .ls-small .label-text b { font-size: 5.5pt; letter-spacing: 0; }
 
-  /* QR-only: no barcode, item name, or printed code text. */
-  .ls-qr { grid-template-columns: repeat(5, 1fr); }
+  /* QR label: framed square QR with a small caption underneath. */
+  .ls-qr {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1mm;
+  }
   .ls-qr .label-qr-only {
-    height: 20mm;
-    padding: 1mm;
+    min-height: 27mm;
+    height: 27mm;
+    padding: 1.5mm 2mm;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
+    gap: 1mm;
+    text-align: center;
   }
-  .ls-qr .label-qr { width: 15mm; height: 15mm; }
+  .ls-qr .label-qr-frame {
+    box-sizing: border-box;
+    width: 18mm;
+    height: 18mm;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 1mm;
+    border: 0.45mm solid #333;
+    border-radius: 1mm;
+    background: #fff;
+  }
+  .ls-qr .label-qr-frame .label-qr {
+    width: 15mm;
+    height: 15mm;
+  }
+  .ls-qr .label-qr-caption {
+    width: 100%;
+    min-width: 0;
+    display: grid;
+    gap: 0.3mm;
+    line-height: 1.1;
+    text-align: center;
+  }
+  .ls-qr .label-qr-caption b {
+    display: block;
+    font-size: 7pt;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ls-qr .label-qr-caption small {
+    display: block;
+    font-size: 5.5pt;
+    color: #555;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   @page { size: A4; margin: 10mm 8mm; }
 }
 
