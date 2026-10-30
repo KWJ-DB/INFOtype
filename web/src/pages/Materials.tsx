@@ -953,6 +953,8 @@ function MaterialFoldersDialog({ materials, onClose }: { materials: Material[]; 
     queryFn: () => get<MaterialFolder[]>('/api/materials/folders'),
   });
   const [selectedId, setSelectedId] = useState('');
+  const [printFolder, setPrintFolder] = useState<MaterialFolder | null>(null);
+  const [printFolderReady, setPrintFolderReady] = useState(false);
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
   const [color, setColor] = useState('blue');
@@ -963,6 +965,13 @@ function MaterialFoldersDialog({ materials, onClose }: { materials: Material[]; 
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const selectedFolder = (folders ?? []).find((folder) => folder.id === selectedId);
+  useEffect(() => {
+    if (!printFolder || !printFolderReady) return;
+    const timer = window.setTimeout(() => window.print(), 120);
+    const afterPrint = () => { setPrintFolder(null); setPrintFolderReady(false); };
+    window.addEventListener('afterprint', afterPrint);
+    return () => { window.clearTimeout(timer); window.removeEventListener('afterprint', afterPrint); };
+  }, [printFolder, printFolderReady]);
   const { data: contents, refetch: refreshContents } = useQuery({
     queryKey: ['material-folder-items', selectedId],
     queryFn: () => get<(Material & { pocket: string })[]>('/api/materials/folders/' + selectedId + '/items'),
@@ -1039,6 +1048,7 @@ function MaterialFoldersDialog({ materials, onClose }: { materials: Material[]; 
           <section className="folder-detail">
             <div className="between">
               <div><b>{selectedFolder.name}</b><small className="muted" style={{ display: 'block' }}>{[selectedFolder.subject, selectedFolder.location, selectedFolder.code].filter(Boolean).join(' · ')}</small></div>
+              <button type="button" className="btn btn-sm" onClick={() => { setPrintFolder(selectedFolder); setPrintFolderReady(false); }}><Printer /> 파일 라벨 인쇄</button>
               <button type="button" className="btn btn-sm btn-danger" onClick={async () => {
                 if (!window.confirm('이 L자파일을 삭제할까요? 안의 실제 자료 기록은 삭제되지 않아요.')) return;
                 if (await run(() => del('/api/materials/folders/' + selectedFolder.id), 'L자파일을 삭제했어요.')) {
@@ -1075,6 +1085,24 @@ function MaterialFoldersDialog({ materials, onClose }: { materials: Material[]; 
           </section>
         )}
       </div>
+      {printFolder && createPortal(
+        <div className="label-sheet folder-print-sheet" aria-hidden>
+          <div className="folder-print-label">
+            <i style={{ background: FOLDER_COLORS[printFolder.color] || FOLDER_COLORS.gray }} />
+            <div className="folder-print-name">
+              <small>{printFolder.subject || 'INFOtype 자료함'}</small>
+              <b>{printFolder.name}</b>
+              <span>{printFolder.location || '보관 위치 미지정'}</span>
+              <code>{printFolder.code}</code>
+            </div>
+            <Barcode value={printFolder.code} height={42} width={2} margin={2}
+              readinessKey={'folder-label-' + printFolder.id}
+              onReady={() => setPrintFolderReady(true)}
+              onError={() => setPrintFolderReady(false)} />
+          </div>
+        </div>,
+        document.body,
+      )}
     </Dialog>
   );
 }
