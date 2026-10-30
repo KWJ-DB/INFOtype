@@ -42,7 +42,7 @@ const fields = z.object({
   lent_to: zText(60).default(''),
   note: zText(2000).default(''),
   // Codes already printed on the item (a publisher's QR or barcode) that should find it too.
-  alt_codes: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
+  alt_codes: z.array(z.string().trim().min(1).max(300)).max(11).default([]),
   // Text read from a photo of the first page, so the page itself can find it again.
   page_text: z.string().max(2000).default(''),
 });
@@ -65,17 +65,87 @@ function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
 /** Letters and digits that cannot be mistaken for each other (no 0/O, 1/I). */
 const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
+/** Random five-character code; excludes characters that look alike (0/O, 1/I). */
+function randomMaterialCode(/** @type {string} */ prefix) {
+  const bytes = crypto.getRandomValues(new Uint8Array(5));
+  return `${prefix}-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('')}`;
+}
+
 /**
- * Next code for a kind. Books get a random one (B-7K3QX); printouts and others count up: P-0001, P-0002 …
- * A clash is caught by the unique index and the caller tries again.
+ * Books and worksheets get random codes (B-7K3QX / P-4H8TM).
+ * Other material types retain their existing sequential M-0001 style.
  */
 async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
   const p = PREFIX[kind];
-  if (kind === 'book') {
-    const bytes = crypto.getRandomValues(new Uint8Array(5));
-    return `B-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('')}`;
-  }
-  const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+$`]);
+  if (kind === 'book' || kind === 'print') return randomMaterialCode(p);
+  const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+// @ts-check
+import { Router } from 'express';
+import { exec, many, one } from '../db/pool.js';
+import { uuid } from '../lib/crypto.js';
+import { addDays, diffDays, studyDate, todayKST } from '../lib/dates.js';
+import { getUser, userSettings } from '../lib/accounts.js';
+import { withDefaults } from './me.js';
+import { badRequest, notFound, upstream } from '../lib/errors.js';
+import { config } from '../config.js';
+import { parse, z, zText, zTitle } from '../lib/validate.js';
+
+/**
+ * 자료함 — printouts and books with barcodes, modelled on home-library apps (Libib, BookBuddy):
+ * every item gets a short code to print as a label; scanning the label (or a book's ISBN) finds it again.
+ */
+const router = Router();
+
+const PREFIX = /** @type {const} */ ({ print: 'P', book: 'B', other: 'M' });
+const STATUS = /** @type {const} */ (['new', 'doing', 'done', 'filed']);
+
+const fields = z.object({
+  kind: z.enum(['print', 'book', 'other']).default('print'),
+  title: zTitle(200, '이름'),
+  subject: zText(40).default(''),
+  isbn: z.string().trim().max(20).default('').transform((v) => v.replace(/[^0-9X]/gi, '').toUpperCase()),
+  author: zText(120).default(''),
+  publisher: zText(120).default(''),
+  // A picture from a book service, or the photo taken in the app (/api/materials/<id>/cover?v=…).
+  cover_url: z.union([z.literal(''), z.string().url().max(500), z.string().regex(/^\/api\/materials\/[0-9a-f-]{36}\/cover\?v=\d+$/)]).default(''),
+  received_on: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
+  status: z.enum(STATUS).default('new'),
+  location: zText(80).default(''),
+  pages_total: z.number().int().min(0).max(5000).nullable().default(null),
+  pages_done: z.number().int().min(0).max(5000).nullable().default(null),
+  // Progress counted by page (p.120) or by 회차 (3회).
+  progress_unit: z.enum(['page', 'round']).default('page'),
+  // Finish by this day: the pages (or 회차, or 단원) left are spread over the days until then.
+  target_date: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
+  // Tied to a test (수행평가·시험): finish its range (up to this page or 회차) by the day before it.
+  exam_id: z.union([z.literal(''), z.null(), z.string().uuid()]).transform((v) => v || null).default(null),
+  range_end: z.number().int().min(0).max(5000).nullable().default(null),
+  lent_to: zText(60).default(''),
+  note: zText(2000).default(''),
+  // Codes already printed on the item (a publisher's QR or barcode) that should find it too.
+  alt_codes: z.array(z.string().trim().min(1).max(300)).max(11).default([]),
+  // Text read from a photo of the first page, so the page itself can find it again.
+  page_text: z.string().max(2000).default(''),
+});
+
+/** Pairs of neighbouring letters (Korean, Latin, digits), the unit two readings of a page are compared by. */
+function bigrams(/** @type {string} */ text) {
+  const s = String(text || '').replace(/[^가-힣a-zA-Z0-9]/g, '').toLowerCase();
+  const out = new Set();
+  for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2));
+  return out;
+}
+/** Share of the smaller set found in the other (1 = all of it). */
+function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
+  if (!a.size || !b.size) return 0;
+  let n = 0;
+  for (const x of a) if (b.has(x)) n++;
+  return n / Math.min(a.size, b.size);
+}
+
+/** Letters and digits that cannot be mistaken for each other (no 0/O, 1/I). */
+const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+]);
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
 
@@ -564,6 +634,87 @@ router.post('/', async (req, res) => {
     if (row) return res.status(201).json(row);
   }
   throw badRequest('코드를 만들지 못했어요. 다시 시도해 주세요.');
+});
+
+/** Reissue legacy sequential worksheet codes as random codes for the signed-in user only. */
+router.post('/randomize-worksheet-codes', async (req, res) => {
+  const userId = req.session.userId;
+  const rows = await many(
+    `SELECT id, code FROM materials
+      WHERE user_id=$1 AND kind='print' AND code ~ '^P-[0-9]+
+  const old = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
+  if (!old) throw notFound('자료를 찾을 수 없어요.');
+  const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
+  res.json(await one(
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,updated_at=now()
+     WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end],
+  ));
+});
+
+/** The cover photo taken in the app: a JPEG data URL, already shrunk on the phone. */
+const isId = (/** @type {unknown} */ v) => /^[0-9a-f-]{36}$/.test(String(v));
+
+router.put('/:id/cover', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const { data } = parse(z.object({ data: z.string().max(700_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, '사진 형식이 맞지 않아요.') }), req.body);
+  const bytes = Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
+  if (bytes.length < 500 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw badRequest('사진을 읽지 못했어요.');
+  const url = `/api/materials/${req.params.id}/cover?v=${Date.now()}`;
+  const row = await one(`UPDATE materials SET cover_image=$3, cover_url=$4, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`, [req.params.id, req.session.userId, bytes, url]);
+  if (!row) throw notFound('자료를 찾을 수 없어요.');
+  res.json(row);
+});
+
+router.get('/:id/cover', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('표지 사진이 없어요.');
+  const row = await one('SELECT cover_image FROM materials WHERE id=$1 AND user_id=$2 AND cover_image IS NOT NULL', [req.params.id, req.session.userId]);
+  if (!row) throw notFound('표지 사진이 없어요.');
+  // The address changes with every new photo, so the browser may keep it.
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+  res.type('image/jpeg').send(row.cover_image);
+});
+
+router.delete('/:id', async (req, res) => {
+  if (!(await exec('DELETE FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('자료를 찾을 수 없어요.');
+  res.json({ ok: true });
+});
+
+export default router;
+
+      ORDER BY created_at, id`,
+    [userId],
+  );
+  const changed = [];
+  for (const item of rows) {
+    let saved = false;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const code = randomMaterialCode('P');
+      try {
+        const row = await one(
+          `UPDATE materials
+              SET code=$3,
+                  alt_codes=CASE
+                    WHEN NOT ($4 = ANY(COALESCE(alt_codes, ARRAY[]::text[])))
+                     AND cardinality(COALESCE(alt_codes, ARRAY[]::text[])) < 11
+                    THEN array_append(COALESCE(alt_codes, ARRAY[]::text[]), $4)
+                    ELSE COALESCE(alt_codes, ARRAY[]::text[])
+                  END,
+                  updated_at=now()
+            WHERE id=$1 AND user_id=$2 AND code=$4
+            RETURNING id, code`,
+          [item.id, userId, code, item.code],
+        );
+        if (row) changed.push(row);
+        saved = true;
+        break;
+      } catch (error) {
+        if ((/** @type {any} */ (error)).code !== '23505') throw error;
+      }
+    }
+    if (!saved) throw badRequest('학습지 번호 재발급 중 충돌이 발생했어요. 다시 시도해 주세요.');
+  }
+  res.json({ updated: changed.length });
 });
 
 router.patch('/:id', async (req, res) => {
