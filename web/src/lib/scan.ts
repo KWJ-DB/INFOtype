@@ -2,9 +2,9 @@
  * Camera code reader for 자료함 labels (QR and Code 128), book ISBNs (EAN-13) and codes already printed on worksheets.
  *
  * Why not the library's one-liner: it opens the camera at a low resolution and looks at the whole frame twice a second,
- * so thin printed barcodes were often missed. Here the camera opens at full HD with continuous focus, and every ~90 ms
- * the middle of the picture (where the box is) is read at full detail; every few frames the whole picture and a
- * sideways copy are read too. Phones that have the built-in BarcodeDetector (Chrome on Android) use it first.
+ * so thin printed barcodes were often missed. Here the camera requests full HD at 30 fps with continuous focus.
+ * Decoding is paced separately from preview rendering; 4-core/low-power devices scan less aggressively so the
+ * video remains smooth. The full image and a rotated copy are still checked periodically for difficult labels.
  */
 
 type Hit = (text: string) => void;
@@ -14,6 +14,13 @@ export type ScanControls = {
   torch?: (on: boolean) => Promise<void>;
   /** Present when the camera can zoom; values from the camera's own range. */
   zoom?: { min: number; max: number; set: (v: number) => Promise<void> };
+  /** Camera focus controls, when exposed by the USB camera and browser. */
+  focus?: {
+    autofocus: () => Promise<boolean>;
+    distance?: { min: number; max: number; step: number; value: number; set: (v: number) => Promise<boolean> };
+    supported: boolean;
+    autofocusAvailable: boolean;
+  };
 };
 
 type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
@@ -38,32 +45,110 @@ async function zxingReader() {
     lib.BarcodeFormat.QR_CODE, lib.BarcodeFormat.CODE_128, lib.BarcodeFormat.EAN_13, lib.BarcodeFormat.EAN_8,
     lib.BarcodeFormat.CODE_39, lib.BarcodeFormat.UPC_A, lib.BarcodeFormat.DATA_MATRIX,
   ]);
-  hints.set(lib.DecodeHintType.TRY_HARDER, true);
-  const reader = new lib.MultiFormatReader();
-  reader.setHints(hints);
-  return (canvas: HTMLCanvasElement): string | null => {
-    try {
-      const bitmap = new lib.BinaryBitmap(new lib.HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
-      return reader.decode(bitmap).getText();
-    } catch {
-      return null; // nothing in this frame
-    } finally {
-      reader.reset();
-    }
+  const makeReader = (tryHarder: boolean, onlyQr = false) => {
+    const reader = new lib.MultiFormatReader();
+    const readerHints = new Map(hints);
+    if (onlyQr) readerHints.set(lib.DecodeHintType.POSSIBLE_FORMATS, [lib.BarcodeFormat.QR_CODE]);
+    if (tryHarder) readerHints.set(lib.DecodeHintType.TRY_HARDER, true);
+    reader.setHints(readerHints);
+    return (canvas: HTMLCanvasElement): string | null => {
+      try {
+        const bitmap = new lib.BinaryBitmap(new lib.HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
+        return reader.decode(bitmap).getText();
+      } catch {
+        return null; // nothing in this frame
+      } finally {
+        reader.reset();
+      }
+    };
+  };
+  // Keep the normal reader light for the live preview. On periodic full-resolution
+  // frames, use TRY_HARDER and a QR-only fallback for tiny printed QR labels.
+  const fast = makeReader(false);
+  const thorough = makeReader(true);
+  const qrThorough = makeReader(true, true);
+  return (canvas: HTMLCanvasElement, tryHarder = false, qrOnlyFallback = false): string | null => {
+    const found = (tryHarder ? thorough : fast)(canvas);
+    return found || (qrOnlyFallback ? qrThorough(canvas) : null);
   };
 }
 
-export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise<ScanControls> {
+export async function startScanner(video: HTMLVideoElement, onHit: Hit, options: { continuous?: boolean } = {}): Promise<ScanControls> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    video: {
+      facingMode: { ideal: 'environment' },
+      width: { ideal: 1920, max: 1920 },
+      height: { ideal: 1080, max: 1080 },
+      frameRate: { ideal: 30, max: 30 },
+    },
   });
   const track = stream.getVideoTracks()[0];
-  type Caps = MediaTrackCapabilities & { torch?: boolean; zoom?: { min: number; max: number }; focusMode?: string[] };
+  type NumericRange = { min: number; max: number; step?: number };
+  type Caps = MediaTrackCapabilities & {
+    torch?: boolean;
+    zoom?: NumericRange;
+    focusMode?: string[];
+    focusDistance?: NumericRange;
+  };
+  type FocusSettings = MediaTrackSettings & { focusDistance?: number };
   const caps = (track.getCapabilities?.() ?? {}) as Caps;
-  if (caps.focusMode?.includes('continuous')) {
-    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => undefined);
+  const focusModes = caps.focusMode ?? [];
+  const focusModeCandidates = focusModes.length
+    ? ['continuous', 'single-shot'].filter((mode) => focusModes.includes(mode))
+    : ['continuous', 'single-shot'];
+
+  // Ask autofocus to prioritize the center of the preview, where the scan guide sits.
+  // Some UVC webcams do not report focusMode in getCapabilities(), so probe the
+  // standard autofocus modes and gracefully fall back when the driver rejects them.
+  async function autofocus(): Promise<boolean> {
+    for (const mode of focusModeCandidates) {
+      try {
+        await track.applyConstraints({
+          advanced: [{
+            focusMode: mode,
+            pointsOfInterest: [{ x: 0.5, y: 0.5 }],
+          } as MediaTrackConstraintSet],
+        });
+        return true;
+      } catch {
+        try {
+          await track.applyConstraints({ advanced: [{ focusMode: mode } as MediaTrackConstraintSet] });
+          return true;
+        } catch {
+          // Try the next standard autofocus mode.
+        }
+      }
+    }
+    return false;
   }
+
+  const autofocusAtOpen = await autofocus().catch(() => false);
+  if (!autofocusAtOpen && !focusModes.includes('manual')) {
+    console.info('[INFOtype scanner] Camera does not expose a working autofocus mode.');
+  }
+
+  const focusRange = caps.focusDistance;
+  const focusSetting = (track.getSettings() as FocusSettings).focusDistance;
+  const focusDistance = focusRange && focusModes.includes('manual') ? {
+    min: focusRange.min,
+    max: focusRange.max,
+    step: focusRange.step && focusRange.step > 0 ? focusRange.step : Math.max((focusRange.max - focusRange.min) / 100, 0.01),
+    value: typeof focusSetting === 'number' ? focusSetting : (focusRange.min + focusRange.max) / 2,
+    set: async (value: number): Promise<boolean> => {
+      try {
+        await track.applyConstraints({
+          advanced: [{
+            focusMode: 'manual',
+            focusDistance: Math.min(focusRange.max, Math.max(focusRange.min, value)),
+          } as MediaTrackConstraintSet],
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  } : undefined;
   video.srcObject = stream;
   video.setAttribute('playsinline', 'true');
   video.muted = true;
@@ -71,10 +156,19 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise
 
   const native = await nativeDetector();
   const zxing = await zxingReader();
+  const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4;
+  const scanDelayMs = lowPowerDevice ? 180 : 90;
+  const settings = track.getSettings();
+  console.info(
+    `[INFOtype scanner] ${track.label || 'camera'} · ${settings.width ?? '?'}×${settings.height ?? '?'} · ${settings.frameRate ?? '?'}fps · ${native ? 'native detector' : 'ZXing'}`,
+  );
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   let stopped = false;
   let frame = 0;
+  // In continuous mode, emit each distinct label once until the scanner is closed.
+  const continuous = options.continuous === true;
+  const seen = new Set<string>();
 
   /** Draw part of the frame (fractions of the picture), at most `maxW` pixels wide, optionally turned 90°. */
   const grab = (x: number, y: number, w: number, h: number, maxW: number, turn = false) => {
@@ -95,22 +189,39 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise
     if (stopped) return;
     if (video.readyState >= 2 && video.videoWidth) {
       frame++;
-      // Most frames: the middle band where the box is, at full detail. Every 3rd: the whole picture; every 5th: sideways.
-      const which = frame % 5 === 0 ? 'turn' : frame % 3 === 0 ? 'full' : 'middle';
-      const c = which === 'middle' ? grab(0.1, 0.2, 0.8, 0.6, 1400) : which === 'full' ? grab(0, 0, 1, 1, 1280) : grab(0.15, 0.1, 0.7, 0.8, 1200, true);
+      // Keep the live preview responsive on 4-core ARM boards: scan the center
+      // most often, and inspect the full/rotated image less frequently.
+      const which = lowPowerDevice
+        ? frame % 16 === 0 ? 'turn' : frame % 4 === 0 ? 'full' : 'middle'
+        : frame % 5 === 0 ? 'turn' : frame % 3 === 0 ? 'full' : 'middle';
+      // Do not shrink the periodic full-frame pass on Raspberry Pi: small QR
+      // modules need as many source pixels as possible.
+      const thoroughFrame = lowPowerDevice ? frame % 8 === 0 : frame % 3 === 0;
+      const c = which === 'middle'
+        ? grab(0.1, 0.2, 0.8, 0.6, 1536)
+        : which === 'full'
+          ? grab(0, 0, 1, 1, 1920)
+          : grab(0.15, 0.1, 0.7, 0.8, 1440, true);
       let text: string | null = null;
       if (native) {
         try { text = (await native.detect(c))[0]?.rawValue ?? null; } catch { /* fall through to ZXing */ }
       }
-      if (!text) text = zxing(c);
+      if (!text) text = zxing(c, thoroughFrame, thoroughFrame);
       if (text && !stopped) {
-        stopped = true;
-        stop();
-        onHit(text.trim());
-        return;
+        const clean = text.trim();
+        if (!continuous) {
+          stopped = true;
+          stop();
+          onHit(clean);
+          return;
+        }
+        if (!seen.has(clean)) {
+          seen.add(clean);
+          onHit(clean);
+        }
       }
     }
-    setTimeout(() => void tick(), 90);
+    setTimeout(() => void tick(), scanDelayMs);
   };
 
   function stop() {
@@ -126,5 +237,13 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit): Promise
     zoom: caps.zoom && caps.zoom.max > caps.zoom.min
       ? { min: caps.zoom.min, max: caps.zoom.max, set: (v) => track.applyConstraints({ advanced: [{ zoom: v } as MediaTrackConstraintSet] }) }
       : undefined,
+    focus: {
+      autofocus,
+      distance: focusDistance,
+      // Always show a retry action: some UVC drivers accept focus constraints
+      // even when they omit focusMode from getCapabilities().
+      supported: true,
+      autofocusAvailable: autofocusAtOpen,
+    },
   };
 }
