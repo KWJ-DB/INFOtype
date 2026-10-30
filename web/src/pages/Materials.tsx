@@ -720,7 +720,9 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
         else {
           setCam(controls);
           setFocusDistance(controls.focus?.distance?.value ?? null);
-          setFocusMessage(controls.focus?.supported ? '자동 초점 사용 가능' : '카메라가 초점 조절 기능을 제공하지 않음');
+          setFocusMessage(controls.focus?.autofocusAvailable
+            ? '자동 초점이 활성화됐어요.'
+            : '자동 초점 응답이 없어요. 아래 버튼으로 다시 시도해 보세요.');
         }
       } catch (e) {
         setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 사이트 설정에서 카메라를 허용해 주세요.' : '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.');
@@ -732,7 +734,9 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   async function refocus() {
     if (!cam?.focus) return;
     const ok = await cam.focus.autofocus();
-    setFocusMessage(ok ? '중앙 QR에 자동 초점을 다시 맞췄어요.' : '이 카메라에서 자동 초점을 제어할 수 없어요. 렌즈를 직접 조절해야 할 수 있어요.');
+    setFocusMessage(ok
+      ? '중앙 QR에 자동 초점을 다시 맞췄어요.'
+      : '카메라가 자동 초점 명령에 응답하지 않아요. 렌즈 테두리를 손으로 돌릴 수 있는 모델인지 확인해 주세요.');
   }
 
   async function changeFocus(value: number) {
