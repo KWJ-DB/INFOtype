@@ -2389,3 +2389,32 @@ button.tp-row:hover { background: var(--surface-2); }
 .nfc-box { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
 .nfc-url { font-size: 12px; word-break: break-all; user-select: all; }
 .nfc-steps { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+
+
+/* Physical subject L-file organiser */
+.folder-manager { display: grid; gap: 14px; }
+.folder-create, .folder-list, .folder-detail { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-2); }
+.folder-list { display: grid; gap: 7px; }
+.folder-row { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 1px solid transparent; border-radius: 10px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.folder-row > i { width: 7px; height: 34px; border-radius: 6px; }
+.folder-row > span { display: grid; gap: 2px; min-width: 0; }
+.folder-row small { color: var(--muted); overflow-wrap: anywhere; }
+.folder-row strong { font-variant-numeric: tabular-nums; color: var(--muted); }
+.folder-row.selected { border-color: var(--accent); background: var(--surface); }
+.folder-detail { display: grid; gap: 12px; }
+.folder-detail-items { display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.folder-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.folder-item > span { display: grid; gap: 2px; min-width: 0; }
+.folder-item small { color: var(--muted); overflow-wrap: anywhere; }
+.folder-attach { display: grid; gap: 9px; padding-top: 10px; border-top: 1px solid var(--line); }
+.folder-material-options { display: grid; gap: 7px; max-height: 230px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.folder-material-options .check { align-items: flex-start; min-width: 0; }
+.folder-material-options .check span { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 760px) {
+  .folder-manager { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
+  .folder-detail { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .folder-manager .grid-2 { grid-template-columns: minmax(0,1fr); }
+  .folder-create, .folder-list, .folder-detail { padding: 10px; }
+}
