@@ -24,7 +24,7 @@ export default function Schedule() {
     { to: '/schedule/changes', label: '이번 주 변동' },
   ];
   return (
-    <div className="page">
+    <div className="page schedule-page">
       <div className="page-head">
         <div>
           <h1>일정·시간표</h1>
