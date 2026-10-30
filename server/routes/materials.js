@@ -78,7 +78,7 @@ function randomMaterialCode(/** @type {string} */ prefix) {
 async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
   const p = PREFIX[kind];
   if (kind === 'book' || kind === 'print') return randomMaterialCode(p);
-  const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+` + "$" + "`]);
+  const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+$`]);
   return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
 }
 
@@ -574,7 +574,7 @@ router.post('/randomize-worksheet-codes', async (req, res) => {
   const userId = req.session.userId;
   const rows = await many(
     `SELECT id, code FROM materials
-      WHERE user_id=$1 AND kind='print' AND code ~ '^P-[0-9]+` + "$" + `'
+      WHERE user_id=$1 AND kind='print' AND code ~ '^P-[0-9]+$'
       ORDER BY created_at, id`,
     [userId],
   );
