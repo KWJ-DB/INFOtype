@@ -2418,3 +2418,23 @@ button.tp-row:hover { background: var(--surface-2); }
   .folder-manager .grid-2 { grid-template-columns: minmax(0,1fr); }
   .folder-create, .folder-list, .folder-detail { padding: 10px; }
 }
+
+
+@media print {
+  .folder-print-sheet { grid-template-columns: 1fr !important; align-content: start; padding: 0 !important; }
+  .folder-print-label {
+    display: grid; grid-template-columns: 5mm minmax(35mm,1fr) minmax(55mm,1.2fr);
+    align-items: center; gap: 6mm; min-height: 42mm; padding: 5mm 7mm;
+    color: #17191e !important; background: #fff !important;
+    border: .3mm solid #d6d9df; border-radius: 2mm;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  .folder-print-label > i { display: block; width: 5mm; height: 30mm; border-radius: 2mm; }
+  .folder-print-name { display: grid; gap: 2mm; min-width: 0; }
+  .folder-print-name small { font-size: 8pt; color: #5d6470 !important; }
+  .folder-print-name b { font-size: 19pt; line-height: 1.2; overflow-wrap: anywhere; }
+  .folder-print-name span { font-size: 9pt; color: #5d6470 !important; }
+  .folder-print-name code { font-size: 9pt; font-weight: 800; letter-spacing: .08em; }
+  .folder-print-label > svg { width: 100% !important; height: 18mm !important; }
+  .label-pool-sheet .label-side svg { height: 9mm !important; }
+}
