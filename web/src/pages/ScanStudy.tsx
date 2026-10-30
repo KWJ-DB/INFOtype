@@ -107,6 +107,11 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code);
       setItem({ m, viaCamera: viaCamera || m.kind !== 'book' });
     } catch {
+      // A loose label from the preprinted pool is a registration shortcut, not an unknown-code error.
+      if (!linked && /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
+        window.location.assign('/materials?label=' + encodeURIComponent(code));
+        return;
+      }
       toast(`등록되지 않은 코드예요: ${code}. 자료함에서 먼저 추가해 주세요.`, 'error');
       setScanKey((k) => k + 1);
     }
