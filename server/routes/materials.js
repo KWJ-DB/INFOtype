@@ -206,10 +206,10 @@ export async function linkExistingTasks(/** @type {string} */ userId, /** @type 
 
 /** A finished task for a book: its last page becomes the page reached (never backwards). */
 export async function progressFromTask(/** @type {string} */ userId, /** @type {any} */ task) {
-  const end = taskEnd(task.title);
+  const end = task.material_page_to ?? taskEnd(task.title);
   if (end == null) return;
   const m = await one('SELECT id, kind, pages_total, pages_done, range_end FROM materials WHERE id=$1 AND user_id=$2', [task.material_id, userId]);
-  if (!m || (m.pages_done ?? 0) >= end) return;
+  if (!m || m.kind !== 'book' || (m.pages_done ?? 0) >= end) return;
   const done = Boolean(m.pages_total && end >= m.pages_total);
   await exec(`UPDATE materials SET pages_done=$2, status=CASE WHEN $3 THEN 'done' WHEN status='new' THEN 'doing' ELSE status END, updated_at=now() WHERE id=$1`, [m.id, end, done]);
 }
@@ -217,9 +217,9 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
   if (pageTo == null) return;
-  const open = await many('SELECT id, title FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
+  const open = await many('SELECT id, title, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
   for (const t of open) {
-    const end = taskEnd(t.title);
+    const end = t.material_page_to ?? taskEnd(t.title);
     if (end != null && end <= pageTo) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1', [t.id]);
   }
 }
@@ -425,16 +425,48 @@ router.get('/:id/days', async (req, res) => {
 router.get('/:id/tasks', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
   res.json(await many(
-    `SELECT id, title, due_date::text AS due_date, completed, start_time FROM tasks WHERE user_id=$1 AND material_id=$2
-      ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 40`,
+    `SELECT id, title, due_date::text AS due_date, completed, start_time, material_page_from, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2
+      ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 100`,
     [req.session.userId, req.params.id],
   ));
 });
 
-/** Tie this book's tasks named after it (made earlier) to it now. */
+/** Link one or many already-existing tasks to this book, including explicit page ranges. */
 router.post('/:id/link-tasks', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
-  res.json({ linked: await linkExistingTasks(req.session.userId, req.params.id) });
+  const userId = req.session.userId;
+  const material = await one('SELECT id, kind FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  if (!material) throw notFound('자료를 찾을 수 없어요.');
+  if (material.kind !== 'book') throw badRequest('쪽수 범위는 책에만 연결할 수 있어요.');
+
+  if (Array.isArray(req.body?.tasks)) {
+    const body = parse(z.object({
+      tasks: z.array(z.object({
+        task_id: z.string().uuid(),
+        page_from: z.number().int().min(0).max(5000),
+        page_to: z.number().int().min(0).max(5000),
+      }).refine((x) => x.page_to >= x.page_from, { message: '끝 쪽은 시작 쪽보다 커야 해요.' })).min(1).max(100),
+    }), req.body);
+    /** @type {any[]} */
+    const updated = [];
+    await tx(async (client) => {
+      for (const item of body.tasks) {
+        const row = await one(
+          `UPDATE tasks SET material_id=$3, material_page_from=$4, material_page_to=$5, updated_at=now()
+            WHERE id=$1 AND user_id=$2 AND (material_id IS NULL OR material_id=$3)
+            RETURNING id, title, completed, material_id, material_page_from, material_page_to`,
+          [item.task_id, userId, material.id, item.page_from, item.page_to],
+          client,
+        );
+        if (!row) throw badRequest('다른 책에 연결되어 있거나 이미 삭제된 할 일이 있어요. 목록을 새로고침해 주세요.');
+        updated.push(row);
+      }
+    });
+    for (const task of updated) if (task.completed) await progressFromTask(userId, task);
+    return res.json({ linked: updated.length, tasks: updated });
+  }
+
+  res.json({ linked: await linkExistingTasks(userId, req.params.id) });
 });
 
 router.get('/:id/units', async (req, res) => { res.json(await scanActions.units(req.session.userId, req.params.id)); });
