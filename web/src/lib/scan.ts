@@ -171,14 +171,18 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
   const seen = new Set<string>();
 
   /** Draw part of the frame (fractions of the picture), at most `maxW` pixels wide, optionally turned 90°. */
-  const grab = (x: number, y: number, w: number, h: number, maxW: number, turn = false) => {
+  const grab = (x: number, y: number, w: number, h: number, maxW: number, turn = false, upscale = false) => {
     const vw = video.videoWidth, vh = video.videoHeight;
     const sx = vw * x, sy = vh * y, sw = vw * w, sh = vh * h;
-    const scale = Math.min(1, maxW / sw);
-    const cw = Math.round(sw * scale), ch = Math.round(sh * scale);
+    // The small-QR pass crops around the scan guide and enlarges that crop so
+    // the QR finder patterns occupy more pixels for the QR-only decoder.
+    const scale = upscale ? Math.min(2, maxW / sw) : Math.min(1, maxW / sw);
+    const cw = Math.max(1, Math.round(sw * scale)), ch = Math.max(1, Math.round(sh * scale));
     canvas.width = turn ? ch : cw;
     canvas.height = turn ? cw : ch;
     ctx.save();
+    ctx.imageSmoothingEnabled = !upscale;
+    if (upscale) ctx.imageSmoothingQuality = 'high';
     if (turn) { ctx.translate(ch, 0); ctx.rotate(Math.PI / 2); }
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
     ctx.restore();
@@ -192,16 +196,18 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
       // Keep the live preview responsive on 4-core ARM boards: scan the center
       // most often, and inspect the full/rotated image less frequently.
       const which = lowPowerDevice
-        ? frame % 16 === 0 ? 'turn' : frame % 4 === 0 ? 'full' : 'middle'
-        : frame % 5 === 0 ? 'turn' : frame % 3 === 0 ? 'full' : 'middle';
-      // Do not shrink the periodic full-frame pass on Raspberry Pi: small QR
-      // modules need as many source pixels as possible.
-      const thoroughFrame = lowPowerDevice ? frame % 8 === 0 : frame % 3 === 0;
+        ? frame % 16 === 0 ? 'turn' : frame % 8 === 0 ? 'full' : frame % 4 === 0 ? 'qr' : 'middle'
+        : frame % 10 === 0 ? 'turn' : frame % 6 === 0 ? 'qr' : frame % 3 === 0 ? 'full' : 'middle';
+      // Keep a full-resolution whole-frame pass and add a separate enlarged
+      // center crop for small QR labels. The crop matches the on-screen guide.
+      const thoroughFrame = which === 'full' || which === 'qr';
       const c = which === 'middle'
         ? grab(0.1, 0.2, 0.8, 0.6, 1536)
         : which === 'full'
           ? grab(0, 0, 1, 1, 1920)
-          : grab(0.15, 0.1, 0.7, 0.8, 1440, true);
+          : which === 'qr'
+            ? grab(0.25, 0.22, 0.5, 0.56, 1920, false, true)
+            : grab(0.15, 0.1, 0.7, 0.8, 1440, true);
       let text: string | null = null;
       if (native) {
         try { text = (await native.detect(c))[0]?.rawValue ?? null; } catch { /* fall through to ZXing */ }
