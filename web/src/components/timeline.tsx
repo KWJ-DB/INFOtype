@@ -106,6 +106,8 @@ type ColumnProps = {
   onToggleTask?: (b: Block) => void;
   showNow?: boolean;
   compact?: boolean;
+  /** A separate minute scale used only by the one-page timetable print layout. */
+  printScale?: number;
   /** Dragging a block (task, one-off plan, 점심·저녁·귀가) to a new time — or, in the week, to another day. */
   onMove?: (b: Block, start: number, date: string) => void;
 };
@@ -192,10 +194,11 @@ function useDrag(scale: number, range: { start: number; end: number }, onMove?: 
 }
 
 /** One day's blocks positioned on a minute scale. Used by the Today timeline and the week grid. */
-export function DayColumn({ day, settings, range, scale, onBlock, onFree, onToggleTask, showNow, compact, onMove }: ColumnProps) {
+export function DayColumn({ day, settings, range, scale, onBlock, onFree, onToggleTask, showNow, compact, printScale, onMove }: ColumnProps) {
   const now = useNowMinutes();
   const drag = useDrag(scale, range, onMove);
   const top = (m: number) => (m - range.start) * scale;
+  const printTop = (m: number) => (m - range.start) * (printScale ?? scale);
   const visible = day.blocks.filter((b) => b.start != null && b.end != null && b.end > range.start && b.start < range.end);
   const renderBlock = (b: Block) => {
         const h = Math.max(20, ((b.end as number) - (b.start as number)) * scale - 3);
@@ -213,7 +216,14 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           onMove && canDrag(b) ? 'is-draggable' : '',
         ].join(' ');
         // Tasks stay plain (white, dashed) so they never look like a plan; plans are tinted by their colour.
-        const style: CSSProperties & Record<string, string | number> = { top: top(b.start as number) + 1, height: h, ...(color && b.kind !== 'external' && b.kind !== 'task' ? tint(color) : {}) };
+        const printHeight = Math.max(18, ((b.end as number) - (b.start as number)) * (printScale ?? scale) - 2);
+        const style: CSSProperties & Record<string, string | number> = {
+          top: top(b.start as number) + 1,
+          height: h,
+          '--print-top': `${printTop(b.start as number) + 0.5}px`,
+          '--print-height': `${printHeight}px`,
+          ...(color && b.kind !== 'external' && b.kind !== 'task' ? tint(color) : {}),
+        };
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
@@ -246,7 +256,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
   return (
     <>
       {Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, i) => (
-        <div key={i} className="hour-line" style={{ top: i * 60 * scale }} />
+        <div key={i} className="hour-line" style={{ top: i * 60 * scale, '--print-top': `${i * 60 * (printScale ?? scale)}px` } as CSSProperties} />
       ))}
       {visible.filter((b) => b.cancelled).map(renderBlock)}
       {day.free
@@ -256,7 +266,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           <button
             key={`free-${s}`}
             className="tl-free"
-            style={{ top: top(s) + 2, height: Math.max(18, (e - s) * scale - 4) }}
+            style={{ top: top(s) + 2, height: Math.max(18, (e - s) * scale - 4), '--print-top': `${printTop(s) + 1}px`, '--print-height': `${Math.max(18, (e - s) * (printScale ?? scale) - 2)}px` } as CSSProperties}
             onClick={() => onFree?.(day.date, s, e)}
             title={`${fromMinutes(s)}–${fromMinutes(e)} 빈 시간`}
           >
@@ -265,7 +275,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
         ))}
       {visible.filter((b) => !b.cancelled).map(renderBlock)}
       {showNow && day.date === todayKST() && now >= range.start && now <= range.end && (
-        <div className="now-line" style={{ top: top(now) }}>
+        <div className="now-line" style={{ top: top(now), '--print-top': `${printTop(now)}px` } as CSSProperties}>
           {!compact && <span>{fromMinutes(now)}</span>}
         </div>
       )}
@@ -273,11 +283,11 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
   );
 }
 
-export function HourLabels({ range, scale }: { range: { start: number; end: number }; scale: number }) {
+export function HourLabels({ range, scale, printScale }: { range: { start: number; end: number }; scale: number; printScale?: number }) {
   return (
-    <div className="timeline-hours" style={{ height: (range.end - range.start) * scale }}>
+    <div className="timeline-hours" style={{ height: (range.end - range.start) * scale, '--print-height': `${(range.end - range.start) * (printScale ?? scale)}px` } as CSSProperties}>
       {Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, i) => (
-        <span key={i} style={{ top: i * 60 * scale }}>
+        <span key={i} style={{ top: i * 60 * scale, '--print-top': `${i * 60 * (printScale ?? scale)}px` } as CSSProperties}>
           {fromMinutes(range.start + i * 60)}
         </span>
       ))}
