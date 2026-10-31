@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
-import { playScanSound } from '../lib/scan-feedback';
+import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
 import { SplitDialog } from '../components/study';
 import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import type { ScanControls } from '../lib/scan';
@@ -762,7 +762,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = false }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
+export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = true }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
@@ -776,6 +776,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   const [cam, setCam] = useState<ScanControls | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const [soundReady, setSoundReady] = useState(false);
 
   useEffect(() => {
     let controls: ScanControls | undefined;
@@ -826,6 +827,14 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
       <div className="scan-box">
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
+        <button
+          type="button"
+          className="scan-sound-toggle"
+          aria-pressed={soundReady}
+          onClick={() => { void unlockScanSound().then(() => setSoundReady(true)); }}
+        >
+          {soundReady ? '🔊 스캔 소리 켜짐' : '🔔 눌러서 삑 소리 켜기'}
+        </button>
         {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
             {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
