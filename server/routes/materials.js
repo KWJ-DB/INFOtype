@@ -90,7 +90,9 @@ const randomReservedLabelCode = () => {
 const reservedLabelSchema = z.string().regex(/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/, '미리 출력한 바코드 형식이 아니에요.');
 
 const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
-  (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date, created_at, updated_at`;
+  (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date,
+  COALESCE((SELECT array_agg(f.name ORDER BY f.name) FROM material_folder_items fi JOIN material_folders f ON f.id=fi.folder_id WHERE fi.material_id=materials.id AND fi.user_id=materials.user_id), ARRAY[]::text[]) AS folder_names,
+  created_at, updated_at`;
 
 
 /** Unassigned labels can be printed in advance and later attached to any book, worksheet or folder. */
@@ -933,6 +935,58 @@ router.post('/folders/:id/items', async (req, res) => {
     }
   });
   res.json({ added: material_ids.length });
+});
+
+router.patch('/folders/:id/items/:materialId', async (req, res) => {
+  if (!isId(req.params.id) || !isId(req.params.materialId)) throw notFound('자료를 찾을 수 없어요.');
+  const b = parse(z.object({
+    pocket: zText(80).optional(),
+    note: zText(500).optional(),
+    sort: z.number().int().min(0).max(100000).optional(),
+  }).refine((x) => Object.keys(x).length > 0, '수정할 내용이 없어요.'), req.body);
+  const folder = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
+  const row = await one(
+    `UPDATE material_folder_items i
+        SET pocket=COALESCE($3::jsonb->>'pocket', i.pocket),
+            note=COALESCE($3::jsonb->>'note', i.note),
+            sort=COALESCE(NULLIF($3::jsonb->>'sort', '')::int, i.sort)
+      WHERE i.folder_id=$1 AND i.material_id=$2
+      RETURNING i.folder_id, i.material_id, i.pocket, i.note, i.sort`,
+    [req.params.id, req.params.materialId, JSON.stringify(b)],
+  );
+  if (!row) throw notFound('파일 안의 자료를 찾을 수 없어요.');
+  res.json(row);
+});
+
+router.post('/folders/:id/items/:materialId/move', async (req, res) => {
+  if (!isId(req.params.id) || !isId(req.params.materialId)) throw notFound('자료를 찾을 수 없어요.');
+  const { target_folder_id } = parse(z.object({ target_folder_id: z.string().uuid() }), req.body);
+  if (target_folder_id === req.params.id) throw badRequest('이미 이 L자파일에 들어 있는 자료예요.');
+  const userId = req.session.userId;
+  const result = await tx(async (client) => {
+    const source = await one(
+      `SELECT i.pocket, i.note, i.sort
+         FROM material_folder_items i JOIN material_folders f ON f.id=i.folder_id
+        WHERE f.user_id=$1 AND i.user_id=$1 AND i.folder_id=$2 AND i.material_id=$3
+        FOR UPDATE OF i`,
+      [userId, req.params.id, req.params.materialId], client,
+    );
+    if (!source) throw notFound('옮길 자료가 현재 파일에 없어요.');
+    const target = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [target_folder_id, userId], client);
+    if (!target) throw notFound('옮길 대상 L자파일을 찾을 수 없어요.');
+    await exec(
+      `INSERT INTO material_folder_items(user_id,folder_id,material_id,pocket,note,sort)
+       VALUES($1,$2,$3,$4,$5,$6)
+       ON CONFLICT(folder_id,material_id) DO UPDATE
+         SET pocket=EXCLUDED.pocket, note=EXCLUDED.note, sort=EXCLUDED.sort`,
+      [userId, target_folder_id, req.params.materialId, source.pocket, source.note, source.sort], client,
+    );
+    await exec('DELETE FROM material_folder_items WHERE user_id=$1 AND folder_id=$2 AND material_id=$3',
+      [userId, req.params.id, req.params.materialId], client);
+    return { moved: true, target_folder_id };
+  });
+  res.json(result);
 });
 
 router.delete('/folders/:id/items/:materialId', async (req, res) => {

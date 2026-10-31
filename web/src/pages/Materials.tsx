@@ -454,7 +454,7 @@ export default function Materials() {
   const list = useMemo(() => {
     const words = q.trim().toLowerCase();
     return (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (status === 'all' || (status === 'done') === isDone(m.status))
-      && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn, m.page_text ?? '', ...(m.alt_codes ?? [])].some((v) => v.toLowerCase().includes(words))))
+      && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn, m.page_text ?? '', ...(m.alt_codes ?? []), ...(m.folder_names ?? [])].some((v) => v.toLowerCase().includes(words))))
       // Not finished first, then the ones touched most recently.
       .sort((a, b) => Number(isDone(a.status)) - Number(isDone(b.status)) || (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
   }, [data, kind, status, q]);
@@ -539,6 +539,7 @@ export default function Materials() {
                   <b>{m.title}{(m.pass_no ?? 1) > 1 && <span className="mat-pass">{m.pass_no}회독</span>}</b>
                   {planById.get(m.id) && !isDone(m.status) && <span className="mat-plan-line">{planText(planById.get(m.id))}</span>}
                   <small>{[m.subject, m.kind === 'book' && (m.pages_done || m.pages_total) ? `${at(m, m.pages_done)}${m.pages_total ? ` / ${m.pages_total}${unitWord(m)}` : ''}` : '', m.location && `📍${m.location}`].filter(Boolean).join(' · ')}</small>
+                  {!!m.folder_names?.length && <small className="mat-folder-memberships"><FolderOpen size={12} /> {m.folder_names.join(' · ')}</small>}
                   {m.kind === 'book' && m.pages_total ? <span className="mat-progress"><i style={{ width: `${Math.min(100, Math.round(((m.pages_done ?? 0) / m.pages_total) * 100))}%` }} /></span> : null}
                 </span>
                 <span className="mat-side">
@@ -1031,7 +1032,14 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   const [pocket, setPocket] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState('');
+  const [folderSearch, setFolderSearch] = useState('');
+  const [editingFolder, setEditingFolder] = useState(false);
+  const [folderDraft, setFolderDraft] = useState({ name: '', subject: '', color: 'blue', location: '', note: '' });
+  const [itemEdits, setItemEdits] = useState<Record<string, { pocket: string; note: string }>>({});
+  const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
   const selectedFolder = (folders ?? []).find((folder) => folder.id === selectedId);
+  const visibleFolders = (folders ?? []).filter((folder) => !folderSearch.trim()
+    || [folder.name, folder.subject, folder.code, folder.location, folder.note].some((value) => value.toLowerCase().includes(folderSearch.trim().toLowerCase())));
   useEffect(() => {
     if (!printFolder || !printFolderQrReady || !printFolderBarcodeReady) return;
     const timer = window.setTimeout(() => window.print(), 180);
@@ -1041,7 +1049,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   }, [printFolder, printFolderQrReady, printFolderBarcodeReady]);
   const { data: contents, refetch: refreshContents } = useQuery({
     queryKey: ['material-folder-items', selectedId],
-    queryFn: () => get<(Material & { pocket: string })[]>('/api/materials/folders/' + selectedId + '/items'),
+    queryFn: () => get<(Material & { pocket: string; folder_note?: string; folder_sort?: number })[]>('/api/materials/folders/' + selectedId + '/items'),
     enabled: Boolean(selectedId),
   });
   const contentIds = new Set((contents ?? []).map((item) => item.id));
@@ -1067,12 +1075,38 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       setPocket('');
       await refreshContents();
       await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
     }
   }
   async function removeItem(id: string) {
     if (await run(() => del('/api/materials/folders/' + selectedId + '/items/' + id), '파일에서 뺐어요.')) {
       await refreshContents();
       await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
+    }
+  }
+  async function saveFolder() {
+    if (!selectedId || !folderDraft.name.trim()) return;
+    if (await run(() => patch('/api/materials/folders/' + selectedId, folderDraft), 'L자파일 정보를 수정했어요.')) {
+      setEditingFolder(false);
+      await refreshFolders();
+    }
+  }
+  async function saveItem(item: Material & { pocket: string; folder_note?: string }) {
+    const draft = itemEdits[item.id] ?? { pocket: item.pocket ?? '', note: item.folder_note ?? '' };
+    if (await run(() => patch('/api/materials/folders/' + selectedId + '/items/' + item.id, draft), '자료 위치를 저장했어요.')) {
+      setItemEdits((old) => { const next = { ...old }; delete next[item.id]; return next; });
+      await refreshContents();
+    }
+  }
+  async function moveItem(itemId: string) {
+    const target = moveTargets[itemId];
+    if (!target || !selectedId) return;
+    if (await run(() => post('/api/materials/folders/' + selectedId + '/items/' + itemId + '/move', { target_folder_id: target }), '다른 L자파일로 옮겼어요.')) {
+      setMoveTargets((old) => { const next = { ...old }; delete next[itemId]; return next; });
+      await refreshContents();
+      await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
     }
   }
 
@@ -1132,20 +1166,23 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
 
         <section className="folder-list">
           <b>등록된 파일 {folders?.length ?? 0}개</b>
-          {(folders ?? []).map((folder) => (
+          <input className="input" value={folderSearch} onChange={(e) => setFolderSearch(e.target.value)} placeholder="L자파일 이름·과목·보관 위치 검색" aria-label="L자파일 검색" />
+          {visibleFolders.map((folder) => (
             <button type="button" key={folder.id} className={'folder-row' + (selectedId === folder.id ? ' selected' : '')} onClick={() => { setSelectedId(folder.id); setChosen([]); }}>
               <i style={{ background: FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray }} />
               <span><b>{folder.name}</b><small>{[folder.subject, folder.location, folder.code].filter(Boolean).join(' · ')}</small></span>
               <strong>{folder.item_count}</strong>
             </button>
           ))}
+          {!!folders?.length && !visibleFolders.length && <p className="small muted">검색한 L자파일이 없어요.</p>}
           {!folders?.length && <p className="small muted">과목별 L자파일을 등록하면 안에 넣은 자료를 함께 관리할 수 있어요.</p>}
         </section>
 
         {selectedFolder && (
           <section className="folder-detail">
             <div className="between">
-              <div><b>{selectedFolder.name}</b><small className="muted" style={{ display: 'block' }}>{[selectedFolder.subject, selectedFolder.location, selectedFolder.code].filter(Boolean).join(' · ')}</small></div>
+              <div><b>{selectedFolder.name}</b><small className="muted" style={{ display: 'block' }}>{[selectedFolder.subject, selectedFolder.location, selectedFolder.code].filter(Boolean).join(' · ')} · 자료 {selectedFolder.item_count}개</small></div>
+              <button type="button" className="btn btn-sm" onClick={() => { setFolderDraft({ name: selectedFolder.name, subject: selectedFolder.subject, color: selectedFolder.color, location: selectedFolder.location, note: selectedFolder.note }); setEditingFolder((value) => !value); }}>파일 정보 수정</button>
               <button type="button" className="btn btn-sm" onClick={() => { setPrintFolder(selectedFolder); setPrintFolderQrReady(false); setPrintFolderBarcodeReady(false); }}><Printer /> 파일 라벨 인쇄</button>
               <button type="button" className="btn btn-sm btn-danger" onClick={async () => {
                 if (!window.confirm('이 L자파일을 삭제할까요? 안의 실제 자료 기록은 삭제되지 않아요.')) return;
@@ -1153,20 +1190,57 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
                   setSelectedId('');
                   await refreshFolders();
                   void qc.invalidateQueries({ queryKey: ['material-folders'] });
+                  void qc.invalidateQueries({ queryKey: ['materials'] });
                 }
               }}>파일 삭제</button>
             </div>
+            {editingFolder && (
+              <div className="folder-edit-form stack-sm">
+                <b>파일 정보 수정</b>
+                <div className="grid-2">
+                  <Field label="파일 이름"><input className="input" value={folderDraft.name} onChange={(e) => setFolderDraft((x) => ({ ...x, name: e.target.value }))} maxLength={120} /></Field>
+                  <Field label="과목"><input className="input" value={folderDraft.subject} onChange={(e) => setFolderDraft((x) => ({ ...x, subject: e.target.value }))} maxLength={40} /></Field>
+                </div>
+                <div className="grid-2">
+                  <Field label="색상"><select className="input" value={folderDraft.color} onChange={(e) => setFolderDraft((x) => ({ ...x, color: e.target.value }))}><option value="blue">파랑</option><option value="red">빨강</option><option value="orange">주황</option><option value="yellow">노랑</option><option value="green">초록</option><option value="purple">보라</option><option value="gray">회색</option></select></Field>
+                  <Field label="보관 위치"><input className="input" value={folderDraft.location} onChange={(e) => setFolderDraft((x) => ({ ...x, location: e.target.value }))} maxLength={80} /></Field>
+                </div>
+                <Field label="메모"><input className="input" value={folderDraft.note} onChange={(e) => setFolderDraft((x) => ({ ...x, note: e.target.value }))} maxLength={1000} /></Field>
+                <div className="row-wrap"><button type="button" className="btn btn-sm btn-primary" onClick={() => void saveFolder()} disabled={!folderDraft.name.trim()}>변경 저장</button><button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditingFolder(false)}>취소</button></div>
+              </div>
+            )}
             <div className="folder-detail-items">
-              {(contents ?? []).map((item) => (
-                <div className="folder-item" key={item.id}>
-                  <span><b>{item.title}</b><small>{[item.subject, item.code, item.location, item.pocket].filter(Boolean).join(' · ')}</small></span>
+              {(contents ?? []).map((item) => {
+                const edit = itemEdits[item.id] ?? { pocket: item.pocket ?? '', note: item.folder_note ?? '' };
+                const otherFolders = (folders ?? []).filter((folder) => folder.id !== selectedId);
+                return (
+                <div className="folder-item folder-item-manage" key={item.id}>
+                  <div className="folder-item-content">
+                    <b>{item.title}</b><small>{[item.subject, item.code, item.location].filter(Boolean).join(' · ')}</small>
+                    <div className="grid-2">
+                      <Field label="파일 안 위치"><input className="input" value={edit.pocket} placeholder="예: 앞쪽 포켓" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, pocket: e.target.value } }))} /></Field>
+                      <Field label="이 자료의 메모"><input className="input" value={edit.note} placeholder="예: 2학기 시험 범위" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
+                    </div>
+                    <div className="row-wrap">
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveItem(item)}>위치 저장</button>
+                      {otherFolders.length > 0 && <>
+                        <select className="input" style={{ maxWidth: 180 }} value={moveTargets[item.id] ?? ''} onChange={(e) => setMoveTargets((old) => ({ ...old, [item.id]: e.target.value }))}>
+                          <option value="">다른 파일로 이동</option>
+                          {otherFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                        </select>
+                        <button type="button" className="btn btn-sm" disabled={!moveTargets[item.id]} onClick={() => void moveItem(item.id)}>이동</button>
+                      </>}
+                    </div>
+                  </div>
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => void removeItem(item.id)} aria-label={item.title + ' 파일에서 빼기'}><X size={14} /></button>
                 </div>
-              ))}
+                );
+              })}
               {!contents?.length && <p className="small muted">아직 이 파일에 넣은 자료가 없어요.</p>}
             </div>
             <div className="folder-attach">
               <b>기존 자료 넣기</b>
+              <small className="muted">이미 등록한 책·프린트·자료를 선택해 연결해요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
               <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="자료 이름·과목·바코드 검색" />
               <Field label="꽂아 둘 위치 (선택)"><input className="input" value={pocket} onChange={(e) => setPocket(e.target.value)} placeholder="예: 앞쪽, 1번 칸" /></Field>
               <div className="folder-material-options">

@@ -2894,3 +2894,23 @@ button.tp-row:hover { background: var(--surface-2); }
 @media (prefers-reduced-motion:reduce) {
   .home-camera-flip-motion { animation:none; }
 }
+
+
+/* L-file catalog controls: editable per-item locations, notes and cross-file moves. */
+.folder-edit-form { display:grid; gap:10px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.folder-item-manage { align-items:flex-start; padding:10px 0; }
+.folder-item-content { display:grid; gap:8px; flex:1; min-width:0; }
+.folder-item-content > b { overflow-wrap:anywhere; }
+.folder-item-content .field { min-width:0; }
+.folder-item-content .input { min-width:0; }
+.folder-detail-items { max-height: min(52vh, 520px); }
+@media (max-width:640px) {
+  .folder-item-manage { gap:6px; }
+  .folder-item-content .grid-2 { grid-template-columns:minmax(0,1fr); }
+  .folder-item-content .row-wrap { align-items:stretch; }
+  .folder-item-content .row-wrap > .input { max-width:none !important; flex:1 1 100%; }
+  .folder-detail > .between { flex-wrap:wrap; align-items:flex-start; }
+}
+
+
+.mat-folder-memberships { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; }
