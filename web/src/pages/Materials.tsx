@@ -1068,6 +1068,8 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   const [folderDraft, setFolderDraft] = useState({ name: '', subject: '', color: 'blue', location: '', note: '' });
   const [itemEdits, setItemEdits] = useState<Record<string, { note: string }>>({});
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
+  const [selectedItems, setSelectedItems] = useState<string[]>([]);
+  const [bulkTarget, setBulkTarget] = useState('');
   const selectedFolder = (folders ?? []).find((folder) => folder.id === selectedId);
   const visibleFolders = (folders ?? []).filter((folder) => !folderSearch.trim()
     || [folder.name, folder.subject, folder.code, folder.location, folder.note].some((value) => value.toLowerCase().includes(folderSearch.trim().toLowerCase())));
@@ -1127,6 +1129,16 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
     if (await run(() => patch('/api/materials/folders/' + selectedId + '/items/' + item.id, draft), '자료 메모를 저장했어요.')) {
       setItemEdits((old) => { const next = { ...old }; delete next[item.id]; return next; });
       await refreshContents();
+    }
+  }
+  async function moveSelectedItems() {
+    if (!selectedId || !bulkTarget || !selectedItems.length) return;
+    if (await run(() => post('/api/materials/folders/' + selectedId + '/move-items', { target_folder_id: bulkTarget, material_ids: selectedItems }), `자료 ${selectedItems.length}개를 한 번에 옮겼어요.`)) {
+      setSelectedItems([]);
+      setBulkTarget('');
+      await refreshContents();
+      await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
     }
   }
   async function moveItem(itemId: string) {
@@ -1198,7 +1210,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
           <b>등록된 파일 {folders?.length ?? 0}개</b>
           <input className="input" value={folderSearch} onChange={(e) => setFolderSearch(e.target.value)} placeholder="L자파일 이름·과목·보관 위치 검색" aria-label="L자파일 검색" />
           {visibleFolders.map((folder) => (
-            <button type="button" key={folder.id} className={'folder-row' + (selectedId === folder.id ? ' selected' : '')} onClick={() => { setSelectedId(folder.id); setChosen([]); }}>
+            <button type="button" key={folder.id} className={'folder-row' + (selectedId === folder.id ? ' selected' : '')} onClick={() => { setSelectedId(folder.id); setChosen([]); setSelectedItems([]); setBulkTarget(''); }}>
               <i style={{ background: FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray }} />
               <span><b>{folder.name}</b><small>{[folder.subject, folder.location, folder.code].filter(Boolean).join(' · ')}</small></span>
               <strong>{folder.item_count}</strong>
@@ -1240,12 +1252,22 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
               </div>
             )}
             <div className="folder-detail-items">
+              {(contents?.length ?? 0) > 0 && <div className="row-wrap folder-bulk-actions">
+                <span className="small muted">{selectedItems.length}개 선택</span>
+                <select className="input" style={{ maxWidth: 190 }} value={bulkTarget} onChange={(e) => setBulkTarget(e.target.value)} aria-label="선택 자료를 옮길 파일">
+                  <option value="">선택 자료를 다른 파일로 이동</option>
+                  {(folders ?? []).filter((folder) => folder.id !== selectedId).map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                </select>
+                <button type="button" className="btn btn-sm btn-primary" disabled={!selectedItems.length || !bulkTarget} onClick={() => void moveSelectedItems()}>선택 자료 이동</button>
+                <button type="button" className="btn btn-sm btn-ghost" disabled={!selectedItems.length} onClick={() => setSelectedItems([])}>선택 해제</button>
+              </div>}
               {(contents ?? []).map((item) => {
                 const edit = itemEdits[item.id] ?? { note: item.folder_note ?? '' };
                 const otherFolders = (folders ?? []).filter((folder) => folder.id !== selectedId);
                 return (
                 <div className="folder-item folder-item-manage" key={item.id}>
                   <div className="folder-item-content">
+                    <label className="check small folder-item-select"><input type="checkbox" checked={selectedItems.includes(item.id)} onChange={(e) => setSelectedItems((old) => e.target.checked ? [...old, item.id] : old.filter((id) => id !== item.id))} /><span>선택</span></label>
                     <b>{item.title}</b><small>{[item.subject, item.code, item.location].filter(Boolean).join(' · ')}</small>
                     <Field label="이 자료의 메모"><input className="input" value={edit.note} placeholder="예: 2학기 시험 범위" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
                     <div className="row-wrap">
