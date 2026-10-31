@@ -326,13 +326,16 @@ function Qr({ value, readinessKey, onReady, onError }: { value: string; readines
       .then((s) => {
         if (!alive) return;
         setSvg(s);
-        if (readinessKey) readyRef.current?.(readinessKey);
       })
       .catch(() => {
         if (alive && readinessKey) errorRef.current?.(readinessKey);
       });
     return () => { alive = false; };
   }, [value, readinessKey]);
+  // Wait until React has committed the generated SVG before enabling print.
+  useEffect(() => {
+    if (svg && readinessKey) readyRef.current?.(readinessKey);
+  }, [svg, readinessKey]);
   return <span className="label-qr" aria-label={`QR ${value}`} data-qr-ready={svg ? 'true' : 'false'} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
@@ -874,8 +877,8 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
     : size === 'small' ? [`${m.id}:small-qr`, `${m.id}:small-barcode`] : [`${m.id}:qr-only`]);
   const printReady = requiredAssets.length > 0 && requiredAssets.every((key) => readyAssets.has(key)) && !requiredAssets.some((key) => failedAssets.has(key));
   const tips = {
-    normal: 'A4 한 장에 24개(3×8). QR과 일반 크기 바코드가 함께 들어가요.',
-    small: 'A4 한 장에 65개(5×13). QR과 작은 바코드를 함께 넣고 자료 이름은 생략해요.',
+    normal: 'A4에 24개(3×8). QR과 가는 선의 Code 128 바코드를 함께 인쇄해요.',
+    small: 'A4에 약 40개(4×10). QR과 인식 여백을 확보한 가는 바코드를 함께 인쇄해요.',
     qr: '정사각형 테두리 안에 QR을 넣고, 아래에 자료 이름과 과목을 표시해요.',
   } as const;
   return (
@@ -912,9 +915,9 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
               <div className="label-side">
                 <Barcode
                   value={m.code}
-                  height={size === 'small' ? 13 : 34}
-                  width={size === 'small' ? 1 : 2}
-                  margin={size === 'small' ? 1 : 12}
+                  height={size === 'small' ? 38 : 40}
+                  width={size === 'small' ? 0.8 : 0.9}
+                  margin={10}
                   readinessKey={`${m.id}:${size}-barcode`}
                   onReady={markReady}
                   onError={markFailed}
@@ -951,7 +954,7 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
   const [codes, setCodes] = useState<string[]>([]);
   const [ready, setReady] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<Set<string>>(new Set());
-  const printReady = codes.length > 0 && codes.every((code) => ready.has(code)) && failed.size === 0;
+  const printReady = codes.length > 0 && codes.every((code) => ready.has(code + ':qr') && ready.has(code + ':barcode')) && failed.size === 0;
   async function loadExisting() {
     const result = await run(() => get<{ code: string }[]>('/api/materials/labels/available'), '미사용 바코드를 불러왔어요.');
     if (result) { setCodes(result.map((item) => item.code)); setReady(new Set()); setFailed(new Set()); }
@@ -982,10 +985,13 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
       {codes.length > 0 && createPortal(
         <div className="label-sheet ls-small label-pool-sheet" aria-hidden>
           {codes.map((code) => (
-            <div key={code} className="label label-small">
+            <div key={code} className="label label-small label-pool-item">
+              <Qr value={code} readinessKey={code + ':qr'}
+                onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
+                onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               <div className="label-side">
-                <Barcode value={code} height={18} width={1.2} margin={1}
-                  readinessKey={code}
+                <Barcode value={code} height={38} width={0.8} margin={10}
+                  readinessKey={code + ':barcode'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
                 <div className="label-text"><b>{code}</b></div>
