@@ -461,16 +461,18 @@ export default function Materials() {
 
   async function onScanned(code: string, viaCamera: boolean) {
     setScanning(false);
+    // A label deliberately assigned to an L-file must open the folder first,
+    // even when its older B-/P- code also exists on a material record.
+    const folder = await get<{ id: string }>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
+    if (folder) {
+      setInitialFolderId(folder.id);
+      setFoldersOpen(true);
+      return;
+    }
     try {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
       setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
-      const folder = await get<{ id: string }>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
-      if (folder) {
-        setInitialFolderId(folder.id);
-        setFoldersOpen(true);
-        return;
-      }
       if (/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
         setEditing({ kind: 'other', title: '', reserved_code: code });
         return;
