@@ -947,7 +947,7 @@ router.patch('/folders/:id/items/:materialId', async (req, res) => {
   const values = [];
   const sets = [];
   for (const key of ['pocket', 'note', 'sort']) {
-    if (b[key] !== undefined) { values.push(b[key]); sets.push(`${key}=${values.length + 3}`); }
+    if (b[key] !== undefined) { values.push(b[key]); sets.push(`${key}=$${values.length + 3}`); }
   }
   const row = await one(
     `UPDATE material_folder_items i
