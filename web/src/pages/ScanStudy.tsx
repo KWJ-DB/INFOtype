@@ -6,7 +6,7 @@ import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
 import { ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
-import { useAction, useToast } from '../components/ui';
+import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
@@ -190,7 +190,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
       </div>
       {folder.note && <p className="scan-folder-note">{folder.note}</p>}
       <div className="scan-folder-section-head"><div><small>INSIDE THIS FILE</small><h3>파일 속 자료</h3></div><span>{items?.length ?? 0}개</span></div>
-      {isLoading ? <div className="skeleton" style={{ height: 90 }} /> : !items?.length ? (
+      {isLoading ? <Skeleton h={90} /> : !items?.length ? (
         <p className="small muted">아직 이 L자파일에 넣은 자료가 없어요.</p>
       ) : (
         <div className="scan-folder-items">
