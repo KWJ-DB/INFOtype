@@ -2911,3 +2911,6 @@ button.tp-row:hover { background: var(--surface-2); }
   .folder-item-content .row-wrap > .input { max-width:none !important; flex:1 1 100%; }
   .folder-detail > .between { flex-wrap:wrap; align-items:flex-start; }
 }
+
+
+.mat-folder-memberships { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; }
