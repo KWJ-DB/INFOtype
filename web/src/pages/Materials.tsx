@@ -881,7 +881,6 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   const [cam, setCam] = useState<ScanControls | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [zoomed, setZoomed] = useState(false);
-  const [soundReady, setSoundReady] = useState(false);
 
   useEffect(() => {
     let controls: ScanControls | undefined;
@@ -894,7 +893,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           if (!continuous && done.current) return;
           if (!continuous) done.current = true;
           navigator.vibrate?.(30);
-          if (scanSound) playScanSound();
+          if (scanSound) void unlockScanSound().then(() => playScanSound());
           handler.current(text, true);
         }, { continuous, stream: sourceStream ?? undefined });
         if (cancelled) controls.stop();
@@ -929,17 +928,9 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
 
   return (
     <div className="stack">
-      <div className="scan-box">
+      <div className="scan-box" onPointerDown={() => { void unlockScanSound(); }}>
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
-        <button
-          type="button"
-          className="scan-sound-toggle"
-          aria-pressed={soundReady}
-          onClick={() => { void unlockScanSound().then(() => setSoundReady(true)); }}
-        >
-          {soundReady ? '🔊 스캔 소리 켜짐' : '🔔 눌러서 삑 소리 켜기'}
-        </button>
         {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
             {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
