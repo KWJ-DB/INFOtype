@@ -1054,7 +1054,7 @@ router.post('/:id/loans', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(z.object({
     borrower: zTitle(80, '빌려 간 사람'),
-    due_at: z.union([z.literal(''), z.null(), z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)]).transform((v) => v || null).default(null),
+    due_at: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
     note: zText(500).default(''),
   }), req.body);
   const userId = req.session.userId;
