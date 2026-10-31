@@ -4,11 +4,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadIfStale } from '../lib/stale';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
-import { ScanLine } from 'lucide-react';
+import { ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
-import { useAction, useToast } from '../components/ui';
+import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
+
+type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
 
 type Client = {
   active: () => Promise<Active | null>;
@@ -76,6 +78,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const run = useAction();
   const { data: active, isLoading } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active() });
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
+  const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
   // Without a label: candidates from a photo, or the list of printouts still to do.
   const [pickFrom, setPickFrom] = useState<{ title: string; items: Material[] } | null>(null);
@@ -103,17 +106,16 @@ function ScanFlow({ linked }: { linked: boolean }) {
   }
 
   async function onCode(code: string, viaCamera: boolean) {
+    // Resolve L-file labels before material aliases: an L-file intentionally may share
+    // an older B-/P- code, and should open as a collection rather than a separate route.
+    if (!linked) {
+      const foundFolder = await get<ScannedFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
+      if (foundFolder) { setFolder(foundFolder); return; }
+    }
     try {
       const m = await client.lookup(code);
       setItem({ m, viaCamera: viaCamera || m.kind !== 'book' });
     } catch {
-      if (!linked) {
-        const folder = await get<{ id: string }>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
-        if (folder) {
-          window.location.assign('/materials?folder=' + encodeURIComponent(folder.id));
-          return;
-        }
-      }
       // A loose label from the preprinted pool is a registration shortcut, not an unknown-code error.
       if (!linked && /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
         window.location.assign('/materials?label=' + encodeURIComponent(code));
@@ -141,6 +143,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
       </div>
       {active ? (
         <Running active={active} onDone={() => { setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+      ) : folder ? (
+        <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />
       ) : item ? (
         <Ready item={item.m} viaCamera={item.viaCamera} onStart={() => start(item.m)} onBack={() => { setItem(null); setScanKey((k) => k + 1); }} onStatus={async (status) => {
           if (await run(() => client.status(item.m.id, status), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
@@ -170,6 +174,36 @@ function ScanFlow({ linked }: { linked: boolean }) {
   );
 }
 
+function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBack: () => void; onSelect: (item: Material) => void }) {
+  const { data: items, isLoading } = useQuery({
+    queryKey: ['material-folder-items', folder.id],
+    queryFn: () => get<Material[]>(`/api/materials/folders/${folder.id}/items`),
+  });
+  const palette: Record<string, string> = { blue: '#4387db', red: '#df6262', orange: '#e18b3b', yellow: '#c9a52c', green: '#39a477', purple: '#9870c9', gray: '#87909e' };
+  return (
+    <div className="scan-card scan-folder-view">
+      <div className="scan-result-kicker"><span className="scan-result-check">✓</span> L자파일 QR 스캔 완료 <span className="scan-result-code">{folder.code}</span></div>
+      <div className="scan-folder-cover" style={{ '--folder-color': palette[folder.color] || palette.gray } as React.CSSProperties}>
+        <div className="scan-folder-cover-top"><span>INFOTYPE · MY MATERIALS</span><span className="scan-folder-chip">L-FILE</span></div>
+        <div className="scan-folder-cover-main"><span className="scan-folder-subject">{folder.subject || '개인 자료 보관함'}</span><h2>{folder.name}</h2><p>{folder.location ? `보관 위치 · ${folder.location}` : '한곳에 모아 둔 나의 자료'}</p></div>
+        <div className="scan-folder-cover-bottom"><code>{folder.code}</code><span>{items?.length ?? '—'}개 자료</span></div>
+      </div>
+      {folder.note && <p className="scan-folder-note">{folder.note}</p>}
+      <div className="scan-folder-section-head"><div><small>INSIDE THIS FILE</small><h3>파일 속 자료</h3></div><span>{items?.length ?? 0}개</span></div>
+      {isLoading ? <Skeleton h={90} /> : !items?.length ? (
+        <p className="small muted">아직 이 L자파일에 넣은 자료가 없어요.</p>
+      ) : (
+        <div className="scan-folder-items">
+          {items.map((item) => <button type="button" className="scan-folder-item" key={item.id} onClick={() => onSelect(item)}>
+            <MatThumb m={item} /><span><b>{item.title}</b><small>{[item.subject, item.kind === 'book' ? '책' : item.kind === 'print' ? '프린트' : '자료', item.code].filter(Boolean).join(' · ')}</small></span><ChevronRight size={18} />
+          </button>)}
+        </div>
+      )}
+      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 다른 자료 스캔</button>
+    </div>
+  );
+}
+
 function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material; viaCamera: boolean; onStart: () => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void }) {
   const client = useContext(ClientContext);
   const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => client.history(item.id) });
@@ -178,11 +212,16 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
   const { data: insight } = useQuery({ queryKey: ['material-insight', item.id], queryFn: () => client.insight(item.id) });
   const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
   return (
-    <div className="scan-card">
-      <div className="start-head">
+    <div className="scan-card scan-result-content">
+      <div className="scan-result-kicker"><span className="scan-result-check">✓</span> {viaCamera ? 'QR 스캔 완료' : '자료 미리보기'} <span className="scan-result-code">{item.code}</span></div>
+      <div className="scan-result-hero">
         <MatThumb m={item} large />
-        <div><b>{item.title}</b><small>{[item.code, item.subject, statusLabel(item)].filter(Boolean).join(' · ')}</small></div>
+        <div className="scan-result-heading">
+          <span className="scan-result-kind">{item.kind === 'book' ? '책' : item.kind === 'print' ? '프린트' : '자료'}{item.subject ? ` · ${item.subject}` : ''}</span>
+          <b>{item.title}</b><small>{[item.location && `📍 ${item.location}`, statusLabel(item)].filter(Boolean).join(' · ')}</small>
+        </div>
       </div>
+      {!!item.folder_names?.length && <div className="scan-result-folder"><FolderOpen size={16} /><span><small>보관 중인 L자파일</small><b>{item.folder_names.join(' · ')}</b></span></div>}
       {isBook ? (
         <div className="scan-big">
           <span>여기까지 했어요</span>
@@ -191,10 +230,12 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
         </div>
       ) : null}
       <InsightView data={insight} />
-      {last?.note && <p className="mat-last-note">📝 {last.note}</p>}
+      {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
+      {item.note && <p className="mat-last-note">📝 {item.note}</p>}
+      {last?.note && <p className="mat-last-note">지난 학습 메모 · {last.note}</p>}
       <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}</p>
       {viaCamera
-        ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : '풀기 시작'}</button>
+        ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
         : <p className="notice notice-warn small">책은 바코드를 카메라로 찍어야 시작할 수 있어요.</p>}
       {item.status !== 'done' && item.status !== 'filed' && <button className="btn btn-sm" onClick={() => onStatus('done')}>완료로 표시</button>}
       <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 다른 거 찍기</button>

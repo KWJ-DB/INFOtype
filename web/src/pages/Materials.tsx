@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
@@ -433,6 +433,7 @@ export default function Materials() {
   const [foldersOpen, setFoldersOpen] = useState(false);
   const [initialFolderId, setInitialFolderId] = useState('');
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
+  const [scannedFolder, setScannedFolder] = useState<MaterialFolder | null>(null);
   const toast = useToast();
   const recodedLegacyWorksheets = useRef(false);
 
@@ -485,10 +486,9 @@ export default function Materials() {
     setScanning(false);
     // A label deliberately assigned to an L-file must open the folder first,
     // even when its older B-/P- code also exists on a material record.
-    const folder = await get<{ id: string }>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
+    const folder = await get<MaterialFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
     if (folder) {
-      setInitialFolderId(folder.id);
-      setFoldersOpen(true);
+      setScannedFolder(folder);
       return;
     }
     try {
@@ -614,6 +614,7 @@ export default function Materials() {
       {labelPoolOpen && <LabelPoolDialog onClose={() => setLabelPoolOpen(false)} />}
       {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); }} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
+      {scannedFolder && <FolderScanDialog folder={scannedFolder} onClose={() => setScannedFolder(null)} onOpenItem={(item) => { setScannedFolder(null); setStarting({ item, viaCamera: false }); }} />}
     </div>
   );
 }
@@ -1430,6 +1431,46 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   );
 }
 
+/** Read-only, in-app result for an L-file QR. It keeps the physical folder and its contents together. */
+function FolderScanDialog({ folder, onClose, onOpenItem }: { folder: MaterialFolder; onClose: () => void; onOpenItem: (item: Material) => void }) {
+  const { data: items, isLoading } = useQuery({
+    queryKey: ['material-folder-items', folder.id],
+    queryFn: () => get<Material[]>(`/api/materials/folders/${folder.id}/items`),
+  });
+  const color = FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray;
+  return (
+    <Dialog title="자료함" onClose={onClose} size="wide">
+      <div className="scan-folder-view">
+        <div className="scan-folder-cover" style={{ '--folder-color': color } as React.CSSProperties}>
+          <div className="scan-folder-cover-top"><span>INFOTYPE · MY MATERIALS</span><span className="scan-folder-chip">L-FILE</span></div>
+          <div className="scan-folder-cover-main">
+            <span className="scan-folder-subject">{folder.subject || '개인 자료 보관함'}</span>
+            <h2>{folder.name}</h2>
+            <p>{folder.location ? `보관 위치 · ${folder.location}` : '한곳에 모아 둔 나의 자료'}</p>
+          </div>
+          <div className="scan-folder-cover-bottom"><code>{folder.code}</code><span>{items?.length ?? '—'}개 자료</span></div>
+        </div>
+        {folder.note && <p className="scan-folder-note">{folder.note}</p>}
+        <div className="scan-folder-section-head"><div><small>INSIDE THIS FILE</small><h3>파일 속 자료</h3></div><span>{items?.length ?? 0}개</span></div>
+        {isLoading ? <Skeleton h={100} /> : !items?.length ? (
+          <Empty icon={<FolderOpen />} title="아직 넣은 자료가 없어요">자료함에서 이 L자파일에 문서나 프린트를 추가할 수 있어요.</Empty>
+        ) : (
+          <div className="scan-folder-items">
+            {items.map((item) => (
+              <button type="button" className="scan-folder-item" key={item.id} onClick={() => onOpenItem(item)}>
+                <MatThumb m={item} />
+                <span><b>{item.title}</b><small>{[item.subject, KIND_LABEL[item.kind], item.code].filter(Boolean).join(' · ')}</small></span>
+                <ChevronRight size={18} />
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="scan-folder-footnote">이 화면은 라벨을 찍어 바로 여는 열람 화면이에요. 원본 자료와 파일 구성은 그대로 보존돼요.</p>
+      </div>
+    </Dialog>
+  );
+}
+
 /**
  * After a scan: where this book or printout was left last time, and the button to start.
  * Starting needs the camera scan (a typed code only shows the details), so every sitting begins at the real item.
@@ -1456,14 +1497,17 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
 
   return (
     <Dialog title={`${item.code} · ${item.title}`} onClose={onClose}>
-      <div className="stack">
-        <div className="start-head">
+      <div className="stack scan-result-content">
+        <div className="scan-result-kicker"><span className="scan-result-check">✓</span> {viaCamera ? 'QR 스캔 완료' : '자료 미리보기'} <span className="scan-result-code">{item.code}</span></div>
+        <div className="scan-result-hero">
           <MatThumb m={item} />
-          <div>
+          <div className="scan-result-heading">
+            <span className="scan-result-kind">{KIND_LABEL[item.kind]}{item.subject ? ` · ${item.subject}` : ''}</span>
             <b>{item.title}</b>
-            <small>{[item.subject, item.location && `📍${item.location}`, statusLabel(item)].filter(Boolean).join(' · ')}</small>
+            <small>{[item.location && `📍 ${item.location}`, statusLabel(item)].filter(Boolean).join('  ·  ')}</small>
           </div>
         </div>
+        {!!item.folder_names?.length && <div className="scan-result-folder"><FolderOpen size={16} /><span><small>보관 중인 L자파일</small><b>{item.folder_names.join(' · ')}</b></span></div>}
         {isBook && (
           <div className="start-progress">
             <div className="between"><b>{at(item, item.pages_done)}까지 했어요</b>{item.pages_total ? <span className="muted small">{item.pages_total}{unitWord(item)} 중 {pct}%</span> : null}</div>
@@ -1471,7 +1515,9 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
           </div>
         )}
         <InsightView data={insight} />
-        {last?.note && <p className="mat-last-note">📝 {last.note}</p>}
+        {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
+        {item.note && <p className="mat-last-note">📝 {item.note}</p>}
+        {last?.note && <p className="mat-last-note">지난 학습 메모 · {last.note}</p>}
         <div className="small muted">
           {last ? `지난번 ${shortDay(last.started_at)} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}
         </div>
@@ -1481,7 +1527,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
           </ul>
         )}
         {viaCamera ? (
-          <button className="btn btn-primary btn-lg btn-block" onClick={start}>{isBook ? startLabel(item) : '풀기 시작'}</button>
+          <button className="btn btn-primary btn-lg btn-block" onClick={start}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
         ) : (
           <p className="notice notice-warn small">공부 시작은 바코드를 카메라로 찍어야 해요. 직접 입력한 코드로는 정보만 볼 수 있어요.</p>
         )}
