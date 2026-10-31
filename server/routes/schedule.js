@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
-import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
+import { addDays, dateRange, dayWindow, diffDays, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
 import { categoryOf, eventKey, matchesAssessment, sameSubject } from '../lib/classify.js';
