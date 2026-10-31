@@ -106,11 +106,23 @@ test('A/B rotating timetable selects the correct fixed lessons by anchor week', 
   await c.login();
   const mondayA = mondayOf(addDays(todayKST(), 28));
   const mondayB = addDays(mondayA, 7);
-  await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00', timetableCycleStart: mondayA });
-  await c.put('/api/timetable', { weekday: 1, period: 1, subject: '매주 조회', week_pattern: 'every' });
-  await c.put('/api/timetable', { weekday: 1, period: 2, subject: '매주 국어', week_pattern: 'every' });
-  await c.put('/api/timetable', { weekday: 1, period: 2, subject: 'A주 수학', week_pattern: 'A' });
-  await c.put('/api/timetable', { weekday: 1, period: 2, subject: 'B주 과학', week_pattern: 'B' });
+  const savedSettings = await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00', timetableCycleStart: mondayA });
+  assert.equal(savedSettings.status, 200);
+  assert.equal((await c.get('/api/me')).data.settings.timetableCycleStart, mondayA);
+  for (const lesson of [
+    { weekday: 1, period: 1, subject: '매주 조회', week_pattern: 'every' },
+    { weekday: 1, period: 2, subject: '매주 국어', week_pattern: 'every' },
+    { weekday: 1, period: 2, subject: 'A주 수학', week_pattern: 'A' },
+    { weekday: 1, period: 2, subject: 'B주 과학', week_pattern: 'B' },
+  ]) {
+    const saved = await c.put('/api/timetable', lesson);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.week_pattern, lesson.week_pattern);
+  }
+  const stored = (await c.get('/api/timetable')).data;
+  assert.equal(stored.length, 4);
+  assert.ok(stored.some((x) => x.week_pattern === 'A' && x.subject === 'A주 수학'));
+  assert.ok(stored.some((x) => x.week_pattern === 'B' && x.subject === 'B주 과학'));
   const a = (await c.get(`/api/schedule/week?from=${mondayA}&external=0`)).data.days[0].blocks;
   const b = (await c.get(`/api/schedule/week?from=${mondayB}&external=0`)).data.days[0].blocks;
   assert.ok(a.some((x) => x.title === 'A주 수학'));
