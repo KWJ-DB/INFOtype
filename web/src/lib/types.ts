@@ -77,6 +77,9 @@ export interface Task {
   kind: string;
   recurrence: Recurrence | null;
   subtasks: { title: string; done: boolean }[];
+  material_id?: string | null;
+  material_page_from?: number | null;
+  material_page_to?: number | null;
 }
 
 export type Recurrence = 'daily' | 'weekdays' | 'weekly' | 'monthly';
