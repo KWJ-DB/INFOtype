@@ -322,7 +322,7 @@ function Qr({ value, readinessKey, onReady, onError }: { value: string; readines
     let alive = true;
     setSvg('');
     void import('qrcode')
-      .then((QR) => QR.toString(value, { type: 'svg', errorCorrectionLevel: 'H', margin: 3, color: { dark: '#000000', light: '#ffffff' } }))
+      .then((QR) => QR.toString(value, { type: 'svg', width: 512, errorCorrectionLevel: 'H', margin: 4, color: { dark: '#000000', light: '#ffffff' } }))
       .then((s) => {
         if (!alive) return;
         setSvg(s);
