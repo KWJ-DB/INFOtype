@@ -915,9 +915,9 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
               <div className="label-side">
                 <Barcode
                   value={m.code}
-                  height={size === 'small' ? 38 : 40}
-                  width={size === 'small' ? 0.8 : 0.9}
-                  margin={10}
+                  height={size === 'small' ? 56 : 60}
+                  width={1.1}
+                  margin={8}
                   readinessKey={`${m.id}:${size}-barcode`}
                   onReady={markReady}
                   onError={markFailed}
@@ -990,7 +990,7 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
                 onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                 onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               <div className="label-side">
-                <Barcode value={code} height={38} width={0.8} margin={10}
+                <Barcode value={code} height={56} width={1.1} margin={8}
                   readinessKey={code + ':barcode'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
@@ -1160,7 +1160,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
             <Qr value={printFolder.code} readinessKey={'folder-label-qr-' + printFolder.id}
               onReady={() => setPrintFolderQrReady(true)}
               onError={() => setPrintFolderQrReady(false)} />
-            <Barcode value={printFolder.code} height={40} width={0.9} margin={10}
+            <Barcode value={printFolder.code} height={60} width={1.1} margin={8}
               readinessKey={'folder-label-barcode-' + printFolder.id}
               onReady={() => setPrintFolderBarcodeReady(true)}
               onError={() => setPrintFolderBarcodeReady(false)} />
