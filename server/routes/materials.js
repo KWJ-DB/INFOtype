@@ -826,33 +826,50 @@ router.post('/folders', async (req, res) => {
         );
         if (!claimed) throw badRequest('이 바코드는 준비된 라벨이 아니거나 이미 다른 자료에 연결됐어요.');
       } else {
-        // Older B-/P- labels were printed before the reusable I- pool existed.
-        // They can be claimed once, provided they are not already a material or folder barcode.
-        const occupied = await one(
-          `SELECT 1
-             FROM materials
+        // Older B-/P- labels may already identify a material. When the user scans one
+        // from the L-file form, intentionally let that physical label identify the folder
+        // too; scans resolve to the folder first, while the material record stays intact.
+        const existingFolder = await one(
+          `SELECT 1 FROM material_folders WHERE user_id=$1 AND code=$2`,
+          [userId, b.reserved_code],
+          client,
+        );
+        if (existingFolder) throw badRequest('이 바코드는 이미 다른 L자파일에 연결되어 있어요.');
+
+        const existingMaterial = await one(
+          `SELECT 1 FROM materials
             WHERE user_id=$1
               AND (code=$2 OR $2=ANY(COALESCE(alt_codes, ARRAY[]::text[])))
-           UNION ALL
-           SELECT 1 FROM material_folders WHERE user_id=$1 AND code=$2
             LIMIT 1`,
           [userId, b.reserved_code],
           client,
         );
-        if (occupied) throw badRequest('이 B-/P- 바코드는 이미 자료나 다른 L자파일에 연결되어 있어요. 사용하지 않은 라벨을 스캔해 주세요.');
-
-        const claimed = await one(
-          `INSERT INTO material_label_codes(id,user_id,code,assigned_folder_id,assigned_at)
-           VALUES($1,$2,$3,$4,now())
-           ON CONFLICT (user_id,code) DO UPDATE
-             SET assigned_folder_id=$4, assigned_at=now()
-             WHERE material_label_codes.assigned_material_id IS NULL
-               AND material_label_codes.assigned_folder_id IS NULL
-           RETURNING code`,
-          [uuid(), userId, b.reserved_code, id],
+        const existingLabel = await one(
+          `SELECT assigned_material_id, assigned_folder_id
+             FROM material_label_codes
+            WHERE user_id=$1 AND code=$2
+            FOR UPDATE`,
+          [userId, b.reserved_code],
           client,
         );
-        if (!claimed) throw badRequest('이 바코드는 이미 다른 자료나 L자파일에 연결됐어요.');
+        if (existingLabel?.assigned_folder_id) throw badRequest('이 바코드는 이미 다른 L자파일에 연결되어 있어요.');
+
+        // Keep an existing material-label assignment intact. Only claim legacy labels
+        // that are not already attached to a material.
+        if (!existingMaterial && !existingLabel?.assigned_material_id) {
+          const claimed = await one(
+            `INSERT INTO material_label_codes(id,user_id,code,assigned_folder_id,assigned_at)
+             VALUES($1,$2,$3,$4,now())
+             ON CONFLICT (user_id,code) DO UPDATE
+               SET assigned_folder_id=$4, assigned_at=now()
+               WHERE material_label_codes.assigned_material_id IS NULL
+                 AND material_label_codes.assigned_folder_id IS NULL
+             RETURNING code`,
+            [uuid(), userId, b.reserved_code, id],
+            client,
+          );
+          if (!claimed) throw badRequest('이 바코드는 이미 다른 자료나 L자파일에 연결됐어요.');
+        }
       }
     }
     return created;
