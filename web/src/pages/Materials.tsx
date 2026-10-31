@@ -121,7 +121,7 @@ function LinkedTasks({ m }: { m: Material }) {
   });
   const { data: available, refetch: refreshAvailable, isLoading: loadingAvailable } = useQuery({
     queryKey: ['available-material-tasks', m.id],
-    queryFn: () => get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/available-tasks`),
+    queryFn: async () => (await get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/available-tasks`)).filter((task) => !task.completed),
     enabled: assignOpen,
   });
   const open = (data ?? []).filter((t) => !t.completed);
@@ -220,7 +220,7 @@ function LinkedTasks({ m }: { m: Material }) {
         </div>
       )}
       {splitting && <SplitDialog onClose={() => { setSplitting(false); invalidateLinks(); }} initial={{ material: m }} />}
-      {creatingTask && <TaskDialog preset={{ title: `${m.title} 공부`, category: m.subject || '공부', material_id: m.id, material_page_from: (m.pages_done ?? 0) + 1, material_page_to: null }} onClose={() => { setCreatingTask(false); invalidateLinks(); }} />}
+      {creatingTask && <TaskDialog preset={{ title: `${m.title} 공부`, category: m.subject || '공부', material_id: m.id, material_page_from: null, material_page_to: null }} onClose={() => { setCreatingTask(false); invalidateLinks(); }} />}
     </div>
   );
 }
