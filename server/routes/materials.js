@@ -830,8 +830,9 @@ router.post('/folders', async (req, res) => {
         // from the L-file form, intentionally let that physical label identify the folder
         // too; scans resolve to the folder first, while the material record stays intact.
         const existingFolder = await one(
-          `SELECT 1 FROM material_folders WHERE user_id=$1 AND code=$2`,
-          [userId, b.reserved_code],
+          `SELECT 1 FROM material_folders
+            WHERE user_id=$1 AND code=$2 AND id<>$3`,
+          [userId, b.reserved_code, id],
           client,
         );
         if (existingFolder) throw badRequest('이 바코드는 이미 다른 L자파일에 연결되어 있어요.');
