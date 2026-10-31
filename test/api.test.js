@@ -1660,3 +1660,40 @@ test('preprinted random labels can be claimed once by materials or L-files and r
   assert.ok(released.includes(generated.data.codes[0]));
   assert.ok(released.includes(generated.data.codes[1]));
 });
+
+
+test('L-file contents can be edited and moved without deleting the catalogued material', async () => {
+  const c = new Client(base);
+  await c.login();
+  const item = (await c.post('/api/materials', { kind: 'print', title: '과학 실험지', subject: '과학' })).data;
+  const source = (await c.post('/api/materials/folders', { name: '과학 파일' })).data;
+  const target = (await c.post('/api/materials/folders', { name: '실험 자료 파일' })).data;
+  await c.post('/api/materials/folders/' + source.id + '/items', { material_ids: [item.id], pocket: '앞쪽', note: '1학기' });
+
+  const edited = await c.patch('/api/materials/folders/' + source.id + '/items/' + item.id, {
+    pocket: '뒤쪽 포켓', note: '2학기 실험', sort: 4,
+  });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.pocket, '뒤쪽 포켓');
+  assert.equal(edited.data.note, '2학기 실험');
+  assert.equal(edited.data.sort, 4);
+
+  const moved = await c.post('/api/materials/folders/' + source.id + '/items/' + item.id + '/move', {
+    target_folder_id: target.id,
+  });
+  assert.equal(moved.status, 200);
+  assert.equal((await c.get('/api/materials/folders/' + source.id + '/items')).data.length, 0);
+  const inTarget = (await c.get('/api/materials/folders/' + target.id + '/items')).data;
+  assert.equal(inTarget.length, 1);
+  assert.equal(inTarget[0].id, item.id);
+  assert.equal(inTarget[0].pocket, '뒤쪽 포켓');
+  assert.equal(inTarget[0].folder_note, '2학기 실험');
+  assert.equal((await c.get('/api/materials/lookup/' + item.code)).data.id, item.id);
+
+  const other = new Client(base);
+  await other.login();
+  const forbidden = await c.post('/api/materials/folders/' + source.id + '/items/' + item.id + '/move', {
+    target_folder_id: (await other.post('/api/materials/folders', { name: '타인 파일' })).data.id,
+  });
+  assert.equal(forbidden.status, 404);
+});
