@@ -534,7 +534,7 @@ router.post('/:id/assign-tasks', async (req, res) => {
             SET material_id=COALESCE(material_id,$1),
                 material_ids=ARRAY(
                   SELECT DISTINCT linked_id
-                    FROM unnest(COALESCE(material_ids, ARRAY[]::uuid[]) || ARRAY[$1::uuid]) AS ids(linked_id)
+                    FROM unnest(COALESCE(material_ids, ARRAY[]::uuid[]) || ARRAY[COALESCE(material_id,$1)::uuid, $1::uuid]) AS ids(linked_id)
                 ),
                 material_page_from=CASE WHEN material_id IS NULL OR material_id=$1 THEN $2 ELSE material_page_from END,
                 material_page_to=CASE WHEN material_id IS NULL OR material_id=$1 THEN $3 ELSE material_page_to END,
