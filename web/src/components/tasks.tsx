@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
@@ -263,7 +263,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             <button type="button" className="btn" onClick={() => postpone('tomorrow')}>내일로</button>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            취소
+            <ArrowLeft size={16} /> 이전으로
           </button>
           <button className="btn btn-primary" form="task-form">
             {task ? '저장' : '추가'}
