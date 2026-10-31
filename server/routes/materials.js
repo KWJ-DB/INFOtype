@@ -944,19 +944,16 @@ router.patch('/folders/:id/items/:materialId', async (req, res) => {
     note: zText(500).optional(),
     sort: z.number().int().min(0).max(100000).optional(),
   }).refine((x) => Object.keys(x).length > 0, '수정할 내용이 없어요.'), req.body);
-  const values = [];
-  const sets = [];
-  for (const key of ['pocket', 'note', 'sort']) {
-    if (b[key] !== undefined) { values.push(b[key]); sets.push(`${key}=$${values.length + 3}`); }
-  }
+  const folder = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
   const row = await one(
     `UPDATE material_folder_items i
-        SET ${sets.join(', ')}
-       FROM material_folders f
-      WHERE i.folder_id=f.id AND f.user_id=$1 AND i.user_id=$1
-        AND i.folder_id=$2 AND i.material_id=$3
+        SET pocket=COALESCE($3::jsonb->>'pocket', i.pocket),
+            note=COALESCE($3::jsonb->>'note', i.note),
+            sort=COALESCE(NULLIF($3::jsonb->>'sort', '')::int, i.sort)
+      WHERE i.folder_id=$1 AND i.material_id=$2 AND i.user_id=$4
       RETURNING i.folder_id, i.material_id, i.pocket, i.note, i.sort`,
-    [req.session.userId, req.params.id, req.params.materialId, ...values],
+    [req.params.id, req.params.materialId, JSON.stringify(b), req.session.userId],
   );
   if (!row) throw notFound('파일 안의 자료를 찾을 수 없어요.');
   res.json(row);
