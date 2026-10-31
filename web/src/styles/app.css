@@ -3667,7 +3667,7 @@ h3 { font-size: 16px; }
 .scan-result-check { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; color:#fff; background:#258a68; font-size:13px; }
 .scan-result-code { margin-left:auto; padding:5px 9px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font:600 11px ui-monospace,monospace; }
 .scan-result-hero { display:flex; align-items:center; gap:16px; padding:18px; border:1px solid var(--line); border-radius:20px; background:linear-gradient(135deg,var(--surface),color-mix(in srgb,var(--primary) 5%,var(--surface))); }
-.scan-result-hero .mat-thumb { width:76px; height:100px; flex:none; border-radius:9px; }
+.scan-result-hero .mat-icon,.scan-result-hero .mat-cover { width:76px; height:100px; flex:none; border-radius:9px; object-fit:cover; }
 .scan-result-heading { min-width:0; display:grid; gap:6px; }
 .scan-result-kind { color:var(--primary); font-size:11px; font-weight:700; }
 .scan-result-heading > b { font-size:clamp(19px,3vw,25px); line-height:1.25; letter-spacing:-.035em; overflow-wrap:anywhere; }
@@ -3696,7 +3696,7 @@ h3 { font-size: 16px; }
 .scan-folder-items { display:grid; gap:7px; }
 .scan-folder-item { display:flex; align-items:center; gap:12px; width:100%; min-width:0; padding:11px 12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--ink); text-align:left; cursor:pointer; transition:border-color .15s,background .15s,transform .15s; }
 .scan-folder-item:hover { border-color:color-mix(in srgb,var(--primary) 38%,var(--line)); background:var(--surface-2); transform:translateY(-1px); }
-.scan-folder-item .mat-thumb { width:42px; height:54px; flex:none; border-radius:7px; }
+.scan-folder-item .mat-icon,.scan-folder-item .mat-cover { width:42px; height:54px; flex:none; border-radius:7px; object-fit:cover; }
 .scan-folder-item > span { display:grid; gap:4px; min-width:0; flex:1; }
 .scan-folder-item b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
 .scan-folder-item small { color:var(--muted); font-size:11px; }
@@ -3704,7 +3704,7 @@ h3 { font-size: 16px; }
 .scan-folder-footnote { margin:0; color:var(--muted); font-size:11px; line-height:1.6; }
 @media(max-width:520px) {
  .scan-result-hero { gap:12px; padding:14px; border-radius:16px; }
- .scan-result-hero .mat-thumb { width:62px; height:82px; }
+ .scan-result-hero .mat-icon,.scan-result-hero .mat-cover { width:62px; height:82px; }
  .scan-folder-cover { min-height:190px; padding:16px; border-radius:17px; }
  .scan-folder-item { padding:10px; }
 }
