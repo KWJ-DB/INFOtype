@@ -90,7 +90,9 @@ const randomReservedLabelCode = () => {
 const reservedLabelSchema = z.string().regex(/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/, '미리 출력한 바코드 형식이 아니에요.');
 
 const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
-  (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date, created_at, updated_at`;
+  (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date,
+  COALESCE((SELECT array_agg(f.name ORDER BY f.name) FROM material_folder_items fi JOIN material_folders f ON f.id=fi.folder_id WHERE fi.material_id=materials.id AND fi.user_id=materials.user_id), ARRAY[]::text[]) AS folder_names,
+  created_at, updated_at`;
 
 
 /** Unassigned labels can be printed in advance and later attached to any book, worksheet or folder. */
