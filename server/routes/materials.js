@@ -1037,6 +1037,65 @@ router.delete('/folders/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Loan history is separate from the catalog record; returning never deletes the material. */
+router.get('/:id/loans', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const material = await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!material) throw notFound('자료를 찾을 수 없어요.');
+  res.json(await many(
+    `SELECT id, borrower, lent_at, due_at::text AS due_at, returned_at, note
+       FROM material_loans WHERE user_id=$1 AND material_id=$2
+      ORDER BY lent_at DESC LIMIT 100`,
+    [req.session.userId, req.params.id],
+  ));
+});
+
+router.post('/:id/loans', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const b = parse(z.object({
+    borrower: zTitle(80, '빌려 간 사람'),
+    due_at: z.union([z.literal(''), z.null(), z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)]).transform((v) => v || null).default(null),
+    note: zText(500).default(''),
+  }), req.body);
+  const userId = req.session.userId;
+  const loan = await tx(async (client) => {
+    const material = await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE', [req.params.id, userId], client);
+    if (!material) throw notFound('자료를 찾을 수 없어요.');
+    const active = await one('SELECT id FROM material_loans WHERE user_id=$1 AND material_id=$2 AND returned_at IS NULL FOR UPDATE', [userId, req.params.id], client);
+    if (active) throw badRequest('아직 반납되지 않은 대여 기록이 있어요. 먼저 반납 처리해 주세요.');
+    const created = await one(
+      `INSERT INTO material_loans(id,user_id,material_id,borrower,due_at,note)
+       VALUES($1,$2,$3,$4,$5,$6)
+       RETURNING id, borrower, lent_at, due_at::text AS due_at, returned_at, note`,
+      [uuid(), userId, req.params.id, b.borrower, b.due_at, b.note], client,
+    );
+    await exec('UPDATE materials SET lent_to=$3, updated_at=now() WHERE id=$1 AND user_id=$2',
+      [req.params.id, userId, b.borrower], client);
+    return created;
+  });
+  res.status(201).json(loan);
+});
+
+router.post('/:id/loans/return', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const userId = req.session.userId;
+  const returned = await tx(async (client) => {
+    const material = await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE', [req.params.id, userId], client);
+    if (!material) throw notFound('자료를 찾을 수 없어요.');
+    const loan = await one(
+      `UPDATE material_loans SET returned_at=now()
+        WHERE user_id=$1 AND material_id=$2 AND returned_at IS NULL
+        RETURNING id, borrower, lent_at, due_at::text AS due_at, returned_at, note`,
+      [userId, req.params.id], client,
+    );
+    if (!loan) throw badRequest('반납 처리할 대여 기록이 없어요.');
+    await exec('UPDATE materials SET lent_to=\'\', updated_at=now() WHERE id=$1 AND user_id=$2',
+      [req.params.id, userId], client);
+    return loan;
+  });
+  res.json(returned);
+});
+
 router.delete('/:id', async (req, res) => {
   if (!(await exec('DELETE FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('자료를 찾을 수 없어요.');
   res.json({ ok: true });
