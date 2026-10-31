@@ -585,6 +585,66 @@ export default function Materials() {
   );
 }
 
+type MaterialLoan = { id: string; borrower: string; lent_at: string; due_at: string | null; returned_at: string | null; note: string };
+
+/** Keep lending history separate from the catalog item so a return never removes the item. */
+function MaterialLoanPanel({ material }: { material: Material }) {
+  const qc = useQueryClient();
+  const run = useAction();
+  const [borrower, setBorrower] = useState('');
+  const [dueAt, setDueAt] = useState('');
+  const [note, setNote] = useState('');
+  const { data: loans, refetch } = useQuery({
+    queryKey: ['material-loans', material.id],
+    queryFn: () => get<MaterialLoan[]>(`/api/materials/${material.id}/loans`),
+  });
+  const active = (loans ?? []).find((loan) => !loan.returned_at);
+  const refresh = () => {
+    void refetch();
+    void qc.invalidateQueries({ queryKey: ['materials'] });
+  };
+  return (
+    <div className="field mat-loan-panel">
+      <span>대여·반납 기록</span>
+      {active ? (
+        <div className="stack-sm">
+          <b>대여 중 · {active.borrower}</b>
+          <small className="muted">{active.due_at ? `반납 예정 ${active.due_at}` : '반납 예정일 미지정'} · 대여 ${new Date(active.lent_at).toLocaleDateString('ko-KR')}</small>
+          {active.note && <small>{active.note}</small>}
+          <button type="button" className="btn btn-sm btn-primary" onClick={async () => {
+            if (await run(() => post(`/api/materials/${material.id}/loans/return`, {}), '반납 처리했어요.')) refresh();
+          }}>반납 처리</button>
+        </div>
+      ) : material.lent_to ? (
+        <small className="muted">이전 버전에서 저장한 대여자: {material.lent_to}. 기존 정보는 그대로 보존했으며, 새 대여부터 반납 이력을 기록해요.</small>
+      ) : (
+        <div className="stack-sm">
+          <div className="grid-2">
+            <Field label="빌려 간 사람"><input className="input" value={borrower} onChange={(e) => setBorrower(e.target.value)} maxLength={80} placeholder="이름" /></Field>
+            <Field label="반납 예정일"><input className="input" type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} /></Field>
+          </div>
+          <Field label="대여 메모"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="선택 사항" /></Field>
+          <button type="button" className="btn btn-sm" disabled={!borrower.trim()} onClick={async () => {
+            const result = await run(() => post(`/api/materials/${material.id}/loans`, { borrower: borrower.trim(), due_at: dueAt || null, note }), '대여 기록을 저장했어요.');
+            if (result) { setBorrower(''); setDueAt(''); setNote(''); refresh(); }
+          }}>대여 등록</button>
+        </div>
+      )}
+      {!!loans?.length && (
+        <details className="mat-loan-history">
+          <summary className="small">지난 대여 기록 {loans.length}건</summary>
+          <ul className="mat-linked">
+            {loans.map((loan) => <li key={loan.id}>
+              <span>{loan.borrower}{loan.returned_at ? ' · 반납 완료' : ' · 대여 중'}</span>
+              <small>{new Date(loan.lent_at).toLocaleDateString('ko-KR')}{loan.due_at ? ` → ${loan.due_at}` : ''}{loan.returned_at ? ` · ${new Date(loan.returned_at).toLocaleDateString('ko-KR')} 반납` : ''}</small>
+            </li>)}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: () => void; onPrint: (m: Material) => void }) {
   const run = useAction();
   const toast = useToast();
@@ -718,6 +778,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         </Field>}
         {saved && draft.code && <NfcTag code={draft.code} />}
         {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
+        {saved && <MaterialLoanPanel material={{ ...(draft as Material), ...d } as Material} />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
