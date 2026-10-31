@@ -2967,3 +2967,15 @@ button.tp-row:hover { background: var(--surface-2); }
 
 
 .mat-folder-memberships { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; }
+
+
+/* Whole-folder workflow: bulk actions and loan history stay compact on phones. */
+.folder-bulk-actions { align-items: center; padding: 6px 0 9px; border-bottom: 1px solid var(--line); }
+.folder-item-select { display: inline-flex; width: fit-content; margin: 0; }
+.mat-loan-panel { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.mat-loan-history { margin-top: 8px; }
+.mat-loan-history summary { cursor: pointer; padding: 5px 0; }
+@media (max-width: 600px) {
+  .folder-bulk-actions { align-items: stretch; }
+  .folder-bulk-actions > .input, .folder-bulk-actions > .btn { flex: 1 1 100%; max-width: none !important; }
+}
