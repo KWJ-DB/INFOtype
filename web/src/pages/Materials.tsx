@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
@@ -14,6 +14,7 @@ export type { Active, Kind, Material, Sitting, Status, Unit } from './materials-
 import { del, get, patch, post, put } from '../lib/api';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { useSession } from '../lib/session';
+import { TaskDialog } from '../components/tasks';
 
 
 type Draft = Partial<Material> & { kind: Kind; title: string; reserved_code?: string };
@@ -111,6 +112,7 @@ function LinkedTasks({ m }: { m: Material }) {
   const qc = useQueryClient();
   const run = useAction();
   const [splitting, setSplitting] = useState(false);
+  const [creatingTask, setCreatingTask] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [selected, setSelected] = useState<Record<string, { from: string; to: string }>>({});
   const { data } = useQuery({
@@ -151,6 +153,7 @@ function LinkedTasks({ m }: { m: Material }) {
       )}
       {!data?.length && <small className="muted">기존 할 일을 연결하고 쪽수 범위를 정하면, 완료·스캔 진도가 서로 연동돼요.</small>}
       <div className="row-wrap">
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => setCreatingTask(true)}>이 책에 할 일 추가</button>
         <button type="button" className="btn btn-sm" onClick={async () => {
           const r = await run(() => post<{ linked: number }>(`/api/materials/${m.id}/link-tasks`, {}));
           if (r) { run(async () => r, r.linked ? `이름으로 할 일 ${r.linked}개를 연결했어요.` : '이름이 같은 새 할 일이 없어요.'); invalidateLinks(); }
@@ -217,6 +220,7 @@ function LinkedTasks({ m }: { m: Material }) {
         </div>
       )}
       {splitting && <SplitDialog onClose={() => { setSplitting(false); invalidateLinks(); }} initial={{ material: m }} />}
+      {creatingTask && <TaskDialog preset={{ title: `${m.title} 공부`, category: m.subject || '공부', material_id: m.id, material_page_from: (m.pages_done ?? 0) + 1, material_page_to: null }} onClose={() => { setCreatingTask(false); invalidateLinks(); }} />}
     </div>
   );
 }
@@ -971,7 +975,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
 }
 function ScanDialog({ onClose, onCode, title = '찍기' }: { onClose: () => void; onCode: (code: string, viaCamera: boolean) => void; title?: string }) {
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}><ArrowLeft size={16} /> 이전으로</button>}>
       <Scanner onCode={onCode} />
     </Dialog>
   );
