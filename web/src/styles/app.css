@@ -3659,3 +3659,52 @@ h3 { font-size: 16px; }
     font-size: 6pt;
   }
 }
+
+
+/* QR scan result: one calm, editorial surface for both documents and L-files. */
+.scan-result-content { gap: 16px; }
+.scan-result-kicker { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; font-weight:650; letter-spacing:.02em; }
+.scan-result-check { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; color:#fff; background:#258a68; font-size:13px; }
+.scan-result-code { margin-left:auto; padding:5px 9px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font:600 11px ui-monospace,monospace; }
+.scan-result-hero { display:flex; align-items:center; gap:16px; padding:18px; border:1px solid var(--line); border-radius:20px; background:linear-gradient(135deg,var(--surface),color-mix(in srgb,var(--primary) 5%,var(--surface))); }
+.scan-result-hero .mat-thumb { width:76px; height:100px; flex:none; border-radius:9px; }
+.scan-result-heading { min-width:0; display:grid; gap:6px; }
+.scan-result-kind { color:var(--primary); font-size:11px; font-weight:700; }
+.scan-result-heading > b { font-size:clamp(19px,3vw,25px); line-height:1.25; letter-spacing:-.035em; overflow-wrap:anywhere; }
+.scan-result-heading > small { color:var(--muted); font-size:12px; }
+.scan-result-folder { display:flex; align-items:center; gap:11px; padding:12px 14px; border-radius:14px; background:var(--surface-2); color:var(--primary); }
+.scan-result-folder > span { display:grid; gap:2px; min-width:0; }
+.scan-result-folder small { color:var(--muted); font-size:10px; }
+.scan-result-folder b { color:var(--ink); font-size:13px; }
+.scan-result-ocr { padding:12px 14px; border:1px solid var(--line); border-radius:13px; }
+.scan-result-ocr summary { cursor:pointer; font-size:13px; font-weight:650; }
+.scan-result-ocr p { max-height:180px; overflow:auto; white-space:pre-wrap; color:var(--muted); font-size:12px; line-height:1.7; }
+.scan-folder-view { display:grid; gap:16px; }
+.scan-folder-cover { --folder-color:#4387db; min-height:210px; display:flex; flex-direction:column; justify-content:space-between; padding:19px 21px; border-radius:20px; color:#fff; background:linear-gradient(135deg,color-mix(in srgb,var(--folder-color) 86%,#17233b),var(--folder-color)); box-shadow:inset 0 0 0 1px rgba(255,255,255,.2); }
+.scan-folder-cover-top,.scan-folder-cover-bottom { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:10px; letter-spacing:.12em; opacity:.9; }
+.scan-folder-chip { padding:5px 8px; border:1px solid rgba(255,255,255,.55); border-radius:999px; }
+.scan-folder-cover-main { display:grid; gap:7px; padding:18px 0; }
+.scan-folder-subject { font-size:12px; opacity:.82; }
+.scan-folder-cover-main h2 { margin:0; font-size:clamp(24px,4vw,32px); letter-spacing:-.045em; line-height:1.15; }
+.scan-folder-cover-main p { margin:0; font-size:12px; opacity:.85; }
+.scan-folder-cover-bottom code { color:inherit; font-size:11px; }
+.scan-folder-note { margin:0; padding:12px 14px; border-left:3px solid var(--primary); border-radius:0 10px 10px 0; background:var(--surface-2); font-size:13px; }
+.scan-folder-section-head { display:flex; align-items:end; justify-content:space-between; gap:12px; padding-top:2px; }
+.scan-folder-section-head small { color:var(--muted); font-size:9px; letter-spacing:.13em; font-weight:700; }
+.scan-folder-section-head h3 { margin:3px 0 0; font-size:18px; letter-spacing:-.03em; }
+.scan-folder-section-head > span { color:var(--muted); font-size:12px; }
+.scan-folder-items { display:grid; gap:7px; }
+.scan-folder-item { display:flex; align-items:center; gap:12px; width:100%; min-width:0; padding:11px 12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--ink); text-align:left; cursor:pointer; transition:border-color .15s,background .15s,transform .15s; }
+.scan-folder-item:hover { border-color:color-mix(in srgb,var(--primary) 38%,var(--line)); background:var(--surface-2); transform:translateY(-1px); }
+.scan-folder-item .mat-thumb { width:42px; height:54px; flex:none; border-radius:7px; }
+.scan-folder-item > span { display:grid; gap:4px; min-width:0; flex:1; }
+.scan-folder-item b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+.scan-folder-item small { color:var(--muted); font-size:11px; }
+.scan-folder-item > svg { color:var(--muted); flex:none; }
+.scan-folder-footnote { margin:0; color:var(--muted); font-size:11px; line-height:1.6; }
+@media(max-width:520px) {
+ .scan-result-hero { gap:12px; padding:14px; border-radius:16px; }
+ .scan-result-hero .mat-thumb { width:62px; height:82px; }
+ .scan-folder-cover { min-height:190px; padding:16px; border-radius:17px; }
+ .scan-folder-item { padding:10px; }
+}
