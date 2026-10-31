@@ -48,7 +48,7 @@ Press `Alt+F4` to leave kiosk mode for maintenance.
 
 The iPhone shows a large split-flap clock with seconds while its front camera sends video directly to the Raspberry Pi without displaying a camera preview.
 
-1. Update the Pi checkout to this feature branch, then start the kiosk as usual.
+1. Update the Pi checkout to the latest `main` branch (`git pull origin main`), then start the kiosk as usual.
 2. On the Pi's INFOtype Home Station, press **아이폰 연결**. Leave the eight-character pairing code visible.
 3. On the iPhone, open Safari and visit `https://infotype.pages.dev/home-camera`. Sign in to the same INFOtype account as the Pi if asked.
 4. Enter the code and allow camera access. Keep both devices on the same Wi-Fi network.
