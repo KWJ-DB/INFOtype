@@ -2132,11 +2132,13 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   /* Keep Code 128 vectors at their natural aspect ratio; never squash the bars. */
   .label-side > svg {
     display: block;
-    width: 100%;
-    height: auto;
-    max-height: 11mm;
+    width: auto !important;
+    max-width: 100% !important;
+    height: 12mm !important;
+    max-height: none;
     overflow: visible;
     shape-rendering: crispEdges;
+    image-rendering: pixelated;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -2151,22 +2153,22 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   }
   .label-text small { font-size: 7pt; color: #555; }
 
-  /* Small / bulk labels: four columns leave room for a useful QR and a full-height barcode. */
-  .ls-small { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1mm; }
+  /* Bulk labels: 3 columns give each Code 128 symbol enough physical width to scan. */
+  .ls-small { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1mm; }
   .ls-small .label {
     box-sizing: border-box;
-    height: 26mm;
+    height: 32mm;
     min-width: 0;
-    padding: 1.5mm 2mm;
-    gap: 1.5mm;
+    padding: 2mm 2.5mm;
+    gap: 2mm;
     border: 0.2mm dashed #999;
   }
-  .ls-small .label-qr { width: 14mm; height: 14mm; flex: none; }
+  .ls-small .label-qr { width: 19mm; height: 19mm; flex: none; }
   .ls-small .label-qr svg { display: block; width: 100% !important; height: 100% !important; shape-rendering: crispEdges; }
-  .ls-small .label-side { min-width: 0; justify-items: stretch; align-content: center; gap: 1mm; }
-  .ls-small .label-side > svg { width: 100%; height: auto; max-height: 10mm; }
+  .ls-small .label-side { min-width: 0; justify-items: center; align-content: center; gap: 1mm; }
+  .ls-small .label-side > svg { width: auto !important; max-width: 100% !important; height: 11mm !important; max-height: none; }
   .ls-small .label-text { text-align: center; }
-  .ls-small .label-text b { font-size: 7pt; letter-spacing: .01em; }
+  .ls-small .label-text b { font-size: 7.5pt; letter-spacing: .02em; }
 
   /* QR label: framed square QR with a small caption underneath. */
   .ls-qr {
@@ -2225,7 +2227,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   }
   @page { size: A4 portrait; margin: 5mm; }
   .label-sheet { width: 100% !important; align-content: start; }
-  .ls-small { grid-auto-rows: 26mm; }
+  .ls-small { grid-auto-rows: 32mm; }
   .ls-qr { grid-auto-rows: 27mm; }
   .label-qr svg { shape-rendering: crispEdges; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
@@ -2453,7 +2455,7 @@ button.tp-row:hover { background: var(--surface-2); }
   }
   .folder-print-label .label-qr { width: 16mm; height: 16mm; flex: none; }
   .folder-print-label .label-qr svg { display: block; width: 100% !important; height: 100% !important; }
-  .folder-print-label > svg { display: block; width: 100% !important; height: auto !important; max-height: 15mm; shape-rendering: crispEdges; }
+  .folder-print-label > svg { display: block; width: auto !important; max-width: 100% !important; height: 12mm !important; max-height: none; justify-self: center; shape-rendering: crispEdges; image-rendering: pixelated; }
   .folder-print-label > i { display: block; width: 5mm; height: 30mm; border-radius: 2mm; }
   .folder-print-name { display: grid; gap: 2mm; min-width: 0; }
   .folder-print-name small { font-size: 8pt; color: #5d6470 !important; }
@@ -2461,7 +2463,7 @@ button.tp-row:hover { background: var(--surface-2); }
   .folder-print-name span { font-size: 9pt; color: #5d6470 !important; }
   .folder-print-name code { font-size: 9pt; font-weight: 800; letter-spacing: .08em; }
 
-  .label-pool-sheet .label-side svg { height: 9mm !important; }
+  .label-pool-sheet .label-side svg { height: 11mm !important; width: auto !important; max-width: 100% !important; }
 }
 
 
