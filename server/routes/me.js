@@ -37,6 +37,8 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     homeTripMinutes: 30,
     projectCategories: ['학교', '개인', '가족'],
     periods: DEFAULT_PERIODS,
+    // Monday that starts A week; alternating weeks are counted from this date.
+    timetableCycleStart: '2026-03-02',
     lunchStart: '12:10',
     lunchEnd: '13:00',
     dailyKakao: true,
@@ -97,6 +99,7 @@ const settingsSchema = z
     timetableColorBy: z.enum(['grade', 'subject']),
     projectCategories: z.array(zText(20).min(1)).min(1).max(12),
     periods: z.array(z.object({ period: zInt(1, 12), start: zTime, end: zTime })).max(12),
+    timetableCycleStart: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
     lunchStart: zTime,
     lunchEnd: zTime,
     dailyKakao: zBool,
