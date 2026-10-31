@@ -1681,6 +1681,32 @@ test('L-file supports moving multiple selected materials together', async () => 
   assert.equal((await c.get('/api/materials/lookup/' + a.code)).data.id, a.id);
 });
 
+test('material lending records checkout, due date, return, and preserves the catalog item', async () => {
+  const c = new Client(base);
+  await c.login();
+  const material = (await c.post('/api/materials', { kind: 'book', title: '대여 기록용 책' })).data;
+  const created = await c.post('/api/materials/' + material.id + '/loans', {
+    borrower: '친구', due_at: addDays(todayKST(), 5), note: '수업 후 반납',
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.borrower, '친구');
+  assert.equal(created.data.due_at, addDays(todayKST(), 5));
+  const duplicate = await c.post('/api/materials/' + material.id + '/loans', { borrower: '다른 사람' });
+  assert.equal(duplicate.status, 400, 'only one active checkout is allowed');
+  const current = (await c.get('/api/materials')).data.find((x) => x.id === material.id);
+  assert.equal(current.lent_to, '친구');
+  const returned = await c.post('/api/materials/' + material.id + '/loans/return', {});
+  assert.equal(returned.status, 200);
+  assert.ok(returned.data.returned_at);
+  const history = (await c.get('/api/materials/' + material.id + '/loans')).data;
+  assert.equal(history.length, 1);
+  assert.ok(history[0].returned_at);
+  const stillThere = await c.get('/api/materials/lookup/' + material.code);
+  assert.equal(stillThere.status, 200);
+  assert.equal(stillThere.data.id, material.id);
+  assert.equal(stillThere.data.lent_to, '');
+});
+
 test('L-file contents can be edited and moved without deleting the catalogued material', async () => {
   const c = new Client(base);
   await c.login();
