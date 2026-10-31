@@ -428,8 +428,8 @@ export const scanActions = {
       `UPDATE materials SET pages_done=COALESCE($2, pages_done), status=CASE WHEN $3 THEN 'done' ELSE CASE WHEN status='new' THEN 'doing' ELSE status END END, updated_at=now() WHERE id=$1`,
       [s.material_id, pageTo, Boolean(finished)],
     );
-    if (minutes >= 1) {
-      // The sitting also shows up in 공부 기록.
+    if (minutes >= 1 && s.kind !== 'book') {
+      // Book progress belongs to 자료함; book sittings are deliberately excluded from 공부 기록.
       const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
       await exec(
         `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
@@ -534,7 +534,7 @@ router.post('/:id/assign-tasks', async (req, res) => {
             SET material_id=COALESCE(material_id,$1),
                 material_ids=ARRAY(
                   SELECT DISTINCT linked_id
-                    FROM unnest(COALESCE(material_ids, ARRAY[]::uuid[]) || ARRAY[$1::uuid]) AS linked_id
+                    FROM unnest(COALESCE(material_ids, ARRAY[]::uuid[]) || ARRAY[$1::uuid]) AS ids(linked_id)
                 ),
                 material_page_from=CASE WHEN material_id IS NULL OR material_id=$1 THEN $2 ELSE material_page_from END,
                 material_page_to=CASE WHEN material_id IS NULL OR material_id=$1 THEN $3 ELSE material_page_to END,
