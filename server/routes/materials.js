@@ -1076,6 +1076,29 @@ router.post('/:id/loans', async (req, res) => {
   res.status(201).json(loan);
 });
 
+router.post('/:id/loans/legacy-return', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const userId = req.session.userId;
+  const returned = await tx(async (client) => {
+    const material = await one(
+      'SELECT id, lent_to, updated_at FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE',
+      [req.params.id, userId], client,
+    );
+    if (!material) throw notFound('자료를 찾을 수 없어요.');
+    if (!material.lent_to) throw badRequest('이전 버전의 대여 정보가 없어요.');
+    const row = await one(
+      `INSERT INTO material_loans(id,user_id,material_id,borrower,lent_at,returned_at,note)
+       VALUES($1,$2,$3,$4,$5,now(),'이전 버전에서 저장된 대여 정보를 반납 완료 기록으로 변환')
+       RETURNING id, borrower, lent_at, due_at::text AS due_at, returned_at, note`,
+      [uuid(), userId, req.params.id, material.lent_to, material.updated_at], client,
+    );
+    await exec("UPDATE materials SET lent_to='', updated_at=now() WHERE id=$1 AND user_id=$2",
+      [req.params.id, userId], client);
+    return row;
+  });
+  res.json(returned);
+});
+
 router.post('/:id/loans/return', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
   const userId = req.session.userId;
