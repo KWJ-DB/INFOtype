@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
