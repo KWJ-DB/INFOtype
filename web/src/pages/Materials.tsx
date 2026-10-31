@@ -510,6 +510,24 @@ export default function Materials() {
 
   const counts = useMemo(() => Object.fromEntries(STATUS.map((s) => [s.value, (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (s.value === 'done') === isDone(m.status)).length])), [data, kind]);
 
+  const inventory = useMemo(() => {
+    const items = data ?? [];
+    const subjects = new Map<string, number>();
+    for (const item of items) {
+      const subject = item.subject.trim() || '과목 미지정';
+      subjects.set(subject, (subjects.get(subject) ?? 0) + 1);
+    }
+    return {
+      total: items.length,
+      books: items.filter((m) => m.kind === 'book').length,
+      printouts: items.filter((m) => m.kind === 'print').length,
+      other: items.filter((m) => m.kind === 'other').length,
+      lent: items.filter((m) => Boolean(m.lent_to)).length,
+      noLocation: items.filter((m) => !m.location.trim()).length,
+      subjects: [...subjects.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6),
+    };
+  }, [data]);
+
   return (
     <div className="page page-narrow materials-page">
       <div className="page-head">
@@ -547,6 +565,21 @@ export default function Materials() {
         <button className={status === 'all' ? 'on' : ''} onClick={() => setStatus('all')}>전부</button>
         {STATUS.map((s) => <button key={s.value} className={status === s.value ? 'on' : ''} onClick={() => setStatus(s.value)}>{s.label} {counts[s.value] || 0}</button>)}
       </div>
+
+      <details className="materials-report">
+        <summary>자료함 현황 · 전체 {inventory.total}개</summary>
+        <div className="materials-report-grid">
+          <div><b>{inventory.books}</b><small>책</small></div>
+          <div><b>{inventory.printouts}</b><small>프린트</small></div>
+          <div><b>{inventory.other}</b><small>기타</small></div>
+          <div><b>{inventory.lent}</b><small>대여 중</small></div>
+          <div><b>{inventory.noLocation}</b><small>위치 미지정</small></div>
+        </div>
+        {!!inventory.subjects.length && <div className="materials-report-subjects">
+          <b className="small">과목별 보유 자료</b>
+          {inventory.subjects.map(([subject, count]) => <div key={subject}><span>{subject}</span><span>{count}개</span></div>)}
+        </div>}
+      </details>
 
       <section className="panel panel-flush">
         {isLoading ? <div className="panel-pad"><Skeleton h={160} /></div> : !list.length ? (
