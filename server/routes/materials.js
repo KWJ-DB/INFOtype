@@ -15,7 +15,6 @@ import { parse, z, zText, zTitle } from '../lib/validate.js';
  */
 const router = Router();
 
-const PREFIX = /** @type {const} */ ({ print: 'P', book: 'B', other: 'M' });
 const STATUS = /** @type {const} */ (['new', 'doing', 'done', 'filed']);
 
 const fields = z.object({
@@ -65,29 +64,22 @@ function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
 /** Letters and digits that cannot be mistaken for each other (no 0/O, 1/I). */
 const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-/** Random five-character code; excludes characters that look alike (0/O, 1/I). */
-function randomMaterialCode(/** @type {string} */ prefix) {
-  const bytes = crypto.getRandomValues(new Uint8Array(5));
-  return `${prefix}-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('')}`;
+/** Prefix-free 12-character random ID, grouped for a clean, readable label. */
+function randomMaterialCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const raw = Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
 }
 
-/**
- * Books and worksheets get random codes (B-7K3QX / P-4H8TM).
- * Other material types retain their existing sequential M-0001 style.
- */
-async function nextCode(/** @type {string} */ userId, /** @type {'print' | 'book' | 'other'} */ kind) {
-  const p = PREFIX[kind];
-  if (kind === 'book' || kind === 'print') return randomMaterialCode(p);
-  const row = await one(`SELECT max(substring(code from 3)::int) AS n FROM materials WHERE user_id=$1 AND code ~ $2`, [userId, `^${p}-[0-9]+$`]);
-  return `${p}-${String(Number(row?.n || 0) + 1).padStart(4, '0')}`;
+/** All material types use the same prefix-free random code format. */
+async function nextCode(/** @type {string} */ _userId, /** @type {'print' | 'book' | 'other'} */ _kind) {
+  return randomMaterialCode();
 }
 
 /** Seven-character reusable labels are printed before an item exists, then claimed by scanning. */
-const randomReservedLabelCode = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(7));
-  return `I-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('')}`;
-};
-const reservedLabelSchema = z.string().regex(/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/, '미리 출력한 바코드 형식이 아니에요.');
+const RANDOM_LABEL_CODE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}){2}$/;
+const randomReservedLabelCode = () => randomMaterialCode();
+const reservedLabelSchema = z.string().regex(/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}){2}|I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7})$/, '미리 출력한 바코드 형식이 아니에요.');
 
 const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
   (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date,
@@ -735,7 +727,7 @@ router.post('/randomize-worksheet-codes', async (req, res) => {
   for (const item of rows) {
     let saved = false;
     for (let attempt = 0; attempt < 8; attempt++) {
-      const code = randomMaterialCode('P');
+      const code = randomMaterialCode();
       try {
         const row = await one(
           `UPDATE materials
@@ -805,7 +797,7 @@ const folderFields = z.object({
   location: zText(80).default(''),
   note: zText(1000).default(''),
   // Existing printed labels: reusable I- pool labels and older B-/P- labels.
-  reserved_code: z.string().regex(/^(?:I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}|[BP]-[A-Z0-9]{4,8})$/).nullable().default(null),
+  reserved_code: z.string().regex(/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}){2}|I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}|[BP]-[A-Z0-9]{4,8})$/).nullable().default(null),
 });
 const folderPatchFields = folderFields.omit({ reserved_code: true }).partial();
 
@@ -837,7 +829,7 @@ router.post('/folders', async (req, res) => {
   const b = parse(folderFields, req.body);
   const userId = req.session.userId;
   const id = uuid();
-  const code = b.reserved_code || randomMaterialCode('F');
+  const code = b.reserved_code || randomMaterialCode();
   const folder = await tx(async (client) => {
     const created = await one(
       `INSERT INTO material_folders(id,user_id,code,name,subject,color,location,note)
@@ -846,7 +838,7 @@ router.post('/folders', async (req, res) => {
       client,
     );
     if (b.reserved_code) {
-      if (b.reserved_code.startsWith('I-')) {
+      if (b.reserved_code.startsWith('I-') || RANDOM_LABEL_CODE.test(b.reserved_code)) {
         // The current reusable-label pool is pre-registered in material_label_codes.
         const claimed = await one(
           `UPDATE material_label_codes SET assigned_folder_id=$3, assigned_at=now()
