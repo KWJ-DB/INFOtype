@@ -302,7 +302,7 @@ function TimetableEditor() {
   return (
     <div className="stack">
       <div className="between" style={{ flexWrap: 'wrap' }}>
-        <p className="muted small">A/B 주를 나눠 등록할 수 있어요. 나이스 시간표가 있는 주는 나이스 자료를 우선 사용해요.</p>
+        <p className="muted small">A/B 주를 나눠 등록할 수 있어요. A/B 수업을 입력한 요일은 직접 설정한 시간표를 우선 사용해요.</p>
         <div className="row">
           <button className="btn btn-sm" onClick={async () => {
             const r = await run(() => post<{ saved: number }>('/api/school/timetable/import', {}));
@@ -313,7 +313,7 @@ function TimetableEditor() {
       </div>
       <div className="row-wrap" style={{ alignItems: 'center' }}>
         {([['every', '매주'], ['A', 'A주'], ['B', 'B주']] as const).map(([value, label]) => <button type="button" key={value} className={`btn btn-sm ${weekPattern === value ? 'btn-primary' : ''}`} aria-pressed={weekPattern === value} onClick={() => setWeekPattern(value)}>{label}</button>)}
-        <Field label="A주 기준 월요일" className="grow"><input className="input" type="date" value={cycleStart} onChange={(e) => setCycleStart(e.target.value)} /></Field>
+        <Field label="A주 기준 주간" className="grow"><input className="input" type="date" value={cycleStart} onChange={(e) => setCycleStart(e.target.value)} /><small className="muted">선택한 날짜가 포함된 주 전체를 A주로 계산해요.</small></Field>
         <button type="button" className="btn btn-sm" disabled={!cycleStart || cycleStart === settings.timetableCycleStart} onClick={async () => {
           if (await run(() => patch('/api/settings', { timetableCycleStart: cycleStart }), 'A/B 기준일을 저장했어요.')) { await qc.invalidateQueries({ queryKey: ['me'] }); await invalidate(); }
         }}>기준일 저장</button>
