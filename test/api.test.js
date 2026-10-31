@@ -108,14 +108,17 @@ test('A/B rotating timetable selects the correct fixed lessons by anchor week', 
   const mondayB = addDays(mondayA, 7);
   await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00', timetableCycleStart: mondayA });
   await c.put('/api/timetable', { weekday: 1, period: 1, subject: '매주 조회', week_pattern: 'every' });
+  await c.put('/api/timetable', { weekday: 1, period: 2, subject: '매주 국어', week_pattern: 'every' });
   await c.put('/api/timetable', { weekday: 1, period: 2, subject: 'A주 수학', week_pattern: 'A' });
   await c.put('/api/timetable', { weekday: 1, period: 2, subject: 'B주 과학', week_pattern: 'B' });
   const a = (await c.get(`/api/schedule/week?from=${mondayA}&external=0`)).data.days[0].blocks;
   const b = (await c.get(`/api/schedule/week?from=${mondayB}&external=0`)).data.days[0].blocks;
   assert.ok(a.some((x) => x.title === 'A주 수학'));
   assert.ok(!a.some((x) => x.title === 'B주 과학'));
+  assert.ok(!a.some((x) => x.title === '매주 국어'), 'the A-week cell overrides its every-week fallback');
   assert.ok(b.some((x) => x.title === 'B주 과학'));
   assert.ok(!b.some((x) => x.title === 'A주 수학'));
+  assert.ok(!b.some((x) => x.title === '매주 국어'), 'the B-week cell overrides its every-week fallback');
   assert.ok(a.some((x) => x.title === '매주 조회'));
   assert.ok(b.some((x) => x.title === '매주 조회'));
 });
