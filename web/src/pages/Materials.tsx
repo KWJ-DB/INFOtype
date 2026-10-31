@@ -121,7 +121,7 @@ function LinkedTasks({ m }: { m: Material }) {
   });
   const { data: available, refetch: refreshAvailable, isLoading: loadingAvailable } = useQuery({
     queryKey: ['available-material-tasks', m.id],
-    queryFn: async () => (await get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/available-tasks`)).filter((task) => !task.completed),
+    queryFn: async () => (await get<{ id: string; title: string; due_date: string; completed: boolean; start_time?: string | null; all_day?: boolean }[]>(`/api/materials/${m.id}/available-tasks`)).filter((task) => !task.completed),
     enabled: assignOpen,
   });
   const open = (data ?? []).filter((t) => !t.completed);
@@ -167,12 +167,12 @@ function LinkedTasks({ m }: { m: Material }) {
       {assignOpen && (
         <div className="mat-task-assign">
           <div className="between">
-            <b>기존 할 일 선택</b>
-            <small className="muted">여러 개 선택 가능</small>
+            <b>기존 일정·할 일 선택</b>
+            <small className="muted">다른 책에 연결된 항목도 추가 연결 가능</small>
           </div>
           <p className="small muted">각 할 일에 해당하는 책의 시작 쪽과 끝 쪽을 입력해 주세요. 완료할 때 책 진도가 자동으로 올라가요.</p>
           {loadingAvailable ? <Skeleton h={72} /> : !available?.length ? (
-            <p className="small muted">연결할 수 있는 기존 할 일이 없어요.</p>
+            <p className="small muted">연결할 수 있는 미완료 일정이나 할 일이 없어요.</p>
           ) : (
             <div className="mat-task-candidates">
               {available.map((t) => {
@@ -190,7 +190,7 @@ function LinkedTasks({ m }: { m: Material }) {
                           return { ...old, [t.id]: old[t.id] ?? { from: String((m.pages_done ?? 0) + 1), to: '' } };
                         });
                       }} />
-                      <span>{t.title}<small className="muted" style={{ display: 'block' }}>{md(t.due_date)}{t.completed ? ' · 이미 완료' : ''}</small></span>
+                      <span>{t.title}<small className="muted" style={{ display: 'block' }}>{md(t.due_date)}{t.all_day ? ' · 종일' : t.start_time ? ` · ${t.start_time}` : ''}{t.completed ? ' · 이미 완료' : ''}</small></span>
                     </label>
                     {choice && (
                       <div className="mat-task-range">
