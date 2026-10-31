@@ -110,6 +110,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
               <Flag size={12} /> 중요
             </span>
           )}
+          {task.material_range && <span className="task-material-range">범위 {task.material_range}</span>}
           {task.category && task.category !== '할 일' && <span>{task.category}</span>}
           {task.recurrence && <span className="row" style={{ gap: 3 }}><Repeat size={12} />{RECURRENCE_LABEL[task.recurrence]}</span>}
           {subs.length > 0 && <span className="row" style={{ gap: 3 }}><ListChecks size={12} />{subs.filter((s) => s.done).length}/{subs.length}</span>}
@@ -180,7 +181,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
     const next = linkedBookIds.includes(id) ? linkedBookIds.filter((x) => x !== id) : [...linkedBookIds, id];
     set('material_ids', next);
     set('material_id', next[0] ?? null);
-    if (!next.length) { set('material_page_from', null); set('material_page_to', null); }
+    if (!next.length) { set('material_page_from', null); set('material_page_to', null); set('material_range', ''); }
     else if (!d.material_page_from) set('material_page_from', 1);
   };
 
@@ -204,6 +205,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       material_ids: linkedBookIds,
       material_page_from: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_from : null,
       material_page_to: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_to : null,
+      material_range: linkedBookIds.length ? (d.material_range ?? '').trim() : '',
       deadline: d.deadline ?? null,
       recurrence: d.recurrence ?? null,
       subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
@@ -350,10 +352,15 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             ) : <p className="small muted">자료함에 등록된 책이 없어요.</p>}
             {!!linkedBookIds.length && <p className="small muted">선택한 책 {linkedBookIds.length}권 · 쪽수 범위는 첫 번째 책에 적용돼요.</p>}
           </div>
-          {d.material_id && <div className="grid-2">
-            <Field label="첫 번째 책 시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
-            <Field label="첫 번째 책 끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
-          </div>}
+          {!!linkedBookIds.length && <>
+            <div className="grid-2">
+              <Field label="첫 번째 책 시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+              <Field label="첫 번째 책 끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+            </div>
+            <Field label="범위 / 단원 (선택)" hint="쪽수와 별도로 입력해요. 예: 3단원, 문제 1~20번, 함수의 그래프">
+              <input className="input" value={d.material_range ?? ''} onChange={(e) => set('material_range', e.target.value)} maxLength={120} placeholder="예: 3단원 · 유형 01~05" />
+            </Field>
+          </>}
         </div>
         <div className="grid-2">
           <Field label="반복" hint="완료하면 다음 날짜에 새로 만들어져요.">
