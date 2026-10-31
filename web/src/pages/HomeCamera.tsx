@@ -57,6 +57,17 @@ export default function HomeCamera() {
     }
   }
 
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      // iOS releases screen wake locks when the page is hidden; reacquire when Safari returns.
+      if (document.visibilityState === 'visible' && cameraStreamRef.current?.active && !wakeLockRef.current) {
+        void keepScreenAwake();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
   async function connect() {
     const code = joinCode.toUpperCase().replace(/[^23456789ABCDEFGHJKLMNPQRSTUVWXYZ]/g, '').slice(0, 8);
     if (code.length !== 8) {
@@ -76,7 +87,7 @@ export default function HomeCamera() {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
-          facingMode: { ideal: 'user' },
+          facingMode: { exact: 'user' },
           width: { ideal: 1920 },
           height: { ideal: 1080 },
           frameRate: { ideal: 30, max: 30 },
