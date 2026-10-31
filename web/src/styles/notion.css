@@ -2171,21 +2171,21 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .label-text small { font-size: 7pt; color: #555; }
 
   /* Bulk labels: 3 columns give each Code 128 symbol enough physical width to scan. */
-  .ls-small { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1mm; }
+  .ls-small { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1mm; }
   .ls-small .label {
     box-sizing: border-box;
-    height: 32mm;
+    height: 27mm;
     min-width: 0;
-    padding: 2mm 2.5mm;
-    gap: 2mm;
+    padding: 1mm 1.5mm;
+    gap: 1mm;
     border: 0.2mm dashed #999;
   }
-  .ls-small .label-qr { width: 19mm; height: 19mm; flex: none; }
+  .ls-small .label-qr { width: 15mm; height: 15mm; flex: none; }
   .ls-small .label-qr svg { display: block; width: 100% !important; height: 100% !important; shape-rendering: crispEdges; }
   .ls-small .label-side { min-width: 0; justify-items: center; align-content: center; gap: 1mm; }
-  .ls-small .label-side > svg { width: auto !important; max-width: 100% !important; height: 11mm !important; max-height: none; }
+  .ls-small .label-side > svg { width: auto !important; max-width: 100% !important; height: 8mm !important; max-height: none; }
   .ls-small .label-text { text-align: center; }
-  .ls-small .label-text b { font-size: 7.5pt; letter-spacing: .02em; }
+  .ls-small .label-text b { font-size: 6pt; letter-spacing: .01em; }
 
   /* QR label: framed square QR with a small caption underneath. */
   .ls-qr {
@@ -2244,7 +2244,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   }
   @page { size: A4 portrait; margin: 5mm; }
   .label-sheet { width: 100% !important; align-content: start; }
-  .ls-small { grid-auto-rows: 32mm; }
+  .ls-small { grid-auto-rows: 27mm; }
   .ls-qr { grid-auto-rows: 27mm; }
   .label-qr svg { shape-rendering: crispEdges; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
@@ -2516,7 +2516,9 @@ button.tp-row:hover { background: var(--surface-2); }
   .folder-print-name b { font-size: 9pt; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .folder-print-name span { font-size: 6pt; color: #5d6470 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .folder-print-name code { font-size: 6pt; font-weight: 800; letter-spacing: .04em; }
-  .label-pool-sheet .label-side svg { height: 11mm !important; width: auto !important; max-width: 100% !important; }
+  .label-pool-sheet .label-side svg { width: auto !important; max-width: 100% !important; }
+  .label-pool-sheet .ls-qr .label-qr-caption b { font-size: 6pt; letter-spacing: .02em; }
+  .label-pool-sheet .ls-qr .label-qr-caption small { font-size: 5pt; }
 }
 
 
