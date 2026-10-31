@@ -356,7 +356,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       const [s, e] = interval(start, end, 45);
       const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
       const cancelled = Boolean(cancelEntry);
-      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, cancelEntryId: cancelEntry?.id, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, week_pattern: l.week_pattern ?? 'every', room: l.room, color: l.color, cancelled, cancelEntryId: cancelEntry?.id, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
     }
     // Lunch break between the morning and afternoon classes on school days; none on days without 5th/6th period.
     if (dayLessons.some((l) => l.period === 5 || l.period === 6) && wd >= 1 && wd <= 5 && settings.lunchStart && settings.lunchEnd) {
