@@ -1061,13 +1061,12 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   const [reservedCode, setReservedCode] = useState('');
   const [scanFolderCode, setScanFolderCode] = useState(false);
   const toast = useToast();
-  const [pocket, setPocket] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [folderSearch, setFolderSearch] = useState('');
   const [editingFolder, setEditingFolder] = useState(false);
   const [folderDraft, setFolderDraft] = useState({ name: '', subject: '', color: 'blue', location: '', note: '' });
-  const [itemEdits, setItemEdits] = useState<Record<string, { pocket: string; note: string }>>({});
+  const [itemEdits, setItemEdits] = useState<Record<string, { note: string }>>({});
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
   const selectedFolder = (folders ?? []).find((folder) => folder.id === selectedId);
   const visibleFolders = (folders ?? []).filter((folder) => !folderSearch.trim()
@@ -1081,7 +1080,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   }, [printFolder, printFolderQrReady, printFolderBarcodeReady]);
   const { data: contents, refetch: refreshContents } = useQuery({
     queryKey: ['material-folder-items', selectedId],
-    queryFn: () => get<(Material & { pocket: string; folder_note?: string; folder_sort?: number })[]>('/api/materials/folders/' + selectedId + '/items'),
+    queryFn: () => get<(Material & { folder_note?: string; folder_sort?: number })[]>('/api/materials/folders/' + selectedId + '/items'),
     enabled: Boolean(selectedId),
   });
   const contentIds = new Set((contents ?? []).map((item) => item.id));
@@ -1101,10 +1100,9 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   }
   async function addItems() {
     if (!selectedId || !chosen.length) return;
-    const result = await run(() => post('/api/materials/folders/' + selectedId + '/items', { material_ids: chosen, pocket }), '선택한 자료를 파일에 넣었어요.');
+    const result = await run(() => post('/api/materials/folders/' + selectedId + '/items', { material_ids: chosen }), '선택한 자료를 파일에 넣었어요.');
     if (result) {
       setChosen([]);
-      setPocket('');
       await refreshContents();
       await refreshFolders();
       void qc.invalidateQueries({ queryKey: ['materials'] });
@@ -1124,9 +1122,9 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       await refreshFolders();
     }
   }
-  async function saveItem(item: Material & { pocket: string; folder_note?: string }) {
-    const draft = itemEdits[item.id] ?? { pocket: item.pocket ?? '', note: item.folder_note ?? '' };
-    if (await run(() => patch('/api/materials/folders/' + selectedId + '/items/' + item.id, draft), '자료 위치를 저장했어요.')) {
+  async function saveItem(item: Material & { folder_note?: string }) {
+    const draft = itemEdits[item.id] ?? { note: item.folder_note ?? '' };
+    if (await run(() => patch('/api/materials/folders/' + selectedId + '/items/' + item.id, draft), '자료 메모를 저장했어요.')) {
       setItemEdits((old) => { const next = { ...old }; delete next[item.id]; return next; });
       await refreshContents();
     }
@@ -1243,18 +1241,15 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
             )}
             <div className="folder-detail-items">
               {(contents ?? []).map((item) => {
-                const edit = itemEdits[item.id] ?? { pocket: item.pocket ?? '', note: item.folder_note ?? '' };
+                const edit = itemEdits[item.id] ?? { note: item.folder_note ?? '' };
                 const otherFolders = (folders ?? []).filter((folder) => folder.id !== selectedId);
                 return (
                 <div className="folder-item folder-item-manage" key={item.id}>
                   <div className="folder-item-content">
                     <b>{item.title}</b><small>{[item.subject, item.code, item.location].filter(Boolean).join(' · ')}</small>
-                    <div className="grid-2">
-                      <Field label="파일 안 위치"><input className="input" value={edit.pocket} placeholder="예: 앞쪽 포켓" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, pocket: e.target.value } }))} /></Field>
-                      <Field label="이 자료의 메모"><input className="input" value={edit.note} placeholder="예: 2학기 시험 범위" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
-                    </div>
+                    <Field label="이 자료의 메모"><input className="input" value={edit.note} placeholder="예: 2학기 시험 범위" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
                     <div className="row-wrap">
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveItem(item)}>위치 저장</button>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveItem(item)}>메모 저장</button>
                       {otherFolders.length > 0 && <>
                         <select className="input" style={{ maxWidth: 180 }} value={moveTargets[item.id] ?? ''} onChange={(e) => setMoveTargets((old) => ({ ...old, [item.id]: e.target.value }))}>
                           <option value="">다른 파일로 이동</option>
@@ -1271,10 +1266,9 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
               {!contents?.length && <p className="small muted">아직 이 파일에 넣은 자료가 없어요.</p>}
             </div>
             <div className="folder-attach">
-              <b>기존 자료 넣기</b>
-              <small className="muted">이미 등록한 책·프린트·자료를 선택해 연결해요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
+              <b>기존 자료 전체 목록에 넣기</b>
+              <small className="muted">칸막이 없는 L자파일 전체에 자료를 넣어요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
               <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="자료 이름·과목·바코드 검색" />
-              <Field label="꽂아 둘 위치 (선택)"><input className="input" value={pocket} onChange={(e) => setPocket(e.target.value)} placeholder="예: 앞쪽, 1번 칸" /></Field>
               <div className="folder-material-options">
                 {available.slice(0, 120).map((item) => (
                   <label className="check small" key={item.id}>
