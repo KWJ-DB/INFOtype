@@ -132,8 +132,8 @@ router.post('/timetable/import', async (req, res) => {
     const weekday = weekdayOf(date);
     for (const l of lessons) {
       await exec(
-        `INSERT INTO timetable(id,user_id,weekday,period,subject) VALUES($1,$2,$3,$4,$5)
-         ON CONFLICT(user_id,weekday,period) DO UPDATE SET subject=excluded.subject`,
+        `INSERT INTO timetable(id,user_id,weekday,period,subject,week_pattern) VALUES($1,$2,$3,$4,$5,'every')
+         ON CONFLICT(user_id,weekday,period,week_pattern) DO UPDATE SET subject=excluded.subject`,
         [uuid(), req.session.userId, weekday, l.period, l.subject.slice(0, 80)],
       );
       saved++;
