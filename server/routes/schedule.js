@@ -268,9 +268,10 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     // 나이스 decides which lessons there are; 컴시간 is only used for the lesson names (영어A, 기가B …), and as the source when 나이스 has nothing for the week.
     const fromNeis = neisWeeks.has(mondayOf(date));
     const fromComci = !fromNeis && Boolean(comci?.weeks.has(mondayOf(date)));
-    const fixedDay = lessons
+    const fixedCandidates = lessons
       .filter((x) => x.weekday === wd && (!x.week_pattern || x.week_pattern === 'every' || x.week_pattern === activeCycle))
       .sort((a, b) => Number(a.week_pattern === 'every') - Number(b.week_pattern === 'every'));
+    const fixedDay = [...new Map(fixedCandidates.map((lesson) => [lesson.period, lesson])).values()];
     /** @type {any[]} */
     const timetableChanges = [];
     /** @type {any[]} */
