@@ -163,14 +163,6 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
   const toast = useToast();
   const { data: materialOptions } = useQuery({ queryKey: ['materials', 'task-link-options'], queryFn: () => get<{ id: string; title: string; kind: string; pages_total?: number | null }[]>('/api/materials') });
   const books = (materialOptions ?? []).filter((m) => m.kind === 'book');
-  const linkedBookIds = d.material_ids ?? (d.material_id ? [d.material_id] : []);
-  const toggleBook = (id: string) => {
-    const next = linkedBookIds.includes(id) ? linkedBookIds.filter((x) => x !== id) : [...linkedBookIds, id];
-    set('material_ids', next);
-    set('material_id', next[0] ?? null);
-    if (!next.length) { set('material_page_from', null); set('material_page_to', null); }
-    else if (!d.material_page_from) set('material_page_from', 1);
-  };
   const [d, setD] = useState<Draft>({
     title: '',
     description: '',
@@ -183,6 +175,14 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
     ...task,
   });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const linkedBookIds = d.material_ids ?? (d.material_id ? [d.material_id] : []);
+  const toggleBook = (id: string) => {
+    const next = linkedBookIds.includes(id) ? linkedBookIds.filter((x) => x !== id) : [...linkedBookIds, id];
+    set('material_ids', next);
+    set('material_id', next[0] ?? null);
+    if (!next.length) { set('material_page_from', null); set('material_page_to', null); }
+    else if (!d.material_page_from) set('material_page_from', 1);
+  };
 
   async function save(e: FormEvent) {
     e.preventDefault();
