@@ -614,7 +614,7 @@ export default function Materials() {
       {labelPoolOpen && <LabelPoolDialog onClose={() => setLabelPoolOpen(false)} />}
       {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); }} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
-      {scannedFolder && <FolderScanDialog folder={scannedFolder} onClose={() => setScannedFolder(null)} onOpenItem={(item) => { setScannedFolder(null); setStarting({ item, viaCamera: true }); }} />}
+      {scannedFolder && <FolderScanDialog folder={scannedFolder} onClose={() => setScannedFolder(null)} onOpenItem={(item) => { setScannedFolder(null); setStarting({ item, viaCamera: false }); }} />}
     </div>
   );
 }
@@ -1498,7 +1498,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
   return (
     <Dialog title={`${item.code} · ${item.title}`} onClose={onClose}>
       <div className="stack scan-result-content">
-        <div className="scan-result-kicker"><span className="scan-result-check">✓</span> QR 스캔 완료 <span className="scan-result-code">{item.code}</span></div>
+        <div className="scan-result-kicker"><span className="scan-result-check">✓</span> {viaCamera ? 'QR 스캔 완료' : '자료 미리보기'} <span className="scan-result-code">{item.code}</span></div>
         <div className="scan-result-hero">
           <MatThumb m={item} />
           <div className="scan-result-heading">
