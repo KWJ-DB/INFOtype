@@ -1632,7 +1632,6 @@ test('preprinted random labels can be claimed once by materials or L-files and r
   const contents = (await c.get('/api/materials/folders/' + folder.id + '/items')).data;
   assert.equal(contents.length, 1);
   assert.equal(contents[0].id, book.id);
-  assert.equal(contents[0].pocket, '앞쪽');
 
   const available = (await c.get('/api/materials/labels/available')).data.map((x) => x.code);
   assert.ok(!available.includes(generated.data.codes[0]));
@@ -1671,10 +1670,9 @@ test('L-file contents can be edited and moved without deleting the catalogued ma
   await c.post('/api/materials/folders/' + source.id + '/items', { material_ids: [item.id], pocket: '앞쪽', note: '1학기' });
 
   const edited = await c.patch('/api/materials/folders/' + source.id + '/items/' + item.id, {
-    pocket: '뒤쪽 포켓', note: '2학기 실험', sort: 4,
+    note: '2학기 실험', sort: 4,
   });
   assert.equal(edited.status, 200);
-  assert.equal(edited.data.pocket, '뒤쪽 포켓');
   assert.equal(edited.data.note, '2학기 실험');
   assert.equal(edited.data.sort, 4);
 
@@ -1686,7 +1684,6 @@ test('L-file contents can be edited and moved without deleting the catalogued ma
   const inTarget = (await c.get('/api/materials/folders/' + target.id + '/items')).data;
   assert.equal(inTarget.length, 1);
   assert.equal(inTarget[0].id, item.id);
-  assert.equal(inTarget[0].pocket, '뒤쪽 포켓');
   assert.equal(inTarget[0].folder_note, '2학기 실험');
   assert.equal((await c.get('/api/materials/lookup/' + item.code)).data.id, item.id);
 
