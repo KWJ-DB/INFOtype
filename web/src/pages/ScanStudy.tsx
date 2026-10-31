@@ -162,7 +162,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
               ))}
             </div>
           ) : <p className="small muted">남은 자료가 없어요.</p>}
-          <button className="btn btn-ghost btn-block" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 다시 찍기</button>
+          <button className="btn btn-ghost btn-block" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 찍기</button>
         </div>
       ) : (
         <div className="scan-alt">
@@ -199,7 +199,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
           </button>)}
         </div>
       )}
-      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 다른 자료 스캔</button>
+      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
     </div>
   );
 }
@@ -238,7 +238,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
         ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
         : <p className="notice notice-warn small">책은 바코드를 카메라로 찍어야 시작할 수 있어요.</p>}
       {item.status !== 'done' && item.status !== 'filed' && <button className="btn btn-sm" onClick={() => onStatus('done')}>완료로 표시</button>}
-      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 다른 거 찍기</button>
+      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
     </div>
   );
 }
