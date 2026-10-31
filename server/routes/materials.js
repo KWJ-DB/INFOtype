@@ -338,6 +338,20 @@ export const scanActions = {
       [userId],
     )) || null;
   },
+  /** Resolve an L-file label, including in the public quick-scan flow. */
+  async folderLookup(/** @type {string} */ userId, /** @type {string} */ code) {
+    const folder = await one('SELECT id, code, name, subject, color, location, note FROM material_folders WHERE user_id=$1 AND code=$2', [userId, String(code || '').trim()]);
+    if (!folder) throw notFound('이 바코드에 연결된 L자파일이 없어요.');
+    return folder;
+  },
+  /** Contents of one L-file, restricted to the owner even for token access. */
+  async folderItems(/** @type {string} */ userId, /** @type {string} */ id) {
+    const folder = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [id, userId]);
+    if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
+    return many(`SELECT m.*, i.note AS folder_note, i.sort AS folder_sort, i.created_at AS added_at
+      FROM material_folder_items i JOIN materials m ON m.id=i.material_id
+      WHERE i.user_id=$1 AND i.folder_id=$2 ORDER BY i.sort, i.created_at, m.title`, [userId, id]);
+  },
   /** Recent sittings of one item: where it stopped last time. */
   history(/** @type {string} */ userId, /** @type {string} */ id) {
     return many(`SELECT ${SESSION_COLS} FROM material_sessions s WHERE s.user_id=$1 AND s.material_id=$2 AND s.ended_at IS NOT NULL ORDER BY s.started_at DESC LIMIT 10`, [userId, id]);
