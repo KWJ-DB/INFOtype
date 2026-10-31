@@ -29,6 +29,28 @@ const STATUS: { value: Done; label: string }[] = [
 export const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => (isDone(m.status) ? '완료' : '미완료');
 const KIND_LABEL: Record<Kind, string> = { print: '프린트', book: '책', other: '기타' };
 
+/** Portable backup: export the current user's catalog without changing server data. */
+function exportMaterialsCsv(items: Material[]) {
+  const columns: [string, (item: Material) => unknown][] = [
+    ['바코드', (m) => m.code], ['자료명', (m) => m.title], ['종류', (m) => KIND_LABEL[m.kind]],
+    ['과목', (m) => m.subject], ['저자', (m) => m.author], ['ISBN', (m) => m.isbn],
+    ['보관 위치', (m) => m.location], ['상태', (m) => statusLabel(m)],
+    ['진도', (m) => m.pages_done], ['전체 분량', (m) => m.pages_total],
+    ['자료함', (m) => m.folder_names?.join(' / ')], ['메모', (m) => m.note],
+    ['등록일', (m) => m.created_at], ['수정일', (m) => m.updated_at],
+  ];
+  const quote = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+  const csv = '\uFEFF' + [columns.map(([label]) => quote(label)).join(','), ...items.map((item) => columns.map(([, read]) => quote(read(item))).join(','))].join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `INFOtype-자료함-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 /** A barcode (Code 128) for a label, drawn by JsBarcode into an SVG. Loaded only when needed. */
 function Barcode({ value, height = 44, width = 2, margin = 12, readinessKey, onReady, onError }: { value: string; height?: number; width?: number; margin?: number; readinessKey?: string; onReady?: (key: string) => void; onError?: (key: string) => void }) {
   const ref = useRef<SVGSVGElement>(null);
@@ -501,6 +523,7 @@ export default function Materials() {
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 자료집 추가</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 등록된 라벨</button>
+          <button className="btn" onClick={() => exportMaterialsCsv(data ?? [])} disabled={!data?.length}><FileText /> 자료함 CSV 내보내기</button>
           <button className="btn" onClick={() => setLabelPoolOpen(true)}><Printer /> 빈 바코드 미리 출력</button>
           <button className="btn" onClick={() => setFoldersOpen(true)}><FolderOpen /> L자파일 관리</button>
         </div>
