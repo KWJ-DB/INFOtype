@@ -2736,3 +2736,134 @@ button.tp-row:hover { background: var(--surface-2); }
   .home-camera-join { grid-template-columns:minmax(0,1fr); }
   .home-camera-join label { grid-column:auto; }
 }
+
+
+/* iPhone: clock-only display after pairing; camera track is sent without a visible preview. */
+.home-camera-setup-state { color:#8f9299; font-size:12px; letter-spacing:.04em; }
+.home-camera-flip {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(4px,1.1vw,12px);
+  width:100%;
+  margin:clamp(18px,4vh,34px) 0 8px;
+  color:#fff;
+  font-size:clamp(58px,16.2vw,132px);
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+}
+.home-camera-flip-tile {
+  position:relative;
+  display:block;
+  flex:0 1 .62em;
+  width:.62em;
+  height:.91em;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.13);
+  border-radius:.075em;
+  background:linear-gradient(180deg,#33363d 0%,#292c32 49.7%,#1d2026 50%,#282b31 100%);
+  box-shadow:0 .08em .22em rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.08);
+  perspective:3em;
+}
+.home-camera-flip-upper,.home-camera-flip-lower {
+  position:absolute;
+  left:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  height:50%;
+  overflow:hidden;
+  color:#f8f8f7;
+  font-weight:650;
+  letter-spacing:-.055em;
+  text-shadow:0 1px 1px rgba(0,0,0,.35);
+}
+.home-camera-flip-upper { top:0; align-items:flex-start; padding-top:.045em; }
+.home-camera-flip-lower { bottom:0; align-items:flex-end; padding-bottom:.045em; }
+.home-camera-flip-motion {
+  position:absolute;
+  inset:0 0 50%;
+  display:flex;
+  align-items:flex-start;
+  justify-content:center;
+  overflow:hidden;
+  padding-top:.045em;
+  border-bottom:1px solid rgba(0,0,0,.55);
+  background:linear-gradient(180deg,#3a3d44,#292c32);
+  color:#fff;
+  font-weight:650;
+  letter-spacing:-.055em;
+  transform-origin:bottom;
+  backface-visibility:hidden;
+  animation:home-camera-flip-in .42s cubic-bezier(.2,.75,.25,1) both;
+}
+.home-camera-flip-separator {
+  flex:0 0 .18em;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  height:.85em;
+  margin-top:-.03em;
+  color:#bfc2c8;
+  font-weight:350;
+  font-size:.82em;
+  opacity:.9;
+}
+@keyframes home-camera-flip-in {
+  0% { transform:rotateX(-88deg); filter:brightness(1.25); }
+  55% { transform:rotateX(12deg); }
+  100% { transform:rotateX(0); filter:brightness(1); }
+}
+.home-camera.is-clock-only {
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  padding:calc(20px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
+  background:radial-gradient(ellipse at 50% 45%,#22252b 0%,#141519 58%,#0b0c0f 100%);
+}
+.home-camera.is-clock-only .home-camera-clock-live {
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  min-height:0;
+  padding:0;
+  gap:0;
+}
+.home-camera.is-clock-only .home-camera-date {
+  color:#c4c6cb;
+  font-size:clamp(15px,4vw,23px);
+  font-weight:550;
+  letter-spacing:.035em;
+}
+.home-camera.is-clock-only .home-camera-flip {
+  max-width:900px;
+  margin:clamp(22px,5vh,44px) auto clamp(12px,3vh,24px);
+  font-size:clamp(62px,17vw,148px);
+}
+.home-camera.is-clock-only .home-camera-flip-tile {
+  border-color:rgba(255,255,255,.17);
+  background:linear-gradient(180deg,#41444d 0%,#30333b 49.7%,#22252c 50%,#30333b 100%);
+  box-shadow:0 12px 30px rgba(0,0,0,.34),inset 0 1px rgba(255,255,255,.1);
+}
+.home-camera.is-clock-only .home-camera-flip-upper,
+.home-camera.is-clock-only .home-camera-flip-lower { color:#fff; }
+.home-camera.is-clock-only .home-camera-flip-motion { background:linear-gradient(180deg,#484b55,#30333b); }
+.home-camera.is-clock-only .home-camera-clock-caption {
+  margin-top:clamp(14px,3vh,26px);
+  color:#858992;
+  font-size:12px;
+  letter-spacing:.09em;
+}
+@media (max-width:430px) {
+  .home-camera-flip { gap:3px; font-size:clamp(55px,15.6vw,78px); }
+  .home-camera-flip-tile { flex-basis:.6em; width:.6em; }
+  .home-camera.is-clock-only .home-camera-flip { gap:3px; font-size:clamp(56px,16vw,86px); }
+  .home-camera.is-clock-only .home-camera-flip-tile { flex-basis:.6em; width:.6em; }
+  .home-camera.is-clock-only { padding-inline:8px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .home-camera-flip-motion { animation:none; }
+}

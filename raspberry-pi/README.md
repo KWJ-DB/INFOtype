@@ -46,16 +46,16 @@ Press `Alt+F4` to leave kiosk mode for maintenance.
 
 ## Use an iPhone as the camera (instead of the USB webcam)
 
-The iPhone can remain on a large clock screen while its rear camera sends video directly to the Raspberry Pi.
+The iPhone shows a large split-flap clock with seconds while its front camera sends video directly to the Raspberry Pi without displaying a camera preview.
 
 1. Update the Pi checkout to this feature branch, then start the kiosk as usual.
 2. On the Pi's INFOtype Home Station, press **아이폰 연결**. Leave the eight-character pairing code visible.
 3. On the iPhone, open Safari and visit `https://infotype.pages.dev/home-camera`. Sign in to the same INFOtype account as the Pi if asked.
 4. Enter the code and allow camera access. Keep both devices on the same Wi-Fi network.
-5. The iPhone shows the clock and a small rear-camera preview. The Pi's scanner reads that stream in the existing **위치 변경** and **공부하기** screens.
+5. Once connected, the iPhone screen shows only the large clock (hours, minutes, and seconds); the front camera stays active without a visible preview. The Pi's scanner reads that stream in the existing **위치 변경** and **공부하기** screens.
 
 The camera video travels directly between the two devices over WebRTC. The INFOtype API is used only to exchange short-lived pairing/connection messages; video is not uploaded to INFOtype or stored. Pairing codes and signaling are temporary in server memory. They expire after 30 minutes without the iPhone heartbeat, with a hard 24-hour maximum. A server restart requires pairing again. No database migration or Supabase change is involved.
 
 A short two-note beep plays on the Raspberry Pi whenever a new label is recognized. Connect speakers or use the monitor's audio output and make sure the Pi's volume is turned up.
 
-For reliable all-day use, keep the iPhone plugged in. The page requests the Screen Wake Lock API and shows whether it was granted. If the page cannot keep the display awake, set **Settings → Display & Brightness → Auto-Lock → Never** while it is acting as the camera clock. Camera capture may stop when the screen locks or Safari is sent to the background. If the phone and Pi cannot establish a direct peer connection on the network, check that both are on the same Wi-Fi and that the router is not isolating wireless clients.
+For reliable all-day use, keep the iPhone plugged in. The page requests the Screen Wake Lock API and shows whether it was granted. If the page cannot keep the display awake, set **Settings → Display & Brightness → Auto-Lock → Never** while it is acting as the camera clock. Keep the clock page in the foreground: iOS may suspend camera capture when Safari is sent to another app or the phone is locked. The clock-only page hides the preview, but it is not a true iOS background camera service. If the phone and Pi cannot establish a direct peer connection on the network, check that both are on the same Wi-Fi and that the router is not isolating wireless clients.
