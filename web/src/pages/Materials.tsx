@@ -1527,7 +1527,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
           </ul>
         )}
         {viaCamera ? (
-          <button className="btn btn-primary btn-lg btn-block" onClick={start}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 열기' : '자료 열기'}</button>
+          <button className="btn btn-primary btn-lg btn-block" onClick={start}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
         ) : (
           <p className="notice notice-warn small">공부 시작은 바코드를 카메라로 찍어야 해요. 직접 입력한 코드로는 정보만 볼 수 있어요.</p>
         )}
