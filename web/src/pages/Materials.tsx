@@ -946,6 +946,7 @@ const FOLDER_COLORS: Record<string, string> = {
   blue: '#4387db', red: '#df6262', orange: '#e18b3b', yellow: '#c9a52c',
   green: '#39a477', purple: '#9870c9', gray: '#87909e',
 };
+const FOLDER_LABEL_CODE = /^(?:I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}|[BP]-[A-Z0-9]{4,8})$/;
 
 /** Generate unassigned Code 128 stickers in bulk before attaching them to physical materials. */
 function LabelPoolDialog({ onClose }: { onClose: () => void }) {
@@ -1023,6 +1024,8 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   const [location, setLocation] = useState('');
   const [note, setNote] = useState('');
   const [reservedCode, setReservedCode] = useState('');
+  const [scanFolderCode, setScanFolderCode] = useState(false);
+  const toast = useToast();
   const [pocket, setPocket] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState('');
@@ -1049,7 +1052,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       name, subject, color, location, note, reserved_code: reservedCode.trim() || null,
     }), 'L자파일을 등록했어요.');
     if (result) {
-      setName(''); setSubject(''); setLocation(''); setNote(''); setReservedCode('');
+      setName(''); setSubject(''); setLocation(''); setNote(''); setReservedCode(''); setScanFolderCode(false);
       setSelectedId(result.id);
       await refreshFolders();
     }
@@ -1089,7 +1092,38 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
             </Field>
             <Field label="보관 위치"><input className="input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="책상 왼쪽" maxLength={80} /></Field>
           </div>
-          <Field label="미리 출력한 바코드 코드 (선택)"><input className="input" value={reservedCode} onChange={(e) => setReservedCode(e.target.value.toUpperCase())} placeholder="I-7K3QX9M" maxLength={9} /></Field>
+          <div className="field">
+            <span>기존 바코드 연결 (선택)</span>
+            <div className="row-wrap" style={{ alignItems: 'center' }}>
+              <button type="button" className="btn btn-sm" onClick={() => setScanFolderCode(true)}><ScanLine /> 바코드 스캔</button>
+              {reservedCode ? (
+                <>
+                  <code className="code-chip">{reservedCode}</code>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setReservedCode('')}>해제</button>
+                </>
+              ) : <small className="muted">이미 출력한 B- / P- 라벨을 카메라로 찍어 연결해요.</small>}
+            </div>
+            {scanFolderCode && (
+              <div className="folder-code-scanner">
+                <Scanner
+                  manualEntry={false}
+                  scanSound
+                  hint="L자파일에 붙일 기존 B- 또는 P- 바코드를 네모 안에 맞춰 주세요."
+                  onCode={(code) => {
+                    setScanFolderCode(false);
+                    const normalized = code.trim().toUpperCase();
+                    if (!FOLDER_LABEL_CODE.test(normalized)) {
+                      toast('B- 또는 P-로 시작하는 기존 라벨을 스캔해 주세요.', 'error');
+                      return;
+                    }
+                    setReservedCode(normalized);
+                    toast(normalized + ' 바코드를 연결할 준비가 됐어요.');
+                  }}
+                />
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setScanFolderCode(false)}>스캔 닫기</button>
+              </div>
+            )}
+          </div>
           <Field label="메모"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="시험지 보관용" /></Field>
           <button className="btn btn-primary" disabled={!name.trim()}>L자파일 등록</button>
         </form>
