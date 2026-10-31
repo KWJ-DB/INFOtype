@@ -856,7 +856,7 @@ router.post('/folders', async (req, res) => {
 
         // Keep an existing material-label assignment intact. Only claim legacy labels
         // that are not already attached to a material.
-        if (!existingMaterial && !existingLabel?.assigned_material_id) {
+        if (!existingLabel?.assigned_material_id && (!existingMaterial || existingLabel)) {
           const claimed = await one(
             `INSERT INTO material_label_codes(id,user_id,code,assigned_folder_id,assigned_at)
              VALUES($1,$2,$3,$4,now())
