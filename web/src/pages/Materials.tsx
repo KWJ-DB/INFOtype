@@ -1015,7 +1015,8 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   });
   const [selectedId, setSelectedId] = useState(initialFolderId ?? '');
   const [printFolder, setPrintFolder] = useState<MaterialFolder | null>(null);
-  const [printFolderReady, setPrintFolderReady] = useState(false);
+  const [printFolderQrReady, setPrintFolderQrReady] = useState(false);
+  const [printFolderBarcodeReady, setPrintFolderBarcodeReady] = useState(false);
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
   const [color, setColor] = useState('blue');
@@ -1027,12 +1028,12 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   const [search, setSearch] = useState('');
   const selectedFolder = (folders ?? []).find((folder) => folder.id === selectedId);
   useEffect(() => {
-    if (!printFolder || !printFolderReady) return;
-    const timer = window.setTimeout(() => window.print(), 120);
-    const afterPrint = () => { setPrintFolder(null); setPrintFolderReady(false); };
+    if (!printFolder || !printFolderQrReady || !printFolderBarcodeReady) return;
+    const timer = window.setTimeout(() => window.print(), 180);
+    const afterPrint = () => { setPrintFolder(null); setPrintFolderQrReady(false); setPrintFolderBarcodeReady(false); };
     window.addEventListener('afterprint', afterPrint);
     return () => { window.clearTimeout(timer); window.removeEventListener('afterprint', afterPrint); };
-  }, [printFolder, printFolderReady]);
+  }, [printFolder, printFolderQrReady, printFolderBarcodeReady]);
   const { data: contents, refetch: refreshContents } = useQuery({
     queryKey: ['material-folder-items', selectedId],
     queryFn: () => get<(Material & { pocket: string })[]>('/api/materials/folders/' + selectedId + '/items'),
@@ -1109,7 +1110,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
           <section className="folder-detail">
             <div className="between">
               <div><b>{selectedFolder.name}</b><small className="muted" style={{ display: 'block' }}>{[selectedFolder.subject, selectedFolder.location, selectedFolder.code].filter(Boolean).join(' · ')}</small></div>
-              <button type="button" className="btn btn-sm" onClick={() => { setPrintFolder(selectedFolder); setPrintFolderReady(false); }}><Printer /> 파일 라벨 인쇄</button>
+              <button type="button" className="btn btn-sm" onClick={() => { setPrintFolder(selectedFolder); setPrintFolderQrReady(false); setPrintFolderBarcodeReady(false); }}><Printer /> 파일 라벨 인쇄</button>
               <button type="button" className="btn btn-sm btn-danger" onClick={async () => {
                 if (!window.confirm('이 L자파일을 삭제할까요? 안의 실제 자료 기록은 삭제되지 않아요.')) return;
                 if (await run(() => del('/api/materials/folders/' + selectedFolder.id), 'L자파일을 삭제했어요.')) {
@@ -1156,10 +1157,13 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
               <span>{printFolder.location || '보관 위치 미지정'}</span>
               <code>{printFolder.code}</code>
             </div>
-            <Barcode value={printFolder.code} height={42} width={2} margin={2}
-              readinessKey={'folder-label-' + printFolder.id}
-              onReady={() => setPrintFolderReady(true)}
-              onError={() => setPrintFolderReady(false)} />
+            <Qr value={printFolder.code} readinessKey={'folder-label-qr-' + printFolder.id}
+              onReady={() => setPrintFolderQrReady(true)}
+              onError={() => setPrintFolderQrReady(false)} />
+            <Barcode value={printFolder.code} height={40} width={0.9} margin={10}
+              readinessKey={'folder-label-barcode-' + printFolder.id}
+              onReady={() => setPrintFolderBarcodeReady(true)}
+              onError={() => setPrintFolderBarcodeReady(false)} />
           </div>
         </div>,
         document.body,
