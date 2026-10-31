@@ -132,6 +132,7 @@ export interface Block {
   end: number | null;
   category?: string;
   period?: number;
+  week_pattern?: 'every' | 'A' | 'B';
   grade_level?: number | null;
   class_name?: string;
   room?: string;
