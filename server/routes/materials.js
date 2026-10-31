@@ -951,9 +951,9 @@ router.patch('/folders/:id/items/:materialId', async (req, res) => {
         SET pocket=COALESCE($3::jsonb->>'pocket', i.pocket),
             note=COALESCE($3::jsonb->>'note', i.note),
             sort=COALESCE(NULLIF($3::jsonb->>'sort', '')::int, i.sort)
-      WHERE i.folder_id=$1 AND i.material_id=$2 AND i.user_id=$4
+      WHERE i.folder_id=$1 AND i.material_id=$2
       RETURNING i.folder_id, i.material_id, i.pocket, i.note, i.sort`,
-    [req.params.id, req.params.materialId, JSON.stringify(b), req.session.userId],
+    [req.params.id, req.params.materialId, JSON.stringify(b)],
   );
   if (!row) throw notFound('파일 안의 자료를 찾을 수 없어요.');
   res.json(row);
