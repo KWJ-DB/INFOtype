@@ -266,7 +266,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       .map((c) => ({ id: c.id, iv: interval(c.start_time, c.end_time) }));
 
     // 나이스 decides which lessons there are; 컴시간 is only used for the lesson names (영어A, 기가B …), and as the source when 나이스 has nothing for the week.
-    const hasCycleDay = lessons.some((x) => x.weekday === wd && (x.week_pattern === 'A' || x.week_pattern === 'B'));
+    const hasCycleDay = lessons.some((x) => x.weekday === wd && x.week_pattern === activeCycle);
     const fromNeis = neisWeeks.has(mondayOf(date)) && !hasCycleDay;
     const fromComci = !fromNeis && !hasCycleDay && Boolean(comci?.weeks.has(mondayOf(date)));
     const fixedCandidates = lessons
