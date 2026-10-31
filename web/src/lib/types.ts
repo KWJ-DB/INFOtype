@@ -78,6 +78,8 @@ export interface Task {
   recurrence: Recurrence | null;
   subtasks: { title: string; done: boolean }[];
   material_id?: string | null;
+  /** Multiple 자료함 books linked to this task. */
+  material_ids?: string[];
   material_page_from?: number | null;
   material_page_to?: number | null;
 }

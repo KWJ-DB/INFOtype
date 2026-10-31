@@ -175,6 +175,14 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
     ...task,
   });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const linkedBookIds = d.material_ids ?? (d.material_id ? [d.material_id] : []);
+  const toggleBook = (id: string) => {
+    const next = linkedBookIds.includes(id) ? linkedBookIds.filter((x) => x !== id) : [...linkedBookIds, id];
+    set('material_ids', next);
+    set('material_id', next[0] ?? null);
+    if (!next.length) { set('material_page_from', null); set('material_page_to', null); }
+    else if (!d.material_page_from) set('material_page_from', 1);
+  };
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -192,7 +200,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       category: d.category || '할 일',
       project_id: d.project_id ?? null,
       assessment_id: d.assessment_id ?? null,
-      material_id: d.material_id ?? null,
+      material_id: linkedBookIds[0] ?? null,
+      material_ids: linkedBookIds,
       material_page_from: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_from : null,
       material_page_to: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_to : null,
       deadline: d.deadline ?? null,
@@ -325,20 +334,25 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         </>
         )}
         <div className="stack-sm">
-          <Field label="자료함 책 연결" hint="책에서 등록한 할 일은 자동으로 연결돼요. 여기서도 책을 선택할 수 있어요.">
-            <select className="select" value={d.material_id ?? ''} onChange={(e) => {
-              const id = e.target.value || null;
-              set('material_id', id);
-              if (!id) { set('material_page_from', null); set('material_page_to', null); }
-              else if (!d.material_page_from) set('material_page_from', 1);
-            }}>
-              <option value="">연결 안 함</option>
-              {books.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}
-            </select>
-          </Field>
+          <div className="field">
+            <span className="label">자료함 책 연결</span>
+            <span className="hint">여러 권을 동시에 선택할 수 있어요. 책에서 만든 할 일의 연결도 그대로 유지돼요.</span>
+            {books.length ? (
+              <div className="list" style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 12 }}>
+                {books.map((book) => (
+                  <label key={book.id} className="list-row" style={{ cursor: 'pointer' }}>
+                    <input type="checkbox" checked={linkedBookIds.includes(book.id)} onChange={() => toggleBook(book.id)} />
+                    <span className="grow">{book.title}</span>
+                    {linkedBookIds.includes(book.id) && <span className="small muted">연결됨</span>}
+                  </label>
+                ))}
+              </div>
+            ) : <p className="small muted">자료함에 등록된 책이 없어요.</p>}
+            {!!linkedBookIds.length && <p className="small muted">선택한 책 {linkedBookIds.length}권 · 쪽수 범위는 첫 번째 책에 적용돼요.</p>}
+          </div>
           {d.material_id && <div className="grid-2">
-            <Field label="책 시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
-            <Field label="책 끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+            <Field label="첫 번째 책 시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+            <Field label="첫 번째 책 끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
           </div>}
         </div>
         <div className="grid-2">

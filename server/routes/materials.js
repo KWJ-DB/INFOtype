@@ -428,8 +428,8 @@ export const scanActions = {
       `UPDATE materials SET pages_done=COALESCE($2, pages_done), status=CASE WHEN $3 THEN 'done' ELSE CASE WHEN status='new' THEN 'doing' ELSE status END END, updated_at=now() WHERE id=$1`,
       [s.material_id, pageTo, Boolean(finished)],
     );
-    if (minutes >= 1) {
-      // The sitting also shows up in 공부 기록.
+    if (minutes >= 1 && s.kind !== 'book') {
+      // Book progress belongs to 자료함; book sittings are deliberately excluded from 공부 기록.
       const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
       await exec(
         `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
@@ -486,8 +486,11 @@ router.get('/:id/days', async (req, res) => {
 router.get('/:id/tasks', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
   res.json(await many(
-    `SELECT id, title, due_date::text AS due_date, completed, start_time, material_page_from, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2
-      ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 100`,
+    `SELECT id, title, due_date::text AS due_date, completed, start_time, material_page_from, material_page_to,
+            COALESCE(material_ids, ARRAY[]::uuid[]) AS material_ids
+       FROM tasks
+      WHERE user_id=$1 AND (material_id=$2 OR $2=ANY(COALESCE(material_ids, ARRAY[]::uuid[])))
+      ORDER BY completed, CASE WHEN completed THEN NULL ELSE due_date END, due_date DESC LIMIT 200`,
     [req.session.userId, req.params.id],
   ));
 });
@@ -498,12 +501,15 @@ router.get('/:id/available-tasks', async (req, res) => {
   const book = await one('SELECT id, kind FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!book || book.kind !== 'book') throw notFound('책을 찾을 수 없어요.');
   res.json(await many(
-    `SELECT id, title, due_date::text AS due_date, completed, material_id
+    `SELECT id, title, due_date::text AS due_date, completed, start_time, all_day,
+            material_id, COALESCE(material_ids, ARRAY[]::uuid[]) AS material_ids
        FROM tasks
-      WHERE user_id=$1 AND material_id IS NULL AND completed=false
-      ORDER BY due_date ASC, created_at DESC
-      LIMIT 500`,
-    [req.session.userId],
+      WHERE user_id=$1 AND completed=false
+        AND material_id IS DISTINCT FROM $2
+        AND NOT ($2=ANY(COALESCE(material_ids, ARRAY[]::uuid[])))
+      ORDER BY due_date ASC, start_time NULLS LAST, created_at DESC
+      LIMIT 1000`,
+    [req.session.userId, book.id],
   ));
 });
 
@@ -525,8 +531,17 @@ router.post('/:id/assign-tasks', async (req, res) => {
     for (const item of assignments) {
       const changed = await exec(
         `UPDATE tasks
-            SET material_id=$1, material_page_from=$2, material_page_to=$3, updated_at=now()
-          WHERE id=$4 AND user_id=$5 AND material_id IS NULL`,
+            SET material_id=COALESCE(material_id,$1),
+                material_ids=ARRAY(
+                  SELECT DISTINCT linked_id
+                    FROM unnest(COALESCE(material_ids, ARRAY[]::uuid[]) || ARRAY[COALESCE(material_id,$1)::uuid, $1::uuid]) AS ids(linked_id)
+                ),
+                material_page_from=CASE WHEN material_id IS NULL OR material_id=$1 THEN $2 ELSE material_page_from END,
+                material_page_to=CASE WHEN material_id IS NULL OR material_id=$1 THEN $3 ELSE material_page_to END,
+                updated_at=now()
+          WHERE id=$4 AND user_id=$5
+            AND material_id IS DISTINCT FROM $1
+            AND NOT ($1=ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
         [book.id, item.page_from, item.page_to, item.task_id, req.session.userId],
         client,
       );
