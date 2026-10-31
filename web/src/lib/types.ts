@@ -84,6 +84,7 @@ export interface Lesson {
   id: string;
   weekday: number;
   period: number;
+  week_pattern?: 'every' | 'A' | 'B';
   subject: string;
   start_time: string | null;
   end_time: string | null;
