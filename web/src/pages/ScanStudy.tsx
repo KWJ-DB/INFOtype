@@ -179,6 +179,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
 }
 
 function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBack: () => void; onSelect: (item: Material) => void }) {
+  const client = useContext(ClientContext);
   const { data: items, isLoading } = useQuery({
     queryKey: ['material-folder-items', folder.id],
     queryFn: () => client.folderItems(folder.id),
