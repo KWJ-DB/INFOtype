@@ -178,6 +178,10 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    if ((d.material_page_from != null) !== (d.material_page_to != null)) {
+      toast('책의 시작 쪽과 끝 쪽을 모두 입력하거나 둘 다 비워 주세요.', 'error');
+      return;
+    }
     const body = {
       title: d.title,
       description: d.description ?? '',
@@ -189,8 +193,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       project_id: d.project_id ?? null,
       assessment_id: d.assessment_id ?? null,
       material_id: d.material_id ?? null,
-      material_page_from: d.material_id ? (d.material_page_from ?? null) : null,
-      material_page_to: d.material_id ? (d.material_page_to ?? null) : null,
+      material_page_from: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_from : null,
+      material_page_to: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_to : null,
       deadline: d.deadline ?? null,
       recurrence: d.recurrence ?? null,
       subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
