@@ -2445,9 +2445,9 @@ button.tp-row:hover { background: var(--surface-2); }
 
 
 @media print {
-  /* L-file sticker: compact 95 × 30 mm, two labels per A4 row. */
+  /* L-file sticker: compact 92 × 30 mm, two labels per A4 row. */
   .folder-print-sheet {
-    grid-template-columns: repeat(2, 95mm) !important;
+    grid-template-columns: repeat(2, 92mm) !important;
     align-content: start;
     justify-content: start;
     gap: 3mm;
@@ -2460,7 +2460,7 @@ button.tp-row:hover { background: var(--surface-2); }
     grid-template-columns: 2.5mm minmax(0, 1fr) 11mm minmax(28mm, .85fr);
     align-items: center;
     gap: 2mm;
-    width: 95mm;
+    width: 92mm;
     height: 30mm;
     min-height: 30mm;
     padding: 2mm 3mm;
