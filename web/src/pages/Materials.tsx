@@ -446,7 +446,7 @@ export default function Materials() {
     const code = params.get('label') || '';
     const folderId = params.get('folder') || '';
     let consumed = false;
-    if (/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
+    if (/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-){2}[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/.test(code) || /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
       setEditing({ kind: 'other', title: '', reserved_code: code });
       params.delete('label');
       consumed = true;
@@ -498,7 +498,7 @@ export default function Materials() {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
       setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
-      if (/^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
+      if (/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-){2}[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/.test(code) || /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
         setEditing({ kind: 'other', title: '', reserved_code: code });
         return;
       }
@@ -1009,7 +1009,7 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
   const printReady = requiredAssets.length > 0 && requiredAssets.every((key) => readyAssets.has(key)) && !requiredAssets.some((key) => failedAssets.has(key));
   const tips = {
     normal: 'A4에 24개(3×8). QR과 가는 선의 Code 128 바코드를 함께 인쇄해요.',
-    small: 'A4에 약 40개(4×10). QR과 인식 여백을 확보한 가는 바코드를 함께 인쇄해요.',
+    small: 'A4에 약 40개(4×10). 작은 QR과 바코드를 함께 인쇄해요.',
     qr: '정사각형 테두리 안에 QR을 넣고, 아래에 자료 이름과 과목을 표시해요.',
   } as const;
   return (
@@ -1077,24 +1077,34 @@ const FOLDER_COLORS: Record<string, string> = {
   blue: '#4387db', red: '#df6262', orange: '#e18b3b', yellow: '#c9a52c',
   green: '#39a477', purple: '#9870c9', gray: '#87909e',
 };
-const FOLDER_LABEL_CODE = /^(?:I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}|[BP]-[A-Z0-9]{4,8})$/;
+const FOLDER_LABEL_CODE = /^(?:(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-){2}[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}|I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}|[BP]-[A-Z0-9]{4,8})$/;
 
 /** Generate unassigned Code 128 stickers in bulk before attaching them to physical materials. */
 function LabelPoolDialog({ onClose }: { onClose: () => void }) {
+  type LabelSize = 'normal' | 'small' | 'qr';
   const run = useAction();
   const [count, setCount] = useState(65);
   const [codes, setCodes] = useState<string[]>([]);
+  const [size, setSize] = useState<LabelSize>('normal');
   const [ready, setReady] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<Set<string>>(new Set());
-  const printReady = codes.length > 0 && codes.every((code) => ready.has(code + ':qr') && ready.has(code + ':barcode')) && failed.size === 0;
+  const printReady = codes.length > 0 && codes.every((code) => size === 'qr'
+    ? ready.has(code + ':qr-only')
+    : ready.has(code + ':qr') && ready.has(code + ':barcode')) && failed.size === 0;
+  const pickSize = (next: LabelSize) => { setSize(next); setReady(new Set()); setFailed(new Set()); };
   async function loadExisting() {
     const result = await run(() => get<{ code: string }[]>('/api/materials/labels/available'), '미사용 바코드를 불러왔어요.');
     if (result) { setCodes(result.map((item) => item.code)); setReady(new Set()); setFailed(new Set()); }
   }
   async function generate() {
-    const result = await run(() => post<{ codes: string[] }>('/api/materials/labels/batch', { count }), '새 바코드를 만들었어요.');
+    const result = await run(() => post<{ codes: string[] }>('/api/materials/labels/batch', { count }), '새 무작위 바코드를 만들었어요.');
     if (result) { setCodes(result.codes); setReady(new Set()); setFailed(new Set()); }
   }
+  const tips = {
+    normal: '기본 크기 · A4 한 장에 약 24개 (3열 × 8행)',
+    small: '소형 · A4 한 장에 약 40개 (4열 × 10행)',
+    qr: 'QR 전용 · A4 한 장에 약 50개 (5열 × 10행)',
+  } as const;
   return (
     <Dialog title="빈 바코드 미리 출력" onClose={onClose} footer={
       <>
@@ -1105,28 +1115,48 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
       </>
     }>
       <div className="stack">
-        <p className="small muted">책이나 프린트에 먼저 붙여 두세요. 나중에 카메라로 찍으면 이 코드에 자료 정보를 연결할 수 있어요. ISBN이 없어도 됩니다.</p>
+        <p className="small muted">책·프린트·자료집에 먼저 붙여 두세요. 나중에 스캔하면 이 무작위 코드에 자료 정보를 연결할 수 있어요.</p>
+        <div className="field">
+          <span>라벨 크기</span>
+          <div className="row-wrap" role="radiogroup" aria-label="빈 라벨 크기">
+            {([['normal', '기본'], ['small', '소형'], ['qr', 'QR 전용']] as const).map(([value, label]) => (
+              <button key={value} type="button" role="radio" aria-checked={size === value}
+                className={`btn btn-sm${size === value ? ' btn-primary' : ''}`}
+                onClick={() => pickSize(value)}>{label}</button>
+            ))}
+          </div>
+          <small className="muted">{tips[size]}</small>
+        </div>
         <div className="row-wrap">
           <Field label="출력 개수"><input className="input" type="number" min={1} max={500} value={count} onChange={(e) => setCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} style={{ width: 110 }} /></Field>
           <button type="button" className="btn btn-primary" onClick={() => void generate()}>새 바코드 만들기</button>
           <button type="button" className="btn" onClick={() => void loadExisting()}>미사용 바코드 다시 불러오기</button>
         </div>
-        {codes.length > 0 && <p className="small muted" role="status">{codes.length}개를 만들었어요. 자료에 연결되기 전까지는 미사용 코드로 보관돼요.</p>}
-        {failed.size > 0 && <p className="small danger-text">일부 바코드를 그리지 못했어요. 새로 만들어 다시 인쇄해 주세요.</p>}
+        {codes.length > 0 && <p className="small muted" role="status">{codes.length}개를 만들었어요. 자료에 연결되기 전까지 미사용 코드로 보관돼요.</p>}
+        {failed.size > 0 && <p className="small danger-text">일부 코드를 그리지 못했어요. 새로 만들어 다시 인쇄해 주세요.</p>}
       </div>
       {codes.length > 0 && createPortal(
-        <div className="label-sheet ls-small label-pool-sheet" aria-hidden>
-          {codes.map((code) => (
-            <div key={code} className="label label-small label-pool-item">
+        <div className={`label-sheet ls-${size} label-pool-sheet`} aria-hidden>
+          {codes.map((code) => size === 'qr' ? (
+            <div key={code} className="label label-qr-only">
+              <div className="label-qr-frame">
+                <Qr value={code} readinessKey={code + ':qr-only'}
+                  onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
+                  onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
+              </div>
+              <div className="label-qr-caption"><b>{code}</b><small>INFOtype</small></div>
+            </div>
+          ) : (
+            <div key={code} className={`label label-${size} label-pool-item`}>
               <Qr value={code} readinessKey={code + ':qr'}
                 onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                 onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               <div className="label-side">
-                <Barcode value={code} height={56} width={1.1} margin={8}
+                <Barcode value={code} height={size === 'small' ? 42 : 56} width={1.1} margin={8}
                   readinessKey={code + ':barcode'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
-                <div className="label-text"><b>{code}</b></div>
+                <div className="label-text"><b>{code}</b>{size === 'normal' && <small>INFOtype</small>}</div>
               </div>
             </div>
           ))}
@@ -1275,19 +1305,19 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
                   <code className="code-chip">{reservedCode}</code>
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setReservedCode('')}>해제</button>
                 </>
-              ) : <small className="muted">이미 출력한 B- / P- 라벨을 카메라로 찍어 연결해요.</small>}
+              ) : <small className="muted">기존에 출력한 바코드 라벨을 카메라로 찍어 연결해요.</small>}
             </div>
             {scanFolderCode && (
               <div className="folder-code-scanner">
                 <Scanner
                   manualEntry={false}
                   scanSound
-                  hint="L자파일에 붙일 기존 B- 또는 P- 바코드를 네모 안에 맞춰 주세요."
+                  hint="L자파일에 붙일 기존 바코드를 네모 안에 맞춰 주세요."
                   onCode={(code) => {
                     setScanFolderCode(false);
                     const normalized = code.trim().toUpperCase();
                     if (!FOLDER_LABEL_CODE.test(normalized)) {
-                      toast('B- 또는 P-로 시작하는 기존 라벨을 스캔해 주세요.', 'error');
+                      toast('INFOtype 바코드 라벨을 스캔해 주세요.', 'error');
                       return;
                     }
                     setReservedCode(normalized);
