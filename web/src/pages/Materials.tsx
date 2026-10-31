@@ -454,7 +454,7 @@ export default function Materials() {
   const list = useMemo(() => {
     const words = q.trim().toLowerCase();
     return (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (status === 'all' || (status === 'done') === isDone(m.status))
-      && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn, m.page_text ?? '', ...(m.alt_codes ?? [])].some((v) => v.toLowerCase().includes(words))))
+      && (!words || [m.code, m.title, m.subject, m.author, m.location, m.isbn, m.page_text ?? '', ...(m.alt_codes ?? []), ...(m.folder_names ?? [])].some((v) => v.toLowerCase().includes(words))))
       // Not finished first, then the ones touched most recently.
       .sort((a, b) => Number(isDone(a.status)) - Number(isDone(b.status)) || (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
   }, [data, kind, status, q]);
@@ -539,6 +539,7 @@ export default function Materials() {
                   <b>{m.title}{(m.pass_no ?? 1) > 1 && <span className="mat-pass">{m.pass_no}회독</span>}</b>
                   {planById.get(m.id) && !isDone(m.status) && <span className="mat-plan-line">{planText(planById.get(m.id))}</span>}
                   <small>{[m.subject, m.kind === 'book' && (m.pages_done || m.pages_total) ? `${at(m, m.pages_done)}${m.pages_total ? ` / ${m.pages_total}${unitWord(m)}` : ''}` : '', m.location && `📍${m.location}`].filter(Boolean).join(' · ')}</small>
+                  {!!m.folder_names?.length && <small className="mat-folder-memberships"><FolderOpen size={12} /> {m.folder_names.join(' · ')}</small>}
                   {m.kind === 'book' && m.pages_total ? <span className="mat-progress"><i style={{ width: `${Math.min(100, Math.round(((m.pages_done ?? 0) / m.pages_total) * 100))}%` }} /></span> : null}
                 </span>
                 <span className="mat-side">
