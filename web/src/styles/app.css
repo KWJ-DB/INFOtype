@@ -3708,3 +3708,46 @@ h3 { font-size: 16px; }
  .scan-folder-cover { min-height:190px; padding:16px; border-radius:17px; }
  .scan-folder-item { padding:10px; }
 }
+
+/* Materials: calm, editorial inventory layout */
+.materials-page { --materials-accent: var(--primary); }
+.materials-page .materials-hero {
+  position:relative; display:flex; align-items:flex-end; justify-content:space-between;
+  gap:22px; padding:26px 28px; margin:0 0 18px; border:1px solid var(--line);
+  border-radius:22px; background:linear-gradient(135deg,var(--surface),var(--surface-2));
+  box-shadow:0 8px 28px rgba(24,35,55,.045);
+}
+.materials-hero-copy { min-width:0; }
+.materials-eyebrow { display:inline-block; margin-bottom:8px; color:var(--primary); font-size:10px; font-weight:800; letter-spacing:.16em; }
+.materials-page .materials-hero h1 { margin:0; font-size:clamp(27px,4vw,36px); line-height:1.12; letter-spacing:-.055em; }
+.materials-page .materials-hero p { margin:9px 0 0; color:var(--muted); font-size:13px; line-height:1.65; }
+.materials-page .materials-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:7px; max-width:590px; }
+.materials-page .materials-actions .btn { min-height:36px; border-radius:11px; font-size:12px; }
+.materials-page .materials-actions .materials-scan-button { min-height:44px; padding:0 21px; border-radius:13px; font-size:14px; font-weight:750; box-shadow:0 5px 14px color-mix(in srgb,var(--primary) 22%,transparent); }
+.materials-page > .panel { overflow:hidden; border-radius:18px; }
+.materials-page .mat-chips { display:flex; gap:7px; flex-wrap:wrap; margin:13px 0; }
+.materials-page .mat-chips button { padding:8px 13px; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--muted); font-size:12px; transition:all .16s ease; }
+.materials-page .mat-chips button.on { border-color:color-mix(in srgb,var(--primary) 35%,var(--line)); background:color-mix(in srgb,var(--primary) 10%,var(--surface)); color:var(--primary); font-weight:750; }
+.materials-page .materials-report { margin:14px 0; padding:12px 15px; border:1px solid var(--line); border-radius:15px; background:var(--surface); }
+.materials-page .materials-report summary { cursor:pointer; color:var(--muted); font-size:12px; font-weight:650; }
+.materials-page .materials-report-grid { gap:10px; padding-top:13px; }
+.materials-page .materials-report-grid > div { padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
+.materials-page .mat-list { display:grid; gap:0; }
+.materials-page .mat-row { min-height:86px; padding:14px 17px; border-bottom:1px solid var(--line); background:transparent; transition:background .16s ease; }
+.materials-page .mat-row:last-child { border-bottom:0; }
+.materials-page .mat-row:hover { background:var(--surface-2); }
+.materials-page .mat-main { gap:5px; }
+.materials-page .mat-main > b { font-size:14px; letter-spacing:-.02em; }
+.materials-page .mat-main > small { font-size:11px; }
+.materials-page .mat-side { gap:7px; }
+.materials-page .mat-side code { color:var(--muted); font-size:10px; }
+.materials-page .mat-status { padding:4px 8px; border-radius:999px; font-size:10px; }
+.materials-page .mat-progress { overflow:hidden; border-radius:99px; background:var(--line); }
+@media (max-width:700px) {
+  .materials-page .materials-hero { align-items:stretch; flex-direction:column; padding:21px 18px; gap:16px; border-radius:18px; }
+  .materials-page .materials-actions { justify-content:flex-start; max-width:none; }
+  .materials-page .materials-actions .materials-scan-button { flex:1 0 100%; justify-content:center; }
+  .materials-page .materials-actions .btn:not(.materials-scan-button) { flex:1 1 auto; }
+  .materials-page .mat-row { padding:12px 11px; gap:10px; }
+  .materials-page .mat-side code { display:none; }
+}
