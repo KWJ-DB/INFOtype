@@ -2093,8 +2093,8 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   body:has(.label-sheet) > .label-sheet * { visibility: visible !important; }
   .label-sheet {
     display: grid !important;
-    position: fixed !important;
-    inset: 0 auto auto 0 !important;
+    position: relative !important;
+    inset: auto !important;
     z-index: 2147483647 !important;
     grid-template-columns: repeat(3, 1fr);
     gap: 0;
