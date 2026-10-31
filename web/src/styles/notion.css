@@ -2129,7 +2129,17 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
     gap: 1mm;
     justify-items: center;
   }
-  .label-side svg { width: 100%; height: 11mm; }
+  /* Keep Code 128 vectors at their natural aspect ratio; never squash the bars. */
+  .label-side > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 11mm;
+    overflow: visible;
+    shape-rendering: crispEdges;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
   .label-text { display: grid; text-align: center; line-height: 1.15; }
   .label-text b { font-size: 11pt; letter-spacing: .06em; }
   .label-text span {
@@ -2141,14 +2151,22 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   }
   .label-text small { font-size: 7pt; color: #555; }
 
-  /* Small: QR plus a narrow, reduced-height Code 128 barcode. */
-  .ls-small { grid-template-columns: repeat(5, 1fr); }
-  .ls-small .label { height: 20mm; padding: 1mm 1.5mm; gap: 1mm; }
-  .ls-small .label-qr { width: 12mm; height: 12mm; }
-  .ls-small .label-side { justify-items: stretch; gap: 0.5mm; }
-  .ls-small .label-side svg { width: 100%; height: 5mm; }
-  .ls-small .label-text { text-align: left; }
-  .ls-small .label-text b { font-size: 5.5pt; letter-spacing: 0; }
+  /* Small / bulk labels: four columns leave room for a useful QR and a full-height barcode. */
+  .ls-small { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1mm; }
+  .ls-small .label {
+    box-sizing: border-box;
+    height: 26mm;
+    min-width: 0;
+    padding: 1.5mm 2mm;
+    gap: 1.5mm;
+    border: 0.2mm dashed #999;
+  }
+  .ls-small .label-qr { width: 14mm; height: 14mm; flex: none; }
+  .ls-small .label-qr svg { display: block; width: 100% !important; height: 100% !important; shape-rendering: crispEdges; }
+  .ls-small .label-side { min-width: 0; justify-items: stretch; align-content: center; gap: 1mm; }
+  .ls-small .label-side > svg { width: 100%; height: auto; max-height: 10mm; }
+  .ls-small .label-text { text-align: center; }
+  .ls-small .label-text b { font-size: 7pt; letter-spacing: .01em; }
 
   /* QR label: framed square QR with a small caption underneath. */
   .ls-qr {
@@ -2205,7 +2223,9 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  @page { size: A4; margin: 10mm 8mm; }
+  @page { size: A4 portrait; margin: 5mm; }
+  .label-sheet { width: 100% !important; grid-auto-rows: 26mm; align-content: start; }
+  .label-qr svg { shape-rendering: crispEdges; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 /* Sign-in: quick. The welcome card shows for about half a second. */
