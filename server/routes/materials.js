@@ -509,7 +509,7 @@ router.get('/:id/available-tasks', async (req, res) => {
         AND NOT ($2=ANY(COALESCE(material_ids, ARRAY[]::uuid[])))
       ORDER BY due_date ASC, start_time NULLS LAST, created_at DESC
       LIMIT 1000`,
-    [req.session.userId],
+    [req.session.userId, book.id],
   ));
 });
 
