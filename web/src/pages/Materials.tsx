@@ -1075,12 +1075,14 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       setPocket('');
       await refreshContents();
       await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
     }
   }
   async function removeItem(id: string) {
     if (await run(() => del('/api/materials/folders/' + selectedId + '/items/' + id), '파일에서 뺐어요.')) {
       await refreshContents();
       await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
     }
   }
   async function saveFolder() {
@@ -1104,6 +1106,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       setMoveTargets((old) => { const next = { ...old }; delete next[itemId]; return next; });
       await refreshContents();
       await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
     }
   }
 
@@ -1187,6 +1190,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
                   setSelectedId('');
                   await refreshFolders();
                   void qc.invalidateQueries({ queryKey: ['material-folders'] });
+                  void qc.invalidateQueries({ queryKey: ['materials'] });
                 }
               }}>파일 삭제</button>
             </div>
