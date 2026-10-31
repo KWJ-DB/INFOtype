@@ -99,7 +99,7 @@ const settingsSchema = z
     timetableColorBy: z.enum(['grade', 'subject']),
     projectCategories: z.array(zText(20).min(1)).min(1).max(12),
     periods: z.array(z.object({ period: zInt(1, 12), start: zTime, end: zTime })).max(12),
-    timetableCycleStart: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    timetableCycleStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     lunchStart: zTime,
     lunchEnd: zTime,
     dailyKakao: zBool,
