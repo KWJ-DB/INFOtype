@@ -68,7 +68,7 @@ const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 function randomMaterialCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   const raw = Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
-  return raw.match(/.{4}/g).join('-');
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
 }
 
 /** All material types use the same prefix-free random code format. */
