@@ -23,6 +23,8 @@ type Client = {
   status: (id: string, status: 'done' | 'filed') => Promise<unknown>;
   open: () => Promise<Material[]>;
   match: (text: string) => Promise<(Material & { score: number })[]>;
+  folderLookup: (code: string) => Promise<ScannedFolder>;
+  folderItems: (id: string) => Promise<Material[]>;
 };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -39,6 +41,8 @@ function makeClient(token?: string): Client {
       status: (id, status) => patch(`/api/materials/${id}`, { status }),
       open: () => get<Material[]>('/api/materials/open'),
       match: (text) => post<(Material & { score: number })[]>('/api/materials/match', { text }),
+      folderLookup: (code) => get<ScannedFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)),
+      folderItems: (id) => get<Material[]>(`/api/materials/folders/${id}/items`),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -58,6 +62,8 @@ function makeClient(token?: string): Client {
     status: (id, status) => call({ action: 'status', id, status }),
     open: () => call<Material[]>({ action: 'open' }),
     match: (text) => call<(Material & { score: number })[]>({ action: 'match', text }),
+    folderLookup: (code) => call<ScannedFolder>({ action: 'folder-lookup', code }),
+    folderItems: (id) => call<Material[]>({ action: 'folder-items', id }),
   };
 }
 const ClientContext = createContext<Client>(makeClient());
@@ -108,10 +114,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
   async function onCode(code: string, viaCamera: boolean) {
     // Resolve L-file labels before material aliases: an L-file intentionally may share
     // an older B-/P- code, and should open as a collection rather than a separate route.
-    if (!linked) {
-      const foundFolder = await get<ScannedFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
-      if (foundFolder) { setFolder(foundFolder); return; }
-    }
+    const foundFolder = await client.folderLookup(code).catch(() => null);
+    if (foundFolder) { setFolder(foundFolder); return; }
     try {
       const m = await client.lookup(code);
       setItem({ m, viaCamera: viaCamera || m.kind !== 'book' });
@@ -162,7 +166,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
               ))}
             </div>
           ) : <p className="small muted">남은 자료가 없어요.</p>}
-          <button className="btn btn-ghost btn-block" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 다시 찍기</button>
+          <button className="btn btn-ghost btn-block" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 찍기</button>
         </div>
       ) : (
         <div className="scan-alt">
@@ -177,7 +181,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
 function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBack: () => void; onSelect: (item: Material) => void }) {
   const { data: items, isLoading } = useQuery({
     queryKey: ['material-folder-items', folder.id],
-    queryFn: () => get<Material[]>(`/api/materials/folders/${folder.id}/items`),
+    queryFn: () => client.folderItems(folder.id),
   });
   const palette: Record<string, string> = { blue: '#4387db', red: '#df6262', orange: '#e18b3b', yellow: '#c9a52c', green: '#39a477', purple: '#9870c9', gray: '#87909e' };
   return (
@@ -199,7 +203,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
           </button>)}
         </div>
       )}
-      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 다른 자료 스캔</button>
+      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
     </div>
   );
 }
@@ -238,7 +242,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
         ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
         : <p className="notice notice-warn small">책은 바코드를 카메라로 찍어야 시작할 수 있어요.</p>}
       {item.status !== 'done' && item.status !== 'filed' && <button className="btn btn-sm" onClick={() => onStatus('done')}>완료로 표시</button>}
-      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 다른 거 찍기</button>
+      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
     </div>
   );
 }

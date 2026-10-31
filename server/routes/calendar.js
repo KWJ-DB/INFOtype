@@ -443,6 +443,8 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
   switch (b.action) {
     case 'active': return res.json(await scanActions.active(user.id));
     case 'lookup': return res.json(await scanActions.lookup(user.id, String(b.code || '')));
+    case 'folder-lookup': return res.json(await scanActions.folderLookup(user.id, String(b.code || '')));
+    case 'folder-items': return res.json(await scanActions.folderItems(user.id, String(b.id || '')));
     case 'history': return res.json(await scanActions.history(user.id, String(b.id || '')));
     case 'start': return res.status(201).json(await scanActions.start(user.id, String(b.id || '')));
     case 'finish': return res.json(await scanActions.finish(user.id, String(b.sid || ''), { page_to: b.page_to, done: b.done, note: b.note, units: b.units }));

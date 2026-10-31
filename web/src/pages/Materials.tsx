@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
@@ -15,6 +14,7 @@ export type { Active, Kind, Material, Sitting, Status, Unit } from './materials-
 import { del, get, patch, post, put } from '../lib/api';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { useSession } from '../lib/session';
+import { TaskDialog } from '../components/tasks';
 
 
 type Draft = Partial<Material> & { kind: Kind; title: string; reserved_code?: string };
@@ -112,6 +112,7 @@ function LinkedTasks({ m }: { m: Material }) {
   const qc = useQueryClient();
   const run = useAction();
   const [splitting, setSplitting] = useState(false);
+  const [creatingTask, setCreatingTask] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [selected, setSelected] = useState<Record<string, { from: string; to: string }>>({});
   const { data } = useQuery({
@@ -120,7 +121,7 @@ function LinkedTasks({ m }: { m: Material }) {
   });
   const { data: available, refetch: refreshAvailable, isLoading: loadingAvailable } = useQuery({
     queryKey: ['available-material-tasks', m.id],
-    queryFn: () => get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/available-tasks`),
+    queryFn: async () => (await get<{ id: string; title: string; due_date: string; completed: boolean }[]>(`/api/materials/${m.id}/available-tasks`)).filter((task) => !task.completed),
     enabled: assignOpen,
   });
   const open = (data ?? []).filter((t) => !t.completed);
@@ -152,6 +153,7 @@ function LinkedTasks({ m }: { m: Material }) {
       )}
       {!data?.length && <small className="muted">기존 할 일을 연결하고 쪽수 범위를 정하면, 완료·스캔 진도가 서로 연동돼요.</small>}
       <div className="row-wrap">
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => setCreatingTask(true)}>이 책에 할 일 추가</button>
         <button type="button" className="btn btn-sm" onClick={async () => {
           const r = await run(() => post<{ linked: number }>(`/api/materials/${m.id}/link-tasks`, {}));
           if (r) { run(async () => r, r.linked ? `이름으로 할 일 ${r.linked}개를 연결했어요.` : '이름이 같은 새 할 일이 없어요.'); invalidateLinks(); }
@@ -218,6 +220,7 @@ function LinkedTasks({ m }: { m: Material }) {
         </div>
       )}
       {splitting && <SplitDialog onClose={() => { setSplitting(false); invalidateLinks(); }} initial={{ material: m }} />}
+      {creatingTask && <TaskDialog preset={{ title: `${m.title} 공부`, category: m.subject || '공부', material_id: m.id, material_page_from: null, material_page_to: null }} onClose={() => { setCreatingTask(false); invalidateLinks(); }} />}
     </div>
   );
 }
@@ -530,13 +533,14 @@ export default function Materials() {
 
   return (
     <div className="page page-narrow materials-page">
-      <div className="page-head">
-        <div>
+      <div className="page-head materials-hero">
+        <div className="materials-hero-copy">
+          <span className="materials-eyebrow">MY MATERIALS</span>
           <h1>자료함</h1>
-          <p>책이나 프린트를 풀기 전에 바코드를 찍어요. 어디까지 했는지 보여 주고, 끝나면 공부 기록에 남아요.</p>
+          <p>책과 프린트, 문서를 한곳에 정리하고 필요할 때 바로 찾아보세요.</p>
         </div>
-        <div className="page-actions">
-          <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
+        <div className="page-actions materials-actions">
+          <button className="btn btn-primary materials-scan-button" onClick={() => setScanning(true)}><Camera /> 찍기</button>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 자료집 추가</button>
@@ -877,7 +881,6 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   const [cam, setCam] = useState<ScanControls | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [zoomed, setZoomed] = useState(false);
-  const [soundReady, setSoundReady] = useState(false);
 
   useEffect(() => {
     let controls: ScanControls | undefined;
@@ -890,7 +893,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           if (!continuous && done.current) return;
           if (!continuous) done.current = true;
           navigator.vibrate?.(30);
-          if (scanSound) playScanSound();
+          if (scanSound) void unlockScanSound().then(() => playScanSound());
           handler.current(text, true);
         }, { continuous, stream: sourceStream ?? undefined });
         if (cancelled) controls.stop();
@@ -925,17 +928,9 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
 
   return (
     <div className="stack">
-      <div className="scan-box">
+      <div className="scan-box" onPointerDown={() => { void unlockScanSound(); }}>
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
-        <button
-          type="button"
-          className="scan-sound-toggle"
-          aria-pressed={soundReady}
-          onClick={() => { void unlockScanSound().then(() => setSoundReady(true)); }}
-        >
-          {soundReady ? '🔊 스캔 소리 켜짐' : '🔔 눌러서 삑 소리 켜기'}
-        </button>
         {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
             {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
@@ -969,9 +964,9 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
     </div>
   );
 }
-function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: () => void; onCode: (code: string, viaCamera: boolean) => void; title?: string }) {
+function ScanDialog({ onClose, onCode, title = '찍기' }: { onClose: () => void; onCode: (code: string, viaCamera: boolean) => void; title?: string }) {
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}><ArrowLeft size={16} /> 이전으로</button>}>
       <Scanner onCode={onCode} />
     </Dialog>
   );

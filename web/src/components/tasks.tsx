@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, Trash2, X } from 'lucide-react';
-import { del, patch, post } from '../lib/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, Trash2, X } from 'lucide-react';
+import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
@@ -161,6 +161,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
   const run = useAction();
   const confirm = useConfirm();
   const toast = useToast();
+  const { data: materialOptions } = useQuery({ queryKey: ['materials', 'task-link-options'], queryFn: () => get<{ id: string; title: string; kind: string; pages_total?: number | null }[]>('/api/materials') });
+  const books = (materialOptions ?? []).filter((m) => m.kind === 'book');
   const [d, setD] = useState<Draft>({
     title: '',
     description: '',
@@ -176,6 +178,10 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    if ((d.material_page_from != null) !== (d.material_page_to != null)) {
+      toast('책의 시작 쪽과 끝 쪽을 모두 입력하거나 둘 다 비워 주세요.', 'error');
+      return;
+    }
     const body = {
       title: d.title,
       description: d.description ?? '',
@@ -186,6 +192,9 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       category: d.category || '할 일',
       project_id: d.project_id ?? null,
       assessment_id: d.assessment_id ?? null,
+      material_id: d.material_id ?? null,
+      material_page_from: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_from : null,
+      material_page_to: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_to : null,
       deadline: d.deadline ?? null,
       recurrence: d.recurrence ?? null,
       subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
@@ -254,7 +263,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             <button type="button" className="btn" onClick={() => postpone('tomorrow')}>내일로</button>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            취소
+            <ArrowLeft size={16} /> 이전으로
           </button>
           <button className="btn btn-primary" form="task-form">
             {task ? '저장' : '추가'}
@@ -315,6 +324,23 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         </div>
         </>
         )}
+        <div className="stack-sm">
+          <Field label="자료함 책 연결" hint="책에서 등록한 할 일은 자동으로 연결돼요. 여기서도 책을 선택할 수 있어요.">
+            <select className="select" value={d.material_id ?? ''} onChange={(e) => {
+              const id = e.target.value || null;
+              set('material_id', id);
+              if (!id) { set('material_page_from', null); set('material_page_to', null); }
+              else if (!d.material_page_from) set('material_page_from', 1);
+            }}>
+              <option value="">연결 안 함</option>
+              {books.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}
+            </select>
+          </Field>
+          {d.material_id && <div className="grid-2">
+            <Field label="책 시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+            <Field label="책 끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+          </div>}
+        </div>
         <div className="grid-2">
           <Field label="반복" hint="완료하면 다음 날짜에 새로 만들어져요.">
             <select className="select" value={d.recurrence ?? ''} onChange={(e) => set('recurrence', (e.target.value || null) as Recurrence | null)}>
