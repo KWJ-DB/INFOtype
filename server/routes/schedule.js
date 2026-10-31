@@ -486,7 +486,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     const slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
     free[date] = slots;
-    days.push({ date, weekday: wd, blocks, allDay, timetableChanges, overrides: dayOverrides.map((/** @type {any} */ o) => ({ label: o.label, periods: o.periods })), free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
+    days.push({ date, weekday: wd, cycle: activeCycle, fixedSubjects: fixedDay.map((l) => `${l.subject}:${l.week_pattern ?? 'every'}`), blocks, allDay, timetableChanges, overrides: dayOverrides.map((/** @type {any} */ o) => ({ label: o.label, periods: o.periods })), free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
   }
   return { days, free, settings };
 }
