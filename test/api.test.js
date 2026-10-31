@@ -1707,6 +1707,21 @@ test('material lending records checkout, due date, return, and preserves the cat
   assert.equal(stillThere.data.lent_to, '');
 });
 
+test('legacy lent_to values can be closed without losing their borrower name', async () => {
+  const c = new Client(base);
+  await c.login();
+  const material = (await c.post('/api/materials', { kind: 'book', title: '이전 대여 기록 책', lent_to: '기존 대여자' })).data;
+  const result = await c.post('/api/materials/' + material.id + '/loans/legacy-return', {});
+  assert.equal(result.status, 200);
+  assert.equal(result.data.borrower, '기존 대여자');
+  assert.ok(result.data.returned_at);
+  const history = (await c.get('/api/materials/' + material.id + '/loans')).data;
+  assert.equal(history.length, 1);
+  assert.equal(history[0].borrower, '기존 대여자');
+  const current = (await c.get('/api/materials')).data.find((x) => x.id === material.id);
+  assert.equal(current.lent_to, '');
+});
+
 test('L-file contents can be edited and moved without deleting the catalogued material', async () => {
   const c = new Client(base);
   await c.login();
