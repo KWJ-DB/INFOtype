@@ -627,6 +627,7 @@ function MaterialLoanPanel({ material }: { material: Material }) {
   const [borrower, setBorrower] = useState('');
   const [dueAt, setDueAt] = useState('');
   const [note, setNote] = useState('');
+  const [legacyClosed, setLegacyClosed] = useState(false);
   const { data: loans, refetch } = useQuery({
     queryKey: ['material-loans', material.id],
     queryFn: () => get<MaterialLoan[]>(`/api/materials/${material.id}/loans`),
@@ -648,11 +649,11 @@ function MaterialLoanPanel({ material }: { material: Material }) {
             if (await run(() => post(`/api/materials/${material.id}/loans/return`, {}), '반납 처리했어요.')) refresh();
           }}>반납 처리</button>
         </div>
-      ) : material.lent_to ? (
+      ) : material.lent_to && !legacyClosed ? (
         <div className="stack-sm">
           <small className="muted">이전 버전에서 저장한 대여자: {material.lent_to}. 기존 정보는 그대로 보존했어요.</small>
           <button type="button" className="btn btn-sm" onClick={async () => {
-            if (await run(() => post(`/api/materials/${material.id}/loans/legacy-return`, {}), '이전 대여 정보를 반납 완료 이력으로 옮겼어요.')) refresh();
+            if (await run(() => post(`/api/materials/${material.id}/loans/legacy-return`, {}), '이전 대여 정보를 반납 완료 이력으로 옮겼어요.')) { setLegacyClosed(true); refresh(); }
           }}>이전 대여 반납 완료 처리</button>
         </div>
       ) : (
