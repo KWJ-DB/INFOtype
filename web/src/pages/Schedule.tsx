@@ -56,7 +56,7 @@ function WeekView() {
   const [from, setFrom] = useState(() => (picked ? mondayOf(picked) : viewWeekOf(todayKST())));
   const [external, setExternal] = useState(true);
   const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
-  const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number } | null>(null);
+  const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number; week_pattern: 'every' | 'A' | 'B' } | null>(null);
   const [classOpen, setClassOpen] = useState<{ date: string; weekday: number; block: Block } | null>(null);
   const [recurringOpen, setRecurringOpen] = useState<RecurringEvent | null>(null);
   const [changeOpen, setChangeOpen] = useState<Partial<WeekChange> | null>(null);
@@ -261,7 +261,7 @@ function WeekView() {
           block={classOpen.block}
           onClose={() => setClassOpen(null)}
           onEditFixed={() => {
-            setLessonOpen({ weekday: classOpen.weekday, period: classOpen.block.period ?? 1 });
+            setLessonOpen({ weekday: classOpen.weekday, period: classOpen.block.period ?? 1, week_pattern: classOpen.block.week_pattern ?? 'every' });
             setClassOpen(null);
           }}
         />
