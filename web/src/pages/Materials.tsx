@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
-import { playScanSound } from '../lib/scan-feedback';
+import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
 import { SplitDialog } from '../components/study';
 import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import type { ScanControls } from '../lib/scan';
@@ -28,6 +28,28 @@ const STATUS: { value: Done; label: string }[] = [
 ];
 export const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => (isDone(m.status) ? '완료' : '미완료');
 const KIND_LABEL: Record<Kind, string> = { print: '프린트', book: '책', other: '기타' };
+
+/** Portable backup: export the current user's catalog without changing server data. */
+function exportMaterialsCsv(items: Material[]) {
+  const columns: [string, (item: Material) => unknown][] = [
+    ['바코드', (m) => m.code], ['자료명', (m) => m.title], ['종류', (m) => KIND_LABEL[m.kind]],
+    ['과목', (m) => m.subject], ['저자', (m) => m.author], ['ISBN', (m) => m.isbn],
+    ['보관 위치', (m) => m.location], ['상태', (m) => statusLabel(m)],
+    ['진도', (m) => m.pages_done], ['전체 분량', (m) => m.pages_total],
+    ['자료함', (m) => m.folder_names?.join(' / ')], ['메모', (m) => m.note],
+    ['등록일', (m) => m.created_at], ['수정일', (m) => m.updated_at],
+  ];
+  const quote = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+  const csv = '\uFEFF' + [columns.map(([label]) => quote(label)).join(','), ...items.map((item) => columns.map(([, read]) => quote(read(item))).join(','))].join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `INFOtype-자료함-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 /** A barcode (Code 128) for a label, drawn by JsBarcode into an SVG. Loaded only when needed. */
 function Barcode({ value, height = 44, width = 2, margin = 12, readinessKey, onReady, onError }: { value: string; height?: number; width?: number; margin?: number; readinessKey?: string; onReady?: (key: string) => void; onError?: (key: string) => void }) {
@@ -488,6 +510,24 @@ export default function Materials() {
 
   const counts = useMemo(() => Object.fromEntries(STATUS.map((s) => [s.value, (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (s.value === 'done') === isDone(m.status)).length])), [data, kind]);
 
+  const inventory = useMemo(() => {
+    const items = data ?? [];
+    const subjects = new Map<string, number>();
+    for (const item of items) {
+      const subject = item.subject.trim() || '과목 미지정';
+      subjects.set(subject, (subjects.get(subject) ?? 0) + 1);
+    }
+    return {
+      total: items.length,
+      books: items.filter((m) => m.kind === 'book').length,
+      printouts: items.filter((m) => m.kind === 'print').length,
+      other: items.filter((m) => m.kind === 'other').length,
+      lent: items.filter((m) => Boolean(m.lent_to)).length,
+      noLocation: items.filter((m) => !m.location.trim()).length,
+      subjects: [...subjects.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6),
+    };
+  }, [data]);
+
   return (
     <div className="page page-narrow materials-page">
       <div className="page-head">
@@ -501,6 +541,7 @@ export default function Materials() {
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 자료집 추가</button>
           <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 등록된 라벨</button>
+          <button className="btn" onClick={() => exportMaterialsCsv(data ?? [])} disabled={!data?.length}><FileText /> 자료함 CSV 내보내기</button>
           <button className="btn" onClick={() => setLabelPoolOpen(true)}><Printer /> 빈 바코드 미리 출력</button>
           <button className="btn" onClick={() => setFoldersOpen(true)}><FolderOpen /> L자파일 관리</button>
         </div>
@@ -524,6 +565,21 @@ export default function Materials() {
         <button className={status === 'all' ? 'on' : ''} onClick={() => setStatus('all')}>전부</button>
         {STATUS.map((s) => <button key={s.value} className={status === s.value ? 'on' : ''} onClick={() => setStatus(s.value)}>{s.label} {counts[s.value] || 0}</button>)}
       </div>
+
+      <details className="materials-report">
+        <summary>자료함 현황 · 전체 {inventory.total}개</summary>
+        <div className="materials-report-grid">
+          <div><b>{inventory.books}</b><small>책</small></div>
+          <div><b>{inventory.printouts}</b><small>프린트</small></div>
+          <div><b>{inventory.other}</b><small>기타</small></div>
+          <div><b>{inventory.lent}</b><small>대여 중</small></div>
+          <div><b>{inventory.noLocation}</b><small>위치 미지정</small></div>
+        </div>
+        {!!inventory.subjects.length && <div className="materials-report-subjects">
+          <b className="small">과목별 보유 자료</b>
+          {inventory.subjects.map(([subject, count]) => <div key={subject}><span>{subject}</span><span>{count}개</span></div>)}
+        </div>}
+      </details>
 
       <section className="panel panel-flush">
         {isLoading ? <div className="panel-pad"><Skeleton h={160} /></div> : !list.length ? (
@@ -558,6 +614,72 @@ export default function Materials() {
       {labelPoolOpen && <LabelPoolDialog onClose={() => setLabelPoolOpen(false)} />}
       {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); }} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
+    </div>
+  );
+}
+
+type MaterialLoan = { id: string; borrower: string; lent_at: string; due_at: string | null; returned_at: string | null; note: string };
+
+/** Keep lending history separate from the catalog item so a return never removes the item. */
+function MaterialLoanPanel({ material }: { material: Material }) {
+  const qc = useQueryClient();
+  const run = useAction();
+  const [borrower, setBorrower] = useState('');
+  const [dueAt, setDueAt] = useState('');
+  const [note, setNote] = useState('');
+  const [legacyClosed, setLegacyClosed] = useState(false);
+  const { data: loans, refetch } = useQuery({
+    queryKey: ['material-loans', material.id],
+    queryFn: () => get<MaterialLoan[]>(`/api/materials/${material.id}/loans`),
+  });
+  const active = (loans ?? []).find((loan) => !loan.returned_at);
+  const refresh = () => {
+    void refetch();
+    void qc.invalidateQueries({ queryKey: ['materials'] });
+  };
+  return (
+    <div className="field mat-loan-panel">
+      <span>대여·반납 기록</span>
+      {active ? (
+        <div className="stack-sm">
+          <b>대여 중 · {active.borrower}</b>
+          <small className="muted">{active.due_at ? `반납 예정 ${active.due_at}` : '반납 예정일 미지정'} · 대여 ${new Date(active.lent_at).toLocaleDateString('ko-KR')}</small>
+          {active.note && <small>{active.note}</small>}
+          <button type="button" className="btn btn-sm btn-primary" onClick={async () => {
+            if (await run(() => post(`/api/materials/${material.id}/loans/return`, {}), '반납 처리했어요.')) refresh();
+          }}>반납 처리</button>
+        </div>
+      ) : material.lent_to && !legacyClosed ? (
+        <div className="stack-sm">
+          <small className="muted">이전 버전에서 저장한 대여자: {material.lent_to}. 기존 정보는 그대로 보존했어요.</small>
+          <button type="button" className="btn btn-sm" onClick={async () => {
+            if (await run(() => post(`/api/materials/${material.id}/loans/legacy-return`, {}), '이전 대여 정보를 반납 완료 이력으로 옮겼어요.')) { setLegacyClosed(true); refresh(); }
+          }}>이전 대여 반납 완료 처리</button>
+        </div>
+      ) : (
+        <div className="stack-sm">
+          <div className="grid-2">
+            <Field label="빌려 간 사람"><input className="input" value={borrower} onChange={(e) => setBorrower(e.target.value)} maxLength={80} placeholder="이름" /></Field>
+            <Field label="반납 예정일"><input className="input" type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} /></Field>
+          </div>
+          <Field label="대여 메모"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="선택 사항" /></Field>
+          <button type="button" className="btn btn-sm" disabled={!borrower.trim()} onClick={async () => {
+            const result = await run(() => post(`/api/materials/${material.id}/loans`, { borrower: borrower.trim(), due_at: dueAt || null, note }), '대여 기록을 저장했어요.');
+            if (result) { setBorrower(''); setDueAt(''); setNote(''); refresh(); }
+          }}>대여 등록</button>
+        </div>
+      )}
+      {!!loans?.length && (
+        <details className="mat-loan-history">
+          <summary className="small">지난 대여 기록 {loans.length}건</summary>
+          <ul className="mat-linked">
+            {loans.map((loan) => <li key={loan.id}>
+              <span>{loan.borrower}{loan.returned_at ? ' · 반납 완료' : ' · 대여 중'}</span>
+              <small>{new Date(loan.lent_at).toLocaleDateString('ko-KR')}{loan.due_at ? ` → ${loan.due_at}` : ''}{loan.returned_at ? ` · ${new Date(loan.returned_at).toLocaleDateString('ko-KR')} 반납` : ''}</small>
+            </li>)}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -695,6 +817,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         </Field>}
         {saved && draft.code && <NfcTag code={draft.code} />}
         {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
+        {saved && <MaterialLoanPanel material={{ ...(draft as Material), ...d } as Material} />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
@@ -739,7 +862,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = false }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
+export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = true }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
@@ -753,6 +876,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   const [cam, setCam] = useState<ScanControls | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const [soundReady, setSoundReady] = useState(false);
 
   useEffect(() => {
     let controls: ScanControls | undefined;
@@ -803,6 +927,14 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
       <div className="scan-box">
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
+        <button
+          type="button"
+          className="scan-sound-toggle"
+          aria-pressed={soundReady}
+          onClick={() => { void unlockScanSound().then(() => setSoundReady(true)); }}
+        >
+          {soundReady ? '🔊 스캔 소리 켜짐' : '🔔 눌러서 삑 소리 켜기'}
+        </button>
         {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
             {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
@@ -1029,14 +1161,15 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   const [reservedCode, setReservedCode] = useState('');
   const [scanFolderCode, setScanFolderCode] = useState(false);
   const toast = useToast();
-  const [pocket, setPocket] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [folderSearch, setFolderSearch] = useState('');
   const [editingFolder, setEditingFolder] = useState(false);
   const [folderDraft, setFolderDraft] = useState({ name: '', subject: '', color: 'blue', location: '', note: '' });
-  const [itemEdits, setItemEdits] = useState<Record<string, { pocket: string; note: string }>>({});
+  const [itemEdits, setItemEdits] = useState<Record<string, { note: string }>>({});
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
+  const [selectedItems, setSelectedItems] = useState<string[]>([]);
+  const [bulkTarget, setBulkTarget] = useState('');
   const selectedFolder = (folders ?? []).find((folder) => folder.id === selectedId);
   const visibleFolders = (folders ?? []).filter((folder) => !folderSearch.trim()
     || [folder.name, folder.subject, folder.code, folder.location, folder.note].some((value) => value.toLowerCase().includes(folderSearch.trim().toLowerCase())));
@@ -1049,7 +1182,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   }, [printFolder, printFolderQrReady, printFolderBarcodeReady]);
   const { data: contents, refetch: refreshContents } = useQuery({
     queryKey: ['material-folder-items', selectedId],
-    queryFn: () => get<(Material & { pocket: string; folder_note?: string; folder_sort?: number })[]>('/api/materials/folders/' + selectedId + '/items'),
+    queryFn: () => get<(Material & { folder_note?: string; folder_sort?: number })[]>('/api/materials/folders/' + selectedId + '/items'),
     enabled: Boolean(selectedId),
   });
   const contentIds = new Set((contents ?? []).map((item) => item.id));
@@ -1069,10 +1202,9 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   }
   async function addItems() {
     if (!selectedId || !chosen.length) return;
-    const result = await run(() => post('/api/materials/folders/' + selectedId + '/items', { material_ids: chosen, pocket }), '선택한 자료를 파일에 넣었어요.');
+    const result = await run(() => post('/api/materials/folders/' + selectedId + '/items', { material_ids: chosen }), '선택한 자료를 파일에 넣었어요.');
     if (result) {
       setChosen([]);
-      setPocket('');
       await refreshContents();
       await refreshFolders();
       void qc.invalidateQueries({ queryKey: ['materials'] });
@@ -1092,11 +1224,21 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       await refreshFolders();
     }
   }
-  async function saveItem(item: Material & { pocket: string; folder_note?: string }) {
-    const draft = itemEdits[item.id] ?? { pocket: item.pocket ?? '', note: item.folder_note ?? '' };
-    if (await run(() => patch('/api/materials/folders/' + selectedId + '/items/' + item.id, draft), '자료 위치를 저장했어요.')) {
+  async function saveItem(item: Material & { folder_note?: string }) {
+    const draft = itemEdits[item.id] ?? { note: item.folder_note ?? '' };
+    if (await run(() => patch('/api/materials/folders/' + selectedId + '/items/' + item.id, draft), '자료 메모를 저장했어요.')) {
       setItemEdits((old) => { const next = { ...old }; delete next[item.id]; return next; });
       await refreshContents();
+    }
+  }
+  async function moveSelectedItems() {
+    if (!selectedId || !bulkTarget || !selectedItems.length) return;
+    if (await run(() => post('/api/materials/folders/' + selectedId + '/move-items', { target_folder_id: bulkTarget, material_ids: selectedItems }), `자료 ${selectedItems.length}개를 한 번에 옮겼어요.`)) {
+      setSelectedItems([]);
+      setBulkTarget('');
+      await refreshContents();
+      await refreshFolders();
+      void qc.invalidateQueries({ queryKey: ['materials'] });
     }
   }
   async function moveItem(itemId: string) {
@@ -1168,7 +1310,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
           <b>등록된 파일 {folders?.length ?? 0}개</b>
           <input className="input" value={folderSearch} onChange={(e) => setFolderSearch(e.target.value)} placeholder="L자파일 이름·과목·보관 위치 검색" aria-label="L자파일 검색" />
           {visibleFolders.map((folder) => (
-            <button type="button" key={folder.id} className={'folder-row' + (selectedId === folder.id ? ' selected' : '')} onClick={() => { setSelectedId(folder.id); setChosen([]); }}>
+            <button type="button" key={folder.id} className={'folder-row' + (selectedId === folder.id ? ' selected' : '')} onClick={() => { setSelectedId(folder.id); setChosen([]); setSelectedItems([]); setBulkTarget(''); }}>
               <i style={{ background: FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray }} />
               <span><b>{folder.name}</b><small>{[folder.subject, folder.location, folder.code].filter(Boolean).join(' · ')}</small></span>
               <strong>{folder.item_count}</strong>
@@ -1210,19 +1352,26 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
               </div>
             )}
             <div className="folder-detail-items">
+              {(contents?.length ?? 0) > 0 && <div className="row-wrap folder-bulk-actions">
+                <span className="small muted">{selectedItems.length}개 선택</span>
+                <select className="input" style={{ maxWidth: 190 }} value={bulkTarget} onChange={(e) => setBulkTarget(e.target.value)} aria-label="선택 자료를 옮길 파일">
+                  <option value="">선택 자료를 다른 파일로 이동</option>
+                  {(folders ?? []).filter((folder) => folder.id !== selectedId).map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                </select>
+                <button type="button" className="btn btn-sm btn-primary" disabled={!selectedItems.length || !bulkTarget} onClick={() => void moveSelectedItems()}>선택 자료 이동</button>
+                <button type="button" className="btn btn-sm btn-ghost" disabled={!selectedItems.length} onClick={() => setSelectedItems([])}>선택 해제</button>
+              </div>}
               {(contents ?? []).map((item) => {
-                const edit = itemEdits[item.id] ?? { pocket: item.pocket ?? '', note: item.folder_note ?? '' };
+                const edit = itemEdits[item.id] ?? { note: item.folder_note ?? '' };
                 const otherFolders = (folders ?? []).filter((folder) => folder.id !== selectedId);
                 return (
                 <div className="folder-item folder-item-manage" key={item.id}>
                   <div className="folder-item-content">
+                    <label className="check small folder-item-select"><input type="checkbox" checked={selectedItems.includes(item.id)} onChange={(e) => setSelectedItems((old) => e.target.checked ? [...old, item.id] : old.filter((id) => id !== item.id))} /><span>선택</span></label>
                     <b>{item.title}</b><small>{[item.subject, item.code, item.location].filter(Boolean).join(' · ')}</small>
-                    <div className="grid-2">
-                      <Field label="파일 안 위치"><input className="input" value={edit.pocket} placeholder="예: 앞쪽 포켓" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, pocket: e.target.value } }))} /></Field>
-                      <Field label="이 자료의 메모"><input className="input" value={edit.note} placeholder="예: 2학기 시험 범위" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
-                    </div>
+                    <Field label="이 자료의 메모"><input className="input" value={edit.note} placeholder="예: 2학기 시험 범위" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
                     <div className="row-wrap">
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveItem(item)}>위치 저장</button>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveItem(item)}>메모 저장</button>
                       {otherFolders.length > 0 && <>
                         <select className="input" style={{ maxWidth: 180 }} value={moveTargets[item.id] ?? ''} onChange={(e) => setMoveTargets((old) => ({ ...old, [item.id]: e.target.value }))}>
                           <option value="">다른 파일로 이동</option>
@@ -1239,10 +1388,9 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
               {!contents?.length && <p className="small muted">아직 이 파일에 넣은 자료가 없어요.</p>}
             </div>
             <div className="folder-attach">
-              <b>기존 자료 넣기</b>
-              <small className="muted">이미 등록한 책·프린트·자료를 선택해 연결해요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
+              <b>기존 자료 전체 목록에 넣기</b>
+              <small className="muted">칸막이 없는 L자파일 전체에 자료를 넣어요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
               <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="자료 이름·과목·바코드 검색" />
-              <Field label="꽂아 둘 위치 (선택)"><input className="input" value={pocket} onChange={(e) => setPocket(e.target.value)} placeholder="예: 앞쪽, 1번 칸" /></Field>
               <div className="folder-material-options">
                 {available.slice(0, 120).map((item) => (
                   <label className="check small" key={item.id}>

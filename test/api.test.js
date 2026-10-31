@@ -1632,7 +1632,6 @@ test('preprinted random labels can be claimed once by materials or L-files and r
   const contents = (await c.get('/api/materials/folders/' + folder.id + '/items')).data;
   assert.equal(contents.length, 1);
   assert.equal(contents[0].id, book.id);
-  assert.equal(contents[0].pocket, '앞쪽');
 
   const available = (await c.get('/api/materials/labels/available')).data.map((x) => x.code);
   assert.ok(!available.includes(generated.data.codes[0]));
@@ -1662,6 +1661,67 @@ test('preprinted random labels can be claimed once by materials or L-files and r
 });
 
 
+test('L-file supports moving multiple selected materials together', async () => {
+  const c = new Client(base);
+  await c.login();
+  const a = (await c.post('/api/materials', { kind: 'print', title: '통합 자료 A' })).data;
+  const b = (await c.post('/api/materials', { kind: 'book', title: '통합 자료 B' })).data;
+  const source = (await c.post('/api/materials/folders', { name: '이동 전 파일' })).data;
+  const target = (await c.post('/api/materials/folders', { name: '이동 후 파일' })).data;
+  await c.post('/api/materials/folders/' + source.id + '/items', { material_ids: [a.id, b.id], note: '공통 메모' });
+  const moved = await c.post('/api/materials/folders/' + source.id + '/move-items', {
+    target_folder_id: target.id, material_ids: [a.id, b.id],
+  });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.data.moved, 2);
+  assert.equal((await c.get('/api/materials/folders/' + source.id + '/items')).data.length, 0);
+  const rows = (await c.get('/api/materials/folders/' + target.id + '/items')).data;
+  assert.deepEqual(rows.map((x) => x.id).sort(), [a.id, b.id].sort());
+  assert.ok(rows.every((x) => x.folder_note === '공통 메모'));
+  assert.equal((await c.get('/api/materials/lookup/' + a.code)).data.id, a.id);
+});
+
+test('material lending records checkout, due date, return, and preserves the catalog item', async () => {
+  const c = new Client(base);
+  await c.login();
+  const material = (await c.post('/api/materials', { kind: 'book', title: '대여 기록용 책' })).data;
+  const created = await c.post('/api/materials/' + material.id + '/loans', {
+    borrower: '친구', due_at: addDays(todayKST(), 5), note: '수업 후 반납',
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.borrower, '친구');
+  assert.equal(created.data.due_at, addDays(todayKST(), 5));
+  const duplicate = await c.post('/api/materials/' + material.id + '/loans', { borrower: '다른 사람' });
+  assert.equal(duplicate.status, 400, 'only one active checkout is allowed');
+  const current = (await c.get('/api/materials')).data.find((x) => x.id === material.id);
+  assert.equal(current.lent_to, '친구');
+  const returned = await c.post('/api/materials/' + material.id + '/loans/return', {});
+  assert.equal(returned.status, 200);
+  assert.ok(returned.data.returned_at);
+  const history = (await c.get('/api/materials/' + material.id + '/loans')).data;
+  assert.equal(history.length, 1);
+  assert.ok(history[0].returned_at);
+  const stillThere = await c.get('/api/materials/lookup/' + material.code);
+  assert.equal(stillThere.status, 200);
+  assert.equal(stillThere.data.id, material.id);
+  assert.equal(stillThere.data.lent_to, '');
+});
+
+test('legacy lent_to values can be closed without losing their borrower name', async () => {
+  const c = new Client(base);
+  await c.login();
+  const material = (await c.post('/api/materials', { kind: 'book', title: '이전 대여 기록 책', lent_to: '기존 대여자' })).data;
+  const result = await c.post('/api/materials/' + material.id + '/loans/legacy-return', {});
+  assert.equal(result.status, 200);
+  assert.equal(result.data.borrower, '기존 대여자');
+  assert.ok(result.data.returned_at);
+  const history = (await c.get('/api/materials/' + material.id + '/loans')).data;
+  assert.equal(history.length, 1);
+  assert.equal(history[0].borrower, '기존 대여자');
+  const current = (await c.get('/api/materials')).data.find((x) => x.id === material.id);
+  assert.equal(current.lent_to, '');
+});
+
 test('L-file contents can be edited and moved without deleting the catalogued material', async () => {
   const c = new Client(base);
   await c.login();
@@ -1671,10 +1731,9 @@ test('L-file contents can be edited and moved without deleting the catalogued ma
   await c.post('/api/materials/folders/' + source.id + '/items', { material_ids: [item.id], pocket: '앞쪽', note: '1학기' });
 
   const edited = await c.patch('/api/materials/folders/' + source.id + '/items/' + item.id, {
-    pocket: '뒤쪽 포켓', note: '2학기 실험', sort: 4,
+    note: '2학기 실험', sort: 4,
   });
   assert.equal(edited.status, 200);
-  assert.equal(edited.data.pocket, '뒤쪽 포켓');
   assert.equal(edited.data.note, '2학기 실험');
   assert.equal(edited.data.sort, 4);
 
@@ -1686,7 +1745,6 @@ test('L-file contents can be edited and moved without deleting the catalogued ma
   const inTarget = (await c.get('/api/materials/folders/' + target.id + '/items')).data;
   assert.equal(inTarget.length, 1);
   assert.equal(inTarget[0].id, item.id);
-  assert.equal(inTarget[0].pocket, '뒤쪽 포켓');
   assert.equal(inTarget[0].folder_note, '2학기 실험');
   assert.equal((await c.get('/api/materials/lookup/' + item.code)).data.id, item.id);
 

@@ -903,7 +903,7 @@ router.get('/folders/:id/items', async (req, res) => {
   const folder = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
   res.json(await many(
-    `SELECT m.*, i.pocket, i.note AS folder_note, i.sort AS folder_sort, i.created_at AS added_at
+    `SELECT m.*, i.note AS folder_note, i.sort AS folder_sort, i.created_at AS added_at
        FROM material_folder_items i JOIN materials m ON m.id=i.material_id
       WHERE i.user_id=$1 AND i.folder_id=$2
       ORDER BY i.sort, i.created_at, m.title`,
@@ -913,9 +913,8 @@ router.get('/folders/:id/items', async (req, res) => {
 
 router.post('/folders/:id/items', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('L자파일을 찾을 수 없어요.');
-  const { material_ids, pocket, note } = parse(z.object({
+  const { material_ids, note } = parse(z.object({
     material_ids: z.array(z.string().uuid()).min(1).max(300),
-    pocket: zText(80).default(''),
     note: zText(500).default(''),
   }), req.body);
   const folder = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
@@ -926,10 +925,10 @@ router.post('/folders/:id/items', async (req, res) => {
   await tx(async (client) => {
     for (const materialId of material_ids) {
       await exec(
-        `INSERT INTO material_folder_items(user_id,folder_id,material_id,pocket,note)
-         VALUES($1,$2,$3,$4,$5)
-         ON CONFLICT(folder_id,material_id) DO UPDATE SET pocket=EXCLUDED.pocket, note=EXCLUDED.note`,
-        [req.session.userId, req.params.id, materialId, pocket, note],
+        `INSERT INTO material_folder_items(user_id,folder_id,material_id,note)
+         VALUES($1,$2,$3,$4)
+         ON CONFLICT(folder_id,material_id) DO UPDATE SET note=EXCLUDED.note`,
+        [req.session.userId, req.params.id, materialId, note],
         client,
       );
     }
@@ -940,7 +939,6 @@ router.post('/folders/:id/items', async (req, res) => {
 router.patch('/folders/:id/items/:materialId', async (req, res) => {
   if (!isId(req.params.id) || !isId(req.params.materialId)) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(z.object({
-    pocket: zText(80).optional(),
     note: zText(500).optional(),
     sort: z.number().int().min(0).max(100000).optional(),
   }).refine((x) => Object.keys(x).length > 0, '수정할 내용이 없어요.'), req.body);
@@ -948,11 +946,10 @@ router.patch('/folders/:id/items/:materialId', async (req, res) => {
   if (!folder) throw notFound('L자파일을 찾을 수 없어요.');
   const row = await one(
     `UPDATE material_folder_items i
-        SET pocket=COALESCE($3::jsonb->>'pocket', i.pocket),
-            note=COALESCE($3::jsonb->>'note', i.note),
+        SET note=COALESCE($3::jsonb->>'note', i.note),
             sort=COALESCE(NULLIF($3::jsonb->>'sort', '')::int, i.sort)
       WHERE i.folder_id=$1 AND i.material_id=$2
-      RETURNING i.folder_id, i.material_id, i.pocket, i.note, i.sort`,
+      RETURNING i.folder_id, i.material_id, i.note, i.sort`,
     [req.params.id, req.params.materialId, JSON.stringify(b)],
   );
   if (!row) throw notFound('파일 안의 자료를 찾을 수 없어요.');
@@ -966,7 +963,7 @@ router.post('/folders/:id/items/:materialId/move', async (req, res) => {
   const userId = req.session.userId;
   const result = await tx(async (client) => {
     const source = await one(
-      `SELECT i.pocket, i.note, i.sort
+      `SELECT i.note, i.sort
          FROM material_folder_items i JOIN material_folders f ON f.id=i.folder_id
         WHERE f.user_id=$1 AND i.user_id=$1 AND i.folder_id=$2 AND i.material_id=$3
         FOR UPDATE OF i`,
@@ -976,15 +973,49 @@ router.post('/folders/:id/items/:materialId/move', async (req, res) => {
     const target = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [target_folder_id, userId], client);
     if (!target) throw notFound('옮길 대상 L자파일을 찾을 수 없어요.');
     await exec(
-      `INSERT INTO material_folder_items(user_id,folder_id,material_id,pocket,note,sort)
-       VALUES($1,$2,$3,$4,$5,$6)
+      `INSERT INTO material_folder_items(user_id,folder_id,material_id,note,sort)
+       VALUES($1,$2,$3,$4,$5)
        ON CONFLICT(folder_id,material_id) DO UPDATE
-         SET pocket=EXCLUDED.pocket, note=EXCLUDED.note, sort=EXCLUDED.sort`,
-      [userId, target_folder_id, req.params.materialId, source.pocket, source.note, source.sort], client,
+         SET note=EXCLUDED.note, sort=EXCLUDED.sort`,
+      [userId, target_folder_id, req.params.materialId, source.note, source.sort], client,
     );
     await exec('DELETE FROM material_folder_items WHERE user_id=$1 AND folder_id=$2 AND material_id=$3',
       [userId, req.params.id, req.params.materialId], client);
     return { moved: true, target_folder_id };
+  });
+  res.json(result);
+});
+
+router.post('/folders/:id/move-items', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('L자파일을 찾을 수 없어요.');
+  const { target_folder_id, material_ids } = parse(z.object({
+    target_folder_id: z.string().uuid(),
+    material_ids: z.array(z.string().uuid()).min(1).max(300),
+  }), req.body);
+  if (target_folder_id === req.params.id) throw badRequest('이미 같은 L자파일이에요.');
+  if (new Set(material_ids).size !== material_ids.length) throw badRequest('같은 자료를 두 번 선택했어요.');
+  const userId = req.session.userId;
+  const result = await tx(async (client) => {
+    const source = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, userId], client);
+    if (!source) throw notFound('현재 L자파일을 찾을 수 없어요.');
+    const target = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [target_folder_id, userId], client);
+    if (!target) throw notFound('옮길 대상 L자파일을 찾을 수 없어요.');
+    const rows = await many(
+      'SELECT material_id FROM material_folder_items WHERE user_id=$1 AND folder_id=$2 AND material_id=ANY($3::uuid[]) FOR UPDATE',
+      [userId, req.params.id, material_ids], client,
+    );
+    if (rows.length !== material_ids.length) throw notFound('현재 파일에 없는 자료가 선택되어 있어요.');
+    await exec(
+      `INSERT INTO material_folder_items(user_id,folder_id,material_id,note,sort)
+       SELECT user_id,$3,material_id,note,sort FROM material_folder_items
+        WHERE user_id=$1 AND folder_id=$2 AND material_id=ANY($4::uuid[])
+       ON CONFLICT(folder_id,material_id) DO UPDATE
+         SET note=EXCLUDED.note, sort=EXCLUDED.sort`,
+      [userId, req.params.id, target_folder_id, material_ids], client,
+    );
+    await exec('DELETE FROM material_folder_items WHERE user_id=$1 AND folder_id=$2 AND material_id=ANY($3::uuid[])',
+      [userId, req.params.id, material_ids], client);
+    return { moved: material_ids.length, target_folder_id };
   });
   res.json(result);
 });
@@ -1004,6 +1035,88 @@ router.delete('/folders/:id', async (req, res) => {
   if (!isId(req.params.id)) throw notFound('L자파일을 찾을 수 없어요.');
   if (!(await exec('DELETE FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('L자파일을 찾을 수 없어요.');
   res.json({ ok: true });
+});
+
+/** Loan history is separate from the catalog record; returning never deletes the material. */
+router.get('/:id/loans', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const material = await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!material) throw notFound('자료를 찾을 수 없어요.');
+  res.json(await many(
+    `SELECT id, borrower, lent_at, due_at::text AS due_at, returned_at, note
+       FROM material_loans WHERE user_id=$1 AND material_id=$2
+      ORDER BY lent_at DESC LIMIT 100`,
+    [req.session.userId, req.params.id],
+  ));
+});
+
+router.post('/:id/loans', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const b = parse(z.object({
+    borrower: zTitle(80, '빌려 간 사람'),
+    due_at: z.union([z.literal(''), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null).default(null),
+    note: zText(500).default(''),
+  }), req.body);
+  const userId = req.session.userId;
+  const loan = await tx(async (client) => {
+    const material = await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE', [req.params.id, userId], client);
+    if (!material) throw notFound('자료를 찾을 수 없어요.');
+    const active = await one('SELECT id FROM material_loans WHERE user_id=$1 AND material_id=$2 AND returned_at IS NULL FOR UPDATE', [userId, req.params.id], client);
+    if (active) throw badRequest('아직 반납되지 않은 대여 기록이 있어요. 먼저 반납 처리해 주세요.');
+    const created = await one(
+      `INSERT INTO material_loans(id,user_id,material_id,borrower,due_at,note)
+       VALUES($1,$2,$3,$4,$5,$6)
+       RETURNING id, borrower, lent_at, due_at::text AS due_at, returned_at, note`,
+      [uuid(), userId, req.params.id, b.borrower, b.due_at, b.note], client,
+    );
+    await exec('UPDATE materials SET lent_to=$3, updated_at=now() WHERE id=$1 AND user_id=$2',
+      [req.params.id, userId, b.borrower], client);
+    return created;
+  });
+  res.status(201).json(loan);
+});
+
+router.post('/:id/loans/legacy-return', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const userId = req.session.userId;
+  const returned = await tx(async (client) => {
+    const material = await one(
+      'SELECT id, lent_to, updated_at FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE',
+      [req.params.id, userId], client,
+    );
+    if (!material) throw notFound('자료를 찾을 수 없어요.');
+    if (!material.lent_to) throw badRequest('이전 버전의 대여 정보가 없어요.');
+    const row = await one(
+      `INSERT INTO material_loans(id,user_id,material_id,borrower,lent_at,returned_at,note)
+       VALUES($1,$2,$3,$4,$5,now(),'이전 버전에서 저장된 대여 정보를 반납 완료 기록으로 변환')
+       RETURNING id, borrower, lent_at, due_at::text AS due_at, returned_at, note`,
+      [uuid(), userId, req.params.id, material.lent_to, material.updated_at], client,
+    );
+    await exec("UPDATE materials SET lent_to='', updated_at=now() WHERE id=$1 AND user_id=$2",
+      [req.params.id, userId], client);
+    return row;
+  });
+  res.json(returned);
+});
+
+router.post('/:id/loans/return', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('자료를 찾을 수 없어요.');
+  const userId = req.session.userId;
+  const returned = await tx(async (client) => {
+    const material = await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE', [req.params.id, userId], client);
+    if (!material) throw notFound('자료를 찾을 수 없어요.');
+    const loan = await one(
+      `UPDATE material_loans SET returned_at=now()
+        WHERE user_id=$1 AND material_id=$2 AND returned_at IS NULL
+        RETURNING id, borrower, lent_at, due_at::text AS due_at, returned_at, note`,
+      [userId, req.params.id], client,
+    );
+    if (!loan) throw badRequest('반납 처리할 대여 기록이 없어요.');
+    await exec('UPDATE materials SET lent_to=\'\', updated_at=now() WHERE id=$1 AND user_id=$2',
+      [req.params.id, userId], client);
+    return loan;
+  });
+  res.json(returned);
 });
 
 router.delete('/:id', async (req, res) => {

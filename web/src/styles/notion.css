@@ -2085,6 +2085,23 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
 .mat-pick { display: grid; gap: 6px; max-height: 40vh; overflow: auto; }
 .scan-box { position: relative; border-radius: 16px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
 .scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-sound-toggle {
+  position: absolute;
+  z-index: 3;
+  right: 10px;
+  bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255,255,255,.42);
+  border-radius: 999px;
+  background: rgba(18,22,30,.78);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.scan-sound-toggle[aria-pressed="true"] { background: rgba(24,112,75,.88); }
 .scan-line { position: absolute; left: 12%; right: 12%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 10px #ff3b30; }
 .label-sheet { display: none; }
 @media print {
@@ -2445,24 +2462,60 @@ button.tp-row:hover { background: var(--surface-2); }
 
 
 @media print {
-  .folder-print-sheet { grid-template-columns: 1fr !important; align-content: start; padding: 0 !important; }
+  /* L-file identifier: compact 86 × 24 mm sticker, not a large cover-sized placard. */
+  .folder-print-sheet {
+    grid-template-columns: repeat(2, 86mm) !important;
+    grid-auto-rows: 24mm;
+    align-content: start;
+    justify-content: start;
+    gap: 2mm;
+    padding: 0 !important;
+  }
   .folder-print-label {
-    display: grid; grid-template-columns: 5mm minmax(35mm,1fr) 16mm minmax(40mm,1fr);
-    align-items: center; gap: 4mm; min-height: 42mm; padding: 5mm 7mm;
-    color: #17191e !important; background: #fff !important;
-    border: .3mm solid #d6d9df; border-radius: 2mm;
+    box-sizing: border-box;
+    width: 86mm;
+    height: 24mm;
+    min-height: 24mm;
+    display: grid;
+    grid-template-columns: 2mm minmax(0, 1fr) 12mm;
+    grid-template-rows: 1fr;
+    align-items: center;
+    gap: 2mm;
+    padding: 1.5mm 2mm;
+    color: #17191e !important;
+    background: #fff !important;
+    border: .2mm solid #cfd3da;
+    border-radius: 1mm;
+    overflow: hidden;
     print-color-adjust: exact; -webkit-print-color-adjust: exact;
   }
-  .folder-print-label .label-qr { width: 16mm; height: 16mm; flex: none; }
+  .folder-print-label .label-qr {
+    grid-column: 3;
+    grid-row: 1;
+    width: 11mm;
+    height: 11mm;
+    flex: none;
+  }
   .folder-print-label .label-qr svg { display: block; width: 100% !important; height: 100% !important; }
-  .folder-print-label > svg { display: block; width: auto !important; max-width: 100% !important; height: 12mm !important; max-height: none; justify-self: center; shape-rendering: crispEdges; image-rendering: pixelated; }
-  .folder-print-label > i { display: block; width: 5mm; height: 30mm; border-radius: 2mm; }
-  .folder-print-name { display: grid; gap: 2mm; min-width: 0; }
-  .folder-print-name small { font-size: 8pt; color: #5d6470 !important; }
-  .folder-print-name b { font-size: 19pt; line-height: 1.2; overflow-wrap: anywhere; }
-  .folder-print-name span { font-size: 9pt; color: #5d6470 !important; }
-  .folder-print-name code { font-size: 9pt; font-weight: 800; letter-spacing: .08em; }
-
+  .folder-print-label > svg {
+    grid-column: 2;
+    grid-row: 1;
+    display: block;
+    width: 30mm !important;
+    max-width: 100% !important;
+    height: 5mm !important;
+    max-height: none;
+    justify-self: start;
+    align-self: end;
+    shape-rendering: crispEdges;
+    image-rendering: pixelated;
+  }
+  .folder-print-label > i { display: block; grid-column: 1; grid-row: 1; width: 2mm; height: 17mm; border-radius: 1mm; }
+  .folder-print-name { display: grid; grid-column: 2; grid-row: 1; align-content: center; gap: .5mm; min-width: 0; padding-bottom: 6mm; }
+  .folder-print-name small { font-size: 6pt; color: #5d6470 !important; }
+  .folder-print-name b { font-size: 9pt; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-print-name span { font-size: 6pt; color: #5d6470 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-print-name code { font-size: 6pt; font-weight: 800; letter-spacing: .04em; }
   .label-pool-sheet .label-side svg { height: 11mm !important; width: auto !important; max-width: 100% !important; }
 }
 
@@ -2914,3 +2967,26 @@ button.tp-row:hover { background: var(--surface-2); }
 
 
 .mat-folder-memberships { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; }
+
+
+/* Whole-folder workflow: bulk actions and loan history stay compact on phones. */
+.folder-bulk-actions { align-items: center; padding: 6px 0 9px; border-bottom: 1px solid var(--line); }
+.folder-item-select { display: inline-flex; width: fit-content; margin: 0; }
+.mat-loan-panel { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.mat-loan-history { margin-top: 8px; }
+.mat-loan-history summary { cursor: pointer; padding: 5px 0; }
+@media (max-width: 600px) {
+  .folder-bulk-actions { align-items: stretch; }
+  .folder-bulk-actions > .input, .folder-bulk-actions > .btn { flex: 1 1 100%; max-width: none !important; }
+}
+
+
+.materials-report { margin: 8px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.materials-report > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 650; }
+.materials-report-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+.materials-report-grid > div { display: grid; gap: 2px; padding: 9px; border-radius: 9px; background: var(--surface, var(--panel)); }
+.materials-report-grid b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.materials-report-grid small, .materials-report-subjects { color: var(--muted); font-size: 12px; }
+.materials-report-subjects { display: grid; gap: 5px; margin-top: 12px; }
+.materials-report-subjects > div { display: flex; justify-content: space-between; gap: 10px; }
+@media (max-width: 560px) { .materials-report-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
