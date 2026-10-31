@@ -18,6 +18,7 @@ export interface Settings {
   timetableColorBy: 'grade' | 'subject';
   projectCategories: string[];
   periods: Period[];
+  timetableCycleStart?: string;
   dailyKakao: boolean;
   dailyKakaoTime: string;
   morningKakaoTime: string;
