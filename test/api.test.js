@@ -101,6 +101,40 @@ test('timetable, weekly changes, free time and auto placement', async () => {
   assert.deepEqual(placed.data.placed.map((/** @type {any} */ p) => [p.start_time, p.minutes]), [['08:00', 90]], 'fits whole in the free 08:00–10:00');
 });
 
+test('A/B rotating timetable selects the correct fixed lessons by anchor week', async () => {
+  const c = new Client(base);
+  await c.login();
+  const mondayA = mondayOf(addDays(todayKST(), 28));
+  const mondayB = addDays(mondayA, 7);
+  const savedSettings = await c.patch('/api/settings', { dayStart: '08:00', dayEnd: '18:00', timetableCycleStart: mondayA });
+  assert.equal(savedSettings.status, 200);
+  assert.equal((await c.get('/api/me')).data.settings.timetableCycleStart, mondayA);
+  for (const lesson of [
+    { weekday: 1, period: 1, subject: '매주 조회', week_pattern: 'every' },
+    { weekday: 1, period: 2, subject: '매주 국어', week_pattern: 'every' },
+    { weekday: 1, period: 2, subject: 'A주 수학', week_pattern: 'A' },
+    { weekday: 1, period: 2, subject: 'B주 과학', week_pattern: 'B' },
+  ]) {
+    const saved = await c.put('/api/timetable', lesson);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.week_pattern, lesson.week_pattern);
+  }
+  const stored = (await c.get('/api/timetable')).data;
+  assert.equal(stored.length, 4);
+  assert.ok(stored.some((x) => x.week_pattern === 'A' && x.subject === 'A주 수학'));
+  assert.ok(stored.some((x) => x.week_pattern === 'B' && x.subject === 'B주 과학'));
+  const a = (await c.get(`/api/schedule/week?from=${mondayA}&external=0`)).data.days[0].blocks;
+  const b = (await c.get(`/api/schedule/week?from=${mondayB}&external=0`)).data.days[0].blocks;
+  assert.ok(a.some((x) => x.title === 'A주 수학'), JSON.stringify({ mondayA, day: (await c.get(`/api/schedule/week?from=${mondayA}&external=0`)).data.days[0], stored }));
+  assert.ok(!a.some((x) => x.title === 'B주 과학'));
+  assert.ok(!a.some((x) => x.title === '매주 국어'), 'the A-week cell overrides its every-week fallback');
+  assert.ok(b.some((x) => x.title === 'B주 과학'));
+  assert.ok(!b.some((x) => x.title === 'A주 수학'));
+  assert.ok(!b.some((x) => x.title === '매주 국어'), 'the B-week cell overrides its every-week fallback');
+  assert.ok(a.some((x) => x.title === '매주 조회'));
+  assert.ok(b.some((x) => x.title === '매주 조회'));
+});
+
 test('휴강 empties the slot, 보강 moves the class to a free period, and 휴강 can be undone', async () => {
   const c = new Client(base);
   await c.login();

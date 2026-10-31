@@ -18,6 +18,7 @@ export interface Settings {
   timetableColorBy: 'grade' | 'subject';
   projectCategories: string[];
   periods: Period[];
+  timetableCycleStart?: string;
   dailyKakao: boolean;
   dailyKakaoTime: string;
   morningKakaoTime: string;
@@ -84,6 +85,7 @@ export interface Lesson {
   id: string;
   weekday: number;
   period: number;
+  week_pattern?: 'every' | 'A' | 'B';
   subject: string;
   start_time: string | null;
   end_time: string | null;
@@ -130,6 +132,7 @@ export interface Block {
   end: number | null;
   category?: string;
   period?: number;
+  week_pattern?: 'every' | 'A' | 'B';
   grade_level?: number | null;
   class_name?: string;
   room?: string;

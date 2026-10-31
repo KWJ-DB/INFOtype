@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
-import { addDays, dateRange, dayWindow, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
+import { addDays, dateRange, dayWindow, diffDays, isValidDate, mondayOf, todayKST, toMinutes, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { externalEvents } from '../lib/external-calendar.js';
 import { categoryOf, eventKey, matchesAssessment, sameSubject } from '../lib/classify.js';
@@ -155,6 +155,7 @@ const lessonSchema = z
   .object({
     weekday: zInt(0, 6),
     period: zInt(1, 12),
+    week_pattern: z.enum(['every', 'A', 'B']).default('every'),
     subject: zTitle(80, '과목'),
     start_time: zTimeOrNull.default(null),
     end_time: zTimeOrNull.default(null),
@@ -166,19 +167,19 @@ const lessonSchema = z
   .refine((v) => !v.start_time || !v.end_time || v.start_time < v.end_time, '끝나는 시간이 시작 시간보다 늦어야 해요.');
 
 router.get('/timetable', async (req, res) => {
-  res.json(await many('SELECT * FROM timetable WHERE user_id=$1 ORDER BY weekday, period', [req.session.userId]));
+  res.json(await many('SELECT * FROM timetable WHERE user_id=$1 ORDER BY weekday, period, week_pattern', [req.session.userId]));
 });
 /** Upsert one cell (weekday + period). */
 router.put('/timetable', async (req, res) => {
   const b = parse(lessonSchema, req.body);
   res.json(
     await one(
-      `INSERT INTO timetable(id,user_id,weekday,period,subject,start_time,end_time,room,grade_level,class_name,color)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-       ON CONFLICT(user_id,weekday,period) DO UPDATE SET subject=excluded.subject,start_time=excluded.start_time,end_time=excluded.end_time,
+      `INSERT INTO timetable(id,user_id,weekday,period,subject,start_time,end_time,room,grade_level,class_name,color,week_pattern)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT(user_id,weekday,period,week_pattern) DO UPDATE SET subject=excluded.subject,start_time=excluded.start_time,end_time=excluded.end_time,
          room=excluded.room,grade_level=excluded.grade_level,class_name=excluded.class_name,color=excluded.color
        RETURNING *`,
-      [uuid(), req.session.userId, b.weekday, b.period, b.subject, b.start_time, b.end_time, b.room, b.grade_level, b.class_name, b.color],
+      [uuid(), req.session.userId, b.weekday, b.period, b.subject, b.start_time, b.end_time, b.room, b.grade_level, b.class_name, b.color, b.week_pattern],
     ),
   );
 });
@@ -252,6 +253,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
   const days = [];
   for (const date of dateRange(from, to)) {
     const wd = weekdayOf(date);
+    const cycleOffset = Math.floor(diffDays(mondayOf(date), mondayOf(settings.timetableCycleStart || '2026-03-02')) / 7);
+    const activeCycle = ((cycleOffset % 2) + 2) % 2 === 0 ? 'A' : 'B';
     /** @type {any[]} */
     const blocks = [];
     /** @type {any[]} */
@@ -263,9 +266,13 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       .map((c) => ({ id: c.id, iv: interval(c.start_time, c.end_time) }));
 
     // 나이스 decides which lessons there are; 컴시간 is only used for the lesson names (영어A, 기가B …), and as the source when 나이스 has nothing for the week.
-    const fromNeis = neisWeeks.has(mondayOf(date));
-    const fromComci = !fromNeis && Boolean(comci?.weeks.has(mondayOf(date)));
-    const fixedDay = lessons.filter((x) => x.weekday === wd);
+    const hasCycleDay = lessons.some((x) => x.weekday === wd && x.week_pattern === activeCycle);
+    const fromNeis = neisWeeks.has(mondayOf(date)) && !hasCycleDay;
+    const fromComci = !fromNeis && !hasCycleDay && Boolean(comci?.weeks.has(mondayOf(date)));
+    const fixedCandidates = lessons
+      .filter((x) => x.weekday === wd && (!x.week_pattern || x.week_pattern === 'every' || x.week_pattern === activeCycle))
+      .sort((a, b) => Number(b.week_pattern === 'every') - Number(a.week_pattern === 'every'));
+    const fixedDay = [...new Map(fixedCandidates.map((lesson) => [lesson.period, lesson])).values()];
     /** @type {any[]} */
     const timetableChanges = [];
     /** @type {any[]} */
@@ -349,7 +356,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       const [s, e] = interval(start, end, 45);
       const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
       const cancelled = Boolean(cancelEntry);
-      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, room: l.room, color: l.color, cancelled, cancelEntryId: cancelEntry?.id, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
+      blocks.push({ kind: 'lesson', id: l.id, title: l.subject, start: s, end: e, period: l.period, week_pattern: l.week_pattern ?? 'every', room: l.room, color: l.color, cancelled, cancelEntryId: cancelEntry?.id, source: fromComci ? '컴시간' : fromNeis ? '나이스' : '', changed: l.changed, was: l.was });
     }
     // Lunch break between the morning and afternoon classes on school days; none on days without 5th/6th period.
     if (dayLessons.some((l) => l.period === 5 || l.period === 6) && wd >= 1 && wd <= 5 && settings.lunchStart && settings.lunchEnd) {

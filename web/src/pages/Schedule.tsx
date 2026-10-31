@@ -56,7 +56,7 @@ function WeekView() {
   const [from, setFrom] = useState(() => (picked ? mondayOf(picked) : viewWeekOf(todayKST())));
   const [external, setExternal] = useState(true);
   const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
-  const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number } | null>(null);
+  const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number; week_pattern: 'every' | 'A' | 'B' } | null>(null);
   const [classOpen, setClassOpen] = useState<{ date: string; weekday: number; block: Block } | null>(null);
   const [recurringOpen, setRecurringOpen] = useState<RecurringEvent | null>(null);
   const [changeOpen, setChangeOpen] = useState<Partial<WeekChange> | null>(null);
@@ -261,7 +261,7 @@ function WeekView() {
           block={classOpen.block}
           onClose={() => setClassOpen(null)}
           onEditFixed={() => {
-            setLessonOpen({ weekday: classOpen.weekday, period: classOpen.block.period ?? 1 });
+            setLessonOpen({ weekday: classOpen.weekday, period: classOpen.block.period ?? 1, week_pattern: classOpen.block.week_pattern ?? 'every' });
             setClassOpen(null);
           }}
         />
@@ -282,24 +282,27 @@ function useLessons() {
 function TimetableEditor() {
   const { settings } = useSession();
   const { data: lessons, isLoading, error, refetch } = useLessons();
-  const [cell, setCell] = useState<{ weekday: number; period: number } | null>(null);
+  const [cell, setCell] = useState<{ weekday: number; period: number; week_pattern: 'every' | 'A' | 'B' } | null>(null);
+  const [weekPattern, setWeekPattern] = useState<'every' | 'A' | 'B'>('every');
+  const [cycleStart, setCycleStart] = useState(settings.timetableCycleStart ?? '2026-03-02');
   const [bells, setBells] = useState(false);
   const run = useAction();
   const qc = useQueryClient();
   const invalidate = useInvalidateTime();
   const maxPeriod = Math.max(settings.periods.length, ...(lessons ?? []).map((l) => l.period), 6);
   const periods = Array.from({ length: maxPeriod }, (_, i) => settings.periods.find((p) => p.period === i + 1) ?? { period: i + 1, start: '', end: '' });
-  const byKey = new Map((lessons ?? []).map((l) => [`${l.weekday}-${l.period}`, l]));
+  const visibleLessons = (lessons ?? []).filter((l) => (l.week_pattern ?? 'every') === weekPattern);
+  const byKey = new Map(visibleLessons.map((l) => [`${l.weekday}-${l.period}`, l]));
   const classes = useMemo(() => {
     const count = new Map<string, number>();
-    for (const l of lessons ?? []) count.set(l.subject, (count.get(l.subject) ?? 0) + 1);
+    for (const l of visibleLessons) count.set(l.subject, (count.get(l.subject) ?? 0) + 1);
     return [...count.entries()].sort((a, b) => b[1] - a[1]);
-  }, [lessons]);
+  }, [visibleLessons]);
 
   return (
     <div className="stack">
       <div className="between" style={{ flexWrap: 'wrap' }}>
-        <p className="muted small">나이스 시간표가 있는 주는 자동으로 그걸 써요. 여기 고정 시간표는 나이스 자료가 없을 때 쓰여요.</p>
+        <p className="muted small">A/B 주를 나눠 등록할 수 있어요. A/B 수업을 입력한 요일은 직접 설정한 시간표를 우선 사용해요.</p>
         <div className="row">
           <button className="btn btn-sm" onClick={async () => {
             const r = await run(() => post<{ saved: number }>('/api/school/timetable/import', {}));
@@ -307,6 +310,13 @@ function TimetableEditor() {
           }}><Download /> 나이스에서 가져오기</button>
           <button className="btn btn-sm" onClick={() => setBells(true)}>교시 시간 설정</button>
         </div>
+      </div>
+      <div className="row-wrap" style={{ alignItems: 'center' }}>
+        {([['every', '매주'], ['A', 'A주'], ['B', 'B주']] as const).map(([value, label]) => <button type="button" key={value} className={`btn btn-sm ${weekPattern === value ? 'btn-primary' : ''}`} aria-pressed={weekPattern === value} onClick={() => setWeekPattern(value)}>{label}</button>)}
+        <Field label="A주 기준 주간" className="grow"><input className="input" type="date" value={cycleStart} onChange={(e) => setCycleStart(e.target.value)} /><small className="muted">선택한 날짜가 포함된 주 전체를 A주로 계산해요.</small></Field>
+        <button type="button" className="btn btn-sm" disabled={!cycleStart || cycleStart === settings.timetableCycleStart} onClick={async () => {
+          if (await run(() => patch('/api/settings', { timetableCycleStart: cycleStart }), 'A/B 기준일을 저장했어요.')) { await qc.invalidateQueries({ queryKey: ['me'] }); await invalidate(); }
+        }}>기준일 저장</button>
       </div>
       <div className="week-scroll">
         {isLoading ? <Skeleton h={420} /> : error && !lessons ? (
@@ -316,7 +326,7 @@ function TimetableEditor() {
             <div className="tt-h" />
             {[1, 2, 3, 4, 5].map((w) => <div key={w} className="tt-h">{WEEKDAYS[w]}</div>)}
             {periods.map((p) => (
-              <FragmentRow key={p.period} p={p} byKey={byKey} onPick={setCell} subjects={settings.subjects} />
+              <FragmentRow key={p.period} p={p} byKey={byKey} weekPattern={weekPattern} onPick={setCell} subjects={settings.subjects} />
             ))}
           </div>
         )}
@@ -335,7 +345,7 @@ function TimetableEditor() {
   );
 }
 
-function FragmentRow({ p, byKey, onPick, subjects }: { p: Period; byKey: Map<string, Lesson>; onPick: (c: { weekday: number; period: number }) => void; subjects: string[] }) {
+function FragmentRow({ p, byKey, weekPattern, onPick, subjects }: { p: Period; byKey: Map<string, Lesson>; weekPattern: 'every' | 'A' | 'B'; onPick: (c: { weekday: number; period: number; week_pattern: 'every' | 'A' | 'B' }) => void; subjects: string[] }) {
   return (
     <>
       <div className="tt-p"><b>{p.period}교시</b>{p.start && <span className="num">{p.start}</span>}</div>
@@ -343,7 +353,7 @@ function FragmentRow({ p, byKey, onPick, subjects }: { p: Period; byKey: Map<str
         const l = byKey.get(`${w}-${p.period}`);
         return (
           <div key={w}>
-            <button className={`tt-cell ${l ? 'filled' : ''}`} style={l ? tint(subjectColor(subjects, l.subject)) : undefined} onClick={() => onPick({ weekday: w, period: p.period })} aria-label={`${WEEKDAYS[w]}요일 ${p.period}교시 ${l ? l.subject : '비어 있음'}`}>
+            <button className={`tt-cell ${l ? 'filled' : ''}`} style={l ? tint(subjectColor(subjects, l.subject)) : undefined} onClick={() => onPick({ weekday: w, period: p.period, week_pattern: weekPattern })} aria-label={`${WEEKDAYS[w]}요일 ${p.period}교시 ${l ? l.subject : '비어 있음'}`}>
               {l ? (
                 <>
                   <strong className="ellipsis">{l.subject}</strong>
@@ -476,10 +486,10 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
   );
 }
 
-function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: number }; onClose: () => void }) {
+function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: number; week_pattern: 'every' | 'A' | 'B' }; onClose: () => void }) {
   const { data: lessons } = useLessons();
   const { settings } = useSession();
-  const existing = lessons?.find((l) => l.weekday === cell.weekday && l.period === cell.period);
+  const existing = lessons?.find((l) => l.weekday === cell.weekday && l.period === cell.period && (l.week_pattern ?? 'every') === cell.week_pattern);
   const recent = useMemo(() => {
     const seen = new Map<string, Lesson>();
     for (const l of lessons ?? []) seen.set(l.subject, l);
@@ -506,7 +516,7 @@ function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: numb
   }
   return (
     <Dialog
-      title={`${WEEKDAYS[cell.weekday]}요일 ${cell.period}교시`}
+      title={`${cell.week_pattern === 'every' ? '매주' : `${cell.week_pattern}주`} · ${WEEKDAYS[cell.weekday]}요일 ${cell.period}교시`}
       onClose={onClose}
       footer={
         <>
