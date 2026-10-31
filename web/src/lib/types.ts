@@ -82,6 +82,8 @@ export interface Task {
   material_ids?: string[];
   material_page_from?: number | null;
   material_page_to?: number | null;
+  /** Free-form chapter/problem scope, separate from numeric page range. */
+  material_range?: string;
 }
 
 export type Recurrence = 'daily' | 'weekdays' | 'weekly' | 'monthly';
