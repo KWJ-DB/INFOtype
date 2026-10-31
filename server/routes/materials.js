@@ -986,6 +986,40 @@ router.post('/folders/:id/items/:materialId/move', async (req, res) => {
   res.json(result);
 });
 
+router.post('/folders/:id/move-items', async (req, res) => {
+  if (!isId(req.params.id)) throw notFound('L자파일을 찾을 수 없어요.');
+  const { target_folder_id, material_ids } = parse(z.object({
+    target_folder_id: z.string().uuid(),
+    material_ids: z.array(z.string().uuid()).min(1).max(300),
+  }), req.body);
+  if (target_folder_id === req.params.id) throw badRequest('이미 같은 L자파일이에요.');
+  if (new Set(material_ids).size !== material_ids.length) throw badRequest('같은 자료를 두 번 선택했어요.');
+  const userId = req.session.userId;
+  const result = await tx(async (client) => {
+    const source = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [req.params.id, userId], client);
+    if (!source) throw notFound('현재 L자파일을 찾을 수 없어요.');
+    const target = await one('SELECT id FROM material_folders WHERE id=$1 AND user_id=$2', [target_folder_id, userId], client);
+    if (!target) throw notFound('옮길 대상 L자파일을 찾을 수 없어요.');
+    const rows = await many(
+      'SELECT material_id FROM material_folder_items WHERE user_id=$1 AND folder_id=$2 AND material_id=ANY($3::uuid[]) FOR UPDATE',
+      [userId, req.params.id, material_ids], client,
+    );
+    if (rows.length !== material_ids.length) throw notFound('현재 파일에 없는 자료가 선택되어 있어요.');
+    await exec(
+      `INSERT INTO material_folder_items(user_id,folder_id,material_id,note,sort)
+       SELECT user_id,$3,material_id,note,sort FROM material_folder_items
+        WHERE user_id=$1 AND folder_id=$2 AND material_id=ANY($4::uuid[])
+       ON CONFLICT(folder_id,material_id) DO UPDATE
+         SET note=EXCLUDED.note, sort=EXCLUDED.sort`,
+      [userId, req.params.id, target_folder_id, material_ids], client,
+    );
+    await exec('DELETE FROM material_folder_items WHERE user_id=$1 AND folder_id=$2 AND material_id=ANY($3::uuid[])',
+      [userId, req.params.id, material_ids], client);
+    return { moved: material_ids.length, target_folder_id };
+  });
+  res.json(result);
+});
+
 router.delete('/folders/:id/items/:materialId', async (req, res) => {
   if (!isId(req.params.id) || !isId(req.params.materialId)) throw notFound('자료를 찾을 수 없어요.');
   const deleted = await exec(
