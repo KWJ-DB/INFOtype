@@ -125,7 +125,7 @@ test('A/B rotating timetable selects the correct fixed lessons by anchor week', 
   assert.ok(stored.some((x) => x.week_pattern === 'B' && x.subject === 'B주 과학'));
   const a = (await c.get(`/api/schedule/week?from=${mondayA}&external=0`)).data.days[0].blocks;
   const b = (await c.get(`/api/schedule/week?from=${mondayB}&external=0`)).data.days[0].blocks;
-  assert.ok(a.some((x) => x.title === 'A주 수학'));
+  assert.ok(a.some((x) => x.title === 'A주 수학'), JSON.stringify({ mondayA, day: (await c.get(`/api/schedule/week?from=${mondayA}&external=0`)).data.days[0], stored }));
   assert.ok(!a.some((x) => x.title === 'B주 과학'));
   assert.ok(!a.some((x) => x.title === '매주 국어'), 'the A-week cell overrides its every-week fallback');
   assert.ok(b.some((x) => x.title === 'B주 과학'));
