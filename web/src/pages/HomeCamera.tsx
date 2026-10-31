@@ -75,6 +75,15 @@ export default function HomeCamera() {
       return;
     }
     setError('');
+    // A failed or manually retried pairing must not leave an old camera track open.
+    stopSignalsRef.current?.();
+    stopSignalsRef.current = null;
+    peerRef.current?.close();
+    peerRef.current = null;
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current = null;
+    if (roomIdRef.current) await closeCameraRoom(roomIdRef.current);
+    roomIdRef.current = '';
     await keepScreenAwake();
     setStatus('라즈베리파이와 연결하는 중…');
     setActive(false);
