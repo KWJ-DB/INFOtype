@@ -486,8 +486,8 @@ router.get('/:id/available-tasks', async (req, res) => {
   res.json(await many(
     `SELECT id, title, due_date::text AS due_date, completed, material_id
        FROM tasks
-      WHERE user_id=$1 AND material_id IS NULL
-      ORDER BY completed ASC, due_date DESC, created_at DESC
+      WHERE user_id=$1 AND material_id IS NULL AND completed=false
+      ORDER BY due_date ASC, created_at DESC
       LIMIT 500`,
     [req.session.userId],
   ));
