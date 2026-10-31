@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { readText } from '../lib/ocr';
@@ -530,13 +529,14 @@ export default function Materials() {
 
   return (
     <div className="page page-narrow materials-page">
-      <div className="page-head">
-        <div>
+      <div className="page-head materials-hero">
+        <div className="materials-hero-copy">
+          <span className="materials-eyebrow">MY MATERIALS</span>
           <h1>자료함</h1>
-          <p>책이나 프린트를 풀기 전에 바코드를 찍어요. 어디까지 했는지 보여 주고, 끝나면 공부 기록에 남아요.</p>
+          <p>책과 프린트, 문서를 한곳에 정리하고 필요할 때 바로 찾아보세요.</p>
         </div>
-        <div className="page-actions">
-          <Link className="btn btn-primary" to="/scan"><ScanLine /> 스캔하고 시작</Link>
+        <div className="page-actions materials-actions">
+          <button className="btn btn-primary materials-scan-button" onClick={() => setScanning(true)}><Camera /> 찍기</button>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 자료집 추가</button>
@@ -969,7 +969,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
     </div>
   );
 }
-function ScanDialog({ onClose, onCode, title = '바코드 스캔' }: { onClose: () => void; onCode: (code: string, viaCamera: boolean) => void; title?: string }) {
+function ScanDialog({ onClose, onCode, title = '찍기' }: { onClose: () => void; onCode: (code: string, viaCamera: boolean) => void; title?: string }) {
   return (
     <Dialog title={title} onClose={onClose}>
       <Scanner onCode={onCode} />
