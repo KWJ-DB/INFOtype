@@ -20,6 +20,7 @@ export default function SettingsPage() {
     { to: '/settings/notifications', label: '알림' },
     { to: '/settings/school', label: '학교' },
     { to: '/settings/tools', label: '자료·시간표' },
+    { to: '/settings/mock-exams', label: '실전 모의고사' },
     { to: '/settings/import', label: '가져오기' },
     { to: '/settings/security', label: '보안·패스키' },
   ];
@@ -38,6 +39,7 @@ export default function SettingsPage() {
             <Route path="notifications" element={<Notifications />} />
             <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
             <Route path="tools" element={<Tools />} />
+            <Route path="mock-exams" element={<MockExamSettings />} />
             <Route path="import" element={<ImportData />} />
             <Route path="security" element={<Security />} />
           </Routes>
@@ -45,6 +47,21 @@ export default function SettingsPage() {
       </div>
     </div>
   );
+}
+
+function MockExamSettings() {
+  const { settings } = useSession();
+  const run = useAction();
+  const enabled = (settings as Record<string, unknown>).mockExamsEnabled !== false;
+  return <Section title="실전 모의고사" desc="기능을 켜면 기출 등록, 풀이 일정, OMR 채점과 오답 복습을 사용할 수 있어요.">
+    <div className="between">
+      <div><b>실전 모의고사 사용</b><p className="small muted">끄더라도 등록한 시험과 채점 기록은 삭제되지 않아요.</p></div>
+      <button className={enabled ? "btn btn-primary" : "btn"} onClick={async () => {
+        if (await run(() => patch("/api/settings", { mockExamsEnabled: !enabled }), enabled ? "모의고사를 껐어요." : "모의고사를 켰어요.")) window.location.reload();
+      }}>{enabled ? "사용 중" : "사용 안 함"}</button>
+    </div>
+    {enabled && <Link className="btn" to="/mock-exams">실전 모의고사 열기</Link>}
+  </Section>;
 }
 
 type Moved = { items: { source: 'entry' | 'task' | 'apple'; title: string; date: string; kind: 'exam' | 'performance'; subject: string; exists: boolean }[]; created: number; apple?: { linked: boolean; events: number; error: string } };
