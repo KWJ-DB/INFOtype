@@ -1,0 +1,49 @@
+/* Exam answer card — landscape, per-subject colour. Printed only. */
+.omr-sheet { display: none; }
+@media print {
+  body * { visibility: hidden !important; }
+  .omr-sheet, .omr-sheet * { visibility: visible !important; }
+  .omr-sheet { --oc: #1fa05a; display: flex; gap: 7mm; position: absolute; inset: 0; padding: 9mm 9mm 7mm; background: #fff; color: var(--oc); font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .omr-sheet * { box-sizing: border-box; }
+  @page { size: A4 landscape; margin: 0; }
+  .om-marks { position: absolute; left: 9mm; right: 9mm; top: 3mm; display: flex; justify-content: space-between; height: 3mm; }
+  .om-marks u { display: block; height: 3mm; background: #111; }
+  .om-left { width: 80mm; flex: none; display: flex; flex-direction: column; gap: 3mm; padding-top: 1mm; font-size: 8pt; }
+  .om-title { margin: 0; font-size: 11pt; font-weight: 800; }
+  .om-period { display: flex; align-items: center; gap: 2mm; } .om-period b { display: grid; place-items: center; width: 10mm; height: 10mm; border: 1.6px solid var(--oc); border-radius: 50%; font-size: 15pt; } .om-period span { font-size: 8pt; align-self: flex-end; } .om-period strong { font-size: 17pt; letter-spacing: .08em; }
+  h4 { margin: 0; font-weight: 800; }
+  .om-line, .om-hand, .om-id, .om-type, .om-proctor { border: 1.5px solid var(--oc); border-radius: 2mm; }
+  .om-line h4 { padding: 1mm 2mm; font-size: 10pt; border-bottom: 1px solid var(--oc); } .om-line h4 small { font-size: 6pt; font-weight: 500; }
+  .om-line-b { display: flex; align-items: center; gap: 2mm; padding: 1.4mm 2mm; font-size: 6.4pt; } .om-line-b p { margin: 0; flex: 1; }
+  .om-hand { display: flex; align-items: center; } .om-hand h4 { padding: 1mm 2.5mm; font-size: 10pt; line-height: 1.2; border-right: 1px solid var(--oc); align-self: stretch; display: grid; place-items: center; text-align: center; } .om-hand div { flex: 1; align-self: flex-end; height: 8mm; margin: 0 2mm; border-bottom: 1px dotted var(--oc); }
+  .om-id { overflow: hidden; }
+  .om-name { display: flex; border-bottom: 1px solid var(--oc); } .om-name h4 { padding: 1.4mm 3mm; font-size: 10pt; border-right: 1px solid var(--oc); } .om-name div { flex: 1; }
+  .om-no { text-align: center; font-size: 8.4pt; padding: .8mm 0; background: color-mix(in srgb, var(--oc) 12%, #fff); border-bottom: 1px solid var(--oc); }
+  .om-boxes { display: grid; grid-template-columns: repeat(8, 1fr); height: 7mm; border-bottom: 1px solid var(--oc); } .om-boxes span { border-right: 1px solid var(--oc); } .om-boxes span:last-child { border-right: 0; }
+  .om-digits { display: grid; grid-template-columns: repeat(8, 1fr); padding: 1.5mm 0; } .om-digits div { display: flex; flex-direction: column; align-items: center; gap: .9mm; }
+  .ob { display: grid; place-items: center; width: 4.1mm; height: 5mm; border: .9px solid var(--oc); border-radius: 50%; font-style: normal; font-size: 6pt; line-height: 1; }
+  .om-type { padding: 2mm; display: flex; flex-direction: column; gap: 1.4mm; font-size: 8pt; } .om-type h4 { font-size: 11pt; text-align: center; } .om-type p { margin: 0; display: flex; justify-content: space-between; align-items: center; } .om-note p { font-size: 6.6pt; font-weight: 500; display: block; }
+  .om-proctor { margin-top: auto; display: flex; align-items: stretch; font-size: 6pt; } .om-proctor h4 { padding: 2mm; font-size: 9pt; display: grid; place-items: center; text-align: center; border-right: 1px solid var(--oc); } .om-proctor p { margin: 0; padding: 1mm 2mm; display: grid; place-items: center; text-align: center; border-right: 1px solid var(--oc); } .om-proctor span { flex: 1; padding: 1.5mm; font-weight: 500; }
+  .om-right { flex: 1; display: flex; flex-direction: column; min-width: 0; padding-top: 1mm; }
+  .om-rule { margin: 0 0 2.5mm; font-size: 6.6pt; color: #111; font-weight: 500; } .om-rule u { font-weight: 800; }
+  .om-foot { margin: auto 0 0; text-align: right; font-size: 7pt; }
+  .om-area { display: flex; gap: 6mm; align-items: flex-start; }
+  .obox { border: 1.4px solid var(--oc); border-radius: 2mm; overflow: hidden; background: #fff; }
+  .obox > h4 { text-align: center; font-size: 10pt; letter-spacing: .3em; padding: 1mm 0; background: color-mix(in srgb, var(--oc) 14%, #fff); border-bottom: 1px solid var(--oc); }
+  .obody { display: flex; flex-direction: column; }
+  .ohead { display: grid; grid-template-columns: 9mm 1fr; text-align: center; font-size: 7pt; background: color-mix(in srgb, var(--oc) 8%, #fff); border-bottom: 1px solid var(--oc); } .ohead span:last-child { letter-spacing: .5em; }
+  .oq { display: flex; align-items: center; gap: 1.7mm; height: 7.9mm; padding-right: 2mm; } .oq b { width: 9mm; text-align: center; font-size: 8pt; font-weight: 600; } .oq.five { border-bottom: 1px solid var(--oc); } .oq.five b { font-weight: 900; font-size: 9pt; }
+  .ocols { display: flex; } .ocols > div { flex: 1; border-right: 1px solid var(--oc); } .ocols > div:last-child { border-right: 0; }
+  .ocols3 { display: flex; gap: 7mm; } .ocols3 .obox { width: 49mm; }
+  .narrow, .obox.narrow { width: 52mm; } .obox.wide { width: 98mm; }
+  .om-memo { flex: 1; align-self: stretch; border: 1.2px solid var(--oc); border-radius: 2mm; padding: 3mm; font-size: 7.4pt; line-height: 1.55; font-weight: 500; } .om-memo h4 { text-align: center; margin-bottom: 2mm; } .om-memo ol { margin: 0; padding-left: 4mm; } .om-memo li { margin-bottom: 2mm; }
+  .k-한국사 .om-memo { align-self: flex-start; max-width: 62mm; flex: none; }
+  .om-math { display: grid; grid-template-columns: 62mm 40mm 1fr; grid-template-rows: auto auto; gap: 3mm 4mm; width: 100%; align-items: start; }
+  .m-common { grid-column: 1; } .m-common .oq { height: 7.2mm; padding-right: .6mm; gap: .8mm; } .m-common .oq b { width: 6mm; } .m-common .ob { width: 3.3mm; height: 4.5mm; font-size: 5.4pt; } .m-common .ohead { grid-template-columns: 6mm 1fr; }
+  .om-howto { grid-column: 2; border: 1.3px solid var(--oc); border-radius: 2mm; padding: 2.5mm; font-size: 6.6pt; line-height: 1.5; font-weight: 500; height: 100%; } .om-howto h4 { margin-bottom: 1.5mm; } .om-howto ul { margin: 0; padding-left: 3.5mm; } .om-howto p { margin: 1.5mm 0 0; }
+  .om-shorts { display: flex; gap: 0; border: 1.3px solid var(--oc); border-radius: 2mm; overflow: hidden; }
+  .om-shorts.a { grid-column: 3; justify-self: end; } .om-shorts.b { grid-column: 1 / span 2; justify-self: start; } .om-m2 { grid-column: 3; display: flex; gap: 3mm; align-items: flex-start; justify-self: end; }
+  .m-sel { width: 44mm; } .m-sel .oq { gap: 1mm; padding-right: .6mm; } .m-sel .oq b { width: 7mm; } .m-sel .ob { width: 3.5mm; font-size: 5.6pt; }
+  .osh { border-right: .8px solid var(--oc); padding-bottom: 1mm; } .osh:last-child { border-right: 0; } .osh h5 { margin: 0; text-align: center; font-size: 8pt; padding: .6mm 0; background: color-mix(in srgb, var(--oc) 14%, #fff); border-bottom: 1px solid var(--oc); }
+  .osh-u, .osh-g { display: flex; justify-content: space-around; width: 17mm; padding: 0 .4mm; } .osh-u span { font-size: 6pt; } .osh-g > div { display: flex; flex-direction: column; gap: .5mm; align-items: center; } .osh .ob { width: 4mm; height: 4.5mm; }
+}
