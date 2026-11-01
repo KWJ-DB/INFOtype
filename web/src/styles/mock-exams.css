@@ -80,3 +80,27 @@
     justify-content: center;
   }
 }
+
+/* Matching centered alignment for assessment and materials workspaces. */
+.assessment-page > .between:has(> .segmented) {
+  justify-content: center;
+}
+.assessment-page > .between > .segmented {
+  width: min(100%, 760px);
+  margin-inline: auto;
+  justify-content: center;
+}
+.assessment-page > .between > .segmented > button {
+  flex: 1 1 0;
+  text-align: center;
+}
+.assessment-page > .cards {
+  width: min(100%, 960px);
+  margin-inline: auto;
+}
+.materials-page .materials-actions {
+  justify-content: center;
+}
+.materials-page > .page-head {
+  align-items: center;
+}
