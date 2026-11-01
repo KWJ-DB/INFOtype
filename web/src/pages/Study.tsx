@@ -133,7 +133,7 @@ export default function Study() {
                   <div key={x.id} className="list-row">
                     <i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />
                     <div className="grow">
-                      <div className="title">{x.subject || '기타'} · {durationLabel(x.minutes)}</div>
+                      <div className="title">{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject || '기타'} · {durationLabel(x.minutes)}</div>
                       <div className="meta num">{new Date(x.started_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })}–{new Date(x.ended_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })} </div>
                     </div>
                     <button className="icon-btn sm" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) qc.invalidateQueries({ queryKey: ['study'] }); }}><Trash2 /></button>
@@ -147,7 +147,7 @@ export default function Study() {
             <div className="panel-body stack-sm">
               {!s?.weekSubjects.length ? <p className="muted small">아직 기록이 없어요.</p> : s.weekSubjects.map((x) => (
                 <div key={x.subject} className="stack-sm" style={{ gap: 4 }}>
-                  <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
+                  <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
                   <div className="progress"><i style={{ width: `${(x.minutes / s.weekSubjects[0].minutes) * 100}%`, background: subjectColor(settings.subjects, x.subject) }} /></div>
                 </div>
               ))}

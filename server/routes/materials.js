@@ -7,6 +7,7 @@ import { getUser, userSettings } from '../lib/accounts.js';
 import { withDefaults } from './me.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
 import { config } from '../config.js';
+import { carveFromDay } from '../lib/greenlamp.js';
 import { parse, z, zText, zTitle } from '../lib/validate.js';
 
 /**
@@ -480,10 +481,13 @@ export const scanActions = {
     if (minutes >= 1 && s.kind !== 'book') {
       // Book progress belongs to 자료함; book sittings are deliberately excluded from 공부 기록.
       const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
+      const day = studyDate(started, reset);
       await exec(
         `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
-        [uuid(), userId, s.subject || s.title.slice(0, 40), started, ended, minutes, studyDate(started, reset)],
+        [uuid(), userId, s.subject || s.title.slice(0, 40), started, ended, minutes, day],
       );
+      // Study happens at the café: this time is a share of that day's café total, not on top of it.
+      await carveFromDay(userId, day, minutes);
     }
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
     await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);

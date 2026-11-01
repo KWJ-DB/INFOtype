@@ -1,5 +1,5 @@
 // @ts-check
-import { many, tx } from '../db/pool.js';
+import { exec, many, one, tx } from '../db/pool.js';
 import { getIntegration, saveIntegration } from './accounts.js';
 import { addDays, todayKST } from './dates.js';
 import { badRequest, upstream } from './errors.js';
@@ -64,16 +64,30 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
   return info;
 }
 
-/** One study session per day for the study café, replacing what was recorded for that day before. */
+/**
+ * One study session per day for the study café, replacing what was recorded for that day before.
+ * Time already handed to a subject that day (자료 sittings) stays inside the day's total, so only
+ * the remainder is kept as 그린램프.
+ */
 async function putDay(/** @type {any} */ client, /** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ minutes) {
   await client.query(`DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`, [userId, date, GREENLAMP_SUBJECT]);
-  const m = Math.min(720, Math.round(minutes));
+  const given = await client.query(`SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2 AND mode='stopwatch'`, [userId, date]);
+  const m = Math.min(720, Math.round(minutes)) - Number(given.rows[0]?.m ?? 0);
   if (m < 1) return;
   const started = new Date(`${date}T09:00:00+09:00`);
   await client.query(
     `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'manual')`,
     [uuid(), userId, GREENLAMP_SUBJECT, started, new Date(started.getTime() + m * 60_000), m, date],
   );
+}
+
+/** A sitting on a subject is part of that day's café time, not extra: take its minutes out of the 그린램프 row. */
+export async function carveFromDay(/** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ minutes) {
+  const row = await one(`SELECT id, minutes FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`, [userId, date, GREENLAMP_SUBJECT]);
+  if (!row) return;
+  const left = Number(row.minutes) - minutes;
+  if (left < 1) await exec('DELETE FROM study_sessions WHERE id=$1', [row.id]);
+  else await exec(`UPDATE study_sessions SET minutes=$2, ended_at=started_at + make_interval(mins => $2::int) WHERE id=$1`, [row.id, left]);
 }
 
 /**
@@ -126,7 +140,7 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
     // Today so far: whatever part of the membership total is not on an earlier day yet.
     if (info.periodStart && info.periodStart <= today) {
       const r = await client.query(
-        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND subject=$2 AND mode='manual' AND date BETWEEN $3 AND $4`,
+        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND ((subject=$2 AND mode='manual') OR mode='stopwatch') AND date BETWEEN $3 AND $4`,
         [userId, GREENLAMP_SUBJECT, info.periodStart, yesterday],
       );
       await putDay(client, userId, today, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0)));
