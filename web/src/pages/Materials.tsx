@@ -64,6 +64,9 @@ function exportMaterialsCsv(items: Material[]) {
   URL.revokeObjectURL(url);
 }
 
+/** Labels always print on portrait A4 (the timetable and OMR sheets set landscape for themselves). */
+const PORTRAIT_PAGE = '@media print { @page { size: A4 portrait; margin: 7mm; } }';
+
 /** A barcode (Code 128) for a label, drawn by JsBarcode into an SVG. Loaded only when needed. */
 function Barcode({ value, height = 44, width = 2, margin = 12, readinessKey, onReady, onError }: { value: string; height?: number; width?: number; margin?: number; readinessKey?: string; onReady?: (key: string) => void; onError?: (key: string) => void }) {
   const ref = useRef<SVGSVGElement>(null);
@@ -1058,8 +1061,8 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
     : size === 'small' ? [`${m.id}:small-qr`, `${m.id}:small-barcode`] : [`${m.id}:qr-only`]);
   const printReady = requiredAssets.length > 0 && requiredAssets.every((key) => readyAssets.has(key)) && !requiredAssets.some((key) => failedAssets.has(key));
   const tips = {
-    normal: 'A4에 16개(4×4). 큰 QR 바로 아래 바코드가 붙은 세로형이에요.',
-    small: 'A4에 30개(5×6). 작은 세로형 QR·바코드예요.',
+    normal: '세로 A4에 2열. 큰 QR 바로 옆에 바코드가 붙어요.',
+    small: '세로 A4에 4열. 작은 QR과 바코드를 붙여서 인쇄해요.',
     qr: '정사각형 테두리 안에 QR을 넣고, 아래에 자료 이름과 과목을 표시해요.',
   } as const;
   return (
@@ -1080,6 +1083,7 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
       </div>
       {createPortal(
         <div className={`label-sheet ls-${size}`} aria-hidden>
+          <style>{PORTRAIT_PAGE}</style>
           {chosen.map((m) => size === 'qr' ? (
             <div key={m.id} className="label label-qr-only">
               <div className="label-qr-frame">
@@ -1095,7 +1099,7 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
                   value={m.code}
                   height={size === 'small' ? 56 : 70}
                   width={size === 'small' ? 1.1 : 1.6}
-                  margin={size === 'small' ? 11 : 16}
+                  margin={size === 'small' ? 6 : 8}
                   readinessKey={`${m.id}:${size}-barcode`}
                   onReady={markReady}
                   onError={markFailed}
@@ -1151,8 +1155,8 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
     if (result) { setCodes(result.codes); setReady(new Set()); setFailed(new Set()); }
   }
   const tips = {
-    normal: '기본 세로형 · A4 한 장에 16개 (4열 × 4행)',
-    small: '소형 세로형 · A4 한 장에 30개 (5열 × 6행)',
+    normal: '기본 · 세로 A4에 2열',
+    small: '소형 · 세로 A4에 4열',
     qr: 'QR 전용 · A4 한 장에 약 50개 (5열 × 10행)',
   } as const;
   return (
@@ -1187,6 +1191,7 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
       </div>
       {codes.length > 0 && createPortal(
         <div className={`label-sheet ls-${size} label-pool-sheet`} aria-hidden>
+          <style>{PORTRAIT_PAGE}</style>
           {codes.map((code) => size === 'qr' ? (
             <div key={code} className="label label-qr-only">
               <div className="label-qr-frame">
@@ -1202,7 +1207,7 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
                 onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                 onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               <div className="label-side">
-                <Barcode value={code} height={size === 'small' ? 42 : 56} width={1.1} margin={11}
+                <Barcode value={code} height={size === 'small' ? 42 : 56} width={1.1} margin={6}
                   readinessKey={code + ':barcode'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
@@ -1492,6 +1497,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       </div>
       {printFolders && createPortal(
         <div className="label-sheet folder-print-sheet" aria-hidden>
+          <style>{PORTRAIT_PAGE}</style>
           {printFolders.map(({ folder }) => (
             <div key={folder.id} className="lf-card" style={{ '--lf': FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray } as React.CSSProperties}>
               <div className="lf-face">
