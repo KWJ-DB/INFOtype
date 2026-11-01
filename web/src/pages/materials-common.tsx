@@ -110,7 +110,7 @@ export function ActiveSittingBar() {
     <>
       <div className="sitting-bar" role="status">
         <span className="sitting-dot" />
-        <span className="sitting-title">{active.title}{active.kind === 'book' && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
+        <span className="sitting-title">{active.title}{(active.kind === 'book' || (active.kind === 'print' && (active.pages_total ?? 0) > 1)) && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
         <b className="sitting-clock">{clock}</b>
         <Link className="btn btn-sm" to="/scan">집중</Link>
         <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
@@ -124,6 +124,7 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const run = useAction();
   const qc = useQueryClient();
   const isBook = active.kind === 'book';
+  const tracksPages = isBook || (active.kind === 'print' && (active.pages_total ?? 0) > 1);
   const [page, setPage] = useState<number>((active.page_from ?? active.pages_done ?? 0) + (byRound(active) ? 1 : 0));
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => get<MatUnit[]>(`/api/materials/${active.material_id}/units`) });
   const [picked, setPicked] = useState<string[]>([]);
@@ -140,7 +141,7 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
       <div className="stack">
         <p className="muted small">{minutes}분 했어요. 공부 기록에도 들어가요.</p>
         <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
-        {isBook ? (
+        {tracksPages ? (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
             <Field label={byRound(active) ? `몇 회까지 했어요? (${active.page_from ?? 0}회까지 했었어요)` : `어디까지 했어요? (p.${active.page_from ?? 0}에서 시작)`}>
               <input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} />
