@@ -7,6 +7,7 @@ import { useSession } from '../lib/session';
 import { dday, diffDays, longDate, shortDate, todayKST } from '../lib/format';
 import type { Assessment, AssessmentKind } from '../lib/types';
 import { Dialog, Empty, Field, LoadError, Progress, Segmented, Skeleton, useAction } from '../components/ui';
+import { DateInput } from '../components/DateTimeInput';
 
 export const KIND_LABEL: Record<AssessmentKind, string> = { performance: '수행평가', exam: '지필평가', other: '기타' };
 
@@ -121,8 +122,8 @@ export function AssessmentDialog({ assessment, onClose }: { assessment?: Assessm
           <Field label={`${f.school_year}학년 학기`}>
             <select className="select" value={f.semester} onChange={(e) => setF({ ...f, semester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select>
           </Field>
-          <Field label="시작일"><input className="input" type="date" value={f.start_date ?? ''} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
-          <Field label={f.kind === 'exam' ? '시험일' : '마감일'}><input className="input" type="date" value={f.deadline ?? ''} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></Field>
+          <Field label="시작일"><DateInput className="input" value={f.start_date ?? ''} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
+          <Field label={f.kind === 'exam' ? '시험일' : '마감일'}><DateInput className="input" value={f.deadline ?? ''} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></Field>
         </div>
         <Field label="공지 내용" hint="평가 기준, 준비물, 제출 방법 등. 사진 공지는 만든 뒤 올릴 수 있어요.">
           <textarea className="textarea" rows={5} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />

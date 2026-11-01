@@ -7,6 +7,7 @@ import { addDays, dday, durationLabel, longDate, shortDate, todayKST, WEEKDAYS }
 import type { DailyNote, Dday, QuickLink } from '../lib/types';
 import { Dialog, Field, useAction, useConfirm } from './ui';
 import { useInvalidateTime } from './tasks';
+import { DateInput } from './DateTimeInput';
 
 /* D-days -------------------------------------------------------------------------- */
 export function useDdays() {
@@ -29,7 +30,7 @@ export function DdayDialog({ onClose }: { onClose: () => void }) {
           if (await run(() => post('/api/ddays', { title, date, pinned: !data?.length }), 'D-day를 추가했어요.')) { setTitle(''); refresh(); }
         }}>
           <input className="input grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="수능, 중간고사, 대회…" required maxLength={80} aria-label="D-day 이름" />
-          <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 160 }} required aria-label="날짜" />
+          <DateInput className="input" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 160 }} required aria-label="날짜" />
           <button className="btn btn-primary"><Plus /> 추가</button>
         </form>
         <div className="panel panel-flush">
@@ -122,8 +123,8 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
           <Field label="하루 걸리는 시간"><select className="select" value={f.duration_minutes} onChange={(e) => setF({ ...f, duration_minutes: Number(e.target.value) })}>{[30, 45, 60, 90, 120, 180].map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}</select></Field>
         </div>
         <div className="grid-2">
-          <Field label="시작일"><input className="input" type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-          <Field label="끝내는 날"><input className="input" type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+          <Field label="시작일"><DateInput className="input" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
+          <Field label="끝내는 날"><DateInput className="input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
         </div>
         <Field label="공부하는 요일">
           <div className="row-wrap">{[1, 2, 3, 4, 5, 6, 0].map((d) => <button type="button" key={d} className={`badge ${f.weekdays.includes(d) ? 'g1' : 'badge-outline'}`} style={{ border: 0, cursor: 'pointer', height: 30, width: 38, justifyContent: 'center' }} aria-pressed={f.weekdays.includes(d)} onClick={() => toggleDay(d)}>{WEEKDAYS[d]}</button>)}</div>

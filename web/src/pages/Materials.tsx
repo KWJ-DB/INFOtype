@@ -8,6 +8,7 @@ import { SplitDialog } from '../components/study';
 import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import { coverSig } from '../lib/coversig';
 import { codeFromScan, labelUrl, useScanToken } from '../lib/labels';
+import { qrSvg } from '../lib/qrSvg';
 import type { ScanControls } from '../lib/scan';
 import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
@@ -18,6 +19,7 @@ import { useSession } from '../lib/session';
 import { isNativeApp } from '../lib/native';
 import { TaskDialog } from '../components/tasks';
 import { CameraCapture } from '../components/CameraCapture';
+import { DateInput } from '../components/DateTimeInput';
 
 
 type Draft = Partial<Material> & { kind: Kind; title: string; reserved_code?: string };
@@ -74,6 +76,11 @@ function Barcode({ value, height = 44, width = 2, margin = 12, readinessKey, onR
     void import('jsbarcode').then(({ default: JsBarcode }) => {
       if (!alive || !ref.current) return;
       JsBarcode(ref.current, value, { format: 'CODE128', height, width, margin, displayValue: false, background: '#ffffff', lineColor: '#000' });
+      // Scales cleanly to any print size: bars stretch evenly to the box, never blurred.
+      const svg = ref.current;
+      if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', `0 0 ${parseFloat(svg.getAttribute('width') || '0')} ${parseFloat(svg.getAttribute('height') || '0')}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('shape-rendering', 'crispEdges');
       if (readinessKey) readyRef.current?.(readinessKey);
     }).catch(() => {
       if (alive && readinessKey) errorRef.current?.(readinessKey);
@@ -357,8 +364,7 @@ function Qr({ value, readinessKey, onReady, onError }: { value: string; readines
   useEffect(() => {
     let alive = true;
     setSvg('');
-    void import('qrcode')
-      .then((QR) => QR.toString(value, { type: 'svg', width: 512, errorCorrectionLevel: 'M', margin: 2, color: { dark: '#000000', light: '#ffffff' } }))
+    void qrSvg(value)
       .then((s) => {
         if (!alive) return;
         setSvg(s);
@@ -671,7 +677,7 @@ function MaterialLoanPanel({ material }: { material: Material }) {
         <div className="stack-sm">
           <div className="grid-2">
             <Field label="빌려 간 사람"><input className="input" value={borrower} onChange={(e) => setBorrower(e.target.value)} maxLength={80} placeholder="이름" /></Field>
-            <Field label="반납 예정일"><input className="input" type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} /></Field>
+            <Field label="반납 예정일"><DateInput className="input" value={dueAt} onChange={(e) => setDueAt(e.target.value)} /></Field>
           </div>
           <Field label="대여 메모"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="선택 사항" /></Field>
           <button type="button" className="btn btn-sm" disabled={!borrower.trim()} onClick={async () => {
@@ -835,7 +841,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         <ExamLink d={d} set={set} />
         {!d.exam_id && <Field label="언제까지 끝낼까요?" hint={d.target_date ? (d.pages_total ? '남은 양을 오늘부터 그날까지 나눠 하루 분량을 알려 줘요. 못 한 날은 남은 날에 다시 나눠요.' : '전체 쪽(또는 회차)이나 단원을 넣어야 하루 분량을 계산해요.') : '정하면 하루에 얼마나 하면 되는지 알려 줘요.'}>
           <div className="row">
-            <input className="input grow" type="date" value={d.target_date ?? ''} onChange={(e) => set('target_date', e.target.value || null)} />
+            <DateInput className="input grow" value={d.target_date ?? ''} onChange={(e) => set('target_date', e.target.value || null)} />
             {d.target_date && <button type="button" className="btn btn-sm btn-ghost" onClick={() => set('target_date', null)}>없음</button>}
           </div>
         </Field>}
@@ -1052,8 +1058,8 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
     : size === 'small' ? [`${m.id}:small-qr`, `${m.id}:small-barcode`] : [`${m.id}:qr-only`]);
   const printReady = requiredAssets.length > 0 && requiredAssets.every((key) => readyAssets.has(key)) && !requiredAssets.some((key) => failedAssets.has(key));
   const tips = {
-    normal: 'A4에 24개(3×8). QR과 가는 선의 Code 128 바코드를 함께 인쇄해요.',
-    small: 'A4에 약 40개(4×10). 작은 QR과 바코드를 함께 인쇄해요.',
+    normal: 'A4에 16개(4×4). 큰 QR 바로 아래 바코드가 붙은 세로형이에요.',
+    small: 'A4에 30개(5×6). 작은 세로형 QR·바코드예요.',
     qr: '정사각형 테두리 안에 QR을 넣고, 아래에 자료 이름과 과목을 표시해요.',
   } as const;
   return (
@@ -1089,7 +1095,7 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
                   value={m.code}
                   height={size === 'small' ? 56 : 70}
                   width={size === 'small' ? 1.1 : 1.6}
-                  margin={3}
+                  margin={size === 'small' ? 11 : 16}
                   readinessKey={`${m.id}:${size}-barcode`}
                   onReady={markReady}
                   onError={markFailed}
@@ -1145,8 +1151,8 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
     if (result) { setCodes(result.codes); setReady(new Set()); setFailed(new Set()); }
   }
   const tips = {
-    normal: '기본 크기 · A4 한 장에 약 24개 (3열 × 8행)',
-    small: '소형 · A4 한 장에 약 40개 (4열 × 10행)',
+    normal: '기본 세로형 · A4 한 장에 16개 (4열 × 4행)',
+    small: '소형 세로형 · A4 한 장에 30개 (5열 × 6행)',
     qr: 'QR 전용 · A4 한 장에 약 50개 (5열 × 10행)',
   } as const;
   return (
@@ -1196,7 +1202,7 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
                 onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                 onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               <div className="label-side">
-                <Barcode value={code} height={size === 'small' ? 42 : 56} width={1.1} margin={3}
+                <Barcode value={code} height={size === 'small' ? 42 : 56} width={1.1} margin={11}
                   readinessKey={code + ':barcode'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />

@@ -11,6 +11,7 @@ import { BlockEditor } from '../components/blocks';
 import { SummaryCard, RecentLogs, ProjectTasks } from '../components/embeds';
 import { logBlocks, logTitle, readDraft, same, writeDraft } from '../lib/pageDraft';
 import { FilePickerDialog } from './ProjectDetail';
+import { DateInput } from '../components/DateTimeInput';
 
 type Detail = { project: Project; logs: ProjectLog[]; files: FileItem[]; tasks: Task[]; memos: Memo[] };
 type Doc = { title: string; log_date: string; blocks: PageBlock[] };
@@ -164,7 +165,7 @@ function LogEditor({ detail, log }: { detail: Detail; log: ProjectLog | null }) 
         <div className="prop">
           <span className="prop-k">날짜</span>
           <div className="prop-v row-wrap">
-            <input className="input input-sm" type="date" value={doc.log_date} aria-label="날짜" onChange={(e) => e.target.value && setDoc({ ...doc, log_date: e.target.value })} />
+            <DateInput className="input input-sm" value={doc.log_date} aria-label="날짜" onChange={(e) => e.target.value && setDoc({ ...doc, log_date: e.target.value })} />
             <span className="small muted">{WEEKDAYS[weekdayOf(doc.log_date)]}요일 · {dday(doc.log_date)}</span>
           </div>
         </div>

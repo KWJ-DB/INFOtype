@@ -12,6 +12,7 @@ import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/task
 import { AdjustDialog, CATEGORY_COLORS, blockColor, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { MonthView } from './MonthView';
 import { NeisNotice, TimetableChanges } from '../components/neis';
+import { DateInput, TimeInput } from '../components/DateTimeInput';
 
 const CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
 
@@ -311,7 +312,7 @@ function TimetableEditor() {
       </div>
       <div className="row-wrap" style={{ alignItems: 'center' }}>
         {([['every', '매주'], ['A', 'A주'], ['B', 'B주']] as const).map(([value, label]) => <button type="button" key={value} className={`btn btn-sm ${weekPattern === value ? 'btn-primary' : ''}`} aria-pressed={weekPattern === value} onClick={() => setWeekPattern(value)}>{label}</button>)}
-        <Field label="A주 기준 주간" className="grow"><input className="input" type="date" value={cycleStart} onChange={(e) => setCycleStart(e.target.value)} /><small className="muted">선택한 날짜가 포함된 주 전체를 A주로 계산해요.</small></Field>
+        <Field label="A주 기준 주간" className="grow"><DateInput className="input" value={cycleStart} onChange={(e) => setCycleStart(e.target.value)} /><small className="muted">선택한 날짜가 포함된 주 전체를 A주로 계산해요.</small></Field>
         <button type="button" className="btn btn-sm" disabled={!cycleStart || cycleStart === settings.timetableCycleStart} onClick={async () => {
           if (await run(() => patch('/api/settings', { timetableCycleStart: cycleStart }), 'A/B 기준일을 저장했어요.')) { await qc.invalidateQueries({ queryKey: ['me'] }); await invalidate(); }
         }}>기준일 저장</button>
@@ -441,13 +442,13 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
         ) : (
           <div className="stack-sm">
             <Field label="보강할 날짜">
-              <input className="input" type="date" value={target} min={todayKST()} onChange={(e) => setTarget(e.target.value)} />
+              <DateInput className="input" value={target} min={todayKST()} onChange={(e) => setTarget(e.target.value)} />
             </Field>
             {isAcademy ? (
               <>
                 <div className="grid-2">
-                  <Field label="시작"><input className="input" type="time" value={slot.start} onChange={(e) => setSlot({ ...slot, start: e.target.value })} /></Field>
-                  <Field label="끝"><input className="input" type="time" value={slot.end} onChange={(e) => setSlot({ ...slot, end: e.target.value })} /></Field>
+                  <Field label="시작"><TimeInput className="input" value={slot.start} onChange={(e) => setSlot({ ...slot, start: e.target.value })} /></Field>
+                  <Field label="끝"><TimeInput className="input" value={slot.end} onChange={(e) => setSlot({ ...slot, end: e.target.value })} /></Field>
                 </div>
                 <div className="row-wrap">
                   <button type="button" className="btn btn-sm" disabled={!slot.start || !slot.end || slot.end <= slot.start} onClick={() => moveTo(slot.start, slot.end, `${slot.start}–${slot.end}`)}>이 시간으로 옮기기</button>
@@ -544,10 +545,10 @@ function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: numb
         </div>
         <div className="grid-2">
           <Field label="시작" hint={bell ? `비우면 ${bell.start}` : '교시 시간을 먼저 설정해 주세요'}>
-            <input className="input" type="time" value={f.start_time ?? ''} onChange={(e) => setF({ ...f, start_time: e.target.value })} />
+            <TimeInput className="input" value={f.start_time ?? ''} onChange={(e) => setF({ ...f, start_time: e.target.value })} />
           </Field>
           <Field label="끝" hint={bell ? `비우면 ${bell.end}` : undefined}>
-            <input className="input" type="time" value={f.end_time ?? ''} onChange={(e) => setF({ ...f, end_time: e.target.value })} />
+            <TimeInput className="input" value={f.end_time ?? ''} onChange={(e) => setF({ ...f, end_time: e.target.value })} />
           </Field>
         </div>
       </form>
@@ -579,9 +580,9 @@ function BellDialog({ onClose }: { onClose: () => void }) {
         {rows.map((r, i) => (
           <div key={i} className="row">
             <span className="strong" style={{ width: 52 }}>{i + 1}교시</span>
-            <input className="input input-sm" type="time" value={r.start} onChange={(e) => set(i, 'start', e.target.value)} aria-label={`${i + 1}교시 시작`} />
+            <TimeInput className="input input-sm" value={r.start} onChange={(e) => set(i, 'start', e.target.value)} aria-label={`${i + 1}교시 시작`} />
             <span className="muted">–</span>
-            <input className="input input-sm" type="time" value={r.end} onChange={(e) => set(i, 'end', e.target.value)} aria-label={`${i + 1}교시 끝`} />
+            <TimeInput className="input input-sm" value={r.end} onChange={(e) => set(i, 'end', e.target.value)} aria-label={`${i + 1}교시 끝`} />
             <button className="icon-btn sm" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="교시 삭제"><Trash2 /></button>
           </div>
         ))}
@@ -592,15 +593,15 @@ function BellDialog({ onClose }: { onClose: () => void }) {
           setRows([...rows, { period: rows.length + 1, start, end }]);
         }}><Plus /> 교시 추가</button>
         <div className="grid-2">
-          <Field label="점심 시작"><input className="input" type="time" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} /></Field>
-          <Field label="점심 끝" hint="수업이 있는 평일에 쉬는 시간으로 표시돼요"><input className="input" type="time" value={lunchEnd} onChange={(e) => setLunchEnd(e.target.value)} /></Field>
+          <Field label="점심 시작"><TimeInput className="input" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} /></Field>
+          <Field label="점심 끝" hint="수업이 있는 평일에 쉬는 시간으로 표시돼요"><TimeInput className="input" value={lunchEnd} onChange={(e) => setLunchEnd(e.target.value)} /></Field>
         </div>
         <div className="grid-2">
           <Field label="하루 시작" hint="빈 시간 계산 범위">
-            <input className="input" type="time" value={dayStart} onChange={(e) => setDayStart(e.target.value)} />
+            <TimeInput className="input" value={dayStart} onChange={(e) => setDayStart(e.target.value)} />
           </Field>
           <Field label="하루 끝" hint="자정을 넘겨도 돼요. 예: 02:00이면 새벽 2시까지">
-            <input className="input" type="time" value={dayEnd} onChange={(e) => setDayEnd(e.target.value)} />
+            <TimeInput className="input" value={dayEnd} onChange={(e) => setDayEnd(e.target.value)} />
           </Field>
         </div>
       </div>
@@ -687,7 +688,7 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
         )}
         {event.id && mode === 'from' && (
           <Field label="바뀌는 날" hint="이 날부터 아래 내용이 적용돼요. 그 전 날까지는 지금 일정이 그대로 남아요.">
-            <input className="input" type="date" value={changeDate} onChange={(e) => setChangeDate(e.target.value)} required />
+            <DateInput className="input" value={changeDate} onChange={(e) => setChangeDate(e.target.value)} required />
           </Field>
         )}
         <Field label="이름"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} /></Field>
@@ -697,8 +698,8 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
               {[1, 2, 3, 4, 5, 6, 0].map((w) => <option key={w} value={w}>{WEEKDAYS[w]}요일</option>)}
             </select>
           </Field>
-          <Field label="시작"><input className="input" type="time" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} required /></Field>
-          <Field label="끝"><input className="input" type="time" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} required /></Field>
+          <Field label="시작"><TimeInput className="input" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} required /></Field>
+          <Field label="끝"><TimeInput className="input" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} required /></Field>
         </div>
         <div className="grid-2">
           <Field label="분류">
@@ -710,8 +711,8 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
         </div>
         {mode === 'all' && (
           <div className="grid-2">
-            <Field label="적용 시작" hint="비우면 처음부터"><input className="input" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></Field>
-            <Field label="적용 끝" hint="비우면 계속"><input className="input" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
+            <Field label="적용 시작" hint="비우면 처음부터"><DateInput className="input" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></Field>
+            <Field label="적용 끝" hint="비우면 계속"><DateInput className="input" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
           </div>
         )}
       </form>
@@ -792,7 +793,7 @@ function ChangeDialog({ change, onClose }: { change: Partial<WeekChange>; onClos
       <form id="change-form" className="stack" onSubmit={save}>
         <Field label="내용"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} placeholder="예: 3교시 시간표 교체, 현장체험학습" /></Field>
         <div className="grid-2">
-          <Field label="날짜"><input className="input" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
+          <Field label="날짜"><DateInput className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
           <Field label="분류">
             <select className="select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
               {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
@@ -800,8 +801,8 @@ function ChangeDialog({ change, onClose }: { change: Partial<WeekChange>; onClos
           </Field>
         </div>
         <div className="grid-3">
-          <Field label="시작" hint="비우면 종일"><input className="input" type="time" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} /></Field>
-          <Field label="끝"><input className="input" type="time" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} /></Field>
+          <Field label="시작" hint="비우면 종일"><TimeInput className="input" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} /></Field>
+          <Field label="끝"><TimeInput className="input" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} /></Field>
           <Field label="장소"><input className="input" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
         </div>
       </form>
@@ -857,7 +858,7 @@ function OverridesList() {
         <Dialog title="시간표 덮어쓰기" onClose={() => setAdding(false)} footer={<><button type="button" className="btn" onClick={() => setAdding(false)}>취소</button><button className="btn btn-primary" form="override-form">저장</button></>}>
           <form id="override-form" className="stack" onSubmit={add}>
             <div className="grid-2">
-              <Field label="날짜"><input className="input" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
+              <Field label="날짜"><DateInput className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
               <Field label="이름"><input className="input" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} required maxLength={40} /></Field>
             </div>
             <Field label="교시" hint="비우면 그날 하루 전체. 예: 5,6,7"><input className="input" value={f.periods} onChange={(e) => setF({ ...f, periods: e.target.value })} placeholder="전체" /></Field>

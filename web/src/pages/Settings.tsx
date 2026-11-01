@@ -12,6 +12,7 @@ import { createPasskey, passkeyError } from './Auth';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { chime, customSound, setCustomSound, syncCustomSound } from '../components/ScanBurst';
+import { TimeInput } from '../components/DateTimeInput';
 
 export default function SettingsPage() {
   const links = [
@@ -308,8 +309,8 @@ function Preferences() {
               {[0, 1, 2, 3, 4, 5, 6].map((h) => <option key={h} value={h}>{h === 0 ? '자정 (00:00)' : `새벽 ${h}시`}</option>)}
             </select>
           </Field>
-          <Field label="하루 시작 (빈 시간 계산)"><input className="input" type="time" value={f.dayStart} onChange={(e) => setF({ ...f, dayStart: e.target.value })} /></Field>
-          <Field label="하루 끝" hint="자정을 넘겨도 돼요. 예: 02:00이면 새벽 2시까지"><input className="input" type="time" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
+          <Field label="하루 시작 (빈 시간 계산)"><TimeInput className="input" value={f.dayStart} onChange={(e) => setF({ ...f, dayStart: e.target.value })} /></Field>
+          <Field label="하루 끝" hint="자정을 넘겨도 돼요. 예: 02:00이면 새벽 2시까지"><TimeInput className="input" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
           <Field label="일정 사이 이동 시간" hint="모든 일정 앞뒤로 비워 두고, 할 일도 그만큼 띄워서 넣어요.">
             <select className="select" value={f.travelBufferMinutes} onChange={(e) => setF({ ...f, travelBufferMinutes: Number(e.target.value) })}>
               {[0, 5, 10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m ? `${m}분` : '없음'}</option>)}
@@ -317,7 +318,7 @@ function Preferences() {
           </Field>
           <Field label="밤에 집 가는 시간" hint="이 시각에 출발해서 걸리는 만큼 '귀가'로 잡고, 그 뒤엔 할 일을 넣지 않아요. 비우면 안 넣어요.">
             <div className="row">
-              <input className="input" type="time" value={f.homeTripAt} onChange={(e) => setF({ ...f, homeTripAt: e.target.value })} style={{ width: 130 }} />
+              <TimeInput className="input" value={f.homeTripAt} onChange={(e) => setF({ ...f, homeTripAt: e.target.value })} style={{ width: 130 }} />
               <select className="select" value={f.homeTripMinutes} onChange={(e) => setF({ ...f, homeTripMinutes: Number(e.target.value) })} style={{ width: 110 }}>
                 {[10, 15, 20, 30, 40, 50, 60].map((m) => <option key={m} value={m}>{m}분</option>)}
               </select>
@@ -361,11 +362,11 @@ function Notifications() {
           <div className="stack">
             <label className="check"><input type="checkbox" checked={daily} onChange={(e) => setDaily(e.target.checked)} /> 매일 알림 받기</label>
             <div className="row-wrap">
-              <Field label="새벽 (그날 일정)"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
-              <Field label="아침 (그날 일정)" hint="비우면 아침 알림은 안 보내요."><input className="input" type="time" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+              <Field label="새벽 (그날 일정)"><TimeInput className="input" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+              <Field label="아침 (그날 일정)" hint="비우면 아침 알림은 안 보내요."><TimeInput className="input" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
             </div>
             <div className="row-wrap">
-              <Field label="저녁 (내일 마감 알림)" hint="내일까지인 마감이 있을 때만 보내요. 비우면 안 보내요."><input className="input" type="time" value={deadline} onChange={(e) => setDeadline(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+              <Field label="저녁 (내일 마감 알림)" hint="내일까지인 마감이 있을 때만 보내요. 비우면 안 보내요."><TimeInput className="input" value={deadline} onChange={(e) => setDeadline(e.target.value)} style={{ maxWidth: 160 }} /></Field>
             </div>
             <label className="check"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /> 일요일 밤 주간 정리 받기 (공부 시간, 끝낸 할 일, 다음 주 마감)</label>
             {settings.kakaoLast && (

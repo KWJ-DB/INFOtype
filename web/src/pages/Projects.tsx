@@ -7,6 +7,7 @@ import { useSession } from '../lib/session';
 import { dday, shortDate, todayKST } from '../lib/format';
 import type { Project } from '../lib/types';
 import { Dialog, Empty, Field, LoadError, Segmented, Skeleton, useAction } from '../components/ui';
+import { DateInput } from '../components/DateTimeInput';
 
 const STATUS: Record<Project['status'], string> = { active: '진행 중', paused: '보류', done: '완료' };
 
@@ -128,8 +129,8 @@ export function ProjectDialog({ project, onClose }: { project?: Project; onClose
               {Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
-          <Field label="시작일"><input className="input" type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
-          <Field label="마감일"><input className="input" type="date" value={f.due_date ?? ''} onChange={(e) => setF({ ...f, due_date: e.target.value })} /></Field>
+          <Field label="시작일"><DateInput className="input" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
+          <Field label="마감일"><DateInput className="input" value={f.due_date ?? ''} onChange={(e) => setF({ ...f, due_date: e.target.value })} /></Field>
         </div>
         <label className="check"><input type="checkbox" checked={f.pinned} onChange={(e) => setF({ ...f, pinned: e.target.checked })} /> 목록 맨 위에 고정</label>
       </form>

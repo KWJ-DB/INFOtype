@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator';
 import { Fingerprint, Info, KeyRound } from 'lucide-react';
 import { get, markQrSession, post, setCsrf } from '../lib/api';
 import { Field, useToast } from '../components/ui';
+import { DateInput } from '../components/DateTimeInput';
 
 type Status = { registrationOpen: boolean; firstRegistration?: boolean; setupSecretConfigured: boolean; rpId: string; secureOrigin: boolean; csrfToken: string };
 type Origin = { x: number; y: number };
@@ -229,7 +230,7 @@ function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
           <input className="input" value={form.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel" placeholder="010-1234-5678" required />
         </Field>
         <Field label="생년월일">
-          <input className="input" type="date" value={form.dob} onChange={set('dob')} autoComplete="bday" required />
+          <DateInput className="input" value={form.dob} onChange={(e) => setForm((f) => ({ ...f, dob: e.target.value }))} autoComplete="bday" required />
         </Field>
       </div>
       {status?.firstRegistration && <Field label="등록 보안키" hint="최초 계정을 만들 때만 서버 관리자에게 받은 키가 필요해요.">

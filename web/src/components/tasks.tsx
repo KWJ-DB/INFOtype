@@ -5,6 +5,7 @@ import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
+import { DateInput, TimeInput } from './DateTimeInput';
 
 /** Invalidate every query that can show tasks or time. */
 export function useInvalidateTime() {
@@ -294,7 +295,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         {d.all_day ? (
           <div className="grid-2">
             <Field label="날짜">
-              <input className="input" type="date" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
+              <DateInput className="input" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
             </Field>
             <Field label="중요도">
               <select className="select" value={d.priority} onChange={(e) => set('priority', e.target.value as Task['priority'])}>
@@ -308,7 +309,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         <>
         <div className="grid-3">
           <Field label="마감일" hint={task ? '이 날까지 끝내요.' : '꼭 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.'}>
-            <input className="input" type="date" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} required={!task && !d.start_time} />
+            <DateInput className="input" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} required={!task && !d.start_time} />
           </Field>
           <Field label="걸리는 시간" hint="빈 시간에 통째로 들어가면 그대로, 아니면 나눠 넣어요.">
             <select className="select" value={d.duration_minutes} onChange={(e) => set('duration_minutes', Number(e.target.value))}>
@@ -329,10 +330,10 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         </div>
         <div className="grid-2">
           <Field label="할 날 (선택)" hint="비워 두면 알아서 정해요.">
-            <input className="input" type="date" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
+            <DateInput className="input" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
           </Field>
           <Field label="시작 시간 (선택)" hint="정해진 시간이 있을 때만 넣어요.">
-            <input className="input" type="time" value={d.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
+            <TimeInput className="input" value={d.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
           </Field>
         </div>
         </>
@@ -429,7 +430,7 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       }}
     >
       <input className="input grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={placeholder ?? '할 일을 입력하고 Enter'} aria-label="빠른 할 일 추가" maxLength={220} />
-      <input className="input quick-date" type="date" value={deadline} min={todayKST()} onChange={(e) => setDeadline(e.target.value)} aria-label="마감일" title="마감일" />
+      <DateInput className="input quick-date" value={deadline} min={todayKST()} onChange={(e) => setDeadline(e.target.value)} aria-label="마감일" title="마감일" />
       <select className="select quick-min" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="걸리는 시간">
         {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
         <option value={0}>하루 종일</option>

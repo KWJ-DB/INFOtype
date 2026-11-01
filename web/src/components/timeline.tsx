@@ -5,6 +5,7 @@ import { Dialog, Field, useAction } from './ui';
 import { useInvalidateTime } from './tasks';
 import { blockTitle, type Block, type Day, type Settings } from '../lib/types';
 import { subjectColor, tint } from '../lib/colors';
+import { TimeInput } from './DateTimeInput';
 
 /** Muted property colours in a Notion-like palette; imported calendar colours remain source-owned. */
 export const CATEGORY_COLORS: Record<string, string> = {
@@ -313,7 +314,7 @@ export function AdjustDialog({ block, date, onClose }: { block: Block; date: str
           ))}
         </div>
         <form className="row-wrap" onSubmit={(e) => { e.preventDefault(); void save(toMinutes(time), `${block.title} ${time}로 바꿨어요.`); }}>
-          <Field label="시작 시간"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+          <Field label="시작 시간"><TimeInput className="input" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
           <button className="btn btn-primary" style={{ alignSelf: 'flex-end' }}>바꾸기</button>
         </form>
         {block.adjusted && <button className="btn btn-ghost" onClick={() => save(null, '원래 시간으로 돌렸어요.')}>원래 시간으로</button>}

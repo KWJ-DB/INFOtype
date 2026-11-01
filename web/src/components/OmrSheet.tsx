@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { qrSvg } from '../lib/qrSvg';
 
 /** Real-exam answer card (가로, 과목별 색·배치) printed from the mock exam page. */
 type Kind = '국어' | '수학' | '영어' | '한국사' | '탐구';
@@ -22,7 +23,7 @@ function Short({ q }: { q: number }) {
 export type OmrLabel = { url: string; code: string; title: string };
 function LabelQr({ value }: { value: string }) {
   const [svg, setSvg] = useState('');
-  useEffect(() => { let on = true; void import('qrcode').then((Q) => Q.toString(value, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })).then((x) => { if (on) setSvg(x); }).catch(() => undefined); return () => { on = false; }; }, [value]);
+  useEffect(() => { let on = true; void qrSvg(value, 1).then((x) => { if (on) setSvg(x); }).catch(() => undefined); return () => { on = false; }; }, [value]);
   return <span className="om-qr" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 

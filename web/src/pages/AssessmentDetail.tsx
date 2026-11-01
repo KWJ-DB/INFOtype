@@ -11,6 +11,7 @@ import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/
 import { ShareDialog } from '../components/share';
 import { SplitDialog } from '../components/study';
 import { AssessmentDialog, KIND_LABEL } from './Assessments';
+import { DateInput } from '../components/DateTimeInput';
 
 type GradeLink = { gradebook_id: string; title: string; school_year: number; semester: number; item_name: string; weight: number };
 type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; sessions: AssessmentSession[]; grades?: GradeLink[] };
@@ -183,7 +184,7 @@ function SessionDialog({ assessment, next, onClose, onSaved }: { assessment: Ass
     <Dialog title={`${next}차시 추가`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" onClick={save}>추가</button></>}>
       <div className="stack">
         <div className="grid-2">
-          <Field label="날짜"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="날짜"><DateInput className="input" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="교시" hint="시간표에 표시돼요">
             <select className="input" value={period} onChange={(e) => setPeriod(e.target.value)}>
               <option value="">정하지 않음</option>

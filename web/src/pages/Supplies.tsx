@@ -6,6 +6,7 @@ import { longDate } from '../lib/format';
 import { Dialog, Empty, Field, Skeleton, useAction } from '../components/ui';
 import { Scanner } from './Materials';
 import { scanBurst } from '../components/ScanBurst';
+import { DateInput } from '../components/DateTimeInput';
 
 type Item = { id: string; title: string; subject: string; packed?: boolean; date?: string | null; material_id?: string | null; folder_id?: string | null };
 type Pick = { id: string; title: string; kind: 'material' | 'folder' };
@@ -80,9 +81,9 @@ export default function Supplies() {
           {type === 'worksheet'
             ? <Field label="자료함에서 고르기"><select className="select" value={pick} onChange={(e) => setPick(e.target.value)} required><option value="">고르세요</option>{(picks ?? []).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></Field>
             : <Field label="준비물"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="체육복, 미술 재료 …" maxLength={80} required /></Field>}
-          <div className="row-wrap">
+          <div className="grid-2">
             <Field label="과목 (그 수업 전날마다)"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="체육" maxLength={30} /></Field>
-            <Field label="또는 날짜 (한 번만)"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="또는 날짜 (한 번만)"><DateInput className="input" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
           <div><button className="btn btn-primary" disabled={(type === 'worksheet' ? !pick : !title.trim()) || (!subject.trim() && !date)}>추가</button></div>
         </form>

@@ -5,6 +5,7 @@ import { del, get, patch, post } from '../lib/api';
 import { shortDate, todayKST } from '../lib/format';
 import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../components/ui';
 import { VideoEmbed, youtube } from '../components/media';
+import { DateInput } from '../components/DateTimeInput';
 
 export type Lecture = { id: string; title: string; url: string; academy: string; subject: string; lecture_date: string | null; note: string; watched: boolean; created_at: string };
 
@@ -195,7 +196,7 @@ function AddLectures({ onClose, onAdded }: { onClose: () => void; onAdded: (rows
         <div className="grid-3">
           <Field label="학원"><input className="input" value={f.academy} onChange={(e) => setF({ ...f, academy: e.target.value })} placeholder="예: 릴라ET" /></Field>
           <Field label="과목"><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} placeholder="예: 물리1" /></Field>
-          <Field label="수업 날짜"><input className="input" type="date" value={f.lecture_date} onChange={(e) => setF({ ...f, lecture_date: e.target.value })} /></Field>
+          <Field label="수업 날짜"><DateInput className="input" value={f.lecture_date} onChange={(e) => setF({ ...f, lecture_date: e.target.value })} /></Field>
         </div>
       </form>
     </Dialog>

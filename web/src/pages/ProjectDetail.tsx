@@ -15,6 +15,7 @@ import { BlockEditor } from '../components/blocks';
 import { logHasCode, logPreview, logTitle, readDraft, same, starting, writeDraft } from '../lib/pageDraft';
 import { MemoEditor } from './Memos';
 import { ProjectDialog } from './Projects';
+import { DateInput } from '../components/DateTimeInput';
 
 type Detail = { project: Project; logs: ProjectLog[]; files: FileItem[]; tasks: Task[]; memos: Memo[] };
 
@@ -94,9 +95,9 @@ export default function ProjectDetail() {
         </Prop>
         <Prop label="기간">
           <div className="row-wrap">
-            <input className="input input-sm" type="date" value={p.start_date} onChange={(e) => e.target.value && update({ start_date: e.target.value })} aria-label="시작일" />
+            <DateInput className="input input-sm" value={p.start_date} onChange={(e) => e.target.value && update({ start_date: e.target.value })} aria-label="시작일" />
             <span className="muted">→</span>
-            <input className="input input-sm" type="date" value={p.due_date ?? ''} onChange={(e) => update({ due_date: e.target.value })} aria-label="마감일" />
+            <DateInput className="input input-sm" value={p.due_date ?? ''} onChange={(e) => update({ due_date: e.target.value })} aria-label="마감일" />
             {p.due_date && <span className={`small ${p.due_date < todayKST() && p.status !== 'done' ? 'danger-text' : 'muted'}`}>{dday(p.due_date)}</span>}
           </div>
         </Prop>
