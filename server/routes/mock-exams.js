@@ -15,7 +15,8 @@ const schema = z.object({
   source_url: z.string().max(1000).default(''),
   answer_key: z.array(zInt(1, 5)).max(100).default([]),
   answers: z.array(zInt(0, 5)).max(100).default([]),
-  scheduled_date: z.union([z.string().regex(/^\d{4}-\\d{2}-\\d{2}$/), z.null()]).default(null),
+  // Accept an actual ISO calendar date (YYYY-MM-DD), not a literal "\\d" sequence.
+  scheduled_date: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()]).default(null),
   score: z.union([z.number().min(0).max(100), z.null()]).optional(),
   completed_at: z.union([z.string().datetime({ offset: true }), z.null()]).optional(),
 });
@@ -25,7 +26,7 @@ router.get('/', async (req, res) => {
 });
 router.post('/', async (req, res) => {
   const b = parse(schema, req.body);
-  if (b.source_url && !/^https:\/\//i.test(b.source_url)) throw badRequest('시험지 링크는 https 주소만 사용할 수 있어요.');
+  if (b.source_url && !b.source_url.toLowerCase().startsWith('https://')) throw badRequest('시험지 링크는 https 주소만 사용할 수 있어요.');
   const id = uuid();
   const row = await one(
     `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,answer_key,answers,scheduled_date,updated_at)

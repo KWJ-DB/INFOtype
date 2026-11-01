@@ -32,3 +32,84 @@
  .mock-paper > .row-wrap { justify-content:flex-start; }
  .tasks-page > .segmented { max-width:100%; }
 }
+
+/* Keep the mock-exam workspace visually centered and consistent across screen sizes. */
+.mock-page {
+  width: min(100%, 960px);
+  margin-inline: auto;
+}
+.mock-page > .page-head,
+.mock-page > .mock-stats,
+.mock-page > .mock-actions,
+.mock-page > .mock-list,
+.mock-page > .mock-planner {
+  width: 100%;
+  margin-inline: auto;
+}
+.mock-page > .mock-stats,
+.mock-page > .mock-actions {
+  max-width: 820px;
+}
+.mock-page > .mock-planner {
+  text-align: center;
+}
+.mock-page .mock-weekdays,
+.mock-page .mock-planner .row-wrap {
+  justify-content: center;
+}
+.mock-page .mock-planner .field {
+  text-align: left;
+}
+.mock-page > .mock-list {
+  max-width: 900px;
+}
+.mock-paper {
+  text-align: center;
+}
+.mock-paper > .row-wrap {
+  justify-content: center;
+}
+@media (max-width: 640px) {
+  .mock-page > .mock-stats,
+  .mock-page > .mock-actions,
+  .mock-page > .mock-list,
+  .mock-page > .mock-planner {
+    max-width: 100%;
+  }
+  .mock-paper > .row-wrap {
+    justify-content: center;
+  }
+}
+
+/* Matching centered alignment for assessment and materials workspaces. */
+.assessment-page > .between:has(> .segmented) {
+  justify-content: center;
+}
+.assessment-page > .between > .segmented {
+  width: min(100%, 760px);
+  margin-inline: auto;
+  justify-content: center;
+}
+.assessment-page > .between > .segmented > button {
+  flex: 1 1 0;
+  text-align: center;
+}
+.assessment-page > .cards {
+  width: min(100%, 960px);
+  margin-inline: auto;
+}
+.materials-page .materials-actions {
+  justify-content: center;
+}
+.materials-page > .page-head {
+  align-items: center;
+}
+
+.mock-archive { width: min(100%, 960px); margin-inline: auto; text-align: center; }
+.mock-archive > .between { justify-content: center; align-items: center; flex-wrap: wrap; }
+.mock-archive-links { display: flex; justify-content: center; align-items: center; gap: 9px; flex-wrap: wrap; }
+.mock-archive-links .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 170px; }
+@media (max-width: 640px) {
+  .mock-archive-links { display: grid; grid-template-columns: 1fr; width: 100%; }
+  .mock-archive-links .btn { width: 100%; }
+}
