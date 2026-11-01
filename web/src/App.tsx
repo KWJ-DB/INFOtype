@@ -11,6 +11,7 @@ function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ defa
 }
 import { QrStepUpHost } from './components/QrStepUp';
 import { ActiveSittingBar } from './pages/materials-common';
+import { PadTimerHost } from './components/PadTimer';
 import { post } from './lib/api';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
@@ -194,6 +195,7 @@ export function App() {
       {welcomeCard}
       <QrStepUpHost />
       <ActiveSittingBar />
+      <PadTimerHost />
       <Shell>
         <Suspense fallback={<PageFallback />}>
           <Routes>

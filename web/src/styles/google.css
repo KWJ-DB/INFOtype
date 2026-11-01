@@ -1,0 +1,191 @@
+/*
+ * INFOtype · Google look (Material 3, as in Gmail / Drive / Calendar)
+ * Loaded after stage.css: same structure, Google's colours and shapes.
+ * A cool off-white ground, flat white sheets with 16px corners, pill navigation with a light-blue indicator,
+ * pill buttons (filled blue, tonal, outlined), a pill search field, 28px dialogs.
+ */
+
+:root, html:root {
+  --bg: #f8fafd;
+  --surface: #ffffff;
+  --surface-2: #f0f4f9;
+  --sunken: #e9eef6;
+  --line: #e1e3e1;
+  --line-strong: #c4c7c5;
+  --ink: #1f1f1f;
+  --ink-2: #444746;
+  --muted: #5e5e5e;
+  --faint: #8e918f;
+  --accent: #0b57d0;
+  --accent-ink: #0b57d0;
+  --accent-soft: #d3e3fd;
+  --primary: #0b57d0;
+  --primary-ink: #ffffff;
+  --focus: #0b57d0;
+  --tonal: #c2e7ff;
+  --on-tonal: #001d35;
+  --ok: #146c2e; --ok-soft: #c4eed0;
+  --warn: #8a5300; --warn-soft: #ffdf99;
+  --danger: #b3261e; --danger-soft: #f9dedc;
+  --g0: #5e5e5e; --g0-soft: #e9eef6;
+  --g1: #0b57d0; --g1-soft: #d3e3fd;
+  --g2: #146c2e; --g2-soft: #c4eed0;
+  --g3: #b3261e; --g3-soft: #f9dedc;
+  --r-panel: 16px;
+  --r-control: 20px;
+  --shadow-card: none;
+  --shadow-lift: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+  --shadow-float: 0 1px 3px rgba(60, 64, 67, 0.3), 0 4px 8px 3px rgba(60, 64, 67, 0.15);
+  --font-ui: "Google Sans Text", "Google Sans", Roboto, "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root, html:root {
+    --bg: #1b1b1b;
+    --surface: #131314;
+    --surface-2: #1e1f20;
+    --sunken: #282a2c;
+    --line: #444746;
+    --line-strong: #5e5e5e;
+    --ink: #e3e3e3;
+    --ink-2: #c4c7c5;
+    --muted: #a8aaa8;
+    --faint: #8e918f;
+    --accent: #a8c7fa;
+    --accent-ink: #a8c7fa;
+    --accent-soft: #004a77;
+    --primary: #a8c7fa;
+    --primary-ink: #062e6f;
+    --focus: #a8c7fa;
+    --tonal: #004a77;
+    --on-tonal: #c2e7ff;
+    --ok: #6dd58c; --ok-soft: #0f5223;
+    --warn: #ffb951; --warn-soft: #653e00;
+    --danger: #f2b8b5; --danger-soft: #8c1d18;
+    --g0: #a8aaa8; --g0-soft: #282a2c;
+    --g1: #a8c7fa; --g1-soft: #004a77;
+    --g2: #6dd58c; --g2-soft: #0f5223;
+    --g3: #f2b8b5; --g3-soft: #8c1d18;
+    --shadow-lift: 0 1px 3px rgba(0, 0, 0, 0.5), 0 4px 8px 3px rgba(0, 0, 0, 0.25);
+    --shadow-float: 0 4px 8px 3px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* ---- Type ---- */
+html body, html body button, html body input, html body select, html body textarea { font-family: var(--font-ui); }
+html body { letter-spacing: 0; color: var(--ink); }
+html body .page-head h1 { font-size: clamp(22px, 2vw, 28px); font-weight: 500; letter-spacing: -0.01em; }
+html body h1, html body h2, html body h3, html body .panel-head h2 { letter-spacing: -0.005em; }
+html body .panel-head h2 { font-size: 16px; font-weight: 600; }
+html body .hello h1 { font-weight: 500 !important; letter-spacing: -0.01em !important; }
+
+/* ---- Navigation drawer: pill items, light-blue indicator on the current page ---- */
+html body .sidebar { background: var(--bg) !important; box-shadow: none !important; }
+html body .nav-link { min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+html body .nav-link svg { color: var(--ink-2); }
+html body .nav-link:hover { background: rgba(68, 71, 70, 0.08) !important; }
+html body .nav-link[aria-current='page'], html body .nav-link.active,
+html body .sidebar .nav-link[aria-current='page'], html body .sidebar .nav-link.active {
+  background: var(--accent-soft) !important; color: var(--on-tonal, #041e49) !important; box-shadow: none !important; font-weight: 700;
+}
+html body .sidebar .nav-link[aria-current='page'] svg, html body .sidebar .nav-link.active svg { color: var(--on-tonal, #041e49) !important; }
+html body .nav-title { color: var(--ink-2); font-size: 12px; font-weight: 500; padding-left: 14px; }
+html body .search-trigger {
+  min-height: 44px; border-radius: 999px !important; background: var(--sunken) !important; box-shadow: none !important; padding: 0 16px; color: var(--ink-2);
+}
+html body .search-trigger kbd { background: transparent; color: var(--muted); }
+html body .me-chip { border-radius: 999px; }
+
+/* ---- Sheets: flat white with large corners ---- */
+html body .panel, html body .card, html body .box, html body .hello {
+  border-radius: 16px !important; box-shadow: none !important; background: var(--surface) !important;
+}
+html body .panel-head { border-bottom-color: var(--line) !important; }
+html body .stat { background: var(--surface-2) !important; box-shadow: none !important; border-radius: 12px !important; }
+
+/* ---- Buttons: pills ---- */
+html body .btn {
+  min-height: 40px; padding: 0 20px; border-radius: 999px !important;
+  background: transparent !important; color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px var(--line-strong) !important; font-size: 14px; font-weight: 500;
+}
+html body .btn svg { color: currentColor; }
+html body .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 8%, transparent) !important; box-shadow: inset 0 0 0 1px var(--line-strong) !important; }
+html body .btn-primary {
+  background: var(--primary) !important; color: var(--primary-ink) !important; box-shadow: none !important;
+}
+html body .btn-primary:hover:not(:disabled) { background: var(--primary) !important; box-shadow: var(--shadow-lift) !important; }
+html body .btn-ghost { box-shadow: none !important; color: var(--accent) !important; padding: 0 12px; }
+html body .btn-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 8%, transparent) !important; }
+html body .btn-danger { color: var(--danger) !important; }
+html body .icon-btn { border-radius: 999px !important; box-shadow: none !important; background: transparent !important; width: 40px; height: 40px; min-width: 40px; min-height: 40px; color: var(--ink-2); }
+html body .icon-btn:hover { background: rgba(68, 71, 70, 0.08) !important; }
+
+/* ---- Fields: filled, rounded, a blue ring on focus ---- */
+html body .input, html body .select, html body .textarea, html body input.input, html body select, html body textarea {
+  border-radius: 8px !important; background: var(--surface-2) !important; box-shadow: none !important; color: var(--ink);
+}
+html body .input, html body .select, html body input.input, html body select { min-height: 40px; }
+html body .input:focus, html body .select:focus, html body .textarea:focus, html body select:focus, html body textarea:focus {
+  box-shadow: inset 0 0 0 2px var(--accent) !important; background: var(--surface) !important;
+}
+
+/* ---- Segmented buttons and tabs ---- */
+html body .segmented { background: transparent !important; box-shadow: inset 0 0 0 1px var(--line-strong) !important; border-radius: 999px !important; padding: 0 !important; overflow: hidden; gap: 0 !important; }
+html body .segmented button { border-radius: 0 !important; min-height: 36px; color: var(--ink-2); font-weight: 500; }
+html body .segmented button + button { box-shadow: inset 1px 0 0 var(--line-strong) !important; }
+html body .segmented button[aria-pressed='true'], html body .segmented button[aria-checked='true'], html body .segmented .on, html body .segmented [data-active='true'], html body .segmented button[aria-selected='true'] {
+  background: var(--tonal) !important; color: var(--on-tonal) !important; font-weight: 600;
+}
+.scan-modes { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); border-radius: 999px; padding: 0; gap: 0; overflow: hidden; }
+.scan-modes button { border-radius: 0; padding: 9px 8px; color: var(--ink-2); font-weight: 500; }
+.scan-modes button + button { box-shadow: inset 1px 0 0 var(--line-strong); }
+.scan-modes button[aria-selected='true'] { background: var(--tonal); color: var(--on-tonal); box-shadow: none; font-weight: 600; }
+
+/* ---- Chips ---- */
+html body .mat-chips button { border-radius: 8px !important; background: transparent !important; box-shadow: inset 0 0 0 1px var(--line-strong) !important; color: var(--ink-2) !important; font-weight: 500; }
+html body .mat-chips button.on { background: var(--tonal) !important; color: var(--on-tonal) !important; box-shadow: none !important; }
+html body .badge, html body .chip-event { border-radius: 8px; }
+
+/* ---- Dialogs and toasts ---- */
+html body .dialog { border-radius: 28px !important; box-shadow: var(--shadow-float) !important; }
+html body .dialog-head { border-bottom: 0 !important; padding-top: 24px; }
+html body .dialog-foot { background: transparent !important; border-top: 0 !important; }
+html body .dialog-backdrop, html body .backdrop { background: rgba(0, 0, 0, 0.32) !important; backdrop-filter: none; }
+html body .toast { border-radius: 8px !important; background: #303030 !important; color: #f2f2f2 !important; }
+
+/* ---- Bottom navigation bar: an indicator pill behind the current icon ---- */
+html body .tabbar { background: var(--surface-2) !important; backdrop-filter: none; box-shadow: none !important; }
+html body .tabbar .tab { color: var(--ink-2) !important; font-weight: 500; }
+html body .tabbar .tab svg { padding: 4px 16px; box-sizing: content-box; border-radius: 999px; }
+html body .tabbar .tab[aria-current='page'], html body .tabbar .tab.active { color: var(--ink) !important; font-weight: 700; }
+html body .tabbar .tab[aria-current='page'] svg, html body .tabbar .tab.active svg { background: var(--tonal); color: var(--on-tonal) !important; }
+html body .mobile-top { background: var(--bg) !important; backdrop-filter: none; box-shadow: none !important; }
+
+/* ---- Home ---- */
+html body .home-day-pill { border-radius: 999px !important; }
+html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--primary) !important; color: var(--primary-ink) !important; box-shadow: none !important; }
+html body .home-day-pill[aria-pressed='true'] *, html body .home-day-pill.is-today *, html body .home-day-pill.active * { color: var(--primary-ink) !important; }
+html body .now-chip, html body .dday-chip { border-radius: 8px !important; }
+html body .quick-add { background: var(--surface) !important; }
+
+/* ---- Rows ---- */
+html body .panel .task:hover, html body .mat-row:hover, html body button.tp-row:hover { background: rgba(68, 71, 70, 0.06) !important; }
+html body .task-check { border-radius: 4px !important; box-shadow: inset 0 0 0 2px var(--ink-2) !important; }
+
+/* ---- Running sitting: an inverse-surface pill like a Google snackbar ---- */
+html body .sitting-bar { background: #303030 !important; box-shadow: var(--shadow-float) !important; }
+
+/* ---- Sign-in ---- */
+html body .auth-art { background: var(--bg) !important; box-shadow: none !important; }
+html body .auth-form-inner, html body .auth-card { border-radius: 28px !important; box-shadow: none !important; background: var(--surface) !important; }
+html body .auth-form { background: var(--bg) !important; }
+
+@media (prefers-color-scheme: dark) {
+  html body .nav-link:hover, html body .icon-btn:hover { background: rgba(227, 227, 227, 0.08) !important; }
+  html body .btn, html body .btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-strong) !important; }
+  html body .btn-primary { box-shadow: none !important; }
+  html body .input, html body .select, html body .textarea, html body input.input, html body select, html body textarea { background: var(--sunken) !important; box-shadow: none !important; }
+  html body .stats > .stat:nth-child(n), html body .stats > :nth-child(n) { background: var(--surface-2) !important; box-shadow: none !important; }
+  html body .task-check { box-shadow: inset 0 0 0 2px var(--ink-2) !important; }
+}

@@ -9,6 +9,7 @@ import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
 import { SplitDialog } from '../components/study';
 import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import { coverSig } from '../lib/coversig';
+import { codeFromScan, labelUrl, useScanToken } from '../lib/labels';
 import type { ScanControls } from '../lib/scan';
 import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
@@ -906,7 +907,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           if (!continuous) done.current = true;
           navigator.vibrate?.(30);
           if (scanSound) void unlockScanSound().then(() => playScanSound());
-          handler.current(text, true);
+          handler.current(codeFromScan(text), true);
         }, { continuous, stream: sourceStream ?? undefined });
         if (cancelled) controls.stop();
         else {
@@ -969,7 +970,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           try { await onPhoto(video.current); } finally { setReading(false); }
         }}><Camera /> {reading ? '페이지 글자 읽는 중… (처음엔 몇 초 걸려요)' : '라벨이 없으면: 첫 장이나 표지를 비추고 글자로 찾기'}</button>
       )}
-      {manualEntry && <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(typed.trim(), false); }}>
+      {manualEntry && <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(codeFromScan(typed), false); }}>
         <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="P-0001 또는 ISBN" aria-label="코드 직접 입력" />
         <button className="btn">찾기</button>
       </form>}
@@ -986,6 +987,9 @@ function ScanDialog({ onClose, onCode, title = '찍기' }: { onClose: () => void
 
 /** Label sheet: one label per item (barcode, code, name, subject), printed on plain paper or label stickers. */
 function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => void }) {
+  // Labels hold the quick-scan address, so the phone's own Camera app opens and starts the item.
+  const scanToken = useScanToken();
+  const qrValue = (c: string) => (scanToken ? labelUrl(scanToken, c) : c);
   type LabelSize = 'normal' | 'small' | 'qr';
   const [picked, setPicked] = useState(() => new Set(items.map((m) => m.id)));
   const chosen = items.filter((m) => picked.has(m.id));
@@ -1045,7 +1049,7 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
           {chosen.map((m) => size === 'qr' ? (
             <div key={m.id} className="label label-qr-only">
               <div className="label-qr-frame">
-                <Qr value={m.code} readinessKey={`${m.id}:qr-only`} onReady={markReady} onError={markFailed} />
+                <Qr value={qrValue(m.code)} readinessKey={`${m.id}:qr-only`} onReady={markReady} onError={markFailed} />
               </div>
               <div className="label-qr-caption">
                 <b>{m.title}</b>
@@ -1054,7 +1058,7 @@ function LabelsDialog({ items, onClose }: { items: Material[]; onClose: () => vo
             </div>
           ) : (
             <div key={m.id} className={`label label-${size}`}>
-              <Qr value={m.code} readinessKey={`${m.id}:${size}-qr`} onReady={markReady} onError={markFailed} />
+              <Qr value={qrValue(m.code)} readinessKey={`${m.id}:${size}-qr`} onReady={markReady} onError={markFailed} />
               <div className="label-side">
                 <Barcode
                   value={m.code}
@@ -1093,6 +1097,9 @@ const FOLDER_LABEL_CODE = /^(?:(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-){2}[234
 
 /** Generate unassigned Code 128 stickers in bulk before attaching them to physical materials. */
 function LabelPoolDialog({ onClose }: { onClose: () => void }) {
+  // Labels hold the quick-scan address, so the phone's own Camera app opens and starts the item.
+  const scanToken = useScanToken();
+  const qrValue = (c: string) => (scanToken ? labelUrl(scanToken, c) : c);
   type LabelSize = 'normal' | 'small' | 'qr';
   const run = useAction();
   const [count, setCount] = useState(65);
@@ -1152,7 +1159,7 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
           {codes.map((code) => size === 'qr' ? (
             <div key={code} className="label label-qr-only">
               <div className="label-qr-frame">
-                <Qr value={code} readinessKey={code + ':qr-only'}
+                <Qr value={qrValue(code)} readinessKey={code + ':qr-only'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               </div>
@@ -1160,7 +1167,7 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <div key={code} className={`label label-${size} label-pool-item`}>
-              <Qr value={code} readinessKey={code + ':qr'}
+              <Qr value={qrValue(code)} readinessKey={code + ':qr'}
                 onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                 onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               <div className="label-side">
@@ -1181,6 +1188,9 @@ function LabelPoolDialog({ onClose }: { onClose: () => void }) {
 
 /** Manage physical subject L-files and their many catalogued papers/books. */
 function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materials: Material[]; initialFolderId?: string; onClose: () => void }) {
+  // Labels hold the quick-scan address, so the phone's own Camera app opens and starts the item.
+  const scanToken = useScanToken();
+  const qrValue = (c: string) => (scanToken ? labelUrl(scanToken, c) : c);
   const qc = useQueryClient();
   const run = useAction();
   const { data: folders, refetch: refreshFolders } = useQuery({
@@ -1453,7 +1463,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
               <span>{printFolder.location || '보관 위치 미지정'}</span>
               <code>{printFolder.code}</code>
             </div>
-            <Qr value={printFolder.code} readinessKey={'folder-label-qr-' + printFolder.id}
+            <Qr value={qrValue(printFolder.code)} readinessKey={'folder-label-qr-' + printFolder.id}
               onReady={() => setPrintFolderQrReady(true)}
               onError={() => setPrintFolderQrReady(false)} />
             <Barcode value={printFolder.code} height={60} width={1.1} margin={8}

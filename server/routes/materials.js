@@ -343,6 +343,13 @@ async function dayInfo(/** @type {string} */ userId) {
   return { reset, today: todayKST(reset) };
 }
 
+/** A label read as a web address (…/s/<link>?c=CODE) means its code. */
+function labelCode(/** @type {unknown} */ text) {
+  const t = String(text ?? '').trim();
+  if (/^https?:\/\//i.test(t)) { try { return new URL(t).searchParams.get('c') || t; } catch { return t; } }
+  return t;
+}
+
 /* The scan actions, shared by the signed-in routes and the link-based quick scan (/calendar/feed/<token>.scan). */
 export const scanActions = {
   /** The sitting in progress, if any (shown as a bar on every screen). */
@@ -355,6 +362,7 @@ export const scanActions = {
   },
   /** Resolve an L-file label, including in the public quick-scan flow. */
   async folderLookup(/** @type {string} */ userId, /** @type {string} */ code) {
+    code = labelCode(code);
     const folder = await one('SELECT id, code, name, subject, color, location, note FROM material_folders WHERE user_id=$1 AND code=$2', [userId, String(code || '').trim()]);
     if (!folder) throw notFound('이 바코드에 연결된 L자파일이 없어요.');
     return folder;
@@ -373,6 +381,7 @@ export const scanActions = {
   },
   /** A label code (P-0001) or an ISBN finds the item. */
   async lookup(/** @type {string} */ userId, /** @type {string} */ code) {
+    code = labelCode(code);
     const raw = String(code || '').trim().toUpperCase();
     const isbn = raw.replace(/[^0-9X]/g, '');
     const row = await one(

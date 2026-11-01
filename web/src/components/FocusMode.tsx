@@ -9,7 +9,7 @@ const PLANS: Plan[] = [null, { label: '25·5', work: 25, rest: 5 }, { label: '50
  * 집중 모드: the whole screen is the clock. Optional 뽀모도로 (25분 공부·5분 휴식, or 50·10) counted from when the
  * sitting started, the screen kept on while it is open, and a note when you come back from another app.
  */
-export function FocusMode({ title, startedAt, onClose }: { title: string; startedAt: string; onClose: () => void }) {
+export function FocusMode({ title, startedAt, onClose, onFinish }: { title: string; startedAt: string; onClose: () => void; onFinish?: () => void }) {
   const [now, setNow] = useState(Date.now());
   const [plan, setPlan] = useState<Plan>(() => { try { const v = localStorage.getItem('infotype.pomodoro'); return PLANS.find((p) => p?.label === v) ?? null; } catch { return null; } });
   const [away, setAway] = useState<number | null>(null);
@@ -80,7 +80,7 @@ export function FocusMode({ title, startedAt, onClose }: { title: string; starte
           </button>
         ))}
       </div>
-      <button className="focus-done" onClick={onClose}>끝내러 가기</button>
+      <button className="focus-done" onClick={onFinish ?? onClose}>끝내러 가기</button>
     </div>,
     document.body,
   );

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadIfStale } from '../lib/stale';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
+import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
@@ -88,16 +89,28 @@ export default function ScanStudy({ token }: { token?: string }) {
     window.history.replaceState(null, '', url.pathname + url.search);
     setMode(m);
   };
-  const tabs: [Mode, string][] = [['normal', '스캔하고 공부'], ['remote', '폰은 스캐너만'], ['pad', '패드 타이머']];
+  const tabs: [Mode, string][] = [['normal', '스캔하고 공부'], ['remote', '폰은 스캐너만']];
   return (
     <ClientContext.Provider value={client}>
       <div className="scan-modes-wrap">
         <div className="scan-modes" role="tablist" aria-label="빠른 스캔 방식">
           {tabs.map(([m, label]) => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => pick(m)}>{label}</button>)}
         </div>
+        {!token && <PadToggle />}
       </div>
       {mode === 'pad' ? <PadView key="pad" token={token} /> : mode === 'remote' ? <RemoteScanner key="remote" linked={Boolean(token)} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
     </ClientContext.Provider>
+  );
+}
+
+/** This device as the pad: any page shows the timer when a sitting starts (from the phone's camera). */
+function PadToggle() {
+  const [on, setOn] = useState(padTimerOn);
+  return (
+    <label className="check small pad-toggle">
+      <input type="checkbox" checked={on} onChange={(e) => { setPadTimer(e.target.checked); setOn(e.target.checked); }} />
+      이 기기를 패드로 쓰기 — 사이트만 열어 두면, 폰 카메라로 라벨을 찍을 때 여기 타이머가 떠요
+    </label>
   );
 }
 
@@ -217,12 +230,20 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // Without a label: candidates from a photo, or the list of printouts still to do.
   const [pickFrom, setPickFrom] = useState<{ title: string; items: Material[] } | null>(null);
 
-  // Opened from an NFC sticker (…/s/<link>?c=B-7K3QX): the item is right there, like a camera scan.
+  // Opened from a label read by the phone's own Camera app, or an NFC sticker (…/s/<link>?c=CODE):
+  // the item is in hand, so it starts right away (and shows on a pad that has the site open).
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get('c');
     if (!code) return;
     window.history.replaceState(null, '', window.location.pathname);
-    void onCode(code, true);
+    void (async () => {
+      const running = await client.active().catch(() => null);
+      const m = await client.lookup(code).catch(() => null);
+      if (m && !running) {
+        try { await client.start(m.id); navigator.vibrate?.([40, 60, 40]); toast(`${m.title} 시작했어요.`); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { /* fall back to the normal screen */ }
+      }
+      await onCode(code, true);
+    })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Android Chrome: holding a sticker to the phone while this page is open works too.
   useEffect(() => listenTags((code) => void onCode(code, true)), []); // eslint-disable-line react-hooks/exhaustive-deps
