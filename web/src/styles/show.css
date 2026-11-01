@@ -158,3 +158,20 @@ html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today
   background: linear-gradient(180deg, var(--blue-2), var(--blue)) !important; border-radius: 14px !important;
 }
 html body .schedule-tabs { align-self: flex-start; }
+
+/* Fields easier to see: a light fill plus a visible 1px edge, on cards and in dialogs. */
+:root, html:root { --field-bg: #f7f7f9; --field-edge: #cfd0d6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --field-bg: #232327; --field-edge: rgba(255, 255, 255, 0.16); } }
+:root[data-theme='dark'] { --field-bg: #232327; --field-edge: rgba(255, 255, 255, 0.16); }
+html body .input, html body .select, html body .textarea, html body input.input, html body select, html body textarea {
+  background: var(--field-bg) !important; box-shadow: inset 0 0 0 1px var(--field-edge) !important;
+}
+html body .input:focus, html body .select:focus, html body .textarea:focus, html body select:focus, html body textarea:focus {
+  background: var(--surface) !important; box-shadow: inset 0 0 0 2px var(--blue), 0 0 0 4px color-mix(in srgb, var(--blue) 16%, transparent) !important;
+}
+/* iOS Safari draws date/time inputs natively (no box, centred, collapsing when empty). */
+html body input[type='date'], html body input[type='time'], html body input[type='datetime-local'], html body input[type='month'] {
+  -webkit-appearance: none; appearance: none; display: flex; align-items: center; width: 100%; min-width: 0; min-height: 48px; text-align: left; line-height: 48px;
+}
+html body input[type='date']::-webkit-date-and-time-value, html body input[type='time']::-webkit-date-and-time-value, html body input[type='datetime-local']::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
+html body .search-palette .search-box input, html body .search-box input { background: transparent !important; box-shadow: none !important; }
