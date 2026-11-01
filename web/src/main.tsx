@@ -9,6 +9,7 @@ import { ConfirmProvider, ToastProvider } from './components/ui';
 import { App } from './App';
 import './styles/app.css';
 import './styles/notion.css';
+import './styles/stage.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

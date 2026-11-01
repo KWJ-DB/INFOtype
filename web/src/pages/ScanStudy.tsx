@@ -78,10 +78,25 @@ const ClientContext = createContext<Client>(makeClient());
 export default function ScanStudy({ token }: { token?: string }) {
   const client = useMemo(() => makeClient(token), [token]);
   // ?pad=1 — the iPad shows the timer; ?remote=1 — the phone only scans and starts it there.
-  const mode = useMemo(() => { const q = new URLSearchParams(window.location.search); return q.get('pad') === '1' ? 'pad' : q.get('remote') === '1' ? 'remote' : 'normal'; }, []);
+  // The tabs at the top switch between them; the choice stays in the address so a reload keeps it.
+  type Mode = 'normal' | 'remote' | 'pad';
+  const [mode, setMode] = useState<Mode>(() => { const q = new URLSearchParams(window.location.search); return q.get('pad') === '1' ? 'pad' : q.get('remote') === '1' ? 'remote' : 'normal'; });
+  const pick = (m: Mode) => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('pad'); url.searchParams.delete('remote');
+    if (m !== 'normal') url.searchParams.set(m, '1');
+    window.history.replaceState(null, '', url.pathname + url.search);
+    setMode(m);
+  };
+  const tabs: [Mode, string][] = [['normal', '스캔하고 공부'], ['remote', '폰은 스캐너만'], ['pad', '패드 타이머']];
   return (
     <ClientContext.Provider value={client}>
-      {mode === 'pad' ? <PadView token={token} /> : mode === 'remote' ? <RemoteScanner linked={Boolean(token)} /> : <ScanFlow linked={Boolean(token)} />}
+      <div className="scan-modes-wrap">
+        <div className="scan-modes" role="tablist" aria-label="빠른 스캔 방식">
+          {tabs.map(([m, label]) => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => pick(m)}>{label}</button>)}
+        </div>
+      </div>
+      {mode === 'pad' ? <PadView key="pad" token={token} /> : mode === 'remote' ? <RemoteScanner key="remote" linked={Boolean(token)} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
     </ClientContext.Provider>
   );
 }

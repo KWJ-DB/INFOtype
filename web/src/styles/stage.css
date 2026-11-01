@@ -1,0 +1,304 @@
+/*
+ * INFOtype · stage look
+ * The site in the style of polished product UI (stageshow): a warm gray ground, white surfaces drawn by a
+ * hairline ring and a soft shadow instead of borders, one blue accent, quiet type, 8/12px radii.
+ * Loaded last: it replaces the colours and shapes of the older layers in app.css and notion.css.
+ */
+
+:root, html:root {
+  color-scheme: light;
+  /* Surfaces */
+  --bg: #f6f5f4;
+  --surface: #ffffff;
+  --surface-2: #fbfaf9;
+  --sunken: #efeeec;
+  /* Lines */
+  --line: rgba(0, 0, 0, 0.07);
+  --line-strong: rgba(0, 0, 0, 0.12);
+  /* Text */
+  --ink: #262628;
+  --ink-2: #47474b;
+  --muted: #76767a;
+  --faint: #a2a2a6;
+  /* Accent and status */
+  --accent: #3b82f6;
+  --accent-ink: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.1);
+  --primary: #3b82f6;
+  --primary-ink: #ffffff;
+  --focus: #3b82f6;
+  --ok: #15803d;
+  --ok-soft: rgba(34, 197, 94, 0.12);
+  --warn: #b45309;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --danger: #b91c1c;
+  --danger-soft: rgba(239, 68, 68, 0.1);
+  --g0: #76767a; --g0-soft: rgba(0, 0, 0, 0.045);
+  --g1: #2563eb; --g1-soft: rgba(59, 130, 246, 0.1);
+  --g2: #15803d; --g2-soft: rgba(34, 197, 94, 0.12);
+  --g3: #be123c; --g3-soft: rgba(244, 63, 94, 0.1);
+  /* Shape */
+  --r-panel: 12px;
+  --r-control: 8px;
+  --r-pill: 999px;
+  /* Depth: a ring plus a soft drop, the way a product window sits on a page */
+  --shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-lift: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-float: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.12), 0 12px 32px rgba(0, 0, 0, 0.08);
+  --ring: 0 0 0 1px rgba(0, 0, 0, 0.07);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root, html:root {
+    color-scheme: dark;
+    --bg: #111113;
+    --surface: #1a1a1d;
+    --surface-2: #1f1f22;
+    --sunken: #0c0c0d;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --ink: #ececee;
+    --ink-2: #c9c9cc;
+    --muted: #9d9da1;
+    --faint: #6c6c70;
+    --accent: #60a5fa;
+    --accent-ink: #93c5fd;
+    --accent-soft: rgba(59, 130, 246, 0.2);
+    --primary: #3b82f6;
+    --primary-ink: #ffffff;
+    --focus: #60a5fa;
+    --ok: #4ade80; --ok-soft: rgba(34, 197, 94, 0.16);
+    --warn: #fbbf24; --warn-soft: rgba(245, 158, 11, 0.18);
+    --danger: #f87171; --danger-soft: rgba(239, 68, 68, 0.16);
+    --g0: #9d9da1; --g0-soft: rgba(255, 255, 255, 0.06);
+    --g1: #93c5fd; --g1-soft: rgba(59, 130, 246, 0.2);
+    --g2: #4ade80; --g2-soft: rgba(34, 197, 94, 0.16);
+    --g3: #fb7185; --g3-soft: rgba(244, 63, 94, 0.18);
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --shadow-lift: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 16px rgba(0, 0, 0, 0.4);
+    --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 16px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.3);
+    --ring: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* ---- Ground and type ---- */
+html body { background: var(--bg) !important; color: var(--ink-2); font-weight: 500; letter-spacing: -0.005em; }
+html body h1, html body h2, html body h3, html body .brand-name, html body .panel-head h2, html body .page-head h1 { color: var(--ink) !important; letter-spacing: -0.025em; }
+html body .page-head h1 { font-size: clamp(24px, 2.2vw, 30px); font-weight: 700; }
+html body .panel-head h2 { font-size: 15px; font-weight: 650; }
+html body small, html body .small, html body .tiny, html body .muted { color: var(--muted); }
+::selection { background: rgba(59, 130, 246, 0.2); color: inherit; }
+html body :where(button, input, select, textarea, [role="button"], a):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+
+/* ---- Sidebar: the page's own ground, the current page a raised white row ---- */
+html body .sidebar {
+  background: var(--bg) !important;
+  border-right: 0 !important;
+  box-shadow: inset -1px 0 0 var(--line) !important;
+}
+html body .brand-mark { filter: none; }
+html body .nav-title { color: var(--faint); font-size: 11.5px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+html body .nav-link {
+  min-height: 34px; padding: 7px 10px; border-radius: 8px;
+  color: var(--ink-2); font-size: 14px; font-weight: 550;
+  background: transparent; box-shadow: none; transform: none !important;
+}
+html body .nav-link svg { color: var(--muted); width: 17px; height: 17px; }
+html body .nav-link:hover { background: rgba(0, 0, 0, 0.04) !important; }
+html body .nav-link[aria-current='page'], html body .nav-link.active {
+  background: var(--surface) !important; color: var(--ink) !important;
+  box-shadow: var(--shadow-card) !important; font-weight: 650;
+}
+html body .nav-link[aria-current='page'] svg, html body .nav-link.active svg { color: var(--accent); }
+html body .nav-badge { background: var(--accent); color: #fff; border-radius: 999px; }
+html body .search-trigger {
+  background: var(--surface) !important; border: 0 !important; box-shadow: var(--shadow-card) !important;
+  border-radius: 8px !important; color: var(--muted); min-height: 34px;
+}
+html body .search-trigger kbd { background: var(--sunken); border: 0; color: var(--muted); border-radius: 5px; }
+html body .me-chip { border-radius: 10px; }
+html body .me-chip:hover { background: rgba(0, 0, 0, 0.04) !important; }
+
+/* ---- Panels: white sheets with a hairline ring ---- */
+html body .panel, html body .card, html body .box {
+  background: var(--surface) !important;
+  border: 0 !important;
+  border-radius: var(--r-panel) !important;
+  box-shadow: var(--shadow-card) !important;
+}
+html body .panel-head { border-bottom-color: var(--line) !important; }
+html body .panel-head, html body .panel-pad, html body .panel-body { padding-left: 16px; padding-right: 16px; }
+
+/* ---- Controls ---- */
+html body .btn {
+  min-height: 34px; padding: 6px 12px; border-radius: 8px;
+  background: var(--surface) !important; color: var(--ink) !important;
+  border: 0 !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  font-size: 13px; font-weight: 600;
+}
+html body .btn svg { color: var(--muted); }
+html body .btn:hover:not(:disabled) { background: var(--surface-2) !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.07) !important; }
+html body .btn:active:not(:disabled) { transform: translateY(0.5px); }
+html body .btn-primary {
+  background: var(--primary) !important; color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px color-mix(in srgb, var(--primary) 80%, #000), 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+}
+html body .btn-primary svg { color: #fff; }
+html body .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 90%, #000) !important; }
+html body .btn-ghost { background: transparent !important; box-shadow: none !important; color: var(--ink-2) !important; }
+html body .btn-ghost:hover:not(:disabled) { background: rgba(0, 0, 0, 0.045) !important; }
+html body .btn-danger { color: var(--danger) !important; }
+html body .btn:disabled { opacity: 0.5; }
+html body .icon-btn {
+  width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 8px;
+  background: var(--surface) !important; border: 0 !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05) !important; color: var(--ink-2);
+}
+html body .input, html body .select, html body .textarea, html body input.input, html body select, html body textarea {
+  border-radius: 8px !important;
+  background: var(--surface) !important;
+  border: 0 !important;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1) !important;
+  color: var(--ink);
+}
+html body .input, html body .select, html body input.input, html body select { min-height: 36px; }
+html body .input:focus, html body .select:focus, html body .textarea:focus, html body select:focus, html body textarea:focus {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft) !important; outline: none;
+}
+html body .input::placeholder, html body .textarea::placeholder { color: var(--faint); }
+html body .field > span, html body .field-label { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
+
+/* Segmented controls and tabs: a well with a raised white thumb */
+html body .segmented { background: var(--sunken) !important; border: 0 !important; border-radius: 9px !important; padding: 3px !important; box-shadow: none !important; }
+html body .segmented button { border-radius: 6px !important; color: var(--muted); box-shadow: none; }
+html body .segmented button[aria-pressed='true'], html body .segmented button[aria-checked='true'], html body .segmented .on, html body .segmented [data-active='true'] {
+  background: var(--surface) !important; color: var(--ink) !important; box-shadow: var(--shadow-card) !important;
+}
+
+/* Badges and chips: soft pills */
+html body .badge, html body .chip-event, html body .mat-status, html body .mat-pass { border-radius: 999px; border: 0; }
+html body .mat-chips button { border: 0 !important; background: var(--surface) !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08) !important; color: var(--ink-2); border-radius: 999px; }
+html body .mat-chips button.on { background: var(--ink) !important; color: var(--surface) !important; box-shadow: none !important; }
+
+/* ---- Dialogs, popovers, toasts ---- */
+html body .dialog { border: 0 !important; border-radius: 14px !important; box-shadow: var(--shadow-float) !important; background: var(--surface) !important; }
+html body .dialog-head { border-bottom: 1px solid var(--line); }
+html body .dialog-foot { border-top: 1px solid var(--line); background: var(--surface-2); }
+html body .dialog-backdrop, html body .backdrop { background: rgba(20, 20, 22, 0.32) !important; backdrop-filter: blur(2px); }
+html body .toast { border-radius: 10px !important; box-shadow: var(--shadow-float) !important; }
+
+/* ---- Mobile chrome: frosted bars with a hairline ---- */
+html body .mobile-top {
+  background: color-mix(in srgb, var(--bg) 82%, transparent) !important;
+  -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 0 !important; box-shadow: 0 1px 0 var(--line) !important;
+}
+html body .tabbar {
+  background: color-mix(in srgb, var(--surface) 86%, transparent) !important;
+  -webkit-backdrop-filter: saturate(1.4) blur(16px); backdrop-filter: saturate(1.4) blur(16px);
+  border-top: 0 !important; box-shadow: 0 -1px 0 var(--line) !important;
+}
+html body .tabbar .tab { color: var(--muted) !important; background: transparent !important; box-shadow: none !important; border: 0 !important; }
+html body .tabbar .tab[aria-current='page'] { color: var(--accent) !important; background: transparent !important; }
+html body .tabbar .tab[aria-current='page'] svg { color: var(--accent) !important; }
+
+/* ---- Rows and lists ---- */
+html body .task-row, html body .mat-row, html body .tp-row { border-color: var(--line) !important; }
+html body .mat-list, html body .today-plan { background: var(--surface); }
+html body .mat-row:hover, html body button.tp-row:hover { background: var(--surface-2) !important; }
+html body .task-check { border-radius: 6px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18); border: 0; }
+
+/* ---- The running-sitting bar: a dark pill like a Dynamic Island ---- */
+html body .sitting-bar { background: #1c1c1e !important; color: #fff; border-radius: 999px !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.06) !important; }
+html body .sitting-bar .btn { background: rgba(255, 255, 255, 0.12) !important; color: #fff !important; box-shadow: none !important; }
+html body .sitting-bar .btn-primary { background: var(--primary) !important; }
+
+/* ---- Empty states and skeletons ---- */
+html body .empty, html body .empty-state { color: var(--muted); }
+html body .skeleton { background: linear-gradient(90deg, var(--sunken), color-mix(in srgb, var(--sunken) 60%, var(--surface)), var(--sunken)) !important; border-radius: 8px; }
+
+@media (prefers-color-scheme: dark) {
+  html body .nav-link:hover, html body .me-chip:hover, html body .btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06) !important; }
+  html body .btn, html body .icon-btn { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) !important; }
+  html body .btn:hover:not(:disabled) { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) !important; }
+  html body .input, html body .select, html body .textarea, html body input.input, html body select, html body textarea { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) !important; background: var(--surface-2) !important; }
+  html body .mat-chips button { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) !important; }
+  html body .task-check { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+}
+
+/* Tab bar and drawer: earlier layers mark the current page with a blue side bar; here it is the icon colour only. */
+html body .tabbar .tab[aria-current='page'], html body .tabbar .tab.active { box-shadow: none !important; border: 0 !important; background: transparent !important; color: var(--accent) !important; }
+html body .nav-link.active, html body .sidebar .nav-link[aria-current='page'] { border: 0 !important; }
+
+/* ---- Home ---- */
+html body .hello {
+  background: var(--surface) !important; border: 0 !important; border-radius: 14px !important;
+  box-shadow: var(--shadow-card) !important;
+}
+html body .hello::before, html body .hello::after { display: none !important; }
+html body .hello h1 { color: var(--ink) !important; font-weight: 700; letter-spacing: -0.03em; }
+html body .stat {
+  background: var(--surface-2) !important; border: 0 !important; border-radius: 10px !important;
+  box-shadow: 0 0 0 1px var(--line) !important;
+}
+html body .stat span, html body .stat small { color: var(--muted) !important; }
+html body .stat b, html body .stat strong { color: var(--ink) !important; }
+html body .now-chip { background: var(--ok-soft) !important; color: var(--ok) !important; border: 0 !important; border-radius: 999px !important; }
+html body .now-chip b { color: var(--ink) !important; }
+html body .dday-chip { background: var(--sunken) !important; color: var(--ink-2) !important; border: 0 !important; border-radius: 999px !important; box-shadow: none !important; }
+html body .dday-chip b { color: var(--danger) !important; }
+html body .quick-add { background: var(--surface-2) !important; border-bottom: 1px solid var(--line) !important; box-shadow: none !important; border-radius: 0 !important; }
+html body .home-day-pill { border-radius: 10px !important; border: 0 !important; }
+html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--primary) !important; color: #fff !important; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) !important; }
+html body .home-day-pill[aria-pressed='true'] *, html body .home-day-pill.is-today *, html body .home-day-pill.active * { color: #fff !important; }
+html body .home-agenda-row { border-radius: 10px !important; }
+html body .home-agenda-row.is-current { background: var(--accent-soft) !important; box-shadow: inset 2px 0 0 var(--accent) !important; border-left-color: transparent !important; }
+
+/* Sidebar current page: the older layer uses `.sidebar .nav-link[aria-current]` with !important, so match it. */
+html body .sidebar .nav-link[aria-current='page'], html body .sidebar .nav-link.active {
+  background: var(--surface) !important; color: var(--ink) !important; box-shadow: var(--shadow-card) !important;
+}
+html body .sidebar .nav-link[aria-current='page'] svg, html body .sidebar .nav-link.active svg { color: var(--accent) !important; }
+html body .sidebar .nav-link:not([aria-current='page']):hover { color: var(--ink) !important; }
+
+/* Lists inside a sheet are rows, not cards in a card: borderless, inset rounded hover, a hairline between. */
+html body .panel .task, html body .panel-flush .task {
+  border: 0 !important; border-radius: 10px !important; box-shadow: none !important;
+  margin: 0 8px !important; background: transparent !important; position: relative;
+}
+html body .panel .task + .task::before {
+  content: ''; position: absolute; left: 12px; right: 12px; top: -1px; height: 1px; background: var(--line);
+}
+html body .panel .task:hover { background: var(--surface-2) !important; }
+html body .task { border-color: var(--line) !important; border-radius: 10px; box-shadow: none; }
+html body .task-check { border-radius: 6px !important; }
+
+/* 자료함 header actions: a tidy grid on phones instead of clipped buttons */
+@media (max-width: 720px) {
+  html body .materials-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  html body .materials-actions > * { min-width: 0; width: 100%; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html body .materials-actions .materials-scan-button { grid-column: 1 / -1; }
+}
+
+/* Scan page mode tabs */
+.scan-modes { display: flex; gap: 3px; padding: 3px; margin: 0 0 12px; border-radius: 10px; background: var(--sunken); }
+.scan-modes button { flex: 1; border: 0; background: none; padding: 7px 8px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.scan-modes button[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
+.scan-modes-wrap { max-width: 520px; margin: 0 auto; }
+html body .pad-page { max-width: 900px; }
+html body .scan-modes-wrap:has(+ .pad-page) { max-width: 900px; }
+
+/* Sign-in: the page ground on the left, a white sheet on the right */
+html body .auth-art { background: var(--bg) !important; color: var(--ink) !important; border-right: 0 !important; box-shadow: inset -1px 0 0 var(--line) !important; }
+html body .auth-art::before, html body .auth-art::after { display: none !important; }
+html body .auth-form { background: var(--surface) !important; }
+html body .auth-form-inner, html body .auth-card { border: 0 !important; border-radius: 14px !important; box-shadow: var(--shadow-lift) !important; }
+
+@media (prefers-color-scheme: dark) {
+  html body .stat { background: var(--surface-2) !important; box-shadow: 0 0 0 1px var(--line) !important; }
+  html body .quick-add { background: var(--surface-2) !important; }
+  html body .home-day-pill:not([aria-pressed='true']):not(.is-today):not(.active) { background: transparent !important; }
+}
+/* The older dark layer tints each stat tile; keep them all quiet here too. */
+@media (prefers-color-scheme: dark) {
+  html body .stats > .stat:nth-child(n), html body .stats > :nth-child(n) { background: var(--surface-2) !important; box-shadow: 0 0 0 1px var(--line) !important; }
+}
