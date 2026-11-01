@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Flame, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
-  PlayCircle, School, Search, Settings, Table2, Timer,
+  PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck,
 } from 'lucide-react';
 import { api, get } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -37,6 +37,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       group: '학교',
       items: [
         { to: '/assessments', label: '수행평가·시험', icon: <ClipboardList /> },
+        { to: '/mock-exams', label: '실전 모의고사', icon: <ClipboardCheck /> },
         { to: '/grades', label: '내 성적', icon: <Table2 /> },
         { to: '/school', label: '학교 정보', icon: <School /> },
         { to: '/supplies', label: '준비물', icon: <Backpack /> },
