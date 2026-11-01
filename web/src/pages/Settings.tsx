@@ -11,6 +11,7 @@ import { Dialog, Field, Skeleton, useAction, useConfirm, useToast } from '../com
 import { createPasskey, passkeyError } from './Auth';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
+import { chime, customSound, setCustomSound } from '../components/ScanBurst';
 
 export default function SettingsPage() {
   const links = [
@@ -183,6 +184,24 @@ function AppleMove() {
   );
 }
 
+function SoundPicker() {
+  const toast = useToast();
+  const [has, setHas] = useState(() => Boolean(customSound()));
+  async function pick(file?: File) {
+    if (!file) return;
+    if (file.size > 1_000_000) { toast('1MB 이하의 소리 파일을 골라 주세요.', 'error'); return; }
+    const url = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+    try { setCustomSound(url); setHas(true); chime(0); toast('효과음을 바꿨어요.'); } catch (e) { toast((e as Error).message, 'error'); }
+  }
+  return (
+    <div className="row-wrap">
+      <label className="btn btn-sm">소리 파일 고르기<input type="file" hidden accept="audio/*,.mp3,.m4a,.wav,.caf,.aac" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
+      <button type="button" className="btn btn-sm" onClick={() => chime(0)}>들어 보기</button>
+      {has && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setCustomSound(null); setHas(false); toast('기본 소리로 돌렸어요.'); }}>기본 소리로</button>}
+    </div>
+  );
+}
+
 /** Set-once tools moved out of the everyday pages. */
 function Tools() {
   const [pad, setPad] = useState(padTimerOn);
@@ -205,6 +224,9 @@ function Tools() {
           <input type="checkbox" checked={pad} onChange={(e) => { setPadTimer(e.target.checked); setPad(e.target.checked); }} />
           패드로 쓰기 (폰으로 라벨을 찍으면 여기 타이머가 떠요)
         </label>
+      </Section>
+      <Section title="스캔·제출 효과음" desc="체크 표시가 그려질 때 나는 소리예요. 가진 소리 파일(mp3, m4a, wav · 1MB 이하)을 고르면 이 기기에서 그 소리로 바뀌어요.">
+        <SoundPicker />
       </Section>
     </>
   );

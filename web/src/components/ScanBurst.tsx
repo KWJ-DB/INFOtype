@@ -15,10 +15,44 @@ if (typeof window !== 'undefined') {
   window.addEventListener('touchend', unlock, { once: true, passive: true });
   window.addEventListener('pointerdown', unlock, { once: true, passive: true });
 }
+/** A sound file the user picked for this device (Settings → 이 기기), played instead of the built-in chime. */
+const SOUND_KEY = 'infotype.scanSound';
+let custom: AudioBuffer | null = null;
+let customFor = '';
+export function customSound(): string | null { try { return localStorage.getItem(SOUND_KEY); } catch { return null; } }
+export function setCustomSound(dataUrl: string | null) {
+  try { if (dataUrl) localStorage.setItem(SOUND_KEY, dataUrl); else localStorage.removeItem(SOUND_KEY); } catch { throw new Error('이 기기에 저장할 공간이 부족해요. 더 짧은 소리 파일을 골라 주세요.'); }
+  custom = null; customFor = '';
+}
+async function loadCustom(a: AudioContext) {
+  const url = customSound();
+  if (!url) return null;
+  if (custom && customFor === url) return custom;
+  // Decode the data URL by hand: the site's security policy blocks fetch() on data: addresses.
+  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  custom = await a.decodeAudioData(bytes.buffer);
+  customFor = url;
+  return custom;
+}
+// Decode early so the sound plays on time.
+if (typeof window !== 'undefined') setTimeout(() => { const a = audio(); if (a) void loadCustom(a).catch(() => undefined); }, 1500);
+
 export function chime(delay = 0) {
   const a = audio();
   if (!a) return;
   if (a.state === 'suspended') void a.resume().catch(() => undefined);
+  if (customSound()) {
+    void loadCustom(a).then((buf) => {
+      if (!buf) return;
+      const src = a.createBufferSource();
+      src.buffer = buf;
+      src.connect(a.destination);
+      src.start(a.currentTime + Math.max(0, delay - 0.05));
+    }).catch(() => undefined);
+    return;
+  }
   const t0 = a.currentTime + delay;
   const out = a.createGain();
   out.gain.value = 0.32;
