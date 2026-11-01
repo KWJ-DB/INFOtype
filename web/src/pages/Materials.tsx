@@ -921,11 +921,10 @@ function LinkCodeDialog({ code, items, onNew, onClose, onLinked }: { code: strin
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = true }: { onCode: (code: string, viaCamera: boolean) => void; onPhoto?: (video: HTMLVideoElement) => Promise<void>; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
+export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = true }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
-  const [reading, setReading] = useState(false);
   const [focusDistance, setFocusDistance] = useState<number | null>(null);
   const done = useRef(false);
   const handler = useRef(onCode);
@@ -994,13 +993,6 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
         </label>
       )}
       {error && <p className="small danger-text">{error}</p>}
-      {onPhoto && !error && (
-        <button type="button" className="btn btn-block" disabled={reading} onClick={async () => {
-          if (!video.current) return;
-          setReading(true);
-          try { await onPhoto(video.current); } finally { setReading(false); }
-        }}><Camera /> {reading ? '페이지 글자 읽는 중… (처음엔 몇 초 걸려요)' : '라벨이 없으면: 첫 장이나 표지를 비추고 글자로 찾기'}</button>
-      )}
       {manualEntry && <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(codeFromScan(typed), false); }}>
         <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="무작위 코드 또는 ISBN" aria-label="코드 직접 입력" />
         <button className="btn">찾기</button>
