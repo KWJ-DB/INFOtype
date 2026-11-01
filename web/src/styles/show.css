@@ -340,3 +340,54 @@ html body .pad-page .pad-launch-orbit { display: none !important; animation: non
 @media (prefers-reduced-motion: reduce) {
   .pad-scan-confirmation { animation: none !important; }
 }
+
+
+/* Final mobile polish: never draw a scanning laser; center page-level tab controls. */
+html body .scan-page .scan-box::before,
+html body .scan-page .scan-box::after,
+html body .scan-page .scan-line,
+html body .scan-page .scan-frame::before,
+html body .scan-page .scan-frame::after,
+html body .scan-page .scan-sweep,
+html body .scan-page .scan-laser {
+  display: none !important;
+  content: none !important;
+  animation: none !important;
+}
+html body .scan-page .scan-frame {
+  animation: none !important;
+  box-shadow: 0 0 0 999px rgba(5, 12, 22, .22) !important;
+}
+html body .segmented,
+html body .scan-modes,
+html body .schedule-tabs,
+html body .settings-nav {
+  justify-content: center !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+html body .tasks-page > .segmented {
+  display: flex !important;
+  width: min(100%, 520px) !important;
+}
+html body .tasks-page > .segmented > button {
+  flex: 1 1 0;
+  justify-content: center;
+  text-align: center;
+}
+html body .schedule-tabs {
+  display: flex !important;
+  width: fit-content !important;
+  max-width: 100%;
+  align-self: center !important;
+}
+html body .settings-nav {
+  align-self: center;
+}
+@media (max-width: 899px) {
+  html body .settings-nav {
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto !important;
+  }
+}
