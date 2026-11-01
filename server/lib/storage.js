@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import { upstream } from './errors.js';
+import { logger } from './logger.js';
 
 /**
  * Private object storage. Supabase Storage in production (service-role key,
@@ -29,12 +30,38 @@ export async function putObject(/** @type {string} */ objectPath, /** @type {Buf
     await fs.writeFile(full, body);
     return;
   }
-  const res = await fetch(supabaseObjectUrl(objectPath), {
+  const send = () => fetch(supabaseObjectUrl(objectPath), {
     method: 'POST',
     headers: { ...authHeaders(), 'Content-Type': contentType, 'x-upsert': 'true' },
     body: new Uint8Array(body),
   });
-  if (!res.ok) throw upstream(`파일 저장소 업로드에 실패했습니다. (${res.status})`);
+  let res = await send();
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    // A missing bucket comes back as 400 "Bucket not found": make it once (private), then try again.
+    if (/bucket not found/i.test(detail) && (await ensureBucket())) res = await send();
+    if (!res.ok) {
+      const again = res.bodyUsed ? detail : await res.text().catch(() => detail);
+      logger.error({ status: res.status, detail: again.slice(0, 300), objectPath }, 'storage upload failed');
+      let why = '';
+      try { why = String(JSON.parse(again).message || JSON.parse(again).error || ''); } catch { /* not JSON */ }
+      throw upstream(`파일 저장소 업로드에 실패했습니다. (${res.status}${why ? `: ${why.slice(0, 80)}` : ''})`);
+    }
+  }
+}
+
+let bucketMade = false;
+async function ensureBucket() {
+  if (bucketMade) return true;
+  const res = await fetch(`${storage.supabaseUrl}/storage/v1/bucket`, {
+    method: 'POST',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: storage.bucket, name: storage.bucket, public: false, file_size_limit: 104857600 }),
+  });
+  const text = await res.text().catch(() => '');
+  bucketMade = res.ok || /already exists|Duplicate/i.test(text);
+  if (!bucketMade) logger.error({ status: res.status, detail: text.slice(0, 300) }, 'storage bucket create failed');
+  return bucketMade;
 }
 
 /** @returns {Promise<Buffer | null>} */
