@@ -89,7 +89,7 @@ function overlap(/** @type {Set<string>} */ a, /** @type {Set<string>} */ b) {
 const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /** Prefix-free 12-character random ID, grouped for a clean, readable label. */
-function randomMaterialCode() {
+export function randomMaterialCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   const raw = Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
   return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;

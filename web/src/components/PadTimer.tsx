@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../lib/api';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
+import { scanBurst } from './ScanBurst';
+import { mockLimit } from '../lib/mockLimits';
 
 const KEY = 'infotype.padTimer';
 /** An iPad (or another big touch screen) shows the timer by itself; any device can turn it on or off. */
@@ -36,15 +38,21 @@ export function PadTimerHost() {
     refetchInterval: on ? 3000 : false,
     refetchIntervalInBackground: false,
   });
+  const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });
+  const exam = active ? exams?.find((x) => x.material_id === active.material_id) : undefined;
   const [hidden, setHidden] = useState<string | null>(null);
   useEffect(() => { if (!active) setHidden(null); }, [active]);
+  const seen = useRef<string | null>(null);
+  useEffect(() => { if (active && seen.current !== active.id) { seen.current = active.id; scanBurst(active.title); } if (!active) seen.current = null; }, [active]);
   if (!on || !active || hidden === active.id || window.location.pathname === '/scan') return null;
   return (
     <FocusMode
       title={active.title}
       startedAt={active.started_at}
       onClose={() => setHidden(active.id)}
-      onFinish={() => { setHidden(active.id); navigate('/scan'); }}
+      limit={exam ? mockLimit(exam.subject) : undefined}
+      finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
+      onFinish={() => { setHidden(active.id); navigate(exam ? `/mock-exams?grade=${exam.id}` : '/scan'); }}
     />
   );
 }

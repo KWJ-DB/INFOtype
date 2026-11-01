@@ -9,7 +9,7 @@ const PLANS: Plan[] = [null, { label: '25·5', work: 25, rest: 5 }, { label: '50
  * 집중 모드: the whole screen is the clock. Optional 뽀모도로 (25분 공부·5분 휴식, or 50·10) counted from when the
  * sitting started, the screen kept on while it is open, and a note when you come back from another app.
  */
-export function FocusMode({ title, startedAt, onClose, onFinish }: { title: string; startedAt: string; onClose: () => void; onFinish?: () => void }) {
+export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel }: { title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string }) {
   const [now, setNow] = useState(Date.now());
   const [plan, setPlan] = useState<Plan>(() => { try { const v = localStorage.getItem('infotype.pomodoro'); return PLANS.find((p) => p?.label === v) ?? null; } catch { return null; } });
   const [away, setAway] = useState<number | null>(null);
@@ -51,6 +51,8 @@ export function FocusMode({ title, startedAt, onClose, onFinish }: { title: stri
     phaseLeft = working ? plan.work * 60 - into : len - into;
     pct = working ? into / (plan.work * 60) : (into - plan.work * 60) / (plan.rest * 60);
   }
+  const buzzed = useRef(false);
+  useEffect(() => { if (limit && sec >= limit * 60 && !buzzed.current) { buzzed.current = true; navigator.vibrate?.([300, 150, 300, 150, 300]); } }, [limit, sec]);
   // A short buzz when 집중 turns into 휴식 and back.
   useEffect(() => {
     if (!plan) return;
@@ -62,7 +64,14 @@ export function FocusMode({ title, startedAt, onClose, onFinish }: { title: stri
     <div className={`focus-mode${plan && phase === '휴식' ? ' rest' : ''}`} role="dialog" aria-label="집중 모드">
       <button className="focus-close" onClick={onClose} aria-label="집중 모드 닫기"><X /></button>
       <div className="focus-title">{title}</div>
-      {plan ? (
+      {limit ? (
+        <>
+          <div className="focus-phase">{sec < limit * 60 ? `제한시간 ${limit}분` : '시간 끝'}</div>
+          <div className={`focus-clock${sec >= limit * 60 ? ' over' : ''}`}>{sec < limit * 60 ? fmt(limit * 60 - sec) : `+${fmt(sec - limit * 60)}`}</div>
+          <div className="focus-bar"><i style={{ width: `${Math.min(100, Math.round((sec / (limit * 60)) * 100))}%`, background: sec >= limit * 60 ? '#ff6b6b' : undefined }} /></div>
+          <div className="focus-sub">{sec < limit * 60 ? `지난 시간 ${fmt(sec)}` : '답안지를 사진으로 찍어 제출해 주세요'}</div>
+        </>
+      ) : plan ? (
         <>
           <div className="focus-phase">{phase} · {cycle}번째</div>
           <div className="focus-clock">{fmt(phaseLeft)}</div>
@@ -73,14 +82,14 @@ export function FocusMode({ title, startedAt, onClose, onFinish }: { title: stri
         <div className="focus-clock">{fmt(sec)}</div>
       )}
       {away != null && <p className="focus-away" onClick={() => setAway(null)}>다른 앱에 {away || 1}분 있었어요. 다시 집중!</p>}
-      <div className="focus-plans" role="radiogroup" aria-label="뽀모도로">
+      {!limit && <div className="focus-plans" role="radiogroup" aria-label="뽀모도로">
         {PLANS.map((p) => (
           <button key={p?.label ?? 'off'} role="radio" aria-checked={plan?.label === p?.label} onClick={() => { setPlan(p); try { localStorage.setItem('infotype.pomodoro', p?.label ?? ''); } catch { /* ignore */ } }}>
             {p ? `${p.work}분·${p.rest}분` : '타이머만'}
           </button>
         ))}
-      </div>
-      <button className="focus-done" onClick={onFinish ?? onClose}>끝내러 가기</button>
+      </div>}
+      <button className="focus-done" onClick={onFinish ?? onClose}>{finishLabel ?? '끝내러 가기'}</button>
     </div>,
     document.body,
   );

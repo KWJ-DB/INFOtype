@@ -64,7 +64,7 @@ export function createApp() {
     }),
   );
   app.use(requestLog);
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: '8mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
   const PgStore = /** @type {ReturnType<typeof PgSession>} */ (cachedStore(PgSession(session)));

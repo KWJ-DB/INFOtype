@@ -8,6 +8,10 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { deleteObject, getObject, putObject } from '../lib/storage.js';
 import { parseKeyPdf } from '../lib/keypdf.js';
+import { randomMaterialCode } from './materials.js';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import QRCode from 'qrcode';
+import bwipjs from 'bwip-js';
 
 const router = Router();
 const schema = z.object({
@@ -192,6 +196,87 @@ router.post('/import-kice', async (req, res) => {
 });
 router.get('/import-kice/status', (req, res) => res.json(jobs.get(req.session.userId) ?? { total: 0, done: 0, running: false }));
 
+/** The label address printed as a QR: scanning it starts this paper's sitting. */
+async function labelFor(/** @type {string} */ userId, /** @type {string} */ code) {
+  const u = await one('SELECT calendar_token FROM users WHERE id=$1', [userId]);
+  return `${config.baseUrl}/s/${u?.calendar_token}?c=${encodeURIComponent(code)}`;
+}
+const KICE_FILE = /^https:\/\/www\.suneung\.re\.kr\/boardCnts\/fileDown\.do\?fileSeq=/;
+/** One printable PDF: the paper (barcode stamped on its first page, QR on the answer card) followed by the answer card. */
+async function buildPrintPdf(/** @type {any} */ row, /** @type {string} */ labelUrl, /** @type {string} */ code) {
+  const omr = row.omr_object ? await getObject(row.omr_object) : null;
+  const paperBytes = row.paper_object && row.paper_object.endsWith('.pdf') ? await getObject(row.paper_object) : null;
+  const doc = paperBytes ? await PDFDocument.load(paperBytes, { ignoreEncryption: true }) : await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const qrPng = await QRCode.toBuffer(labelUrl, { type: 'png', margin: 1, width: 360, errorCorrectionLevel: 'M' });
+  const qr = await doc.embedPng(qrPng);
+  const barPng = await bwipjs.toBuffer({ bcid: 'code128', text: code, scale: 4, height: 12, includetext: false, paddingwidth: 6, paddingheight: 2, backgroundcolor: 'FFFFFF' });
+  const bar = await doc.embedPng(barPng);
+  /** Paper: a barcode box (code printed under it) at the top right of page 1. */
+  const stampBarcode = (/** @type {import('pdf-lib').PDFPage} */ page, /** @type {number} */ x, /** @type {number} */ y) => {
+    const w = 118, h = 40;
+    page.drawRectangle({ x, y, width: w, height: h, color: rgb(1, 1, 1), borderColor: rgb(0, 0, 0), borderWidth: 0.8 });
+    page.drawImage(bar, { x: x + 4, y: y + 13, width: w - 8, height: h - 17 });
+    page.drawText(code, { x: x + 6, y: y + 4, size: 7, font, color: rgb(0, 0, 0) });
+  };
+  /** Answer card: a QR box at the bottom centre. */
+  const stampQr = (/** @type {import('pdf-lib').PDFPage} */ page, /** @type {number} */ x, /** @type {number} */ y) => {
+    const w = 74, h = 86;
+    page.drawRectangle({ x, y, width: w, height: h, color: rgb(1, 1, 1), borderColor: rgb(0, 0, 0), borderWidth: 0.8 });
+    page.drawImage(qr, { x: x + 4, y: y + 16, width: w - 8, height: w - 8 });
+    page.drawText(code, { x: x + 5, y: y + 5, size: 6.5, font, color: rgb(0, 0, 0) });
+  };
+  if (paperBytes) {
+    const first = doc.getPage(0);
+    const { width, height } = first.getSize();
+    stampBarcode(first, width - 118 - 14, height - 40 - 14);
+  }
+  if (omr) {
+    const img = await doc.embedPng(omr);
+    const page = doc.addPage([841.89, 595.28]);
+    page.drawImage(img, { x: 0, y: 0, width: 841.89, height: 595.28 });
+    stampQr(page, 841.89 / 2 - 37, 8);
+  } else if (!paperBytes) throw badRequest('인쇄할 파일이 없어요.');
+  return Buffer.from(await doc.save());
+}
+/** Make sure the paper's files are on our storage (older entries only hold the link). */
+async function ensureStored(/** @type {string} */ userId, /** @type {any} */ row) {
+  if (row.paper_object || !KICE_FILE.test(row.source_url || '')) return row;
+  await storeFiles(userId, row.id, row.source_url, KICE_FILE.test(row.answer_url || '') ? row.answer_url : '');
+  return one('SELECT * FROM mock_exam_records WHERE id=$1', [row.id]);
+}
+/** The answer card picture, drawn by the browser, kept for printing. */
+router.post('/:id/omr-image', async (req, res) => {
+  const b = parse(z.object({ png: z.string().min(100).max(5_000_000) }), req.body);
+  const row = await one('SELECT id, omr_object FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!row) throw notFound('모의고사를 찾을 수 없어요.');
+  const buf = Buffer.from(b.png.replace(/^data:image\/png;base64,/, ''), 'base64');
+  if (buf.subarray(1, 4).toString() !== 'PNG') throw badRequest('PNG 그림이 아니에요.');
+  const object = `mock/${req.session.userId}/${row.id}-omr.png`;
+  await deleteObject(row.omr_object).catch(() => undefined);
+  await putObject(object, buf, 'image/png');
+  await exec('UPDATE mock_exam_records SET omr_object=$3 WHERE id=$1 AND user_id=$2', [row.id, req.session.userId, object]);
+  res.json({ ok: true });
+});
+/** 출력: puts the paper in 자료함 (with its code), and returns a link to paper + QR + answer card as one PDF. */
+router.post('/:id/print', async (req, res) => {
+  const userId = req.session.userId;
+  let row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  if (!row) throw notFound('모의고사를 찾을 수 없어요.');
+  if (!row.omr_object) throw badRequest('답안지 그림이 아직 없어요.');
+  row = await ensureStored(userId, row);
+  let code = row.material_id ? (await one('SELECT code FROM materials WHERE id=$1 AND user_id=$2', [row.material_id, userId]))?.code : null;
+  if (!code) {
+    for (let i = 0; i < 8 && !code; i++) {
+      const id = uuid();
+      const made = await one(`INSERT INTO materials(id,user_id,kind,code,title,subject,received_on) VALUES($1,$2,'print',$3,$4,$5,CURRENT_DATE) ON CONFLICT (user_id, code) DO NOTHING RETURNING id, code`, [id, userId, randomMaterialCode(), row.title, row.subject]);
+      if (made) { code = made.code; await exec('UPDATE mock_exam_records SET material_id=$3 WHERE id=$1 AND user_id=$2', [row.id, userId, made.id]); }
+    }
+    if (!code) throw badRequest('코드를 만들지 못했어요. 다시 시도해 주세요.');
+  }
+  const exp = Date.now() + 15 * 60_000;
+  res.json({ url: `/api/mock-files/${row.id}/print?e=${exp}&s=${sign(row.id, 'print', exp)}`, code, hasPaper: Boolean(row.paper_object && row.paper_object.endsWith('.pdf')) });
+});
 const sign = (/** @type {string} */ id, /** @type {string} */ kind, /** @type {number} */ exp) => crypto.createHmac('sha256', config.sessionSecret).update(`${id}:${kind}:${exp}`).digest('hex').slice(0, 32);
 /** A short-lived link to a stored file that works without signing in (for opening it in Safari from the home-screen app). */
 router.post('/:id/link/:kind', async (req, res) => {
@@ -205,8 +290,19 @@ router.post('/:id/link/:kind', async (req, res) => {
 export async function serveMockFile(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
   const { id, kind } = req.params;
   const exp = Number(req.query.e);
-  const ok = (kind === 'paper' || kind === 'key') && exp > Date.now() && crypto.timingSafeEqual(Buffer.from(sign(id, kind, exp)), Buffer.from(String(req.query.s ?? '').padEnd(32, '-').slice(0, 32)));
+  const ok = (kind === 'paper' || kind === 'key' || kind === 'print') && exp > Date.now() && crypto.timingSafeEqual(Buffer.from(sign(id, kind, exp)), Buffer.from(String(req.query.s ?? '').padEnd(32, '-').slice(0, 32)));
   if (!ok) return void res.status(403).send('링크가 만료됐어요.');
+  if (kind === 'print') {
+    const full = await one('SELECT * FROM mock_exam_records WHERE id=$1', [id]);
+    if (!full) return void res.status(404).send('파일이 없어요.');
+    const code = full.material_id ? (await one('SELECT code FROM materials WHERE id=$1', [full.material_id]))?.code ?? '' : '';
+    const pdf = await buildPrintPdf(full, await labelFor(full.user_id, code), code).catch(() => null);
+    if (!pdf) return void res.status(404).send('인쇄 파일을 만들지 못했어요.');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(`${full.title} 인쇄용.pdf`)}`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return void res.send(pdf);
+  }
   const row = await one(`SELECT ${kind}_object AS o, title FROM mock_exam_records WHERE id=$1`, [id]);
   const body = row?.o ? await getObject(row.o) : null;
   if (!body) return void res.status(404).send('파일이 없어요.');
@@ -253,8 +349,8 @@ router.patch('/:id', async (req, res) => {
   res.json(row);
 });
 router.delete('/:id', async (req, res) => {
-  const old = await one('SELECT paper_object, key_object FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
-  if (old) { await deleteObject(old.paper_object).catch(() => undefined); await deleteObject(old.key_object).catch(() => undefined); }
+  const old = await one('SELECT paper_object, key_object, omr_object FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (old) { await deleteObject(old.paper_object).catch(() => undefined); await deleteObject(old.key_object).catch(() => undefined); await deleteObject(old.omr_object).catch(() => undefined); }
   if (!(await exec('DELETE FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('모의고사를 찾을 수 없어요.');
   res.json({ ok: true });
 });

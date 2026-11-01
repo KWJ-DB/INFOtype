@@ -8,6 +8,7 @@ import { CheckCircle2, ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
+import { scanBurst } from '../components/ScanBurst';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
@@ -162,6 +163,7 @@ function RemoteScanner({ linked }: { linked: boolean }) {
     if (active) { toast(`패드에서 '${active.title}' 공부를 먼저 끝내 주세요.`, 'error'); return; }
     await client.start(m.id);
     navigator.vibrate?.([40, 60, 40]);
+    scanBurst(m.title);
     setDone(`${m.title} · 패드에서 시작했어요`);
     void qc.invalidateQueries({ queryKey: ['material-active'] });
   }
@@ -220,7 +222,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const running = await client.active().catch(() => null);
       const m = await client.lookup(code).catch(() => null);
       if (m && !running) {
-        try { await client.start(m.id); navigator.vibrate?.([40, 60, 40]); toast(`${m.title} 시작했어요.`); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { /* fall back to the normal screen */ }
+        try { await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { /* fall back to the normal screen */ }
       }
       await onCode(code, true);
     })();
@@ -253,6 +255,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
 
   async function start(m: Material) {
     if (await run(() => client.start(m.id))) {
+      scanBurst(m.title);
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
     }

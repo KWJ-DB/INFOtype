@@ -12,6 +12,7 @@ function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ defa
 import { QrStepUpHost } from './components/QrStepUp';
 import { ActiveSittingBar } from './pages/materials-common';
 import { PadTimerHost } from './components/PadTimer';
+import { ScanBurstHost } from './components/ScanBurst';
 import { post } from './lib/api';
 import { Shell } from './components/Shell';
 import { AuthPage } from './pages/Auth';
@@ -139,7 +140,7 @@ export function App() {
   if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
   // Quick scan by secret link (from the quick timetable): no sign-in, only the scan actions.
   const scanLink = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
-  if (scanLink) return <div className="main scan-public"><Suspense fallback={<PageFallback />}><ScanStudy token={scanLink[1]} /></Suspense></div>;
+  if (scanLink) return <div className="main scan-public"><ScanBurstHost /><Suspense fallback={<PageFallback />}><ScanStudy token={scanLink[1]} /></Suspense></div>;
 
   if (isLoading || locking) return <div className="main"><PageFallback /></div>;
   if (error) {
@@ -200,6 +201,7 @@ export function App() {
       <QrStepUpHost />
       <ActiveSittingBar />
       <PadTimerHost />
+      <ScanBurstHost />
       <Shell>
         <Suspense fallback={<PageFallback />}>
           <Routes>

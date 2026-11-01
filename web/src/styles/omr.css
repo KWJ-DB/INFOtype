@@ -64,3 +64,5 @@
   .omr-print-page, .omr-zoom { zoom: 1 !important; padding: 0 !important; background: #fff !important; }
   @page { size: A4 landscape; margin: 0; }
 }
+
+.omr-render { position: fixed; left: 0; top: 0; z-index: -1; opacity: 0; pointer-events: none; }
