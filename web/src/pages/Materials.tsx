@@ -867,7 +867,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         toast('연결했어요. 저장하면 이 코드로도 찾아요.');
       }} />}
       {scanIsbn && <ScanDialog title="책 뒤 ISBN 바코드 찍기" onClose={() => setScanIsbn(false)} onCode={(code: string) => { setScanIsbn(false); set('isbn', code); void fillFromIsbn(code); }} />}
-    {coverCameraOpen && <CameraCapture title="책 표지 촬영" onClose={() => setCoverCameraOpen(false)} onCapture={(data) => {
+    {coverCameraOpen && <CameraCapture title="책 표지 촬영" onClose={() => setCoverCameraOpen(false)} onCapture={(data: string) => {
       const blob = new Blob([Uint8Array.from(atob(data.split(',')[1] ?? ''), (ch) => ch.charCodeAt(0))], { type: 'image/jpeg' });
       const file = new File([blob], 'cover.jpg', { type: 'image/jpeg' });
       void coverJpeg(file).then((shot) => { setCoverPhoto(shot.data); set('cover_sig', shot.sig); }).catch(() => toast('사진을 처리하지 못했어요.', 'error'));
