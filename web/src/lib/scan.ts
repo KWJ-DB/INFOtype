@@ -167,9 +167,9 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   let stopped = false;
   let frame = 0;
-  // In continuous mode, emit each distinct label once until the scanner is closed.
+  // In continuous mode, a label held in view counts once; the same label can be read again after a short pause.
   const continuous = options.continuous === true;
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
 
   /** Draw part of the frame (fractions of the picture), at most `maxW` pixels wide, optionally turned 90°. */
   const grab = (x: number, y: number, w: number, h: number, maxW: number, turn = false, upscale = false) => {
@@ -222,10 +222,9 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
           onHit(clean);
           return;
         }
-        if (!seen.has(clean)) {
-          seen.add(clean);
-          onHit(clean);
-        }
+        const at = seen.get(clean) ?? 0;
+        if (Date.now() - at > 4000) onHit(clean);
+        seen.set(clean, Date.now());
       }
     }
     setTimeout(() => void tick(), scanDelayMs);

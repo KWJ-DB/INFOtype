@@ -488,3 +488,59 @@ html body .login-welcome h1, html body .login-welcome p { color: #fff !important
 .omr-cam-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .5); color: #fff; display: grid; place-items: center; }
 .omr-cam-hint { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); left: 16px; right: 16px; margin: 0; text-align: center; color: #fff; font-size: 15px; font-weight: 600; text-shadow: 0 1px 6px rgb(0 0 0 / .6); }
 @media (prefers-reduced-motion: reduce) { .omr-cam-line { animation: none; } }
+
+/* 채점 화면: 실제 OMR 답란처럼 */
+.grade-top { display: flex; gap: 8px; align-items: stretch; }
+.grade-top .grade-cam { flex: 1; min-height: 48px; font-size: 15px; }
+.gs-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 12px 14px; border-radius: 14px; background: var(--sunken, #f2f3f5); font-size: 14px; }
+.gs-sum b { font-size: 22px; font-weight: 800; }
+.gs-sum .muted { margin-left: auto; }
+.gsheet { --om: #d6337a; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; max-height: 52vh; overflow: auto; padding: 2px; }
+.gs-col { border: 1.5px solid var(--om); border-radius: 10px; overflow: hidden; background: #fff; }
+.gs-row { position: relative; display: grid; grid-template-columns: 34px 1fr; align-items: center; min-height: 34px; border-bottom: 1px solid color-mix(in srgb, var(--om) 30%, transparent); }
+.gs-row:nth-child(5n) { border-bottom: 1.5px solid var(--om); }
+.gs-row:last-child { border-bottom: 0; }
+.gs-row > b { align-self: stretch; display: grid; place-items: center; background: color-mix(in srgb, var(--om) 12%, #fff); color: var(--om); font-size: 13px; font-weight: 800; border-right: 1px solid color-mix(in srgb, var(--om) 35%, transparent); }
+.gs-bubbles { display: flex; justify-content: space-around; padding: 3px 6px; }
+.gs-bubbles button { width: 19px; height: 27px; padding: 0; border: 1.3px solid var(--om); border-radius: 50%; background: #fff; color: var(--om); font-size: 11px; font-weight: 700; line-height: 1; transition: background .12s, color .12s; }
+.gs-bubbles button.on { background: #111; border-color: #111; color: #111; }
+.gs-short { margin: 3px 8px; height: 26px; border: 1.3px solid var(--om); border-radius: 6px; padding: 0 8px; font-size: 14px; font-weight: 700; width: calc(100% - 16px); background: #fff; color: #111; }
+.gs-row.right > b { background: color-mix(in srgb, #30d158 22%, #fff); color: #138a3c; }
+.gs-row.wrong > b { background: color-mix(in srgb, #ff3b30 18%, #fff); color: #d70015; }
+.gs-row em { position: absolute; right: 4px; top: 2px; font-style: normal; font-size: 10px; font-weight: 800; color: #d70015; }
+.grade-key summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 0; }
+.grade-key .omr-key { margin-top: 8px; }
+.grade-foot { justify-content: flex-end; }
+@media (prefers-color-scheme: dark) { .gs-col, .gs-bubbles button, .gs-short { background: #fff; } }
+
+/* 오답 모아보기 */
+.note-filters { display: grid; gap: 8px; }
+.note-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; max-height: 60vh; overflow: auto; padding: 2px; }
+.note-card { border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+.note-card header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.note-card header b { font-size: 14px; }
+.note-reveal { margin-left: auto; border: 0; border-radius: 999px; padding: 5px 11px; background: var(--sunken, #f2f3f5); font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.note-reveal em { font-style: normal; color: #d70015; }
+.qview { position: relative; min-height: 120px; padding: 6px; background: #fff; }
+.qview-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: #888; }
+.note-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.note-foot .btn-primary { flex: 1; }
+.grade-opts { gap: 8px; }
+.grade-opts .select { flex: 0 1 auto; width: auto; min-width: 120px; }
+.gres { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; max-height: 46vh; overflow: auto; }
+.gres-c { position: relative; display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 10px; background: var(--sunken, #f2f3f5); font-size: 13px; }
+.gres-c b { color: var(--muted); font-weight: 700; min-width: 18px; }
+.gres-c i { font-style: normal; font-weight: 800; }
+.gres-c.right { background: color-mix(in srgb, #30d158 16%, var(--surface)); }
+.gres-c.wrong { background: color-mix(in srgb, #ff3b30 14%, var(--surface)); }
+.gres-c.wrong i { color: #d70015; text-decoration: line-through; }
+.gres-c em { margin-left: auto; font-style: normal; font-weight: 800; color: #138a3c; }
+.gres-empty { display: grid; place-items: center; gap: 8px; padding: 28px 12px; border: 1.5px dashed var(--line); border-radius: 16px; color: var(--muted); text-align: center; }
+.gres-empty svg { width: 30px; height: 30px; }
+.gres-empty p { margin: 0; font-size: 14px; }
+html body .mock-page > .mock-stats, html body .mock-page > .mock-actions, html body .mock-page > .mock-list { max-width: 900px; }
+html body .mock-page > .mock-actions > button { gap: 6px; }
+.note-list { align-content: start; grid-auto-rows: max-content; }
+.gres { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
+.gres-c { white-space: nowrap; }
+@media (max-width: 560px) { .note-foot { flex-direction: column; } .note-foot > * { width: 100%; } .grade-foot { flex-direction: column-reverse; } .grade-foot > .btn { width: 100%; } }

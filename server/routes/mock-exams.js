@@ -12,7 +12,7 @@ import { randomMaterialCode } from './materials.js';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import bwipjs from 'bwip-js';
 import { unzipSync } from 'fflate';
-import { buildWrongNote, locateQuestions, regionFor } from '../lib/wrongNote.js';
+import { buildWrongNote, locateQuestions, questionPdf, regionFor } from '../lib/wrongNote.js';
 
 const router = Router();
 const schema = z.object({
@@ -419,11 +419,39 @@ async function wrongItems(/** @type {string} */ userId) {
   const out = [];
   for (const r of rows) {
     const key = /** @type {number[]} */ (r.answer_key ?? []), mine = /** @type {number[]} */ (r.answers ?? []);
-    key.forEach((a, i) => { if (a && mine[i] !== a) out.push({ id: r.id, title: r.title, subject: r.subject, grade: r.grade, exam_year: r.exam_year, exam_month: r.exam_month, q: i + 1, answer: a, mine: mine[i] ?? 0, hasPaper: Boolean(r.paper_object?.endsWith('.pdf')) }); });
+    key.forEach((a, i) => { if (a && mine[i] !== a) out.push({ id: r.id, title: r.title, subject: r.subject, grade: r.grade, exam_year: r.exam_year, exam_month: r.exam_month, q: i + 1, answer: a, mine: mine[i] ?? 0, hasPaper: Boolean(r.paper_object?.endsWith('.pdf')) && !String(r.title).startsWith('오답 노트') }); });
   }
   return out;
 }
 router.get('/wrong', async (req, res) => res.json(await wrongItems(req.session.userId)));
+/** Recently opened papers with their question map, so flipping through 오답 does not re-download each time. */
+/** @type {Map<string, { at: number, bytes: Uint8Array, sets: any, type: string, elective: number }>} */
+const paperCache = new Map();
+async function paperFor(/** @type {string} */ userId, /** @type {string} */ id) {
+  const hit = paperCache.get(id);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit;
+  const row = await one('SELECT paper_object, key_type, key_elective FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
+  if (!row?.paper_object?.endsWith('.pdf')) return null;
+  const buf = await loadMock(userId, row.paper_object);
+  if (!buf) return null;
+  const bytes = new Uint8Array(buf);
+  const entry = { at: Date.now(), bytes, sets: await locateQuestions(bytes).catch(() => []), type: row.key_type || '홀수', elective: row.key_elective ?? 0 };
+  paperCache.set(id, entry);
+  while (paperCache.size > 4) paperCache.delete(paperCache.keys().next().value ?? '');
+  return entry;
+}
+/** One wrong question, cut from its paper, as a small PDF the app draws. */
+router.get('/:id/question/:q', async (req, res) => {
+  const q = Number(req.params.q);
+  if (!Number.isInteger(q) || q < 1 || q > 100) throw badRequest('문항 번호가 이상해요.');
+  const paper = await paperFor(req.session.userId, req.params.id);
+  if (!paper) throw notFound('시험지 파일이 없어요.');
+  const regions = regionFor(paper.sets, q, paper.type, paper.elective);
+  if (!regions) throw notFound('시험지에서 이 문항을 찾지 못했어요.');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Cache-Control', 'private, max-age=600');
+  res.send(await questionPdf(paper.bytes, regions));
+});
 /** @type {Map<string, { userId: string, ids: string[], subjects: string[], grades: number[], exp: number }>} */
 const notes = new Map();
 router.post('/wrong-note', async (req, res) => {
@@ -435,6 +463,61 @@ router.post('/wrong-note', async (req, res) => {
   for (const [k, v] of notes) if (v.exp < Date.now()) notes.delete(k);
   notes.set(token, { userId: req.session.userId, ...b, exp });
   res.json({ url: `/api/mock-files/note/${token}`, count: items.length });
+});
+/** Where each wrong question goes on the subject's own OMR card. 수학 keeps 단답형 in the 단답형 boxes. */
+function omrSlots(/** @type {string} */ subject) {
+  const range = (/** @type {number} */ a, /** @type {number} */ b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  if (subject === '수학') return { obj: [...range(1, 15), ...range(23, 28)], short: [...range(16, 22), 29, 30] };
+  return { obj: range(1, ['국어', '영어'].includes(subject) ? 45 : 20), short: /** @type {number[]} */ ([]) };
+}
+const isShortQ = (/** @type {string} */ subject, /** @type {number} */ q) => subject === '수학' && ((q >= 16 && q <= 22) || q >= 29);
+/** Turn the chosen wrong questions into 오답 노트 exams (one per 과목, split when the card is full): paper + key + OMR + QR like any exam. */
+router.post('/wrong-note/exam', async (req, res) => {
+  const userId = req.session.userId;
+  const b = parse(z.object({ subjects: z.array(zText(40)).max(40).default([]), grades: z.array(zInt(1, 3)).max(3).default([]) }), req.body);
+  const all = (await wrongItems(userId)).filter((w) => w.hasPaper && !w.title.startsWith('오답 노트') && (!b.subjects.length || b.subjects.includes(w.subject)) && (!b.grades.length || b.grades.includes(w.grade)));
+  if (!all.length) throw badRequest('만들 오답이 없어요.');
+  const owner = (await one('SELECT display_name FROM users WHERE id=$1', [userId]))?.display_name ?? '';
+  const today = new Date(Date.now() + 9 * 3600_000);
+  const stamp = `${today.getUTCMonth() + 1}.${today.getUTCDate()}`;
+  /** @type {string[]} */ const made = [];
+  for (const subject of [...new Set(all.map((w) => w.subject))]) {
+    const list = all.filter((w) => w.subject === subject);
+    /** @type {{ w: typeof list[number], slot: number }[][]} */ const chunks = [];
+    let cur = /** @type {{ w: typeof list[number], slot: number }[]} */ ([]), free = omrSlots(subject);
+    for (const w of list) {
+      const short = isShortQ(w.subject, w.q) || w.answer > 5;
+      let pool = short ? free.short : free.obj;
+      if (!pool.length) { chunks.push(cur); cur = []; free = omrSlots(subject); pool = short ? free.short : free.obj; }
+      if (!pool.length) continue;
+      cur.push({ w, slot: /** @type {number} */ (pool.shift()) });
+    }
+    if (cur.length) chunks.push(cur);
+    for (const [ci, chunk] of chunks.entries()) {
+      chunk.sort((a, b2) => a.slot - b2.slot);
+      const items = [];
+      for (const { w, slot } of chunk) {
+        const paper = await paperFor(userId, w.id);
+        const regions = paper ? regionFor(paper.sets, w.q, paper.type, paper.elective) : null;
+        if (!paper || !regions) continue;
+        items.push({ source: w.title.replace(` ${w.subject}`, ''), q: w.q, answer: w.answer, mine: w.mine, subject, group: subject, paper: paper.bytes, regions, slot });
+      }
+      if (!items.length) continue;
+      const key = Array.from({ length: Math.max(...items.map((i) => i.slot)) }, () => 0);
+      for (const it of items) key[it.slot - 1] = it.answer;
+      const id = uuid();
+      const title = `오답 노트 ${stamp}${chunks.length > 1 ? ` (${ci + 1})` : ''} ${subject}`;
+      const pdf = await buildWrongNote(items, owner, false);
+      const paperObject = await saveMock(userId, `mock/${userId}/${id}-paper.pdf`, `${title}.pdf`, pdf, 'application/pdf');
+      const grade = Math.max(...chunk.map((c) => c.w.grade));
+      await exec(
+        `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,paper_object,answer_key,updated_at) VALUES($1,$2,$3,$4,$5,$6,0,'note:',$7,$8::jsonb,now())`,
+        [id, userId, title, subject, grade, today.getUTCFullYear(), paperObject, JSON.stringify(key)],
+      );
+      made.push(id);
+    }
+  }
+  res.status(201).json({ made: made.length, ids: made });
 });
 /** The 오답 노트 PDF for a short-lived token (public, like the print link). */
 async function serveNote(/** @type {string} */ token, /** @type {import('express').Response} */ res) {

@@ -108,11 +108,11 @@ export function regionFor(/** @type {Awaited<ReturnType<typeof locateQuestions>>
 }
 
 /**
- * @typedef {{ source: string, q: number, answer: number, mine: number, subject: string, group: string, paper: Uint8Array, regions: { segs: Seg[], passage: Seg[] } }} NoteItem
+ * @typedef {{ source: string, q: number, answer: number, mine: number, subject: string, group: string, paper: Uint8Array, regions: { segs: Seg[], passage: Seg[] }, slot?: number }} NoteItem
  */
 
 /** Lay the wrong questions out like a real 문제지 (A3, two columns, 수능-style header), answers at the back. */
-export async function buildWrongNote(/** @type {NoteItem[]} */ items, /** @type {string} */ owner) {
+export async function buildWrongNote(/** @type {NoteItem[]} */ items, /** @type {string} */ owner, withAnswers = true) {
   const out = await PDFDocument.create();
   out.registerFontkit(fontkit);
   const [boldBytes, medBytes] = await fonts();
@@ -165,7 +165,7 @@ export async function buildWrongNote(/** @type {NoteItem[]} */ items, /** @type 
         pieces.push({ emb, w: s.x1 - s.x0, h: s.top - s.bottom });
       }
       const colW = MID - M - 14;
-      const label = `${it.source} ${it.q}번`;
+      const label = it.slot ? `${it.slot}번  ·  ${it.source} ${it.q}번` : `${it.source} ${it.q}번`;
       // Each piece goes where it fits: next column / page when the column runs out.
       let labelled = false;
       for (const piece of pieces) {
@@ -188,7 +188,8 @@ export async function buildWrongNote(/** @type {NoteItem[]} */ items, /** @type 
       y -= 22;
     }
   }
-  // Answers at the back.
+  // Answers at the back (not on a sheet that will be graded with the OMR card).
+  if (withAnswers) {
   let ap = out.addPage([W, H]);
   pages.push({ page: ap, group: '' });
   centre(ap, '오답 노트 정답', bold, 30, H - 120);
@@ -203,6 +204,7 @@ export async function buildWrongNote(/** @type {NoteItem[]} */ items, /** @type 
     ap.drawText(`내 답 ${it.mine ? circled(it.mine) : '-'}`, { x: x + 315, y: ay, size: 10, font: med, color: grey });
     ay -= 22;
   }
+  }
   // Footer "n / N" box on every page, like the paper.
   const total = pages.length;
   pages.forEach(({ page: p }, i) => {
@@ -211,5 +213,24 @@ export async function buildWrongNote(/** @type {NoteItem[]} */ items, /** @type 
     p.drawRectangle({ x: W / 2 - tw / 2 - 10, y: 80, width: tw + 20, height: 20, borderColor: ink, borderWidth: 0.8 });
     p.drawText(t, { x: W / 2 - tw / 2, y: 86, size: 11, font: med, color: ink });
   });
+  return Buffer.from(await out.save());
+}
+
+/** One question (with its passage) as a small one-page PDF, for viewing in the app. */
+export async function questionPdf(/** @type {Uint8Array} */ paper, /** @type {{ segs: Seg[], passage: Seg[] }} */ regions) {
+  const src = await PDFDocument.load(paper, { ignoreEncryption: true });
+  const out = await PDFDocument.create();
+  const parts = [...regions.passage, ...regions.segs];
+  const pad = 10;
+  const width = Math.max(...parts.map((s) => s.x1 - s.x0)) + pad * 2;
+  const height = parts.reduce((n, s) => n + (s.top - s.bottom) + 6, 0) + pad * 2;
+  const page = out.addPage([width, height]);
+  let y = height - pad;
+  for (const s of parts) {
+    const emb = await out.embedPage(src.getPage(s.page - 1), { left: s.x0, right: s.x1, bottom: s.bottom, top: s.top });
+    const h = s.top - s.bottom;
+    page.drawPage(emb, { x: pad, y: y - h });
+    y -= h + 6;
+  }
   return Buffer.from(await out.save());
 }

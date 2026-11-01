@@ -31,7 +31,7 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show }: { s
   const [period, label] = PERIOD[kind];
   const csat = grade === 3 && month === 11;
   const gy = month >= 6 && grade === 3 && month !== 7 && month !== 10 && month !== 4 ? year + 1 : year;
-  const title = csat ? `${gy}학년도 대학수학능력시험 답안지` : `${year}학년도 ${month ? `${month}월 ` : ''}고${grade} 학력평가 답안지`;
+  const title = csat ? `${gy}학년도 대학수학능력시험 답안지` : month ? `${year}학년도 ${month}월 고${grade} 학력평가 답안지` : qr?.title?.startsWith('오답 노트') ? `${year} 오답 노트 답안지` : `${year}년 고${grade} 연습 답안지`;
   return (
     <div className={`omr-sheet${measure ? ' measure' : ''}${show ? ' show' : ''}`} style={{ ['--oc' as string]: COLOR[kind] }}>
       <i className="om-reg tl" /><i className="om-reg tr" /><i className="om-reg bl" /><i className="om-reg br" />

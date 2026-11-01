@@ -38,7 +38,7 @@ export function PadTimerHost() {
     refetchInterval: on ? 3000 : false,
     refetchIntervalInBackground: false,
   });
-  const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });
+  const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[] }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });
   const exam = active ? exams?.find((x) => x.material_id === active.material_id) : undefined;
   const [hidden, setHidden] = useState<string | null>(null);
   useEffect(() => { if (!active) setHidden(null); }, [active]);
@@ -58,7 +58,7 @@ export function PadTimerHost() {
       title={active.title}
       startedAt={active.started_at}
       onClose={() => setHidden(active.id)}
-      limit={exam ? mockLimit(exam.subject) : undefined}
+      limit={exam ? mockLimit(exam.subject, exam) : undefined}
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
       onFinish={() => {
         setHidden(active.id);

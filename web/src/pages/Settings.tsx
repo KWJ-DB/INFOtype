@@ -111,7 +111,7 @@ function ImportData() {
     <>
       <Section title="파일에서 가져오기" desc="노션 등에서 만든 JSON 파일을 올리면 수행평가·시험과 프로젝트로 들어와요. 같은 파일을 다시 올려도 중복되지 않아요.">
         <div className="stack">
-          <input type="file" accept="application/json,.json" onChange={(e) => pick(e.target.files?.[0])} aria-label="가져올 파일" />
+          <label className="btn btn-sm">파일 고르기<input type="file" hidden accept="application/json,.json" onChange={(e) => pick(e.target.files?.[0])} aria-label="가져올 파일" /></label>
           {file && (
             <>
               <p className="small">{file.name} — {file.counts}</p>
@@ -241,7 +241,7 @@ function Profile() {
         <Field label="프로필 사진">
           <div className="profile-photo-row">
             {avatarData ? <img className="profile-photo-preview" src={avatarData} alt="프로필 미리보기" /> : <div className="profile-photo-preview profile-photo-empty" aria-label="프로필 사진 없음">{(name || 'IT').slice(0, 1)}</div>}
-            <div className="stack-sm"><input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void chooseAvatar(e.target.files?.[0])} /><p className="tiny muted">PNG, JPG, WebP · 900KB 이하</p>{avatarData && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAvatarData('')}>사진 제거</button>}</div>
+            <div className="stack-sm"><label className="btn btn-sm" style={{ alignSelf: 'flex-start' }}>사진 고르기<input type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { void chooseAvatar(e.target.files?.[0]); e.target.value = ''; }} /></label><p className="tiny muted">PNG, JPG, WebP · 900KB 이하</p>{avatarData && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAvatarData('')}>사진 제거</button>}</div>
           </div>
           {avatarError && <p className="danger-text small" role="alert">{avatarError}</p>}
         </Field>

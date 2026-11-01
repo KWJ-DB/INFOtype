@@ -7,7 +7,7 @@ import { readCard, type Layout, type ScanResult } from '../lib/omrScan';
  * Live OMR scan: the camera stays open and reads the answer card on its own as soon as
  * all four corner marks are in view — no shutter, no photo picker.
  */
-export function OmrCamera({ layout, onResult, onClose }: { layout: Layout; onResult: (r: Extract<ScanResult, { ok: true }>) => void; onClose: () => void }) {
+export function OmrCamera({ getLayout, onResult, onClose }: { getLayout: () => Layout | null; onResult: (r: Extract<ScanResult, { ok: true }>) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [hint, setHint] = useState('답안지 네 모서리의 검은 네모가 화면에 다 들어오게 비춰 주세요.');
   const [err, setErr] = useState('');
@@ -24,7 +24,8 @@ export function OmrCamera({ layout, onResult, onClose }: { layout: Layout; onRes
         canvas.height = v.videoHeight;
         canvas.getContext('2d')?.drawImage(v, 0, 0);
         const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.92));
-        const res = blob ? await readCard(blob, layout).catch(() => null) : null;
+        const layout = getLayout();
+        const res = blob && layout ? await readCard(blob, layout).catch(() => null) : null;
         if (stop) return;
         if (res?.ok) {
           stop = true;
@@ -41,13 +42,13 @@ export function OmrCamera({ layout, onResult, onClose }: { layout: Layout; onRes
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
         if (video.current) { video.current.srcObject = stream; await video.current.play().catch(() => undefined); }
-        timer = window.setTimeout(() => void tick(), 600);
+        timer = window.setTimeout(() => void tick(), 250);
       } catch {
         setErr('카메라를 열 수 없어요. 브라우저의 카메라 권한을 확인해 주세요.');
       }
     })();
     return () => { stop = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };
-  }, [layout, onResult]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return createPortal(
     <div className="omr-cam" role="dialog" aria-label="OMR 스캔">
       <video ref={video} playsInline muted />

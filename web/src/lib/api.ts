@@ -82,14 +82,27 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
     headers['X-CSRF-Token'] = csrfToken;
   }
   let res: Response;
-  try {
-    res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal, cache: method === 'GET' ? 'no-store' : 'default' });
-  } catch (error) {
-    if ((error as Error).name === 'AbortError') throw error;
-    throw new ApiError(0, '네트워크에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.');
+  let data: unknown;
+  // While the server restarts (a deploy, or waking up) the proxy answers for it. Those requests never
+  // reached the app, so they are safe to send again: wait and retry for about 20 seconds.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.signal, cache: method === 'GET' ? 'no-store' : 'default' });
+    } catch (error) {
+      if ((error as Error).name === 'AbortError') throw error;
+      if (attempt < 4) { await new Promise((r) => setTimeout(r, [1000, 2000, 4000, 6000][attempt])); continue; }
+      throw new ApiError(0, '네트워크에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.');
+    }
+    const type = res.headers.get('content-type') ?? '';
+    data = type.includes('application/json') ? await res.json().catch(() => null) : await res.text();
+    const appCode = data && typeof data === 'object' && 'code' in data ? String((data as { code: string }).code) : '';
+    const fromProxy = [502, 503, 504, 520, 521, 522, 523, 524].includes(res.status) && (!appCode || /unreachable/i.test(appCode) || /upstream_unreachable/i.test(typeof data === 'string' ? data : JSON.stringify(data)));
+    if (!fromProxy || attempt >= 5) break;
+    await new Promise((r) => setTimeout(r, [1000, 2000, 3000, 5000, 8000][attempt]));
   }
-  const type = res.headers.get('content-type') ?? '';
-  const data = type.includes('application/json') ? await res.json().catch(() => null) : await res.text();
+  if (!res.ok && /upstream_unreachable/i.test(typeof data === 'string' ? data : JSON.stringify(data ?? ''))) {
+    throw new ApiError(res.status, '서버가 다시 켜지는 중이에요. 잠시 뒤 다시 시도해 주세요.');
+  }
   if (!res.ok) {
     const message = (data && typeof data === 'object' && 'error' in data ? String((data as { error: string }).error) : '') || `요청을 처리하지 못했어요. (${res.status} ${method} ${path.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id')})`;
     const code = data && typeof data === 'object' && 'code' in data ? String((data as { code: string }).code) : undefined;
