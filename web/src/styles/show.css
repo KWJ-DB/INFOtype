@@ -56,31 +56,21 @@ html body .icon-btn { background: transparent !important; box-shadow: none !impo
 html body .icon-btn:hover { background: var(--surface) !important; box-shadow: var(--ring) !important; }
 
 /* Segmented: white pill track, tonal-blue pill selection, no dividers */
-html body .segmented, html body .scan-modes, html body .schedule-tabs, html body .settings-nav {
+html body .segmented, html body .scan-modes, html body .schedule-tabs {
   background: var(--surface) !important; box-shadow: var(--ring) !important; border: 0 !important; border-radius: 999px !important;
   padding: 4px !important; gap: 2px !important; overflow: hidden;
 }
-html body .segmented > button, html body .scan-modes > button, html body .schedule-tabs > a, html body .settings-nav > a {
+html body .segmented > button, html body .scan-modes > button, html body .schedule-tabs > a {
   border-radius: 999px !important; box-shadow: none !important; background: transparent !important; color: var(--ink-2) !important;
   min-height: 34px; font-weight: 500; border: 0 !important;
 }
 html body .segmented > button + button, html body .scan-modes > button + button { box-shadow: none !important; }
 html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
-html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'],
-html body .settings-nav > a.active, html body .settings-nav > a[aria-current='page'] {
+html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'] {
   background: var(--blue-soft) !important; color: var(--blue) !important; font-weight: 600;
 }
 html body .schedule-tabs { display: inline-flex !important; width: auto; max-width: 100%; }
 html body .schedule-tabs > a { padding: 0 16px; display: inline-flex; align-items: center; }
-@media (min-width: 900px) {
-  html body .settings-nav { border-radius: 20px !important; flex-direction: column; padding: 8px !important; }
-  html body .settings-nav > a { border-radius: 12px !important; padding: 0 14px; display: flex; align-items: center; }
-}
-@media (max-width: 899px) {
-  html body .settings-nav { display: flex !important; overflow-x: auto; scrollbar-width: none; }
-  html body .settings-nav > a { flex: none; padding: 0 14px; display: inline-flex; align-items: center; }
-}
-
 /* Chips */
 html body .mat-chips button, html body .palette-filters button {
   background: var(--surface) !important; box-shadow: var(--ring) !important; border: 0 !important; border-radius: 999px !important; color: var(--ink-2) !important;
@@ -360,8 +350,7 @@ html body .scan-page .scan-frame {
 }
 html body .segmented,
 html body .scan-modes,
-html body .schedule-tabs,
-html body .settings-nav {
+html body .schedule-tabs {
   justify-content: center !important;
   margin-left: auto !important;
   margin-right: auto !important;
@@ -380,16 +369,6 @@ html body .schedule-tabs {
   width: fit-content !important;
   max-width: 100%;
   align-self: center !important;
-}
-html body .settings-nav {
-  align-self: center;
-}
-@media (max-width: 899px) {
-  html body .settings-nav {
-    width: fit-content;
-    max-width: 100%;
-    margin-inline: auto !important;
-  }
 }
 
 /* Mock exams: same tactile look as the rest */
@@ -412,3 +391,23 @@ html body .mock-actions button.on { background: var(--surface) !important; color
 
 
 .om-hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+
+/* Settings menu: a vertical rail on wide screens, an even tile grid on phones and iPad */
+html body .settings-nav {
+  width: 100%; margin: 0 !important; align-self: start; justify-content: stretch !important;
+  display: grid !important; align-content: start; gap: 4px !important; padding: 8px !important;
+  background: var(--surface) !important; border: 0 !important; border-radius: 20px !important; box-shadow: var(--ring) !important; overflow: visible !important;
+  grid-template-columns: minmax(0, 1fr);
+}
+html body .settings-nav > a {
+  display: flex; align-items: center; justify-content: flex-start; min-height: 44px; padding: 0 14px !important; border-radius: 12px !important;
+  background: transparent !important; box-shadow: none !important; color: var(--ink-2) !important; font-size: 14.5px; font-weight: 500; white-space: nowrap;
+}
+html body .settings-nav > a:hover { background: var(--surface-2) !important; color: var(--ink) !important; }
+html body .settings-nav > a[aria-current='page'] { background: var(--blue-soft) !important; color: var(--blue) !important; font-weight: 700; box-shadow: none !important; }
+@media (max-width: 1060px) {
+  html body .settings-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); position: static !important; border-radius: 20px !important; }
+  html body .settings-nav > a { justify-content: center; text-align: center; white-space: normal; padding: 6px 8px !important; line-height: 1.3; }
+}
+@media (max-width: 520px) { html body .settings-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { html body .settings-nav > a:last-child:nth-child(odd) { grid-column: 1 / -1; } }

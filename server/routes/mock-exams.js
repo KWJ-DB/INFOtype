@@ -4,6 +4,10 @@ import { exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
 import { parse, z, zInt, zText } from '../lib/validate.js';
+import crypto from 'node:crypto';
+import { config } from '../config.js';
+import { deleteObject, getObject, putObject } from '../lib/storage.js';
+import { parseKeyPdf } from '../lib/keypdf.js';
 
 const router = Router();
 const schema = z.object({
@@ -14,8 +18,11 @@ const schema = z.object({
   exam_month: zInt(0, 12).default(0),
   source_url: z.string().max(1000).default(''),
   answer_url: z.string().max(1000).default(''),
-  answer_key: z.array(zInt(1, 5)).max(100).default([]),
-  answers: z.array(zInt(0, 5)).max(100).default([]),
+  answer_key: z.array(zInt(0, 999)).max(100).default([]),
+  answers: z.array(zInt(0, 999)).max(100).default([]),
+  key_type: z.enum(['홀수', '짝수', '공통']).optional(),
+  key_elective: zInt(0, 9).optional(),
+  material_id: z.union([z.string().uuid(), z.null()]).optional(),
   // Accept an actual ISO calendar date (YYYY-MM-DD), not a literal "\\d" sequence.
   scheduled_date: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()]).default(null),
   score: z.union([z.number().min(0).max(100), z.null()]).optional(),
@@ -89,13 +96,65 @@ async function kicePage(/** @type {number} */ board, /** @type {number} */ page)
   return out;
 }
 const kiceSchema = z.object({ years: z.array(zInt(2015, 2100)).min(1).max(12), csat: z.boolean().default(true), mock: z.boolean().default(true) });
-/** Register 수능 and 6·9월 모의평가 papers from the 평가원 board: links to the originals only, nothing is copied. */
+/** @type {Map<string, { total: number, done: number, running: boolean }>} */
+const jobs = new Map();
+
+async function kiceDownload(/** @type {string} */ url) {
+  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (INFOtype)' }, signal: AbortSignal.timeout(60_000) });
+  if (!r.ok) throw new Error(`download ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+/** Keep the original files in private storage (so the paper prints without the answers) and read the answer table. */
+async function storeFiles(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string} */ paper, /** @type {string} */ key) {
+  const isZip = (/** @type {Buffer} */ b) => b.subarray(0, 2).toString() === 'PK';
+  const p = await kiceDownload(paper);
+  const paperObject = `mock/${userId}/${id}-paper.${isZip(p) ? 'zip' : 'pdf'}`;
+  await putObject(paperObject, p, isZip(p) ? 'application/zip' : 'application/pdf');
+  let keyObject = '';
+  /** @type {any} */ let table = null;
+  if (key) {
+    const k = await kiceDownload(key);
+    keyObject = `mock/${userId}/${id}-key.${isZip(k) ? 'zip' : 'pdf'}`;
+    await putObject(keyObject, k, isZip(k) ? 'application/zip' : 'application/pdf');
+    if (!isZip(k)) table = await parseKeyPdf(new Uint8Array(k)).catch(() => null);
+  }
+  /** @type {number[]} */ let answerKey = [];
+  if (table?.length) answerKey = buildKey(table, '홀수', 0);
+  await exec(
+    `UPDATE mock_exam_records SET paper_object=$3, key_object=$4, key_table=$5::jsonb, answer_key=CASE WHEN $6::jsonb='[]'::jsonb THEN answer_key ELSE $6::jsonb END, updated_at=now() WHERE id=$1 AND user_id=$2`,
+    [id, userId, paperObject, keyObject, table ? JSON.stringify(table) : null, JSON.stringify(answerKey)],
+  );
+}
+/** One answer list from a parsed table: the common columns plus one elective (선택과목) column group. */
+export function buildKey(/** @type {{ type: string, columns: { x: number, map: Record<string, number> }[] }[]} */ table, /** @type {string} */ type, /** @type {number} */ elective) {
+  const page = table.find((t) => t.type === type) ?? table[0];
+  if (!page) return [];
+  const cols = page.columns;
+  /** @type {Record<number, number>} */ const all = {};
+  // A column group starts a new run of question numbers: columns whose numbers continue (or restart at the same first number) form the elective alternatives.
+  const sorted = cols.map((c) => ({ x: c.x, nums: Object.keys(c.map).map(Number).sort((a, b) => a - b), map: c.map }));
+  const common = []; const electives = [];
+  for (const c of sorted) {
+    const first = c.nums[0];
+    const dup = sorted.some((o) => o !== c && o.nums[0] === first && o.x !== c.x);
+    (dup ? electives : common).push(c);
+  }
+  for (const c of common) for (const n of c.nums) all[n] = c.map[n];
+  const pick = electives[Math.min(elective, Math.max(0, electives.length - 1))];
+  if (pick) for (const n of pick.nums) all[n] = pick.map[n];
+  const max = Math.max(0, ...Object.keys(all).map(Number));
+  return Array.from({ length: max }, (_, i) => all[i + 1] ?? 0);
+}
+
+/** Register 수능 and 6·9월 모의평가 papers from the 평가원 board, keep their files, and read the answers (runs in the background). */
 router.post('/import-kice', async (req, res) => {
   const b = parse(kiceSchema, req.body);
+  const userId = req.session.userId;
+  if (jobs.get(userId)?.running) return res.status(202).json({ running: true, ...jobs.get(userId) });
   const lowest = Math.min(...b.years);
   const want = new Set(b.years);
-  const have = new Set((await many('SELECT title FROM mock_exam_records WHERE user_id=$1', [req.session.userId])).map((r) => r.title));
-  let added = 0, seen = 0;
+  const have = new Set((await many('SELECT title FROM mock_exam_records WHERE user_id=$1', [userId])).map((r) => r.title));
+  /** @type {{ id: string, paper: string, key: string }[]} */ const queue = [];
   for (const [on, board] of /** @type {[boolean, number][]} */ ([[b.csat, 1500234], [b.mock, 1500236]])) {
     if (!on) continue;
     for (let page = 1; page <= 40; page++) {
@@ -103,26 +162,85 @@ router.post('/import-kice', async (req, res) => {
       if (!rows.length) break;
       for (const r of rows) {
         if (!want.has(r.year)) continue;
-        seen++;
         const title = `${r.year}학년도 ${board === 1500234 ? '수능' : `${r.month}월 모의평가`} ${r.subject}`;
         if (have.has(title)) continue;
         have.add(title);
+        const id = uuid();
         await exec(
           `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,answer_url,updated_at) VALUES($1,$2,$3,$4,3,$5,$6,$7,$8,now())`,
-          [uuid(), req.session.userId, title, r.subject, r.year - 1, r.month, r.paper, r.key],
+          [id, userId, title, r.subject, r.year - 1, r.month, r.paper, r.key],
         );
-        added++;
+        queue.push({ id, paper: r.paper, key: r.key });
       }
       if (Math.min(...rows.map((r) => r.year)) < lowest) break;
     }
   }
-  res.status(201).json({ added, skipped: seen - added });
+  const job = { total: queue.length, done: 0, running: queue.length > 0 };
+  jobs.set(userId, job);
+  res.status(202).json({ added: queue.length, ...job });
+  // Fetch the files four at a time after answering.
+  void (async () => {
+    const work = [...queue];
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let item = work.shift(); item; item = work.shift()) {
+        await storeFiles(userId, item.id, item.paper, item.key).catch(() => undefined);
+        job.done++;
+      }
+    }));
+    job.running = false;
+  })();
+});
+router.get('/import-kice/status', (req, res) => res.json(jobs.get(req.session.userId) ?? { total: 0, done: 0, running: false }));
+
+const sign = (/** @type {string} */ id, /** @type {string} */ kind, /** @type {number} */ exp) => crypto.createHmac('sha256', config.sessionSecret).update(`${id}:${kind}:${exp}`).digest('hex').slice(0, 32);
+/** A short-lived link to a stored file that works without signing in (for opening it in Safari from the home-screen app). */
+router.post('/:id/link/:kind', async (req, res) => {
+  const kind = req.params.kind === 'key' ? 'key' : 'paper';
+  const row = await one(`SELECT ${kind}_object AS o FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
+  if (!row?.o) throw notFound('저장된 파일이 없어요.');
+  const exp = Date.now() + 10 * 60_000;
+  res.json({ url: `/api/mock-files/${req.params.id}/${kind}?e=${exp}&s=${sign(req.params.id, kind, exp)}` });
+});
+/** Public handler for those signed links (mounted outside /api). */
+export async function serveMockFile(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
+  const { id, kind } = req.params;
+  const exp = Number(req.query.e);
+  const ok = (kind === 'paper' || kind === 'key') && exp > Date.now() && crypto.timingSafeEqual(Buffer.from(sign(id, kind, exp)), Buffer.from(String(req.query.s ?? '').padEnd(32, '-').slice(0, 32)));
+  if (!ok) return void res.status(403).send('링크가 만료됐어요.');
+  const row = await one(`SELECT ${kind}_object AS o, title FROM mock_exam_records WHERE id=$1`, [id]);
+  const body = row?.o ? await getObject(row.o) : null;
+  if (!body) return void res.status(404).send('파일이 없어요.');
+  const zip = row.o.endsWith('.zip');
+  res.setHeader('Content-Type', zip ? 'application/zip' : 'application/pdf');
+  res.setHeader('Content-Disposition', `${zip ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(`${row.title}${kind === 'key' ? ' 정답표' : ''}.${zip ? 'zip' : 'pdf'}`)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(body);
+}
+const sendFile = async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {'paper' | 'key'} */ kind) => {
+  const row = await one(`SELECT ${kind}_object AS o, title FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
+  const body = row?.o ? await getObject(row.o) : null;
+  if (!body) throw notFound('저장된 파일이 없어요.');
+  const zip = row.o.endsWith('.zip');
+  res.setHeader('Content-Type', zip ? 'application/zip' : 'application/pdf');
+  res.setHeader('Content-Disposition', `${zip ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(`${row.title}${kind === 'key' ? ' 정답표' : ''}.${zip ? 'zip' : 'pdf'}`)}`);
+  res.send(body);
+};
+router.get('/:id/paper', (req, res) => sendFile(req, res, 'paper'));
+router.get('/:id/key-file', (req, res) => sendFile(req, res, 'key'));
+/** Recompute the answer list when the 문형 / 선택과목 choice changes. */
+router.post('/:id/key', async (req, res) => {
+  const b = parse(z.object({ key_type: z.enum(['홀수', '짝수', '공통']), key_elective: zInt(0, 9) }), req.body);
+  const row = await one('SELECT key_table FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!row) throw notFound('모의고사를 찾을 수 없어요.');
+  if (!row.key_table) throw badRequest('읽어 둔 정답표가 없어요.');
+  const key = buildKey(row.key_table, b.key_type, b.key_elective);
+  res.json(await one('UPDATE mock_exam_records SET answer_key=$3::jsonb, key_type=$4, key_elective=$5, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *', [req.params.id, req.session.userId, JSON.stringify(key), b.key_type, b.key_elective]));
 });
 router.patch('/:id', async (req, res) => {
   const b = parse(schema.partial(), req.body);
   const fields = Object.keys(b);
   if (!fields.length) throw badRequest('수정할 내용이 없어요.');
-  const allowed = new Set(['title','subject','grade','exam_year','exam_month','source_url','answer_url','answer_key','answers','scheduled_date','score','completed_at']);
+  const allowed = new Set(['title','subject','grade','exam_year','exam_month','source_url','answer_url','answer_key','answers','key_type','key_elective','material_id','scheduled_date','score','completed_at']);
   const sets = [];
   const values = [req.params.id, req.session.userId];
   for (const key of fields) {
@@ -135,6 +253,8 @@ router.patch('/:id', async (req, res) => {
   res.json(row);
 });
 router.delete('/:id', async (req, res) => {
+  const old = await one('SELECT paper_object, key_object FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (old) { await deleteObject(old.paper_object).catch(() => undefined); await deleteObject(old.key_object).catch(() => undefined); }
   if (!(await exec('DELETE FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('모의고사를 찾을 수 없어요.');
   res.json({ ok: true });
 });

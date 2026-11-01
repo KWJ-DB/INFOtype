@@ -35,7 +35,7 @@ import dailyRoutes from './routes/daily.js';
 import materialRoutes from './routes/materials.js';
 import greenlampRoutes from './routes/greenlamp.js';
 import homeCameraRoutes from './routes/home-camera.js';
-import mockExamRoutes from './routes/mock-exams.js';
+import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
 export function createApp() {
   const app = express();
@@ -91,6 +91,7 @@ export function createApp() {
   });
   app.get('/calendar/feed/:file', publicFeed);
   app.post('/calendar/feed/:file', shareLimiter, publicScan);
+  app.get('/api/mock-files/:id/:kind', serveMockFile);
   app.use('/api/share', shareRoutes);
   app.use('/api/auth', authRoutes);
   // OAuth providers redirect back with GET; they authenticate via session + state.
