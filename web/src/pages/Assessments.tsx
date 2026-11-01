@@ -23,7 +23,7 @@ export default function Assessments() {
   const done = filtered.filter((a) => a.status === 'submitted');
 
   return (
-    <div className="page">
+    <div className="page assessment-page">
       <div className="page-head">
         <div>
           <h1>수행평가·시험</h1>
