@@ -46,7 +46,7 @@ export default function Projects() {
   );
 }
 
-/** One fixed list: unfinished first (nearest deadline on top), finished below. The circle marks a project done or not. */
+/** One fixed list: unfinished first (nearest deadline on top), finished below. Each row shows its status, changeable in place. */
 function ProjectList({ list }: { list: Project[] }) {
   const qc = useQueryClient();
   const run = useAction();
@@ -55,8 +55,7 @@ function ProjectList({ list }: { list: Project[] }) {
     const due = (p: Project) => p.due_date ?? '9999';
     return [...list].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || Number(b.pinned) - Number(a.pinned) || due(a).localeCompare(due(b)) || a.title.localeCompare(b.title));
   }, [list]);
-  async function toggle(p: Project) {
-    const status: Project['status'] = p.status === 'done' ? 'active' : 'done';
+  async function setStatus(p: Project, status: Project['status']) {
     qc.setQueryData<Project[]>(['projects'], (old) => old?.map((x) => (x.id === p.id ? { ...x, status } : x)));
     if (!(await run(() => patch(`/api/projects/${p.id}`, { status })))) qc.setQueryData<Project[]>(['projects'], (old) => old?.map((x) => (x.id === p.id ? { ...x, status: p.status } : x)));
     void refreshProjects(qc);
@@ -64,19 +63,18 @@ function ProjectList({ list }: { list: Project[] }) {
   const open = rows.filter((p) => p.status !== 'done').length;
   return (
     <div className="panel panel-flush proj-list">
-      <div className="proj-sum"><b>미완료 {open}</b><span>완료 {rows.length - open}</span></div>
+      <div className="proj-sum"><b>진행 중 {rows.filter((p) => p.status === 'active').length}</b><span>보류 {rows.filter((p) => p.status === 'paused').length}</span><span>완료 {rows.length - open}</span></div>
       {rows.map((p) => {
         const done = p.status === 'done';
         const late = p.due_date && p.due_date < today && !done;
         return (
           <div key={p.id} className={`proj-row${done ? ' is-done' : ''}`}>
-            <button type="button" className={`proj-check${done ? ' on' : ''}`} aria-pressed={done} aria-label={done ? `${p.title} 미완료로 바꾸기` : `${p.title} 완료로 표시`} onClick={() => void toggle(p)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" /></svg>
-            </button>
+            <select className={`proj-status s-${p.status}`} value={p.status} aria-label={`${p.title} 상태`} onChange={(e) => void setStatus(p, e.target.value as Project['status'])}>
+              {(Object.keys(STATUS) as Project['status'][]).map((k) => <option key={k} value={k}>{STATUS[k]}</option>)}
+            </select>
             <Link to={`/projects/${p.id}`} className="proj-main">
               <span className="proj-title"><span aria-hidden>{p.icon || '📄'}</span>{p.title}{p.pinned && <Pin size={12} />}{p.shared && <Link2 size={12} aria-label="링크로 공유 중" />}</span>
               <span className="proj-meta">
-                <span className={`proj-state${done ? ' done' : ''}`}>{done ? '완료' : '미완료'}</span>
                 {p.category && <span>{p.category}</span>}
                 {p.due_date && <span className={late ? 'danger-text' : ''}>마감 {shortDate(p.due_date)} · {dday(p.due_date)}</span>}
                 {!done && p.progress > 0 && <span>{p.progress}%</span>}
