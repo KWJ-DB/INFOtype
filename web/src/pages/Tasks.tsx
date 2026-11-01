@@ -35,9 +35,9 @@ export default function Tasks() {
   const filtered = useMemo(() => {
     const all = data ?? [];
     switch (filter) {
-      case 'upcoming': return all.filter((t) => !t.completed);
-      case 'week': return all.filter((t) => t.due_date >= today && t.due_date <= addDays(today, 6));
-      case 'done': return all.filter((t) => t.completed).reverse().slice(0, 200);
+      case 'upcoming': return all.filter((t) => !t.completed).sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''));
+      case 'week': return all.filter((t) => t.due_date >= today && t.due_date <= addDays(today, 6)).sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''));
+      case 'done': return all.filter((t) => t.completed).sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? '')).slice(0, 200);
       default: return [...all].sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? '') || b.id.localeCompare(a.id));
     }
   }, [data, filter, today]);

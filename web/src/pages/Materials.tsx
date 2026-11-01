@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, Tablet, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
+
 import { SplitDialog } from '../components/study';
 import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import { coverSig } from '../lib/coversig';
@@ -918,7 +918,7 @@ function LinkCodeDialog({ code, items, onNew, onClose, onLinked }: { code: strin
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = true }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
+export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = false }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [typed, setTyped] = useState('');
@@ -942,7 +942,7 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
           if (!continuous && done.current) return;
           if (!continuous) done.current = true;
           navigator.vibrate?.(30);
-          if (scanSound) void unlockScanSound().then(() => playScanSound());
+          
           handler.current(codeFromScan(text), true);
         }, { continuous, stream: sourceStream ?? undefined });
         if (cancelled) controls.stop();
@@ -970,7 +970,7 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
 
   return (
     <div className="stack">
-      <div className="scan-box" aria-label={hint} onPointerDown={() => { void unlockScanSound(); }}>
+      <div className="scan-box" aria-label={hint}>
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
         {(cam?.torch || cam?.zoom || cam?.focus) && (

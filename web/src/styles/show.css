@@ -211,31 +211,31 @@ html body .pad-page .pad-wait-text::after {
   margin-top: 16px; padding: 7px 12px; border-radius: 999px;
   background: var(--blue-soft); color: var(--blue); font-size: 10px; font-weight: 800; letter-spacing: .13em;
 }
-html body .remote-page .scan-box {
+html body .scan-page .scan-box {
   position: relative; isolation: isolate; border-radius: 24px !important;
   box-shadow: 0 18px 46px -20px rgba(0,0,0,.42), 0 0 0 1px rgba(255,255,255,.16);
   background: #090d16 !important;
 }
-html body .remote-page .scan-box::after {
+html body .scan-page .scan-box::after {
   content: ''; position: absolute; z-index: 3; pointer-events: none;
   left: 9%; right: 9%; top: 19%; height: 2px;
   background: linear-gradient(90deg, transparent, #8fc2ff 18%, #fff 50%, #8fc2ff 82%, transparent);
   box-shadow: 0 0 9px #7db4ff, 0 0 22px rgba(70,145,255,.72);
   animation: scanner-phone-sweep 2.8s cubic-bezier(.45,0,.55,1) infinite;
 }
-html body .remote-page .scan-frame {
+html body .scan-page .scan-frame {
   border: 1.5px solid rgba(255,255,255,.9) !important;
   border-radius: 20px !important;
   box-shadow: 0 0 0 999px rgba(2,8,20,.34), inset 0 0 24px rgba(255,255,255,.06), 0 0 24px rgba(86,157,255,.16);
   animation: scanner-frame-breathe 2.8s ease-in-out infinite;
 }
-html body .remote-page .scan-frame::before,
-html body .remote-page .scan-frame::after {
+html body .scan-page .scan-frame::before,
+html body .scan-page .scan-frame::after {
   content: ''; position: absolute; width: 24px; height: 24px; border-color: #a9d0ff;
   border-style: solid; filter: drop-shadow(0 0 5px rgba(110,175,255,.8));
 }
-html body .remote-page .scan-frame::before { left: -2px; top: -2px; border-width: 3px 0 0 3px; border-radius: 9px 0 0; }
-html body .remote-page .scan-frame::after { right: -2px; bottom: -2px; border-width: 0 3px 3px 0; border-radius: 0 0 9px; }
+html body .scan-page .scan-frame::before { left: -2px; top: -2px; border-width: 3px 0 0 3px; border-radius: 9px 0 0; }
+html body .scan-page .scan-frame::after { right: -2px; bottom: -2px; border-width: 0 3px 3px 0; border-radius: 0 0 9px; }
 html body .remote-page .remote-status {
   justify-content: center; text-align: center; border-radius: 999px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 12%, transparent);
@@ -260,11 +260,11 @@ html body .pad-page .pad-launch-orbit { animation: scanner-success-orbit 1.5s ea
   html body .pad-page .pad-wait::after { width: 116px; height: 116px; grid-row: 1; }
   html body .pad-page .pad-wait::before { right: 50%; top: 24px; height: 86px; }
   html body .pad-page .pad-wait-text { grid-row: 2; }
-  html body .remote-page .scan-box { border-radius: 22px !important; }
+  html body .scan-page .scan-box { border-radius: 22px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   html body .pad-page .pad-wait::before, html body .pad-page .pad-wait::after,
-  html body .remote-page .scan-box::after, html body .remote-page .scan-frame,
+  html body .scan-page .scan-box::after, html body .scan-page .scan-frame,
   html body .remote-page .remote-status, html body .remote-page .remote-done,
   html body .pad-page .pad-launch-overlay, html body .pad-page .pad-launch-card,
   html body .pad-page .pad-launch-orbit { animation: none !important; }
