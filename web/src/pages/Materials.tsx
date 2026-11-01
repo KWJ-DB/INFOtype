@@ -963,7 +963,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
 
   async function refocus() {
     if (!cam?.focus) return;
-    const ok = await cam.focus.autofocus();
+    await cam.focus.autofocus();
   }
 
   async function changeFocus(value: number) {
@@ -974,7 +974,7 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
 
   return (
     <div className="stack">
-      <div className="scan-box" onPointerDown={() => { void unlockScanSound(); }}>
+      <div className="scan-box" aria-label={hint} onPointerDown={() => { void unlockScanSound(); }}>
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
         {(cam?.torch || cam?.zoom || cam?.focus) && (
