@@ -38,7 +38,7 @@ router.patch('/:id', async (req, res) => {
   const b = parse(schema.partial(), req.body);
   const fields = Object.keys(b);
   if (!fields.length) throw badRequest('수정할 내용이 없어요.');
-  const allowed = new Set(['title','subject','grade','exam_year','exam_month','source_url','answer_key','answers','scheduled_date']);
+  const allowed = new Set(['title','subject','grade','exam_year','exam_month','source_url','answer_key','answers','scheduled_date','score','completed_at']);
   const sets = [];
   const values = [req.params.id, req.session.userId];
   for (const key of fields) {
