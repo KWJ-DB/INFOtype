@@ -702,6 +702,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
   const confirm = useConfirm();
   const qc = useQueryClient();
   const [d, setD] = useState<Draft>({ subject: '', location: '', status: 'new', note: '', isbn: '', author: '', publisher: '', lent_to: '', ...draft });
+  const [worksheetPages, setWorksheetPages] = useState(Boolean(draft.pages_total && draft.pages_total > 1));
   const [scanIsbn, setScanIsbn] = useState(false);
   const [scanAlt, setScanAlt] = useState(false);
   const [reading, setReading] = useState(false);
@@ -729,7 +730,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const body = { ...d, pages_total: d.pages_total ? Number(d.pages_total) : null, pages_done: d.pages_done != null && d.pages_done !== ('' as unknown) ? Number(d.pages_done) : null };
+    const body = { ...d, pages_total: d.kind === 'print' && !worksheetPages ? null : d.pages_total ? Number(d.pages_total) : null, pages_done: d.kind === 'print' && !worksheetPages ? null : d.pages_done != null && d.pages_done !== ('' as unknown) ? Number(d.pages_done) : null };
     const row = await run(async () => {
       const r = await (saved ? patch<Material>(`/api/materials/${draft.id}`, body) : post<Material>('/api/materials', body));
       return coverPhoto ? put<Material>(`/api/materials/${r.id}/cover`, { data: coverPhoto }) : r;
@@ -742,7 +743,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
   }
 
   const isBook = d.kind === 'book';
-  const tracksPages = isBook || (d.kind === 'print' && Number(d.pages_total ?? 0) > 1);
+  const tracksPages = isBook || (d.kind === 'print' && worksheetPages && Number(d.pages_total ?? 0) > 1);
   const visibleCode = saved ? draft.code : d.reserved_code;
   return (
     <Dialog title={saved ? `${draft.code} · ${KIND_LABEL[d.kind]}` : `${KIND_LABEL[d.kind]} 추가`} onClose={onClose} footer={
@@ -826,10 +827,22 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             })}
           </div>
         </div>
-        {(isBook || d.kind === 'print') && (
+        {isBook && (
           <div className="grid-2">
-            {tracksPages && <Field label={byRound(d) ? '푼 회차' : '공부한 쪽'}><input className="input" type="number" min={0} value={d.pages_done ?? ''} onChange={(e) => set('pages_done', e.target.value === '' ? null : Number(e.target.value))} /></Field>}
-            <Field label={byRound(d) ? '전체 회차' : '전체 쪽'} hint={d.kind === 'print' ? '한 장짜리면 1, 또는 비워 두면 기존처럼 페이지 진도 없이 기록해요. 2쪽 이상이면 공부한 쪽을 누적해요.' : undefined}><input className="input" type="number" min={0} value={d.pages_total ?? ''} onChange={(e) => { const n = e.target.value === '' ? null : Number(e.target.value); setD((x) => ({ ...x, pages_total: n, ...(d.kind === 'print' && (n ?? 0) <= 1 ? { pages_done: null } : {}) })); }} /></Field>
+            <Field label={byRound(d) ? '푼 회차' : '읽은 쪽'}><input className="input" type="number" min={0} value={d.pages_done ?? ''} onChange={(e) => set('pages_done', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+            <Field label={byRound(d) ? '전체 회차' : '전체 쪽'}><input className="input" type="number" min={0} value={d.pages_total ?? ''} onChange={(e) => set('pages_total', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+          </div>
+        )}
+        {d.kind === 'print' && (
+          <div className="field">
+            <label className="check"><input type="checkbox" checked={worksheetPages} onChange={(e) => { setWorksheetPages(e.target.checked); if (!e.target.checked) setD((x) => ({ ...x, pages_total: null, pages_done: null })); }} /> 여러 쪽 학습지 진도 기록</label>
+            {worksheetPages && (
+              <div className="grid-2">
+                {tracksPages && <Field label="공부한 쪽"><input className="input" type="number" min={0} value={d.pages_done ?? ''} onChange={(e) => set('pages_done', e.target.value === '' ? null : Number(e.target.value))} /></Field>}
+                <Field label="전체 쪽"><input className="input" type="number" min={2} value={d.pages_total ?? ''} onChange={(e) => set('pages_total', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+              </div>
+            )}
+            <small className="muted">한 장짜리 학습지는 켜지 않아도 돼요. 여러 쪽일 때만 공부한 쪽과 진도를 기록해요.</small>
           </div>
         )}
         <ExamLink d={d} set={set} />
@@ -1588,7 +1601,6 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
   const qc = useQueryClient();
   const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => get<Sitting[]>(`/api/materials/${item.id}/history`) });
   const { data: insight } = useQuery({ queryKey: ['material-insight', item.id], queryFn: () => get<Insight>(`/api/materials/${item.id}/insight`) });
-  const isBook = item.kind === 'book';
   const tracksPages = tracksMaterialPages(item);
   const last = history?.[0];
   const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
