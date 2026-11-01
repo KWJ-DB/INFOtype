@@ -26,7 +26,7 @@ router.get('/', async (req, res) => {
 });
 router.post('/', async (req, res) => {
   const b = parse(schema, req.body);
-  if (b.source_url && !/^https:\\/\\//i.test(b.source_url)) throw badRequest('시험지 링크는 https 주소만 사용할 수 있어요.');
+  if (b.source_url && !b.source_url.toLowerCase().startsWith('https://')) throw badRequest('시험지 링크는 https 주소만 사용할 수 있어요.');
   const id = uuid();
   const row = await one(
     `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,answer_key,answers,scheduled_date,updated_at)
