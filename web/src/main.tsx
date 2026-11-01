@@ -13,6 +13,7 @@ import './styles/stage.css';
 import './styles/google.css';
 import './styles/show.css';
 import './styles/mock-exams.css';
+import './styles/global-ui.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
