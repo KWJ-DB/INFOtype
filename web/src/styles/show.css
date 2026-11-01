@@ -449,3 +449,13 @@ html body .scan-box .scan-frame.is-hit, html body .scan-page .scan-box .scan-fra
 
 .mock-time { background: var(--sunken) !important; color: var(--ink-2) !important; }
 .focus-clock.over { color: #ff6b6b; }
+
+/* 모의고사: 분류 줄과 일정 입력칸 */
+html body .mock-page > .mock-actions { display: flex !important; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; max-width: 820px; background: transparent !important; padding: 0 !important; }
+html body .mock-page > .mock-actions > button { flex: 0 0 auto !important; width: auto; min-height: 38px; padding: 7px 16px !important; background: var(--surface) !important; box-shadow: var(--ring) !important; }
+html body .mock-page > .mock-actions > button.on { background: var(--blue-soft, #e8f0ff) !important; }
+html body .mock-page > .mock-actions > .muted { margin-left: auto; }
+html body .mock-page .mock-planner .row-wrap { align-items: flex-end; gap: 12px; }
+html body .mock-page .mock-planner .field { display: grid; gap: 6px; }
+html body .mock-page .mock-planner .select, html body .mock-page .mock-planner .input { height: 44px; min-width: 150px; padding: 0 14px; box-sizing: border-box; }
+html body .mock-page .mock-planner .row-wrap > .btn { height: 44px; }

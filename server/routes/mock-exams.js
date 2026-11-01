@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
-import { badRequest, notFound, upstream } from '../lib/errors.js';
+import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { parse, z, zInt, zText } from '../lib/validate.js';
 import crypto from 'node:crypto';
 import { config } from '../config.js';
@@ -12,6 +12,7 @@ import { randomMaterialCode } from './materials.js';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import QRCode from 'qrcode';
 import bwipjs from 'bwip-js';
+import { unzipSync } from 'fflate';
 
 const router = Router();
 const schema = z.object({
@@ -82,8 +83,14 @@ const KICE = 'https://www.suneung.re.kr';
 const kiceFile = (/** @type {string} */ id) => `${KICE}/boardCnts/fileDown.do?fileSeq=${id}`;
 /** Read one page of the 평가원 기출 board: [학년도, 월, 영역, 문제지 링크, 정답표 링크]. */
 async function kicePage(/** @type {number} */ board, /** @type {number} */ page) {
-  const r = await fetch(`${KICE}/boardCnts/list.do?type=default&page=${page}&m=0403&boardID=${board}&s=suneung`, { headers: { 'User-Agent': 'Mozilla/5.0 (INFOtype)' }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
-  if (!r?.ok) throw upstream('평가원 사이트에서 목록을 읽지 못했어요. 잠시 뒤 다시 해 주세요.');
+  const url = `${KICE}/boardCnts/list.do?type=default&page=${page}&m=0403&boardID=${board}&s=suneung`;
+  /** @type {Response | null} */ let r = null;
+  for (let i = 0; i < 3 && !r?.ok; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 800 * i));
+    r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (INFOtype)' }, signal: AbortSignal.timeout(25_000) }).catch(() => null);
+  }
+  // 424, not 502: a 502 here would look like our own server being down.
+  if (!r?.ok) throw new HttpError(424, '평가원 사이트가 응답하지 않아요. 잠시 뒤 다시 눌러 주세요.', { code: 'UPSTREAM' });
   const html = await r.text();
   const out = [];
   for (const row of html.match(/<tr onMouseOver[\s\S]*?<\/tr>/g) ?? []) {
@@ -128,7 +135,63 @@ async function storeFiles(/** @type {string} */ userId, /** @type {string} */ id
     `UPDATE mock_exam_records SET paper_object=$3, key_object=$4, key_table=$5::jsonb, answer_key=CASE WHEN $6::jsonb='[]'::jsonb THEN answer_key ELSE $6::jsonb END, updated_at=now() WHERE id=$1 AND user_id=$2`,
     [id, userId, paperObject, keyObject, table ? JSON.stringify(table) : null, JSON.stringify(answerKey)],
   );
+  if (isZip(p)) await expandZip(userId, id).catch(() => undefined);
 }
+/** A 탐구/제2외국어/직업탐구 zip holds one paper per subject: register each as its own exam (with its own answers) and drop the bundle. */
+async function expandZip(/** @type {string} */ userId, /** @type {string} */ id) {
+  const row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
+  if (!row?.paper_object?.endsWith('.zip')) return 0;
+  const papers = unzipSync(new Uint8Array(await getObject(row.paper_object)));
+  const keys = row.key_object?.endsWith('.zip') ? unzipSync(new Uint8Array(await getObject(row.key_object))) : {};
+  const base = (/** @type {string} */ n) => n.split('/').pop() ?? n;
+  const prefix = row.title.endsWith(row.subject) ? row.title.slice(0, row.title.length - row.subject.length) : `${row.title} `;
+  const have = new Set((await many('SELECT title FROM mock_exam_records WHERE user_id=$1', [userId])).map((r) => r.title));
+  let made = 0;
+  for (const [name, bytes] of Object.entries(papers)) {
+    const m = /^(\d+)\s*(.+?)_문제\.pdf$/i.exec(base(name));
+    if (!m) continue;
+    const title = `${prefix}${m[2]}`;
+    if (have.has(title)) continue;
+    have.add(title);
+    const cid = uuid();
+    const paperObject = `mock/${userId}/${cid}-paper.pdf`;
+    await putObject(paperObject, Buffer.from(bytes), 'application/pdf');
+    const keyEntry = Object.entries(keys).find(([n]) => base(n).startsWith(m[1]) && /\.pdf$/i.test(n));
+    let keyObject = '';
+    /** @type {any} */ let table = null;
+    let answerKey = /** @type {number[]} */ ([]);
+    if (keyEntry) {
+      keyObject = `mock/${userId}/${cid}-key.pdf`;
+      await putObject(keyObject, Buffer.from(keyEntry[1]), 'application/pdf');
+      table = await parseKeyPdf(new Uint8Array(keyEntry[1])).catch(() => null);
+      if (table?.length) answerKey = buildKey(table, '홀수', 0);
+    }
+    await exec(
+      `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,answer_url,paper_object,key_object,key_table,answer_key,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,now())`,
+      [cid, userId, title, m[2], row.grade, row.exam_year, row.exam_month, row.source_url, row.answer_url, paperObject, keyObject, table ? JSON.stringify(table) : null, JSON.stringify(answerKey)],
+    );
+    made++;
+  }
+  if (made) {
+    for (const o of [row.paper_object, row.key_object]) if (o) await deleteObject(o).catch(() => undefined);
+    await exec('DELETE FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
+  }
+  return made;
+}
+/** Expand every zip bundle already stored for this user (runs once in the background). */
+async function expandAllZips(/** @type {string} */ userId) {
+  if (jobs.get(userId)?.running) return;
+  const rows = await many(`SELECT id FROM mock_exam_records WHERE user_id=$1 AND paper_object LIKE '%.zip'`, [userId]);
+  if (!rows.length) return;
+  const job = { total: rows.length, done: 0, running: true };
+  jobs.set(userId, job);
+  for (const r of rows) { await expandZip(userId, r.id).catch(() => undefined); job.done++; }
+  job.running = false;
+}
+router.post('/expand-zips', async (req, res) => {
+  void expandAllZips(req.session.userId);
+  res.status(202).json({ ok: true });
+});
 /** One answer list from a parsed table: the common columns plus one elective (선택과목) column group. */
 export function buildKey(/** @type {{ type: string, columns: { x: number, map: Record<string, number> }[] }[]} */ table, /** @type {string} */ type, /** @type {number} */ elective) {
   const page = table.find((t) => t.type === type) ?? table[0];
@@ -162,7 +225,7 @@ router.post('/import-kice', async (req, res) => {
   for (const [on, board] of /** @type {[boolean, number][]} */ ([[b.csat, 1500234], [b.mock, 1500236]])) {
     if (!on) continue;
     for (let page = 1; page <= 40; page++) {
-      const rows = await kicePage(board, page);
+      const rows = await kicePage(board, page).catch((e) => { if (queue.length) return []; throw e; });
       if (!rows.length) break;
       for (const r of rows) {
         if (!want.has(r.year)) continue;
@@ -182,10 +245,10 @@ router.post('/import-kice', async (req, res) => {
   const job = { total: queue.length, done: 0, running: queue.length > 0 };
   jobs.set(userId, job);
   res.status(202).json({ added: queue.length, ...job });
-  // Fetch the files four at a time after answering.
+  // Fetch the files two at a time (small servers run out of memory on the big zips) after answering.
   void (async () => {
     const work = [...queue];
-    await Promise.all(Array.from({ length: 4 }, async () => {
+    await Promise.all(Array.from({ length: 2 }, async () => {
       for (let item = work.shift(); item; item = work.shift()) {
         await storeFiles(userId, item.id, item.paper, item.key).catch(() => undefined);
         job.done++;
@@ -347,6 +410,12 @@ router.patch('/:id', async (req, res) => {
   const row = await one(`UPDATE mock_exam_records SET ${sets.join(',')}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, values);
   if (!row) throw notFound('모의고사를 찾을 수 없어요.');
   res.json(row);
+});
+router.delete('/', async (req, res) => {
+  const rows = await many('SELECT paper_object, key_object, omr_object FROM mock_exam_records WHERE user_id=$1', [req.session.userId]);
+  for (const r of rows) for (const o of [r.paper_object, r.key_object, r.omr_object]) if (o) await deleteObject(o).catch(() => undefined);
+  await exec('DELETE FROM mock_exam_records WHERE user_id=$1', [req.session.userId]);
+  res.json({ ok: true, removed: rows.length });
 });
 router.delete('/:id', async (req, res) => {
   const old = await one('SELECT paper_object, key_object, omr_object FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
