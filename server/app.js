@@ -35,6 +35,7 @@ import dailyRoutes from './routes/daily.js';
 import materialRoutes from './routes/materials.js';
 import greenlampRoutes from './routes/greenlamp.js';
 import homeCameraRoutes from './routes/home-camera.js';
+import mockExamRoutes from './routes/mock-exams.js';
 
 export function createApp() {
   const app = express();
@@ -119,6 +120,7 @@ export function createApp() {
   app.use('/api/lectures', lectureRoutes);
   app.use('/api', dailyRoutes);
   app.use('/api/materials', materialRoutes);
+  app.use('/api/mock-exams', mockExamRoutes);
   app.use('/api', studyRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 
