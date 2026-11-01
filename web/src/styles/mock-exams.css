@@ -104,3 +104,12 @@
 .materials-page > .page-head {
   align-items: center;
 }
+
+.mock-archive { width: min(100%, 960px); margin-inline: auto; text-align: center; }
+.mock-archive > .between { justify-content: center; align-items: center; flex-wrap: wrap; }
+.mock-archive-links { display: flex; justify-content: center; align-items: center; gap: 9px; flex-wrap: wrap; }
+.mock-archive-links .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 170px; }
+@media (max-width: 640px) {
+  .mock-archive-links { display: grid; grid-template-columns: 1fr; width: 100%; }
+  .mock-archive-links .btn { width: 100%; }
+}
