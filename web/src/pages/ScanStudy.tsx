@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { reloadIfStale } from '../lib/stale';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
 import { padTimerOn } from '../components/PadTimer';
