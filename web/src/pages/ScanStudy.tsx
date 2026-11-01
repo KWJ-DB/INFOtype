@@ -229,16 +229,6 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // Android Chrome: holding a sticker to the phone while this page is open works too.
   useEffect(() => listenTags((code) => void onCode(code, true)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function onPhoto(video: HTMLVideoElement) {
-    try {
-      const [{ readText }, { coverSigFromVideo }] = await Promise.all([import('../lib/ocr'), import('../lib/coversig')]);
-      // The picture of the cover (colours, layout) and its words, both from the same moment.
-      const sig = coverSigFromVideo(video) ?? undefined;
-      const found = await client.match(await readText(video), sig);
-      if (!found.length) { toast('맞는 자료를 못 찾았어요. 자료함 목록에서 골라 주세요.', 'error'); return; }
-      setPickFrom({ title: '이 중에 있어요? (비슷한 순)', items: found });
-    } catch (e) { if (!reloadIfStale(e)) toast((e as Error).message, 'error'); }
-  }
   async function showOpen() {
     try { setPickFrom({ title: '아직 안 끝난 자료', items: await client.open() }); } catch (e) { toast((e as Error).message, 'error'); }
   }
@@ -302,7 +292,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
         </div>
       ) : (
         <div className="scan-alt">
-          <Scanner key={scanKey} onCode={onCode} onPhoto={onPhoto} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
+          <Scanner key={scanKey} onCode={onCode} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
           <button className="btn btn-ghost btn-block" onClick={() => void showOpen()}>바코드 없이 목록에서 고르기</button>
         </div>
       )}
