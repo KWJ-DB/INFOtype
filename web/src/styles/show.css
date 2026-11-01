@@ -422,16 +422,18 @@ html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animatio
 .scan-burst.is-done { --bc: #0a84ff; }
 .scan-burst-core { position: relative; display: grid; place-items: center; width: 132px; height: 132px; margin-bottom: 14px; }
 .sb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
-.sb-ring circle { fill: none; stroke: var(--bc); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 340; stroke-dashoffset: 340; animation: scanDraw340 .36s cubic-bezier(.4,0,.2,1) forwards; }
+.sb-ring .sb-fill { fill: var(--bc); stroke: none; stroke-dasharray: none; stroke-dashoffset: 0; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: sbFill .26s .28s cubic-bezier(.2,1.25,.4,1) forwards; }
+.sb-ring .sb-stroke { fill: none; stroke: var(--bc); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 340; stroke-dashoffset: 340; animation: scanDraw340 .36s cubic-bezier(.4,0,.2,1) forwards; }
 .sb-check { position: absolute; width: 62px; height: 62px; overflow: visible; }
-.sb-check path { fill: none; stroke: var(--bc); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 44; stroke-dashoffset: 44; animation: scanDraw .24s .26s cubic-bezier(.4,0,.2,1) forwards; }
-.scan-burst p { margin: 0; max-width: 86vw; font-size: clamp(22px, 5vw, 34px); font-weight: 760; letter-spacing: -.02em; word-break: keep-all; text-wrap: balance; color: #fff !important; animation: burstRise .26s .3s cubic-bezier(.2,.9,.3,1) both; }
-.scan-burst small { font-size: 15px; font-weight: 600; opacity: .78; animation: burstRise .26s .38s cubic-bezier(.2,.9,.3,1) both; }
+.sb-check path { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 44; stroke-dashoffset: 44; animation: scanDraw .22s .34s cubic-bezier(.4,0,.2,1) forwards; }
+.scan-burst p { margin: 0; max-width: 86vw; font-size: clamp(22px, 5vw, 34px); font-weight: 760; letter-spacing: -.02em; word-break: keep-all; text-wrap: balance; color: #fff !important; animation: burstRise .26s .4s cubic-bezier(.2,.9,.3,1) both; }
+.scan-burst small { font-size: 15px; font-weight: 600; opacity: .78; animation: burstRise .26s .48s cubic-bezier(.2,.9,.3,1) both; }
 @keyframes burstIn { 0% { opacity: 0; } 10% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes scanDraw { to { stroke-dashoffset: 0; } }
+@keyframes sbFill { to { transform: scale(1); } }
 @keyframes scanDraw340 { to { stroke-dashoffset: 0; } }
 @keyframes burstRise { 0% { transform: translateY(10px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .scan-burst, .scan-burst * { animation-duration: .01s !important; animation-delay: 0s !important; } .sb-ring circle, .sb-check path { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .scan-burst, .scan-burst * { animation-duration: .01s !important; animation-delay: 0s !important; } .sb-ring circle, .sb-check path { stroke-dashoffset: 0; } .sb-ring .sb-fill { transform: scale(1); } }
 
 /* Every top tab: label centred in its pill */
 html body .segmented > button, html body .scan-modes > button, html body .schedule-tabs > a, html body .tabs > a, html body .tabs > button,

@@ -91,7 +91,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   const type = res.headers.get('content-type') ?? '';
   const data = type.includes('application/json') ? await res.json().catch(() => null) : await res.text();
   if (!res.ok) {
-    const message = (data && typeof data === 'object' && 'error' in data ? String((data as { error: string }).error) : '') || `요청을 처리하지 못했어요. (${res.status})`;
+    const message = (data && typeof data === 'object' && 'error' in data ? String((data as { error: string }).error) : '') || `요청을 처리하지 못했어요. (${res.status} ${method} ${path.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id')})`;
     const code = data && typeof data === 'object' && 'code' in data ? String((data as { code: string }).code) : undefined;
     if (res.status === 403 && code === 'CSRF') {
       await refreshCsrf();

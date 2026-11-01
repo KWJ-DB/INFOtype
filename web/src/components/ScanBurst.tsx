@@ -23,7 +23,7 @@ export function ScanBurstHost() {
   return (
     <div className={`scan-burst is-${shown.kind}`} key={shown.n} role="status" aria-live="polite">
       <div className="scan-burst-core">
-        <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" /></svg>
+        <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle className="sb-fill" cx="60" cy="60" r="52" /><circle className="sb-stroke" cx="60" cy="60" r="54" /></svg>
         <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
       </div>
       <p>{shown.title}</p>
