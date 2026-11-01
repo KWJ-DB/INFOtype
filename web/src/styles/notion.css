@@ -3007,11 +3007,10 @@ button.tp-row:hover { background: var(--surface-2); }
 
 
 /* Consistent centered page tabs and equal-width mobile navigation. */
-.tabs { display:flex; justify-content:center; align-items:stretch; width:100%; gap:0; }
-.tabs > a,.tabs > button { flex:1 1 0; min-width:0; text-align:center; display:flex; justify-content:center; align-items:center; }
-.tabs > :first-child { margin-left:auto; }
-.tabs > :last-child { margin-right:auto; }
+.tabs { display:flex; justify-content:center; align-items:stretch; width:100%; gap:8px; }
+.tabs > a,.tabs > button { flex:0 1 150px; min-width:0; text-align:center; display:flex; justify-content:center; align-items:center; }
 @media (max-width:640px) {
+  .tabs > a,.tabs > button { flex:1 1 0; }
   .tabbar { grid-template-columns:repeat(5,minmax(0,1fr)); justify-items:stretch; align-items:stretch; }
   .tab { width:100%; min-width:0; min-height:48px; justify-self:stretch; align-self:stretch; }
   .tab svg { width:20px; height:20px; }
