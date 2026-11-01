@@ -1,3 +1,4 @@
+import { WelcomeHost } from './components/WelcomeHost';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -59,6 +60,7 @@ const tree = (
     <ToastProvider>
       <ConfirmProvider>
         <App />
+        <WelcomeHost />
       </ConfirmProvider>
     </ToastProvider>
   </BrowserRouter>

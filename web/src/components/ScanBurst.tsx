@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** The full-screen "got it" beat: a green check pops in and draws itself, the name rises. Over in under a second. */
-export const BURST_MS = 900;
+export const BURST_MS = 1000;
 export function scanBurst(title: string, kind: 'start' | 'done' = 'start') {
   window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind } }));
 }
@@ -23,8 +23,8 @@ export function ScanBurstHost() {
   return (
     <div className={`scan-burst is-${shown.kind}`} key={shown.n} role="status" aria-live="polite">
       <div className="scan-burst-core">
-        <i />
-        <svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M14.5 27.5l8 8 15-17" /></svg>
+        <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" /></svg>
+        <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
       </div>
       <p>{shown.title}</p>
       <small>{shown.kind === 'done' ? '제출했어요' : '시작해요'}</small>

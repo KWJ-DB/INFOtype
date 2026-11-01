@@ -1,3 +1,4 @@
+import { showWelcome } from './components/WelcomeHost';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -88,7 +89,6 @@ export function App() {
   const { data: me, isLoading, error, refetch } = useMeQuery();
   const qc = useQueryClient();
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
-  const [welcome, setWelcome] = useState<{ name: string; avatar?: string | null } | null>(null);
   // The dedicated, physically controlled home station keeps its signed-in kiosk
   // session across browser restarts; all normal browser visits retain the usual lock.
   const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname) && !isUnlocked());
@@ -119,20 +119,6 @@ export function App() {
     return () => window.removeEventListener('infotype:signed-out', onOut);
   }, [qc]);
 
-  // The welcome shows the moment the passkey is accepted, before the rest of the site has loaded.
-  const welcomeCard = welcome && (
-    <div className="login-welcome" role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setWelcome(null); }}>
-      <div className="login-welcome-card">
-        <div className="lw-stage">
-          <svg className="lw-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" /></svg>
-          <svg className="lw-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
-          <div className="lw-photo">{(welcome.avatar || me?.avatarData) ? <img src={welcome.avatar || me?.avatarData || ''} alt="" /> : <span>{(welcome.name || me?.name || 'IT').slice(0, 1)}</span>}</div>
-        </div>
-        <h1>{welcome.name || me?.name ? `${welcome.name || me?.name}님, 어서 와요` : '어서 와요'}</h1><p>로그인했어요</p>
-      </div>
-    </div>
-  );
-
   // A one-use app ticket authorizes passkey confirmation in Apple's system browser session.
   if (window.location.pathname === '/native-step-up') return <NativeStepUp />;
 
@@ -161,13 +147,12 @@ export function App() {
   if (!me || me.passkeyCount === 0) {
     return (
       <>
-        {welcomeCard}
         <AuthPage
           needsPasskey={Boolean(me && me.passkeyCount === 0)}
           onSignedIn={async (origin, name, avatar) => {
             markUnlocked();
             setReveal(origin);
-            setWelcome({ name: name ?? '', avatar });
+            showWelcome(name ?? '', avatar);
             await Promise.all([qc.invalidateQueries(), refetch()]);
           }}
         />
@@ -201,7 +186,6 @@ export function App() {
   return (
     <SessionProvider me={me}>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
-      {welcomeCard}
       <QrStepUpHost />
       <ActiveSittingBar />
       <PadTimerHost />
