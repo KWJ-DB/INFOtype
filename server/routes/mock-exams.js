@@ -10,9 +10,9 @@ import { dropMock, loadMock, saveMock } from '../lib/mockStore.js';
 import { parseKeyPdf } from '../lib/keypdf.js';
 import { randomMaterialCode } from './materials.js';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import QRCode from 'qrcode';
 import bwipjs from 'bwip-js';
 import { unzipSync } from 'fflate';
+import { buildWrongNote, locateQuestions, regionFor } from '../lib/wrongNote.js';
 
 const router = Router();
 const schema = z.object({
@@ -282,8 +282,6 @@ async function buildPrintPdf(/** @type {any} */ row, /** @type {string} */ label
   const paperBytes = row.paper_object && row.paper_object.endsWith('.pdf') ? await loadMock(row.user_id, row.paper_object) : null;
   const doc = paperBytes ? await PDFDocument.load(paperBytes, { ignoreEncryption: true }) : await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
-  const qrPng = await QRCode.toBuffer(labelUrl, { type: 'png', margin: 1, width: 360, errorCorrectionLevel: 'M' });
-  const qr = await doc.embedPng(qrPng);
   const barPng = await bwipjs.toBuffer({ bcid: 'code128', text: code, scale: 4, height: 12, includetext: false, paddingwidth: 6, paddingheight: 2, backgroundcolor: 'FFFFFF' });
   const bar = await doc.embedPng(barPng);
   /** Paper: a barcode box (code printed under it) at the top right of page 1. */
@@ -293,13 +291,7 @@ async function buildPrintPdf(/** @type {any} */ row, /** @type {string} */ label
     page.drawImage(bar, { x: x + 4, y: y + 13, width: w - 8, height: h - 17 });
     page.drawText(code, { x: x + 6, y: y + 4, size: 7, font, color: rgb(0, 0, 0) });
   };
-  /** Answer card: a QR box at the bottom centre. */
-  const stampQr = (/** @type {import('pdf-lib').PDFPage} */ page, /** @type {number} */ x, /** @type {number} */ y) => {
-    const w = 74, h = 86;
-    page.drawRectangle({ x, y, width: w, height: h, color: rgb(1, 1, 1), borderColor: rgb(0, 0, 0), borderWidth: 0.8 });
-    page.drawImage(qr, { x: x + 4, y: y + 16, width: w - 8, height: w - 8 });
-    page.drawText(code, { x: x + 5, y: y + 5, size: 6.5, font, color: rgb(0, 0, 0) });
-  };
+
   if (paperBytes) {
     const first = doc.getPage(0);
     const { width, height } = first.getSize();
@@ -309,7 +301,6 @@ async function buildPrintPdf(/** @type {any} */ row, /** @type {string} */ label
     const img = await doc.embedPng(omr);
     const page = doc.addPage([841.89, 595.28]);
     page.drawImage(img, { x: 0, y: 0, width: 841.89, height: 595.28 });
-    stampQr(page, 841.89 / 2 - 37, 8);
   } else if (!paperBytes) throw badRequest('인쇄할 파일이 없어요.');
   return Buffer.from(await doc.save());
 }
@@ -337,7 +328,6 @@ router.post('/:id/print', async (req, res) => {
   const userId = req.session.userId;
   let row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!row) throw notFound('모의고사를 찾을 수 없어요.');
-  if (!row.omr_object) throw badRequest('답안지 그림이 아직 없어요.');
   row = await ensureStored(userId, row);
   let code = row.material_id ? (await one('SELECT code FROM materials WHERE id=$1 AND user_id=$2', [row.material_id, userId]))?.code : null;
   if (!code) {
@@ -349,7 +339,7 @@ router.post('/:id/print', async (req, res) => {
     if (!code) throw badRequest('코드를 만들지 못했어요. 다시 시도해 주세요.');
   }
   const exp = Date.now() + 15 * 60_000;
-  res.json({ url: `/api/mock-files/${row.id}/print?e=${exp}&s=${sign(row.id, 'print', exp)}`, code, hasPaper: Boolean(row.paper_object && row.paper_object.endsWith('.pdf')) });
+  res.json({ url: `/api/mock-files/${row.id}/print?e=${exp}&s=${sign(row.id, 'print', exp)}`, code, label: await labelFor(userId, code), hasPaper: Boolean(row.paper_object && row.paper_object.endsWith('.pdf')) });
 });
 const sign = (/** @type {string} */ id, /** @type {string} */ kind, /** @type {number} */ exp) => crypto.createHmac('sha256', config.sessionSecret).update(`${id}:${kind}:${exp}`).digest('hex').slice(0, 32);
 /** A short-lived link to a stored file that works without signing in (for opening it in Safari from the home-screen app). */
@@ -363,6 +353,7 @@ router.post('/:id/link/:kind', async (req, res) => {
 /** Public handler for those signed links (mounted outside /api). */
 export async function serveMockFile(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
   const { id, kind } = req.params;
+  if (id === 'note') return serveNote(kind, res);
   const exp = Number(req.query.e);
   const ok = (kind === 'paper' || kind === 'key' || kind === 'print') && exp > Date.now() && crypto.timingSafeEqual(Buffer.from(sign(id, kind, exp)), Buffer.from(String(req.query.s ?? '').padEnd(32, '-').slice(0, 32)));
   if (!ok) return void res.status(403).send('링크가 만료됐어요.');
@@ -422,6 +413,58 @@ router.patch('/:id', async (req, res) => {
   if (!row) throw notFound('모의고사를 찾을 수 없어요.');
   res.json(row);
 });
+/** Every question answered wrong in a graded exam. */
+async function wrongItems(/** @type {string} */ userId) {
+  const rows = await many(`SELECT id, title, subject, grade, exam_year, exam_month, answer_key, answers, key_type, key_elective, paper_object, completed_at FROM mock_exam_records WHERE user_id=$1 AND completed_at IS NOT NULL ORDER BY grade, subject, exam_year DESC, exam_month DESC`, [userId]);
+  const out = [];
+  for (const r of rows) {
+    const key = /** @type {number[]} */ (r.answer_key ?? []), mine = /** @type {number[]} */ (r.answers ?? []);
+    key.forEach((a, i) => { if (a && mine[i] !== a) out.push({ id: r.id, title: r.title, subject: r.subject, grade: r.grade, exam_year: r.exam_year, exam_month: r.exam_month, q: i + 1, answer: a, mine: mine[i] ?? 0, hasPaper: Boolean(r.paper_object?.endsWith('.pdf')) }); });
+  }
+  return out;
+}
+router.get('/wrong', async (req, res) => res.json(await wrongItems(req.session.userId)));
+/** @type {Map<string, { userId: string, ids: string[], subjects: string[], grades: number[], exp: number }>} */
+const notes = new Map();
+router.post('/wrong-note', async (req, res) => {
+  const b = parse(z.object({ ids: z.array(z.string().uuid()).max(500).default([]), subjects: z.array(zText(40)).max(40).default([]), grades: z.array(zInt(1, 3)).max(3).default([]) }), req.body);
+  const items = (await wrongItems(req.session.userId)).filter((w) => w.hasPaper && (!b.ids.length || b.ids.includes(w.id)) && (!b.subjects.length || b.subjects.includes(w.subject)) && (!b.grades.length || b.grades.includes(w.grade)));
+  if (!items.length) throw badRequest('뽑을 오답이 없어요. 채점한 시험 중 시험지 파일이 있는 것만 모을 수 있어요.');
+  const token = crypto.randomBytes(18).toString('base64url');
+  const exp = Date.now() + 15 * 60_000;
+  for (const [k, v] of notes) if (v.exp < Date.now()) notes.delete(k);
+  notes.set(token, { userId: req.session.userId, ...b, exp });
+  res.json({ url: `/api/mock-files/note/${token}`, count: items.length });
+});
+/** The 오답 노트 PDF for a short-lived token (public, like the print link). */
+async function serveNote(/** @type {string} */ token, /** @type {import('express').Response} */ res) {
+  const spec = notes.get(token);
+  if (!spec || spec.exp < Date.now()) return void res.status(403).send('링크가 만료됐어요. 다시 만들어 주세요.');
+  const all = (await wrongItems(spec.userId)).filter((w) => w.hasPaper && (!spec.ids.length || spec.ids.includes(w.id)) && (!spec.subjects.length || spec.subjects.includes(w.subject)) && (!spec.grades.length || spec.grades.includes(w.grade)));
+  const owner = (await one('SELECT display_name FROM users WHERE id=$1', [spec.userId]))?.display_name ?? '';
+  /** @type {Map<string, { bytes: Uint8Array, sets: any, type: string, elective: number } | null>} */ const papers = new Map();
+  const items = [];
+  for (const w of all) {
+    if (!papers.has(w.id)) {
+      const row = await one('SELECT paper_object, key_type, key_elective FROM mock_exam_records WHERE id=$1', [w.id]);
+      const buf = row?.paper_object ? await loadMock(spec.userId, row.paper_object).catch(() => null) : null;
+      const bytes = buf ? new Uint8Array(buf) : null;
+      papers.set(w.id, bytes ? { bytes, sets: await locateQuestions(bytes).catch(() => []), type: row.key_type || '홀수', elective: row.key_elective ?? 0 } : null);
+    }
+    const paper = papers.get(w.id);
+    if (!paper) continue;
+    const regions = regionFor(paper.sets, w.q, paper.type, paper.elective);
+    if (!regions) continue;
+    const source = w.title.replace(` ${w.subject}`, '');
+    items.push({ source, q: w.q, answer: w.answer, mine: w.mine, subject: w.subject, group: w.subject, paper: paper.bytes, regions });
+  }
+  if (!items.length) return void res.status(404).send('시험지에서 문항을 찾지 못했어요.');
+  const pdf = await buildWrongNote(items, owner);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent('오답 노트.pdf')}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf);
+}
 router.delete('/', async (req, res) => {
   const rows = await many('SELECT paper_object, key_object, omr_object FROM mock_exam_records WHERE user_id=$1', [req.session.userId]);
   const userId = req.session.userId;

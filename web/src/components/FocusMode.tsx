@@ -52,7 +52,14 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
     pct = working ? into / (plan.work * 60) : (into - plan.work * 60) / (plan.rest * 60);
   }
   const buzzed = useRef(false);
-  useEffect(() => { if (limit && sec >= limit * 60 && !buzzed.current) { buzzed.current = true; navigator.vibrate?.([300, 150, 300, 150, 300]); } }, [limit, sec]);
+  // A timed exam ends itself at the limit: buzz, then hand in.
+  useEffect(() => {
+    if (limit && sec >= limit * 60 && !buzzed.current) {
+      buzzed.current = true;
+      navigator.vibrate?.([300, 150, 300, 150, 300]);
+      (onFinish ?? onClose)();
+    }
+  }, [limit, sec, onFinish, onClose]);
   // A short buzz when 집중 turns into 휴식 and back.
   useEffect(() => {
     if (!plan) return;
@@ -62,14 +69,14 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
 
   return createPortal(
     <div className={`focus-mode${plan && phase === '휴식' ? ' rest' : ''}`} role="dialog" aria-label="집중 모드">
-      <button className="focus-close" onClick={onClose} aria-label="집중 모드 닫기"><X /></button>
+      {!limit && <button className="focus-close" onClick={onClose} aria-label="집중 모드 닫기"><X /></button>}
       <div className="focus-title">{title}</div>
       {limit ? (
         <>
           <div className="focus-phase">{sec < limit * 60 ? `제한시간 ${limit}분` : '시간 끝'}</div>
-          <div className={`focus-clock${sec >= limit * 60 ? ' over' : ''}`}>{sec < limit * 60 ? fmt(limit * 60 - sec) : `+${fmt(sec - limit * 60)}`}</div>
+          <div className={`focus-clock${sec >= limit * 60 ? ' over' : ''}`}>{fmt(Math.max(0, limit * 60 - sec))}</div>
           <div className="focus-bar"><i style={{ width: `${Math.min(100, Math.round((sec / (limit * 60)) * 100))}%`, background: sec >= limit * 60 ? '#ff6b6b' : undefined }} /></div>
-          <div className="focus-sub">{sec < limit * 60 ? `지난 시간 ${fmt(sec)}` : '답안지를 사진으로 찍어 제출해 주세요'}</div>
+          <div className="focus-sub">{sec < limit * 60 ? `지난 시간 ${fmt(sec)}` : '시간이 끝나 제출했어요'}</div>
         </>
       ) : plan ? (
         <>

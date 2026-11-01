@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { get } from '../lib/api';
+import { get, post } from '../lib/api';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
 import { BURST_MS, scanBurst } from './ScanBurst';
@@ -60,7 +60,14 @@ export function PadTimerHost() {
       onClose={() => setHidden(active.id)}
       limit={exam ? mockLimit(exam.subject) : undefined}
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
-      onFinish={() => { setHidden(active.id); navigate(exam ? `/mock-exams?grade=${exam.id}` : '/scan'); }}
+      onFinish={() => {
+        setHidden(active.id);
+        if (!exam) { navigate('/scan'); return; }
+        // Handing in an exam: the 제출 beat right away, the clock stops now, then on to grading.
+        scanBurst(active.title, 'done');
+        void post(`/api/materials/sessions/${active.id}/finish`, { done: true }).catch(() => undefined);
+        setTimeout(() => navigate(`/mock-exams?grade=${exam.id}`), BURST_MS);
+      }}
     />
   );
 }

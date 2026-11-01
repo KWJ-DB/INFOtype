@@ -396,13 +396,18 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   async function finish(body: { page_to?: number; done?: boolean }) {
+    // The 제출 beat plays the moment it is pressed; saving happens underneath.
+    scanBurst(active.title, 'done');
+    const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
-      scanBurst(active.title, 'done');
       for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      // A mock exam goes straight on to OMR grading.
+      if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
       onDone();
     }
   }
+
 
   return (
     <div className="scan-card">

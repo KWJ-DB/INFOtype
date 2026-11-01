@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { get } from '../lib/api';
+import { chime } from './ScanBurst';
 
 /** Shown right after the passkey is accepted. Mounted once, outside the sign-in / app switch, so it plays exactly once. */
 export function showWelcome(name: string, avatar?: string | null) {
@@ -14,6 +15,7 @@ export function WelcomeHost() {
       const d = (e as CustomEvent).detail as { name?: string; avatar?: string | null };
       const id = ++n;
       setW({ name: d.name ?? '', avatar: d.avatar ?? null, n: id });
+      chime(0.5);
       if (!d.avatar || !d.name) {
         void get<{ name?: string; avatarData?: string | null }>('/api/me').then((me) => setW((cur) => (cur && cur.n === id ? { ...cur, name: cur.name || me.name || '', avatar: cur.avatar || me.avatarData || null } : cur))).catch(() => undefined);
       }
