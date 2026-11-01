@@ -110,7 +110,6 @@ function PadView({ token }: { token?: string }) {
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 2000, refetchIntervalInBackground: false });
-  const [focusFor, setFocusFor] = useState<string | null>(null);
   const [launchNotice, setLaunchNotice] = useState(false);
   const seenActive = useRef<string | null>(null);
   // A scan from the phone triggers a short, animated confirmation on the pad before the timer takes focus.
@@ -118,7 +117,6 @@ function PadView({ token }: { token?: string }) {
     if (!active) { seenActive.current = null; setLaunchNotice(false); return; }
     if (seenActive.current !== active.id) {
       seenActive.current = active.id;
-      setFocusFor(active.id);
       setLaunchNotice(true);
       const timer = window.setTimeout(() => setLaunchNotice(false), 1900);
       return () => window.clearTimeout(timer);
@@ -129,7 +127,7 @@ function PadView({ token }: { token?: string }) {
     return (
       <div className="scan-page pad-page">
         <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
-        <Running key={active.id} active={active} autoFocus={!launchNotice} onDone={() => { setFocusFor(null); setLaunchNotice(false); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running key={active.id} active={active} autoFocus={!launchNotice} onDone={() => { setLaunchNotice(false); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
         {launchNotice && <div className="pad-launch-overlay" role="status"><div className="pad-launch-card"><span className="pad-launch-orbit"><ScanLine /></span><small>INFOtype · FOCUS SESSION</small><b>{active.title}</b><span>모바일 스캔이 확인됐어요</span><strong>공부를 시작합니다</strong></div></div>}
       </div>
     );
