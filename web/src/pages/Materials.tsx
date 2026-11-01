@@ -17,6 +17,7 @@ import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useTo
 import { useSession } from '../lib/session';
 import { isNativeApp } from '../lib/native';
 import { TaskDialog } from '../components/tasks';
+import { CameraCapture } from '../components/CameraCapture';
 
 
 type Draft = Partial<Material> & { kind: Kind; title: string; reserved_code?: string };
@@ -717,6 +718,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
   // A cover photo taken here waits as a small JPEG until the book is saved.
   const [coverPhoto, setCoverPhoto] = useState<string | null>(null);
+  const [coverCameraOpen, setCoverCameraOpen] = useState(false);
   // A cover photo from before fingerprints existed: make one now (quietly), so the camera can find this book.
   useEffect(() => {
     if (!draft.id || draft.cover_sig || !draft.cover_url?.startsWith('/api/materials/')) return;
@@ -767,19 +769,9 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
           <div className="mat-cover-preview">
             <MatThumb m={{ kind: 'book', title: d.title, subject: d.subject ?? '', cover_url: coverPhoto ?? d.cover_url ?? '' }} large />
             <div className="mat-cover-actions">
-              <label className="btn btn-sm">
+              <button type="button" className="btn btn-sm" onClick={() => setCoverCameraOpen(true)}>
                 <Camera /> 표지 찍기
-                <input type="file" accept="image/*" capture="environment" hidden onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!f) return;
-                  try {
-                    const shot = await coverJpeg(f);
-                    setCoverPhoto(shot.data);
-                    set('cover_sig', shot.sig);
-                  } catch { toast('사진을 읽지 못했어요.', 'error'); }
-                }} />
-              </label>
+              </button>
               {(coverPhoto || d.cover_url) && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setCoverPhoto(null); set('cover_url', ''); }}>표지 지우기</button>}
             </div>
           </div>
@@ -875,6 +867,11 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         toast('연결했어요. 저장하면 이 코드로도 찾아요.');
       }} />}
       {scanIsbn && <ScanDialog title="책 뒤 ISBN 바코드 찍기" onClose={() => setScanIsbn(false)} onCode={(code: string) => { setScanIsbn(false); set('isbn', code); void fillFromIsbn(code); }} />}
+    {coverCameraOpen && <CameraCapture title="책 표지 촬영" onClose={() => setCoverCameraOpen(false)} onCapture={(data) => {
+      const blob = new Blob([Uint8Array.from(atob(data.split(',')[1] ?? ''), (ch) => ch.charCodeAt(0))], { type: 'image/jpeg' });
+      const file = new File([blob], 'cover.jpg', { type: 'image/jpeg' });
+      void coverJpeg(file).then((shot) => { setCoverPhoto(shot.data); set('cover_sig', shot.sig); }).catch(() => toast('사진을 처리하지 못했어요.', 'error'));
+    }} />}
     </Dialog>
   );
 }
