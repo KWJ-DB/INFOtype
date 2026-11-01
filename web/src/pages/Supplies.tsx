@@ -13,13 +13,15 @@ export default function Supplies() {
   const run = useAction();
   const { data, isLoading, refetch } = useQuery({ queryKey: ['supplies'], queryFn: () => get<Data>('/api/supplies') });
   const [title, setTitle] = useState('');
+  const [type, setType] = useState<'normal' | 'worksheet'>('normal');
   const [subject, setSubject] = useState('');
   const [date, setDate] = useState('');
 
   async function add(e: FormEvent) {
     e.preventDefault();
-    if (await run(() => post('/api/supplies', { title, subject, date: date || null }), '준비물을 저장했어요.')) {
+    if (await run(() => post('/api/supplies', { title: type === 'worksheet' ? `학습지 · ${title}` : title, subject, date: date || null }), '준비물을 저장했어요.')) {
       setTitle('');
+      setType('normal');
       setSubject('');
       setDate('');
       refetch();
@@ -54,7 +56,8 @@ export default function Supplies() {
       <section className="panel panel-flush">
         <div className="panel-head"><h2>준비물 추가</h2></div>
         <form className="stack panel-body" onSubmit={add}>
-          <Field label="준비물"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="체육복, 미술 재료 …" maxLength={80} required /></Field>
+          <Field label="종류"><select className="select" value={type} onChange={(e) => setType(e.target.value as 'normal' | 'worksheet')}><option value="normal">일반 준비물</option><option value="worksheet">학습지</option></select></Field>
+          <Field label={type === 'worksheet' ? '학습지 이름' : '준비물'}><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={type === 'worksheet' ? '예: 수학 3단원 학습지' : '체육복, 미술 재료 …'} maxLength={80} required /></Field>
           <div className="row-wrap">
             <Field label="과목 (그 수업 전날마다)"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="체육" maxLength={30} /></Field>
             <Field label="또는 날짜 (한 번만)"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
