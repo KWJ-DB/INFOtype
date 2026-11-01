@@ -163,7 +163,9 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
   const confirm = useConfirm();
   const toast = useToast();
   const { data: materialOptions } = useQuery({ queryKey: ['materials', 'task-link-options'], queryFn: () => get<{ id: string; title: string; kind: string; pages_total?: number | null }[]>('/api/materials') });
-  const books = (materialOptions ?? []).filter((m) => m.kind === 'book');
+  const linkableMaterials = materialOptions ?? [];
+  const selectedMaterials = linkableMaterials.filter((m) => linkedBookIds.includes(m.id));
+  const selectedPageMaterial = selectedMaterials.find((m) => m.kind === 'book' || (m.kind === 'print' && (m.pages_total ?? 0) > 1));
   const [d, setD] = useState<Draft>({
     title: '',
     description: '',
@@ -187,8 +189,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if ((d.material_page_from != null) !== (d.material_page_to != null)) {
-      toast('책의 시작 쪽과 끝 쪽을 모두 입력하거나 둘 다 비워 주세요.', 'error');
+    if (selectedPageMaterial && (d.material_page_from != null) !== (d.material_page_to != null)) {
+      toast('자료의 시작 쪽과 끝 쪽을 모두 입력하거나 둘 다 비워 주세요.', 'error');
       return;
     }
     const body = {
@@ -203,8 +205,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       assessment_id: d.assessment_id ?? null,
       material_id: linkedBookIds[0] ?? null,
       material_ids: linkedBookIds,
-      material_page_from: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_from : null,
-      material_page_to: d.material_id && d.material_page_from != null && d.material_page_to != null ? d.material_page_to : null,
+      material_page_from: selectedPageMaterial && d.material_page_from != null && d.material_page_to != null ? d.material_page_from : null,
+      material_page_to: selectedPageMaterial && d.material_page_from != null && d.material_page_to != null ? d.material_page_to : null,
       material_range: linkedBookIds.length ? (d.material_range ?? '').trim() : '',
       deadline: d.deadline ?? null,
       recurrence: d.recurrence ?? null,
@@ -337,27 +339,27 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         )}
         <div className="stack-sm">
           <div className="field">
-            <span className="label">자료함 책 연결</span>
-            <span className="hint">여러 권을 동시에 선택할 수 있어요. 책에서 만든 할 일의 연결도 그대로 유지돼요.</span>
-            {books.length ? (
+            <span className="label">자료함 자료 연결</span>
+            <span className="hint">책뿐 아니라 프린트와 기타 자료도 여러 개 연결할 수 있어요.</span>
+            {linkableMaterials.length ? (
               <div className="list" style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 12 }}>
-                {books.map((book) => (
-                  <label key={book.id} className="list-row" style={{ cursor: 'pointer' }}>
-                    <input type="checkbox" checked={linkedBookIds.includes(book.id)} onChange={() => toggleBook(book.id)} />
-                    <span className="grow">{book.title}</span>
-                    {linkedBookIds.includes(book.id) && <span className="small muted">연결됨</span>}
+                {linkableMaterials.map((material) => (
+                  <label key={material.id} className="list-row" style={{ cursor: 'pointer' }}>
+                    <input type="checkbox" checked={linkedBookIds.includes(material.id)} onChange={() => toggleBook(material.id)} />
+                    <span className="grow"><span className="small muted">{material.kind === 'book' ? '책' : material.kind === 'print' ? '프린트' : '기타'}</span><br />{material.title}</span>
+                    {linkedBookIds.includes(material.id) && <span className="small muted">연결됨</span>}
                   </label>
                 ))}
               </div>
-            ) : <p className="small muted">자료함에 등록된 책이 없어요.</p>}
-            {!!linkedBookIds.length && <p className="small muted">선택한 책 {linkedBookIds.length}권 · 쪽수 범위는 첫 번째 책에 적용돼요.</p>}
+            ) : <p className="small muted">자료함에 등록된 자료가 없어요.</p>}
+            {!!linkedBookIds.length && <p className="small muted">선택한 자료 {linkedBookIds.length}개가 연결돼요.</p>}
           </div>
-          {!!linkedBookIds.length && <>
+          {!!selectedPageMaterial && <>
             <div className="grid-2">
-              <Field label="첫 번째 책 시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
-              <Field label="첫 번째 책 끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+              <Field label="시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
+              <Field label="끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
             </div>
-            <Field label="범위 / 단원 (선택)" hint="쪽수와 별도로 입력해요. 예: 3단원, 문제 1~20번, 함수의 그래프">
+            <Field label="범위 / 단원 (선택)" hint="책·여러 쪽 프린트의 범위나 단원을 적어요. 예: 3단원, 문제 1~20번">
               <input className="input" value={d.material_range ?? ''} onChange={(e) => set('material_range', e.target.value)} maxLength={120} placeholder="예: 3단원 · 유형 01~05" />
             </Field>
           </>}
