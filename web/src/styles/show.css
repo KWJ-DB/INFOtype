@@ -611,3 +611,21 @@ html body .proj-row select.proj-status { flex: none !important; width: 78px !imp
 html body .proj-row select.proj-status.s-active { background-color: #e7f0ff !important; color: #1d5bd8 !important; }
 html body .proj-row select.proj-status.s-paused { background-color: #fff3d6 !important; color: #a15c00 !important; }
 html body .proj-row select.proj-status.s-done { background-color: #e3f6e8 !important; color: #1f7a3a !important; }
+/* 라벨: QR과 바코드를 붙여서 */
+@media print {
+  html body .label-sheet .label:not(.label-qr-only) { justify-content: center; gap: 1.5mm !important; }
+  html body .label-sheet .label:not(.label-qr-only) .label-side { flex: 0 1 auto; justify-items: start; }
+  html body .ls-normal .label-side > svg { margin-left: -1mm; }
+  html body .label-sheet .label:not(.label-qr-only) .label-text { text-align: left; justify-items: start; }
+}
+
+/* L자파일 라벨 v2: QR을 크게(고화질), 학습지 목록 없이 */
+@media print {
+  html body .lf-face { grid-template-columns: 1fr; grid-template-rows: auto 1fr; row-gap: 1.5mm; align-items: start; padding: 3mm; }
+  html body .lf-face b { grid-column: 1; font-size: 14pt; }
+  html body .lf-qr { align-self: end; justify-self: start; width: 23mm; height: 23mm; padding: 1mm; border-radius: 2mm; }
+  html body .lf-back { grid-template-rows: auto 1fr; align-content: center; padding: 3mm; }
+  html body .lf-code { align-self: center; gap: 1mm; }
+  html body .lf-code svg { height: 14mm !important; }
+  html body .lf-code code { font-size: 9pt; }
+}

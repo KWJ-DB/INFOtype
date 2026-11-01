@@ -1089,7 +1089,7 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
                   value={m.code}
                   height={size === 'small' ? 56 : 70}
                   width={size === 'small' ? 1.1 : 1.6}
-                  margin={8}
+                  margin={3}
                   readinessKey={`${m.id}:${size}-barcode`}
                   onReady={markReady}
                   onError={markFailed}
@@ -1196,7 +1196,7 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
                 onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                 onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               <div className="label-side">
-                <Barcode value={code} height={size === 'small' ? 42 : 56} width={1.1} margin={8}
+                <Barcode value={code} height={size === 'small' ? 42 : 56} width={1.1} margin={3}
                   readinessKey={code + ':barcode'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
@@ -1486,18 +1486,15 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
       </div>
       {printFolders && createPortal(
         <div className="label-sheet folder-print-sheet" aria-hidden>
-          {printFolders.map(({ folder, items }) => (
+          {printFolders.map(({ folder }) => (
             <div key={folder.id} className="lf-card" style={{ '--lf': FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray } as React.CSSProperties}>
               <div className="lf-face">
-                <small>{folder.subject || 'INFOtype 자료함'}</small>
                 <b>{folder.name}</b>
                 <div className="lf-qr"><Qr value={qrValue(folder.code)} readinessKey={'lf-qr-' + folder.id} onReady={markFolderReady} onError={() => undefined} /></div>
-                <span className="lf-count">자료 {items.length}개</span>
               </div>
               <div className="lf-back">
-                <div className="lf-head"><span>L-FILE</span>{folder.location && <em>{folder.location}</em>}</div>
-                <ol>{items.slice(0, 4).map((m) => <li key={m.id}>{m.title}</li>)}{items.length > 4 && <li className="lf-more">외 {items.length - 4}개</li>}{!items.length && <li className="lf-more">아직 넣은 자료가 없어요</li>}</ol>
-                <div className="lf-code"><Barcode value={folder.code} height={44} width={1.2} margin={0} readinessKey={'lf-bar-' + folder.id} onReady={markFolderReady} onError={() => undefined} /><code>{folder.code}</code></div>
+                <div className="lf-head"><span>L-FILE</span><em>{[folder.subject, folder.location].filter(Boolean).join(' · ') || 'INFOtype 자료함'}</em></div>
+                <div className="lf-code"><Barcode value={folder.code} height={60} width={1.6} margin={4} readinessKey={'lf-bar-' + folder.id} onReady={markFolderReady} onError={() => undefined} /><code>{folder.code}</code></div>
               </div>
             </div>
           ))}
