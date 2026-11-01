@@ -3,8 +3,6 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, Tablet, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { readText } from '../lib/ocr';
-import { reloadIfStale } from '../lib/stale';
 import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
 import { SplitDialog } from '../components/study';
 import { tagUrl, webNfc, writeTag } from '../lib/nfc';
@@ -705,7 +703,6 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
   const [worksheetPages, setWorksheetPages] = useState(Boolean(draft.pages_total && draft.pages_total > 1));
   const [scanIsbn, setScanIsbn] = useState(false);
   const [scanAlt, setScanAlt] = useState(false);
-  const [reading, setReading] = useState(false);
   const saved = Boolean(draft.id);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
@@ -780,8 +777,6 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
                     const shot = await coverJpeg(f);
                     setCoverPhoto(shot.data);
                     set('cover_sig', shot.sig);
-                    // The words on the cover (title, publisher) let the scanner find this book from a photo too.
-                    if (!d.page_text) void readText(f).then((t) => { if (t.replace(/\s/g, '').length >= 6) set('page_text', t); }).catch(() => undefined);
                   } catch { toast('사진을 읽지 못했어요.', 'error'); }
                 }} />
               </label>
@@ -858,33 +853,6 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
-        {!isBook && (
-          <div className="field"><span>라벨을 못 붙일 때</span>
-            <div className="mat-alt">
-              <label className="btn btn-sm">
-                <Camera /> {reading ? '글자 읽는 중…' : d.page_text ? '첫 장 다시 찍기' : '첫 장 찍어 두기'}
-                <input type="file" accept="image/*" capture="environment" hidden disabled={reading} onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!f) return;
-                  setReading(true);
-                  try {
-                    const text = await readText(f);
-                    if (text.replace(/\s/g, '').length < 8) toast('글자를 거의 못 읽었어요. 밝은 곳에서 페이지가 화면에 가득 차게 다시 찍어 주세요.', 'error');
-                    else { set('page_text', text); toast('첫 장 글자를 읽었어요. 저장하면 페이지 사진으로 찾을 수 있어요.'); }
-                  } catch (err) { if (!reloadIfStale(err)) toast('사진을 읽지 못했어요.', 'error'); } finally { setReading(false); }
-                }} />
-              </label>
-              <button type="button" className="btn btn-sm" onClick={() => setScanAlt(true)}><QrCode /> 학습지에 있는 QR·바코드 연결</button>
-            </div>
-            <small className="muted">{d.page_text ? `✓ 첫 장 글자 저장됨 (“${d.page_text.replace(/\s+/g, ' ').slice(0, 24)}…”) · ` : ''}여백이 없으면 첫 장을 찍어 두거나 학습지에 원래 있는 QR·바코드를 연결하세요. 구석에 {draft.code || '코드'}를 손으로 적고 직접 입력해도 돼요.</small>
-            {!!d.alt_codes?.length && (
-              <div className="row-wrap">{d.alt_codes.map((c) => (
-                <span key={c} className="mat-code-chip">{c.length > 28 ? `${c.slice(0, 28)}…` : c}<button type="button" aria-label="연결 해제" onClick={() => set('alt_codes', d.alt_codes!.filter((x) => x !== c))}><X size={12} /></button></span>
-              ))}</div>
-            )}
-          </div>
-        )}
         {isBook && (
           <div className="field"><span>추가 바코드</span>
             <div className="mat-alt">
@@ -959,7 +927,6 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
   const [typed, setTyped] = useState('');
   const [reading, setReading] = useState(false);
   const [focusDistance, setFocusDistance] = useState<number | null>(null);
-  const [focusMessage, setFocusMessage] = useState('');
   const done = useRef(false);
   const handler = useRef(onCode);
   handler.current = onCode;
@@ -986,9 +953,6 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
         else {
           setCam(controls);
           setFocusDistance(controls.focus?.distance?.value ?? null);
-          setFocusMessage(controls.focus?.autofocusAvailable
-            ? '자동 초점이 활성화됐어요.'
-            : '자동 초점 응답이 없어요. 버튼으로 다시 시도해 보세요.');
         }
       } catch (e) {
         setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 사이트 설정에서 카메라를 허용해 주세요.' : manualEntry ? '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.' : '카메라를 열지 못했어요. 카메라 연결과 사이트 권한을 확인해 주세요.');
@@ -999,22 +963,18 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
 
   async function refocus() {
     if (!cam?.focus) return;
-    const ok = await cam.focus.autofocus();
-    setFocusMessage(ok
-      ? '중앙 QR에 자동 초점을 다시 맞췄어요.'
-      : '카메라가 자동 초점 명령에 응답하지 않아요. 렌즈 테두리를 손으로 돌릴 수 있는 모델인지 확인해 주세요.');
+    await cam.focus.autofocus();
   }
 
   async function changeFocus(value: number) {
     if (!cam?.focus?.distance) return;
     setFocusDistance(value);
-    const ok = await cam.focus.distance.set(value);
-    setFocusMessage(ok ? `초점 거리 ${value.toFixed(2)}로 설정했어요.` : '수동 초점 설정을 적용하지 못했어요.');
+    await cam.focus.distance.set(value);
   }
 
   return (
     <div className="stack">
-      <div className="scan-box" onPointerDown={() => { void unlockScanSound(); }}>
+      <div className="scan-box" aria-label={hint} onPointerDown={() => { void unlockScanSound(); }}>
         <video ref={video} playsInline muted />
         <span className="scan-frame" /><span className="scan-line" />
         {(cam?.torch || cam?.zoom || cam?.focus) && (
@@ -1031,11 +991,9 @@ export function Scanner({ onCode, onPhoto, hint = '라벨이나 책 뒤 바코�
           <input type="range" min={cam.focus.distance.min} max={cam.focus.distance.max}
             step={cam.focus.distance.step} value={focusDistance}
             onChange={(e) => void changeFocus(Number(e.target.value))} />
-          <small className="muted">QR 테두리가 가장 선명해지는 지점으로 조절하세요.</small>
         </label>
       )}
-      {focusMessage && <p className="small muted" role="status">{focusMessage}</p>}
-      {error ? <p className="small danger-text">{error}</p> : <p className="small muted">{hint} 너무 가까우면 초점이 안 맞아요. 한 뼘쯤 떨어뜨려 주세요.</p>}
+      {error && <p className="small danger-text">{error}</p>}
       {onPhoto && !error && (
         <button type="button" className="btn btn-block" disabled={reading} onClick={async () => {
           if (!video.current) return;
@@ -1684,7 +1642,7 @@ function LocationPicker({ value, onChange }: { value: string; onChange: (v: stri
   if (adding) {
     return (
       <div className="row">
-        <input className="input grow" autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="예: 파란 파일, 책장 2칸"
+        <input className="input grow" autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="예: 파란 파일, 자료 보관함"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} aria-label="새 보관 위치" />
         <button type="button" className="btn btn-primary" onClick={() => void add()} disabled={!name.trim()}>추가</button>
         <button type="button" className="btn" onClick={() => setAdding(false)}>취소</button>

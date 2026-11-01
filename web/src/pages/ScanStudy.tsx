@@ -24,7 +24,6 @@ type Client = {
   status: (id: string, status: 'done' | 'filed') => Promise<unknown>;
   open: () => Promise<Material[]>;
   match: (text: string, sig?: string) => Promise<(Material & { score: number })[]>;
-  shelf: (texts: string[]) => Promise<(Material & { score: number })[]>;
   folderLookup: (code: string) => Promise<ScannedFolder>;
   folderItems: (id: string) => Promise<Material[]>;
 };
@@ -43,7 +42,6 @@ function makeClient(token?: string): Client {
       status: (id, status) => patch(`/api/materials/${id}`, { status }),
       open: () => get<Material[]>('/api/materials/open'),
       match: (text, sig) => post<(Material & { score: number })[]>('/api/materials/match', { text, sig }),
-      shelf: (texts) => post<(Material & { score: number })[]>('/api/materials/shelf', { texts }),
       folderLookup: (code) => get<ScannedFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)),
       folderItems: (id) => get<Material[]>(`/api/materials/folders/${id}/items`),
     };
@@ -65,7 +63,6 @@ function makeClient(token?: string): Client {
     status: (id, status) => call({ action: 'status', id, status }),
     open: () => call<Material[]>({ action: 'open' }),
     match: (text, sig) => call<(Material & { score: number })[]>({ action: 'match', text, sig }),
-    shelf: (texts) => call<(Material & { score: number })[]>({ action: 'shelf', texts }),
     folderLookup: (code) => call<ScannedFolder>({ action: 'folder-lookup', code }),
     folderItems: (id) => call<Material[]>({ action: 'folder-items', id }),
   };
@@ -81,7 +78,7 @@ export default function ScanStudy({ token }: { token?: string }) {
   // ?pad=1 — the iPad shows the timer; ?remote=1 — the phone only scans and starts it there.
   // The tabs at the top switch between them; the choice stays in the address so a reload keeps it.
   type Mode = 'normal' | 'remote' | 'pad';
-  const [mode, setMode] = useState<Mode>(() => { const q = new URLSearchParams(window.location.search); return q.get('pad') === '1' ? 'pad' : q.get('remote') === '1' ? 'remote' : 'normal'; });
+  const [mode, setMode] = useState<Mode>(() => { const q = new URLSearchParams(window.location.search); const phone = /iPhone|iPod|Android.*Mobile|Mobile/i.test(navigator.userAgent); return q.get('pad') === '1' ? 'pad' : q.get('remote') === '1' ? 'remote' : phone ? 'remote' : 'normal'; });
   const pick = (m: Mode) => {
     const url = new URL(window.location.href);
     url.searchParams.delete('pad'); url.searchParams.delete('remote');
@@ -90,7 +87,7 @@ export default function ScanStudy({ token }: { token?: string }) {
     setMode(m);
   };
   // A device used as the pad shows the timer itself, so "phone only scans" makes no sense there.
-  const tabs: [Mode, string][] = padTimerOn() ? [['normal', '스캔하고 공부']] : [['normal', '스캔하고 공부'], ['remote', '폰은 스캐너만']];
+  const tabs: [Mode, string][] = padTimerOn() ? [['normal', '빠른 스캔']] : [['normal', '빠른 스캔'], ['remote', '모바일 스캐너']];
   return (
     <ClientContext.Provider value={client}>
       {tabs.length > 1 && <div className="scan-modes-wrap">
@@ -113,15 +110,25 @@ function PadView({ token }: { token?: string }) {
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 2000, refetchIntervalInBackground: false });
-  const [focusFor, setFocusFor] = useState<string | null>(null);
-  // A new sitting opens straight into the big timer.
-  useEffect(() => { if (active && focusFor !== active.id) setFocusFor(active.id); }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [launchNotice, setLaunchNotice] = useState(false);
+  const seenActive = useRef<string | null>(null);
+  // A scan from the phone triggers a short, animated confirmation on the pad before the timer takes focus.
+  useEffect(() => {
+    if (!active) { seenActive.current = null; setLaunchNotice(false); return; }
+    if (seenActive.current !== active.id) {
+      seenActive.current = active.id;
+      setLaunchNotice(true);
+      const timer = window.setTimeout(() => setLaunchNotice(false), 1900);
+      return () => window.clearTimeout(timer);
+    }
+  }, [active?.id]);
 
   if (active) {
     return (
       <div className="scan-page pad-page">
         <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
-        <Running key={active.id} active={active} autoFocus onDone={() => { setFocusFor(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running key={active.id} active={active} autoFocus={!launchNotice} onDone={() => { setLaunchNotice(false); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        {launchNotice && <div className="pad-launch-overlay" role="status"><div className="pad-launch-card"><span className="pad-launch-orbit"><ScanLine /></span><small>INFOtype · FOCUS SESSION</small><b>{active.title}</b><span>모바일 스캔이 확인됐어요</span><strong>공부를 시작합니다</strong></div></div>}
       </div>
     );
   }
@@ -178,7 +185,7 @@ function RemoteScanner({ linked }: { linked: boolean }) {
   return (
     <div className="scan-page remote-page">
       <div className="scan-top">
-        <h1>폰 스캐너</h1>
+        <h1>모바일 스캐너</h1>
         {linked ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
       {active && <div className="remote-status"><span className="sitting-dot" /> 패드에서 <b>{active.title}</b> 공부 중</div>}
@@ -188,7 +195,6 @@ function RemoteScanner({ linked }: { linked: boolean }) {
         <Scanner continuous manualEntry={false} onCode={(code) => void onCode(code)} hint="책이나 프린트의 QR·바코드를 비추면 패드에서 바로 시작돼요." />
       )}
       {done && <div className="remote-done" role="status">✓ {done}</div>}
-      <p className="small muted remote-tip">카메라 허용을 매번 묻지 않게 하려면: 사파리 주소창 왼쪽 <b>가가</b> → 웹사이트 설정 → 카메라 → <b>허용</b>. 이 탭을 닫지 않고 두면 다시 묻지 않아요.</p>
     </div>
   );
 }
@@ -229,20 +235,9 @@ function ScanFlow({ linked }: { linked: boolean }) {
       // The picture of the cover (colours, layout) and its words, both from the same moment.
       const sig = coverSigFromVideo(video) ?? undefined;
       const found = await client.match(await readText(video), sig);
-      if (!found.length) { toast('맞는 자료를 못 찾았어요. 자료함에서 첫 장을 찍어 두거나 목록에서 골라 주세요.', 'error'); return; }
+      if (!found.length) { toast('맞는 자료를 못 찾았어요. 자료함 목록에서 골라 주세요.', 'error'); return; }
       setPickFrom({ title: '이 중에 있어요? (비슷한 순)', items: found });
     } catch (e) { if (!reloadIfStale(e)) toast((e as Error).message, 'error'); }
-  }
-  const [shelfReading, setShelfReading] = useState<string | null>(null);
-  async function onShelf(file: File) {
-    setShelfReading('책 등 찾는 중…');
-    try {
-      const { readShelf } = await import('../lib/ocr');
-      const texts = await readShelf(file, (done, total) => setShelfReading(`책 등 읽는 중 ${Math.min(done + 1, total)}/${total}`));
-      const found = await client.shelf(texts);
-      if (!found.length) { toast('책장에서 아는 책을 못 찾았어요. 책 등이 크게 나오게 다시 찍어 주세요.', 'error'); return; }
-      setPickFrom({ title: `책장에서 찾은 책 ${found.length}권`, items: found });
-    } catch (e) { if (!reloadIfStale(e)) toast((e as Error).message, 'error'); } finally { setShelfReading(null); }
   }
   async function showOpen() {
     try { setPickFrom({ title: '아직 안 끝난 자료', items: await client.open() }); } catch (e) { toast((e as Error).message, 'error'); }
@@ -296,7 +291,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
           {pickFrom.items.length ? (
             <div className="scan-pick">
               {pickFrom.items.map((m) => (
-                <button key={m.id} type="button" onClick={() => { setPickFrom(null); setItem({ m, viaCamera: pickFrom.title.startsWith('이 중') || pickFrom.title.startsWith('책장') || m.kind !== 'book' }); }}>
+                <button key={m.id} type="button" onClick={() => { setPickFrom(null); setItem({ m, viaCamera: pickFrom.title.startsWith('이 중') || m.kind !== 'book' }); }}>
                   <MatThumb m={m} />
                   <span><b>{m.title}</b><small>{[m.code, m.subject, statusLabel(m)].filter(Boolean).join(' · ')}</small></span>
                 </button>
@@ -308,10 +303,6 @@ function ScanFlow({ linked }: { linked: boolean }) {
       ) : (
         <div className="scan-alt">
           <Scanner key={scanKey} onCode={onCode} onPhoto={onPhoto} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
-          <label className={`btn btn-block${shelfReading ? ' disabled' : ''}`}>
-            📚 {shelfReading ?? '책장 찍어서 여러 권 찾기'}
-            <input type="file" accept="image/*" capture="environment" hidden disabled={!!shelfReading} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onShelf(f); }} />
-          </label>
           <button className="btn btn-ghost btn-block" onClick={() => void showOpen()}>바코드 없이 목록에서 고르기</button>
         </div>
       )}
