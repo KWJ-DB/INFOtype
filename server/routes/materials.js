@@ -470,7 +470,7 @@ export const scanActions = {
     if (b.units?.length) await exec('UPDATE material_units SET done=true, done_at=now() WHERE user_id=$1 AND material_id=$2 AND id = ANY($3::uuid[]) AND NOT done', [userId, s.material_id, b.units]);
     const units = await one('SELECT count(*)::int AS total, count(*) FILTER (WHERE done)::int AS done FROM material_units WHERE material_id=$1', [s.material_id]);
     const finished = b.done === true
-      || (s.kind === 'book' && s.pages_total && pageTo != null && pageTo >= s.pages_total)
+      || ((s.kind === 'book' || s.kind === 'print') && s.pages_total && pageTo != null && pageTo >= s.pages_total)
       // Followed by 단원 only: done when the last one is ticked.
       || (!s.pages_total && Number(units?.total) > 0 && units?.done === units?.total);
     await exec(
