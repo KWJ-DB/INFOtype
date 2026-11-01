@@ -195,7 +195,6 @@ function RemoteScanner({ linked }: { linked: boolean }) {
       ) : (
         <Scanner continuous manualEntry={false} onCode={(code) => void onCode(code)} hint="책이나 프린트의 QR·바코드를 비추면 패드에서 바로 시작돼요." />
       )}
-      {done && <div className="remote-done" role="status">✓ {done}</div>}
     </div>
   );
 }
