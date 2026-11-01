@@ -15,7 +15,7 @@ const schema = z.object({
   source_url: z.string().max(1000).default(''),
   answer_key: z.array(zInt(1, 5)).max(100).default([]),
   answers: z.array(zInt(0, 5)).max(100).default([]),
-  scheduled_date: z.union([z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/), z.null()]).default(null),
+  scheduled_date: z.union([z.string().regex(/^\d{4}-\\d{2}-\\d{2}$/), z.null()]).default(null),
   score: z.union([z.number().min(0).max(100), z.null()]).optional(),
   completed_at: z.union([z.string().datetime({ offset: true }), z.null()]).optional(),
 });
