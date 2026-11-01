@@ -459,7 +459,7 @@ export default function Materials() {
   const openTool = params.get('open');
   const webPrint = params.get('web-print');
   useEffect(() => {
-    if (!openTool || !data) return;
+    if ((!openTool && !webPrint) || !data) return;
     if (openTool === 'labels') setLabels(data.slice(0, 60));
     if (openTool === 'pool') setLabelPoolOpen(true);
     if (openTool === 'folders') setFoldersOpen(true);
