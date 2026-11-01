@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadIfStale } from '../lib/stale';
@@ -77,26 +77,11 @@ const ClientContext = createContext<Client>(makeClient());
  */
 export default function ScanStudy({ token }: { token?: string }) {
   const client = useMemo(() => makeClient(token), [token]);
-  // ?pad=1 — the iPad shows the timer; ?remote=1 — the phone only scans and starts it there.
-  // The tabs at the top switch between them; the choice stays in the address so a reload keeps it.
-  type Mode = 'normal' | 'remote' | 'pad';
-  const [mode, setMode] = useState<Mode>(() => { const q = new URLSearchParams(window.location.search); return q.get('pad') === '1' ? 'pad' : q.get('remote') === '1' ? 'remote' : 'normal'; });
-  const pick = (m: Mode) => {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('pad'); url.searchParams.delete('remote');
-    if (m !== 'normal') url.searchParams.set(m, '1');
-    window.history.replaceState(null, '', url.pathname + url.search);
-    setMode(m);
-  };
-  const tabs: [Mode, string][] = [['normal', '스캔하고 공부'], ['remote', '폰은 스캐너만']];
+  // ?pad=1 — this device waits and shows the timer when a label is scanned with the phone's own camera.
+  const pad = new URLSearchParams(window.location.search).get('pad') === '1';
   return (
     <ClientContext.Provider value={client}>
-      <div className="scan-modes-wrap">
-        <div className="scan-modes" role="tablist" aria-label="빠른 스캔 방식">
-          {tabs.map(([m, label]) => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => pick(m)}>{label}</button>)}
-        </div>
-      </div>
-      {mode === 'pad' ? <PadView key="pad" token={token} /> : mode === 'remote' ? <RemoteScanner key="remote" linked={Boolean(token)} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
+      {pad ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
     </ClientContext.Provider>
   );
 }
@@ -111,14 +96,6 @@ function PadView({ token }: { token?: string }) {
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 2000, refetchIntervalInBackground: false });
-  const { data: feed } = useQuery({ queryKey: ['calendar-feed'], queryFn: () => get<{ url: string }>('/api/calendar/feed'), enabled: !token, staleTime: 600_000 });
-  const link = token ?? feed?.url.match(/feed\/([^/.]+)\.ics/)?.[1];
-  const phoneUrl = link ? `${window.location.origin}/s/${link}?remote=1` : '';
-  const [qr, setQr] = useState('');
-  useEffect(() => {
-    if (!phoneUrl) return;
-    void import('qrcode').then((QR) => QR.toString(phoneUrl, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })).then(setQr);
-  }, [phoneUrl]);
   const [focusFor, setFocusFor] = useState<string | null>(null);
   // A new sitting opens straight into the big timer.
   useEffect(() => { if (active && focusFor !== active.id) setFocusFor(active.id); }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -136,75 +113,13 @@ function PadView({ token }: { token?: string }) {
       <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
       <div className="pad-wait">
         <div className="pad-wait-text">
-          <b>폰으로 책 QR을 찍으면<br />여기서 타이머가 시작돼요</b>
-          <p>폰은 찍기만 해요. 끝내기와 쪽수 입력은 패드에서 해요.</p>
-          <ol>
-            <li>폰 카메라로 오른쪽 QR을 찍어 스캐너를 열어요 (한 번만, 사파리에서 열어 두면 다음부터 바로).</li>
-            <li>책이나 프린트의 QR·바코드를 폰으로 찍어요.</li>
-            <li>이 화면이 바로 타이머로 바뀌어요.</li>
-          </ol>
+          <b>폰 카메라로 라벨을 찍으면<br />여기서 타이머가 시작돼요</b>
         </div>
-        {qr ? <div className="pad-qr" dangerouslySetInnerHTML={{ __html: qr }} aria-label="폰 스캐너 열기 QR" /> : <Skeleton h={220} />}
       </div>
     </div>
   );
 }
 
-/**
- * 폰 스캐너: only scans. The camera stays on between scans (asked once per visit), a scanned item starts on
- * the iPad at once, and the phone goes straight back to scanning.
- */
-function RemoteScanner({ linked }: { linked: boolean }) {
-  const client = useContext(ClientContext);
-  const qc = useQueryClient();
-  const toast = useToast();
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 5000 });
-  const [done, setDone] = useState<string | null>(null);
-  const [folder, setFolder] = useState<ScannedFolder | null>(null);
-  const [busy, setBusy] = useState(false);
-  const last = useRef<{ code: string; at: number }>({ code: '', at: 0 });
-
-  async function begin(m: Material) {
-    if (active && active.material_id === m.id) { setDone(`${m.title} · 이미 패드에서 공부 중이에요`); return; }
-    if (active) { toast(`패드에서 '${active.title}' 공부를 먼저 끝내 주세요.`, 'error'); return; }
-    await client.start(m.id);
-    navigator.vibrate?.([40, 60, 40]);
-    setDone(`${m.title} · 패드에서 시작했어요`);
-    void qc.invalidateQueries({ queryKey: ['material-active'] });
-  }
-
-  async function onCode(code: string) {
-    // The camera keeps reading the same label: act once, then ignore it for a few seconds.
-    if (busy || (last.current.code === code && Date.now() - last.current.at < 4000)) return;
-    last.current = { code, at: Date.now() };
-    setBusy(true);
-    try {
-      const f = await client.folderLookup(code).catch(() => null);
-      if (f) { setFolder(f); return; }
-      const m = await client.lookup(code).catch(() => null);
-      if (!m) { toast(`등록되지 않은 코드예요: ${code}`, 'error'); return; }
-      await begin(m);
-    } catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
-  }
-  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(null), 2500); return () => clearTimeout(t); }, [done]);
-
-  return (
-    <div className="scan-page remote-page">
-      <div className="scan-top">
-        <h1>폰 스캐너</h1>
-        {linked ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
-      </div>
-      {active && <div className="remote-status"><span className="sitting-dot" /> 패드에서 <b>{active.title}</b> 공부 중</div>}
-      {folder ? (
-        <FolderReady folder={folder} onBack={() => setFolder(null)} onSelect={(m) => { setFolder(null); void begin(m).catch((e) => toast((e as Error).message, 'error')); }} />
-      ) : (
-        <Scanner continuous manualEntry={false} onCode={(code) => void onCode(code)} hint="책이나 프린트의 QR·바코드를 비추면 패드에서 바로 시작돼요." />
-      )}
-      {done && <div className="remote-done" role="status">✓ {done}</div>}
-      <p className="small muted remote-tip">카메라 허용을 매번 묻지 않게 하려면: 사파리 주소창 왼쪽 <b>가가</b> → 웹사이트 설정 → 카메라 → <b>허용</b>. 이 탭을 닫지 않고 두면 다시 묻지 않아요.</p>
-    </div>
-  );
-}
 
 function ScanFlow({ linked }: { linked: boolean }) {
   const client = useContext(ClientContext);
