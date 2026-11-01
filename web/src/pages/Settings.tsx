@@ -52,7 +52,7 @@ export default function SettingsPage() {
 function MockExamSettings() {
   const { settings } = useSession();
   const run = useAction();
-  const enabled = (settings as Record<string, unknown>).mockExamsEnabled !== false;
+  const enabled = (settings as any).mockExamsEnabled !== false;
   return <Section title="실전 모의고사" desc="기능을 켜면 기출 등록, 풀이 일정, OMR 채점과 오답 복습을 사용할 수 있어요.">
     <div className="between">
       <div><b>실전 모의고사 사용</b><p className="small muted">끄더라도 등록한 시험과 채점 기록은 삭제되지 않아요.</p></div>
