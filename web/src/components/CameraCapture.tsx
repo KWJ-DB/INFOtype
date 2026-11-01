@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, X } from 'lucide-react';
+import { Camera, X } from 'lucide-react';
 import { Dialog } from './ui';
 
 export function CameraCapture({ onCapture, onClose, title = '카메라 촬영' }: {
