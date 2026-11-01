@@ -2718,21 +2718,24 @@ input:not([type="checkbox"]):focus, select:focus, textarea:focus {
 .profile-photo-preview { width:76px; height:76px; border-radius:24px; object-fit:cover; flex:0 0 auto; }
 .profile-photo-empty { display:grid; place-items:center; background:var(--surface-2); border:1px solid var(--line); color:var(--muted); font-size:26px; font-weight:700; }
 .avatar-image { object-fit:cover; padding:0; }
-.login-welcome { position:fixed; inset:0; z-index:120; display:grid; place-items:center; padding:24px; background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(18px); animation:welcome-in 260ms ease-out both, welcome-out 360ms ease-in 1550ms forwards; }
-.login-welcome-card { width:min(100%,360px); padding:32px 24px 30px; text-align:center; border:1px solid var(--line); border-radius:30px; background:var(--surface); box-shadow:0 24px 80px rgba(35,45,70,.16); animation:welcome-card-in 480ms cubic-bezier(.2,.8,.2,1) both; }
-.login-welcome-avatar { width:94px; height:94px; position:relative; margin:0 auto 22px; border-radius:30px; display:grid; place-items:center; background:var(--surface-2); color:var(--ink); font-size:34px; font-weight:750; animation:welcome-avatar-in 550ms cubic-bezier(.2,.8,.2,1) both; }
-.login-welcome-avatar > img { width:100%; height:100%; border-radius:inherit; object-fit:cover; }
-.login-welcome-check { position:absolute; width:32px; height:32px; right:-5px; bottom:-5px; display:grid; place-items:center; border-radius:50%; background:#21a675; border:3px solid var(--surface); color:#fff; animation:welcome-check-in 380ms cubic-bezier(.2,1.5,.5,1) 240ms both; }
-.login-welcome-check svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.8; stroke-linecap:round; stroke-linejoin:round; }
-.login-welcome h1 { margin:0; font-size:23px; letter-spacing:-.04em; animation:welcome-text-in 420ms ease-out 170ms both; }
-.login-welcome p { margin:9px 0 0; color:var(--muted); font-size:14px; animation:welcome-text-in 420ms ease-out 240ms both; }
+.login-welcome { position:fixed; inset:0; z-index:120; display:grid; place-content:center; justify-items:center; gap:4px; padding:24px; background:rgba(8,18,14,.78); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); color:#fff; text-align:center; animation:welcome-in .12s ease-out both, welcome-out .25s ease-in .95s forwards; }
+.login-welcome-card { display:grid; justify-items:center; gap:4px; }
+.login-welcome-mark { position:relative; display:grid; place-items:center; width:168px; height:168px; }
+.login-welcome-mark i { position:absolute; width:132px; height:132px; border-radius:50%; border:3px solid #1fb85a; opacity:0; animation:welcome-ring .55s .08s cubic-bezier(.15,.7,.3,1) both; }
+.login-welcome-mark svg { width:132px; height:132px; overflow:visible; animation:welcome-pop .3s cubic-bezier(.2,1.5,.4,1) both; filter:drop-shadow(0 8px 24px rgb(0 0 0 / .35)); }
+.login-welcome-mark circle { fill:#1fb85a; }
+.login-welcome-mark path { fill:none; stroke:#fff; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:44; stroke-dashoffset:44; animation:welcome-draw .26s .12s cubic-bezier(.4,0,.2,1) forwards; }
+.login-welcome-avatar { width:44px; height:44px; margin-top:6px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:rgba(255,255,255,.18); font-size:19px; font-weight:750; animation:welcome-text-in .26s .12s cubic-bezier(.2,.9,.3,1) both; }
+.login-welcome-avatar > img { width:100%; height:100%; object-fit:cover; }
+.login-welcome h1 { margin:6px 0 0; font-size:clamp(22px,5vw,32px); font-weight:800; letter-spacing:-.02em; word-break:keep-all; animation:welcome-text-in .26s .16s cubic-bezier(.2,.9,.3,1) both; }
+.login-welcome p { margin:0; font-size:15px; font-weight:600; opacity:.8; animation:welcome-text-in .26s .22s cubic-bezier(.2,.9,.3,1) both; }
 @keyframes welcome-in { from { opacity:0; } to { opacity:1; } }
 @keyframes welcome-out { to { opacity:0; visibility:hidden; } }
-@keyframes welcome-card-in { from { opacity:0; transform:translateY(12px) scale(.96); } to { opacity:1; transform:translateY(0) scale(1); } }
-@keyframes welcome-avatar-in { from { opacity:0; transform:scale(.7) rotate(-7deg); } to { opacity:1; transform:scale(1) rotate(0); } }
-@keyframes welcome-check-in { from { opacity:0; transform:scale(.2); } to { opacity:1; transform:scale(1); } }
-@keyframes welcome-text-in { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .login-welcome, .login-welcome-card, .login-welcome-avatar, .login-welcome-check, .login-welcome h1, .login-welcome p { animation:none; } }
+@keyframes welcome-pop { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
+@keyframes welcome-draw { to { stroke-dashoffset:0; } }
+@keyframes welcome-ring { from { transform:scale(.8); opacity:.9; } to { transform:scale(1.5); opacity:0; } }
+@keyframes welcome-text-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .login-welcome * { animation-duration:.01s !important; animation-delay:0s !important; } .login-welcome-mark path { stroke-dashoffset:0; } }
 
 .auth-register-link { margin: 0; text-align: center; color: var(--muted); font-size: 13px; }
 .auth-register-link a { color: var(--accent, #4059c7); font-weight: 700; text-decoration: none; text-underline-offset: 3px; }

@@ -464,3 +464,4 @@ html body .mock-page .mock-planner .row-wrap { align-items: flex-end; gap: 12px;
 html body .mock-page .mock-planner .field { display: grid; gap: 6px; }
 html body .mock-page .mock-planner .select, html body .mock-page .mock-planner .input { height: 44px; min-width: 150px; padding: 0 14px; box-sizing: border-box; }
 html body .mock-page .mock-planner .row-wrap > .btn { height: 44px; }
+html body .login-welcome h1, html body .login-welcome p { color: #fff; }
