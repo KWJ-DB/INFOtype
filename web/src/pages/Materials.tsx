@@ -972,7 +972,7 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
     <div className="stack">
       <div className="scan-box" aria-label={hint}>
         <video ref={video} playsInline muted />
-        <span className="scan-frame" /><span className="scan-line" />
+        <span className="scan-frame" aria-hidden="true" />
         {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
             {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
