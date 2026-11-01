@@ -28,6 +28,7 @@ const Materials = lazyPage(() => import('./pages/Materials'));
 const HomeStation = lazyPage(() => import('./pages/HomeStation'));
 const HomeCamera = lazyPage(() => import('./pages/HomeCamera'));
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
+const OmrPrint = lazyPage(() => import('./pages/OmrPrint'));
 const Schedule = lazyPage(() => import('./pages/Schedule'));
 const Tasks = lazyPage(() => import('./pages/Tasks'));
 const MockExams = lazyPage(() => import('./pages/MockExams'));
@@ -132,6 +133,8 @@ export function App() {
 
   // Opened from a KakaoTalk message: no sign-in needed to get there.
   if (window.location.pathname === '/open') return <OpenInBrowser />;
+  // Answer card printing (opened in Safari from the home-screen app): no sign-in, nothing private on it.
+  if (window.location.pathname === '/omr-print') return <Suspense fallback={<PageFallback />}><OmrPrint /></Suspense>;
   // A project shared by link: anyone with the address can read it, so no sign-in.
   if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
   // Quick scan by secret link (from the quick timetable): no sign-in, only the scan actions.

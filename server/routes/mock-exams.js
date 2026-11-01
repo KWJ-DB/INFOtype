@@ -30,7 +30,7 @@ const schema = z.object({
 });
 
 router.get('/', async (req, res) => {
-  res.json(await many('SELECT * FROM mock_exam_records WHERE user_id=$1 ORDER BY updated_at DESC, scheduled_date DESC NULLS LAST', [req.session.userId]));
+  res.json(await many('SELECT m.*, (SELECT code FROM materials WHERE id=m.material_id) AS material_code FROM mock_exam_records m WHERE m.user_id=$1 ORDER BY m.updated_at DESC, m.scheduled_date DESC NULLS LAST', [req.session.userId]));
 });
 router.post('/', async (req, res) => {
   const b = parse(schema, req.body);

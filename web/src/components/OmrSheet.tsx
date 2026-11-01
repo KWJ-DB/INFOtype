@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 /** Real-exam answer card (가로, 과목별 색·배치) printed from the mock exam page. */
 type Kind = '국어' | '수학' | '영어' | '한국사' | '탐구';
@@ -7,25 +7,34 @@ const PERIOD: Record<Kind, [number, string]> = { 국어: [1, '국어영역'], �
 export const omrKind = (subject: string): Kind => (['국어', '수학', '영어', '한국사'].includes(subject) ? (subject as Kind) : '탐구');
 
 const D = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-const Opt = ({ n }: { n: number }) => <i className="ob">{n}</i>;
-function Rows({ from, to }: { from: number; to: number }) {
-  return <>{Array.from({ length: to - from + 1 }, (_, k) => { const q = from + k; return <div key={q} className={`oq${q % 5 === 0 ? ' five' : ''}`}><b>{q}</b>{[1, 2, 3, 4, 5].map((v) => <Opt key={v} n={v} />)}</div>; })}</>;
+const Opt = ({ n, k }: { n: number; k: string }) => <i className="ob" data-k={k} data-v={n}>{n}</i>;
+function Rows({ from, to, sec = 0 }: { from: number; to: number; sec?: number }) {
+  return <>{Array.from({ length: to - from + 1 }, (_, k) => { const q = from + k; return <div key={q} className={`oq${q % 5 === 0 ? ' five' : ''}`}><b>{q}</b>{[1, 2, 3, 4, 5].map((v) => <Opt key={v} n={v} k={`${sec}:${q}`} />)}</div>; })}</>;
 }
 const Box = ({ title, children, cls = '' }: { title: string; children: ReactNode; cls?: string }) => <section className={`obox ${cls}`}><h4>{title}</h4><div className="obody">{children}</div></section>;
 /** Two-column header line (문번 / 답 란). */
 const Head = () => <div className="ohead"><span>문번</span><span>답 란</span></div>;
 function Short({ q }: { q: number }) {
-  return <div className="osh"><h5>{q}번</h5><div className="osh-u"><span>백</span><span>십</span><span>일</span></div><div className="osh-g">{[0, 1, 2].map((c) => <div key={c}>{D.map((d) => <i key={d} className="ob">{d}</i>)}</div>)}</div></div>;
+  return <div className="osh"><h5>{q}번</h5><div className="osh-u"><span>백</span><span>십</span><span>일</span></div><div className="osh-g">{[0, 1, 2].map((c) => <div key={c}>{D.map((d) => <i key={d} className="ob" data-k={`0:${q}:${c}`} data-v={d}>{d}</i>)}</div>)}</div></div>;
 }
 
-export function OmrSheet({ subject, year, month, grade }: { subject: string; year: number; month: number; grade: number }) {
+/** A QR label printed on the sheet: scanning it starts the sitting for this paper. */
+export type OmrLabel = { url: string; code: string; title: string };
+function LabelQr({ value }: { value: string }) {
+  const [svg, setSvg] = useState('');
+  useEffect(() => { let on = true; void import('qrcode').then((Q) => Q.toString(value, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })).then((x) => { if (on) setSvg(x); }).catch(() => undefined); return () => { on = false; }; }, [value]);
+  return <span className="om-qr" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+export function OmrSheet({ subject, year, month, grade, qr, measure, show }: { subject: string; year: number; month: number; grade: number; qr?: OmrLabel; measure?: boolean; show?: boolean }) {
   const kind = omrKind(subject);
   const [period, label] = PERIOD[kind];
   const csat = grade === 3 && month === 11;
   const gy = month >= 6 && grade === 3 && month !== 7 && month !== 10 && month !== 4 ? year + 1 : year;
   const title = csat ? `${gy}학년도 대학수학능력시험 답안지` : `${year}학년도 ${month ? `${month}월 ` : ''}고${grade} 학력평가 답안지`;
   return (
-    <div className="omr-sheet" style={{ ['--oc' as string]: COLOR[kind] }}>
+    <div className={`omr-sheet${measure ? ' measure' : ''}${show ? ' show' : ''}`} style={{ ['--oc' as string]: COLOR[kind] }}>
+      <i className="om-reg tl" /><i className="om-reg tr" /><i className="om-reg bl" /><i className="om-reg br" />
       <div className="om-marks top">{Array.from({ length: 22 }, (_, i) => <u key={i} style={{ width: `${[3, 6, 3, 9, 3, 6][i % 6]}mm` }} />)}</div>
       <div className="om-left">
         <p className="om-title">{title}</p>
@@ -38,11 +47,14 @@ export function OmrSheet({ subject, year, month, grade }: { subject: string; yea
           <div className="om-boxes">{Array.from({ length: 8 }, (_, i) => <span key={i} />)}</div>
           <div className="om-digits">{Array.from({ length: 8 }, (_, c) => <div key={c}>{D.map((d) => <i key={d} className="ob">{d}</i>)}</div>)}</div>
         </div>
+        <div className="om-row2">
         {kind !== '탐구' ? (
           <div className="om-type"><h4>문 형</h4><p>홀수형 <i className="ob">0</i></p><p>짝수형 <i className="ob">0</i></p></div>
         ) : (
           <div className="om-type om-note"><p>탐구 영역은 문형(홀수형/짝수형) 구분 없음</p><p>수험표에 부착된 스티커의 선택과목 순서대로 답란에 표기</p></div>
         )}
+        {qr && <div className="om-label"><LabelQr value={qr.url} /><b>{qr.code}</b></div>}
+        </div>
         <div className="om-proctor"><h4>감독관<br />확 인</h4><p>서 명<br />또는<br />날 인</p><span>본인 여부, 수험번호 및 문형의 표기가 정확한지 확인, 옆란에 서명 또는 날인</span></div>
       </div>
       <div className="om-right">
@@ -60,7 +72,7 @@ export function OmrSheet({ subject, year, month, grade }: { subject: string; yea
           {kind === '탐구' && <>
             <Box title="제 1 선 택" cls="narrow"><Head /><Rows from={1} to={20} /></Box>
             <div className="om-memo"><h4>〈 유 의 사 항 〉</h4><ol><li>탐구 영역 시간별(30분)로 해당 선택과목이 아닌 본인의 다른 선택과목 문제지를 보거나 동시에 본인이 선택한 2과목의 문제지를 보는 것은 부정행위로 해당 시험이 무효 처리됩니다.</li><li>탐구 영역 시간별(30분) 종료되었음이 알려진 후에도 계속해서 종료된 과목의 답안을 작성하거나 수정하는 것은 부정행위로 해당 시험이 무효 처리됩니다.</li><li>탐구 영역 선택과목 수에 관계없이 제1선택 과목부터 수험표에 표기된 순서대로 답안지에 표기해야 합니다.</li></ol></div>
-            <Box title="제 2 선 택" cls="narrow"><Head /><Rows from={1} to={20} /></Box>
+            <Box title="제 2 선 택" cls="narrow"><Head /><Rows from={1} to={20} sec={1} /></Box>
           </>}
           {kind === '수학' && <div className="om-math">
             <Box title="공 통 과 목" cls="m-common"><div className="ocols"><div><Head /><Rows from={1} to={10} /></div><div><Head /><Rows from={11} to={15} /></div></div></Box>
