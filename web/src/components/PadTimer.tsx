@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from '../lib/api';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
-import { scanBurst } from './ScanBurst';
+import { BURST_MS, scanBurst } from './ScanBurst';
 import { mockLimit } from '../lib/mockLimits';
 
 const KEY = 'infotype.padTimer';
@@ -43,8 +43,16 @@ export function PadTimerHost() {
   const [hidden, setHidden] = useState<string | null>(null);
   useEffect(() => { if (!active) setHidden(null); }, [active]);
   const seen = useRef<string | null>(null);
-  useEffect(() => { if (active && seen.current !== active.id) { seen.current = active.id; scanBurst(active.title); } if (!active) seen.current = null; }, [active]);
-  if (!on || !active || hidden === active.id || window.location.pathname === '/scan') return null;
+  const [shownId, setShownId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!active) { seen.current = null; setShownId(null); return; }
+    if (seen.current === active.id) return;
+    seen.current = active.id;
+    scanBurst(active.title);
+    const t = setTimeout(() => setShownId(active.id), BURST_MS - 120);
+    return () => clearTimeout(t);
+  }, [active]);
+  if (!on || !active || shownId !== active.id || hidden === active.id || window.location.pathname === '/scan') return null;
   return (
     <FocusMode
       title={active.title}

@@ -241,6 +241,13 @@ function ScanFlow({ linked }: { linked: boolean }) {
     if (foundFolder) { setFolder(foundFolder); return; }
     try {
       const m = await client.lookup(code);
+      if (linked && !active && (viaCamera || m.kind !== 'book')) {
+        try { await client.start(m.id); } catch (e) { toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
+        navigator.vibrate?.([40, 60, 40]);
+        scanBurst(m.title);
+        await qc.invalidateQueries({ queryKey: ['material-active'] });
+        return;
+      }
       setItem({ m, viaCamera: viaCamera || m.kind !== 'book' });
     } catch {
       // A loose label from the preprinted pool is a registration shortcut, not an unknown-code error.
@@ -390,8 +397,9 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   async function finish(body: { page_to?: number; done?: boolean }) {
-    const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${Math.round(sec / 60)}분 기록했어요.`);
+    const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
+      scanBurst(active.title, 'done');
       for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       onDone();
     }

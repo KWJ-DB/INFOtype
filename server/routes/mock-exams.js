@@ -35,6 +35,7 @@ const schema = z.object({
 });
 
 router.get('/', async (req, res) => {
+  void expandAllZips(req.session.userId).catch(() => undefined);
   res.json(await many('SELECT m.*, (SELECT code FROM materials WHERE id=m.material_id) AS material_code FROM mock_exam_records m WHERE m.user_id=$1 ORDER BY m.updated_at DESC, m.scheduled_date DESC NULLS LAST', [req.session.userId]));
 });
 router.post('/', async (req, res) => {
@@ -188,10 +189,6 @@ async function expandAllZips(/** @type {string} */ userId) {
   for (const r of rows) { await expandZip(userId, r.id).catch(() => undefined); job.done++; }
   job.running = false;
 }
-router.post('/expand-zips', async (req, res) => {
-  void expandAllZips(req.session.userId);
-  res.status(202).json({ ok: true });
-});
 /** One answer list from a parsed table: the common columns plus one elective (선택과목) column group. */
 export function buildKey(/** @type {{ type: string, columns: { x: number, map: Record<string, number> }[] }[]} */ table, /** @type {string} */ type, /** @type {number} */ elective) {
   const page = table.find((t) => t.type === type) ?? table[0];
