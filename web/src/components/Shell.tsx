@@ -205,7 +205,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {nav.map((g) => (
               <section key={g.group} className="all-menu-group" aria-label={g.group}>
                 <h3 className="all-menu-heading">{g.group}</h3>
-                <div className="all-menu-grid">
+                <div className="all-menu-grid all-menu-list">
                   {g.items.map((item) => (
                     <NavLink key={item.to} to={item.to} end={item.end} className="all-menu-link" onClick={() => setMore(false)}>
                       {item.icon}
