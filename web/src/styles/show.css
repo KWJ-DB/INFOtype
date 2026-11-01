@@ -464,7 +464,7 @@ html body .mock-page .mock-planner .row-wrap { align-items: flex-end; gap: 12px;
 html body .mock-page .mock-planner .field { display: grid; gap: 6px; }
 html body .mock-page .mock-planner .select, html body .mock-page .mock-planner .input { height: 44px; min-width: 150px; padding: 0 14px; box-sizing: border-box; }
 html body .mock-page .mock-planner .row-wrap > .btn { height: 44px; }
-html body .login-welcome h1, html body .login-welcome p { color: #fff; }
 /* 모의고사 카드: 이름과 태그는 왼쪽 정렬 */
 html body .mock-paper, html body .mock-paper .grow, html body .mock-paper h3, html body .mock-paper .mock-meta { text-align: left !important; justify-content: flex-start !important; }
 html body .mock-paper .mock-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html body .login-welcome h1, html body .login-welcome p { color: #fff !important; }

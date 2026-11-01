@@ -123,7 +123,11 @@ export function App() {
   const welcomeCard = welcome && (
     <div className="login-welcome" role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setWelcome(null); }}>
       <div className="login-welcome-card">
-        <div className="login-welcome-mark"><i /><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M14.5 27.5l8 8 15-17" /></svg></div>
+        <div className="lw-stage">
+          <svg className="lw-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" /></svg>
+          <svg className="lw-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
+          <div className="lw-photo">{(welcome.avatar || me?.avatarData) ? <img src={welcome.avatar || me?.avatarData || ''} alt="" /> : <span>{(welcome.name || me?.name || 'IT').slice(0, 1)}</span>}</div>
+        </div>
         <h1>{welcome.name || me?.name ? `${welcome.name || me?.name}님, 어서 와요` : '어서 와요'}</h1><p>로그인했어요</p>
       </div>
     </div>

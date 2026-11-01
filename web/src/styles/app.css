@@ -2718,24 +2718,26 @@ input:not([type="checkbox"]):focus, select:focus, textarea:focus {
 .profile-photo-preview { width:76px; height:76px; border-radius:24px; object-fit:cover; flex:0 0 auto; }
 .profile-photo-empty { display:grid; place-items:center; background:var(--surface-2); border:1px solid var(--line); color:var(--muted); font-size:26px; font-weight:700; }
 .avatar-image { object-fit:cover; padding:0; }
-.login-welcome { position:fixed; inset:0; z-index:120; display:grid; place-content:center; justify-items:center; gap:4px; padding:24px; background:rgba(8,18,14,.78); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); color:#fff; text-align:center; animation:welcome-in .12s ease-out both, welcome-out .25s ease-in .95s forwards; }
-.login-welcome-card { display:grid; justify-items:center; gap:4px; }
-.login-welcome-mark { position:relative; display:grid; place-items:center; width:168px; height:168px; }
-.login-welcome-mark i { position:absolute; width:132px; height:132px; border-radius:50%; border:3px solid #1fb85a; opacity:0; animation:welcome-ring .55s .08s cubic-bezier(.15,.7,.3,1) both; }
-.login-welcome-mark svg { width:132px; height:132px; overflow:visible; animation:welcome-pop .3s cubic-bezier(.2,1.5,.4,1) both; filter:drop-shadow(0 8px 24px rgb(0 0 0 / .35)); }
-.login-welcome-mark circle { fill:#1fb85a; }
-.login-welcome-mark path { fill:none; stroke:#fff; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:44; stroke-dashoffset:44; animation:welcome-draw .26s .12s cubic-bezier(.4,0,.2,1) forwards; }
-.login-welcome-avatar { width:44px; height:44px; margin-top:6px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:rgba(255,255,255,.18); font-size:19px; font-weight:750; animation:welcome-text-in .26s .12s cubic-bezier(.2,.9,.3,1) both; }
-.login-welcome-avatar > img { width:100%; height:100%; object-fit:cover; }
-.login-welcome h1 { margin:6px 0 0; font-size:clamp(22px,5vw,32px); font-weight:800; letter-spacing:-.02em; word-break:keep-all; animation:welcome-text-in .26s .16s cubic-bezier(.2,.9,.3,1) both; }
-.login-welcome p { margin:0; font-size:15px; font-weight:600; opacity:.8; animation:welcome-text-in .26s .22s cubic-bezier(.2,.9,.3,1) both; }
+.login-welcome { position:fixed; inset:0; z-index:120; display:grid; place-content:center; justify-items:center; padding:24px; background:rgba(8,12,18,.72); -webkit-backdrop-filter:blur(22px) saturate(1.4); backdrop-filter:blur(22px) saturate(1.4); color:#fff; text-align:center; animation:welcome-in .18s ease-out both, welcome-out .3s ease-in 1.6s forwards; }
+.login-welcome-card { display:grid; justify-items:center; }
+.lw-stage { position:relative; width:132px; height:132px; display:grid; place-items:center; }
+.lw-ring { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); overflow:visible; }
+.lw-ring circle { fill:none; stroke:#30d158; stroke-width:4; stroke-linecap:round; stroke-dasharray:340; stroke-dashoffset:340; animation:lw-ring-draw .42s cubic-bezier(.4,0,.2,1) forwards, lw-ring-calm .4s .9s ease-out forwards; }
+.lw-check { position:absolute; width:62px; height:62px; overflow:visible; animation:lw-check-out .22s .82s cubic-bezier(.4,0,1,1) forwards; }
+.lw-check path { fill:none; stroke:#30d158; stroke-width:5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:44; stroke-dashoffset:44; animation:welcome-draw .28s .34s cubic-bezier(.4,0,.2,1) forwards; }
+.lw-photo { position:absolute; inset:9px; border-radius:50%; overflow:hidden; display:grid; place-items:center; background:linear-gradient(145deg,#5b8cff,#3b5bdb); font-size:44px; font-weight:750; opacity:0; transform:scale(.55); animation:lw-photo-in .5s .86s cubic-bezier(.2,1.1,.3,1) forwards; }
+.lw-photo img { width:100%; height:100%; object-fit:cover; }
+.login-welcome h1 { margin:22px 0 0; font-size:clamp(22px,5vw,30px); font-weight:760; letter-spacing:-.02em; word-break:keep-all; color:#fff; animation:welcome-text-in .4s 1.05s cubic-bezier(.2,.9,.3,1) both; }
+.login-welcome p { margin:6px 0 0; font-size:15px; font-weight:560; opacity:.75; color:#fff; animation:welcome-text-in .4s 1.15s cubic-bezier(.2,.9,.3,1) both; }
 @keyframes welcome-in { from { opacity:0; } to { opacity:1; } }
 @keyframes welcome-out { to { opacity:0; visibility:hidden; } }
-@keyframes welcome-pop { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
 @keyframes welcome-draw { to { stroke-dashoffset:0; } }
-@keyframes welcome-ring { from { transform:scale(.8); opacity:.9; } to { transform:scale(1.5); opacity:0; } }
+@keyframes lw-ring-draw { to { stroke-dashoffset:0; } }
+@keyframes lw-ring-calm { to { stroke:rgba(255,255,255,.55); stroke-width:2.5; } }
+@keyframes lw-check-out { to { opacity:0; transform:scale(.6); } }
+@keyframes lw-photo-in { to { opacity:1; transform:scale(1); } }
 @keyframes welcome-text-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .login-welcome * { animation-duration:.01s !important; animation-delay:0s !important; } .login-welcome-mark path { stroke-dashoffset:0; } }
+@media (prefers-reduced-motion: reduce) { .login-welcome * { animation-duration:.01s !important; animation-delay:0s !important; } .lw-ring circle, .lw-check path { stroke-dashoffset:0; } .lw-check { display:none; } }
 
 .auth-register-link { margin: 0; text-align: center; color: var(--muted); font-size: 13px; }
 .auth-register-link a { color: var(--accent, #4059c7); font-weight: 700; text-decoration: none; text-underline-offset: 3px; }

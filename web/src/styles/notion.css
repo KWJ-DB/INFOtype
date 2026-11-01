@@ -2249,12 +2249,6 @@ input[type="date"], input[type="time"], input[type="datetime-local"] {
   .label-qr svg { shape-rendering: crispEdges; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
-/* Sign-in: quick. The welcome card shows for about half a second. */
-.login-welcome { animation: welcome-in 90ms ease-out both, welcome-out 140ms ease-in 520ms forwards !important; }
-.login-welcome-card { animation: welcome-card-in 160ms cubic-bezier(.2,.8,.2,1) both !important; }
-.login-welcome-avatar { animation: welcome-avatar-in 180ms cubic-bezier(.2,.8,.2,1) both !important; }
-.login-welcome-check { animation: welcome-check-in 160ms cubic-bezier(.2,1.5,.5,1) 80ms both !important; }
-.login-welcome h1, .login-welcome p { animation: welcome-text-in 140ms ease-out 40ms both !important; }
 .app-enter { animation-duration: 160ms !important; }
 .start-head { display: flex; gap: 12px; align-items: center; }
 .start-head div { display: grid; gap: 2px; min-width: 0; }
