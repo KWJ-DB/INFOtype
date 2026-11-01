@@ -289,32 +289,13 @@ html body .scan-page .scan-box::after { display: none !important; animation: non
 html body .scan-page .scan-frame {
   left: 12% !important; right: 12% !important;
   top: 17% !important; bottom: 17% !important;
-  border: 0 !important;
-  border-radius: 0 !important;
+  border: 1.5px solid rgba(255,255,255,.92) !important;
+  border-radius: 16px !important;
   box-shadow: 0 0 0 999px rgba(5, 12, 22, .22) !important;
   animation: none !important;
 }
 html body .scan-page .scan-frame::before,
-html body .scan-page .scan-frame::after {
-  content: '' !important;
-  position: absolute;
-  width: 30px; height: 30px;
-  border: 0 !important;
-  border-color: #fff !important;
-  border-style: solid !important;
-  filter: none !important;
-  border-radius: 0 !important;
-}
-html body .scan-page .scan-frame::before {
-  left: 0; top: 0;
-  border-left: 3px solid !important; border-top: 3px solid !important;
-  border-top-left-radius: 10px !important;
-}
-html body .scan-page .scan-frame::after {
-  right: 0; bottom: 0;
-  border-right: 3px solid !important; border-bottom: 3px solid !important;
-  border-bottom-right-radius: 10px !important;
-}
+html body .scan-page .scan-frame::after { display: none !important; }
 /* iPad waiting screen is intentionally still: no radar, rotating ring or moving beam. */
 html body .pad-page .pad-wait { position: relative; }
 html body .pad-page .pad-wait::before { display: none !important; animation: none !important; }
