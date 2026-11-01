@@ -11,6 +11,7 @@ import './styles/app.css';
 import './styles/notion.css';
 import './styles/stage.css';
 import './styles/google.css';
+import './styles/show.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

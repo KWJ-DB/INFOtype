@@ -249,4 +249,169 @@ html body .mat-chips button.on { background: var(--g-green-c) !important; color:
 html body .dday-chip { background: var(--g-yellow-c) !important; color: var(--g-yellow-on) !important; }
 html body .task-check:hover { box-shadow: inset 0 0 0 2px var(--g-blue) !important; }
 html body .panel-head h2 { position: relative; }
-html body .brand-name { background: linear-gradient(90deg, var(--g-blue) 0 30%, var(--g-red) 30% 50%, var(--g-yellow) 50% 70%, var(--g-green) 70%); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+
+/* ---- Layout: Korean line breaking, alignment and symmetry on phone / pad / desktop ---- */
+html body { word-break: keep-all; overflow-wrap: break-word; }
+html body h1, html body h2, html body h3, html body .page-head p, html body .empty p { text-wrap: balance; }
+html body p, html body .muted, html body small { text-wrap: pretty; }
+html body .btn { word-break: keep-all; text-align: center; justify-content: center; }
+html body .panel-head { align-items: center; flex-wrap: wrap; row-gap: 8px; }
+html body .panel-head > :first-child { min-width: 0; }
+
+/* Segmented controls fill their row evenly so stacked rows line up. */
+html body .segmented { display: flex; width: 100%; max-width: 560px; }
+html body .segmented > button { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+
+/* Page action groups: even grid instead of ragged wrapping. */
+@media (min-width: 600px) and (max-width: 1099px) {
+  html body .materials-actions { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; justify-content: stretch; }
+  html body .materials-actions .btn { width: 100%; min-height: 44px; }
+  html body .materials-actions .btn-primary { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) {
+  html body .materials-actions { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  html body .materials-actions .btn { width: 100%; }
+  html body .materials-actions .btn-primary { grid-column: 1 / -1; }
+}
+
+/* Schedule toolbar: title + arrows on the left, actions as an even group on the right (phone: full-width row of three). */
+html body .week-toolbar { align-items: center; gap: 10px; }
+html body .week-toolbar > .row { gap: 4px; }
+html body .week-toolbar h2 { font-size: 20px; font-weight: 500; min-width: 0 !important; text-align: left !important; padding: 0 6px; }
+@media (max-width: 720px) {
+  html body .week-toolbar > .row { width: 100%; justify-content: space-between; }
+  html body .week-toolbar > .row-wrap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+  html body .week-toolbar > .row-wrap .week-free { grid-column: 1 / -1; }
+  html body .week-toolbar > .row-wrap .btn { width: 100%; padding: 0 6px; font-size: 13px; }
+  html body .week-legend .legend .faint { display: none; }
+}
+
+/* ---- Schedule, Google Calendar style ---- */
+html body .week-scroll > .week { background: var(--surface); }
+html body .week-scroll > .week > .week-head { background: var(--surface) !important; border-bottom: 1px solid var(--line) !important; padding: 10px 4px 8px; }
+html body .week-scroll > .week > .week-head span { font-size: 11px; font-weight: 500; color: var(--ink-2); letter-spacing: 0.04em; }
+html body .week-scroll > .week > .week-head b { font-size: 24px; font-weight: 400; color: var(--ink); width: 44px; height: 44px; line-height: 44px; border-radius: 50%; margin: 2px auto 0; }
+html body .week-scroll > .week > .week-head small { color: var(--muted); font-weight: 400; }
+html body .week-scroll > .week > .week-head.is-today { background: var(--surface) !important; }
+html body .week-scroll > .week > .week-head.is-today span { color: var(--g-blue); }
+html body .week-scroll > .week > .week-head.is-today b { background: var(--g-blue) !important; color: #fff !important; box-shadow: none !important; }
+html body .week-scroll > .week > .week-col { border-left-color: var(--line) !important; }
+html body .week-scroll > .week > .week-col.is-today { background: transparent !important; }
+html body .week-scroll > .week > .week-col .hour-line { border-top-color: var(--line) !important; }
+html body .week-scroll > .week > .week-col .tl-block {
+  left: 2px; right: 6px; border-radius: 6px; border: 0 !important; padding: 4px 6px;
+  background: color-mix(in srgb, var(--gc, var(--g-blue)) 30%, var(--surface)) !important;
+  color: color-mix(in srgb, var(--gc, var(--g-blue)) 30%, #111) !important; box-shadow: none !important;
+}
+html body .week-scroll > .week > .week-col .tl-block strong { color: inherit !important; font-weight: 600; font-size: 12px; }
+html body .week-scroll > .week > .week-col .tl-block small { color: inherit !important; opacity: 0.8; }
+html body .week-scroll > .week > .week-col .tl-block.is-external { background: var(--ec, var(--g-blue)) !important; color: #fff !important; }
+html body .week-scroll > .week > .week-col .tl-block.is-task { background: var(--surface) !important; color: var(--ink) !important; box-shadow: inset 0 0 0 1px var(--line-strong) !important; }
+html body .week-scroll > .week > .week-col .tl-block.is-lunch { background: var(--surface-2) !important; color: var(--muted) !important; }
+html body .week-scroll > .week > .week-col .tl-block.is-cancelled { background: repeating-linear-gradient(-45deg, var(--sunken) 0 6px, transparent 6px 12px) !important; color: var(--faint) !important; }
+html body .week-scroll > .week > .week-col .tl-free {
+  left: 2px; right: 6px; border-radius: 6px; background: transparent !important; border: 1px dashed color-mix(in srgb, var(--g-green) 35%, transparent) !important;
+  color: color-mix(in srgb, var(--g-green) 80%, var(--muted)) !important; font-weight: 500;
+}
+html body .week-scroll > .week > .week-col .tl-free:hover { background: var(--g-green-c) !important; }
+html body .now-line { border-top: 2px solid #ea4335 !important; }
+html body .now-line::before { content: ''; position: absolute; left: -6px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #ea4335; }
+html body .week-scroll .chip-event { border-radius: 4px; box-shadow: none !important; background: color-mix(in srgb, var(--gc, var(--g-blue)) 30%, var(--surface)); }
+html body .timeline-hours span, html body .week-scroll .timeline-hours { color: var(--muted); font-size: 10px; }
+
+/* Month view */
+html body .month-head { font-size: 11px; font-weight: 500; color: var(--ink-2); letter-spacing: 0.04em; }
+html body .month-cell { border-color: var(--line) !important; }
+html body .month-cell b { font-weight: 500; width: 24px; height: 24px; margin: 0 auto 2px; }
+html body .month-cell.is-today b { background: var(--g-blue) !important; color: #fff !important; }
+html body .month-chip { border-left: 0 !important; border-radius: 4px; background: color-mix(in srgb, var(--c) 30%, var(--surface)) !important; color: color-mix(in srgb, var(--c) 30%, #111) !important; }
+html body .month-chip.is-task { background: transparent !important; border: 0 !important; color: var(--ink) !important; }
+html body .month-chip.is-task::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--c); margin: auto 4px auto 0; flex: none; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .week-scroll > .week > .week-col .tl-block, :root:not([data-theme='light']) .month-chip { color: color-mix(in srgb, var(--gc, var(--c, #8ab4f8)) 25%, #fff) !important; }
+}
+:root[data-theme='dark'] .week-scroll > .week > .week-col .tl-block, :root[data-theme='dark'] .month-chip { color: color-mix(in srgb, var(--gc, var(--c, #8ab4f8)) 25%, #fff) !important; }
+
+/* Phone week grid: seven narrow columns, so titles wrap instead of "영..." */
+@media (max-width: 640px) {
+  html body .week-scroll > .week > .week-col .tl-block { left: 1px; right: 2px; padding: 2px 3px; border-radius: 4px; }
+  html body .week-scroll > .week > .week-col .tl-block strong { white-space: normal !important; text-overflow: clip; overflow: hidden; word-break: break-all; font-size: 10.5px; line-height: 1.2; display: block; }
+  html body .week-scroll > .week > .week-col .tl-block .tl-time, html body .week-scroll > .week > .week-col .tl-block small { display: none; }
+  html body .week-scroll > .week > .week-col .tl-free { left: 1px; right: 2px; font-size: 10px; padding: 0 2px; }
+  html body .week-scroll > .week > .week-head b { font-size: 18px; width: 32px; height: 32px; line-height: 32px; }
+}
+
+/* ---- Popups, Google style ---- */
+/* Dialogs: M3 basic dialog — 28px corners, roomy title, actions bottom-right; phones get a bottom sheet with a drag handle. */
+html body .overlay { background: rgba(0, 0, 0, 0.4) !important; backdrop-filter: none !important; }
+html body .dialog { border: 0 !important; border-radius: 28px !important; background: var(--surface) !important; box-shadow: 0 8px 12px 6px rgba(0,0,0,.15), 0 4px 4px rgba(0,0,0,.3) !important; animation: g-dialog 220ms cubic-bezier(.2,0,0,1); }
+@keyframes g-dialog { from { opacity: 0; transform: scale(.94); } }
+html body .dialog-head { padding: 24px 24px 12px 24px !important; border-bottom: 0 !important; align-items: flex-start; }
+html body .dialog-head h2 { font-size: 22px !important; font-weight: 400 !important; line-height: 1.3; letter-spacing: 0 !important; color: var(--ink); }
+html body .dialog-head .icon-btn { margin: -8px -8px 0 0; }
+html body .dialog-body { padding: 4px 24px 20px !important; color: var(--ink-2); }
+html body .dialog-foot { padding: 8px 20px 20px !important; gap: 8px; justify-content: flex-end; background: transparent !important; border-top: 0 !important; }
+html body .dialog-foot .btn:not(.btn-primary):not(.btn-danger) { box-shadow: none !important; color: var(--accent) !important; background: transparent !important; }
+html body .dialog-foot .btn:not(.btn-primary):not(.btn-danger):hover { background: color-mix(in srgb, var(--accent) 8%, transparent) !important; }
+html body .dialog-foot .btn-danger { box-shadow: none !important; background: transparent !important; color: var(--g-red) !important; }
+@media (max-width: 640px) {
+  html body .dialog, html body .dialog-wide, html body .dialog-xl { border-radius: 28px 28px 0 0 !important; animation: g-sheet 260ms cubic-bezier(.2,0,0,1); position: relative; padding-top: 14px; }
+  html body .dialog::before { content: ''; position: absolute; top: 10px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); }
+  html body .dialog-head { padding-top: 18px !important; }
+  html body .dialog-foot { padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+  @keyframes g-sheet { from { transform: translateY(48px); opacity: 0; } }
+}
+
+/* Menus: M3 menu — small corners, elevation, 48px rows. */
+html body .menu { border: 0 !important; border-radius: 8px !important; padding: 8px 0 !important; background: var(--surface) !important; box-shadow: 0 2px 6px 2px rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.3) !important; min-width: 180px; }
+html body .menu > * { border-radius: 0 !important; min-height: 44px; padding: 0 16px !important; display: flex; align-items: center; gap: 12px; width: 100%; font-size: 14px; }
+html body .menu > *:hover { background: rgba(68, 71, 70, 0.08) !important; }
+
+/* Search palette: Google search box — pill field, suggestions list under it. */
+html body .search-palette { border: 0 !important; border-radius: 24px !important; background: var(--surface) !important; box-shadow: 0 4px 6px rgba(32,33,36,.28) !important; overflow: hidden; }
+html body .search-palette .search-box { border-bottom: 1px solid var(--line) !important; padding: 6px 20px !important; min-height: 56px; background: transparent !important; }
+html body .search-palette .search-box input { font-size: 16px !important; background: transparent !important; box-shadow: none !important; }
+html body .search-palette .palette-item { border-radius: 0 !important; padding-left: 20px !important; padding-right: 20px !important; }
+html body .search-palette .palette-item[aria-selected='true'], html body .search-palette .palette-item.active, html body .search-palette .palette-item:hover { background: var(--surface-2) !important; }
+html body .search-palette .palette-item-icon { color: var(--muted); background: transparent !important; }
+html body .search-palette .palette-footer { background: transparent !important; border-top: 1px solid var(--line); }
+
+/* Snackbar */
+html body .toast { border: 0 !important; border-radius: 4px !important; background: #313033 !important; color: #f4eff4 !important; box-shadow: 0 3px 5px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.14) !important; padding: 14px 16px !important; font-size: 14px; align-items: center; }
+html body .toast svg { color: #a8c7fa !important; }
+html body .toast .btn, html body .toast button { color: #a8c7fa !important; background: transparent !important; box-shadow: none !important; font-weight: 500; }
+
+/* ---- Fewer notes: page subtitles, field hints and helper lines are hidden; titles carry the page. ---- */
+html body .page-head p, html body .page-head .muted, html body .field > small, html body .panel-head p.tiny,
+html body .week-legend .legend .faint, html body .week-legend .legend-free, html body .materials-eyebrow,
+html body .empty p, html body .empty .muted, html body .empty-state p { display: none !important; }
+html body .page-head h1 { margin: 0; }
+
+/* Settings › 자료·시간표 */
+.tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.tool-grid .tool-link { width: 100%; min-height: 44px; }
+
+/* Form fields line up: same height, labels on one baseline, rows of equal columns. */
+html body .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+html body .field > span { font-size: 13px; font-weight: 500; color: var(--ink-2); line-height: 1.3; }
+html body .input, html body .select, html body input.input, html body select { min-height: 44px; }
+html body .grid-2 > .field, html body .grid-3 > .field { justify-content: flex-end; }
+html body .dialog .row-wrap > .field { flex: 1 1 140px; }
+
+/* ---- QR camera: square viewfinder on phones, 4:3 on pad/desktop, square guide in the middle ---- */
+html body .scan-box { aspect-ratio: 1 / 1 !important; max-height: none !important; height: auto !important; width: 100%; border-radius: 24px; }
+html body .scan-box video { object-fit: cover !important; }
+@media (min-width: 641px) {
+  html body .scan-box, html body .scan-page .scan-box { aspect-ratio: 4 / 3 !important; width: min(100%, calc(min(64vh, 600px) * 4 / 3)) !important; max-height: none !important; margin: 0 auto; }
+}
+html body .scan-frame { left: 50% !important; top: 50% !important; right: auto !important; bottom: auto !important; width: min(64%, 64vh); aspect-ratio: 1 / 1; height: auto; transform: translate(-50%, -50%); border-radius: 20px; border-width: 3px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); }
+html body .scan-line { left: 50% !important; right: auto !important; width: min(56%, 56vh); transform: translateX(-50%); }
+.link-code-list { display: flex; flex-direction: column; max-height: 46vh; overflow-y: auto; margin: 0 -24px; }
+.link-code-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 24px; background: transparent; border: 0; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.link-code-row:hover { background: var(--surface-2); }
+.link-code-row svg { color: var(--muted); flex: none; }
+
+/* Materials hero: title above, actions full width under it on every screen. */
+html body .materials-hero { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 16px; }
+html body .materials-hero .materials-actions { max-width: none !important; }

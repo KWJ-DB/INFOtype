@@ -1,0 +1,160 @@
+/*
+ * Tactile layer (stageshow look on Google colours): dotted canvas, white floating controls
+ * with hairline rings, tonal-blue selection, app-icon squares for navigation, green check circles.
+ */
+:root, html:root {
+  --bg: #f4f4f5; --surface: #ffffff; --surface-2: #f6f6f7; --sunken: #efeff1;
+  --dot: #dcdce0;
+  --ring: 0 0 0 1px rgba(16, 16, 24, 0.07), 0 1px 2px rgba(16, 16, 24, 0.05), 0 8px 20px -10px rgba(16, 16, 24, 0.12);
+  --ring-lift: 0 0 0 1px rgba(16, 16, 24, 0.08), 0 2px 4px rgba(16, 16, 24, 0.06), 0 14px 32px -12px rgba(16, 16, 24, 0.2);
+  --blue: #2f6fec; --blue-2: #4b8df8; --blue-soft: #e7efff;
+  --ok-green: #22b04b;
+  --accent: var(--blue); --primary: var(--blue); --tonal: var(--blue-soft); --on-tonal: var(--blue);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0f0f11; --surface: #1a1a1d; --surface-2: #222226; --sunken: #26262a; --dot: #26262b;
+    --ring: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 20px -10px rgba(0, 0, 0, 0.6);
+    --ring-lift: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 14px 32px -12px rgba(0, 0, 0, 0.7);
+    --blue: #6aa1ff; --blue-2: #4b8df8; --blue-soft: #1d2b47;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #0f0f11; --surface: #1a1a1d; --surface-2: #222226; --sunken: #26262a; --dot: #26262b;
+  --ring: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 20px -10px rgba(0, 0, 0, 0.6);
+  --ring-lift: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 14px 32px -12px rgba(0, 0, 0, 0.7);
+  --blue: #6aa1ff; --blue-2: #4b8df8; --blue-soft: #1d2b47;
+}
+
+/* Canvas */
+html body, html body .main, html body .shell { background-color: var(--bg) !important; }
+html body .main { background-image: radial-gradient(var(--dot) 1px, transparent 1.2px) !important; background-size: 18px 18px !important; }
+
+/* Cards */
+html body .panel, html body .card, html body .box, html body .hello, html body .materials-hero, html body .auth-card {
+  background: var(--surface) !important; border: 0 !important; border-radius: 20px !important; box-shadow: var(--ring) !important;
+}
+html body .panel .panel { box-shadow: 0 0 0 1px var(--line) !important; border-radius: 14px !important; }
+
+/* Buttons */
+html body .btn {
+  background: var(--surface) !important; color: var(--ink) !important; border: 0 !important; border-radius: 999px !important;
+  box-shadow: var(--ring) !important; font-weight: 500;
+}
+html body .btn:hover:not(:disabled) { background: var(--surface-2) !important; box-shadow: var(--ring-lift) !important; }
+html body .btn:active:not(:disabled) { transform: translateY(1px); }
+html body .btn-primary {
+  background: linear-gradient(180deg, var(--blue-2), var(--blue)) !important; color: #fff !important; border-radius: 14px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 0 1px color-mix(in srgb, var(--blue) 70%, #000), 0 6px 14px -6px color-mix(in srgb, var(--blue) 70%, transparent) !important;
+}
+html body .btn-primary:hover:not(:disabled) { background: linear-gradient(180deg, var(--blue-2), var(--blue)) !important; filter: brightness(1.05); }
+html body .btn-primary svg { color: #fff !important; }
+html body .btn-ghost { background: transparent !important; box-shadow: none !important; color: var(--blue) !important; }
+html body .btn-danger { color: var(--g-red) !important; }
+html body .btn:disabled { opacity: 0.45; box-shadow: var(--ring) !important; }
+html body .icon-btn { background: transparent !important; box-shadow: none !important; }
+html body .icon-btn:hover { background: var(--surface) !important; box-shadow: var(--ring) !important; }
+
+/* Segmented: white pill track, tonal-blue pill selection, no dividers */
+html body .segmented, html body .scan-modes, html body .schedule-tabs, html body .settings-nav {
+  background: var(--surface) !important; box-shadow: var(--ring) !important; border: 0 !important; border-radius: 999px !important;
+  padding: 4px !important; gap: 2px !important; overflow: hidden;
+}
+html body .segmented > button, html body .scan-modes > button, html body .schedule-tabs > a, html body .settings-nav > a {
+  border-radius: 999px !important; box-shadow: none !important; background: transparent !important; color: var(--ink-2) !important;
+  min-height: 34px; font-weight: 500; border: 0 !important;
+}
+html body .segmented > button + button, html body .scan-modes > button + button { box-shadow: none !important; }
+html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
+html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'],
+html body .settings-nav > a.active, html body .settings-nav > a[aria-current='page'] {
+  background: var(--blue-soft) !important; color: var(--blue) !important; font-weight: 600;
+}
+html body .schedule-tabs { display: inline-flex !important; width: auto; max-width: 100%; }
+html body .schedule-tabs > a { padding: 0 16px; display: inline-flex; align-items: center; }
+@media (min-width: 900px) {
+  html body .settings-nav { border-radius: 20px !important; flex-direction: column; padding: 8px !important; }
+  html body .settings-nav > a { border-radius: 12px !important; padding: 0 14px; display: flex; align-items: center; }
+}
+@media (max-width: 899px) {
+  html body .settings-nav { display: flex !important; overflow-x: auto; scrollbar-width: none; }
+  html body .settings-nav > a { flex: none; padding: 0 14px; display: inline-flex; align-items: center; }
+}
+
+/* Chips */
+html body .mat-chips button, html body .palette-filters button {
+  background: var(--surface) !important; box-shadow: var(--ring) !important; border: 0 !important; border-radius: 999px !important; color: var(--ink-2) !important;
+}
+html body .mat-chips button.on, html body .palette-filters button[aria-pressed='true'] { background: var(--blue-soft) !important; color: var(--blue) !important; }
+
+/* Fields: white, rounded, hairline ring; blue focus halo */
+html body .input, html body .select, html body .textarea, html body input.input, html body select, html body textarea {
+  background: var(--surface) !important; border: 0 !important; border-radius: 14px !important; box-shadow: var(--ring) !important; color: var(--ink);
+}
+html body .input:focus, html body .select:focus, html body .textarea:focus, html body select:focus, html body textarea:focus {
+  outline: 0 !important; box-shadow: 0 0 0 1.5px var(--blue), 0 0 0 5px color-mix(in srgb, var(--blue) 18%, transparent) !important;
+}
+html body .search-trigger { background: var(--surface) !important; box-shadow: var(--ring) !important; border: 0 !important; border-radius: 999px !important; }
+html body .search-palette .search-box input { box-shadow: none !important; border-radius: 0 !important; }
+
+/* Checkboxes in labels become switches */
+html body .check input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; width: 40px !important; height: 24px !important; flex: none; border-radius: 999px; margin: 0 !important;
+  background: var(--sunken) !important; box-shadow: inset 0 0 0 1px rgba(16, 16, 24, 0.08) !important; position: relative; cursor: pointer;
+  transition: background 160ms ease; border: 0 !important;
+}
+html body .check input[type='checkbox']::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 180ms cubic-bezier(.2, 0, 0, 1);
+}
+html body .check input[type='checkbox']:checked { background: var(--blue) !important; box-shadow: none !important; }
+html body .check input[type='checkbox']:checked::after { transform: translateX(16px); }
+html body .check input[type='checkbox']:checked::before { content: none !important; }
+html body .check { background: transparent !important; box-shadow: none !important; border: 0 !important; padding-left: 0 !important; }
+
+/* Task checks: green check circles */
+html body .task-check { width: 22px !important; height: 22px !important; border-radius: 50% !important; border: 0 !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1.5px #c9c9cf !important; }
+html body .task-check[aria-checked='true'] { background: var(--ok-green) !important; box-shadow: none !important; color: #fff !important; }
+html body .task-check[aria-checked='true'] svg { color: #fff !important; }
+html body .task-check.high { box-shadow: inset 0 0 0 1.5px var(--g-red) !important; }
+
+/* Sidebar: app-icon squares, current page as a floating white pill */
+html body .sidebar { background: transparent !important; }
+html body .sidebar .nav-group .nav-link { border-radius: 12px !important; min-height: 40px; gap: 10px; }
+html body .sidebar .nav-group .nav-link svg {
+  box-sizing: content-box; width: 15px !important; height: 15px !important; padding: 5px; border-radius: 8px;
+  background: var(--gc) !important; color: #fff !important; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+html body .sidebar .nav-group .nav-link[aria-current='page'] { background: var(--surface) !important; box-shadow: var(--ring) !important; color: var(--ink) !important; font-weight: 600; }
+html body .sidebar .nav-group .nav-link[aria-current='page'] svg { color: #fff !important; }
+html body .sidebar .nav-group .nav-link:hover:not([aria-current='page']) { background: color-mix(in srgb, var(--surface) 60%, transparent) !important; }
+html body .sidebar .nav-group .nav-title { color: var(--muted) !important; font-weight: 500; }
+
+/* Phone tab bar: floating white bar; the current tab's icon becomes its app-icon square */
+html body .tabbar { background: color-mix(in srgb, var(--surface) 92%, transparent) !important; backdrop-filter: blur(16px) saturate(1.4) !important; box-shadow: 0 -1px 0 var(--line), 0 -8px 24px -16px rgba(0, 0, 0, 0.18) !important; }
+html body .tabbar .tab svg { background: transparent !important; color: var(--ink-2) !important; padding: 5px 12px; border-radius: 10px; }
+html body .tabbar .tab[aria-current='page'] svg, html body .tabbar .tab.active svg { background: var(--gc) !important; color: #fff !important; }
+html body .tabbar .tab[aria-current='page'] { color: var(--ink) !important; }
+
+/* Stat tiles: white, a coloured dot carries the meaning */
+html body .stats > .stat { background: var(--surface-2) !important; color: var(--ink) !important; box-shadow: inset 0 0 0 1px var(--line) !important; border-radius: 16px !important; position: relative; }
+html body .stats > .stat * { color: inherit !important; }
+html body .stats > .stat span { color: var(--ink-2) !important; display: inline-flex; align-items: center; gap: 6px; }
+html body .stats > .stat span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--sc, var(--g-blue)); flex: none; }
+html body .stats > .stat:nth-child(1) { --sc: var(--g-blue); }
+html body .stats > .stat:nth-child(2) { --sc: var(--g-green); }
+html body .stats > .stat:nth-child(3) { --sc: var(--g-yellow); }
+html body .stats > .stat:nth-child(4) { --sc: var(--g-red); }
+
+/* Popups */
+html body .dialog { border-radius: 24px !important; box-shadow: 0 0 0 1px rgba(16, 16, 24, 0.06), 0 24px 60px -12px rgba(16, 16, 24, 0.35) !important; }
+html body .menu { border-radius: 14px !important; box-shadow: var(--ring-lift) !important; padding: 6px !important; }
+html body .menu > * { border-radius: 10px !important; }
+html body .search-palette { border-radius: 22px !important; box-shadow: 0 0 0 1px rgba(16, 16, 24, 0.06), 0 24px 60px -12px rgba(16, 16, 24, 0.35) !important; }
+html body .toast { border-radius: 14px !important; background: #1c1c1f !important; }
+
+/* Home day pills, D-day chip */
+html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] {
+  background: linear-gradient(180deg, var(--blue-2), var(--blue)) !important; border-radius: 14px !important;
+}
+html body .schedule-tabs { align-self: flex-start; }

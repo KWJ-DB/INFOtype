@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, Copy, Download, KeyRound, LogOut, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { api, del, get, patch, post } from '../lib/api';
@@ -10,6 +10,7 @@ import { CATEGORY_COLORS } from '../components/timeline';
 import { Dialog, Field, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { createPasskey, passkeyError } from './Auth';
 import { SchoolConnect } from './School';
+import { padTimerOn, setPadTimer } from '../components/PadTimer';
 
 export default function SettingsPage() {
   const links = [
@@ -18,12 +19,13 @@ export default function SettingsPage() {
     { to: '/settings/connections', label: '계정 연결' },
     { to: '/settings/notifications', label: '알림' },
     { to: '/settings/school', label: '학교' },
+    { to: '/settings/tools', label: '자료·시간표' },
     { to: '/settings/import', label: '가져오기' },
     { to: '/settings/security', label: '보안·패스키' },
   ];
   return (
     <div className="page">
-      <div className="page-head"><div><h1>설정</h1><p>계정, 연결된 서비스, 사용 방식을 관리해요.</p></div></div>
+      <div className="page-head"><div><h1>설정</h1></div></div>
       <div className="layout-side">
         <nav className="settings-nav" aria-label="설정 메뉴">
           {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.label}</NavLink>)}
@@ -35,6 +37,7 @@ export default function SettingsPage() {
             <Route path="connections" element={<Connections />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
+            <Route path="tools" element={<Tools />} />
             <Route path="import" element={<ImportData />} />
             <Route path="security" element={<Security />} />
           </Routes>
@@ -160,6 +163,33 @@ function AppleMove() {
         )}
       </div>
     </Section>
+  );
+}
+
+/** Set-once tools moved out of the everyday pages. */
+function Tools() {
+  const [pad, setPad] = useState(padTimerOn);
+  const row = (to: string, label: string) => <Link className="btn tool-link" to={to}>{label}</Link>;
+  return (
+    <>
+      <Section title="시간표">
+        <div className="tool-grid">{row('/schedule/timetable', '고정 시간표')}{row('/schedule/recurring', '반복 일정')}</div>
+      </Section>
+      <Section title="자료함">
+        <div className="tool-grid">
+          {row('/materials?open=labels', '등록된 라벨 인쇄')}
+          {row('/materials?open=pool', '빈 바코드 미리 출력')}
+          {row('/materials?open=folders', 'L자파일 관리')}
+          {row('/materials?open=csv', 'CSV 내보내기')}
+        </div>
+      </Section>
+      <Section title="이 기기">
+        <label className="check">
+          <input type="checkbox" checked={pad} onChange={(e) => { setPadTimer(e.target.checked); setPad(e.target.checked); }} />
+          패드로 쓰기 (폰으로 라벨을 찍으면 여기 타이머가 떠요)
+        </label>
+      </Section>
+    </>
   );
 }
 

@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadIfStale } from '../lib/stale';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
-import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
@@ -96,7 +95,6 @@ export default function ScanStudy({ token }: { token?: string }) {
         <div className="scan-modes" role="tablist" aria-label="빠른 스캔 방식">
           {tabs.map(([m, label]) => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => pick(m)}>{label}</button>)}
         </div>
-        {!token && <PadToggle />}
       </div>
       {mode === 'pad' ? <PadView key="pad" token={token} /> : mode === 'remote' ? <RemoteScanner key="remote" linked={Boolean(token)} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
     </ClientContext.Provider>
@@ -104,16 +102,6 @@ export default function ScanStudy({ token }: { token?: string }) {
 }
 
 /** This device as the pad: any page shows the timer when a sitting starts (from the phone's camera). */
-function PadToggle() {
-  const [on, setOn] = useState(padTimerOn);
-  return (
-    <label className="check small pad-toggle">
-      <input type="checkbox" checked={on} onChange={(e) => { setPadTimer(e.target.checked); setOn(e.target.checked); }} />
-      이 기기를 패드로 쓰기 — 사이트만 열어 두면, 폰 카메라로 라벨을 찍을 때 여기 타이머가 떠요
-    </label>
-  );
-}
-
 /**
  * 패드에서 공부하기: the iPad stays on this screen. It waits until the phone scans a book (or printout),
  * then shows the running timer (집중 모드) right away; finishing is done here on the iPad.

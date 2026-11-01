@@ -19,8 +19,6 @@ export default function Schedule() {
   const tabs = [
     { to: '/schedule', label: '주간', end: true },
     { to: '/schedule/month', label: '월간' },
-    { to: '/schedule/timetable', label: '고정 시간표' },
-    { to: '/schedule/recurring', label: '반복 일정' },
     { to: '/schedule/changes', label: '이번 주 변동' },
   ];
   return (

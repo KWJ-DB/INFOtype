@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Trash2, Tablet, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { readText } from '../lib/ocr';
 import { reloadIfStale } from '../lib/stale';
 import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
@@ -437,11 +437,23 @@ export default function Materials() {
   const [labels, setLabels] = useState<Material[] | null>(null);
   const [labelPoolOpen, setLabelPoolOpen] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [initialFolderId, setInitialFolderId] = useState('');
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
   const [scannedFolder, setScannedFolder] = useState<MaterialFolder | null>(null);
   const toast = useToast();
   const recodedLegacyWorksheets = useRef(false);
+  // Tools that live in 설정 › 자료·시간표 open here through ?open=.
+  const [params, setParams] = useSearchParams();
+  const openTool = params.get('open');
+  useEffect(() => {
+    if (!openTool || !data) return;
+    if (openTool === 'labels') setLabels(data.slice(0, 60));
+    if (openTool === 'pool') setLabelPoolOpen(true);
+    if (openTool === 'folders') setFoldersOpen(true);
+    if (openTool === 'csv') exportMaterialsCsv(data);
+    setParams((p) => { p.delete('open'); return p; }, { replace: true });
+  }, [openTool, data, setParams]);
 
   // A scanned loose label opens registration; a folder label opens that physical file's contents.
   useEffect(() => {
@@ -501,17 +513,22 @@ export default function Materials() {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
       setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
     } catch {
-      if (/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-){2}[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/.test(code) || /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
-        setEditing({ kind: 'other', title: '', reserved_code: code });
-        return;
-      }
-      const isbn = code.replace(/[^0-9X]/gi, '');
-      if (/^(97[89]\d{10}|\d{9}[\dX])$/i.test(isbn)) {
-        // A book that is not in the list yet: start adding it with what the ISBN tells us.
-        const info = await get<Partial<Material>>(`/api/materials/isbn/${isbn}`).catch(() => ({ isbn } as Partial<Material>));
-        setEditing({ kind: 'book', title: info.title ?? '', ...info });
-      } else toast(`등록되지 않은 코드예요: ${code}`, 'error');
+      // A code nobody owns yet: add it as something new, or hang it on a book already in the list.
+      if (data?.length) setUnknownCode(code);
+      else await addFromCode(code);
     }
+  }
+
+  async function addFromCode(code: string) {
+    if (/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-){2}[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/.test(code) || /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
+      setEditing({ kind: 'other', title: '', reserved_code: code });
+      return;
+    }
+    const isbn = code.replace(/[^0-9X]/gi, '');
+    if (/^(97[89]\d{10}|\d{9}[\dX])$/i.test(isbn)) {
+      const info = await get<Partial<Material>>(`/api/materials/isbn/${isbn}`).catch(() => ({ isbn } as Partial<Material>));
+      setEditing({ kind: 'book', title: info.title ?? '', ...info });
+    } else setEditing({ kind: 'other', title: '', alt_codes: [code] });
   }
 
   const counts = useMemo(() => Object.fromEntries(STATUS.map((s) => [s.value, (data ?? []).filter((m) => (kind === 'all' || m.kind === kind) && (s.value === 'done') === isDone(m.status)).length])), [data, kind]);
@@ -538,9 +555,7 @@ export default function Materials() {
     <div className="page page-narrow materials-page">
       <div className="page-head materials-hero">
         <div className="materials-hero-copy">
-          <span className="materials-eyebrow">MY MATERIALS</span>
           <h1>자료함</h1>
-          <p>책과 프린트, 문서를 한곳에 정리하고 필요할 때 바로 찾아보세요.</p>
         </div>
         <div className="page-actions materials-actions">
           <button className="btn btn-primary materials-scan-button" onClick={() => setScanning(true)}><Camera /> 찍기</button>
@@ -548,16 +563,12 @@ export default function Materials() {
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 자료집 추가</button>
-          <button className="btn" onClick={() => setLabels(list.slice(0, 60))} disabled={!list.length}><Printer /> 등록된 라벨</button>
-          <button className="btn" onClick={() => exportMaterialsCsv(data ?? [])} disabled={!data?.length}><FileText /> 자료함 CSV 내보내기</button>
-          <button className="btn" onClick={() => setLabelPoolOpen(true)}><Printer /> 빈 바코드 미리 출력</button>
-          <button className="btn" onClick={() => setFoldersOpen(true)}><FolderOpen /> L자파일 관리</button>
         </div>
       </div>
 
       {!!todayPlan?.items.length && (
         <section className="panel panel-flush" style={{ marginBottom: 14 }}>
-          <div className="panel-head"><h2>오늘 할 분량</h2><span className="muted small">목표일까지 남은 양을 날마다 나눠요</span></div>
+          <div className="panel-head"><h2>오늘 할 분량</h2></div>
           <TodayPlanList data={todayPlan} onOpen={(id) => { const m = data?.find((x) => x.id === id); if (m) setEditing(m); }} />
         </section>
       )}
@@ -620,6 +631,7 @@ export default function Materials() {
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
       {labels && <LabelsDialog items={labels} onClose={() => setLabels(null)} />}
       {labelPoolOpen && <LabelPoolDialog onClose={() => setLabelPoolOpen(false)} />}
+      {unknownCode && <LinkCodeDialog code={unknownCode} items={data ?? []} onNew={() => { const c = unknownCode; setUnknownCode(null); void addFromCode(c); }} onClose={() => setUnknownCode(null)} onLinked={(m) => { setUnknownCode(null); void refetch(); setEditing(m); }} />}
       {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); }} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
       {scannedFolder && <FolderScanDialog folder={scannedFolder} onClose={() => setScannedFolder(null)} onOpenItem={(item) => { setScannedFolder(null); setStarting({ item, viaCamera: false }); }} />}
@@ -866,14 +878,68 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             )}
           </div>
         )}
+        {isBook && (
+          <div className="field"><span>추가 바코드</span>
+            <div className="mat-alt">
+              <button type="button" className="btn btn-sm" onClick={() => setScanAlt(true)}><QrCode /> 바코드 연결</button>
+            </div>
+            {!!d.alt_codes?.length && (
+              <div className="row-wrap">{d.alt_codes.map((c) => (
+                <span key={c} className="mat-code-chip">{c.length > 28 ? `${c.slice(0, 28)}…` : c}<button type="button" aria-label="연결 해제" onClick={() => set('alt_codes', d.alt_codes!.filter((x) => x !== c))}><X size={12} /></button></span>
+              ))}</div>
+            )}
+          </div>
+        )}
         <Field label="메모"><textarea className="textarea" rows={2} value={d.note ?? ''} onChange={(e) => set('note', e.target.value)} maxLength={2000} /></Field>
       </form>
-      {scanAlt && <ScanDialog title="학습지에 이미 있는 QR·바코드 찍기" onClose={() => setScanAlt(false)} onCode={(code: string) => {
+      {scanAlt && <ScanDialog title={isBook ? '연결할 바코드 찍기' : '학습지에 이미 있는 QR·바코드 찍기'} onClose={() => setScanAlt(false)} onCode={(code: string) => {
         setScanAlt(false);
+        code = codeFromScan(code);
+        if (code === draft.code || d.isbn === code.replace(/[^0-9X]/gi, '')) { toast('이미 이 자료의 코드예요.'); return; }
         setD((x) => ({ ...x, alt_codes: [...new Set([...(x.alt_codes ?? []), code])].slice(0, 11) }));
         toast('연결했어요. 저장하면 이 코드로도 찾아요.');
       }} />}
       {scanIsbn && <ScanDialog title="책 뒤 ISBN 바코드 찍기" onClose={() => setScanIsbn(false)} onCode={(code: string) => { setScanIsbn(false); set('isbn', code); void fillFromIsbn(code); }} />}
+    </Dialog>
+  );
+}
+
+/** A scanned code that belongs to nothing: register something new, or add it to a book that is already here. */
+function LinkCodeDialog({ code, items, onNew, onClose, onLinked }: { code: string; items: Material[]; onNew: () => void; onClose: () => void; onLinked: (m: Material) => void }) {
+  const [q, setQ] = useState('');
+  const run = useAction();
+  const toast = useToast();
+  const isIsbn = /^(97[89]\d{10}|\d{9}[\dX])$/i.test(code.replace(/[^0-9X]/gi, ''));
+  const words = q.trim().toLowerCase();
+  const list = items
+    .filter((m) => !words || [m.title, m.subject, m.author, m.code].some((v) => (v ?? '').toLowerCase().includes(words)))
+    .sort((a, b) => Number(b.kind === 'book') - Number(a.kind === 'book'))
+    .slice(0, 40);
+  const link = (m: Material) => run(async () => {
+    if ((m.alt_codes ?? []).length >= 11) throw new Error('이 자료에는 바코드를 더 붙일 수 없어요.');
+    const saved = await patch<Material>(`/api/materials/${m.id}`, { alt_codes: [...new Set([...(m.alt_codes ?? []), code])] });
+    toast(`${m.title}에 연결했어요.`);
+    onLinked(saved);
+  });
+  return (
+    <Dialog title="처음 보는 바코드예요" onClose={onClose} footer={<button className="btn btn-primary" onClick={onNew}>{isIsbn ? '새 책으로 추가' : '새로 등록'}</button>}>
+      <div className="stack">
+        <span className="mat-code-chip" style={{ alignSelf: 'flex-start' }}>{code.length > 32 ? `${code.slice(0, 32)}…` : code}</span>
+        <label className="input-icon" style={{ position: 'relative' }}>
+          <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }} />
+          <input className="input" style={{ paddingLeft: 36, width: '100%' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="연결할 책 찾기" aria-label="연결할 자료 찾기" />
+        </label>
+        <div className="link-code-list">
+          {list.map((m) => (
+            <button key={m.id} type="button" className="link-code-row" onClick={() => void link(m)}>
+              {m.kind === 'book' ? <BookOpen size={16} /> : <FileText size={16} />}
+              <span className="grow ellipsis">{m.title}</span>
+              <small className="muted">{m.code}</small>
+            </button>
+          ))}
+          {!list.length && <p className="muted small">찾는 자료가 없어요.</p>}
+        </div>
+      </div>
     </Dialog>
   );
 }
