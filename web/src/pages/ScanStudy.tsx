@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
 import { padTimerOn } from '../components/PadTimer';
-import { CheckCircle2, ChevronRight, FolderOpen } from 'lucide-react';
+import { CheckCircle2, ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
