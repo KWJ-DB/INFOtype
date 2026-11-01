@@ -31,7 +31,7 @@ export async function putObject(/** @type {string} */ objectPath, /** @type {Buf
   }
   const res = await fetch(supabaseObjectUrl(objectPath), {
     method: 'POST',
-    headers: { ...authHeaders(), 'Content-Type': contentType, 'x-upsert': 'false' },
+    headers: { ...authHeaders(), 'Content-Type': contentType, 'x-upsert': 'true' },
     body: new Uint8Array(body),
   });
   if (!res.ok) throw upstream(`파일 저장소 업로드에 실패했습니다. (${res.status})`);
