@@ -30,6 +30,7 @@ const HomeCamera = lazyPage(() => import('./pages/HomeCamera'));
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const Schedule = lazyPage(() => import('./pages/Schedule'));
 const Tasks = lazyPage(() => import('./pages/Tasks'));
+const MockExams = lazyPage(() => import('./pages/MockExams'));
 const Assessments = lazyPage(() => import('./pages/Assessments'));
 const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
 const Projects = lazyPage(() => import('./pages/Projects'));
@@ -207,6 +208,7 @@ export function App() {
             <Route path="/materials" element={<Materials />} />
             <Route path="/scan" element={<ScanStudy />} />
             <Route path="/tasks" element={<Tasks />} />
+            <Route path="/mock-exams" element={<MockExams />} />
             <Route path="/study" element={<Study />} />
             <Route path="/lectures" element={<Lectures />} />
             <Route path="/assessments" element={<Assessments />} />
