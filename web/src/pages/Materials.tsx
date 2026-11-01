@@ -921,6 +921,7 @@ function LinkCodeDialog({ code, items, onNew, onClose, onLinked }: { code: strin
 export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = false }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
+  const [hit, setHit] = useState(0);
   const [typed, setTyped] = useState('');
   const [focusDistance, setFocusDistance] = useState<number | null>(null);
   const done = useRef(false);
@@ -942,7 +943,7 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
           if (!continuous && done.current) return;
           if (!continuous) done.current = true;
           navigator.vibrate?.(30);
-          
+          setHit((h) => h + 1);
           handler.current(codeFromScan(text), true);
         }, { continuous, stream: sourceStream ?? undefined });
         if (cancelled) controls.stop();
@@ -972,7 +973,13 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
     <div className="stack">
       <div className="scan-box" aria-label={hint}>
         <video ref={video} playsInline muted />
-        <span className="scan-frame" aria-hidden="true" />
+        <span className={`scan-frame${hit ? ' is-hit' : ''}`} key={`f${hit}`} aria-hidden="true" />
+        {hit > 0 && (
+          <span className="scan-hit" key={hit} aria-hidden="true">
+            <i /><i /><i />
+            <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" /><path d="M15 27l8 8 15-17" /></svg>
+          </span>
+        )}
         {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
             {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
