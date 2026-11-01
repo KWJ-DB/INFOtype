@@ -68,6 +68,30 @@ export default function MockExams() {
       
     </form></Dialog>}
     {active&&<Dialog title={active.title} size="wide" onClose={()=>setActive(null)}><div className="stack"><div className="between"><p className="muted small">{active.subject} · 정답을 선택하고 채점하세요.</p>{active.source_url&&<a className="btn btn-sm" href={active.source_url} target="_blank" rel="noreferrer"><ExternalLink/> 시험지 열기</a>}</div><div className="omr-grid">{answers.map((v,i)=><div className="omr-row" key={i}><b>{i+1}</b>{[1,2,3,4,5].map(n=><button key={n} className={v===n?'chosen':''} onClick={()=>setAnswers(old=>old.map((x,j)=>j===i?n:x))}>{n}</button>)}</div>)}</div><div className="row-wrap omr-key"><input className="input" value={editKey} onChange={e=>setEditKey(e.target.value)} placeholder={active.answer_key.length?`정답 ${active.answer_key.join(' ')}`:'정답을 붙여넣기 (예: 3 2 5 1 4 또는 32514)'}/><button className="btn" disabled={!parseKey(editKey).length} onClick={async()=>{const k=parseKey(editKey);const r=await run(()=>patch<Paper>(`/api/mock-exams/${active.id}`,{answer_key:k} as any),'정답을 저장했어요.');if(r){setActive(r);setAnswers(old=>Array.from({length:k.length},(_,i)=>old[i]??0));setEditKey('');qc.invalidateQueries({queryKey:['mock-exams']});}}}>정답 저장</button></div><div className="row-wrap"><button className="btn" onClick={()=>printSheet(active)}><Printer/> OMR 출력</button><button className="btn btn-primary" onClick={gradePaper}><CheckCircle2/> 채점 결과 저장</button></div></div></Dialog>}
-{sheet&&(()=>{const n=sheet.answer_key?.length||({'국어':45,'영어':45,'수학':30,'한국사':20} as Record<string,number>)[sheet.subject]||20;const per=15;const cols=Math.ceil(n/per);return <div className="omr-print"><h1>{sheet.title}</h1><div className="omr-print-head"><span>이름</span><span>날짜</span><span>시작</span><span>종료</span><span>점수</span></div><div className="omr-print-cols" style={{gridTemplateColumns:`repeat(${cols},1fr)`}}>{Array.from({length:cols},(_,c)=><div key={c}>{Array.from({length:Math.min(per,n-c*per)},(_,r)=>{const q=c*per+r+1;return <div className="omr-print-row" key={q}><b>{q}</b>{[1,2,3,4,5].map(v=><i key={v}>{v}</i>)}</div>;})}</div>)}</div><p>컴퓨터용 사인펜으로 보기 번호에 칠하세요.</p></div>;})()}
+{sheet&&(()=>{
+    const math=sheet.subject==='수학';
+    const n=sheet.answer_key?.length||({'국어':45,'영어':45,'수학':30,'한국사':20} as Record<string,number>)[sheet.subject]||20;
+    const objN=math?Math.min(21,n):n;
+    const cols=math?3:Math.ceil(objN/15);
+    const per=Math.ceil(objN/cols);
+    const digits=[0,1,2,3,4,5,6,7,8,9];
+    const Bub=({v}:{v:number|string})=><i>{v}</i>;
+    return <div className="omr-print">
+      <div className="omr-mark tl"/><div className="omr-mark tr"/><div className="omr-mark bl"/><div className="omr-mark br"/>
+      <div className="omr-title"><b>{sheet.exam_year}학년도 {sheet.exam_month?`${sheet.exam_month}월 `:''}{sheet.grade===3&&sheet.exam_month===11?'대학수학능력시험':'전국연합학력평가'}</b><span>답안지</span><em>{sheet.subject||'과목'} 영역</em></div>
+      <div className="omr-top">
+        <div className="omr-box omr-name"><span>성 명</span><div/></div>
+        <div className="omr-box omr-no"><span>수 험 번 호</span><div className="omr-digits">{Array.from({length:8},(_,c)=><div key={c}>{digits.map(d=><Bub key={d} v={d}/>)}</div>)}</div></div>
+        <div className="omr-box omr-birth"><span>생 년 월 일</span><div className="omr-digits">{Array.from({length:4},(_,c)=><div key={c}>{digits.slice(0,c%2===0?(c===0?2:4):10).map(d=><Bub key={d} v={d}/>)}</div>)}</div></div>
+        <div className="omr-box omr-sel"><span>선 택 과 목</span><div className="omr-sel-list">{['화법과 작문','언어와 매체','확률과 통계','미적분','기하'].map(x=><p key={x}><i/>{x}</p>)}</div></div>
+      </div>
+      <div className="omr-ans"><div className="omr-ans-title">{math?'객 관 식':'답 안 란'}</div>
+        <div className="omr-ans-cols" style={{gridTemplateColumns:`repeat(${cols},1fr)`}}>{Array.from({length:cols},(_,c)=><div key={c}>{Array.from({length:Math.min(per,objN-c*per)},(_,r)=>{const q=c*per+r+1;return <div className="omr-q" key={q}><b>{q}</b>{[1,2,3,4,5].map(v=><Bub key={v} v={v}/>)}</div>;})}</div>)}</div>
+      </div>
+      {math&&n>21&&<div className="omr-ans"><div className="omr-ans-title">단 답 형</div>
+        <div className="omr-short">{Array.from({length:n-21},(_,k)=><div className="omr-sq" key={k}><b>{22+k}</b>{['백','십','일'].map(u=><div key={u}><span>{u}</span>{digits.map(d=><Bub key={d} v={d}/>)}</div>)}</div>)}</div>
+      </div>}
+      <p className="omr-note">① 답안지는 컴퓨터용 사인펜으로 보기와 같이 바르게 표기해야 합니다. 바른 표기 ● 틀린 표기 ◐ ◔ ✓</p>
+    </div>;})()}
   </div>;
 }
