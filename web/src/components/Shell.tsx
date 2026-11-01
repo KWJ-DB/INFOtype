@@ -37,10 +37,15 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       group: '학교',
       items: [
         { to: '/assessments', label: '수행평가·시험', icon: <ClipboardList /> },
-        { to: '/mock-exams', label: '실전 모의고사', icon: <ClipboardCheck /> },
         { to: '/grades', label: '내 성적', icon: <Table2 /> },
         { to: '/school', label: '학교 정보', icon: <School /> },
         { to: '/supplies', label: '준비물', icon: <Backpack /> },
+      ],
+    },
+    {
+      group: '실전 모의고사',
+      items: [
+        { to: '/mock-exams', label: '실전 모의고사', icon: <ClipboardCheck /> },
       ],
     },
     {
