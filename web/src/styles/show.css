@@ -300,9 +300,12 @@ html body .scan-page .scan-frame::after { display: none !important; }
 html body .pad-page .pad-wait { position: relative; }
 html body .pad-page .pad-wait::before { display: none !important; animation: none !important; }
 html body .pad-page .pad-wait::after {
+  content: '⌖' !important;
+  display: grid; place-items: center;
   width: 76px !important; height: 76px !important;
   border-radius: 22px !important;
   background: var(--blue-soft) !important;
+  color: var(--blue); font-size: 48px; line-height: 1;
   box-shadow: none !important;
   animation: none !important;
 }
