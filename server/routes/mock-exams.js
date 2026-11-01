@@ -6,7 +6,7 @@ import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { parse, z, zInt, zText } from '../lib/validate.js';
 import crypto from 'node:crypto';
 import { config } from '../config.js';
-import { deleteObject, getObject, putObject } from '../lib/storage.js';
+import { dropMock, loadMock, saveMock } from '../lib/mockStore.js';
 import { parseKeyPdf } from '../lib/keypdf.js';
 import { randomMaterialCode } from './materials.js';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
@@ -116,19 +116,25 @@ async function kiceDownload(/** @type {string} */ url) {
   if (!r.ok) throw new Error(`download ${r.status}`);
   return Buffer.from(await r.arrayBuffer());
 }
-/** Keep the original files in private storage (so the paper prints without the answers) and read the answer table. */
+/** Keep the original files (Drive, or our storage) so the paper prints without the answers, and read the answer table. */
 async function storeFiles(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string} */ paper, /** @type {string} */ key) {
   const isZip = (/** @type {Buffer} */ b) => b.subarray(0, 2).toString() === 'PK';
+  const row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
+  if (!row) return;
   const p = await kiceDownload(paper);
-  const paperObject = `mock/${userId}/${id}-paper.${isZip(p) ? 'zip' : 'pdf'}`;
-  await putObject(paperObject, p, isZip(p) ? 'application/zip' : 'application/pdf');
+  const k = key ? await kiceDownload(key) : null;
+  // A 탐구/제2외국어 bundle: unpack straight from memory into one exam per subject.
+  if (isZip(p)) {
+    const made = await unpackBundle(userId, row, new Uint8Array(p), k && isZip(k) ? new Uint8Array(k) : null);
+    if (made) await exec('DELETE FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
+    return;
+  }
+  const paperObject = await saveMock(userId, `mock/${userId}/${id}-paper.pdf`, `${row.title} 문제지.pdf`, p, 'application/pdf');
   let keyObject = '';
   /** @type {any} */ let table = null;
-  if (key) {
-    const k = await kiceDownload(key);
-    keyObject = `mock/${userId}/${id}-key.${isZip(k) ? 'zip' : 'pdf'}`;
-    await putObject(keyObject, k, isZip(k) ? 'application/zip' : 'application/pdf');
-    if (!isZip(k)) table = await parseKeyPdf(new Uint8Array(k)).catch(() => null);
+  if (k && !isZip(k)) {
+    keyObject = await saveMock(userId, `mock/${userId}/${id}-key.pdf`, `${row.title} 정답표.pdf`, k, 'application/pdf');
+    table = await parseKeyPdf(new Uint8Array(k)).catch(() => null);
   }
   /** @type {number[]} */ let answerKey = [];
   if (table?.length) answerKey = buildKey(table, '홀수', 0);
@@ -136,15 +142,9 @@ async function storeFiles(/** @type {string} */ userId, /** @type {string} */ id
     `UPDATE mock_exam_records SET paper_object=$3, key_object=$4, key_table=$5::jsonb, answer_key=CASE WHEN $6::jsonb='[]'::jsonb THEN answer_key ELSE $6::jsonb END, updated_at=now() WHERE id=$1 AND user_id=$2`,
     [id, userId, paperObject, keyObject, table ? JSON.stringify(table) : null, JSON.stringify(answerKey)],
   );
-  if (isZip(p)) await expandZip(userId, id).catch(() => undefined);
 }
-/** A 탐구/제2외국어/직업탐구 zip holds one paper per subject: register each as its own exam (with its own answers) and drop the bundle. */
-async function expandZip(/** @type {string} */ userId, /** @type {string} */ id) {
-  const row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
-  if (!row?.paper_object?.endsWith('.zip')) return 0;
-  // Read the bundles one file at a time: small servers cannot hold every unpacked paper at once.
-  const paperZip = new Uint8Array(await getObject(row.paper_object));
-  const keyZip = row.key_object?.endsWith('.zip') ? new Uint8Array(await getObject(row.key_object)) : null;
+/** Register one exam per subject from a 탐구/제2외국어/직업탐구 bundle. Reads one file at a time to keep memory low. */
+async function unpackBundle(/** @type {string} */ userId, /** @type {any} */ row, /** @type {Uint8Array} */ paperZip, /** @type {Uint8Array | null} */ keyZip) {
   const base = (/** @type {string} */ n) => n.split('/').pop() ?? n;
   const names = (/** @type {Uint8Array} */ z) => { /** @type {string[]} */ const out = []; unzipSync(z, { filter: (f) => { out.push(f.name); return false; } }); return out; };
   const pick = (/** @type {Uint8Array} */ z, /** @type {string} */ name) => unzipSync(z, { filter: (f) => f.name === name })[name];
@@ -159,17 +159,15 @@ async function expandZip(/** @type {string} */ userId, /** @type {string} */ id)
     if (have.has(title)) continue;
     have.add(title);
     const cid = uuid();
-    const paperObject = `mock/${userId}/${cid}-paper.pdf`;
-    await putObject(paperObject, Buffer.from(pick(paperZip, name)), 'application/pdf');
+    const paperObject = await saveMock(userId, `mock/${userId}/${cid}-paper.pdf`, `${title} 문제지.pdf`, Buffer.from(pick(paperZip, name)), 'application/pdf');
     const keyName = keyNames.find((n) => base(n).startsWith(m[1]) && /\.pdf$/i.test(n));
-    const keyEntry = keyName && keyZip ? [keyName, pick(keyZip, keyName)] : null;
+    const keyBytes = keyName && keyZip ? pick(keyZip, keyName) : null;
     let keyObject = '';
     /** @type {any} */ let table = null;
     let answerKey = /** @type {number[]} */ ([]);
-    if (keyEntry) {
-      keyObject = `mock/${userId}/${cid}-key.pdf`;
-      await putObject(keyObject, Buffer.from(keyEntry[1]), 'application/pdf');
-      table = await parseKeyPdf(new Uint8Array(keyEntry[1])).catch(() => null);
+    if (keyBytes) {
+      keyObject = await saveMock(userId, `mock/${userId}/${cid}-key.pdf`, `${title} 정답표.pdf`, Buffer.from(keyBytes), 'application/pdf');
+      table = await parseKeyPdf(new Uint8Array(keyBytes)).catch(() => null);
       if (table?.length) answerKey = buildKey(table, '홀수', 0);
     }
     await exec(
@@ -178,8 +176,19 @@ async function expandZip(/** @type {string} */ userId, /** @type {string} */ id)
     );
     made++;
   }
+  return made;
+}
+/** An older entry that kept the bundle itself: unpack it and drop the bundle. */
+async function expandZip(/** @type {string} */ userId, /** @type {string} */ id) {
+  const row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
+  if (!row?.paper_object?.endsWith('.zip')) return 0;
+  const p = await loadMock(userId, row.paper_object);
+  if (!p) return 0;
+  const k = row.key_object?.endsWith('.zip') ? await loadMock(userId, row.key_object) : null;
+  const made = await unpackBundle(userId, row, new Uint8Array(p), k ? new Uint8Array(k) : null);
   if (made) {
-    for (const o of [row.paper_object, row.key_object]) if (o) await deleteObject(o).catch(() => undefined);
+    await dropMock(userId, row.paper_object);
+    await dropMock(userId, row.key_object);
     await exec('DELETE FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
   }
   return made;
@@ -269,8 +278,8 @@ async function labelFor(/** @type {string} */ userId, /** @type {string} */ code
 const KICE_FILE = /^https:\/\/www\.suneung\.re\.kr\/boardCnts\/fileDown\.do\?fileSeq=/;
 /** One printable PDF: the paper (barcode stamped on its first page, QR on the answer card) followed by the answer card. */
 async function buildPrintPdf(/** @type {any} */ row, /** @type {string} */ labelUrl, /** @type {string} */ code) {
-  const omr = row.omr_object ? await getObject(row.omr_object) : null;
-  const paperBytes = row.paper_object && row.paper_object.endsWith('.pdf') ? await getObject(row.paper_object) : null;
+  const omr = row.omr_object ? await loadMock(row.user_id, row.omr_object) : null;
+  const paperBytes = row.paper_object && row.paper_object.endsWith('.pdf') ? await loadMock(row.user_id, row.paper_object) : null;
   const doc = paperBytes ? await PDFDocument.load(paperBytes, { ignoreEncryption: true }) : await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
   const qrPng = await QRCode.toBuffer(labelUrl, { type: 'png', margin: 1, width: 360, errorCorrectionLevel: 'M' });
@@ -317,9 +326,9 @@ router.post('/:id/omr-image', async (req, res) => {
   if (!row) throw notFound('모의고사를 찾을 수 없어요.');
   const buf = Buffer.from(b.png.replace(/^data:image\/png;base64,/, ''), 'base64');
   if (buf.subarray(1, 4).toString() !== 'PNG') throw badRequest('PNG 그림이 아니에요.');
-  const object = `mock/${req.session.userId}/${row.id}-omr.png`;
-  await deleteObject(row.omr_object).catch(() => undefined);
-  await putObject(object, buf, 'image/png');
+  const full = await one('SELECT title FROM mock_exam_records WHERE id=$1', [row.id]);
+  const object = await saveMock(req.session.userId, `mock/${req.session.userId}/${row.id}-omr.png`, `${full?.title ?? '모의고사'} OMR.png`, buf, 'image/png');
+  if (row.omr_object && row.omr_object !== object) await dropMock(req.session.userId, row.omr_object);
   await exec('UPDATE mock_exam_records SET omr_object=$3 WHERE id=$1 AND user_id=$2', [row.id, req.session.userId, object]);
   res.json({ ok: true });
 });
@@ -368,8 +377,8 @@ export async function serveMockFile(/** @type {import('express').Request} */ req
     res.setHeader('Cache-Control', 'private, no-store');
     return void res.send(pdf);
   }
-  const row = await one(`SELECT ${kind}_object AS o, title FROM mock_exam_records WHERE id=$1`, [id]);
-  const body = row?.o ? await getObject(row.o) : null;
+  const row = await one(`SELECT ${kind}_object AS o, title, user_id FROM mock_exam_records WHERE id=$1`, [id]);
+  const body = row?.o ? await loadMock(row.user_id, row.o) : null;
   if (!body) return void res.status(404).send('파일이 없어요.');
   const zip = row.o.endsWith('.zip');
   res.setHeader('Content-Type', zip ? 'application/zip' : 'application/pdf');
@@ -379,7 +388,7 @@ export async function serveMockFile(/** @type {import('express').Request} */ req
 }
 const sendFile = async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {'paper' | 'key'} */ kind) => {
   const row = await one(`SELECT ${kind}_object AS o, title FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
-  const body = row?.o ? await getObject(row.o) : null;
+  const body = row?.o ? await loadMock(req.session.userId, row.o) : null;
   if (!body) throw notFound('저장된 파일이 없어요.');
   const zip = row.o.endsWith('.zip');
   res.setHeader('Content-Type', zip ? 'application/zip' : 'application/pdf');
@@ -415,13 +424,15 @@ router.patch('/:id', async (req, res) => {
 });
 router.delete('/', async (req, res) => {
   const rows = await many('SELECT paper_object, key_object, omr_object FROM mock_exam_records WHERE user_id=$1', [req.session.userId]);
-  for (const r of rows) for (const o of [r.paper_object, r.key_object, r.omr_object]) if (o) await deleteObject(o).catch(() => undefined);
-  await exec('DELETE FROM mock_exam_records WHERE user_id=$1', [req.session.userId]);
+  const userId = req.session.userId;
+  await exec('DELETE FROM mock_exam_records WHERE user_id=$1', [userId]);
   res.json({ ok: true, removed: rows.length });
+  // Files go to the Drive trash afterwards, so the answer is quick.
+  void (async () => { for (const r of rows) for (const o of [r.paper_object, r.key_object, r.omr_object]) await dropMock(userId, o); })();
 });
 router.delete('/:id', async (req, res) => {
   const old = await one('SELECT paper_object, key_object, omr_object FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
-  if (old) { await deleteObject(old.paper_object).catch(() => undefined); await deleteObject(old.key_object).catch(() => undefined); await deleteObject(old.omr_object).catch(() => undefined); }
+  if (old) for (const o of [old.paper_object, old.key_object, old.omr_object]) await dropMock(req.session.userId, o);
   if (!(await exec('DELETE FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('모의고사를 찾을 수 없어요.');
   res.json({ ok: true });
 });
