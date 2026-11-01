@@ -142,13 +142,17 @@ async function storeFiles(/** @type {string} */ userId, /** @type {string} */ id
 async function expandZip(/** @type {string} */ userId, /** @type {string} */ id) {
   const row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [id, userId]);
   if (!row?.paper_object?.endsWith('.zip')) return 0;
-  const papers = unzipSync(new Uint8Array(await getObject(row.paper_object)));
-  const keys = row.key_object?.endsWith('.zip') ? unzipSync(new Uint8Array(await getObject(row.key_object))) : {};
+  // Read the bundles one file at a time: small servers cannot hold every unpacked paper at once.
+  const paperZip = new Uint8Array(await getObject(row.paper_object));
+  const keyZip = row.key_object?.endsWith('.zip') ? new Uint8Array(await getObject(row.key_object)) : null;
   const base = (/** @type {string} */ n) => n.split('/').pop() ?? n;
+  const names = (/** @type {Uint8Array} */ z) => { /** @type {string[]} */ const out = []; unzipSync(z, { filter: (f) => { out.push(f.name); return false; } }); return out; };
+  const pick = (/** @type {Uint8Array} */ z, /** @type {string} */ name) => unzipSync(z, { filter: (f) => f.name === name })[name];
+  const keyNames = keyZip ? names(keyZip) : [];
   const prefix = row.title.endsWith(row.subject) ? row.title.slice(0, row.title.length - row.subject.length) : `${row.title} `;
   const have = new Set((await many('SELECT title FROM mock_exam_records WHERE user_id=$1', [userId])).map((r) => r.title));
   let made = 0;
-  for (const [name, bytes] of Object.entries(papers)) {
+  for (const name of names(paperZip)) {
     const m = /^(\d+)\s*(.+?)_문제\.pdf$/i.exec(base(name));
     if (!m) continue;
     const title = `${prefix}${m[2]}`;
@@ -156,8 +160,9 @@ async function expandZip(/** @type {string} */ userId, /** @type {string} */ id)
     have.add(title);
     const cid = uuid();
     const paperObject = `mock/${userId}/${cid}-paper.pdf`;
-    await putObject(paperObject, Buffer.from(bytes), 'application/pdf');
-    const keyEntry = Object.entries(keys).find(([n]) => base(n).startsWith(m[1]) && /\.pdf$/i.test(n));
+    await putObject(paperObject, Buffer.from(pick(paperZip, name)), 'application/pdf');
+    const keyName = keyNames.find((n) => base(n).startsWith(m[1]) && /\.pdf$/i.test(n));
+    const keyEntry = keyName && keyZip ? [keyName, pick(keyZip, keyName)] : null;
     let keyObject = '';
     /** @type {any} */ let table = null;
     let answerKey = /** @type {number[]} */ ([]);
@@ -242,10 +247,10 @@ router.post('/import-kice', async (req, res) => {
   const job = { total: queue.length, done: 0, running: queue.length > 0 };
   jobs.set(userId, job);
   res.status(202).json({ added: queue.length, ...job });
-  // Fetch the files two at a time (small servers run out of memory on the big zips) after answering.
+  // Fetch the files one at a time (small servers run out of memory on the big zips) after answering.
   void (async () => {
     const work = [...queue];
-    await Promise.all(Array.from({ length: 2 }, async () => {
+    await Promise.all(Array.from({ length: 1 }, async () => {
       for (let item = work.shift(); item; item = work.shift()) {
         await storeFiles(userId, item.id, item.paper, item.key).catch(() => undefined);
         job.done++;

@@ -45,5 +45,6 @@ export async function parseKeyPdf(data) {
     cols.sort((a, b) => a.x - b.x);
     if (cols.length) pages.push({ type, columns: cols });
   }
+  await doc.destroy().catch(() => undefined);
   return pages;
 }
