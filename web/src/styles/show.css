@@ -410,3 +410,5 @@ html body .mock-actions button.on { background: var(--surface) !important; color
 .omr-key { display: flex; gap: 8px; } .omr-key .input { flex: 1 1 220px; }
 .omr-row button.chosen { background: var(--blue) !important; color: #fff !important; border-color: var(--blue) !important; }
 
+
+.om-hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }

@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, notFound, upstream } from '../lib/errors.js';
 import { parse, z, zInt, zText } from '../lib/validate.js';
 
 const router = Router();
@@ -13,6 +13,7 @@ const schema = z.object({
   exam_year: zInt(2000, 2100),
   exam_month: zInt(0, 12).default(0),
   source_url: z.string().max(1000).default(''),
+  answer_url: z.string().max(1000).default(''),
   answer_key: z.array(zInt(1, 5)).max(100).default([]),
   answers: z.array(zInt(0, 5)).max(100).default([]),
   // Accept an actual ISO calendar date (YYYY-MM-DD), not a literal "\\d" sequence.
@@ -66,11 +67,62 @@ router.post('/bulk', async (req, res) => {
   }
   res.status(201).json({ added, skipped: jobs.length - added });
 });
+const KICE = 'https://www.suneung.re.kr';
+const kiceFile = (/** @type {string} */ id) => `${KICE}/boardCnts/fileDown.do?fileSeq=${id}`;
+/** Read one page of the 평가원 기출 board: [학년도, 월, 영역, 문제지 링크, 정답표 링크]. */
+async function kicePage(/** @type {number} */ board, /** @type {number} */ page) {
+  const r = await fetch(`${KICE}/boardCnts/list.do?type=default&page=${page}&m=0403&boardID=${board}&s=suneung`, { headers: { 'User-Agent': 'Mozilla/5.0 (INFOtype)' }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!r?.ok) throw upstream('평가원 사이트에서 목록을 읽지 못했어요. 잠시 뒤 다시 해 주세요.');
+  const html = await r.text();
+  const out = [];
+  for (const row of html.match(/<tr onMouseOver[\s\S]*?<\/tr>/g) ?? []) {
+    const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
+    const files = [...row.matchAll(/fn_fileDown\('([0-9a-f]+)'\);" title='([^']*)'/g)].map((m) => ({ id: m[1], name: m[2] }));
+    const mock = board === 1500236;
+    const year = Number(cells[1]);
+    const month = mock ? Number(String(cells[2]).replace('월', '')) : 11;
+    const subject = String(cells[mock ? 3 : 2] ?? '');
+    const paper = files.find((f) => /문제지/.test(f.name));
+    const key = files.find((f) => /정답표/.test(f.name));
+    if (year && subject && paper) out.push({ year, month, subject, paper: kiceFile(paper.id), key: key ? kiceFile(key.id) : '' });
+  }
+  return out;
+}
+const kiceSchema = z.object({ years: z.array(zInt(2015, 2100)).min(1).max(12), csat: z.boolean().default(true), mock: z.boolean().default(true) });
+/** Register 수능 and 6·9월 모의평가 papers from the 평가원 board: links to the originals only, nothing is copied. */
+router.post('/import-kice', async (req, res) => {
+  const b = parse(kiceSchema, req.body);
+  const lowest = Math.min(...b.years);
+  const want = new Set(b.years);
+  const have = new Set((await many('SELECT title FROM mock_exam_records WHERE user_id=$1', [req.session.userId])).map((r) => r.title));
+  let added = 0, seen = 0;
+  for (const [on, board] of /** @type {[boolean, number][]} */ ([[b.csat, 1500234], [b.mock, 1500236]])) {
+    if (!on) continue;
+    for (let page = 1; page <= 40; page++) {
+      const rows = await kicePage(board, page);
+      if (!rows.length) break;
+      for (const r of rows) {
+        if (!want.has(r.year)) continue;
+        seen++;
+        const title = `${r.year}학년도 ${board === 1500234 ? '수능' : `${r.month}월 모의평가`} ${r.subject}`;
+        if (have.has(title)) continue;
+        have.add(title);
+        await exec(
+          `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,answer_url,updated_at) VALUES($1,$2,$3,$4,3,$5,$6,$7,$8,now())`,
+          [uuid(), req.session.userId, title, r.subject, r.year - 1, r.month, r.paper, r.key],
+        );
+        added++;
+      }
+      if (Math.min(...rows.map((r) => r.year)) < lowest) break;
+    }
+  }
+  res.status(201).json({ added, skipped: seen - added });
+});
 router.patch('/:id', async (req, res) => {
   const b = parse(schema.partial(), req.body);
   const fields = Object.keys(b);
   if (!fields.length) throw badRequest('수정할 내용이 없어요.');
-  const allowed = new Set(['title','subject','grade','exam_year','exam_month','source_url','answer_key','answers','scheduled_date','score','completed_at']);
+  const allowed = new Set(['title','subject','grade','exam_year','exam_month','source_url','answer_url','answer_key','answers','scheduled_date','score','completed_at']);
   const sets = [];
   const values = [req.params.id, req.session.userId];
   for (const key of fields) {

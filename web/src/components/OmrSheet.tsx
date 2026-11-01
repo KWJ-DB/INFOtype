@@ -22,7 +22,8 @@ export function OmrSheet({ subject, year, month, grade }: { subject: string; yea
   const kind = omrKind(subject);
   const [period, label] = PERIOD[kind];
   const csat = grade === 3 && month === 11;
-  const title = csat ? `${year}학년도 대학수학능력시험 답안지` : `${year}학년도 ${month ? `${month}월 ` : ''}고${grade} 학력평가 답안지`;
+  const gy = month >= 6 && grade === 3 && month !== 7 && month !== 10 && month !== 4 ? year + 1 : year;
+  const title = csat ? `${gy}학년도 대학수학능력시험 답안지` : `${year}학년도 ${month ? `${month}월 ` : ''}고${grade} 학력평가 답안지`;
   return (
     <div className="omr-sheet" style={{ ['--oc' as string]: COLOR[kind] }}>
       <div className="om-marks top">{Array.from({ length: 22 }, (_, i) => <u key={i} style={{ width: `${[3, 6, 3, 9, 3, 6][i % 6]}mm` }} />)}</div>
