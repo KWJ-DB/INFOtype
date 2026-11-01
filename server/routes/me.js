@@ -82,6 +82,18 @@ router.patch('/me', async (req, res) => {
   res.json({ ok: true });
 });
 
+/** The scan/submit sound, shared by every device signed in to this account. */
+router.get('/me/sound', async (req, res) => {
+  const u = await one('SELECT scan_sound FROM users WHERE id=$1', [req.session.userId]);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ data: u?.scan_sound || null });
+});
+router.put('/me/sound', async (req, res) => {
+  const b = parse(z.object({ data: z.union([z.string().max(1_450_000).regex(/^data:audio\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/, 'mp3, m4a, wav 같은 소리 파일로 올려 주세요.'), z.null()]) }), req.body);
+  await exec('UPDATE users SET scan_sound=$1 WHERE id=$2', [b.data, req.session.userId]);
+  res.json({ ok: true });
+});
+
 const settingsSchema = z
   .object({
     schoolName: zText(80),

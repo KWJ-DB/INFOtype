@@ -9,6 +9,7 @@ import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
 import { scanBurst } from '../components/ScanBurst';
+import { mockLimit } from '../lib/mockLimits';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
@@ -390,11 +391,18 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
+  // A mock exam counts down from its time limit instead of counting up.
+  const { data: exam } = useQuery({ queryKey: ['mock-exam-for', active.material_id], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[] }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id) ?? null).catch(() => null), staleTime: 60_000 });
+  const limit = exam ? mockLimit(exam.subject, exam) : 0;
+  const left = Math.max(0, limit * 60 - sec);
+  const fmt = (n: number) => `${Math.floor(n / 3600) ? `${Math.floor(n / 3600)}:` : ''}${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => client.units(active.material_id) });
   const [focus, setFocus] = useState(autoFocus);
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const handedIn = useRef(false);
+  useEffect(() => { if (limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); } }, [limit, left, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
     // The 제출 beat plays the moment it is pressed; saving happens underneath.
     scanBurst(active.title, 'done');
@@ -412,9 +420,9 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   return (
     <div className="scan-card">
       <div className="start-head"><span className="sitting-dot" /><div><b>{active.title}</b><small>{active.code}{isBook && active.page_from != null ? (round ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}부터`) : ''}</small></div></div>
-      <div className="scan-clock">{clock}</div>
-      <button className="btn btn-block" onClick={() => setFocus(true)}>집중 모드 (화면 켜 두기 · 뽀모도로)</button>
-      {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} />}
+      {limit ? <><div className={`scan-clock${left === 0 ? ' over' : ''}`}>{fmt(left)}</div><p className="small muted" style={{ textAlign: 'center', margin: 0 }}>제한시간 {limit}분 · 남은 시간</p></> : <div className="scan-clock">{clock}</div>}
+      <button className="btn btn-block" onClick={() => setFocus(true)}>{limit ? '시험 화면 (화면 켜 두기)' : '집중 모드 (화면 켜 두기 · 뽀모도로)'}</button>
+      {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} limit={limit || undefined} finishLabel={limit ? '제출하기' : undefined} onFinish={limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {isBook ? (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
@@ -427,8 +435,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
         </form>
       ) : (
         <div className="stack">
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => finish({ done: true })}>다 풀었어요</button>
-          <button className="btn btn-block" onClick={() => finish({})}>아직 남았어요 (끝내기)</button>
+          <button className="btn btn-primary btn-lg btn-block" onClick={() => finish({ done: true })}>{limit ? '제출하기' : '다 풀었어요'}</button>
+          {!limit && <button className="btn btn-block" onClick={() => finish({})}>아직 남았어요 (끝내기)</button>}
         </div>
       )}
     </div>

@@ -358,7 +358,7 @@ function Qr({ value, readinessKey, onReady, onError }: { value: string; readines
     let alive = true;
     setSvg('');
     void import('qrcode')
-      .then((QR) => QR.toString(value, { type: 'svg', width: 512, errorCorrectionLevel: 'H', margin: 4, color: { dark: '#000000', light: '#ffffff' } }))
+      .then((QR) => QR.toString(value, { type: 'svg', width: 512, errorCorrectionLevel: 'M', margin: 2, color: { dark: '#000000', light: '#ffffff' } }))
       .then((s) => {
         if (!alive) return;
         setSvg(s);
@@ -1079,10 +1079,7 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
               <div className="label-qr-frame">
                 <Qr value={qrValue(m.code)} readinessKey={`${m.id}:qr-only`} onReady={markReady} onError={markFailed} />
               </div>
-              <div className="label-qr-caption">
-                <b>{m.title}</b>
-                <small>{[m.subject, KIND_LABEL[m.kind]].filter(Boolean).join(' · ')}</small>
-              </div>
+              <div className="label-qr-caption"><small>{m.code}</small></div>
             </div>
           ) : (
             <div key={m.id} className={`label label-${size}`}>
@@ -1090,8 +1087,8 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
               <div className="label-side">
                 <Barcode
                   value={m.code}
-                  height={size === 'small' ? 56 : 60}
-                  width={1.1}
+                  height={size === 'small' ? 56 : 70}
+                  width={size === 'small' ? 1.1 : 1.6}
                   margin={8}
                   readinessKey={`${m.id}:${size}-barcode`}
                   onReady={markReady}

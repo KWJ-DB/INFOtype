@@ -11,7 +11,7 @@ import { Dialog, Field, Skeleton, useAction, useConfirm, useToast } from '../com
 import { createPasskey, passkeyError } from './Auth';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
-import { chime, customSound, setCustomSound } from '../components/ScanBurst';
+import { chime, customSound, setCustomSound, syncCustomSound } from '../components/ScanBurst';
 
 export default function SettingsPage() {
   const links = [
@@ -187,17 +187,20 @@ function AppleMove() {
 function SoundPicker() {
   const toast = useToast();
   const [has, setHas] = useState(() => Boolean(customSound()));
+  useEffect(() => { void syncCustomSound().then(() => setHas(Boolean(customSound()))); }, []);
   async function pick(file?: File) {
     if (!file) return;
     if (file.size > 1_000_000) { toast('1MB 이하의 소리 파일을 골라 주세요.', 'error'); return; }
-    const url = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
-    try { setCustomSound(url); setHas(true); chime(0); toast('효과음을 바꿨어요.'); } catch (e) { toast((e as Error).message, 'error'); }
+    let url = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+    // Some phones give no type for .m4a/.caf files: name it from the extension.
+    if (!url.startsWith('data:audio/')) url = `data:audio/${(file.name.split('.').pop() || 'mpeg').toLowerCase()};base64,${url.slice(url.indexOf(',') + 1)}`;
+    try { await setCustomSound(url); setHas(true); chime(0); toast('효과음을 바꿨어요. 모든 기기에 적용돼요.'); } catch (e) { toast((e as Error).message, 'error'); }
   }
   return (
     <div className="row-wrap">
       <label className="btn btn-sm">소리 파일 고르기<input type="file" hidden accept="audio/*,.mp3,.m4a,.wav,.caf,.aac" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
       <button type="button" className="btn btn-sm" onClick={() => chime(0)}>들어 보기</button>
-      {has && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setCustomSound(null); setHas(false); toast('기본 소리로 돌렸어요.'); }}>기본 소리로</button>}
+      {has && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { void setCustomSound(null).then(() => { setHas(false); toast('기본 소리로 돌렸어요.'); }).catch((e) => toast((e as Error).message, 'error')); }}>기본 소리로</button>}
     </div>
   );
 }
@@ -225,7 +228,7 @@ function Tools() {
           패드로 쓰기 (폰으로 라벨을 찍으면 여기 타이머가 떠요)
         </label>
       </Section>
-      <Section title="스캔·제출 효과음" desc="체크 표시가 그려질 때 나는 소리예요. 가진 소리 파일(mp3, m4a, wav · 1MB 이하)을 고르면 이 기기에서 그 소리로 바뀌어요.">
+      <Section title="스캔·제출 효과음" desc="체크 표시가 그려질 때 나는 소리예요. 소리 파일(mp3, m4a, wav · 1MB 이하)을 고르면 내 계정의 모든 기기에서 그 소리가 나요.">
         <SoundPicker />
       </Section>
     </>

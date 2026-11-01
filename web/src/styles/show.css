@@ -544,3 +544,22 @@ html body .mock-page > .mock-actions > button { gap: 6px; }
 .gres { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
 .gres-c { white-space: nowrap; }
 @media (max-width: 560px) { .note-foot { flex-direction: column; } .note-foot > * { width: 100%; } .grade-foot { flex-direction: column-reverse; } .grade-foot > .btn { width: 100%; } }
+
+/* QR 라벨: 이름 없이 QR을 크게 (작은 QR은 인쇄하면 안 읽혀요) */
+@media print {
+  html body .ls-qr .label-qr-only { padding: 0.8mm; gap: 0.4mm; }
+  html body .ls-qr .label-qr-frame { width: 23mm; height: 23mm; padding: 0.6mm; border-width: 0.3mm; }
+  html body .ls-qr .label-qr-frame .label-qr { width: 21.5mm; height: 21.5mm; }
+  html body .ls-qr .label-qr-caption small { font-size: 5.5pt; color: #000; letter-spacing: .03em; }
+  html body .label-qr svg, html body .label svg { shape-rendering: crispEdges; image-rendering: pixelated; }
+  html body .ls-small .label-qr { width: 16.5mm; height: 16.5mm; }
+}
+
+/* 기본 라벨(책에 붙이는 용): 큰 QR + 굵은 바코드, 한 줄에 2장 */
+@media print {
+  html body .label-sheet.ls-normal { grid-template-columns: repeat(2, 1fr); }
+  html body .ls-normal .label { height: 40mm; gap: 4mm; padding: 3mm 4mm; }
+  html body .ls-normal .label-qr { width: 33mm; height: 33mm; }
+  html body .ls-normal .label-side > svg { height: 17mm !important; }
+  html body .ls-normal .label-text b { font-size: 13pt; }
+}

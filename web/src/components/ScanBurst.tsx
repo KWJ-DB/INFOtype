@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { get, put } from '../lib/api';
 
 /** The full-screen "got it" beat: a ring draws, fills, a check draws with a chime, the name rises. */
 export const BURST_MS = 1700;
@@ -15,14 +16,26 @@ if (typeof window !== 'undefined') {
   window.addEventListener('touchend', unlock, { once: true, passive: true });
   window.addEventListener('pointerdown', unlock, { once: true, passive: true });
 }
-/** A sound file the user picked for this device (Settings → 이 기기), played instead of the built-in chime. */
+/** The sound the user picked (Settings), kept with the account and cached on each device. */
 const SOUND_KEY = 'infotype.scanSound';
 let custom: AudioBuffer | null = null;
 let customFor = '';
-export function customSound(): string | null { try { return localStorage.getItem(SOUND_KEY); } catch { return null; } }
-export function setCustomSound(dataUrl: string | null) {
-  try { if (dataUrl) localStorage.setItem(SOUND_KEY, dataUrl); else localStorage.removeItem(SOUND_KEY); } catch { throw new Error('이 기기에 저장할 공간이 부족해요. 더 짧은 소리 파일을 골라 주세요.'); }
+let current: string | null = (() => { try { return localStorage.getItem(SOUND_KEY); } catch { return null; } })();
+export function customSound(): string | null { return current; }
+function remember(dataUrl: string | null) {
+  current = dataUrl;
   custom = null; customFor = '';
+  try { if (dataUrl) localStorage.setItem(SOUND_KEY, dataUrl); else localStorage.removeItem(SOUND_KEY); } catch { /* the memory copy still plays */ }
+}
+/** Save the sound for every device on this account. */
+export async function setCustomSound(dataUrl: string | null) {
+  await put('/api/me/sound', { data: dataUrl });
+  remember(dataUrl);
+}
+/** Pick up the account's sound (another device may have changed it). */
+export async function syncCustomSound() {
+  const r = await get<{ data: string | null }>('/api/me/sound').catch(() => undefined);
+  if (r && r.data !== current) remember(r.data);
 }
 async function loadCustom(a: AudioContext) {
   const url = customSound();
@@ -87,6 +100,7 @@ export function ScanBurstHost() {
       chime(0.66);
     };
     window.addEventListener('infotype:scan-burst', on);
+    void syncCustomSound();
     return () => window.removeEventListener('infotype:scan-burst', on);
   }, []);
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
