@@ -3004,3 +3004,16 @@ button.tp-row:hover { background: var(--surface-2); }
 .remote-status { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--g1-soft); font-size: 14px; }
 .remote-done { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50; padding: 14px 20px; border-radius: 16px; background: #1f9d55; color: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.2); max-width: 90vw; text-align: center; }
 .remote-tip { margin-top: 12px; }
+
+
+/* Consistent centered page tabs and equal-width mobile navigation. */
+.tabs { display:flex; justify-content:center; align-items:stretch; width:100%; gap:0; }
+.tabs > a,.tabs > button { flex:1 1 0; min-width:0; text-align:center; display:flex; justify-content:center; align-items:center; }
+.tabs > :first-child { margin-left:auto; }
+.tabs > :last-child { margin-right:auto; }
+@media (max-width:640px) {
+  .tabbar { grid-template-columns:repeat(5,minmax(0,1fr)); justify-items:stretch; align-items:stretch; }
+  .tab { width:100%; min-width:0; min-height:48px; justify-self:stretch; align-self:stretch; }
+  .tab svg { width:20px; height:20px; }
+  .tab span { width:100%; text-align:center; line-height:1.2; }
+}
