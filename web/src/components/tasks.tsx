@@ -164,8 +164,6 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
   const toast = useToast();
   const { data: materialOptions } = useQuery({ queryKey: ['materials', 'task-link-options'], queryFn: () => get<{ id: string; title: string; kind: string; pages_total?: number | null }[]>('/api/materials') });
   const linkableMaterials = materialOptions ?? [];
-  const selectedMaterials = linkableMaterials.filter((m) => linkedBookIds.includes(m.id));
-  const selectedPageMaterial = selectedMaterials.find((m) => m.kind === 'book' || (m.kind === 'print' && (m.pages_total ?? 0) > 1));
   const [d, setD] = useState<Draft>({
     title: '',
     description: '',
@@ -179,6 +177,8 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
   });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const linkedBookIds = d.material_ids ?? (d.material_id ? [d.material_id] : []);
+  const selectedMaterials = linkableMaterials.filter((m) => linkedBookIds.includes(m.id));
+  const selectedPageMaterial = selectedMaterials.find((m) => m.kind === 'book' || (m.kind === 'print' && (m.pages_total ?? 0) > 1));
   const toggleBook = (id: string) => {
     const next = linkedBookIds.includes(id) ? linkedBookIds.filter((x) => x !== id) : [...linkedBookIds, id];
     set('material_ids', next);
