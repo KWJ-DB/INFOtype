@@ -108,6 +108,7 @@ const settingsSchema = z
     deadlineKakaoTime: z.union([z.literal(''), zTime]),
     weeklyKakao: zBool,
     materialTasks: zBool,
+    mockExamsEnabled: zBool,
     dailyStudyGoal: zInt(10, 960),
     dayResetHour: zInt(0, 6),
     travelBufferMinutes: zInt(0, 60),
