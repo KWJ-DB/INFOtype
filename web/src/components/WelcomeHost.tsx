@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { get } from '../lib/api';
-import { chime } from './ScanBurst';
+import { chime, syncCustomSound } from './ScanBurst';
 
 /** Shown right after the passkey is accepted. Mounted once, outside the sign-in / app switch, so it plays exactly once. */
 export function showWelcome(name: string, avatar?: string | null) {
@@ -15,7 +15,9 @@ export function WelcomeHost() {
       const d = (e as CustomEvent).detail as { name?: string; avatar?: string | null };
       const id = ++n;
       setW({ name: d.name ?? '', avatar: d.avatar ?? null, n: id });
-      chime(0.5);
+      // The account's own sound (Settings), fetched first on a device that has not cached it yet.
+      const t0 = Date.now();
+      void syncCustomSound().finally(() => chime(Math.max(0, 0.5 - (Date.now() - t0) / 1000)));
       if (!d.avatar || !d.name) {
         void get<{ name?: string; avatarData?: string | null }>('/api/me').then((me) => setW((cur) => (cur && cur.n === id ? { ...cur, name: cur.name || me.name || '', avatar: cur.avatar || me.avatarData || null } : cur))).catch(() => undefined);
       }
