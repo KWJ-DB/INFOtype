@@ -16,7 +16,7 @@ export type Material = {
   cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
   lent_to: string; note: string; created_at: string; updated_at?: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
   target_date?: string | null; pass_no?: number;
-  exam_id?: string | null; range_end?: number | null; exam_title?: string | null; exam_date?: string | null; folder_names?: string[];
+  exam_id?: string | null; range_end?: number | null; exam_title?: string | null; exam_date?: string | null; folder_names?: string[]; cover_sig?: string;
 };
 /** Books are followed by page (p.120) or by 회차 (3회): 모의고사, 회차별 문제집. */
 export type Unit = 'page' | 'round';

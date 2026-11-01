@@ -1792,3 +1792,22 @@ test('L-file contents can be edited and moved without deleting the catalogued ma
   });
   assert.equal(forbidden.status, 404);
 });
+
+test('books found by a shelf photo (spine text) and by a cover picture fingerprint', async () => {
+  const c = new Client(base);
+  await c.login();
+  const sigOf = (fill, hash) => `${Buffer.from(Array.from({ length: 72 }, (_, i) => fill(i))).toString('base64')}.${hash}`;
+  const red = sigOf((i) => (i === 20 ? 200 : i === 50 ? 55 : 0), 'ff00ff00ff00ff00');
+  const blue = sigOf((i) => (i === 40 ? 230 : i === 5 ? 25 : 0), '0f0f0f0f0f0f0f0f');
+  const a = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학 3-2', cover_sig: red })).data;
+  const b = (await c.post('/api/materials', { kind: 'book', title: '개념원리 중학수학', cover_sig: blue })).data;
+  await c.post('/api/materials', { kind: 'book', title: '오투 과학 3-2' });
+  // Shelf: OCR of three spines (one misread, one unknown book).
+  const shelf = (await c.post('/api/materials/shelf', { texts: ['썬 수학 3-2', '개념원리 중학수학', '전혀 다른 책'] })).data;
+  assert.deepEqual(shelf.map((x) => x.id).sort(), [a.id, b.id].sort());
+  // Cover fingerprint alone finds the red book; a near copy still matches.
+  const near = sigOf((i) => (i === 20 ? 180 : i === 50 ? 60 : i === 51 ? 15 : 0), 'ff00ff00ff00ff01');
+  const m = (await c.post('/api/materials/match', { text: '', sig: near })).data;
+  assert.equal(m[0].id, a.id);
+  assert.equal((await c.post('/api/materials/match', { text: '' })).status, 400);
+});

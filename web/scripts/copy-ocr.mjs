@@ -13,6 +13,7 @@ const files = [
   ['tesseract.js-core/tesseract-core-lstm.wasm.js', 'tesseract-core-lstm.wasm.js'],
   ['tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js'],
   ['@tesseract.js-data/kor/4.0.0_best_int/kor.traineddata.gz', 'kor.traineddata.gz'],
+  ['@tesseract.js-data/kor_vert/4.0.0_best_int/kor_vert.traineddata.gz', 'kor_vert.traineddata.gz'],
 ];
 for (const [from, to] of files) copyFileSync(join(nm, from), join(out, to));
 console.log(`ocr: copied ${files.length} files`);

@@ -7,6 +7,7 @@ import { reloadIfStale } from '../lib/stale';
 import { playScanSound, unlockScanSound } from '../lib/scan-feedback';
 import { SplitDialog } from '../components/study';
 import { tagUrl, webNfc, writeTag } from '../lib/nfc';
+import { coverSig } from '../lib/coversig';
 import type { ScanControls } from '../lib/scan';
 import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
@@ -365,7 +366,7 @@ function Qr({ value, readinessKey, onReady, onError }: { value: string; readines
 }
 
 /** A cover photo shrunk to book proportions (cropped from the middle) as a small JPEG. */
-async function coverJpeg(file: File): Promise<string> {
+async function coverJpeg(file: File): Promise<{ data: string; sig: string }> {
   const bmp = await createImageBitmap(file);
   try {
     const ratio = 1 / 1.4;
@@ -374,7 +375,7 @@ async function coverJpeg(file: File): Promise<string> {
     const c = document.createElement('canvas');
     c.width = 480; c.height = 672;
     c.getContext('2d')!.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.82);
+    return { data: c.toDataURL('image/jpeg', 0.82), sig: coverSig(c, 0, 0, c.width, c.height) };
   } finally { bmp.close(); }
 }
 
@@ -712,6 +713,13 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
 
   // A cover photo taken here waits as a small JPEG until the book is saved.
   const [coverPhoto, setCoverPhoto] = useState<string | null>(null);
+  // A cover photo from before fingerprints existed: make one now (quietly), so the camera can find this book.
+  useEffect(() => {
+    if (!draft.id || draft.cover_sig || !draft.cover_url?.startsWith('/api/materials/')) return;
+    const img = new Image();
+    img.onload = () => { try { const sig = coverSig(img, 0, 0, img.naturalWidth, img.naturalHeight); void patch(`/api/materials/${draft.id}`, { cover_sig: sig }).then(() => setD((x) => ({ ...x, cover_sig: sig }))).catch(() => undefined); } catch { /* ignore */ } };
+    img.src = draft.cover_url;
+  }, [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -761,7 +769,9 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
                   e.target.value = '';
                   if (!f) return;
                   try {
-                    setCoverPhoto(await coverJpeg(f));
+                    const shot = await coverJpeg(f);
+                    setCoverPhoto(shot.data);
+                    set('cover_sig', shot.sig);
                     // The words on the cover (title, publisher) let the scanner find this book from a photo too.
                     if (!d.page_text) void readText(f).then((t) => { if (t.replace(/\s/g, '').length >= 6) set('page_text', t); }).catch(() => undefined);
                   } catch { toast('사진을 읽지 못했어요.', 'error'); }

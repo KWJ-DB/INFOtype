@@ -15,6 +15,27 @@ import { parse, z, zText, zTitle } from '../lib/validate.js';
  */
 const router = Router();
 
+const SIG_RE = /^[A-Za-z0-9+/]{96}\.[0-9a-f]{16}$/;
+
+/**
+ * How alike two cover fingerprints are, 0–1: mostly the colours (they survive angle, distance and light),
+ * plus the layout (which half is darker where). Unrelated covers land around 0.1–0.4, the same cover 0.5+.
+ */
+export function sigSimilarity(/** @type {string} */ a, /** @type {string} */ b) {
+  if (!SIG_RE.test(a) || !SIG_RE.test(b)) return 0;
+  const [ha, da] = a.split('.');
+  const [hb, db] = b.split('.');
+  const A = Buffer.from(ha, 'base64');
+  const B = Buffer.from(hb, 'base64');
+  let inter = 0, sa = 0, sb = 0;
+  for (let i = 0; i < 72; i++) { inter += Math.min(A[i], B[i]); sa += A[i]; sb += B[i]; }
+  const hist = inter / Math.max(1, Math.min(sa, sb));
+  let ham = 0;
+  for (let i = 0; i < 16; i++) { let x = parseInt(da[i], 16) ^ parseInt(db[i], 16); while (x) { ham += x & 1; x >>= 1; } }
+  const layout = Math.max(0, (1 - ham / 64 - 0.5) * 2);
+  return 0.65 * hist + 0.35 * layout;
+}
+
 const STATUS = /** @type {const} */ (['new', 'doing', 'done', 'filed']);
 
 const fields = z.object({
@@ -38,6 +59,8 @@ const fields = z.object({
   // Tied to a test (수행평가·시험): finish its range (up to this page or 회차) by the day before it.
   exam_id: z.union([z.literal(''), z.null(), z.string().uuid()]).transform((v) => v || null).default(null),
   range_end: z.number().int().min(0).max(5000).nullable().default(null),
+  // Picture fingerprint of the cover, made on the phone when the cover photo is taken (see web/src/lib/coversig.ts).
+  cover_sig: z.union([z.literal(''), z.string().regex(SIG_RE)]).default(''),
   lent_to: zText(60).default(''),
   note: zText(2000).default(''),
   // Codes already printed on the item (a publisher's QR or barcode) that should find it too.
@@ -81,7 +104,7 @@ const RANDOM_LABEL_CODE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789AB
 const randomReservedLabelCode = () => randomMaterialCode();
 const reservedLabelSchema = z.string().regex(/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}){2}|I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7})$/, '미리 출력한 바코드 형식이 아니에요.');
 
-const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end,
+const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end, cover_sig,
   (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date,
   COALESCE((SELECT array_agg(f.name ORDER BY f.name) FROM material_folder_items fi JOIN material_folders f ON f.id=fi.folder_id WHERE fi.material_id=materials.id AND fi.user_id=materials.user_id), ARRAY[]::text[]) AS folder_names,
   created_at, updated_at`;
@@ -364,22 +387,47 @@ export const scanActions = {
    * Text read from a photo of a page → the items it most likely is (up to 3, best first):
    * compared with the text saved from each item's first page, and with each item's name in case it is printed on the page.
    */
-  async match(/** @type {string} */ userId, /** @type {unknown} */ text) {
-    const q = bigrams(parse(z.string().max(4000), text));
-    if (q.size < 6) throw badRequest('글자를 거의 읽지 못했어요. 밝은 곳에서 페이지를 화면에 가득 차게 찍어 주세요.');
+  async match(/** @type {string} */ userId, /** @type {unknown} */ text, /** @type {unknown} */ sig = '') {
+    const q = bigrams(parse(z.string().max(4000), text ?? ''));
+    const pic = typeof sig === 'string' && SIG_RE.test(sig) ? sig : '';
+    if (q.size < 6 && !pic) throw badRequest('글자를 거의 읽지 못했어요. 밝은 곳에서 페이지를 화면에 가득 차게 찍어 주세요.');
     const rows = await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND status<>'filed' ORDER BY updated_at DESC LIMIT 2000`, [userId]);
     return rows
       .map((r) => {
         const page = bigrams(r.page_text);
         const title = bigrams(r.title);
-        const byPage = page.size >= 6 ? overlap(q, page) : 0;
+        const byPage = q.size >= 6 && page.size >= 6 ? overlap(q, page) : 0;
         // The name only counts when most of it appears on the page.
-        const byTitle = title.size >= 3 ? [...title].filter((x) => q.has(x)).length / title.size * 0.9 : 0;
-        return { ...r, score: Math.round(Math.max(byPage, byTitle) * 100) / 100 };
+        const byTitle = q.size >= 3 && title.size >= 3 ? [...title].filter((x) => q.has(x)).length / title.size * 0.9 : 0;
+        // The cover's colours and layout (books whose cover photo was taken here).
+        const byCover = pic && r.cover_sig ? sigSimilarity(pic, r.cover_sig) : 0;
+        const text = Math.max(byPage, byTitle);
+        const score = Math.max(text, byCover >= 0.45 ? byCover : 0) + (text >= 0.3 && byCover >= 0.45 ? 0.1 : 0);
+        return { ...r, score: Math.round(Math.min(1, score) * 100) / 100 };
       })
       .filter((r) => r.score >= 0.45)
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
+  },
+  /** A photo of a shelf, read spine by spine: the books whose names are on the spines (best match per spine). */
+  async shelf(/** @type {string} */ userId, /** @type {unknown} */ texts) {
+    const spines = parse(z.array(z.string().max(1000)).max(20), texts ?? []).map(bigrams).filter((g) => g.size >= 2);
+    if (!spines.length) throw badRequest('책 등의 글자를 읽지 못했어요. 책장을 밝게, 책 등이 화면에 크게 나오게 찍어 주세요.');
+    const rows = await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND kind='book' AND status<>'filed' LIMIT 2000`, [userId]);
+    /** @type {Map<string, any>} */
+    const found = new Map();
+    for (const g of spines) {
+      /** @type {any} */
+      let best = null;
+      for (const r of rows) {
+        const t = bigrams(r.title);
+        if (t.size < 2) continue;
+        const score = [...t].filter((x) => g.has(x)).length / t.size;
+        if (score >= 0.5 && (!best || score > best.score)) best = { ...r, score: Math.round(score * 100) / 100 };
+      }
+      if (best && (!found.has(best.id) || found.get(best.id).score < best.score)) found.set(best.id, best);
+    }
+    return [...found.values()].sort((a, b) => b.score - a.score);
   },
   /** Printouts still to do, newest first: pick one by hand when it has no label. */
   open(/** @type {string} */ userId) {
@@ -604,7 +652,8 @@ router.get('/today', async (req, res) => {
 });
 
 router.get('/open', async (req, res) => { res.json(await scanActions.open(req.session.userId)); });
-router.post('/match', async (req, res) => { res.json(await scanActions.match(req.session.userId, req.body?.text)); });
+router.post('/match', async (req, res) => { res.json(await scanActions.match(req.session.userId, req.body?.text, req.body?.sig)); });
+router.post('/shelf', async (req, res) => { res.json(await scanActions.shelf(req.session.userId, req.body?.texts)); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });
 
 /** First page count in a string like "352 p." or "xii, 300 p.". */
@@ -683,9 +732,9 @@ router.post('/', async (req, res) => {
   if (n >= 5000) throw badRequest('자료는 5000개까지 등록할 수 있어요.');
   const id = uuid();
   const examId = await ownExam(userId, b.exam_id);
-  const insertValues = (code) => [id, userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, examId, b.range_end];
-  const insertSql = `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+  const insertValues = (code) => [id, userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, examId, b.range_end, b.cover_sig];
+  const insertSql = `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end,cover_sig)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
     ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`;
 
   if (reservedCode) {
@@ -760,9 +809,9 @@ router.patch('/:id', async (req, res) => {
   if (!old) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
   res.json(await one(
-    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,updated_at=now()
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,cover_sig=$22,updated_at=now()
      WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
-    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end],
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end, b.cover_sig],
   ));
 });
 

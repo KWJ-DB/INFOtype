@@ -452,7 +452,8 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'open': return res.json(await scanActions.open(user.id));
     case 'insight': return res.json(await scanActions.insight(user.id, String(b.id || '')));
     case 'units': return res.json(await scanActions.units(user.id, String(b.id || '')));
-    case 'match': return res.json(await scanActions.match(user.id, b.text));
+    case 'match': return res.json(await scanActions.match(user.id, b.text, b.sig));
+    case 'shelf': return res.json(await scanActions.shelf(user.id, b.texts));
     default: return res.status(400).json({ error: '알 수 없는 요청이에요.' });
   }
 }

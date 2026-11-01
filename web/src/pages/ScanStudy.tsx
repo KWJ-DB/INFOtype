@@ -22,7 +22,8 @@ type Client = {
   units: (id: string) => Promise<MatUnit[]>;
   status: (id: string, status: 'done' | 'filed') => Promise<unknown>;
   open: () => Promise<Material[]>;
-  match: (text: string) => Promise<(Material & { score: number })[]>;
+  match: (text: string, sig?: string) => Promise<(Material & { score: number })[]>;
+  shelf: (texts: string[]) => Promise<(Material & { score: number })[]>;
   folderLookup: (code: string) => Promise<ScannedFolder>;
   folderItems: (id: string) => Promise<Material[]>;
 };
@@ -40,7 +41,8 @@ function makeClient(token?: string): Client {
       units: (id) => get<MatUnit[]>(`/api/materials/${id}/units`),
       status: (id, status) => patch(`/api/materials/${id}`, { status }),
       open: () => get<Material[]>('/api/materials/open'),
-      match: (text) => post<(Material & { score: number })[]>('/api/materials/match', { text }),
+      match: (text, sig) => post<(Material & { score: number })[]>('/api/materials/match', { text, sig }),
+      shelf: (texts) => post<(Material & { score: number })[]>('/api/materials/shelf', { texts }),
       folderLookup: (code) => get<ScannedFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)),
       folderItems: (id) => get<Material[]>(`/api/materials/folders/${id}/items`),
     };
@@ -61,7 +63,8 @@ function makeClient(token?: string): Client {
     units: (id) => call<MatUnit[]>({ action: 'units', id }),
     status: (id, status) => call({ action: 'status', id, status }),
     open: () => call<Material[]>({ action: 'open' }),
-    match: (text) => call<(Material & { score: number })[]>({ action: 'match', text }),
+    match: (text, sig) => call<(Material & { score: number })[]>({ action: 'match', text, sig }),
+    shelf: (texts) => call<(Material & { score: number })[]>({ action: 'shelf', texts }),
     folderLookup: (code) => call<ScannedFolder>({ action: 'folder-lookup', code }),
     folderItems: (id) => call<Material[]>({ action: 'folder-items', id }),
   };
@@ -101,11 +104,24 @@ function ScanFlow({ linked }: { linked: boolean }) {
 
   async function onPhoto(video: HTMLVideoElement) {
     try {
-      const { readText } = await import('../lib/ocr');
-      const found = await client.match(await readText(video));
+      const [{ readText }, { coverSigFromVideo }] = await Promise.all([import('../lib/ocr'), import('../lib/coversig')]);
+      // The picture of the cover (colours, layout) and its words, both from the same moment.
+      const sig = coverSigFromVideo(video) ?? undefined;
+      const found = await client.match(await readText(video), sig);
       if (!found.length) { toast('맞는 자료를 못 찾았어요. 자료함에서 첫 장을 찍어 두거나 목록에서 골라 주세요.', 'error'); return; }
       setPickFrom({ title: '이 중에 있어요? (비슷한 순)', items: found });
     } catch (e) { if (!reloadIfStale(e)) toast((e as Error).message, 'error'); }
+  }
+  const [shelfReading, setShelfReading] = useState<string | null>(null);
+  async function onShelf(file: File) {
+    setShelfReading('책 등 찾는 중…');
+    try {
+      const { readShelf } = await import('../lib/ocr');
+      const texts = await readShelf(file, (done, total) => setShelfReading(`책 등 읽는 중 ${Math.min(done + 1, total)}/${total}`));
+      const found = await client.shelf(texts);
+      if (!found.length) { toast('책장에서 아는 책을 못 찾았어요. 책 등이 크게 나오게 다시 찍어 주세요.', 'error'); return; }
+      setPickFrom({ title: `책장에서 찾은 책 ${found.length}권`, items: found });
+    } catch (e) { if (!reloadIfStale(e)) toast((e as Error).message, 'error'); } finally { setShelfReading(null); }
   }
   async function showOpen() {
     try { setPickFrom({ title: '아직 안 끝난 자료', items: await client.open() }); } catch (e) { toast((e as Error).message, 'error'); }
@@ -159,7 +175,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
           {pickFrom.items.length ? (
             <div className="scan-pick">
               {pickFrom.items.map((m) => (
-                <button key={m.id} type="button" onClick={() => { setPickFrom(null); setItem({ m, viaCamera: pickFrom.title.startsWith('이 중') || m.kind !== 'book' }); }}>
+                <button key={m.id} type="button" onClick={() => { setPickFrom(null); setItem({ m, viaCamera: pickFrom.title.startsWith('이 중') || pickFrom.title.startsWith('책장') || m.kind !== 'book' }); }}>
                   <MatThumb m={m} />
                   <span><b>{m.title}</b><small>{[m.code, m.subject, statusLabel(m)].filter(Boolean).join(' · ')}</small></span>
                 </button>
@@ -171,6 +187,10 @@ function ScanFlow({ linked }: { linked: boolean }) {
       ) : (
         <div className="scan-alt">
           <Scanner key={scanKey} onCode={onCode} onPhoto={onPhoto} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
+          <label className={`btn btn-block${shelfReading ? ' disabled' : ''}`}>
+            📚 {shelfReading ?? '책장 찍어서 여러 권 찾기'}
+            <input type="file" accept="image/*" capture="environment" hidden disabled={!!shelfReading} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onShelf(f); }} />
+          </label>
           <button className="btn btn-ghost btn-block" onClick={() => void showOpen()}>바코드 없이 목록에서 고르기</button>
         </div>
       )}
