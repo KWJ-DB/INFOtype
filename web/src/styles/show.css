@@ -391,3 +391,21 @@ html body .settings-nav {
     margin-inline: auto !important;
   }
 }
+
+/* Mock exams: same tactile look as the rest */
+html body .mock-stats > div, html body .mock-paper { border: 0 !important; border-radius: 16px !important; box-shadow: var(--ring) !important; background: var(--surface) !important; }
+html body .mock-stats > div:nth-child(1) b { color: var(--g-blue); }
+html body .mock-stats > div:nth-child(2) b { color: var(--g-green); }
+html body .mock-stats > div:nth-child(3) b { color: var(--g-red); }
+html body .mock-actions { border: 0 !important; background: var(--sunken) !important; border-radius: 999px !important; }
+html body .mock-actions button { border-radius: 999px !important; }
+html body .mock-actions button.on { background: var(--surface) !important; color: var(--blue) !important; box-shadow: var(--ring) !important; }
+.mock-tag { display: inline-block; padding: 2px 9px; margin-right: 4px; border-radius: 999px; background: var(--g-blue-c, #e8f0fe); color: var(--g-blue-on, #1a73e8); font-weight: 600; font-size: 12px; }
+.mock-score { font-size: 15px; color: var(--g-red); }
+.mock-score.hi { color: var(--g-green); }
+.mock-paper h3 { word-break: keep-all; text-wrap: balance; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--sunken); color: var(--ink); font-weight: 500; box-shadow: inset 0 0 0 1px var(--field-edge, #cfd0d6); }
+.chip.on { background: var(--blue-soft); color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); font-weight: 700; }
+.omr-key { display: flex; gap: 8px; } .omr-key .input { flex: 1 1 220px; }
+.omr-row button.chosen { background: var(--blue) !important; color: #fff !important; border-color: var(--blue) !important; }

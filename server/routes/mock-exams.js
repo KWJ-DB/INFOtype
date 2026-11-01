@@ -35,6 +35,37 @@ router.post('/', async (req, res) => {
   );
   res.status(201).json(row);
 });
+/** Official listing page per 학년 (EBSi); the exam files themselves stay with the publisher. */
+const EBSI = { 1: 'D100', 2: 'D200', 3: 'D300' };
+const bulkSchema = z.object({
+  grades: z.array(zInt(1, 3)).min(1).max(3),
+  years: z.array(zInt(2000, 2100)).min(1).max(12),
+  months: z.array(zInt(3, 11)).min(1).max(7),
+  subjects: z.array(zText(40).min(1)).min(1).max(8),
+});
+/** Register a whole run of past exams at once (title, link and slot only), skipping the ones already there. */
+router.post('/bulk', async (req, res) => {
+  const b = parse(bulkSchema, req.body);
+  const jobs = [];
+  for (const grade of b.grades) for (const year of b.years) for (const month of b.months) {
+    if (month === 11 && grade !== 3) continue;
+    if ([4, 7, 10].includes(month) && grade !== 3) continue;
+    for (const subject of b.subjects) jobs.push({ grade, year, month, subject });
+  }
+  if (jobs.length > 400) throw badRequest('한 번에 400개까지만 등록할 수 있어요. 범위를 줄여 주세요.');
+  const have = new Set((await many('SELECT title FROM mock_exam_records WHERE user_id=$1', [req.session.userId])).map((r) => r.title));
+  let added = 0;
+  for (const j of jobs) {
+    const title = `${j.year}년 ${j.month}월 고${j.grade} ${j.month === 6 || j.month === 9 ? '모의평가' : j.month === 11 && j.grade === 3 ? '수능' : '학력평가'} ${j.subject}`;
+    if (have.has(title)) continue;
+    await exec(
+      `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now())`,
+      [uuid(), req.session.userId, title, j.subject, j.grade, j.year, j.month, `https://www.ebsi.co.kr/ebs/xip/xipc/previousPaperList.ebs?targetCd=${EBSI[/** @type {1|2|3} */ (j.grade)]}`],
+    );
+    added++;
+  }
+  res.status(201).json({ added, skipped: jobs.length - added });
+});
 router.patch('/:id', async (req, res) => {
   const b = parse(schema.partial(), req.body);
   const fields = Object.keys(b);
