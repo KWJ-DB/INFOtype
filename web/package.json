@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/copy-ocr.mjs && tsc -p tsconfig.json --noEmit && vite build",
+    "build": "node scripts/copy-ocr.mjs && tsc -p tsconfig.json --noEmit && vite build && node scripts/scan-prefetch.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "preview": "vite preview"
   },

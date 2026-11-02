@@ -15,6 +15,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    // Lets the quick timetable page fetch the scan screen's files ahead of time (see scripts/scan-prefetch.mjs).
+    manifest: true,
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {

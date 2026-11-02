@@ -246,7 +246,7 @@ export async function publicFeed(req, res) {
   }
   if (kind === 'week') {
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
     return res.type('text/html; charset=utf-8').send(await weekPage(user.id, `/calendar/feed/${token}.webmanifest`, `/s/${token}`));
   }
   if (kind) {

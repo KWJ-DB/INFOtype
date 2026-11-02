@@ -180,6 +180,10 @@ else if(next.length){var n=next[0];box.style.setProperty('--c',n.c);$('n-lbl').t
 else{$('n-lbl').textContent='오늘';$('n-t').textContent='남은 일정이 없어요';$('n-range').textContent='';$('n-left').textContent='';}
 $('n-next').innerHTML=next.slice(cur?0:1,cur?3:4).map(function(b){return '<span><em>'+hm(b.s)+'</em>'+b.t.replace(/[<>&]/g,'')+'</span>'}).join('');
 document.querySelectorAll('[data-s][data-e]').forEach(function(el){if(el===box)return;var s=+el.dataset.s,e=+el.dataset.e;el.classList.toggle('live',s<=m&&m<e);el.classList.toggle('past',e<=m);});}
-tick();setInterval(tick,15000);var loaded=Date.now();document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-loaded>5*60e3)location.reload();});})();
+tick();setInterval(tick,15000);
+// 스캔을 누르기 전에 미리: 스캔 화면 파일을 받아 두고 서버도 깨워 둬요 (누르면 바로 열려요).
+var warm=function(){try{fetch('/scan-prefetch.json').then(function(r){return r.ok?r.json():[]}).then(function(l){l.forEach(function(u,i){setTimeout(function(){fetch(u).catch(function(){})},i*40)})}).catch(function(){});
+var sl=document.querySelector('.tabs a[href*="/s/"]');if(sl){var tk=sl.getAttribute('href').split('/s/')[1];fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"active"}'}).catch(function(){});}}catch(e){}};
+if(document.readyState==='complete')setTimeout(warm,300);else addEventListener('load',function(){setTimeout(warm,300)});var loaded=Date.now();document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-loaded>5*60e3)location.reload();});})();
 </script></body></html>`;
 }

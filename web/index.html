@@ -23,10 +23,17 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-round-192.png?v=14" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>INFOtype</title>
+    <style>
+      html,body{margin:0;background:#f4f4f5}
+      @media (prefers-color-scheme:dark){html,body{background:#0f0f11}}
+      #boot{position:fixed;inset:0;display:grid;place-items:center}
+      #boot i{width:28px;height:28px;border-radius:50%;border:3px solid rgba(120,120,128,.22);border-top-color:rgba(120,120,128,.7);opacity:0;animation:bootIn .2s .35s forwards,bootSpin .8s linear infinite}
+      @keyframes bootIn{to{opacity:1}}@keyframes bootSpin{to{transform:rotate(360deg)}}
+    </style>
     <script src="/wake.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot" aria-label="불러오는 중"><i></i></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
