@@ -1178,6 +1178,35 @@ test('supplies: by subject for the next school day, by date, packing, and habits
   assert.equal((await c.get('/api/habits')).data.habits[0].streak, 0);
 });
 
+test('supplies: several 자료 in one 준비물 are packed by scanning each label, moving them to 가방', async () => {
+  const c = new Client(base);
+  await c.login();
+  const { nextSchoolDay } = await import('../server/routes/daily.js');
+  const day = nextSchoolDay(studyToday());
+  const a = (await c.post('/api/materials', { kind: 'print', title: '함수 학습지', subject: '수학' })).data;
+  const b = (await c.post('/api/materials', { kind: 'print', title: '서술형 연습지', subject: '수학' })).data;
+  const made = await c.post('/api/supplies', { date: day, links: ['m:' + a.id, 'm:' + b.id] });
+  assert.equal(made.status, 201);
+  assert.equal(made.data.title, '함수 학습지 외 1개');
+  let next = (await c.get('/api/supplies')).data.next.find((x) => x.id === made.data.id);
+  assert.equal(next.items.length, 2);
+  assert.equal(next.packed, false);
+  assert.equal((await c.post(`/api/supplies/${made.data.id}/pack`, { day, packed: true })).status, 400);
+  const first = await c.post(`/api/supplies/${made.data.id}/pack-scan`, { day, code: a.code });
+  assert.equal(first.status, 200);
+  assert.deepEqual([first.data.done, first.data.total, first.data.complete], [1, 2, false]);
+  assert.equal((await c.post(`/api/supplies/${made.data.id}/pack-scan`, { day, code: a.code })).status, 400);
+  const second = await c.post(`/api/supplies/${made.data.id}/pack-scan`, { day, code: `https://x.test/s/t?c=${b.code}` });
+  assert.equal(second.data.complete, true);
+  next = (await c.get('/api/supplies')).data.next.find((x) => x.id === made.data.id);
+  assert.equal(next.packed, true);
+  const mats = (await c.get('/api/materials')).data;
+  assert.deepEqual(mats.filter((m) => [a.id, b.id].includes(m.id)).map((m) => m.location), ['가방', '가방']);
+  await c.post(`/api/supplies/${made.data.id}/pack`, { day, packed: false });
+  next = (await c.get('/api/supplies')).data.next.find((x) => x.id === made.data.id);
+  assert.equal(next.items.filter((x) => x.packed).length, 0);
+});
+
 test('day-adjust: dinner and the trip home can be moved on one day and put back', async () => {
   const c = new Client(base);
   await c.login();

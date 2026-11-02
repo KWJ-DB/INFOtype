@@ -21,55 +21,90 @@ export function nextSchoolDay(/** @type {string} */ today) {
   return addDays(today, wd === 5 ? 3 : wd === 6 ? 2 : 1);
 }
 
-/** What to bring on `day`: items for a subject that has class that day, plus items set for that date. */
+const LINK_COLS = `l.id, l.supply_id, l.material_id, l.folder_id, l.packed_date::text AS packed_date, l.sort,
+  coalesce(m.title, f.name) AS name, coalesce(m.code, f.code) AS code, coalesce(m.location, f.location) AS location`;
+/** The 자료 (materials or L-files) each 준비물 holds, with whether each was packed for `day`. */
+async function linksOf(/** @type {string} */ userId, /** @type {string[]} */ ids, /** @type {string} */ day) {
+  if (!ids.length) return new Map();
+  const rows = await many(`SELECT ${LINK_COLS} FROM supply_links l LEFT JOIN materials m ON m.id=l.material_id LEFT JOIN material_folders f ON f.id=l.folder_id
+    WHERE l.user_id=$1 AND l.supply_id = ANY($2::uuid[]) ORDER BY l.sort, l.id`, [userId, ids]);
+  /** @type {Map<string, any[]>} */
+  const map = new Map();
+  for (const r of rows) {
+    if (!r.name) continue; // the material was deleted
+    const list = map.get(r.supply_id) ?? [];
+    list.push({ id: r.id, kind: r.folder_id ? 'folder' : 'material', name: r.name, code: r.code, location: r.location || '', packed: r.packed_date === day });
+    map.set(r.supply_id, list);
+  }
+  return map;
+}
+
+/** What to bring on `day`: items for a subject/학원/weekday that has it that day, plus items set for that date. */
 export async function suppliesFor(/** @type {string} */ userId, /** @type {string} */ day) {
-  const rows = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, packed_date::text AS packed_date, material_id, folder_id FROM supplies WHERE user_id=$1 ORDER BY created_at', [userId]);
+  const rows = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, packed_date::text AS packed_date FROM supplies WHERE user_id=$1 ORDER BY created_at', [userId]);
   const blocks = ((await busyForRange(userId, day, day).catch(() => null))?.days[0]?.blocks ?? []).filter((b) => !b.cancelled);
   const lessons = blocks.filter((b) => b.kind === 'lesson').map((b) => String(b.title));
   // 학원 and other weekly events (recurring), by name.
   const norm = (/** @type {string} */ t) => String(t || '').replace(/\s+/g, '').toLowerCase();
   const weekly = blocks.filter((b) => b.kind === 'recurring' || b.kind === 'external').map((b) => norm(String(b.title)));
-  return rows
-    .filter((r) => (r.date ? r.date === day
-      : (r.weekdays?.length && r.weekdays.includes(weekdayOf(day))) || (r.subject && lessons.some((l) => sameSubject(l, r.subject))) || (r.academy && weekly.some((t) => t.includes(norm(r.academy))))))
-    .map((r) => ({ id: r.id, title: r.title, subject: r.subject, academy: r.academy, weekdays: r.weekdays, packed: r.packed_date === day, material_id: r.material_id, folder_id: r.folder_id }));
+  const due = rows.filter((r) => (r.date ? r.date === day
+    : (r.weekdays?.length && r.weekdays.includes(weekdayOf(day))) || (r.subject && lessons.some((l) => sameSubject(l, r.subject))) || (r.academy && weekly.some((t) => t.includes(norm(r.academy))))));
+  const links = await linksOf(userId, due.map((r) => r.id), day);
+  return due.map((r) => {
+    const items = links.get(r.id) ?? [];
+    return { id: r.id, title: r.title, subject: r.subject, academy: r.academy, weekdays: r.weekdays, items, packed: items.length ? items.every((x) => x.packed) : r.packed_date === day };
+  });
 }
 
 router.get('/supplies', async (req, res) => {
   const userId = req.session.userId;
   const today = await todayOf(userId);
   const day = nextSchoolDay(today);
-  const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, material_id, folder_id FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
-  res.json({ day, next: await suppliesFor(userId, day), all });
+  const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
+  const links = await linksOf(userId, all.map((r) => r.id), day);
+  res.json({ day, next: await suppliesFor(userId, day), all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
 });
 
 router.post('/supplies', async (req, res) => {
   const userId = req.session.userId;
-  const b = parse(z.object({ title: zText(80).default(''), subject: zText(30).default(''), academy: zText(40).default(''), weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]), date: zDate.nullable().optional(), material_id: z.string().uuid().nullable().optional(), folder_id: z.string().uuid().nullable().optional() }), req.body);
+  const b = parse(z.object({
+    title: zText(80).default(''), subject: zText(30).default(''), academy: zText(40).default(''),
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]), date: zDate.nullable().optional(),
+    // 'm:<uuid>' (자료) or 'f:<uuid>' (L자파일)
+    links: z.array(z.string().regex(/^[mf]:[0-9a-f-]{36}$/i)).max(30).default([]),
+    material_id: z.string().uuid().nullable().optional(), folder_id: z.string().uuid().nullable().optional(),
+  }), req.body);
   if (!b.subject && !b.academy && !b.date && !b.weekdays.length) throw badRequest('과목·학원·요일 중 하나를 고르거나 날짜를 정해 주세요.');
-  let title = b.title.trim();
-  let materialId = null;
-  let folderId = null;
-  if (b.material_id) {
-    const m = await one('SELECT id, title FROM materials WHERE id=$1 AND user_id=$2', [b.material_id, userId]);
-    if (!m) throw notFound('자료함에서 자료를 찾을 수 없어요.');
-    materialId = m.id; title = title || m.title;
-  } else if (b.folder_id) {
-    const f = await one('SELECT id, name FROM material_folders WHERE id=$1 AND user_id=$2', [b.folder_id, userId]);
-    if (!f) throw notFound('L자파일을 찾을 수 없어요.');
-    folderId = f.id; title = title || f.name;
+  const wanted = [...new Set([...b.links, ...(b.material_id ? ['m:' + b.material_id] : []), ...(b.folder_id ? ['f:' + b.folder_id] : [])])];
+  /** @type {{ material_id: string | null, folder_id: string | null, name: string }[]} */
+  const resolved = [];
+  for (const k of wanted) {
+    const id = k.slice(2);
+    const row = k.startsWith('m:')
+      ? await one('SELECT id, title AS name FROM materials WHERE id=$1 AND user_id=$2', [id, userId])
+      : await one('SELECT id, name FROM material_folders WHERE id=$1 AND user_id=$2', [id, userId]);
+    if (!row) throw notFound('자료함에서 자료를 찾을 수 없어요.');
+    resolved.push({ material_id: k.startsWith('m:') ? row.id : null, folder_id: k.startsWith('f:') ? row.id : null, name: row.name });
   }
+  const title = b.title.trim() || (resolved.length ? resolved[0].name + (resolved.length > 1 ? ` 외 ${resolved.length - 1}개` : '') : '');
   if (!title) throw badRequest('준비물 이름을 적어 주세요.');
-  const row = await one('INSERT INTO supplies(id,user_id,title,subject,academy,weekdays,date,material_id,folder_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, title, subject, academy, weekdays, date::text AS date, material_id, folder_id', [uuid(), userId, title, b.subject, b.academy, [...new Set(b.weekdays)], b.date || null, materialId, folderId]);
+  const row = await one('INSERT INTO supplies(id,user_id,title,subject,academy,weekdays,date) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, title, subject, academy, weekdays, date::text AS date',
+    [uuid(), userId, title, b.subject, b.academy, [...new Set(b.weekdays)], b.date || null]);
+  let i = 0;
+  for (const r of resolved) await exec('INSERT INTO supply_links(id,user_id,supply_id,material_id,folder_id,sort) VALUES($1,$2,$3,$4,$5,$6)', [uuid(), userId, row.id, r.material_id, r.folder_id, i++]);
   res.status(201).json(row);
 });
 
+/** Plain 준비물: tick or untick. With 자료 in it, ticking happens by scanning; unticking clears every 자료. */
 router.post('/supplies/:id/pack', async (req, res) => {
+  const userId = req.session.userId;
   const b = parse(z.object({ day: zDate, packed: z.boolean() }), req.body);
-  const s = await one('SELECT material_id, folder_id FROM supplies WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  const s = await one('SELECT id FROM supplies WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!s) throw notFound('준비물을 찾을 수 없어요.');
-  if (b.packed && (s.material_id || s.folder_id)) throw badRequest('라벨 QR을 폰 카메라로 찍으면 챙겨져요.');
-  await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2 AND user_id=$3', [b.packed ? b.day : null, req.params.id, req.session.userId]);
+  const has = await one('SELECT 1 FROM supply_links WHERE supply_id=$1 LIMIT 1', [s.id]);
+  if (b.packed && has) throw badRequest('자료 라벨을 하나씩 찍으면 챙겨져요.');
+  if (!b.packed) await exec('UPDATE supply_links SET packed_date=NULL WHERE supply_id=$1 AND user_id=$2', [s.id, userId]);
+  await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2 AND user_id=$3', [b.packed ? b.day : null, s.id, userId]);
   res.json({ ok: true });
 });
 
@@ -79,56 +114,67 @@ const codeOf = (/** @type {string} */ raw) => {
   return code.trim();
 };
 
+/** The not-yet-packed 자료 link a scanned label stands for, among the given supplies (or all due ones). */
+async function linkForCode(/** @type {string} */ userId, /** @type {string} */ code, /** @type {string} */ day, /** @type {string | null} */ supplyId) {
+  return one(`SELECT l.id, l.supply_id, s.title AS supply_title, s.subject, coalesce(m.title, f.name) AS name, coalesce(m.location, f.location) AS location,
+      CASE WHEN l.folder_id IS NULL THEN 'material' ELSE 'folder' END AS kind
+    FROM supply_links l JOIN supplies s ON s.id=l.supply_id
+    LEFT JOIN materials m ON m.id=l.material_id LEFT JOIN material_folders f ON f.id=l.folder_id
+    WHERE l.user_id=$1 AND (l.packed_date IS NULL OR l.packed_date<>$3::date) AND ($4::uuid IS NULL OR l.supply_id=$4::uuid)
+      AND ((m.id IS NOT NULL AND (upper(m.code)=upper($2) OR $2 = ANY(m.alt_codes))) OR (f.id IS NOT NULL AND upper(f.code)=upper($2)))
+    ORDER BY l.sort LIMIT 1`, [userId, code, day, supplyId]);
+}
+
+/** Pack one 자료: mark it for that day, move it to '가방', and mark the 준비물 packed once all its 자료 are in. */
+async function packLink(/** @type {string} */ userId, /** @type {string} */ linkId, /** @type {string} */ day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw badRequest('날짜가 올바르지 않아요.');
+  const l = await one('SELECT id, supply_id, material_id, folder_id FROM supply_links WHERE id=$1 AND user_id=$2', [linkId, userId]);
+  if (!l) throw notFound('준비물 자료를 찾을 수 없어요.');
+  if (l.material_id) await exec("UPDATE materials SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [l.material_id, userId]);
+  if (l.folder_id) await exec("UPDATE material_folders SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [l.folder_id, userId]);
+  await exec('UPDATE supply_links SET packed_date=$1 WHERE id=$2', [day, l.id]);
+  const left = await one('SELECT count(*)::int AS n, count(*) FILTER (WHERE packed_date IS DISTINCT FROM $2::date)::int AS left FROM supply_links WHERE supply_id=$1', [l.supply_id, day]);
+  if (left && left.left === 0) await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2', [day, l.supply_id]);
+  return { ok: true, location: '가방', total: left?.n ?? 1, done: (left?.n ?? 1) - (left?.left ?? 0), complete: left?.left === 0 };
+}
+
 /**
- * The 준비물 a scanned label stands for: a supply linked to that material (or L-file) that is due on the next
- * school day and not packed yet. Null when the label is not a supply, so the scan goes on as usual.
+ * A scanned label that is one of the next school day's 준비물 자료 (not packed yet), or null so the scan goes on as usual.
+ * `id` is the link to pack.
  */
 export async function supplyForCode(/** @type {string} */ userId, /** @type {string} */ raw) {
   const code = codeOf(raw);
   if (!code) return null;
   const day = nextSchoolDay(await todayOf(userId));
-  const due = (await suppliesFor(userId, day)).filter((x) => !x.packed && (x.material_id || x.folder_id));
-  if (!due.length) return null;
-  const m = await one('SELECT id FROM materials WHERE user_id=$1 AND (upper(code)=upper($2) OR $2 = ANY(alt_codes))', [userId, code]);
-  const f = await one('SELECT id FROM material_folders WHERE user_id=$1 AND upper(code)=upper($2)', [userId, code]);
-  const hit = due.find((x) => (m && x.material_id === m.id) || (f && x.folder_id === f.id));
-  if (!hit) return null;
-  const where = hit.folder_id
-    ? await one('SELECT location FROM material_folders WHERE id=$1 AND user_id=$2', [hit.folder_id, userId])
-    : await one('SELECT location FROM materials WHERE id=$1 AND user_id=$2', [hit.material_id, userId]);
-  return { id: hit.id, title: hit.title, subject: hit.subject, day, kind: hit.folder_id ? 'folder' : 'material', location: String(where?.location || '') };
+  const dueIds = new Set((await suppliesFor(userId, day)).map((x) => x.id));
+  if (!dueIds.size) return null;
+  const l = await linkForCode(userId, code, day, null);
+  if (!l || !dueIds.has(l.supply_id)) return null;
+  const count = await one('SELECT count(*)::int AS n, count(*) FILTER (WHERE packed_date = $2::date)::int AS done FROM supply_links WHERE supply_id=$1', [l.supply_id, day]);
+  return { id: l.id, title: l.name, supply: l.supply_title, subject: l.subject, day, kind: l.kind, location: String(l.location || ''), total: count?.n ?? 1, done: count?.done ?? 0 };
 }
+/** For the link-based quick scan: pack the link that supplyForCode returned. */
+export const packSupply = packLink;
 
-/** Pack a linked supply: mark it packed for that day and move its material (or L-file) to '가방'. */
-export async function packSupply(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string} */ day) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw badRequest('날짜가 올바르지 않아요.');
-  const s = await one('SELECT id, material_id, folder_id FROM supplies WHERE id=$1 AND user_id=$2', [id, userId]);
-  if (!s) throw notFound('준비물을 찾을 수 없어요.');
-  if (s.material_id) await exec("UPDATE materials SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [s.material_id, userId]);
-  if (s.folder_id) await exec("UPDATE material_folders SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [s.folder_id, userId]);
-  await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2 AND user_id=$3', [day, s.id, userId]);
-  return { ok: true, location: '가방' };
-}
-
-/** 준비물 page: checked → camera → this label. It must be the label of that 준비물's material or L-file. */
+/** 준비물 page: checked → camera → each 자료's label, one after another. */
 router.post('/supplies/:id/pack-scan', async (req, res) => {
   const userId = req.session.userId;
   const b = parse(z.object({ day: zDate, code: z.string().trim().min(1).max(400) }), req.body);
-  const code = codeOf(b.code);
-  const s = await one('SELECT id, material_id, folder_id FROM supplies WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  const s = await one('SELECT id FROM supplies WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!s) throw notFound('준비물을 찾을 수 없어요.');
-  if (!s.material_id && !s.folder_id) throw badRequest('자료함에 연결된 준비물이 아니에요.');
-  const ok = s.material_id
-    ? await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2 AND (upper(code)=upper($3) OR $3 = ANY(alt_codes))', [s.material_id, userId, code])
-    : await one('SELECT 1 FROM material_folders WHERE id=$1 AND user_id=$2 AND upper(code)=upper($3)', [s.folder_id, userId, code]);
-  if (!ok) throw badRequest(s.material_id ? '이 준비물의 라벨이 아니에요. 다른 라벨을 찍었어요.' : '이 L자파일의 라벨이 아니에요. 다른 라벨을 찍었어요.');
-  res.json(await packSupply(userId, s.id, b.day));
+  const l = await linkForCode(userId, codeOf(b.code), b.day, s.id);
+  if (!l) {
+    const already = await one(`SELECT 1 FROM supply_links l LEFT JOIN materials m ON m.id=l.material_id LEFT JOIN material_folders f ON f.id=l.folder_id
+      WHERE l.supply_id=$1 AND l.packed_date=$3::date AND (upper(coalesce(m.code, f.code))=upper($2) OR $2 = ANY(coalesce(m.alt_codes, '{}')))`, [s.id, codeOf(b.code), b.day]);
+    throw badRequest(already ? '이미 챙긴 자료예요. 다음 자료를 찍어 주세요.' : '이 준비물의 자료가 아니에요. 다른 라벨을 찍었어요.');
+  }
+  res.json({ ...(await packLink(userId, l.id, b.day)), name: l.name, link: l.id });
 });
 
 router.get('/supplies/for-code/:code', async (req, res) => { res.json(await supplyForCode(req.session.userId, req.params.code)); });
 router.post('/supplies/:id/pack-code', async (req, res) => {
   const b = parse(z.object({ day: zDate }), req.body);
-  res.json(await packSupply(req.session.userId, req.params.id, b.day));
+  res.json(await packLink(req.session.userId, req.params.id, b.day));
 });
 
 router.delete('/supplies/:id', async (req, res) => {

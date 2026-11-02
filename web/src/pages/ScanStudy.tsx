@@ -30,7 +30,7 @@ type Client = {
   supplyFor: (code: string) => Promise<DueSupply | null>;
   pack: (id: string, day: string) => Promise<unknown>;
 };
-type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string };
+type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
 function makeClient(token?: string): Client {
@@ -229,7 +229,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
             <span className="supply-hero__ic"><Backpack /></span>
             <span className="supply-hero__day">{dayLabel(supply.s.day)} 준비물</span>
             <b className="supply-hero__title">{supply.s.title}</b>
-            <span className="supply-hero__meta">{supply.s.kind === 'folder' ? 'L자파일' : '자료함'}{supply.s.subject ? ` · ${supply.s.subject}` : ''}</span>
+            <span className="supply-hero__meta">{supply.s.total && supply.s.total > 1 ? `${supply.s.supply} · 자료 ${supply.s.done ?? 0}/${supply.s.total} 챙김` : `${supply.s.kind === 'folder' ? 'L자파일' : '자료함'}${supply.s.subject ? ` · ${supply.s.subject}` : ''}`}</span>
           </div>
           <div className="supply-move" aria-label="위치가 바뀌어요">
             <span className="supply-move__from"><small>지금</small><b>{supply.s.location || '자리 미정'}</b></span>
