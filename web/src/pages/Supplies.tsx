@@ -60,14 +60,14 @@ export default function Supplies() {
       <div className="page-head">
         <div>
           <h1>준비물</h1>
-          <p>과목이나 학원을 정해 두면 그 전날에, 날짜를 정하면 그날 전에 챙길 것으로 떠요.</p>
+          <p>과목이나 학원을 정해 두면 해당 수업·학원 일정이 있는 당일에 준비물이 떠요.</p>
         </div>
       </div>
 
       <section className="panel panel-flush">
         <div className="panel-head"><h2>{data ? `${longDate(data.day)} 챙길 것` : '다음 등교일 챙길 것'}</h2></div>
         {isLoading ? <div className="panel-pad"><Skeleton h={90} /></div> : !data?.next.length ? (
-          <Empty icon={<Backpack />} title="챙길 게 없어요">다음 등교일 수업과 날짜에 맞는 준비물이 없어요.</Empty>
+          <Empty icon={<Backpack />} title="챙길 게 없어요">오늘 수업과 학원 일정에 맞는 준비물이 없어요.</Empty>
         ) : (
           <div className="list">
             {data.next.map((x) => {
@@ -123,7 +123,7 @@ export default function Supplies() {
           ) : <Field label="준비물"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="체육복, 미술 재료 …" maxLength={80} required /></Field>}
           <Field label="언제 챙길까요?">
             <div className="segmented" role="group" aria-label="언제">
-              {([['subject', '과목 수업 전날'], ['academy', '학원 가기 전'], ['weekday', '요일마다'], ['date', '날짜 한 번']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={when === v} onClick={() => setWhen(v)}>{l}</button>)}
+              {([['subject', '과목 수업 당일'], ['academy', '학원 가기 전'], ['weekday', '요일마다'], ['date', '날짜 한 번']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={when === v} onClick={() => setWhen(v)}>{l}</button>)}
             </div>
           </Field>
           {when === 'subject' && <Field label="과목"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="체육" maxLength={30} /></Field>}
@@ -132,7 +132,7 @@ export default function Supplies() {
               ? <select className="select" value={academy} onChange={(e) => setAcademy(e.target.value)}><option value="">고르세요</option>{academyNames.map((n) => <option key={n} value={n}>{n}</option>)}</select>
               : <input className="input" value={academy} onChange={(e) => setAcademy(e.target.value)} placeholder="수학 학원" maxLength={40} />}
           </Field>}
-          {when === 'weekday' && <Field label="반복 요일" hint="고른 요일마다 그 전날 챙길 것으로 떠요">
+          {when === 'weekday' && <Field label="반복 요일" hint="고른 요일 당일에 챙길 것으로 떠요">
             <div className="supply-days">{['일', '월', '화', '수', '목', '금', '토'].map((d, i) => <button key={d} type="button" aria-pressed={days.includes(i)} onClick={() => setDays((o) => o.includes(i) ? o.filter((x) => x !== i) : [...o, i])}>{d}</button>)}</div>
           </Field>}
           {when === 'date' && <Field label="날짜 (한 번만)"><DateInput className="input" value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
@@ -146,7 +146,7 @@ export default function Supplies() {
           <div className="list">
             {data.all.map((x) => (
               <div key={x.id} className="list-row">
-                <div className="grow"><div className="title">{x.title}</div><div className="meta">{[x.date ? `${x.date.slice(5).replace('-', '/')} 한 번` : x.academy ? `${x.academy} 가기 전` : x.weekdays?.length ? `매주 ${[...x.weekdays].sort().map((d) => '일월화수목금토'[d]).join('·')}` : `${x.subject} 수업 전날`, x.items?.length ? `자료 ${x.items.length}개` : ''].filter(Boolean).join(' · ')}</div></div>
+                <div className="grow"><div className="title">{x.title}</div><div className="meta">{[x.date ? `${x.date.slice(5).replace('-', '/')} 한 번` : x.academy ? `${x.academy} 가기 전` : x.weekdays?.length ? `매주 ${[...x.weekdays].sort().map((d) => '일월화수목금토'[d]).join('·')}` : `${x.subject} 수업 당일`, x.items?.length ? `자료 ${x.items.length}개` : ''].filter(Boolean).join(' · ')}</div></div>
                 <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/supplies/${x.id}`), '삭제했어요.')) refetch(); }}><Trash2 /></button>
               </div>
             ))}
