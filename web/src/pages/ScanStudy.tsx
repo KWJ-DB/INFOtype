@@ -34,9 +34,10 @@ type Client = {
   places: () => Promise<string[]>;
   move: (code: string, location: string) => Promise<WhereInfo>;
   homework: (id: string) => Promise<Homework>;
-  assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date: string; note?: string }) => Promise<{ title: string; nth: number }>;
+  assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string }) => Promise<{ title: string; nth: number }>;
 };
-type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; open: { id: string; title: string; due_date: string }[] };
+type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null };
+type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; ask?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -193,7 +194,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const running = await client.active().catch(() => null);
       const m = await client.lookup(code).catch(() => null);
       const hw = m ? await client.homework(m.id).catch(() => null) : null;
-      if (m && !running && !(hw?.series && !hw.open.length)) {
+      if (m && !running && !hw?.ask) {
         try { await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { /* fall back to the normal screen */ }
       }
       await onCode(code, true);
@@ -219,7 +220,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     try {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
-      if (linked && !active && (viaCamera || m.kind !== 'book') && !(hw?.series && !hw.open.length)) {
+      if (linked && !active && (viaCamera || m.kind !== 'book') && !hw?.ask) {
         try { await client.start(m.id); } catch (e) { toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
@@ -419,7 +420,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   async function finish(body: { page_to?: number; done?: boolean }) {
     // The 제출 beat plays the moment it is pressed; saving happens underneath.
     const hw = await client.homework(active.material_id).catch(() => null);
-    scanBurst(hw?.open.length ? hw.open[0].title.replace(/^📝\s*/, '') : active.title, hw?.open.length ? 'homework' : 'done');
+    scanBurst(hw?.current ? hw.current.title.replace(/^📝\s*/, '') : active.title, hw?.current ? 'homework' : 'done');
     const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
@@ -494,17 +495,18 @@ function HomeworkBlock({ item }: { item: Material }) {
   const [due, setDue] = useState(tomorrowKST());
   const [saved, setSaved] = useState(false);
   if (!hw) return null;
-  if (hw.open.length) {
-    const t = hw.open[0];
+  if (hw.current) {
+    const t = hw.current;
     return <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title.replace(/^📝\s*/, '')}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small></div>;
   }
-  const isSeries = Boolean(hw.series);
+  const fill = hw.fill ?? null;
+  const isSeries = Boolean(hw.series || hw.routine || fill);
   if (!isSeries && !open) return <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>📝 이 책으로 숙제 받았어요</button>;
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: due, note: note.trim() || undefined }));
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       scanBurst(`${r.title.replace(/^📝\s*/, '')}`, 'assign');
@@ -515,9 +517,9 @@ function HomeworkBlock({ item }: { item: Material }) {
   }
   return (
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
-      <span className="hw-card__tag">{isSeries ? `반복 숙제 · ${hw.series!.count}번 끝냄` : '숙제'}</span>
-      <b>{isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
-      {isSeries && hw.series!.last_title && <small>지난번 · {hw.series!.last_title.replace(/^📝\s*/, '')}</small>}
+      <span className="hw-card__tag">{isSeries ? `반복 숙제${hw.routine ? ` · ${hw.routine.title}` : ''}${hw.series?.count ? ` · ${hw.series.count}번 끝냄` : ''}` : '숙제'}</span>
+      <b>{fill ? `${dayLabel(fill.due_date)} 숙제 범위를 적어요` : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
+      {hw.series?.last_title && <small>지난번 · {hw.series.last_title.replace(/^📝\s*/, '')}</small>}
       {isBook && (
         <div className="hw-range">
           <label><span>시작</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
@@ -526,7 +528,7 @@ function HomeworkBlock({ item }: { item: Material }) {
         </div>
       )}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
-      <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due} onChange={(e) => setDue(e.target.value || tomorrowKST())} /></label>
+      {!fill && <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due} onChange={(e) => setDue(e.target.value || tomorrowKST())} /></label>}
       <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
     </form>
   );

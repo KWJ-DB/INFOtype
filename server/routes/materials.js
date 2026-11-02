@@ -340,7 +340,7 @@ export async function ensureMaterialTasks(/** @type {string} */ userId) {
 async function tickMaterialTask(/** @type {string} */ userId, /** @type {string} */ materialId) {
   const { today, items } = await todayPlans(userId);
   const x = items.find((i) => i.id === materialId);
-  if (x && x.plan.leftToday === 0) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND due_date=$3 AND NOT completed', [userId, materialId, today]);
+  if (x && x.plan.leftToday === 0) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND due_date=$3 AND NOT completed AND routine_id IS NULL', [userId, materialId, today]);
 }
 
 async function dayInfo(/** @type {string} */ userId) {
@@ -521,7 +521,7 @@ export const scanActions = {
     const openHw = await many(`SELECT id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, s.material_id]);
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
     await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);
-    if (finished) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, s.material_id]);
+    if (finished) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed AND (routine_id IS NULL OR material_page_to IS NOT NULL)', [userId, s.material_id]);
     // 숙제: a task of the user's own for this book got done by this sitting → it joins (or continues) the book's 반복 숙제.
     const doneHw = openHw.length ? await many('SELECT title, material_page_to FROM tasks WHERE id = ANY($1::uuid[]) AND completed', [openHw.map((t) => t.id)]) : [];
     /** @type {{ title: string, count: number } | null} */
@@ -542,15 +542,19 @@ export const scanActions = {
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
-    const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 5`, [userId, id]);
-    return { series: series ?? null, open };
+    const routine = await one('SELECT id, title FROM task_routines WHERE user_id=$1 AND material_id=$2 ORDER BY created_at LIMIT 1', [userId, id]);
+    const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 10`, [userId, id]);
+    // Doing now: the first one with a range (or a hand-written one). To fill in: a 반복 숙제 day with no range yet.
+    const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
+    const fill = current ? null : open.find((t) => t.routine_id && t.material_page_to == null) ?? null;
+    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, ask: !current && Boolean(fill || series || routine) };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
   async assign(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {
     const b = parse(z.object({
       page_from: z.number().int().min(0).max(5000).nullable().optional(),
       page_to: z.number().int().min(0).max(5000).nullable().optional(),
-      due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       note: z.string().trim().max(120).optional(),
     }), body ?? {});
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
@@ -561,7 +565,21 @@ export const scanActions = {
     if (to != null && from != null && to < from) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
     if (to == null && !b.note) throw badRequest('어디까지인지(쪽) 또는 숙제 내용을 적어 주세요.');
     const range = to != null ? (from != null && from !== to ? `${from}–${to}쪽` : `${to}쪽까지`) : '';
+    // A 반복 숙제 day waiting for its range: that task gets it (its own day stays).
+    const fill = await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
+      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, m.id]);
+    if (fill) {
+      const ftitle = `${fill.rtitle} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
+      await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
+      const srow = await one(
+        `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,NULL,0,$4)
+         ON CONFLICT (user_id, material_id) DO UPDATE SET last_title=EXCLUDED.last_title, updated_at=now() RETURNING count`,
+        [uuid(), userId, m.id, ftitle],
+      );
+      return { id: fill.id, title: ftitle, due_date: fill.due_date, nth: Number(srow?.count ?? 0) + 1 };
+    }
     const title = `📝 ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
+    if (!b.due_date) throw badRequest('언제까지인지 정해 주세요.');
     const tid = uuid();
     await exec(
       `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,material_page_from,material_page_to,all_day,created_at,updated_at)

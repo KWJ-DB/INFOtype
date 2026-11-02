@@ -1022,3 +1022,4 @@ html body .scan-burst.is-assign p { animation-delay: 1.45s; } html body .scan-bu
 .panel-head + .supply-group { border-top: 0; }
 .supply-group b { font-size: 13px; font-weight: 700; }
 .supply-group span { font-size: 12px; color: var(--muted); }
+.routine-book { margin-top: 6px; max-width: 100%; font-size: 13px; padding: 4px 8px; }

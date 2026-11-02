@@ -1925,3 +1925,33 @@ test('homework: a book task finished by scanning becomes 반복 숙제, and the 
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.open.length, 1);
   assert.equal((await c.post(`/api/materials/${book.id}/homework`, { due_date: today })).status, 400);
 });
+
+test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, the next day asks again', async () => {
+  const c = new Client(base);
+  await c.login();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '아키 교재', pages_total: 300 })).data;
+  const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: book.id });
+  assert.equal(r.status, 201);
+  let hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(hw.routine.title, '아키');
+  assert.equal(hw.ask, true);
+  assert.ok(hw.fill);
+  const filled = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 10 });
+  assert.equal(filled.status, 201);
+  assert.equal(filled.data.id, hw.fill.id);
+  assert.match(filled.data.title, /^아키 1–10쪽/);
+  hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(hw.current.id, filled.data.id);
+  assert.equal(hw.ask, false);
+  const s = (await c.post(`/api/materials/${book.id}/start`, {})).data;
+  const fin = (await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 10 })).data;
+  assert.equal(fin.homework.count, 1);
+  hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(hw.current, null);
+  assert.equal(hw.ask, true);
+  assert.notEqual(hw.fill.id, filled.data.id);
+  // Untie: open routine tasks drop the book.
+  const rid = (await c.get('/api/tasks/routines')).data.find((x) => x.title === '아키').id;
+  assert.equal((await c.patch(`/api/tasks/routines/${rid}`, { material_id: null })).status, 200);
+  assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.fill, null);
+});
