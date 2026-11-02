@@ -60,14 +60,14 @@ export default function Supplies() {
       <div className="page-head">
         <div>
           <h1>준비물</h1>
-          <p>과목이나 학원을 정해 두면 그 전날에, 날짜를 정하면 그날 전에 챙길 것으로 떠요.</p>
+          <p>오늘 수업과 학원 일정에 맞춰 오늘 챙길 준비물을 보여 줘요.</p>
         </div>
       </div>
 
       <section className="panel panel-flush">
-        <div className="panel-head"><h2>{data ? `${longDate(data.day)} 챙길 것` : '다음 등교일 챙길 것'}</h2></div>
+        <div className="panel-head"><h2>{data ? `${longDate(data.day)} 오늘 챙길 것` : '오늘 챙길 것'}</h2></div>
         {isLoading ? <div className="panel-pad"><Skeleton h={90} /></div> : !data?.next.length ? (
-          <Empty icon={<Backpack />} title="챙길 게 없어요">다음 등교일 수업과 날짜에 맞는 준비물이 없어요.</Empty>
+          <Empty icon={<Backpack />} title="챙길 게 없어요">오늘 수업·학원 일정과 날짜에 맞는 준비물이 없어요.</Empty>
         ) : (
           <div className="list">
             {data.next.map((x) => {

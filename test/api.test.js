@@ -1840,3 +1840,27 @@ test('books found by a shelf photo (spine text) and by a cover picture fingerpri
   assert.equal(m[0].id, a.id);
   assert.equal((await c.post('/api/materials/match', { text: '' })).status, 400);
 });
+
+test('supplies shows items due today, including academy-day items', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const weekday = new Date(today + 'T12:00:00+09:00').getDay();
+
+  const academy = await c.post('/api/recurring-events', {
+    title: '아르키매스 수학학원', category: '학원', weekday,
+    start_time: '17:00', end_time: '18:00',
+  });
+  assert.equal(academy.status, 201);
+
+  const supply = await c.post('/api/supplies', { title: '수학 학원 교재', academy: '아르키매스' });
+  assert.equal(supply.status, 201);
+  const dated = await c.post('/api/supplies', { title: '오늘만 챙길 준비물', date: today });
+  assert.equal(dated.status, 201);
+
+  const result = await c.get('/api/supplies');
+  assert.equal(result.status, 200);
+  assert.equal(result.data.day, today);
+  assert.ok(result.data.next.some((x) => x.id === supply.data.id), 'academy preparation appears on the academy day');
+  assert.ok(result.data.next.some((x) => x.id === dated.data.id), 'one-off preparation appears on its selected day');
+});
