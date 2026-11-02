@@ -415,3 +415,23 @@ html body .scan-line { left: 50% !important; right: auto !important; width: min(
 /* Materials hero: title above, actions full width under it on every screen. */
 html body .materials-hero { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 16px; }
 html body .materials-hero .materials-actions { max-width: none !important; }
+
+
+/* Keep each weekday and date stacked vertically, including the highlighted current day. */
+html body .week-scroll > .week > .week-head {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  text-align: center !important;
+}
+html body .week-scroll > .week > .week-head > span,
+html body .week-scroll > .week > .week-head > b,
+html body .week-scroll > .week > .week-head > small {
+  display: block !important;
+  flex: none !important;
+  width: auto;
+}
+html body .week-scroll > .week > .week-head > b {
+  margin: 2px auto 0 !important;
+}
