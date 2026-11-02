@@ -927,3 +927,17 @@ html body .dialog .stack-sm .field > .list { max-height: 260px !important; overf
 .wrap-supplies ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
 .wrap-supplies small { color: var(--muted); }
 .wrap-supplies .btn { justify-self: start; }
+/* 밤 정리: 어디로 옮길까요? */
+html body .scan-card.night-move { display: grid; gap: 12px; padding: 24px 20px 18px; border-radius: 28px; border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: 0 24px 60px -32px rgba(15,20,40,.35); animation: sc-card .55s var(--ease-out, ease) both; }
+.dialog .scan-card.night-move { box-shadow: none; border: 0; padding: 4px 0 0; }
+.night-move__tag { justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px; background: #1c1c2e; color: #c7c9ff; font-size: 12px; font-weight: 700; }
+.night-move__tag::before { content: '☾'; font-size: 12px; }
+.night-move__title { font-size: 25px; font-weight: 760; letter-spacing: -.035em; line-height: 1.2; word-break: keep-all; }
+.night-move__now { color: var(--muted); font-size: 13px; font-weight: 600; margin-top: -6px; }
+.night-move__places { display: flex; flex-wrap: wrap; gap: 7px; }
+html body .night-move__places > button { height: 40px; padding: 0 15px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--ink); font-size: 14.5px; font-weight: 650; box-shadow: none; transition: background .18s, color .18s, transform .15s; }
+html body .night-move__places > button[aria-checked='true'] { background: var(--ink); color: var(--surface); }
+html body .night-move__places > button:active { transform: scale(.95); }
+html body .night-move .btn-primary { height: 52px; border-radius: 16px; background: var(--ink) !important; color: var(--surface) !important; border: 0 !important; box-shadow: 0 10px 24px -14px rgba(0,0,0,.6) !important; }
+html body .night-move .btn-primary:disabled { background: color-mix(in srgb, var(--ink) 12%, var(--surface)) !important; color: var(--muted) !important; box-shadow: none !important; }
+html body .night-move__skip { color: var(--muted) !important; font-weight: 600; }

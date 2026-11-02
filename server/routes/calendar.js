@@ -454,6 +454,9 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'units': return res.json(await scanActions.units(user.id, String(b.id || '')));
     case 'match': return res.json(await scanActions.match(user.id, b.text, b.sig));
     case 'shelf': return res.json(await scanActions.shelf(user.id, b.texts));
+    case 'where': return res.json(await scanActions.where(user.id, String(b.code || '')));
+    case 'places': return res.json(await scanActions.places(user.id));
+    case 'move': return res.json(await scanActions.move(user.id, String(b.code || ''), b.location));
     case 'supply': { const { supplyForCode } = await import('./daily.js'); return res.json(await supplyForCode(user.id, String(b.code || ''))); }
     case 'pack': { const { packSupply } = await import('./daily.js'); return res.json(await packSupply(user.id, String(b.id || ''), String(b.day || '').slice(0, 10))); }
     default: return res.status(400).json({ error: '알 수 없는 요청이에요.' });

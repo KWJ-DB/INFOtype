@@ -9,9 +9,10 @@ import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import { coverSig } from '../lib/coversig';
 import { codeFromScan, labelUrl, useScanToken } from '../lib/labels';
 import { qrSvg } from '../lib/qrSvg';
+import { scanBurst } from '../components/ScanBurst';
 import { isStandalone, openInSafari } from '../lib/print';
 import type { ScanControls } from '../lib/scan';
-import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
+import { at, byRound, InsightView, isMoveNight, NightMove, type WhereInfo, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
 export type { Active, Kind, Material, Sitting, Status, Unit } from './materials-common';
 import { del, get, patch, post, put } from '../lib/api';
@@ -531,7 +532,18 @@ export default function Materials() {
       .sort((a, b) => Number(isDone(a.status)) - Number(isDone(b.status)) || (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
   }, [data, kind, status, q]);
 
-  async function onScanned(code: string, viaCamera: boolean) {
+  // 밤 11시~새벽 1시: 찍으면 먼저 어디로 옮길지 물어요.
+  const [nightMove, setNightMove] = useState<{ code: string; info: WhereInfo; places: string[] } | null>(null);
+  async function onScanned(code: string, viaCamera: boolean, skipNight = false) {
+    if (!skipNight && isMoveNight()) {
+      const info = await get<WhereInfo>(`/api/materials/where/${encodeURIComponent(code)}`).catch(() => null);
+      if (info) {
+        const places = await get<string[]>('/api/materials/places').catch(() => ['가방', '스카 사물함']);
+        setScanning(false);
+        setNightMove({ code, info, places });
+        return;
+      }
+    }
     setScanning(false);
     // A label deliberately assigned to an L-file must open the folder first,
     // even when its older B-/P- code also exists on a material record.
@@ -629,6 +641,16 @@ export default function Materials() {
 
       {editing && <MaterialDialog draft={editing} onClose={() => { setEditing(null); void refetch(); }} onPrint={(m) => { setLabels([m]); setLabelsInitialSize(undefined); }} />}
       {scanning && <ScanDialog onClose={() => setScanning(false)} onCode={onScanned} />}
+      {nightMove && (
+        <Dialog title="어디로 옮길까요?" onClose={() => setNightMove(null)}>
+          <NightMove info={nightMove.info} places={nightMove.places}
+            onMove={async (place) => {
+              const r = await post<WhereInfo>('/api/materials/move', { code: nightMove.code, location: place }).catch((e: Error) => { toast(e.message, 'error'); return null; });
+              if (r) { scanBurst(`${r.name} → ${place}`, place === '가방' ? 'pack' : 'done'); setNightMove(null); void refetch(); }
+            }}
+            onSkip={() => { const c = nightMove.code; setNightMove(null); void onScanned(c, true, true); }} />
+        </Dialog>
+      )}
       {labels && <LabelsDialog items={labels} initialSize={labelsInitialSize} onClose={() => { setLabels(null); setLabelsInitialSize(undefined); }} />}
       {labelPoolOpen && <LabelPoolDialog initialCodes={poolInitialCodes} onClose={() => { setLabelPoolOpen(false); setPoolInitialCodes(undefined); }} />}
       {unknownCode && <LinkCodeDialog code={unknownCode} items={data ?? []} onNew={() => { const c = unknownCode; setUnknownCode(null); void addFromCode(c); }} onClose={() => setUnknownCode(null)} onLinked={(m) => { setUnknownCode(null); void refetch(); setEditing(m); }} />}

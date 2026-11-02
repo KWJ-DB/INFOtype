@@ -6,7 +6,7 @@ import { FocusMode } from '../components/FocusMode';
 import { Backpack, CheckCircle2, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
-import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
+import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { scanBurst } from '../components/ScanBurst';
 import { mockLimit } from '../lib/mockLimits';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
@@ -29,6 +29,9 @@ type Client = {
   /** A 준비물 this label stands for (due next school day, not packed yet), or null. */
   supplyFor: (code: string) => Promise<DueSupply | null>;
   pack: (id: string, day: string) => Promise<unknown>;
+  where: (code: string) => Promise<WhereInfo>;
+  places: () => Promise<string[]>;
+  move: (code: string, location: string) => Promise<WhereInfo>;
 };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
@@ -50,6 +53,9 @@ function makeClient(token?: string): Client {
       folderItems: (id) => get<Material[]>(`/api/materials/folders/${id}/items`),
       supplyFor: (code) => get<DueSupply | null>(`/api/supplies/for-code/${encodeURIComponent(code)}`),
       pack: (id, day) => post(`/api/supplies/${id}/pack-code`, { day }),
+      where: (code) => get<WhereInfo>(`/api/materials/where/${encodeURIComponent(code)}`),
+      places: () => get<string[]>('/api/materials/places'),
+      move: (code, location) => post<WhereInfo>('/api/materials/move', { code, location }),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -73,6 +79,9 @@ function makeClient(token?: string): Client {
     folderItems: (id) => call<Material[]>({ action: 'folder-items', id }),
     supplyFor: (code) => call<DueSupply | null>({ action: 'supply', code }),
     pack: (id, day) => call({ action: 'pack', id, day }),
+    where: (code) => call<WhereInfo>({ action: 'where', code }),
+    places: () => call<string[]>({ action: 'places' }),
+    move: (code, location) => call<WhereInfo>({ action: 'move', code, location }),
   };
 }
 const ClientContext = createContext<Client>(makeClient());
@@ -152,6 +161,16 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // A label that is also tomorrow's 준비물: ask to pack it first (the usual scan stays one tap away).
   const [supply, setSupply] = useState<{ s: DueSupply; code: string } | null>(null);
   const [packedOk, setPackedOk] = useState(false);
+  // 밤 11시~새벽 1시: every scan first asks where it goes.
+  const [night, setNight] = useState<{ code: string; info: WhereInfo; places: string[] } | null>(null);
+  const [moving, setMoving] = useState(false);
+  async function askNight(code: string) {
+    const info = await client.where(code).catch(() => null);
+    if (!info) return false;
+    const places = await client.places().catch(() => ['가방', '스카 사물함']);
+    setNight({ code, info, places });
+    return true;
+  }
 
   // Opened from a label read by the phone's own Camera app, or an NFC sticker (…/s/<link>?c=CODE):
   // the item is in hand, so it starts right away (and shows on a pad that has the site open).
@@ -160,6 +179,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     if (!code) return;
     window.history.replaceState(null, '', window.location.pathname);
     void (async () => {
+      if (isMoveNight() && await askNight(code)) return;
       const due = await client.supplyFor(code).catch(() => null);
       if (due) { setSupply({ s: due, code }); return; }
       const running = await client.active().catch(() => null);
@@ -178,6 +198,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   }
 
   async function onCode(code: string, viaCamera: boolean, skipSupply = false) {
+    if (!skipSupply && isMoveNight() && await askNight(code)) return;
     if (!skipSupply) {
       const due = await client.supplyFor(code).catch(() => null);
       if (due) { setSupply({ s: due, code }); return; }
@@ -223,7 +244,16 @@ function ScanFlow({ linked }: { linked: boolean }) {
         <h1>{linked ? '스캔' : '자료함 스캔'}</h1>
         {linked ? <a href="/" className="btn btn-sm btn-ghost">사이트</a> : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
-      {supply ? (
+      {night ? (
+        <NightMove info={night.info} places={night.places} busy={moving}
+          onMove={async (place) => {
+            setMoving(true);
+            const r = await run(() => client.move(night.code, place));
+            setMoving(false);
+            if (r) { navigator.vibrate?.([30, 50, 30]); scanBurst(`${r.name} → ${place}`, place === '가방' ? 'pack' : 'done'); setNight(null); setScanKey((k) => k + 1); }
+          }}
+          onSkip={() => { const c = night.code; setNight(null); void onCode(c, true, true); }} />
+      ) : supply ? (
         <div className={`scan-card supply-card${packedOk ? ' is-packed' : ''}`}>
           <div className="supply-hero">
             <span className="supply-hero__ic"><Backpack /></span>

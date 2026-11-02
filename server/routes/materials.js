@@ -381,6 +381,31 @@ export const scanActions = {
   history(/** @type {string} */ userId, /** @type {string} */ id) {
     return many(`SELECT ${SESSION_COLS} FROM material_sessions s WHERE s.user_id=$1 AND s.material_id=$2 AND s.ended_at IS NOT NULL ORDER BY s.started_at DESC LIMIT 10`, [userId, id]);
   },
+  /** Night move (23:00–01:00): what a label is and where it is now — a material (by code, ISBN or alias) or an L-file. */
+  async where(/** @type {string} */ userId, /** @type {string} */ code) {
+    code = String(labelCode(code) || '').trim();
+    const f = await one('SELECT id, name, location FROM material_folders WHERE user_id=$1 AND upper(code)=upper($2)', [userId, code]);
+    if (f) return { kind: 'folder', id: f.id, name: f.name, location: f.location || '' };
+    const m = await scanActions.lookup(userId, code).catch(() => null);
+    if (!m) throw notFound('등록된 자료가 없어요.');
+    return { kind: 'material', id: m.id, name: m.title, location: m.location || '' };
+  },
+  /** Places used so far (most used first) plus the usual ones, for the location picker. */
+  async places(/** @type {string} */ userId) {
+    const rows = await many(`SELECT location, count(*)::int AS n FROM (
+        SELECT location FROM materials WHERE user_id=$1 AND location<>'' UNION ALL SELECT location FROM material_folders WHERE user_id=$1 AND location<>''
+      ) t GROUP BY location ORDER BY n DESC, location LIMIT 12`, [userId]);
+    return [...new Set(['가방', '스카 사물함', ...rows.map((r) => String(r.location))])];
+  },
+  /** Move what a label stands for to `location`. */
+  async move(/** @type {string} */ userId, /** @type {string} */ code, /** @type {unknown} */ location) {
+    const place = String(location ?? '').trim().slice(0, 80);
+    if (!place) throw badRequest('옮길 위치를 골라 주세요.');
+    const w = await scanActions.where(userId, code);
+    if (w.kind === 'folder') await exec('UPDATE material_folders SET location=$3, updated_at=now() WHERE id=$1 AND user_id=$2', [w.id, userId, place]);
+    else await exec('UPDATE materials SET location=$3, updated_at=now() WHERE id=$1 AND user_id=$2', [w.id, userId, place]);
+    return { ...w, location: place };
+  },
   /** A label code (P-0001) or an ISBN finds the item. */
   async lookup(/** @type {string} */ userId, /** @type {string} */ code) {
     code = labelCode(code);
@@ -668,6 +693,9 @@ router.get('/today', async (req, res) => {
 router.get('/open', async (req, res) => { res.json(await scanActions.open(req.session.userId)); });
 router.post('/match', async (req, res) => { res.json(await scanActions.match(req.session.userId, req.body?.text, req.body?.sig)); });
 router.post('/shelf', async (req, res) => { res.json(await scanActions.shelf(req.session.userId, req.body?.texts)); });
+router.get('/where/:code', async (req, res) => { res.json(await scanActions.where(req.session.userId, req.params.code)); });
+router.get('/places', async (req, res) => { res.json(await scanActions.places(req.session.userId)); });
+router.post('/move', async (req, res) => { res.json(await scanActions.move(req.session.userId, String(req.body?.code || ''), req.body?.location)); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });
 
 /** First page count in a string like "352 p." or "xii, 300 p.". */

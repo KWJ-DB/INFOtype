@@ -1881,3 +1881,21 @@ test('supplies: ISBN barcode also packs a linked book', async () => {
   assert.equal(scanned.data.name, 'ISBN 교재');
   assert.equal((await c.get('/api/materials')).data.find((m) => m.id === book.id).location, '가방');
 });
+
+
+test('night move: a label tells what it is and where it is, and can be moved anywhere', async () => {
+  const c = new Client(base);
+  await c.login();
+  const m = (await c.post('/api/materials', { kind: 'print', title: '야간 정리 학습지', location: '책상' })).data;
+  const f = (await c.post('/api/materials/folders', { name: '영어 L자파일', location: '가방' })).data;
+  assert.equal((await c.get(`/api/materials/where/${m.code}`)).data.location, '책상');
+  const places = (await c.get('/api/materials/places')).data;
+  assert.ok(places.includes('가방') && places.includes('스카 사물함') && places.includes('책상'));
+  const moved = await c.post('/api/materials/move', { code: `https://x.test/s/t?c=${m.code}`, location: '스카 사물함' });
+  assert.equal(moved.status, 200);
+  assert.equal((await c.get(`/api/materials/where/${m.code}`)).data.location, '스카 사물함');
+  const fm = await c.post('/api/materials/move', { code: f.code, location: '책장' });
+  assert.equal(fm.data.kind, 'folder');
+  assert.equal((await c.post('/api/materials/move', { code: m.code, location: ' ' })).status, 400);
+  assert.equal((await c.get('/api/materials/where/NOPE-0000')).status, 404);
+});

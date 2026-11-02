@@ -186,3 +186,34 @@ export function TodayPlanList({ data, onOpen }: { data: TodayPlan | undefined; o
     </div>
   );
 }
+
+
+/** 밤 11시~새벽 1시: 바코드를 찍으면 무엇이든 먼저 "어디로 옮길까요?"를 물어요. */
+export function isMoveNight(d = new Date()) {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(d));
+  return h >= 23 || h < 1;
+}
+
+export type WhereInfo = { kind: 'material' | 'folder'; id: string; name: string; location: string };
+
+/** Night location picker: the item, where it is now, and where it goes. */
+export function NightMove({ info, places, onMove, onSkip, busy }: { info: WhereInfo; places: string[]; onMove: (place: string) => void; onSkip: () => void; busy?: boolean }) {
+  const [custom, setCustom] = useState('');
+  const [pick, setPick] = useState('');
+  const choice = custom.trim() || pick;
+  return (
+    <div className="scan-card night-move">
+      <span className="night-move__tag">밤 정리 · 위치 옮기기</span>
+      <b className="night-move__title">{info.name}</b>
+      <small className="night-move__now">{info.kind === 'folder' ? 'L자파일' : '자료'} · 지금 {info.location || '자리 미정'}</small>
+      <div className="night-move__places" role="radiogroup" aria-label="옮길 위치">
+        {places.filter((p) => p !== info.location).map((p) => (
+          <button key={p} type="button" role="radio" aria-checked={pick === p && !custom.trim()} onClick={() => { setPick(p); setCustom(''); }}>{p}</button>
+        ))}
+      </div>
+      <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="다른 곳 직접 적기 (예: 책상 서랍)" maxLength={80} />
+      <button className="btn btn-primary btn-lg btn-block" disabled={!choice || busy} onClick={() => onMove(choice)}>{choice ? `‘${choice}’(으)로 옮기기` : '옮길 위치를 골라 주세요'}</button>
+      <button className="btn btn-ghost btn-block night-move__skip" onClick={onSkip}>옮기지 않고 평소대로</button>
+    </div>
+  );
+}
