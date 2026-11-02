@@ -165,6 +165,8 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
 
   const tick = async () => {
     if (stopped) return;
+    // Hidden tab or a burst/dialog animating: don't steal the main thread.
+    if (document.hidden) { setTimeout(() => void tick(), 400); return; }
     if (video.readyState >= 2 && video.videoWidth) {
       frame++;
       // Keep the live preview responsive on 4-core ARM boards: scan the center

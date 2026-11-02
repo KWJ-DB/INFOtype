@@ -90,16 +90,17 @@ export function chime(delay = 0) {
     }
   });
 }
-export function scanBurst(title: string, kind: 'start' | 'done' | 'pack' = 'start') {
+export type BurstKind = 'start' | 'done' | 'pack' | 'homework' | 'assign';
+export function scanBurst(title: string, kind: BurstKind = 'start') {
   window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind } }));
 }
 
 export function ScanBurstHost() {
-  const [shown, setShown] = useState<{ title: string; kind: 'start' | 'done' | 'pack'; n: number } | null>(null);
+  const [shown, setShown] = useState<{ title: string; kind: BurstKind; n: number } | null>(null);
   useEffect(() => {
     let n = 0;
     const on = (e: Event) => {
-      const d = (e as CustomEvent).detail as { title?: string; kind?: 'start' | 'done' | 'pack' } | string;
+      const d = (e as CustomEvent).detail as { title?: string; kind?: BurstKind } | string;
       const o = typeof d === 'string' ? { title: d } : d;
       setShown({ title: o.title ?? '', kind: o.kind ?? 'start', n: ++n });
       chime(1.02);
@@ -116,7 +117,11 @@ export function ScanBurstHost() {
         {/* Face ID style: a big ring spins around, then closes into the result */}
         <span className="sb-spin" aria-hidden="true" />
         <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle className="sb-fill" cx="60" cy="60" r="52" /><circle className="sb-stroke" cx="60" cy="60" r="54" /></svg>
-        {shown.kind === 'pack' ? (
+        {shown.kind === 'homework' ? (
+          <span className="sb-stamp" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M12 27l10 10 18-21" /></svg><em>숙제 끝</em></span>
+        ) : shown.kind === 'assign' ? (
+          <svg className="sb-note" viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="6" width="28" height="36" rx="4" /><path className="sb-note__l1" d="M16 17h16" /><path className="sb-note__l2" d="M16 24h16" /><path className="sb-note__l3" d="M16 31h10" /><path className="sb-note__pen" d="M33 33l7-7 3 3-7 7h-3z" /></svg>
+        ) : shown.kind === 'pack' ? (
           <>
             <svg className="sb-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" /><path d="M8 10h8" /><path d="M8 18h8" /><path d="M8 22v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6" /><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>
             <span className="sb-badge" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 16-18" /></svg></span>
@@ -124,10 +129,11 @@ export function ScanBurstHost() {
         ) : (
           <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d={shown.kind === 'done' ? 'M12 27l10 10 18-21' : 'M12 27l10 10 18-21'} /></svg>
         )}
-        {shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}
+        {(shown.kind === 'done' || shown.kind === 'homework') && <span className="sb-wave" aria-hidden="true" />}
+        {shown.kind === 'homework' && <span className="sb-confetti" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 36}deg` }} />)}</span>}
       </div>
       <p>{shown.title}</p>
-      <small>{shown.kind === 'done' ? '제출했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
+      <small>{shown.kind === 'done' ? '제출했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : shown.kind === 'homework' ? '숙제 완료 · 다음 숙제는 다시 찍어서 적어요' : shown.kind === 'assign' ? '다음 숙제로 적었어요' : '시작해요'}</small>
     </div>
   );
 }

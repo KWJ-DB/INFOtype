@@ -293,6 +293,9 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
   }
 }
 
+/** A task the student wrote for a book (숙제), not the daily share made by 자료함. */
+const HOMEWORK = `description <> '자료함 오늘 분량' AND title NOT LIKE '📖 %'`;
+
 const ensuring = new Set();
 /**
  * 오늘 할 분량 as tasks: each item with a target date gets a task for today ("📖 쎈 수학 23쪽"), placed in free time.
@@ -515,10 +518,62 @@ export const scanActions = {
       // Study happens at the café: this time is a share of that day's café total, not on top of it.
       await carveFromDay(userId, day, minutes);
     }
+    const openHw = await many(`SELECT id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, s.material_id]);
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
     await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);
     if (finished) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, s.material_id]);
-    return { minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished) };
+    // 숙제: a task of the user's own for this book got done by this sitting → it joins (or continues) the book's 반복 숙제.
+    const doneHw = openHw.length ? await many('SELECT title, material_page_to FROM tasks WHERE id = ANY($1::uuid[]) AND completed', [openHw.map((t) => t.id)]) : [];
+    /** @type {{ title: string, count: number } | null} */
+    let homework = null;
+    if (doneHw.length) {
+      const top = Math.max(...doneHw.map((t) => Number(t.material_page_to ?? 0)), Number(pageTo ?? 0)) || null;
+      const row = await one(
+        `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (user_id, material_id) DO UPDATE SET page_to=GREATEST(COALESCE(homework_series.page_to,0), COALESCE(EXCLUDED.page_to,0)), count=homework_series.count+EXCLUDED.count, last_title=EXCLUDED.last_title, updated_at=now()
+         RETURNING count`,
+        [uuid(), userId, s.material_id, top, doneHw.length, doneHw[0].title],
+      );
+      homework = { title: doneHw[0].title, count: Number(row?.count ?? 1) };
+    }
+    return { minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished), homework };
+  },
+  /** 반복 숙제 of a book: the series (after one was done by scanning) and the homework still open. */
+  async homework(/** @type {string} */ userId, /** @type {string} */ id) {
+    if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
+    const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
+    const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 5`, [userId, id]);
+    return { series: series ?? null, open };
+  },
+  /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
+  async assign(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {
+    const b = parse(z.object({
+      page_from: z.number().int().min(0).max(5000).nullable().optional(),
+      page_to: z.number().int().min(0).max(5000).nullable().optional(),
+      due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      note: z.string().trim().max(120).optional(),
+    }), body ?? {});
+    if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
+    const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [id, userId]);
+    if (!m) throw notFound('자료를 찾을 수 없어요.');
+    const from = b.page_from ?? null;
+    const to = b.page_to ?? null;
+    if (to != null && from != null && to < from) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
+    if (to == null && !b.note) throw badRequest('어디까지인지(쪽) 또는 숙제 내용을 적어 주세요.');
+    const range = to != null ? (from != null && from !== to ? `${from}–${to}쪽` : `${to}쪽까지`) : '';
+    const title = `📝 ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
+    const tid = uuid();
+    await exec(
+      `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,material_page_from,material_page_to,all_day,created_at,updated_at)
+       VALUES($1,$2,$3,'반복 숙제',$4,NULL,30,$5,'normal',$6,ARRAY[$6]::uuid[],$7,$8,true,now(),now())`,
+      [tid, userId, title, b.due_date, m.subject || '숙제', m.id, to != null ? (from ?? to) : null, to],
+    );
+    const row = await one(
+      `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,NULL,0,$4)
+       ON CONFLICT (user_id, material_id) DO UPDATE SET last_title=EXCLUDED.last_title, updated_at=now() RETURNING count`,
+      [uuid(), userId, m.id, title],
+    );
+    return { id: tid, title, due_date: b.due_date, nth: Number(row?.count ?? 0) + 1 };
   },
   /** 단원 of an item, in order. */
   async units(/** @type {string} */ userId, /** @type {string} */ id) {
@@ -544,6 +599,8 @@ export const scanActions = {
   },
 };
 
+router.get('/:id/homework', async (req, res) => { res.json(await scanActions.homework(req.session.userId, req.params.id)); });
+router.post('/:id/homework', async (req, res) => { res.status(201).json(await scanActions.assign(req.session.userId, req.params.id, req.body)); });
 router.get('/active', async (req, res) => { res.json(await scanActions.active(req.session.userId)); });
 router.get('/:id/history', async (req, res) => { res.json(await scanActions.history(req.session.userId, req.params.id)); });
 router.post('/:id/start', async (req, res) => { res.status(201).json(await scanActions.start(req.session.userId, req.params.id)); });

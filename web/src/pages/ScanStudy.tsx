@@ -8,6 +8,7 @@ import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { scanBurst } from '../components/ScanBurst';
+import { DateInput } from '../components/DateTimeInput';
 import { mockLimit } from '../lib/mockLimits';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
@@ -32,7 +33,10 @@ type Client = {
   where: (code: string) => Promise<WhereInfo>;
   places: () => Promise<string[]>;
   move: (code: string, location: string) => Promise<WhereInfo>;
+  homework: (id: string) => Promise<Homework>;
+  assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date: string; note?: string }) => Promise<{ title: string; nth: number }>;
 };
+type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; open: { id: string; title: string; due_date: string }[] };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -56,6 +60,8 @@ function makeClient(token?: string): Client {
       where: (code) => get<WhereInfo>(`/api/materials/where/${encodeURIComponent(code)}`),
       places: () => get<string[]>('/api/materials/places'),
       move: (code, location) => post<WhereInfo>('/api/materials/move', { code, location }),
+      homework: (id) => get<Homework>(`/api/materials/${id}/homework`),
+      assign: (id, body) => post(`/api/materials/${id}/homework`, body),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -82,6 +88,8 @@ function makeClient(token?: string): Client {
     where: (code) => call<WhereInfo>({ action: 'where', code }),
     places: () => call<string[]>({ action: 'places' }),
     move: (code, location) => call<WhereInfo>({ action: 'move', code, location }),
+    homework: (id) => call<Homework>({ action: 'homework', id }),
+    assign: (id, body) => call({ action: 'assign', id, ...body }),
   };
 }
 const ClientContext = createContext<Client>(makeClient());
@@ -184,7 +192,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
       if (due) { setSupply({ s: due, code }); return; }
       const running = await client.active().catch(() => null);
       const m = await client.lookup(code).catch(() => null);
-      if (m && !running) {
+      const hw = m ? await client.homework(m.id).catch(() => null) : null;
+      if (m && !running && !(hw?.series && !hw.open.length)) {
         try { await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { /* fall back to the normal screen */ }
       }
       await onCode(code, true);
@@ -209,7 +218,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
     if (foundFolder) { setFolder(foundFolder); return; }
     try {
       const m = await client.lookup(code);
-      if (linked && !active && (viaCamera || m.kind !== 'book')) {
+      const hw = await client.homework(m.id).catch(() => null);
+      if (linked && !active && (viaCamera || m.kind !== 'book') && !(hw?.series && !hw.open.length)) {
         try { await client.start(m.id); } catch (e) { toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
@@ -366,6 +376,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
           {pct != null && <><span className="mat-progress" style={{ maxWidth: 'none', height: 8, width: '100%' }}><i style={{ width: `${pct}%` }} /></span><small>{item.pages_total}{unitWord(item)} 중 {pct}%</small></>}
         </div>
       ) : null}
+      <HomeworkBlock item={item} />
       <InsightView data={insight} />
       {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
       {item.note && <p className="mat-last-note">📝 {item.note}</p>}
@@ -407,7 +418,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   useEffect(() => { if (limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); } }, [limit, left, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
     // The 제출 beat plays the moment it is pressed; saving happens underneath.
-    scanBurst(active.title, 'done');
+    const hw = await client.homework(active.material_id).catch(() => null);
+    scanBurst(hw?.open.length ? hw.open[0].title.replace(/^📝\s*/, '') : active.title, hw?.open.length ? 'homework' : 'done');
     const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
@@ -461,5 +473,60 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
         </div>
       )}
     </div>
+  );
+}
+
+const tomorrowKST = () => { const t = new Date(Date.now() + 9 * 3600_000 + 86400_000); return t.toISOString().slice(0, 10); };
+
+/** 반복 숙제: once a book's homework was finished by scanning, scanning it again asks for the next one. */
+function HomeworkBlock({ item }: { item: Material }) {
+  const client = useContext(ClientContext);
+  const qc = useQueryClient();
+  const run = useAction();
+  const { data: hw, refetch } = useQuery({ queryKey: ['material-homework', item.id], queryFn: () => client.homework(item.id) });
+  const isBook = item.kind === 'book';
+  const start = (hw?.series?.page_to ?? item.pages_done ?? 0) + 1;
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [due, setDue] = useState(tomorrowKST());
+  const [saved, setSaved] = useState(false);
+  if (!hw) return null;
+  if (hw.open.length) {
+    const t = hw.open[0];
+    return <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title.replace(/^📝\s*/, '')}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small></div>;
+  }
+  const isSeries = Boolean(hw.series);
+  if (!isSeries && !open) return <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>📝 이 책으로 숙제 받았어요</button>;
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
+    const pt = to.trim() ? Number(to) : null;
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: due, note: note.trim() || undefined }));
+    if (r) {
+      navigator.vibrate?.([20, 40, 20, 40, 60]);
+      scanBurst(`${r.title.replace(/^📝\s*/, '')}`, 'assign');
+      setSaved(true);
+      for (const k of ['tasks', 'dashboard', 'material-tasks']) void qc.invalidateQueries({ queryKey: [k] });
+      void refetch();
+    }
+  }
+  return (
+    <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
+      <span className="hw-card__tag">{isSeries ? `반복 숙제 · ${hw.series!.count}번 끝냄` : '숙제'}</span>
+      <b>{isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
+      {isSeries && hw.series!.last_title && <small>지난번 · {hw.series!.last_title.replace(/^📝\s*/, '')}</small>}
+      {isBook && (
+        <div className="hw-range">
+          <label><span>시작</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
+          <i aria-hidden>–</i>
+          <label><span>끝</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder="쪽" autoFocus={isSeries} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
+        </div>
+      )}
+      <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
+      <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due} onChange={(e) => setDue(e.target.value || tomorrowKST())} /></label>
+      <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
+    </form>
   );
 }
