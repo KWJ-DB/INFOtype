@@ -1984,3 +1984,18 @@ test('a scanned book can be put into a 반복 숙제 right from the scan', async
   assert.ok(hw.data.fill);
   assert.equal(hw.data.ask, true);
 });
+
+test('숙제 없음: a 반복 숙제 day with no homework is closed from the scan, and the next day is asked next', async () => {
+  const c = new Client(base);
+  await c.login();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '없음 책', pages_total: 50 })).data;
+  await c.post('/api/tasks/routines', { title: '영어학원', weekdays: [0, 1, 2, 3, 4, 5, 6], material_ids: [book.id] });
+  const first = (await c.get(`/api/materials/${book.id}/homework`)).data.fill;
+  const after = await c.post(`/api/materials/${book.id}/homework/none`, {});
+  assert.equal(after.status, 200);
+  assert.ok(after.data.fill && after.data.fill.id !== first.id);
+  const closed = (await c.get('/api/tasks')).data.find((t) => t.id === first.id);
+  assert.equal(closed.completed, true);
+  assert.match(closed.title, /숙제 없음$/);
+  assert.doesNotMatch(closed.title, /[\u{1F300}-\u{1FAFF}]/u);
+});

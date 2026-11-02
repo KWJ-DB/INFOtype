@@ -36,6 +36,7 @@ type Client = {
   homework: (id: string) => Promise<Homework>;
   routines: () => Promise<{ id: string; title: string }[]>;
   linkRoutine: (id: string, routineId: string) => Promise<Homework>;
+  noHomework: (id: string) => Promise<Homework>;
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string }) => Promise<{ title: string; nth: number }>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null };
@@ -66,6 +67,7 @@ function makeClient(token?: string): Client {
       homework: (id) => get<Homework>(`/api/materials/${id}/homework`),
       routines: () => get<{ id: string; title: string }[]>('/api/materials/routines-for-scan'),
       linkRoutine: (id, routineId) => post<Homework>(`/api/materials/${id}/homework/routine`, { routine_id: routineId }),
+      noHomework: (id) => post<Homework>(`/api/materials/${id}/homework/none`, {}),
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
     };
   }
@@ -96,6 +98,7 @@ function makeClient(token?: string): Client {
     homework: (id) => call<Homework>({ action: 'homework', id }),
     routines: () => call<{ id: string; title: string }[]>({ action: 'routines' }),
     linkRoutine: (id, routineId) => call<Homework>({ action: 'routine-link', id, routine_id: routineId }),
+    noHomework: (id) => call<Homework>({ action: 'homework-none', id }),
     assign: (id, body) => call({ action: 'assign', id, ...body }),
   };
 }
@@ -372,7 +375,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
         <MatThumb m={item} large />
         <div className="scan-result-heading">
           <span className="scan-result-kind">{item.kind === 'book' ? '책' : item.kind === 'print' ? '프린트' : '자료'}{item.subject ? ` · ${item.subject}` : ''}</span>
-          <b>{item.title}</b><small>{[item.location && `📍 ${item.location}`, statusLabel(item)].filter(Boolean).join(' · ')}</small>
+          <b>{item.title}</b><small>{[item.location && item.location, statusLabel(item)].filter(Boolean).join(' · ')}</small>
         </div>
       </div>
       {!!item.folder_names?.length && <div className="scan-result-folder"><FolderOpen size={16} /><span><small>보관 중인 L자파일</small><b>{item.folder_names.join(' · ')}</b></span></div>}
@@ -386,7 +389,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
       <HomeworkBlock item={item} />
       <InsightView data={insight} />
       {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
-      {item.note && <p className="mat-last-note">📝 {item.note}</p>}
+      {item.note && <p className="mat-last-note">메모 · {item.note}</p>}
       {last?.note && <p className="mat-last-note">지난 학습 메모 · {last.note}</p>}
       <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}</p>
       {viaCamera
@@ -426,7 +429,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   async function finish(body: { page_to?: number; done?: boolean }) {
     // The 제출 beat plays the moment it is pressed; saving happens underneath.
     const hw = await client.homework(active.material_id).catch(() => null);
-    scanBurst(hw?.current ? hw.current.title.replace(/^📝\s*/, '') : active.title, hw?.current ? 'homework' : 'done');
+    scanBurst(hw?.current ? hw.current.title : active.title, hw?.current ? 'homework' : 'done');
     const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
@@ -505,8 +508,8 @@ function HomeworkBlock({ item }: { item: Material }) {
   if (hw.current && !open) {
     const t = hw.current;
     return (
-      <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title.replace(/^📝\s*/, '')}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
-        <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>📝 다음 숙제 적기</button>
+      <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
+        <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>다음 숙제 적기</button>
       </div>
     );
   }
@@ -517,8 +520,8 @@ function HomeworkBlock({ item }: { item: Material }) {
       <span className="hw-card__tag">숙제</span>
       <b>이 책 숙제가 있어요?</b>
       {!!routines?.length && <><small>반복 숙제에 이 책을 넣으면, 찍을 때마다 그날 숙제 범위를 적어요.</small>
-        <div className="chips">{routines.map((r) => <button type="button" key={r.id} className="chip" onClick={async () => { const h = await run(() => client.linkRoutine(item.id, r.id)); if (h) { qc.setQueryData(['material-homework', item.id], h); void qc.invalidateQueries({ queryKey: ['tasks'] }); } }}>🔁 {r.title}에 넣기</button>)}</div></>}
-      <button type="button" className="btn btn-sm hw-add" onClick={() => setOpen(true)}>📝 한 번만 받은 숙제 적기</button>
+        <div className="chips">{routines.map((r) => <button type="button" key={r.id} className="chip" onClick={async () => { const h = await run(() => client.linkRoutine(item.id, r.id)); if (h) { qc.setQueryData(['material-homework', item.id], h); void qc.invalidateQueries({ queryKey: ['tasks'] }); } }}>{r.title}에 넣기</button>)}</div></>}
+      <button type="button" className="btn btn-sm hw-add" onClick={() => setOpen(true)}>한 번만 받은 숙제 적기</button>
     </div>
   );
   async function save(e: React.FormEvent) {
@@ -528,7 +531,7 @@ function HomeworkBlock({ item }: { item: Material }) {
     const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
-      scanBurst(`${r.title.replace(/^📝\s*/, '')}`, 'assign');
+      scanBurst(`${r.title}`, 'assign');
       setSaved(true);
       for (const k of ['tasks', 'dashboard', 'material-tasks']) void qc.invalidateQueries({ queryKey: [k] });
       void refetch();
@@ -538,7 +541,7 @@ function HomeworkBlock({ item }: { item: Material }) {
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
       <span className="hw-card__tag">{isSeries ? `반복 숙제${hw.routine ? ` · ${hw.routine.title}` : ''}${hw.series?.count ? ` · ${hw.series.count}번 끝냄` : ''}` : '숙제'}</span>
       <b>{fill ? `${dayLabel(fill.due_date)} 숙제 범위를 적어요` : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
-      {hw.series?.last_title && <small>지난번 · {hw.series.last_title.replace(/^📝\s*/, '')}</small>}
+      {hw.series?.last_title && <small>지난번 · {hw.series.last_title}</small>}
       {isBook && (
         <div className="hw-range">
           <label><span>시작</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
@@ -549,6 +552,10 @@ function HomeworkBlock({ item }: { item: Material }) {
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
       {!fill && <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due} onChange={(e) => setDue(e.target.value || tomorrowKST())} /></label>}
       <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
+      {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
+        const h = await run(() => client.noHomework(item.id));
+        if (h) { navigator.vibrate?.(20); qc.setQueryData(['material-homework', item.id], h); for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }
+      }}>이번엔 숙제 없음</button>}
     </form>
   );
 }

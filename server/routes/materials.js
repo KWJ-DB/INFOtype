@@ -294,7 +294,7 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
 }
 
 /** A task the student wrote for a book (숙제), not the daily share made by 자료함. */
-const HOMEWORK = `description <> '자료함 오늘 분량' AND title NOT LIKE '📖 %'`;
+const HOMEWORK = `description NOT LIKE '자료함 오늘 분량%' AND title NOT LIKE '📖 %' AND title NOT LIKE '% 숙제 없음'`;
 
 const ensuring = new Set();
 /**
@@ -322,7 +322,7 @@ export async function ensureMaterialTasks(/** @type {string} */ userId) {
       await exec(
         `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,created_at,updated_at)
          VALUES($1,$2,$3,$4,$5,NULL,$6,$7,'normal',$8,now(),now())`,
-        [id, userId, `📖 ${x.title} ${x.plan.leftToday}${x.plan.unit}`, x.exam_title ? `${x.exam_title} 범위` : '자료함 오늘 분량', today, minutes, x.subject || '공부', x.id],
+        [id, userId, `${x.title} ${x.plan.leftToday}${x.plan.unit}`, x.exam_title ? `자료함 오늘 분량 · ${x.exam_title} 범위` : '자료함 오늘 분량', today, minutes, x.subject || '공부', x.id],
       );
       made.push(id);
     }
@@ -578,7 +578,7 @@ export const scanActions = {
       );
       return { id: fill.id, title: ftitle, due_date: fill.due_date, nth: Number(srow?.count ?? 0) + 1 };
     }
-    const title = `📝 ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
+    const title = `${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
     if (!b.due_date) throw badRequest('언제까지인지 정해 주세요.');
     const tid = uuid();
     await exec(
@@ -592,6 +592,15 @@ export const scanActions = {
       [uuid(), userId, m.id, title],
     );
     return { id: tid, title, due_date: b.due_date, nth: Number(row?.count ?? 0) + 1 };
+  },
+  /** 숙제 없음: this book's next 반복 숙제 day has nothing to do — it is closed without counting. */
+  async noHomework(/** @type {string} */ userId, /** @type {string} */ id) {
+    if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
+    const t = await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
+      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, id]);
+    if (!t) throw badRequest('적을 반복 숙제가 없어요.');
+    await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
+    return this.homework(userId, id);
   },
   /** 반복 숙제 list, to tie the scanned book to one right from the scan. */
   routines(/** @type {string} */ userId) {
@@ -632,6 +641,7 @@ export const scanActions = {
 
 router.get('/routines-for-scan', async (req, res) => { res.json(await scanActions.routines(req.session.userId)); });
 router.post('/:id/homework/routine', async (req, res) => { res.json(await scanActions.linkRoutine(req.session.userId, String(req.body?.routine_id || ''), req.params.id)); });
+router.post('/:id/homework/none', async (req, res) => { res.json(await scanActions.noHomework(req.session.userId, req.params.id)); });
 router.get('/:id/homework', async (req, res) => { res.json(await scanActions.homework(req.session.userId, req.params.id)); });
 router.post('/:id/homework', async (req, res) => { res.status(201).json(await scanActions.assign(req.session.userId, req.params.id, req.body)); });
 router.get('/active', async (req, res) => { res.json(await scanActions.active(req.session.userId)); });

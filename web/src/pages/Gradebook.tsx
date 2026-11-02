@@ -154,7 +154,7 @@ export default function GradebookPage() {
                   {items.map((it) => (
                     <th key={it.id}>
                       <button className="btn btn-ghost btn-sm" style={{ height: 'auto', padding: '2px 6px', display: 'grid' }} onClick={() => setItemOpen(it)}>
-                        {it.name}{it.assessment_id ? ' 🔗' : ''}
+                        {it.name}{it.assessment_id ? ' · 평가 연결' : ''}
                         <span className="sub">{it.weight}% · {it.rubric.length ? `루브릭 ${it.max_score}점` : `${it.max_score}점`}</span>
                       </button>
                     </th>

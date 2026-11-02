@@ -105,7 +105,7 @@ function NfcTag({ code }: { code: string }) {
   const { data } = useQuery({ queryKey: ['calendar-feed'], queryFn: () => get<{ url: string }>('/api/calendar/feed'), enabled: open, staleTime: 600_000 });
   const token = data?.url.match(/feed\/([^/.]+)\.ics/)?.[1];
   const url = token ? tagUrl(token, code) : '';
-  if (!open) return <div className="field"><span>NFC 스티커</span><button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>📶 NFC 스티커로 쓰기</button><small className="muted">바코드 대신 스티커에 폰을 대면 이 자료가 바로 열려요.</small></div>;
+  if (!open) return <div className="field"><span>NFC 스티커</span><button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>NFC 스티커로 쓰기</button><small className="muted">바코드 대신 스티커에 폰을 대면 이 자료가 바로 열려요.</small></div>;
   return (
     <div className="field"><span>NFC 스티커</span>
       <div className="nfc-box">
@@ -625,7 +625,7 @@ export default function Materials() {
                 <span className="mat-main">
                   <b>{m.title}{(m.pass_no ?? 1) > 1 && <span className="mat-pass">{m.pass_no}회독</span>}</b>
                   {planById.get(m.id) && !isDone(m.status) && <span className="mat-plan-line">{planText(planById.get(m.id))}</span>}
-                  <small>{[m.subject, tracksMaterialPages(m) && (m.pages_done || m.pages_total) ? `${at(m, m.pages_done)}${m.pages_total ? ` / ${m.pages_total}${unitWord(m)}` : ''}` : '', m.location && `📍${m.location}`].filter(Boolean).join(' · ')}</small>
+                  <small>{[m.subject, tracksMaterialPages(m) && (m.pages_done || m.pages_total) ? `${at(m, m.pages_done)}${m.pages_total ? ` / ${m.pages_total}${unitWord(m)}` : ''}` : '', m.location].filter(Boolean).join(' · ')}</small>
                   {!!m.folder_names?.length && <small className="mat-folder-memberships"><FolderOpen size={12} /> {m.folder_names.join(' · ')}</small>}
                   {tracksMaterialPages(m) && m.pages_total ? <span className="mat-progress"><i style={{ width: `${Math.min(100, Math.round(((m.pages_done ?? 0) / m.pages_total) * 100))}%` }} /></span> : null}
                 </span>
@@ -1621,7 +1621,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
           <div className="scan-result-heading">
             <span className="scan-result-kind">{KIND_LABEL[item.kind]}{item.subject ? ` · ${item.subject}` : ''}</span>
             <b>{item.title}</b>
-            <small>{[item.location && `📍 ${item.location}`, statusLabel(item)].filter(Boolean).join('  ·  ')}</small>
+            <small>{[item.location && item.location, statusLabel(item)].filter(Boolean).join('  ·  ')}</small>
           </div>
         </div>
         {!!item.folder_names?.length && <div className="scan-result-folder"><FolderOpen size={16} /><span><small>보관 중인 L자파일</small><b>{item.folder_names.join(' · ')}</b></span></div>}
@@ -1633,14 +1633,14 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
         )}
         <InsightView data={insight} />
         {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
-        {item.note && <p className="mat-last-note">📝 {item.note}</p>}
+        {item.note && <p className="mat-last-note">메모 · {item.note}</p>}
         {last?.note && <p className="mat-last-note">지난 학습 메모 · {last.note}</p>}
         <div className="small muted">
           {last ? `지난번 ${shortDay(last.started_at)} · ${last.minutes ?? 0}분${tracksPages && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}
         </div>
         {history && history.length > 1 && (
           <ul className="start-history">
-            {history.slice(1, 4).map((h) => <li key={h.id}><span>{shortDay(h.started_at)}</span><span>{h.minutes ?? 0}분</span>{tracksPages && <span>{span(item, h.page_from, h.page_to)}</span>}{h.note && <span className="muted">📝 {h.note}</span>}</li>)}
+            {history.slice(1, 4).map((h) => <li key={h.id}><span>{shortDay(h.started_at)}</span><span>{h.minutes ?? 0}분</span>{tracksPages && <span>{span(item, h.page_from, h.page_to)}</span>}{h.note && <span className="muted">{h.note}</span>}</li>)}
           </ul>
         )}
         {viaCamera ? (
