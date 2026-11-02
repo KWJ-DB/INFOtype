@@ -1151,20 +1151,23 @@ test('postpone: overdue and today tasks move to tomorrow, untimed again', async 
   assert.equal((await c.post('/api/tasks/postpone', { to: today })).status, 400);
 });
 
-test('supplies: by subject for the next school day, by date, packing, and habits with streaks', async () => {
+test('supplies: same-day subject, academy and date matching, packing, and habits with streaks', async () => {
   const c = new Client(base);
   await c.login();
   const { nextSchoolDay } = await import('../server/routes/daily.js');
-  const day = nextSchoolDay(studyToday());
+  const day = studyToday();
+  assert.equal(nextSchoolDay(day), day);
   const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
   await c.put('/api/timetable', { weekday: wd, period: 1, subject: '체육' });
+  await c.post('/api/recurring-events', { title: '아르키메스', category: '학원', weekday: wd, start_time: '16:00', end_time: '18:00' });
   assert.equal((await c.post('/api/supplies', { title: '체육복' })).status, 400);
   await c.post('/api/supplies', { title: '체육복', subject: '체육' });
+  await c.post('/api/supplies', { title: '학원 준비물', academy: '아르키메스' });
   await c.post('/api/supplies', { title: '미술 재료', date: day });
   await c.post('/api/supplies', { title: '수학 교과서', subject: '수학' });
   const r = (await c.get('/api/supplies')).data;
   assert.equal(r.day, day);
-  assert.deepEqual(r.next.map((x) => x.title).sort(), ['미술 재료', '체육복']);
+  assert.deepEqual(r.next.map((x) => x.title).sort(), ['미술 재료', '체육복', '학원 준비물']);
   assert.equal((await c.post(`/api/supplies/${r.next[0].id}/pack`, { day, packed: true })).status, 200);
   assert.equal((await c.get('/api/supplies')).data.next.filter((x) => x.packed).length, 1);
 
