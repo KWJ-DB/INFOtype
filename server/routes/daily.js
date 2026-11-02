@@ -4,7 +4,7 @@ import { exec, many, one } from '../db/pool.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { sameSubject } from '../lib/classify.js';
 import { uuid } from '../lib/crypto.js';
-import { addDays, todayKST, weekdayOf } from '../lib/dates.js';
+import { addDays, kstTime, toMinutes, todayKST, weekdayOf } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zText, zTitle } from '../lib/validate.js';
 import { withDefaults } from './me.js';
@@ -23,6 +23,21 @@ export function nextSchoolDay(/** @type {string} */ today) {
 
 const LINK_COLS = `l.id, l.supply_id, l.material_id, l.folder_id, l.packed_date::text AS packed_date, l.sort,
   coalesce(m.title, f.name) AS name, coalesce(m.code, f.code) AS code, coalesce(m.location, f.location) AS location`;
+/**
+ * 하루가 끝나면(밤 10시) 가방에 있던 자료는 '스카 사물함'으로 돌아간다. 10시 넘어 내일 것으로 미리 챙긴 건 가방에 남는다.
+ * Runs lazily when 준비물 or 자료함 is opened, so no scheduler is needed.
+ */
+export const BAG = '가방';
+export const LOCKER = '스카 사물함';
+export async function settleBag(/** @type {string} */ userId) {
+  // The latest 10 pm that has passed: today's after 22:00, otherwise yesterday's.
+  const cutoff = toMinutes(kstTime()) >= 22 * 60 ? todayKST() : addDays(todayKST(), -1);
+  const sql = (/** @type {string} */ table) => `UPDATE ${table} SET location=$3, updated_at=now()
+    WHERE user_id=$1 AND location=$4 AND updated_at < (($2::date)::timestamp + interval '22 hours') AT TIME ZONE 'Asia/Seoul'`;
+  await exec(sql('materials'), [userId, cutoff, LOCKER, BAG]).catch(() => 0);
+  await exec(sql('material_folders'), [userId, cutoff, LOCKER, BAG]).catch(() => 0);
+}
+
 /** The 자료 (materials or L-files) each 준비물 holds, with whether each was packed for `day`. */
 async function linksOf(/** @type {string} */ userId, /** @type {string[]} */ ids, /** @type {string} */ day) {
   if (!ids.length) return new Map();
@@ -40,15 +55,25 @@ async function linksOf(/** @type {string} */ userId, /** @type {string[]} */ ids
 }
 
 /** What to bring on `day`: items for a subject/학원/weekday that has it that day, plus items set for that date. */
-export async function suppliesFor(/** @type {string} */ userId, /** @type {string} */ day) {
+/**
+ * `laterToday` (minutes since midnight): today's list — only what is still ahead today: 학원 and other events that
+ * have not ended yet, weekday and dated items. Subjects are left out (those were for this morning).
+ */
+export async function suppliesFor(/** @type {string} */ userId, /** @type {string} */ day, /** @type {number | null} */ laterToday = null) {
   const rows = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, packed_date::text AS packed_date FROM supplies WHERE user_id=$1 ORDER BY created_at', [userId]);
   const blocks = ((await busyForRange(userId, day, day).catch(() => null))?.days[0]?.blocks ?? []).filter((b) => !b.cancelled);
   const lessons = blocks.filter((b) => b.kind === 'lesson').map((b) => String(b.title));
   // 학원 and other weekly events (recurring), by name.
   const norm = (/** @type {string} */ t) => String(t || '').replace(/\s+/g, '').toLowerCase();
-  const weekly = blocks.filter((b) => b.kind === 'recurring' || b.kind === 'external').map((b) => norm(String(b.title)));
+  // 학원 and other events (weekly, this week's changes, calendar), by name; later today only those not over yet.
+  const weekly = blocks
+    .filter((b) => !['lesson', 'meal', 'lunch', 'task', 'session'].includes(b.kind))
+    .filter((b) => laterToday == null || b.end == null || Number(b.end) > laterToday)
+    .map((b) => norm(String(b.title)));
   const due = rows.filter((r) => (r.date ? r.date === day
-    : (r.weekdays?.length && r.weekdays.includes(weekdayOf(day))) || (r.subject && lessons.some((l) => sameSubject(l, r.subject))) || (r.academy && weekly.some((t) => t.includes(norm(r.academy))))));
+    : (r.weekdays?.length && r.weekdays.includes(weekdayOf(day)))
+      || (laterToday == null && r.subject && lessons.some((l) => sameSubject(l, r.subject)))
+      || (r.academy && weekly.some((t) => t.includes(norm(r.academy)) || norm(r.academy).includes(t)))));
   const links = await linksOf(userId, due.map((r) => r.id), day);
   return due.map((r) => {
     const items = links.get(r.id) ?? [];
@@ -58,11 +83,14 @@ export async function suppliesFor(/** @type {string} */ userId, /** @type {strin
 
 router.get('/supplies', async (req, res) => {
   const userId = req.session.userId;
+  await settleBag(userId);
   const today = await todayOf(userId);
-  const day = today;
+  const day = nextSchoolDay(today);
   const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
   const links = await linksOf(userId, all.map((r) => r.id), day);
-  res.json({ day, next: await suppliesFor(userId, day), all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
+  const now = toMinutes(kstTime());
+  const todayList = day === today ? [] : await suppliesFor(userId, today, now);
+  res.json({ day, next: await suppliesFor(userId, day), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
 });
 
 router.post('/supplies', async (req, res) => {
@@ -121,7 +149,14 @@ async function linkForCode(/** @type {string} */ userId, /** @type {string} */ c
     FROM supply_links l JOIN supplies s ON s.id=l.supply_id
     LEFT JOIN materials m ON m.id=l.material_id LEFT JOIN material_folders f ON f.id=l.folder_id
     WHERE l.user_id=$1 AND (l.packed_date IS NULL OR l.packed_date<>$3::date) AND ($4::uuid IS NULL OR l.supply_id=$4::uuid)
-      AND ((m.id IS NOT NULL AND (upper(m.code)=upper($2) OR $2 = ANY(m.alt_codes) OR (m.isbn<>'' AND regexp_replace(upper(m.isbn), '[^0-9X]', '', 'g')=regexp_replace(upper($2), '[^0-9X]', '', 'g') AND length(regexp_replace(upper($2), '[^0-9X]', '', 'g')) IN (10,13))) OR (f.id IS NOT NULL AND upper(f.code)=upper($2)))
+      AND (
+        (m.id IS NOT NULL AND (
+          upper(m.code)=upper($2) OR $2 = ANY(m.alt_codes)
+          OR (m.isbn<>'' AND length(regexp_replace(upper($2), '[^0-9X]', '', 'g')) IN (10,13)
+              AND regexp_replace(upper(m.isbn), '[^0-9X]', '', 'g')=regexp_replace(upper($2), '[^0-9X]', '', 'g'))
+        ))
+        OR (f.id IS NOT NULL AND upper(f.code)=upper($2))
+      )
     ORDER BY l.sort LIMIT 1`, [userId, code, day, supplyId]);
 }
 
@@ -145,11 +180,17 @@ async function packLink(/** @type {string} */ userId, /** @type {string} */ link
 export async function supplyForCode(/** @type {string} */ userId, /** @type {string} */ raw) {
   const code = codeOf(raw);
   if (!code) return null;
-  const day = await todayOf(userId);
-  const dueIds = new Set((await suppliesFor(userId, day)).map((x) => x.id));
-  if (!dueIds.size) return null;
-  const l = await linkForCode(userId, code, day, null);
-  if (!l || !dueIds.has(l.supply_id)) return null;
+  const today = await todayOf(userId);
+  const candidates = [[today, await suppliesFor(userId, today, toMinutes(kstTime()))], [nextSchoolDay(today), null]];
+  /** @type {any} */ let l = null; let day = '';
+  for (const [d, pre] of candidates) {
+    const list = /** @type {any[]} */ (pre ?? await suppliesFor(userId, /** @type {string} */ (d)));
+    const dueIds = new Set(list.map((x) => x.id));
+    if (!dueIds.size) continue;
+    const hit = await linkForCode(userId, code, /** @type {string} */ (d), null);
+    if (hit && dueIds.has(hit.supply_id)) { l = hit; day = /** @type {string} */ (d); break; }
+  }
+  if (!l) return null;
   const count = await one('SELECT count(*)::int AS n, count(*) FILTER (WHERE packed_date = $2::date)::int AS done FROM supply_links WHERE supply_id=$1', [l.supply_id, day]);
   return { id: l.id, title: l.name, supply: l.supply_title, subject: l.subject, day, kind: l.kind, location: String(l.location || ''), total: count?.n ?? 1, done: count?.done ?? 0 };
 }

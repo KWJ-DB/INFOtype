@@ -921,3 +921,9 @@ html body .supply-pick__row[aria-pressed='true'] { background: color-mix(in srgb
 .pack-scan__err.ok { color: #1f7a3a; font-weight: 650; }
 /* 할 일: 자료함 자료 연결 목록이 창 안에서 스크롤되게 */
 html body .dialog .stack-sm .field > .list { max-height: 260px !important; overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+
+/* 마무리: 내일 준비물 미리 챙기기 */
+.wrap-supplies { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, #34c759 8%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #34c759 22%, transparent); }
+.wrap-supplies ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
+.wrap-supplies small { color: var(--muted); }
+.wrap-supplies .btn { justify-self: start; }

@@ -154,6 +154,7 @@ router.post('/labels/batch', async (req, res) => {
 });
 
 router.get('/', async (req, res) => {
+  await (await import('./daily.js')).settleBag(req.session.userId);
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
 });
 
@@ -865,6 +866,7 @@ const folderPatchFields = folderFields.omit({ reserved_code: true }).partial();
 
 /** Subject-specific physical L-files: a folder can contain many catalogued papers and books. */
 router.get('/folders', async (req, res) => {
+  await (await import('./daily.js')).settleBag(req.session.userId);
   res.json(await many(
     `SELECT f.id, f.code, f.name, f.subject, f.color, f.location, f.note, f.created_at, f.updated_at,
             count(i.material_id)::int AS item_count

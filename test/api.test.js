@@ -1849,7 +1849,7 @@ test('supplies shows items due today, including academy-day items', async () => 
 
   const academy = await c.post('/api/recurring-events', {
     title: '아르키매스 수학학원', category: '학원', weekday,
-    start_time: '17:00', end_time: '18:00',
+    start_time: '23:00', end_time: '23:59',
   });
   assert.equal(academy.status, 201);
 
@@ -1860,9 +1860,10 @@ test('supplies shows items due today, including academy-day items', async () => 
 
   const result = await c.get('/api/supplies');
   assert.equal(result.status, 200);
-  assert.equal(result.data.day, today);
-  assert.ok(result.data.next.some((x) => x.id === supply.data.id), 'academy preparation appears on the academy day');
-  assert.ok(result.data.next.some((x) => x.id === dated.data.id), 'one-off preparation appears on its selected day');
+  // Today's list: what is still ahead today (the academy later on, today's dated item).
+  assert.equal(result.data.today.day, today);
+  assert.ok(result.data.today.items.some((x) => x.id === supply.data.id), 'academy preparation appears on the academy day');
+  assert.ok(result.data.today.items.some((x) => x.id === dated.data.id), 'one-off preparation appears on its selected day');
 });
 
 

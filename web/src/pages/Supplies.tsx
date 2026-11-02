@@ -11,7 +11,7 @@ import { DateInput } from '../components/DateTimeInput';
 type Link = { id: string; kind: 'material' | 'folder'; name: string; code: string; location: string; packed: boolean };
 type Item = { id: string; title: string; subject: string; academy?: string; weekdays?: number[]; packed?: boolean; date?: string | null; items?: Link[] };
 type Pick = { id: string; title: string; sub: string; kind: 'material' | 'folder' };
-type Data = { day: string; next: Item[]; all: Item[] };
+type Data = { day: string; next: Item[]; today?: { day: string; items: Item[] }; all: Item[] };
 
 /** 준비물: tell it once ("체육 → 체육복") and it shows up the day before that class. 자료 are packed by scanning each label. */
 export default function Supplies() {
@@ -28,7 +28,7 @@ export default function Supplies() {
   const academyNames = [...new Set((academies ?? []).map((a) => a.title))];
   const [picked, setPicked] = useState<string[]>([]);
   const [q, setQ] = useState('');
-  const [scanFor, setScanFor] = useState<Item | null>(null);
+  const [scanFor, setScanFor] = useState<(Item & { day: string }) | null>(null);
   const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = useRef(false);
   const { data: picks } = useQuery({
@@ -51,9 +51,33 @@ export default function Supplies() {
   }
 
   // The scan dialog follows the live list, so each scanned 자료 ticks off in place.
-  const scanning = scanFor ? data?.next.find((x) => x.id === scanFor.id) ?? scanFor : null;
+  const scanning = scanFor ? { ...([...(data?.next ?? []), ...(data?.today?.items ?? [])].find((x) => x.id === scanFor.id) ?? scanFor), day: scanFor.day } : null;
+  const scanDay = scanFor?.day ?? '';
   const scanItems = scanning?.items ?? [];
   const scanDone = scanItems.filter((x) => x.packed).length;
+
+  function renderList(list: Item[], day: string) {
+    return (
+        <div className="list">
+            {list.map((x) => {
+              const links = x.items ?? [];
+              const done = links.filter((l) => l.packed).length;
+              return (
+                <label key={x.id} className="list-row supply-row" style={{ cursor: 'pointer' }}>
+                  {links.length
+                    ? <input type="checkbox" checked={Boolean(x.packed)} title="체크하면 카메라가 열려요. 자료 라벨을 하나씩 찍어요" onChange={(e) => { if (e.target.checked || !x.packed) { setScanMsg(null); setScanFor({ ...x, day }); } else void run(() => post(`/api/supplies/${x.id}/pack`, { day: day, packed: false })).then(() => refetch()); }} />
+                    : <input type="checkbox" checked={Boolean(x.packed)} onChange={async (e) => { if (await run(() => post(`/api/supplies/${x.id}/pack`, { day: day, packed: e.target.checked }))) refetch(); }} />}
+                  <div className="grow">
+                    <div className="title" style={x.packed ? { textDecoration: 'line-through', opacity: .6 } : undefined}>{x.title}</div>
+                    <div className="meta">{[x.subject || x.academy, links.length ? (x.packed ? '가방에 다 넣었어요' : `자료 ${done}/${links.length} · 체크하고 라벨 찍기`) : ''].filter(Boolean).join(' · ')}</div>
+                    {links.length > 1 && <div className="supply-chips">{links.map((l) => <span key={l.id} data-on={l.packed || undefined}>{l.packed && <Check />}{l.name}</span>)}</div>}
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+    );
+  }
 
   return (
     <div className="page page-narrow">
@@ -64,30 +88,18 @@ export default function Supplies() {
         </div>
       </div>
 
+      {!!data?.today?.items.length && (
+        <section className="panel panel-flush supply-today">
+          <div className="panel-head"><h2>오늘 이따 챙길 것</h2><span className="small muted">{longDate(data.today.day)}</span></div>
+          {renderList(data.today.items, data.today.day)}
+        </section>
+      )}
+
       <section className="panel panel-flush">
-        <div className="panel-head"><h2>{data ? `${longDate(data.day)} 오늘 챙길 것` : '오늘 챙길 것'}</h2></div>
+        <div className="panel-head"><h2>{data ? `${longDate(data.day)} 챙길 것` : '다음 등교일 챙길 것'}</h2>{data && <span className="small muted">미리 챙겨 두면 위치가 ‘가방’으로 바뀌어요</span>}</div>
         {isLoading ? <div className="panel-pad"><Skeleton h={90} /></div> : !data?.next.length ? (
-          <Empty icon={<Backpack />} title="챙길 게 없어요">오늘 수업·학원 일정과 날짜에 맞는 준비물이 없어요.</Empty>
-        ) : (
-          <div className="list">
-            {data.next.map((x) => {
-              const links = x.items ?? [];
-              const done = links.filter((l) => l.packed).length;
-              return (
-                <label key={x.id} className="list-row supply-row" style={{ cursor: 'pointer' }}>
-                  {links.length
-                    ? <input type="checkbox" checked={Boolean(x.packed)} title="체크하면 카메라가 열려요. 자료 라벨을 하나씩 찍어요" onChange={(e) => { if (e.target.checked || !x.packed) { setScanMsg(null); setScanFor(x); } else void run(() => post(`/api/supplies/${x.id}/pack`, { day: data.day, packed: false })).then(() => refetch()); }} />
-                    : <input type="checkbox" checked={Boolean(x.packed)} onChange={async (e) => { if (await run(() => post(`/api/supplies/${x.id}/pack`, { day: data.day, packed: e.target.checked }))) refetch(); }} />}
-                  <div className="grow">
-                    <div className="title" style={x.packed ? { textDecoration: 'line-through', opacity: .6 } : undefined}>{x.title}</div>
-                    <div className="meta">{[x.subject || x.academy, links.length ? (x.packed ? '가방에 다 넣었어요' : `자료 ${done}/${links.length} · 체크하고 라벨 찍기`) : ''].filter(Boolean).join(' · ')}</div>
-                    {links.length > 1 && <div className="supply-chips">{links.map((l) => <span key={l.id} data-on={l.packed || undefined}>{l.packed && <Check />}{l.name}</span>)}</div>}
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        )}
+          <Empty icon={<Backpack />} title="챙길 게 없어요">다음 등교일 수업·학원 일정과 날짜에 맞는 준비물이 없어요.</Empty>
+        ) : renderList(data.next, data.day)}
       </section>
 
       <section className="panel panel-flush">
@@ -153,7 +165,7 @@ export default function Supplies() {
           </div>
         </section>
       )}
-      {scanning && data && (
+      {scanning && data && scanDay && (
         <Dialog title="자료 찍어서 챙기기" onClose={() => setScanFor(null)} className="pack-scan">
           <div className="pack-scan__head"><Backpack /><div><b>{scanning.title}</b><small>{scanItems.length > 1 ? `자료 ${scanItems.length}개를 하나씩 찍어요 · ${scanDone}/${scanItems.length} 챙김` : '라벨 QR을 비추면 챙기고, 위치를 ‘가방’으로 바꿔요'}</small></div></div>
           {scanItems.length > 1 && <div className="pack-scan__list">{scanItems.map((l) => <span key={l.id} data-on={l.packed || undefined}><i>{l.packed && <Check />}</i>{l.name}</span>)}</div>}
@@ -161,7 +173,7 @@ export default function Supplies() {
             if (busy.current) return;
             busy.current = true;
             try {
-              const r = await post<{ complete: boolean; done: number; total: number; name: string }>(`/api/supplies/${scanning.id}/pack-scan`, { day: data.day, code });
+              const r = await post<{ complete: boolean; done: number; total: number; name: string }>(`/api/supplies/${scanning.id}/pack-scan`, { day: scanDay, code });
               await refetch();
               if (r.complete) { scanBurst(scanning.title, 'pack'); setScanFor(null); }
               else setScanMsg({ ok: true, text: `${r.name} 챙겼어요 · ${r.done}/${r.total}` });
