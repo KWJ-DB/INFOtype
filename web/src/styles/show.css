@@ -819,3 +819,69 @@ html body .scan-burst .sb-spin { position: absolute; inset: 0; width: auto; heig
 html body .scan-burst .sb-spin::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 5px rgba(255,255,255,.08); }
 @keyframes sbRingSpin { to { transform: rotate(360deg); } }
 @keyframes sbRingOut { to { opacity: 0; } }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   사이트 전체 모션 v1 — transform·opacity만 써서 가볍게, 짧게(0.2~0.5s), 한 번만.
+   페이지가 바뀌면 내용이 살짝 떠오르고, 패널은 차례로, 누르는 건 눌린 느낌으로.
+   ───────────────────────────────────────────────────────────────────────────── */
+:root { --ease-out: cubic-bezier(.16, .84, .24, 1); --ease-spring: cubic-bezier(.2, 1.25, .35, 1); }
+@keyframes ux-rise { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+@keyframes ux-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ux-pop { 0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(.97); } 100% { opacity: 1; transform: none; } }
+@keyframes ux-sheet { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+@keyframes ux-toast { 0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(.96); } 100% { opacity: 1; transform: none; } }
+@keyframes ux-check { 0% { transform: scale(.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+/* 페이지 진입: 제목 → 패널들이 차례로 */
+html body .main > .page > * { animation: ux-rise .42s var(--ease-out) both; }
+html body .main > .page > :nth-child(1) { animation-delay: 0s; }
+html body .main > .page > :nth-child(2) { animation-delay: .04s; }
+html body .main > .page > :nth-child(3) { animation-delay: .08s; }
+html body .main > .page > :nth-child(4) { animation-delay: .12s; }
+html body .main > .page > :nth-child(5) { animation-delay: .16s; }
+html body .main > .page > :nth-child(n+6) { animation-delay: .2s; }
+html body .main > .page .layout-2 > *, html body .main > .page .grid-2 > .panel, html body .main > .page .stats > * { animation: ux-rise .45s var(--ease-out) both; }
+html body .main > .page .layout-2 > :nth-child(2), html body .main > .page .stats > :nth-child(2) { animation-delay: .06s; }
+html body .main > .page .stats > :nth-child(3) { animation-delay: .1s; }
+html body .main > .page .stats > :nth-child(4) { animation-delay: .14s; }
+
+/* 창: 배경은 흐려지며, 창은 살짝 튀어 오르며 (폰에서는 아래에서 올라옴) */
+html body .overlay { animation: ux-fade .2s ease-out both; }
+html body .overlay > .dialog { animation: ux-pop .34s var(--ease-spring) both; }
+@media (max-width: 640px) { html body .overlay > .dialog { animation: ux-sheet .38s var(--ease-out) both; } }
+
+/* 알림: 아래에서 톡 */
+html body .toast { animation: ux-toast .32s var(--ease-spring) both; }
+
+/* 누르는 것: 눌리는 느낌, 마우스는 살짝 떠오름 */
+html body .btn, html body .icon-btn, html body .segmented > button, html body .nav-link, html body .tab-link, html body .home-day-pill, html body .chip {
+  transition: transform .16s var(--ease-spring), background-color .18s ease, box-shadow .2s ease, color .18s ease;
+}
+html body .btn:active:not(:disabled), html body .icon-btn:active, html body .segmented > button:active, html body .home-day-pill:active, html body .chip:active { transform: scale(.96); }
+@media (hover: hover) {
+  html body .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  html body .btn:active:not(:disabled) { transform: scale(.97); }
+  html body .panel, html body .home-agenda-row, html body .mat-card, html body .memo, html body .proj-row { transition: box-shadow .22s ease, transform .22s var(--ease-out); }
+  html body .home-agenda-row:hover, html body .memo:hover { transform: translateY(-2px); }
+}
+
+/* 체크: 톡 튀면서 */
+html body input[type='checkbox']:checked, html body .task-check[aria-checked='true'] { animation: ux-check .3s var(--ease-spring); }
+html body .task.done .task-title { transition: color .25s ease, opacity .25s ease; }
+
+/* 사이드바 선택: 부드럽게 */
+html body .nav-link[aria-current='page'] { transition: background-color .25s ease, box-shadow .25s ease; }
+
+/* 스켈레톤: 더 은은한 빛 */
+html body .skeleton { background: linear-gradient(100deg, var(--sunken) 30%, color-mix(in srgb, var(--surface) 85%, var(--sunken)) 50%, var(--sunken) 70%); background-size: 220% 100%; animation: shimmer 1.4s infinite linear; }
+
+/* 움직임 줄이기 설정이면 전부 멈춤 */
+@media (prefers-reduced-motion: reduce) {
+  html body .main > .page *, html body .overlay, html body .overlay > .dialog, html body .toast, html body input[type='checkbox'], html body .task-check { animation: none !important; }
+  html body .btn, html body .icon-btn { transition: none !important; }
+}
+/* 빠른 할 일 추가: 제목 한 줄, 아래 줄은 날짜 · 걸리는 시간 · 추가 (겹치지 않게 칸으로) */
+html body form.quick-add { display: grid !important; grid-template-columns: minmax(0, 1fr) 108px auto; gap: 8px; align-items: center; }
+html body form.quick-add > .input.grow { grid-column: 1 / -1; min-width: 0; width: 100%; }
+html body form.quick-add > .dt-input { max-width: none; min-width: 0; width: 100%; flex: none; }
+html body form.quick-add > .quick-min { width: 100% !important; min-width: 0; flex: none !important; }
