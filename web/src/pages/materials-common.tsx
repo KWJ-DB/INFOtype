@@ -188,10 +188,9 @@ export function TodayPlanList({ data, onOpen }: { data: TodayPlan | undefined; o
 }
 
 
-/** 밤 11시~새벽 1시: 바코드를 찍으면 무엇이든 먼저 "어디로 옮길까요?"를 물어요. */
-export function isMoveNight(d = new Date()) {
-  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hourCycle: 'h23' }).format(d));
-  return h >= 23 || h < 1;
+/** 밤에 위치를 묻는 창은 쓰지 않아요: 밤 10시가 지나면 가방에 있던 건 알아서 '스카 사물함'으로 바뀌어요 (서버). */
+export function isMoveNight(_d = new Date()) {
+  return false;
 }
 
 export type WhereInfo = { kind: 'material' | 'folder'; id: string; name: string; location: string };
