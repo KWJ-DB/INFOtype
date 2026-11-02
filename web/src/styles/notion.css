@@ -3071,3 +3071,88 @@ button.tp-row:hover { background: var(--surface-2); }
 @keyframes pad-launch-pop { 0% { opacity:0; transform:translateY(20px) scale(.92); } 70% { transform:translateY(-3px) scale(1.015); } 100% { opacity:1; transform:translateY(0) scale(1); } }
 @keyframes pad-launch-orbit { 0%,100% { box-shadow:0 0 0 8px rgba(118,155,214,.10),0 0 0 0 rgba(118,155,214,0); } 50% { box-shadow:0 0 0 12px rgba(118,155,214,.13),0 0 0 22px rgba(118,155,214,.04); } }
 @media (prefers-reduced-motion:reduce) { .all-menu-dialog,.pad-launch-card,.pad-launch-overlay,.pad-launch-orbit { animation:none !important; } }
+
+
+/* Scan: roomy, independently scrolling list with a persistent camera action. */
+.scan-page .scan-pick-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: min(72dvh, 680px);
+  max-height: calc(100dvh - 150px);
+  min-height: 280px;
+  overflow: hidden;
+  gap: 14px;
+}
+.scan-page .scan-pick-title {
+  flex: none;
+  font-size: clamp(18px, 4.5vw, 22px);
+  line-height: 1.35;
+}
+.scan-page .scan-pick-card .scan-pick {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  gap: 10px;
+  padding: 2px 3px 8px 1px;
+}
+.scan-page .scan-pick-card .scan-pick button {
+  box-sizing: border-box;
+  min-height: 88px;
+  flex: none;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  align-items: center;
+}
+.scan-page .scan-pick-card .scan-pick button > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scan-page .scan-pick-card .scan-pick button b {
+  font-size: 16px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.scan-page .scan-pick-card .scan-pick button small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.scan-page .scan-pick-card .scan-pick button > svg {
+  flex: none;
+  width: 18px;
+  color: var(--muted);
+}
+.scan-page .scan-pick-card .scan-pick .mat-cover,
+.scan-page .scan-pick-card .scan-pick .mat-icon {
+  width: 58px;
+  flex: none;
+}
+.scan-page .scan-pick-card .scan-pick-action {
+  flex: none;
+  position: sticky;
+  bottom: 0;
+  min-height: 54px;
+  margin-top: 2px;
+  background: var(--surface);
+  box-shadow: 0 -8px 18px color-mix(in srgb, var(--surface) 88%, transparent);
+}
+@media (max-width: 640px) {
+  .scan-page .scan-pick-card {
+    height: min(72dvh, 680px);
+    max-height: calc(100dvh - 138px);
+  }
+  .scan-page .scan-pick-card .scan-pick button { min-height: 92px; }
+  .scan-page .scan-pick-card .scan-pick .mat-cover,
+  .scan-page .scan-pick-card .scan-pick .mat-icon { width: 64px; }
+}
