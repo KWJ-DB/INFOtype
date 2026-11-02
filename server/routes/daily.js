@@ -59,7 +59,7 @@ export async function suppliesFor(/** @type {string} */ userId, /** @type {strin
 router.get('/supplies', async (req, res) => {
   const userId = req.session.userId;
   const today = await todayOf(userId);
-  const day = nextSchoolDay(today);
+  const day = today;
   const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
   const links = await linksOf(userId, all.map((r) => r.id), day);
   res.json({ day, next: await suppliesFor(userId, day), all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
@@ -145,7 +145,7 @@ async function packLink(/** @type {string} */ userId, /** @type {string} */ link
 export async function supplyForCode(/** @type {string} */ userId, /** @type {string} */ raw) {
   const code = codeOf(raw);
   if (!code) return null;
-  const day = nextSchoolDay(await todayOf(userId));
+  const day = await todayOf(userId);
   const dueIds = new Set((await suppliesFor(userId, day)).map((x) => x.id));
   if (!dueIds.size) return null;
   const l = await linkForCode(userId, code, day, null);
