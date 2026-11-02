@@ -6,7 +6,7 @@ import { addDays, isValidDate, todayKST } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
-import { ensureRoutineTasks } from '../lib/routines.js';
+import { ensureRoutineTasks, setRoutineBooks } from '../lib/routines.js';
 import { ensureMaterialTasks } from './materials.js';
 import { nextOccurrence } from '../lib/study.js';
 import { busyForRange } from './schedule.js';
@@ -171,14 +171,8 @@ router.patch('/routines/:id', async (req, res) => {
   const userId = req.session.userId;
   const b = parse(z.object({ material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional() }), req.body);
   const books = await ownBooks(userId, b.material_ids ?? (b.material_id ? [b.material_id] : []));
-  const row = await one('UPDATE task_routines SET material_id=$3, material_ids=$4 WHERE id=$1 AND user_id=$2 RETURNING id, title, weekdays, duration_minutes, category, material_ids', [req.params.id, userId, books[0] ?? null, books]);
+  const row = await setRoutineBooks(userId, req.params.id, books);
   if (!row) throw notFound('반복 숙제를 찾을 수 없어요.');
-  // Upcoming days whose range is not written yet are made again with the new books; filled-in ones stay.
-  const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
-  await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND completed=false AND material_page_to IS NULL AND due_date >= $3
-    AND (material_id IS NULL OR NOT (material_id = ANY($4::uuid[])))`, [userId, row.id, today, books]);
-  await exec('DELETE FROM routine_runs WHERE routine_id=$1 AND date >= $2', [row.id, today]);
-  await ensureRoutineTasks(userId);
   res.json(row);
 });
 

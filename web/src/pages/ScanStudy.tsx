@@ -34,6 +34,8 @@ type Client = {
   places: () => Promise<string[]>;
   move: (code: string, location: string) => Promise<WhereInfo>;
   homework: (id: string) => Promise<Homework>;
+  routines: () => Promise<{ id: string; title: string }[]>;
+  linkRoutine: (id: string, routineId: string) => Promise<Homework>;
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string }) => Promise<{ title: string; nth: number }>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null };
@@ -62,6 +64,8 @@ function makeClient(token?: string): Client {
       places: () => get<string[]>('/api/materials/places'),
       move: (code, location) => post<WhereInfo>('/api/materials/move', { code, location }),
       homework: (id) => get<Homework>(`/api/materials/${id}/homework`),
+      routines: () => get<{ id: string; title: string }[]>('/api/materials/routines-for-scan'),
+      linkRoutine: (id, routineId) => post<Homework>(`/api/materials/${id}/homework/routine`, { routine_id: routineId }),
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
     };
   }
@@ -90,6 +94,8 @@ function makeClient(token?: string): Client {
     places: () => call<string[]>({ action: 'places' }),
     move: (code, location) => call<WhereInfo>({ action: 'move', code, location }),
     homework: (id) => call<Homework>({ action: 'homework', id }),
+    routines: () => call<{ id: string; title: string }[]>({ action: 'routines' }),
+    linkRoutine: (id, routineId) => call<Homework>({ action: 'routine-link', id, routine_id: routineId }),
     assign: (id, body) => call({ action: 'assign', id, ...body }),
   };
 }
@@ -494,14 +500,27 @@ function HomeworkBlock({ item }: { item: Material }) {
   const [note, setNote] = useState('');
   const [due, setDue] = useState(tomorrowKST());
   const [saved, setSaved] = useState(false);
+  const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   if (!hw) return null;
-  if (hw.current) {
+  if (hw.current && !open) {
     const t = hw.current;
-    return <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title.replace(/^📝\s*/, '')}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small></div>;
+    return (
+      <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title.replace(/^📝\s*/, '')}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
+        <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>📝 다음 숙제 적기</button>
+      </div>
+    );
   }
   const fill = hw.fill ?? null;
   const isSeries = Boolean(hw.series || hw.routine || fill);
-  if (!isSeries && !open) return <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>📝 이 책으로 숙제 받았어요</button>;
+  if (!isSeries && !open) return (
+    <div className="hw-card is-next">
+      <span className="hw-card__tag">숙제</span>
+      <b>이 책 숙제가 있어요?</b>
+      {!!routines?.length && <><small>반복 숙제에 이 책을 넣으면, 찍을 때마다 그날 숙제 범위를 적어요.</small>
+        <div className="chips">{routines.map((r) => <button type="button" key={r.id} className="chip" onClick={async () => { const h = await run(() => client.linkRoutine(item.id, r.id)); if (h) { qc.setQueryData(['material-homework', item.id], h); void qc.invalidateQueries({ queryKey: ['tasks'] }); } }}>🔁 {r.title}에 넣기</button>)}</div></>}
+      <button type="button" className="btn btn-sm hw-add" onClick={() => setOpen(true)}>📝 한 번만 받은 숙제 적기</button>
+    </div>
+  );
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;

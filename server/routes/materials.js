@@ -593,6 +593,19 @@ export const scanActions = {
     );
     return { id: tid, title, due_date: b.due_date, nth: Number(row?.count ?? 0) + 1 };
   },
+  /** 반복 숙제 list, to tie the scanned book to one right from the scan. */
+  routines(/** @type {string} */ userId) {
+    return many('SELECT id, title, weekdays FROM task_routines WHERE user_id=$1 ORDER BY created_at', [userId]);
+  },
+  async linkRoutine(/** @type {string} */ userId, /** @type {string} */ routineId, /** @type {string} */ id) {
+    if (!isId(id) || !isId(routineId)) throw notFound('찾을 수 없어요.');
+    if (!(await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2', [id, userId]))) throw notFound('자료를 찾을 수 없어요.');
+    const r = await one('SELECT material_ids FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, userId]);
+    if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
+    const { setRoutineBooks } = await import('../lib/routines.js');
+    await setRoutineBooks(userId, routineId, [...new Set([...(r.material_ids ?? []), id])]);
+    return this.homework(userId, id);
+  },
   /** 단원 of an item, in order. */
   async units(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
@@ -617,6 +630,8 @@ export const scanActions = {
   },
 };
 
+router.get('/routines-for-scan', async (req, res) => { res.json(await scanActions.routines(req.session.userId)); });
+router.post('/:id/homework/routine', async (req, res) => { res.json(await scanActions.linkRoutine(req.session.userId, String(req.body?.routine_id || ''), req.params.id)); });
 router.get('/:id/homework', async (req, res) => { res.json(await scanActions.homework(req.session.userId, req.params.id)); });
 router.post('/:id/homework', async (req, res) => { res.status(201).json(await scanActions.assign(req.session.userId, req.params.id, req.body)); });
 router.get('/active', async (req, res) => { res.json(await scanActions.active(req.session.userId)); });

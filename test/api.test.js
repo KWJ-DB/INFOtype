@@ -1971,3 +1971,16 @@ test('반복 숙제 with several books: one task per book each day, each filled 
   assert.ok((await c.get(`/api/materials/${b.id}/homework`)).data.fill);
   assert.equal((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).material_titles.length, 2);
 });
+
+test('a scanned book can be put into a 반복 숙제 right from the scan', async () => {
+  const c = new Client(base);
+  await c.login();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '스캔 연결 책', pages_total: 50 })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '수학학원', weekdays: [0, 1, 2, 3, 4, 5, 6] })).data;
+  assert.ok((await c.get('/api/materials/routines-for-scan')).data.some((x) => x.id === r.id));
+  const hw = await c.post(`/api/materials/${book.id}/homework/routine`, { routine_id: r.id });
+  assert.equal(hw.status, 200);
+  assert.equal(hw.data.routine.title, '수학학원');
+  assert.ok(hw.data.fill);
+  assert.equal(hw.data.ask, true);
+});

@@ -55,3 +55,15 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
     busy.delete(userId);
   }
 }
+
+/** Set the books of a 반복 숙제. Upcoming days whose range is not written yet are made again with the new books; filled-in ones stay. */
+export async function setRoutineBooks(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string[]} */ books) {
+  const row = await one('UPDATE task_routines SET material_id=$3, material_ids=$4 WHERE id=$1 AND user_id=$2 RETURNING id, title, weekdays, duration_minutes, category, material_ids', [id, userId, books[0] ?? null, books]);
+  if (!row) return null;
+  const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
+  await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND completed=false AND material_page_to IS NULL AND due_date >= $3
+    AND (material_id IS NULL OR NOT (material_id = ANY($4::uuid[])))`, [userId, row.id, today, books]);
+  await exec('DELETE FROM routine_runs WHERE routine_id=$1 AND date >= $2', [row.id, today]);
+  await ensureRoutineTasks(userId);
+  return row;
+}
