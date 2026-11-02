@@ -448,6 +448,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       </div>
       <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>
       {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} limit={limit || undefined} finishLabel={limit ? '제출하기' : undefined} onFinish={limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
+      <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {isBook ? (
         <form className="run-page" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: shownPage }); }}>
