@@ -1864,3 +1864,19 @@ test('supplies shows items due today, including academy-day items', async () => 
   assert.ok(result.data.next.some((x) => x.id === supply.data.id), 'academy preparation appears on the academy day');
   assert.ok(result.data.next.some((x) => x.id === dated.data.id), 'one-off preparation appears on its selected day');
 });
+
+
+test('supplies: ISBN barcode also packs a linked book', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const isbn = '9788967471234';
+  const book = (await c.post('/api/materials', { kind: 'book', title: 'ISBN 교재', isbn: '978-89-6747-1234' })).data;
+  const made = await c.post('/api/supplies', { date: today, links: ['m:' + book.id] });
+  assert.equal(made.status, 201);
+  const scanned = await c.post(`/api/supplies/${made.data.id}/pack-scan`, { day: today, code: isbn });
+  assert.equal(scanned.status, 200);
+  assert.equal(scanned.data.complete, true);
+  assert.equal(scanned.data.name, 'ISBN 교재');
+  assert.equal((await c.get('/api/materials')).data.find((m) => m.id === book.id).location, '가방');
+});
