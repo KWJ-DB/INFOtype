@@ -15,10 +15,9 @@ const todayOf = async (/** @type {string} */ userId) => todayKST(withDefaults(us
 
 /* 준비물 ------------------------------------------------------------------------ */
 
-/** The next day with classes: tomorrow, or Monday from Friday and the weekend. */
+/** The current study day. Supplies are shown on the day they are needed, not the previous day. */
 export function nextSchoolDay(/** @type {string} */ today) {
-  const wd = weekdayOf(today);
-  return addDays(today, wd === 5 ? 3 : wd === 6 ? 2 : 1);
+  return today;
 }
 
 const LINK_COLS = `l.id, l.supply_id, l.material_id, l.folder_id, l.packed_date::text AS packed_date, l.sort,
@@ -46,9 +45,9 @@ export async function suppliesFor(/** @type {string} */ userId, /** @type {strin
   const lessons = blocks.filter((b) => b.kind === 'lesson').map((b) => String(b.title));
   // 학원 and other weekly events (recurring), by name.
   const norm = (/** @type {string} */ t) => String(t || '').replace(/\s+/g, '').toLowerCase();
-  const weekly = blocks.filter((b) => b.kind === 'recurring' || b.kind === 'external').map((b) => norm(String(b.title)));
+  const weekly = blocks.filter((b) => b.kind === 'recurring' || b.kind === 'external').map((b) => norm(String(b.title))).filter(Boolean);
   const due = rows.filter((r) => (r.date ? r.date === day
-    : (r.weekdays?.length && r.weekdays.includes(weekdayOf(day))) || (r.subject && lessons.some((l) => sameSubject(l, r.subject))) || (r.academy && weekly.some((t) => t.includes(norm(r.academy))))));
+    : (r.weekdays?.length && r.weekdays.includes(weekdayOf(day))) || (r.subject && lessons.some((l) => sameSubject(l, r.subject))) || (r.academy && weekly.some((t) => { const a = norm(r.academy); return a && (t.includes(a) || a.includes(t)); }))));
   const links = await linksOf(userId, due.map((r) => r.id), day);
   return due.map((r) => {
     const items = links.get(r.id) ?? [];
@@ -59,7 +58,7 @@ export async function suppliesFor(/** @type {string} */ userId, /** @type {strin
 router.get('/supplies', async (req, res) => {
   const userId = req.session.userId;
   const today = await todayOf(userId);
-  const day = nextSchoolDay(today);
+  const day = today;
   const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
   const links = await linksOf(userId, all.map((r) => r.id), day);
   res.json({ day, next: await suppliesFor(userId, day), all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
@@ -139,7 +138,7 @@ async function packLink(/** @type {string} */ userId, /** @type {string} */ link
 }
 
 /**
- * A scanned label that is one of the next school day's 준비물 자료 (not packed yet), or null so the scan goes on as usual.
+ * A scanned label that is one of today's 준비물 자료 (not packed yet), or null so the scan goes on as usual.
  * `id` is the link to pack.
  */
 export async function supplyForCode(/** @type {string} */ userId, /** @type {string} */ raw) {
