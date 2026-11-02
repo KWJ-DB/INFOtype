@@ -110,6 +110,21 @@ export async function packSupply(/** @type {string} */ userId, /** @type {string
   return { ok: true, location: '가방' };
 }
 
+/** 준비물 page: checked → camera → this label. It must be the label of that 준비물's material or L-file. */
+router.post('/supplies/:id/pack-scan', async (req, res) => {
+  const userId = req.session.userId;
+  const b = parse(z.object({ day: zDate, code: z.string().trim().min(1).max(400) }), req.body);
+  const code = codeOf(b.code);
+  const s = await one('SELECT id, material_id, folder_id FROM supplies WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  if (!s) throw notFound('준비물을 찾을 수 없어요.');
+  if (!s.material_id && !s.folder_id) throw badRequest('자료함에 연결된 준비물이 아니에요.');
+  const ok = s.material_id
+    ? await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2 AND (upper(code)=upper($3) OR $3 = ANY(alt_codes))', [s.material_id, userId, code])
+    : await one('SELECT 1 FROM material_folders WHERE id=$1 AND user_id=$2 AND upper(code)=upper($3)', [s.folder_id, userId, code]);
+  if (!ok) throw badRequest(s.material_id ? '이 준비물의 라벨이 아니에요. 다른 라벨을 찍었어요.' : '이 L자파일의 라벨이 아니에요. 다른 라벨을 찍었어요.');
+  res.json(await packSupply(userId, s.id, b.day));
+});
+
 router.get('/supplies/for-code/:code', async (req, res) => { res.json(await supplyForCode(req.session.userId, req.params.code)); });
 router.post('/supplies/:id/pack-code', async (req, res) => {
   const b = parse(z.object({ day: zDate }), req.body);

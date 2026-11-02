@@ -885,3 +885,7 @@ html body form.quick-add { display: grid !important; grid-template-columns: minm
 html body form.quick-add > .input.grow { grid-column: 1 / -1; min-width: 0; width: 100%; }
 html body form.quick-add > .dt-input { max-width: none; min-width: 0; width: 100%; flex: none; }
 html body form.quick-add > .quick-min { width: 100% !important; min-width: 0; flex: none !important; }
+/* 덜 버벅이게: 큰 흐림 효과를 가볍게 (아이패드·폰에서 흐림이 가장 무거움) */
+html body .overlay { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+html body .scan-burst { -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2); }
+@media (max-width: 1024px) { html body .overlay { backdrop-filter: none; -webkit-backdrop-filter: none; } }

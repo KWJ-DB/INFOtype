@@ -37,42 +37,6 @@ async function nativeDetector(): Promise<Detector | null> {
   }
 }
 
-async function zxingReader() {
-  const lib = await import('@zxing/library');
-  const { HTMLCanvasElementLuminanceSource } = await import('@zxing/browser');
-  const hints = new Map();
-  hints.set(lib.DecodeHintType.POSSIBLE_FORMATS, [
-    lib.BarcodeFormat.QR_CODE, lib.BarcodeFormat.CODE_128, lib.BarcodeFormat.EAN_13, lib.BarcodeFormat.EAN_8,
-    lib.BarcodeFormat.CODE_39, lib.BarcodeFormat.UPC_A, lib.BarcodeFormat.DATA_MATRIX,
-  ]);
-  const makeReader = (tryHarder: boolean, onlyQr = false) => {
-    const reader = new lib.MultiFormatReader();
-    const readerHints = new Map(hints);
-    if (onlyQr) readerHints.set(lib.DecodeHintType.POSSIBLE_FORMATS, [lib.BarcodeFormat.QR_CODE]);
-    if (tryHarder) readerHints.set(lib.DecodeHintType.TRY_HARDER, true);
-    reader.setHints(readerHints);
-    return (canvas: HTMLCanvasElement): string | null => {
-      try {
-        const bitmap = new lib.BinaryBitmap(new lib.HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
-        return reader.decode(bitmap).getText();
-      } catch {
-        return null; // nothing in this frame
-      } finally {
-        reader.reset();
-      }
-    };
-  };
-  // Keep the normal reader light for the live preview. On periodic full-resolution
-  // frames, use TRY_HARDER and a QR-only fallback for tiny printed QR labels.
-  const fast = makeReader(false);
-  const thorough = makeReader(true);
-  const qrThorough = makeReader(true, true);
-  return (canvas: HTMLCanvasElement, tryHarder = false, qrOnlyFallback = false): string | null => {
-    const found = (tryHarder ? thorough : fast)(canvas);
-    return found || (qrOnlyFallback ? qrThorough(canvas) : null);
-  };
-}
-
 export async function startScanner(video: HTMLVideoElement, onHit: Hit, options: { continuous?: boolean; stream?: MediaStream } = {}): Promise<ScanControls> {
   const ownsStream = !options.stream;
   const stream = options.stream ?? await navigator.mediaDevices.getUserMedia({
@@ -124,10 +88,9 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     return false;
   }
 
-  const autofocusAtOpen = ownsStream ? await autofocus().catch(() => false) : false;
-  if (!autofocusAtOpen && !focusModes.includes('manual')) {
-    console.info('[INFOtype scanner] Camera does not expose a working autofocus mode.');
-  }
+  // Focus is asked for in the background: the preview must not wait for the camera driver.
+  let autofocusAtOpen = true;
+  if (ownsStream) void autofocus().then((ok) => { autofocusAtOpen = ok; }).catch(() => undefined);
 
   const focusRange = caps.focusDistance;
   const focusSetting = (track.getSettings() as FocusSettings).focusDistance;
@@ -153,12 +116,22 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
   video.srcObject = stream;
   video.setAttribute('playsinline', 'true');
   video.muted = true;
-  await video.play().catch(() => undefined);
+  void video.play().catch(() => undefined);
 
   const native = await nativeDetector();
-  const zxing = await zxingReader();
+  // Decoding runs in a worker (one frame at a time), so the preview never stutters.
+  const worker = new Worker(new URL('./scan.worker.ts', import.meta.url), { type: 'module' });
+  let reqId = 0;
+  const pending = new Map<number, (t: string | null) => void>();
+  worker.onmessage = (e: MessageEvent<{ id: number; text: string | null }>) => { pending.get(e.data.id)?.(e.data.text); pending.delete(e.data.id); };
+  const decode = (c: HTMLCanvasElement, hard: boolean, tilt: boolean) => new Promise<string | null>((resolve) => {
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    const id = ++reqId;
+    pending.set(id, resolve);
+    worker.postMessage({ id, data: img.data, w: img.width, h: img.height, hard, tilt }, [img.data.buffer]);
+  });
   const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4;
-  const scanDelayMs = lowPowerDevice ? 180 : 90;
+  const scanDelayMs = lowPowerDevice ? 120 : 40;
   const settings = track.getSettings();
   console.info(
     `[INFOtype scanner] ${track.label || 'camera'} · ${settings.width ?? '?'}×${settings.height ?? '?'} · ${settings.frameRate ?? '?'}fps · ${native ? 'native detector' : 'ZXing'}`,
@@ -203,17 +176,17 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
       // center crop for small QR labels. The crop matches the on-screen guide.
       const thoroughFrame = which === 'full' || which === 'qr';
       const c = which === 'middle'
-        ? grab(0.1, 0.2, 0.8, 0.6, 1536)
+        ? grab(0.1, 0.2, 0.8, 0.6, 1100)
         : which === 'full'
-          ? grab(0, 0, 1, 1, 1920)
+          ? grab(0, 0, 1, 1, 1280)
           : which === 'qr'
-            ? grab(0.25, 0.22, 0.5, 0.56, 1920, false, true)
-            : grab(0.15, 0.1, 0.7, 0.8, 1440, true);
+            ? grab(0.25, 0.22, 0.5, 0.56, 1100, false, true)
+            : grab(0.15, 0.1, 0.7, 0.8, 1000, true);
       let text: string | null = null;
       if (native) {
-        try { text = (await native.detect(c))[0]?.rawValue ?? null; } catch { /* fall through to ZXing */ }
+        try { text = (await native.detect(c))[0]?.rawValue ?? null; } catch { /* fall through to the worker */ }
       }
-      if (!text) text = zxing(c, thoroughFrame, thoroughFrame);
+      if (!text && !stopped) text = await decode(c, thoroughFrame, which !== 'turn');
       if (text && !stopped) {
         const clean = text.trim();
         if (!continuous) {
@@ -232,6 +205,9 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
 
   function stop() {
     stopped = true;
+    worker.terminate();
+    pending.forEach((r) => r(null));
+    pending.clear();
     if (ownsStream) stream.getTracks().forEach((t) => t.stop());
     video.srcObject = null;
   }
@@ -249,7 +225,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
       // Always show a retry action: some UVC drivers accept focus constraints
       // even when they omit focusMode from getCapabilities().
       supported: true,
-      autofocusAvailable: autofocusAtOpen,
+      get autofocusAvailable() { return autofocusAtOpen; },
     } : undefined,
   };
 }
