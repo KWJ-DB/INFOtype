@@ -128,7 +128,7 @@ export default function Tasks() {
   );
 }
 
-type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_id?: string | null; material_title?: string | null };
+type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[] };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 반복 숙제: the same homework on fixed weekdays. Each day's task is made a week ahead and placed into that day's free time. */
@@ -139,7 +139,8 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
   // 책을 연결하면: 그 책을 찍을 때 이번 숙제 범위를 적고, 거기까지 풀면 완료돼요.
   const { data: books } = useQuery({ queryKey: ['materials'], queryFn: () => get<{ id: string; title: string; kind: string; status: string }[]>('/api/materials'), staleTime: 60_000 });
   const bookList = (books ?? []).filter((m) => m.status !== 'filed');
-  const [book, setBook] = useState('');
+  const [book, setBook] = useState<string[]>([]);
+  const [booksFor, setBooksFor] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [days, setDays] = useState<number[]>([]);
   const [minutes, setMinutes] = useState(30);
@@ -150,8 +151,8 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
         <p className="small muted">요일을 정해 두면 그날마다 할 일이 생기고, 그날 빈 시간에 알아서 들어가요.</p>
         <form className="stack" onSubmit={async (e) => {
           e.preventDefault();
-          if (await run(() => post('/api/tasks/routines', { title, weekdays: days, duration_minutes: minutes, material_id: book || null }), '반복 숙제를 만들었어요.')) {
-            setTitle(''); setDays([]); setBook(''); refetch(); invalidate();
+          if (await run(() => post('/api/tasks/routines', { title, weekdays: days, duration_minutes: minutes, material_ids: book }), '반복 숙제를 만들었어요.')) {
+            setTitle(''); setDays([]); setBook([]); refetch(); invalidate();
           }
         }}>
           <Field label="숙제"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="영어 단어 외우기" maxLength={120} required /></Field>
@@ -167,12 +168,7 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
               {[10, 15, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m >= 60 ? `${m / 60}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`}</option>)}
             </select>
           </Field>
-          <Field label="책 (선택)">
-            <select className="select" value={book} onChange={(e) => setBook(e.target.value)}>
-              <option value="">연결 안 함</option>
-              {bookList.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
-            </select>
-          </Field>
+          <div className="field"><span>책 (여러 권 가능)</span><BookPicks list={bookList} value={book} onChange={setBook} /></div>
           <div><button className="btn btn-primary" disabled={!title.trim() || !days.length}>추가</button></div>
         </form>
         {!!data?.length && (
@@ -181,10 +177,8 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
               <div key={r.id} className="list-row">
                 <Repeat size={16} />
                 <div className="grow"><div className="title">{r.title}</div><div className="meta">매주 {[1, 2, 3, 4, 5, 6, 0].filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('·')} · {r.duration_minutes}분</div>
-                  <select className="select routine-book" value={r.material_id ?? ''} aria-label="연결할 책" onChange={async (e) => { if (await run(() => patch(`/api/tasks/routines/${r.id}`, { material_id: e.target.value || null }), e.target.value ? '책을 연결했어요. 그 책을 찍으면 이번 숙제 범위를 적어요.' : '연결을 풀었어요.')) { refetch(); invalidate(); } }}>
-                    <option value="">📚 책 연결 안 함</option>
-                    {bookList.map((m) => <option key={m.id} value={m.id}>📚 {m.title}</option>)}
-                  </select>
+                  <button type="button" className="routine-books" onClick={() => setBooksFor(booksFor === r.id ? null : r.id)}>📚 {r.material_titles?.length ? r.material_titles.join(', ') : '책 연결'}</button>
+                  {booksFor === r.id && <BookPicks list={bookList} value={r.material_ids ?? []} onChange={async (ids) => { if (await run(() => patch(`/api/tasks/routines/${r.id}`, { material_ids: ids }), ids.length ? `책 ${ids.length}권 연결했어요. 책을 찍으면 그 책 숙제 범위를 적어요.` : '연결을 풀었어요.')) { refetch(); invalidate(); } }} />}
                 </div>
                 <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/tasks/routines/${r.id}`), '삭제했어요. 앞으로의 숙제도 같이 지웠어요.')) { refetch(); invalidate(); } }}><Trash2 /></button>
               </div>
@@ -193,5 +187,20 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** Books to tie to a 반복 숙제: tap to add or remove (each book gets its own task every day). */
+function BookPicks({ list, value, onChange }: { list: { id: string; title: string }[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const [q, setQ] = useState('');
+  const shown = list.filter((m) => value.includes(m.id) || !q.trim() || m.title.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 40);
+  return (
+    <div className="book-picks">
+      {list.length > 8 && <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="책 이름 찾기" />}
+      <div className="chips">
+        {shown.map((m) => <button type="button" key={m.id} className={value.includes(m.id) ? 'chip on' : 'chip'} onClick={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}>{m.title}</button>)}
+        {!list.length && <span className="small muted">자료함에 책이 없어요.</span>}
+      </div>
+    </div>
   );
 }

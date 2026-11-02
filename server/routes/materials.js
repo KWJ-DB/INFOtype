@@ -542,7 +542,7 @@ export const scanActions = {
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
-    const routine = await one('SELECT id, title FROM task_routines WHERE user_id=$1 AND material_id=$2 ORDER BY created_at LIMIT 1', [userId, id]);
+    const routine = await one('SELECT id, title FROM task_routines WHERE user_id=$1 AND $2::uuid = ANY(material_ids) ORDER BY created_at LIMIT 1', [userId, id]);
     const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 10`, [userId, id]);
     // Doing now: the first one with a range (or a hand-written one). To fill in: a 반복 숙제 day with no range yet.
     const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
@@ -569,7 +569,7 @@ export const scanActions = {
     const fill = await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, m.id]);
     if (fill) {
-      const ftitle = `${fill.rtitle} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
+      const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
       const srow = await one(
         `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,NULL,0,$4)

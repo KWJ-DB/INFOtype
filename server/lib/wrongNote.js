@@ -7,7 +7,8 @@ import fontkit from '@pdf-lib/fontkit';
 /**
  * 오답 노트: the questions a student got wrong, cut out of the original papers (as vector
  * graphics, so they print as sharp as the real paper) and laid out two columns per page
- * like a real 수능 문제지, one section per 과목, with the answers at the back.
+ * like a real 수능 문제지 — two questions a page (one per column), the rest of each column left for working —
+ * one section per 과목, with the answers at the back.
  */
 
 const FONT_DIR = new URL('../assets/fonts/', import.meta.url);
@@ -185,7 +186,13 @@ export async function buildWrongNote(/** @type {NoteItem[]} */ items, /** @type 
         page.drawPage(piece.emb, { x, y: y - ph, xScale: scale, yScale: scale });
         y -= ph + 4;
       }
-      y -= 22;
+      // 한 쪽에 두 문제: 문제마다 한 단을 쓰고, 그 아래는 전부 풀이 공간.
+      const x = col === 0 ? M : MID + 14;
+      if (y - 40 > BOTTOM) {
+        page.drawLine({ start: { x, y: y - 10 }, end: { x: x + colW, y: y - 10 }, thickness: 0.5, color: rgb(0.75, 0.75, 0.75), dashArray: [3, 3] });
+        page.drawText('풀이', { x, y: y - 26, size: 9.5, font: med, color: rgb(0.6, 0.6, 0.6) });
+      }
+      if (it !== list[list.length - 1]) { if (col === 0) { col = 1; y = colTop; } else newPage(); }
     }
   }
   // Answers at the back (not on a sheet that will be graded with the OMR card).

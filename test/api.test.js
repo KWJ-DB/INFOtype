@@ -1939,7 +1939,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   const filled = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 10 });
   assert.equal(filled.status, 201);
   assert.equal(filled.data.id, hw.fill.id);
-  assert.match(filled.data.title, /^아키 1–10쪽/);
+  assert.match(filled.data.title, /^아키 · 아키 교재 1–10쪽/);
   hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.current.id, filled.data.id);
   assert.equal(hw.ask, false);
@@ -1954,4 +1954,20 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   const rid = (await c.get('/api/tasks/routines')).data.find((x) => x.title === '아키').id;
   assert.equal((await c.patch(`/api/tasks/routines/${rid}`, { material_id: null })).status, 200);
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.fill, null);
+});
+
+test('반복 숙제 with several books: one task per book each day, each filled in by scanning its own book', async () => {
+  const c = new Client(base);
+  await c.login();
+  const a = (await c.post('/api/materials', { kind: 'book', title: '책 A', pages_total: 100 })).data;
+  const b = (await c.post('/api/materials', { kind: 'book', title: '책 B', pages_total: 100 })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '학원', weekdays: [0, 1, 2, 3, 4, 5, 6] })).data;
+  assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { material_ids: [a.id, b.id] })).status, 200);
+  const today = todayKST();
+  const mine = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && t.due_date.slice(0, 10) === today);
+  assert.deepEqual(mine.map((t) => t.material_id).sort(), [a.id, b.id].sort());
+  const fa = await c.post(`/api/materials/${a.id}/homework`, { page_from: 1, page_to: 5 });
+  assert.match(fa.data.title, /^학원 · 책 A 1–5쪽/);
+  assert.ok((await c.get(`/api/materials/${b.id}/homework`)).data.fill);
+  assert.equal((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).material_titles.length, 2);
 });

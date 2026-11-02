@@ -30,13 +30,20 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
         if (!(r.weekdays || []).map(Number).includes(wd)) continue;
         const run = await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
         if (!run) continue;
-        const id = uuid();
-        await exec(
-          `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,created_at,updated_at)
-           VALUES($1,$2,$3,'',$4,$4,NULL,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,now(),now())`,
-          [id, userId, r.title, date, r.duration_minutes, r.category || '숙제', r.id, r.material_id ?? null],
-        );
-        made.push(id);
+        // One task per book (none tied: one plain task). A book that already has its task that day is skipped.
+        const books = (r.material_ids || []).length
+          ? await many('SELECT id, title FROM materials WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, r.material_ids])
+          : [null];
+        for (const b of books) {
+          if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid', [userId, r.id, date, b?.id ?? null])) continue;
+          const id = uuid();
+          await exec(
+            `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,created_at,updated_at)
+             VALUES($1,$2,$3,'',$4,$4,NULL,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,now(),now())`,
+            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, r.duration_minutes, r.category || '숙제', r.id, b?.id ?? null],
+          );
+          made.push(id);
+        }
       }
     }
     if (made.length) {

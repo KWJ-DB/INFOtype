@@ -137,35 +137,48 @@ const routineSchema = z.object({
   duration_minutes: z.number().int().min(5).max(600).default(30),
   category: zText(30).default('숙제'),
   material_id: z.string().uuid().nullable().optional(),
+  material_ids: z.array(z.string().uuid()).max(20).optional(),
 });
 
 router.get('/routines', async (req, res) => {
-  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_id, m.title AS material_title
-    FROM task_routines r LEFT JOIN materials m ON m.id=r.material_id WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
+  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids,
+      COALESCE((SELECT array_agg(m.title ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '{}') AS material_titles
+    FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
 });
 
 router.post('/routines', async (req, res) => {
   const b = parse(routineSchema, req.body);
   const n = Number((await one('SELECT count(*)::int AS c FROM task_routines WHERE user_id=$1', [req.session.userId]))?.c || 0);
   if (n >= 30) throw badRequest('반복 숙제는 30개까지 만들 수 있어요.');
-  if (b.material_id && !(await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2', [b.material_id, req.session.userId]))) throw badRequest('연결할 책을 찾을 수 없어요.');
+  const books = await ownBooks(req.session.userId, [...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])]);
   const row = await one(
-    'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category,material_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, title, weekdays, duration_minutes, category, material_id',
-    [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제', b.material_id ?? null],
+    'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category,material_id,material_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, title, weekdays, duration_minutes, category, material_ids',
+    [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제', books[0] ?? null, books],
   );
   const made = await ensureRoutineTasks(req.session.userId);
   res.status(201).json({ ...row, made });
 });
 
-/** Tie a 반복 숙제 to a book (or untie it): its unfinished tasks follow. */
+/** The books (자료) of a 반복 숙제: each day gets one task per book; days not yet filled in are remade. */
+async function ownBooks(/** @type {string} */ userId, /** @type {string[]} */ ids) {
+  const uniq = [...new Set(ids)];
+  if (!uniq.length) return [];
+  const rows = await many('SELECT id FROM materials WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, uniq]);
+  if (rows.length !== uniq.length) throw badRequest('연결할 책을 찾을 수 없어요.');
+  return uniq;
+}
 router.patch('/routines/:id', async (req, res) => {
   const userId = req.session.userId;
-  const b = parse(z.object({ material_id: z.string().uuid().nullable() }), req.body);
-  if (b.material_id && !(await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2', [b.material_id, userId]))) throw badRequest('연결할 책을 찾을 수 없어요.');
-  const row = await one('UPDATE task_routines SET material_id=$3 WHERE id=$1 AND user_id=$2 RETURNING id, title, weekdays, duration_minutes, category, material_id', [req.params.id, userId, b.material_id]);
+  const b = parse(z.object({ material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional() }), req.body);
+  const books = await ownBooks(userId, b.material_ids ?? (b.material_id ? [b.material_id] : []));
+  const row = await one('UPDATE task_routines SET material_id=$3, material_ids=$4 WHERE id=$1 AND user_id=$2 RETURNING id, title, weekdays, duration_minutes, category, material_ids', [req.params.id, userId, books[0] ?? null, books]);
   if (!row) throw notFound('반복 숙제를 찾을 수 없어요.');
-  await exec(`UPDATE tasks SET material_id=$3, material_ids=CASE WHEN $3::uuid IS NULL THEN '{}' ELSE ARRAY[$3::uuid] END, updated_at=now()
-    WHERE user_id=$1 AND routine_id=$2 AND completed=false`, [userId, row.id, b.material_id]);
+  // Upcoming days whose range is not written yet are made again with the new books; filled-in ones stay.
+  const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
+  await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND completed=false AND material_page_to IS NULL AND due_date >= $3
+    AND (material_id IS NULL OR NOT (material_id = ANY($4::uuid[])))`, [userId, row.id, today, books]);
+  await exec('DELETE FROM routine_runs WHERE routine_id=$1 AND date >= $2', [row.id, today]);
+  await ensureRoutineTasks(userId);
   res.json(row);
 });
 
