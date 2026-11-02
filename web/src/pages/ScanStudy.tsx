@@ -256,19 +256,20 @@ function ScanFlow({ linked }: { linked: boolean }) {
           if (await run(() => client.status(item.m.id, status), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
         }} />
       ) : pickFrom ? (
-        <div className="scan-card">
-          <b>{pickFrom.title}</b>
+        <div className="scan-card scan-pick-card">
+          <b className="scan-pick-title">{pickFrom.title}</b>
           {pickFrom.items.length ? (
             <div className="scan-pick">
               {pickFrom.items.map((m) => (
                 <button key={m.id} type="button" onClick={() => { setPickFrom(null); setItem({ m, viaCamera: pickFrom.title.startsWith('이 중') || m.kind !== 'book' }); }}>
                   <MatThumb m={m} />
                   <span><b>{m.title}</b><small>{[m.code, m.subject, statusLabel(m)].filter(Boolean).join(' · ')}</small></span>
+                  <ChevronRight aria-hidden="true" />
                 </button>
               ))}
             </div>
           ) : <p className="small muted">남은 자료가 없어요.</p>}
-          <button className="btn btn-ghost btn-block" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 찍기</button>
+          <button className="btn btn-ghost btn-block scan-pick-action" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 찍기</button>
         </div>
       ) : (
         <div className="scan-alt">
