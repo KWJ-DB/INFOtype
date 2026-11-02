@@ -306,20 +306,9 @@ function ScanFlow({ linked }: { linked: boolean }) {
           if (await run(() => client.status(item.m.id, status), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
         }} />
       ) : pickFrom ? (
-        <div className="scan-card">
-          <b>{pickFrom.title}</b>
-          {pickFrom.items.length ? (
-            <div className="scan-pick">
-              {pickFrom.items.map((m) => (
-                <button key={m.id} type="button" onClick={() => { setPickFrom(null); setItem({ m, viaCamera: pickFrom.title.startsWith('이 중') || m.kind !== 'book' }); }}>
-                  <MatThumb m={m} />
-                  <span><b>{m.title}</b><small>{[m.code, m.subject, statusLabel(m)].filter(Boolean).join(' · ')}</small></span>
-                </button>
-              ))}
-            </div>
-          ) : <p className="small muted">남은 자료가 없어요.</p>}
-          <button className="btn btn-ghost btn-block" onClick={() => { setPickFrom(null); setScanKey((k) => k + 1); }}><ScanLine /> 찍기</button>
-        </div>
+        <PickList title={pickFrom.title} items={pickFrom.items}
+          onPick={(m) => { setPickFrom(null); setItem({ m, viaCamera: true }); }}
+          onBack={() => { setPickFrom(null); setScanKey((k) => k + 1); }} />
       ) : (
         <div className="scan-alt">
           <Scanner key={scanKey} onCode={onCode} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
@@ -557,5 +546,38 @@ function HomeworkBlock({ item }: { item: Material }) {
         if (h) { navigator.vibrate?.(20); qc.setQueryData(['material-homework', item.id], h); for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }
       }}>이번엔 숙제 없음</button>}
     </form>
+  );
+}
+
+/** 바코드 없이 고르기: 찾기 + 과목으로 좁히고, 고르면 바로 시작할 수 있어요. */
+function PickList({ title, items, onPick, onBack }: { title: string; items: Material[]; onPick: (m: Material) => void; onBack: () => void }) {
+  const [q, setQ] = useState('');
+  const [subj, setSubj] = useState('');
+  const subjects = useMemo(() => [...new Set(items.map((m) => m.subject).filter(Boolean))], [items]);
+  const key = q.trim().toLowerCase().replace(/\s+/g, '');
+  const shown = items.filter((m) => (!subj || m.subject === subj) && (!key || `${m.title}${m.code}${m.subject}`.toLowerCase().replace(/\s+/g, '').includes(key)));
+  return (
+    <div className="scan-card pick-card">
+      <div className="pick-head"><b>{title}</b><span>{shown.length}개</span></div>
+      {items.length > 5 && <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름이나 코드로 찾기" enterKeyHint="search" />}
+      {subjects.length > 1 && (
+        <div className="pick-subj">
+          <button type="button" className={subj ? '' : 'on'} onClick={() => setSubj('')}>전체</button>
+          {subjects.map((x) => <button type="button" key={x} className={subj === x ? 'on' : ''} onClick={() => setSubj(subj === x ? '' : x)}>{x}</button>)}
+        </div>
+      )}
+      {shown.length ? (
+        <div className="scan-pick">
+          {shown.map((m) => (
+            <button key={m.id} type="button" onClick={() => onPick(m)}>
+              <MatThumb m={m} />
+              <span><b>{m.title}</b><small>{[m.subject, m.kind === 'book' ? (m.pages_done ? at(m, m.pages_done) : '처음') : statusLabel(m), m.location].filter(Boolean).join(' · ')}</small></span>
+              <ChevronRight className="pick-go" size={18} />
+            </button>
+          ))}
+        </div>
+      ) : <p className="small muted">{items.length ? '맞는 자료가 없어요.' : '남은 자료가 없어요.'}</p>}
+      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
+    </div>
   );
 }

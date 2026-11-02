@@ -1026,3 +1026,22 @@ html body .scan-burst.is-assign p { animation-delay: 1.45s; } html body .scan-bu
 .routine-books { display: block; margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--accent, #2f6fde); cursor: pointer; text-align: left; }
 .book-picks { display: grid; gap: 8px; margin-top: 8px; }
 .book-picks .chips { max-height: 180px; overflow: auto; }
+
+/* 목록에서 고르기 */
+.pick-card { display: grid; gap: 12px; }
+.pick-head { display: flex; align-items: baseline; justify-content: space-between; }
+.pick-head b { font-size: 17px; }
+.pick-head span { font-size: 13px; color: var(--muted); }
+.pick-subj { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 0 2px; }
+.pick-subj::-webkit-scrollbar { display: none; }
+.pick-subj button { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.pick-subj button.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+html body .scan-pick { max-height: 58vh; gap: 8px; }
+html body .scan-pick button { padding: 8px 10px; min-height: 64px; overflow: hidden; }
+html body .scan-pick button > span { flex: 1; min-width: 0; }
+html body .scan-pick button b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+html body .scan-pick button small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+html body .scan-pick .mat-cover, html body .scan-pick .book-blank { flex: none; width: 36px !important; height: 48px !important; min-width: 0 !important; max-width: 36px !important; padding: 0 !important; border-radius: 4px !important; overflow: hidden; }
+html body .scan-pick .book-blank b, html body .scan-pick .book-blank small { display: none !important; }
+html body .scan-pick .mat-icon { width: 36px; height: 36px; }
+.pick-go { flex: none; color: var(--muted); }

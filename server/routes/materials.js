@@ -470,7 +470,7 @@ export const scanActions = {
   },
   /** Printouts still to do, newest first: pick one by hand when it has no label. */
   open(/** @type {string} */ userId) {
-    return many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND status IN ('new','doing') ORDER BY (status='doing') DESC, updated_at DESC LIMIT 40`, [userId]);
+    return many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND status IN ('new','doing') ORDER BY (status='doing') DESC, updated_at DESC LIMIT 300`, [userId]);
   },
   /** Start a sitting (after scanning the label). A sitting left open elsewhere is closed first. */
   async start(/** @type {string} */ userId, /** @type {string} */ id) {
