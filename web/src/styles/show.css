@@ -1018,3 +1018,7 @@ html body .scan-burst.is-assign p { animation-delay: 1.45s; } html body .scan-bu
 .hw-range input { width: 100%; min-width: 0; font: inherit; font-size: 22px; font-weight: 700; text-align: center; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-variant-numeric: tabular-nums; }
 .hw-card.is-saved { animation: sbThud .3s ease-out; }
 .hw-add { justify-self: start; }
+.supply-group { display: flex; align-items: baseline; gap: 8px; padding: 12px 16px 4px; border-top: 1px solid var(--line); }
+.panel-head + .supply-group { border-top: 0; }
+.supply-group b { font-size: 13px; font-weight: 700; }
+.supply-group span { font-size: 12px; color: var(--muted); }

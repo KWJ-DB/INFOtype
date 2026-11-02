@@ -1862,6 +1862,9 @@ test('supplies shows items due today, including academy-day items', async () => 
   assert.equal(result.status, 200);
   // Today's list: what is still ahead today (the academy later on, today's dated item).
   assert.equal(result.data.today.day, today);
+  // After 10 pm only the next school day's list is shown.
+  const late = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hour12: false }).format(new Date())) >= 22;
+  if (late) { assert.equal(result.data.today.items.length, 0); return; }
   assert.ok(result.data.today.items.some((x) => x.id === supply.data.id), 'academy preparation appears on the academy day');
   assert.ok(result.data.today.items.some((x) => x.id === dated.data.id), 'one-off preparation appears on its selected day');
 });

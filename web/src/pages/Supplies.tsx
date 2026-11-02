@@ -84,22 +84,21 @@ export default function Supplies() {
       <div className="page-head">
         <div>
           <h1>준비물</h1>
-          <p>오늘 수업과 학원 일정에 맞춰 오늘 챙길 준비물을 보여 줘요.</p>
+          <p>스카에서 오늘 이따 쓸 것과 다음 등교일 것을 한 번에 챙겨요.</p>
         </div>
       </div>
 
-      {!!data?.today?.items.length && (
-        <section className="panel panel-flush supply-today">
-          <div className="panel-head"><h2>오늘 이따 챙길 것</h2><span className="small muted">{longDate(data.today.day)}</span></div>
-          {renderList(data.today.items, data.today.day)}
-        </section>
-      )}
-
+      {/* 스카에서 한 번에: 오늘 이따 쓸 것(밤 10시 전까지만)과 다음 등교일 것을 같이 챙겨요 */}
       <section className="panel panel-flush">
-        <div className="panel-head"><h2>{data ? `${longDate(data.day)} 챙길 것` : '다음 등교일 챙길 것'}</h2>{data && <span className="small muted">미리 챙겨 두면 위치가 ‘가방’으로 바뀌어요</span>}</div>
-        {isLoading ? <div className="panel-pad"><Skeleton h={90} /></div> : !data?.next.length ? (
-          <Empty icon={<Backpack />} title="챙길 게 없어요">다음 등교일 수업·학원 일정과 날짜에 맞는 준비물이 없어요.</Empty>
-        ) : renderList(data.next, data.day)}
+        <div className="panel-head"><h2>스카에서 챙길 것</h2>{data && <span className="small muted">챙기면 위치가 ‘가방’으로 바뀌어요</span>}</div>
+        {isLoading ? <div className="panel-pad"><Skeleton h={90} /></div> : !data?.next.length && !data?.today?.items.length ? (
+          <Empty icon={<Backpack />} title="챙길 게 없어요">오늘 남은 일정과 다음 등교일 수업·학원에 맞는 준비물이 없어요.</Empty>
+        ) : (
+          <>
+            {!!data?.today?.items.length && <><div className="supply-group"><b>오늘 이따</b><span>밤 10시 전까지</span></div>{renderList(data.today.items, data.today.day)}</>}
+            {!!data?.next.length && <><div className="supply-group"><b>{longDate(data.day)}</b><span>내일 것도 지금 같이</span></div>{renderList(data.next, data.day)}</>}
+          </>
+        )}
       </section>
 
       <section className="panel panel-flush">

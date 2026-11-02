@@ -33,7 +33,8 @@ export async function settleBag(/** @type {string} */ userId) {
   // The latest 10 pm that has passed: today's after 22:00, otherwise yesterday's.
   const cutoff = toMinutes(kstTime()) >= 22 * 60 ? todayKST() : addDays(todayKST(), -1);
   const sql = (/** @type {string} */ table) => `UPDATE ${table} SET location=$3, updated_at=now()
-    WHERE user_id=$1 AND location=$4 AND updated_at < (($2::date)::timestamp + interval '22 hours') AT TIME ZONE 'Asia/Seoul'`;
+    WHERE user_id=$1 AND location=$4 AND updated_at < (($2::date)::timestamp + interval '22 hours') AT TIME ZONE 'Asia/Seoul'
+      AND NOT EXISTS (SELECT 1 FROM supply_links l WHERE l.user_id=$1 AND l.${table === 'materials' ? 'material_id' : 'folder_id'}=${table}.id AND l.packed_date > $2::date)`;
   await exec(sql('materials'), [userId, cutoff, LOCKER, BAG]).catch(() => 0);
   await exec(sql('material_folders'), [userId, cutoff, LOCKER, BAG]).catch(() => 0);
 }
@@ -89,7 +90,8 @@ router.get('/supplies', async (req, res) => {
   const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
   const links = await linksOf(userId, all.map((r) => r.id), day);
   const now = toMinutes(kstTime());
-  const todayList = day === today ? [] : await suppliesFor(userId, today, now);
+  // 오늘 이따 쓸 것은 밤 10시 전까지만 (그 뒤엔 다음 등교일 것만).
+  const todayList = day === today || now >= 22 * 60 ? [] : await suppliesFor(userId, today, now);
   res.json({ day, next: await suppliesFor(userId, day), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
 });
 
@@ -181,7 +183,7 @@ export async function supplyForCode(/** @type {string} */ userId, /** @type {str
   const code = codeOf(raw);
   if (!code) return null;
   const today = await todayOf(userId);
-  const candidates = [[today, await suppliesFor(userId, today, toMinutes(kstTime()))], [nextSchoolDay(today), null]];
+  const candidates = [[today, toMinutes(kstTime()) >= 22 * 60 ? [] : await suppliesFor(userId, today, toMinutes(kstTime()))], [nextSchoolDay(today), null]];
   /** @type {any} */ let l = null; let day = '';
   for (const [d, pre] of candidates) {
     const list = /** @type {any[]} */ (pre ?? await suppliesFor(userId, /** @type {string} */ (d)));
