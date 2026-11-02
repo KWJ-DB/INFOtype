@@ -113,8 +113,8 @@ export function ScanBurstHost() {
   return (
     <div className={`scan-burst is-${shown.kind}`} key={shown.n} role="status" aria-live="polite">
       <div className="scan-burst-core">
-        {/* Apple-style activity spinner first, then it resolves into the result */}
-        <span className="sb-spin" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ transform: `rotate(${i * 30}deg)`, animationDelay: `${-(12 - i) * (0.8 / 12)}s` }} />)}</span>
+        {/* Face ID style: a big ring spins around, then closes into the result */}
+        <span className="sb-spin" aria-hidden="true" />
         <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle className="sb-fill" cx="60" cy="60" r="52" /><circle className="sb-stroke" cx="60" cy="60" r="54" /></svg>
         {shown.kind === 'pack' ? (
           <>
