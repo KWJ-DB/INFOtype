@@ -32,6 +32,42 @@ const queryClient = new QueryClient({
 });
 
 /*
+ * 가만히 둬도 최신으로: every 2 minutes (only while the page is visible, nothing is being typed and no dialog is
+ * open) the queries on screen refetch quietly. Every 10 minutes it also checks for a newly published version and,
+ * when the page is idle the same way, reloads into it.
+ */
+const idle = () => {
+  if (document.hidden) return false;
+  const el = document.activeElement as HTMLElement | null;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return false;
+  return !document.querySelector('[role="dialog"], .dialog, .scan-burst, .focus-mode');
+};
+window.setInterval(() => { if (idle()) void queryClient.invalidateQueries({ type: 'active' }); }, 120_000);
+const myBuild = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? '';
+window.setInterval(async () => {
+  if (!myBuild || !idle()) return;
+  try {
+    const html = await fetch('/', { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : ''));
+    const latest = /<script[^>]+type="module"[^>]+src="([^"]*\/assets\/[^"]+)"/.exec(html)?.[1];
+    if (latest && latest !== myBuild && idle()) window.location.reload();
+  } catch { /* offline: try again later */ }
+}, 600_000);
+
+/* Opened in Safari from the Home Screen app to print (?print=1): print once the screen's data has loaded. */
+if (new URLSearchParams(window.location.search).get('print') === '1') {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('print');
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  let waited = 0;
+  const tryPrint = () => {
+    waited += 500;
+    if ((queryClient.isFetching() > 0 || document.querySelector('.skeleton')) && waited < 12_000) { window.setTimeout(tryPrint, 500); return; }
+    window.setTimeout(() => window.print(), 400);
+  };
+  window.setTimeout(tryPrint, 1500);
+}
+
+/*
  * After a new version is published, a page opened earlier still asks for the old version's code files,
  * which no longer exist (the server answers with the page itself: "text/html is not a valid JavaScript").
  * Reload once to get the new version instead of showing an error. At most once a minute, so it cannot loop.

@@ -151,6 +151,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const [pickFrom, setPickFrom] = useState<{ title: string; items: Material[] } | null>(null);
   // A label that is also tomorrow's 준비물: ask to pack it first (the usual scan stays one tap away).
   const [supply, setSupply] = useState<{ s: DueSupply; code: string } | null>(null);
+  const [packedOk, setPackedOk] = useState(false);
 
   // Opened from a label read by the phone's own Camera app, or an NFC sticker (…/s/<link>?c=CODE):
   // the item is in hand, so it starts right away (and shows on a pad that has the site open).
@@ -223,7 +224,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
         {linked ? <a href="/" className="btn btn-sm btn-ghost">사이트</a> : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
       {supply ? (
-        <div className="scan-card supply-card">
+        <div className={`scan-card supply-card${packedOk ? ' is-packed' : ''}`}>
           <div className="supply-hero">
             <span className="supply-hero__ic"><Backpack /></span>
             <span className="supply-hero__day">{dayLabel(supply.s.day)} 준비물</span>
@@ -236,7 +237,13 @@ function ScanFlow({ linked }: { linked: boolean }) {
             <span className="supply-move__to"><small>챙기면</small><b>가방</b></span>
           </div>
           <button className="btn btn-primary btn-lg btn-block" onClick={async () => {
-            if (await run(() => client.pack(supply.s.id, supply.s.day), '가방에 넣었어요.')) { scanBurst(supply.s.title, 'pack'); setSupply(null); setScanKey((k) => k + 1); }
+            if (packedOk) return;
+            if (await run(() => client.pack(supply.s.id, supply.s.day))) {
+              navigator.vibrate?.([30, 50, 30]);
+              scanBurst(supply.s.title, 'pack');
+              setPackedOk(true);
+              setTimeout(() => { setPackedOk(false); setSupply(null); setScanKey((k) => k + 1); }, 900);
+            }
           }}><Backpack /> 챙겼어요</button>
           <button className="btn btn-ghost btn-block supply-alt" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부 시작하기</button>
         </div>

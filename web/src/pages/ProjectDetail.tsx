@@ -16,6 +16,7 @@ import { logHasCode, logPreview, logTitle, readDraft, same, starting, writeDraft
 import { MemoEditor } from './Memos';
 import { ProjectDialog } from './Projects';
 import { DateInput } from '../components/DateTimeInput';
+import { printScreen } from '../lib/print';
 
 type Detail = { project: Project; logs: ProjectLog[]; files: FileItem[]; tasks: Task[]; memos: Memo[] };
 
@@ -70,7 +71,7 @@ export default function ProjectDetail() {
             {() => (
               <>
                 <button onClick={() => setEditing(true)}><Pencil /> 편집</button>
-                <button onClick={() => setTimeout(() => window.print(), 50)}><Printer /> PDF로 저장</button>
+                <button onClick={() => setTimeout(() => printScreen(), 50)}><Printer /> PDF로 저장</button>
                 <button className="danger" onClick={async () => {
                   if (!(await confirm({ title: '프로젝트를 삭제할까요?', body: '본문과 기록도 함께 삭제돼요. 파일과 할 일은 남고 연결만 끊어져요.', confirm: '삭제', danger: true }))) return;
                   if (await run(() => del(`/api/projects/${p.id}`), '삭제했어요.')) {

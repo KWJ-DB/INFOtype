@@ -9,6 +9,7 @@ import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import { coverSig } from '../lib/coversig';
 import { codeFromScan, labelUrl, useScanToken } from '../lib/labels';
 import { qrSvg } from '../lib/qrSvg';
+import { isStandalone, openInSafari } from '../lib/print';
 import type { ScanControls } from '../lib/scan';
 import { at, byRound, InsightView, planText, span, startLabel, TodayPlanList, unitWord, type Insight, type Kind, type Material, type MatUnit, type Sitting, type Status, type TodayPlan } from './materials-common';
 export { ActiveSittingBar, FinishDialog, InsightView, FinishExtras, at, span, startLabel, unitWord } from './materials-common';
@@ -16,7 +17,6 @@ export type { Active, Kind, Material, Sitting, Status, Unit } from './materials-
 import { del, get, patch, post, put } from '../lib/api';
 import { Dialog, Empty, Field, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { useSession } from '../lib/session';
-import { isNativeApp } from '../lib/native';
 import { TaskDialog } from '../components/tasks';
 import { CameraCapture } from '../components/CameraCapture';
 import { DateInput } from '../components/DateTimeInput';
@@ -35,11 +35,10 @@ export const statusLabel = (m: Pick<Material, 'kind' | 'status'>) => (isDone(m.s
 const KIND_LABEL: Record<Kind, string> = { print: '프린트', book: '책', other: '기타' };
 const tracksMaterialPages = (m: Pick<Material, 'kind' | 'pages_total'>) => m.kind === 'book' || (m.kind === 'print' && (m.pages_total ?? 0) > 1);
 function printFromWebsite(query: Record<string, string>) {
-  const standalone = isNativeApp || window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-  if (!standalone) { window.print(); return; }
-  const url = new URL('/materials', 'https://infotype.pages.dev');
+  if (!isStandalone()) { window.print(); return; }
+  const url = new URL('/materials', window.location.origin);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-  window.open(url.toString(), '_blank', 'noopener,noreferrer');
+  openInSafari(url.pathname + url.search);
 }
 
 /** Portable backup: export the current user's catalog without changing server data. */
@@ -456,6 +455,7 @@ export default function Materials() {
   const [poolInitialCodes, setPoolInitialCodes] = useState<string[] | undefined>();
   const [labelPoolOpen, setLabelPoolOpen] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
+  const [folderPrintIds, setFolderPrintIds] = useState<string[]>([]);
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [initialFolderId, setInitialFolderId] = useState('');
   const [starting, setStarting] = useState<{ item: Material; viaCamera: boolean } | null>(null);
@@ -471,6 +471,7 @@ export default function Materials() {
     if (openTool === 'labels') setLabels(data.slice(0, 60));
     if (openTool === 'pool') setLabelPoolOpen(true);
     if (openTool === 'folders') setFoldersOpen(true);
+    if (webPrint === 'folders') { setFolderPrintIds((params.get('ids') ?? '').split(',').filter(Boolean)); setFoldersOpen(true); }
     if (openTool === 'csv') exportMaterialsCsv(data);
     if (webPrint === 'materials') {
       const ids = (params.get('ids') ?? '').split(',').filter(Boolean);
@@ -631,7 +632,7 @@ export default function Materials() {
       {labels && <LabelsDialog items={labels} initialSize={labelsInitialSize} onClose={() => { setLabels(null); setLabelsInitialSize(undefined); }} />}
       {labelPoolOpen && <LabelPoolDialog initialCodes={poolInitialCodes} onClose={() => { setLabelPoolOpen(false); setPoolInitialCodes(undefined); }} />}
       {unknownCode && <LinkCodeDialog code={unknownCode} items={data ?? []} onNew={() => { const c = unknownCode; setUnknownCode(null); void addFromCode(c); }} onClose={() => setUnknownCode(null)} onLinked={(m) => { setUnknownCode(null); void refetch(); setEditing(m); }} />}
-      {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); }} />}
+      {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} printIds={folderPrintIds} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); setFolderPrintIds([]); }} />}
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
       {scannedFolder && <FolderScanDialog folder={scannedFolder} onClose={() => setScannedFolder(null)} onOpenItem={(item) => { setScannedFolder(null); setStarting({ item, viaCamera: false }); }} />}
     </div>
@@ -1223,7 +1224,7 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
 }
 
 /** Manage physical subject L-files and their many catalogued papers/books. */
-function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materials: Material[]; initialFolderId?: string; onClose: () => void }) {
+function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onClose }: { materials: Material[]; initialFolderId?: string; printIds?: string[]; onClose: () => void }) {
   // Labels hold the quick-scan address, so the phone's own Camera app opens and starts the item.
   const scanToken = useScanToken();
   const qrValue = (c: string) => (scanToken ? labelUrl(scanToken, c) : c);
@@ -1239,10 +1240,18 @@ function MaterialFoldersDialog({ materials, initialFolderId, onClose }: { materi
   const markFolderReady = (key: string) => setPrintReadyKeys((old) => new Set(old).add(key));
   async function printFolderLabels(list: MaterialFolder[]) {
     if (!list.length) return;
+    if (isStandalone()) { openInSafari('/materials?web-print=folders&ids=' + list.map((f) => f.id).join(',')); return; }
     const withItems = await Promise.all(list.map(async (folder) => ({ folder, items: await get<Material[]>('/api/materials/folders/' + folder.id + '/items').catch(() => [] as Material[]) })));
     setPrintReadyKeys(new Set());
     setPrintFolders(withItems);
-  }
+  }  // Opened in Safari from the Home Screen app to print these L-file labels.
+  const printedFromLink = useRef(false);
+  useEffect(() => {
+    if (printedFromLink.current || !printIds.length || !folders?.length) return;
+    printedFromLink.current = true;
+    void printFolderLabels(folders.filter((f) => printIds.includes(f.id)));
+  }, [folders, printIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
   const [color, setColor] = useState('blue');

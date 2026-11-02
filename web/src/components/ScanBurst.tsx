@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, put } from '../lib/api';
 
 /** The full-screen "got it" beat: a ring draws, fills, a check draws with a chime, the name rises. */
-export const BURST_MS = 1700;
+export const BURST_MS = 2400;
 
 /** A short bright two-note chime (made here with Web Audio, no sound file). */
 let ctx: AudioContext | null = null;
@@ -102,7 +102,7 @@ export function ScanBurstHost() {
       const d = (e as CustomEvent).detail as { title?: string; kind?: 'start' | 'done' | 'pack' } | string;
       const o = typeof d === 'string' ? { title: d } : d;
       setShown({ title: o.title ?? '', kind: o.kind ?? 'start', n: ++n });
-      chime(0.66);
+      chime(1.02);
     };
     window.addEventListener('infotype:scan-burst', on);
     void syncCustomSound();
@@ -111,10 +111,20 @@ export function ScanBurstHost() {
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
   if (!shown) return null;
   return (
-    <div className={`scan-burst is-${shown.kind === 'pack' ? 'done' : shown.kind}`} key={shown.n} role="status" aria-live="polite">
+    <div className={`scan-burst is-${shown.kind}`} key={shown.n} role="status" aria-live="polite">
       <div className="scan-burst-core">
+        {/* Apple-style activity spinner first, then it resolves into the result */}
+        <span className="sb-spin" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ transform: `rotate(${i * 30}deg)`, animationDelay: `${-(12 - i) * (0.8 / 12)}s` }} />)}</span>
         <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle className="sb-fill" cx="60" cy="60" r="52" /><circle className="sb-stroke" cx="60" cy="60" r="54" /></svg>
-        <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
+        {shown.kind === 'pack' ? (
+          <>
+            <svg className="sb-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" /><path d="M8 10h8" /><path d="M8 18h8" /><path d="M8 22v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6" /><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>
+            <span className="sb-badge" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 16-18" /></svg></span>
+          </>
+        ) : (
+          <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d={shown.kind === 'done' ? 'M12 27l10 10 18-21' : 'M12 27l10 10 18-21'} /></svg>
+        )}
+        {shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}
       </div>
       <p>{shown.title}</p>
       <small>{shown.kind === 'done' ? '제출했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>

@@ -13,6 +13,7 @@ import { AdjustDialog, CATEGORY_COLORS, blockColor, chipStyle, topRow, DayColumn
 import { MonthView } from './MonthView';
 import { NeisNotice, TimetableChanges } from '../components/neis';
 import { DateInput, TimeInput } from '../components/DateTimeInput';
+import { printScreen } from '../lib/print';
 
 const CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
 
@@ -136,7 +137,7 @@ function WeekView() {
         <div className="row-wrap">
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--ok)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
-          <button className="btn btn-sm" onClick={() => window.print()} disabled={week.isLoading || !week.data}><Printer /> 일정표 출력</button>
+          <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 일정표 출력</button>
           <button className="btn btn-sm btn-primary" onClick={autoPlace}><Sparkles /> 할 일 자동 배치</button>
         </div>
       </div>

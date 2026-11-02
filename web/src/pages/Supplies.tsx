@@ -8,7 +8,7 @@ import { Scanner } from './Materials';
 import { scanBurst } from '../components/ScanBurst';
 import { DateInput } from '../components/DateTimeInput';
 
-type Item = { id: string; title: string; subject: string; packed?: boolean; date?: string | null; material_id?: string | null; folder_id?: string | null };
+type Item = { id: string; title: string; subject: string; academy?: string; weekdays?: number[]; packed?: boolean; date?: string | null; material_id?: string | null; folder_id?: string | null };
 type Pick = { id: string; title: string; kind: 'material' | 'folder' };
 type Data = { day: string; next: Item[]; all: Item[] };
 
@@ -20,6 +20,11 @@ export default function Supplies() {
   const [type, setType] = useState<'normal' | 'worksheet'>('normal');
   const [subject, setSubject] = useState('');
   const [date, setDate] = useState('');
+  const [when, setWhen] = useState<'subject' | 'academy' | 'weekday' | 'date'>('subject');
+  const [days, setDays] = useState<number[]>([]);
+  const [academy, setAcademy] = useState('');
+  const { data: academies } = useQuery({ queryKey: ['recurring-events'], queryFn: () => get<{ id: string; title: string; category: string; weekday: number }[]>('/api/recurring-events').catch(() => []) });
+  const academyNames = [...new Set((academies ?? []).map((a) => a.title))];
   const [pick, setPick] = useState('');
   const [scanFor, setScanFor] = useState<Item | null>(null);
   const [scanErr, setScanErr] = useState('');
@@ -35,14 +40,17 @@ export default function Supplies() {
   async function add(e: FormEvent) {
     e.preventDefault();
     const linked = type === 'worksheet' ? pick : '';
+    const timing = { subject: when === 'subject' ? subject : '', academy: when === 'academy' ? academy : '', weekdays: when === 'weekday' ? days : [], date: when === 'date' ? date || null : null };
     const body = linked
-      ? { title: '', subject, date: date || null, ...(linked.startsWith('f:') ? { folder_id: linked.slice(2) } : { material_id: linked.slice(2) }) }
-      : { title, subject, date: date || null };
+      ? { title: '', ...timing, ...(linked.startsWith('f:') ? { folder_id: linked.slice(2) } : { material_id: linked.slice(2) }) }
+      : { title, ...timing };
     if (await run(() => post('/api/supplies', body), '준비물을 저장했어요.')) {
       setPick('');
       setTitle('');
       setType('normal');
       setSubject('');
+      setAcademy('');
+      setDays([]);
       setDate('');
       refetch();
     }
@@ -53,7 +61,7 @@ export default function Supplies() {
       <div className="page-head">
         <div>
           <h1>준비물</h1>
-          <p>과목을 정해 두면 그 수업 전날에, 날짜를 정하면 그날 전에 챙길 것으로 떠요.</p>
+          <p>과목이나 학원을 정해 두면 그 전날에, 날짜를 정하면 그날 전에 챙길 것으로 떠요.</p>
         </div>
       </div>
 
@@ -68,7 +76,7 @@ export default function Supplies() {
                 {x.material_id || x.folder_id
                   ? <input type="checkbox" checked={Boolean(x.packed)} title="체크하면 카메라가 열려요. 라벨 QR을 찍으면 챙겨져요" onChange={(e) => { if (e.target.checked) { setScanErr(''); setScanFor(x); } else void run(() => post(`/api/supplies/${x.id}/pack`, { day: data.day, packed: false })).then(() => refetch()); }} />
                   : <input type="checkbox" checked={Boolean(x.packed)} onChange={async (e) => { if (await run(() => post(`/api/supplies/${x.id}/pack`, { day: data.day, packed: e.target.checked }))) refetch(); }} />}
-                <div className="grow"><div className="title" style={x.packed ? { textDecoration: 'line-through', opacity: .6 } : undefined}>{x.title}</div><div className="meta">{[x.subject, (x.material_id || x.folder_id) && (x.packed ? '가방에 넣었어요' : '체크하고 라벨 QR 찍기')].filter(Boolean).join(' · ')}</div></div>
+                <div className="grow"><div className="title" style={x.packed ? { textDecoration: 'line-through', opacity: .6 } : undefined}>{x.title}</div><div className="meta">{[x.subject || x.academy, (x.material_id || x.folder_id) && (x.packed ? '가방에 넣었어요' : '체크하고 라벨 QR 찍기')].filter(Boolean).join(' · ')}</div></div>
               </label>
             ))}
           </div>
@@ -82,11 +90,22 @@ export default function Supplies() {
           {type === 'worksheet'
             ? <Field label="자료함에서 고르기"><select className="select" value={pick} onChange={(e) => setPick(e.target.value)} required><option value="">고르세요</option>{(picks ?? []).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></Field>
             : <Field label="준비물"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="체육복, 미술 재료 …" maxLength={80} required /></Field>}
-          <div className="grid-2">
-            <Field label="과목 (그 수업 전날마다)"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="체육" maxLength={30} /></Field>
-            <Field label="또는 날짜 (한 번만)"><DateInput className="input" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          </div>
-          <div><button className="btn btn-primary" disabled={(type === 'worksheet' ? !pick : !title.trim()) || (!subject.trim() && !date)}>추가</button></div>
+          <Field label="언제 챙길까요?">
+            <div className="segmented" role="group" aria-label="언제">
+              {([['subject', '과목 수업 전날'], ['academy', '학원 가기 전'], ['weekday', '요일마다'], ['date', '날짜 한 번']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={when === v} onClick={() => setWhen(v)}>{l}</button>)}
+            </div>
+          </Field>
+          {when === 'subject' && <Field label="과목"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="체육" maxLength={30} /></Field>}
+          {when === 'academy' && <Field label="학원" hint={academyNames.length ? '일정에 등록한 학원 가는 날 전에 떠요' : '일정 › 고정 일정에 학원을 먼저 등록해 주세요'}>
+            {academyNames.length
+              ? <select className="select" value={academy} onChange={(e) => setAcademy(e.target.value)}><option value="">고르세요</option>{academyNames.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+              : <input className="input" value={academy} onChange={(e) => setAcademy(e.target.value)} placeholder="수학 학원" maxLength={40} />}
+          </Field>}
+          {when === 'weekday' && <Field label="반복 요일" hint="고른 요일마다 그 전날 챙길 것으로 떠요">
+            <div className="supply-days">{['일', '월', '화', '수', '목', '금', '토'].map((d, i) => <button key={d} type="button" aria-pressed={days.includes(i)} onClick={() => setDays((o) => o.includes(i) ? o.filter((x) => x !== i) : [...o, i])}>{d}</button>)}</div>
+          </Field>}
+          {when === 'date' && <Field label="날짜 (한 번만)"><DateInput className="input" value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
+          <div><button className="btn btn-primary" disabled={(type === 'worksheet' ? !pick : !title.trim()) || (when === 'subject' ? !subject.trim() : when === 'academy' ? !academy.trim() : when === 'weekday' ? !days.length : !date)}>추가</button></div>
         </form>
       </section>
 
@@ -96,7 +115,7 @@ export default function Supplies() {
           <div className="list">
             {data.all.map((x) => (
               <div key={x.id} className="list-row">
-                <div className="grow"><div className="title">{x.title}</div><div className="meta">{x.date ? `${x.date.slice(5).replace('-', '/')} 한 번` : `${x.subject} 수업 전날`}</div></div>
+                <div className="grow"><div className="title">{x.title}</div><div className="meta">{x.date ? `${x.date.slice(5).replace('-', '/')} 한 번` : x.academy ? `${x.academy} 가기 전` : x.weekdays?.length ? `매주 ${[...x.weekdays].sort().map((d) => '일월화수목금토'[d]).join('·')}` : `${x.subject} 수업 전날`}</div></div>
                 <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/supplies/${x.id}`), '삭제했어요.')) refetch(); }}><Trash2 /></button>
               </div>
             ))}

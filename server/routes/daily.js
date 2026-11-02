@@ -23,25 +23,30 @@ export function nextSchoolDay(/** @type {string} */ today) {
 
 /** What to bring on `day`: items for a subject that has class that day, plus items set for that date. */
 export async function suppliesFor(/** @type {string} */ userId, /** @type {string} */ day) {
-  const rows = await many('SELECT id, title, subject, date::text AS date, packed_date::text AS packed_date, material_id, folder_id FROM supplies WHERE user_id=$1 ORDER BY created_at', [userId]);
-  const lessons = ((await busyForRange(userId, day, day).catch(() => null))?.days[0]?.blocks ?? []).filter((b) => b.kind === 'lesson' && !b.cancelled).map((b) => String(b.title));
+  const rows = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, packed_date::text AS packed_date, material_id, folder_id FROM supplies WHERE user_id=$1 ORDER BY created_at', [userId]);
+  const blocks = ((await busyForRange(userId, day, day).catch(() => null))?.days[0]?.blocks ?? []).filter((b) => !b.cancelled);
+  const lessons = blocks.filter((b) => b.kind === 'lesson').map((b) => String(b.title));
+  // 학원 and other weekly events (recurring), by name.
+  const norm = (/** @type {string} */ t) => String(t || '').replace(/\s+/g, '').toLowerCase();
+  const weekly = blocks.filter((b) => b.kind === 'recurring' || b.kind === 'external').map((b) => norm(String(b.title)));
   return rows
-    .filter((r) => (r.date ? r.date === day : r.subject && lessons.some((l) => sameSubject(l, r.subject))))
-    .map((r) => ({ id: r.id, title: r.title, subject: r.subject, packed: r.packed_date === day, material_id: r.material_id, folder_id: r.folder_id }));
+    .filter((r) => (r.date ? r.date === day
+      : (r.weekdays?.length && r.weekdays.includes(weekdayOf(day))) || (r.subject && lessons.some((l) => sameSubject(l, r.subject))) || (r.academy && weekly.some((t) => t.includes(norm(r.academy))))))
+    .map((r) => ({ id: r.id, title: r.title, subject: r.subject, academy: r.academy, weekdays: r.weekdays, packed: r.packed_date === day, material_id: r.material_id, folder_id: r.folder_id }));
 }
 
 router.get('/supplies', async (req, res) => {
   const userId = req.session.userId;
   const today = await todayOf(userId);
   const day = nextSchoolDay(today);
-  const all = await many('SELECT id, title, subject, date::text AS date, material_id, folder_id FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
+  const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, material_id, folder_id FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
   res.json({ day, next: await suppliesFor(userId, day), all });
 });
 
 router.post('/supplies', async (req, res) => {
   const userId = req.session.userId;
-  const b = parse(z.object({ title: zText(80).default(''), subject: zText(30).default(''), date: zDate.nullable().optional(), material_id: z.string().uuid().nullable().optional(), folder_id: z.string().uuid().nullable().optional() }), req.body);
-  if (!b.subject && !b.date) throw badRequest('과목을 고르거나 날짜를 정해 주세요.');
+  const b = parse(z.object({ title: zText(80).default(''), subject: zText(30).default(''), academy: zText(40).default(''), weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]), date: zDate.nullable().optional(), material_id: z.string().uuid().nullable().optional(), folder_id: z.string().uuid().nullable().optional() }), req.body);
+  if (!b.subject && !b.academy && !b.date && !b.weekdays.length) throw badRequest('과목·학원·요일 중 하나를 고르거나 날짜를 정해 주세요.');
   let title = b.title.trim();
   let materialId = null;
   let folderId = null;
@@ -55,7 +60,7 @@ router.post('/supplies', async (req, res) => {
     folderId = f.id; title = title || f.name;
   }
   if (!title) throw badRequest('준비물 이름을 적어 주세요.');
-  const row = await one('INSERT INTO supplies(id,user_id,title,subject,date,material_id,folder_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, title, subject, date::text AS date, material_id, folder_id', [uuid(), userId, title, b.subject, b.date || null, materialId, folderId]);
+  const row = await one('INSERT INTO supplies(id,user_id,title,subject,academy,weekdays,date,material_id,folder_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, title, subject, academy, weekdays, date::text AS date, material_id, folder_id', [uuid(), userId, title, b.subject, b.academy, [...new Set(b.weekdays)], b.date || null, materialId, folderId]);
   res.status(201).json(row);
 });
 

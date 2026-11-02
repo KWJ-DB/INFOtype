@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { OmrSheet } from '../components/OmrSheet';
+import { printScreen } from '../lib/print';
 
 /** Opened in the browser (outside the home-screen app) so the answer card can be printed. Holds no private data. */
 export default function OmrPrint() {
@@ -10,7 +11,7 @@ export default function OmrPrint() {
   const zoom = Math.min(1, (window.innerWidth - 24) / 1123);
   return (
     <div className="omr-print-page">
-      <div className="omr-print-bar"><b>답안지 인쇄</b><button className="btn btn-primary" onClick={() => window.print()}>인쇄</button></div>
+      <div className="omr-print-bar"><b>답안지 인쇄</b><button className="btn btn-primary" onClick={() => printScreen()}>인쇄</button></div>
       <div className="omr-zoom" style={{ zoom }}>
         <OmrSheet show subject={q.get('s') || '국어'} year={Number(q.get('y')) || new Date().getFullYear()} month={Number(q.get('m')) || 0} grade={Number(q.get('g')) || 3} qr={url ? { url, code, title: '' } : undefined} />
       </div>

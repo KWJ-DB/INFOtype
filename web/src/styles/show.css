@@ -741,3 +741,71 @@ html body .run-page .btn-primary:disabled { background: color-mix(in srgb, var(-
 .pack-scan__head small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .pack-scan .scan-box { border-radius: 20px; overflow: hidden; }
 .pack-scan__err { margin: 10px 0 0; }
+
+/* 스캔 카드 애니메이션: 차례로 떠오르고, 챙기면 카드가 체크로 바뀌어요 */
+@keyframes sc-rise { from { opacity: 0; transform: translateY(14px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes sc-card { from { opacity: 0; transform: translateY(22px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes sc-nudge { 0%, 100% { transform: translateX(0); opacity: .45; } 50% { transform: translateX(4px); opacity: 1; } }
+@keyframes sc-draw { to { stroke-dashoffset: 0; } }
+@keyframes sc-pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes sc-ring { from { stroke-dashoffset: 339.3; } }
+html body .scan-card.supply-card, html body .scan-card.run-card { position: relative; animation: sc-card .6s cubic-bezier(.16,.84,.24,1) both; }
+.supply-card .supply-hero > *, .supply-card > .supply-move, .supply-card > .btn { animation: sc-rise .6s cubic-bezier(.16,.84,.24,1) both; }
+.supply-card .supply-hero > :nth-child(2) { animation-delay: .08s; } .supply-card .supply-hero > :nth-child(3) { animation-delay: .13s; } .supply-card .supply-hero > :nth-child(4) { animation-delay: .18s; }
+.supply-card > .supply-move { animation-delay: .24s; } .supply-card > .btn-primary { animation-delay: .32s; } .supply-card > .supply-alt { animation-delay: .38s; }
+.supply-card .supply-hero__ic { animation: sc-pop .6s .05s cubic-bezier(.2,1.2,.4,1) both; }
+.supply-move__arrow svg { animation: sc-nudge 1.6s ease-in-out infinite; }
+.supply-move__to b::before { animation: run-pulse 1.8s infinite; }
+html body .supply-card > .btn-primary, html body .run-page .btn-primary, html body .run-page__btn, html body .run-page__chips button, html body .run-focus { transition: transform .15s cubic-bezier(.3,.7,.4,1.4), background .2s, box-shadow .2s; }
+html body .supply-card > .btn-primary:active, html body .run-page .btn-primary:active, html body .run-page__btn:active, html body .run-page__chips button:active, html body .run-focus:active { transform: scale(.96); }
+html body .run-page__chips button:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+/* 챙김 완료: 카드 내용이 물러나고 초록 체크가 그려져요 */
+.supply-done { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; background: var(--surface); border-radius: inherit; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.supply-done svg { width: 76px; height: 76px; margin-bottom: 8px; }
+.supply-done circle { fill: none; stroke: #34c759; stroke-width: 3; stroke-dasharray: 145; stroke-dashoffset: 145; transform: rotate(-90deg); transform-origin: center; }
+.supply-done path { fill: none; stroke: #34c759; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
+.supply-done b { font-size: 22px; font-weight: 760; letter-spacing: -.03em; opacity: 0; transform: translateY(6px); transition: opacity .4s .45s, transform .5s .45s cubic-bezier(.16,.84,.24,1); }
+.supply-done small { font-size: 13px; color: var(--muted); opacity: 0; transition: opacity .4s .55s; }
+.supply-card.is-packed .supply-done { opacity: 1; }
+.supply-card.is-packed .supply-done circle { animation: sc-draw .55s .05s cubic-bezier(.6,0,.3,1) forwards; }
+.supply-card.is-packed .supply-done path { animation: sc-draw .35s .5s cubic-bezier(.6,0,.3,1) forwards; }
+.supply-card.is-packed .supply-done b { opacity: 1; transform: none; }
+.supply-card.is-packed .supply-done small { opacity: 1; }
+/* 공부 중 카드: 링이 그려지며 열리고, 요소가 차례로 */
+.run-card > * { animation: sc-rise .6s cubic-bezier(.16,.84,.24,1) both; }
+.run-card > :nth-child(2) { animation-delay: .08s; } .run-card > :nth-child(3) { animation-delay: .16s; } .run-card > :nth-child(4) { animation-delay: .22s; } .run-card > :nth-child(5) { animation-delay: .28s; } .run-card > :nth-child(6) { animation-delay: .34s; }
+.run-dial__arc { animation: sc-ring 1.1s .15s cubic-bezier(.3,.7,.2,1) backwards; }
+.run-dial__in b { animation: sc-pop .7s .2s cubic-bezier(.2,1.2,.4,1) both; }
+.run-page__field:focus-within { transform: scale(1.015); }
+.run-page__field { transition: box-shadow .2s, transform .25s cubic-bezier(.3,.7,.4,1.4); }
+@media (prefers-reduced-motion: reduce) { .supply-card *, .run-card *, html body .scan-card.supply-card, html body .scan-card.run-card { animation: none !important; transition: none !important; } }
+
+/* 완료 애니메이션 v3: 애플식 스피너가 돌다가 → 원이 차오르며 결과로. 시작(초록)·제출(파랑, 퍼지는 물결)·가방(주황, 가방이 떨어지고 체크 배지) */
+html body .scan-burst { animation: burstIn 2.4s linear both; }
+html body .scan-burst.is-start { --bc: #30d158; }
+html body .scan-burst.is-done { --bc: #0a84ff; }
+html body .scan-burst.is-pack { --bc: #ff9f0a; }
+.sb-spin { position: absolute; width: 64px; height: 64px; animation: sbSpinOut .28s .82s cubic-bezier(.4,0,.2,1) forwards; }
+.sb-spin i { position: absolute; left: 50%; top: 0; width: 6px; height: 19px; margin-left: -3px; border-radius: 3px; background: #fff; transform-origin: 3px 32px; opacity: .2; animation: sbTick .8s linear infinite; }
+@keyframes sbTick { 0% { opacity: 1; } 100% { opacity: .18; } }
+@keyframes sbSpinOut { to { opacity: 0; transform: scale(.4) rotate(40deg); } }
+html body .scan-burst .sb-ring .sb-stroke { animation: scanDraw340 .42s .86s cubic-bezier(.4,0,.2,1) forwards; }
+html body .scan-burst .sb-ring .sb-fill { animation: sbFill .36s 1.08s cubic-bezier(.2,1.25,.4,1) forwards; }
+html body .scan-burst .sb-check path { animation: scanDraw .3s 1.22s cubic-bezier(.4,0,.2,1) forwards; }
+html body .scan-burst p { animation: burstRise .38s 1.3s cubic-bezier(.2,.9,.3,1) both; }
+html body .scan-burst small { animation: burstRise .38s 1.4s cubic-bezier(.2,.9,.3,1) both; }
+/* 제출: 원 밖으로 한 번 퍼지는 물결 */
+.sb-wave { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--bc); opacity: 0; animation: sbWave .9s 1.2s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes sbWave { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.7); } }
+/* 가방: 가방이 위에서 떨어져 통 튀고, 오른쪽 아래에 체크 배지 */
+.sb-bag { position: absolute; width: 58px; height: 58px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: translateY(-70px); animation: sbBagDrop .6s 1.1s cubic-bezier(.3,1.5,.5,1) forwards; }
+@keyframes sbBagDrop { 0% { opacity: 0; transform: translateY(-70px) rotate(-8deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+.sb-badge { position: absolute; right: 2px; bottom: 6px; width: 40px; height: 40px; border-radius: 50%; background: #30d158; box-shadow: 0 0 0 4px rgba(8,12,18,.72); display: grid; place-items: center; transform: scale(0); animation: sbFill .36s 1.55s cubic-bezier(.2,1.4,.4,1) forwards; }
+.sb-badge svg { width: 26px; height: 26px; } .sb-badge path { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 44; stroke-dashoffset: 44; animation: scanDraw .28s 1.75s forwards; }
+html body .scan-burst.is-pack p { animation-delay: 1.6s; } html body .scan-burst.is-pack small { animation-delay: 1.7s; }
+@media (prefers-reduced-motion: reduce) { .sb-spin { display: none; } .sb-bag { opacity: 1; transform: none; } .sb-badge { transform: none; } }
+
+.supply-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+html body .supply-days > button { height: 40px; border-radius: 12px; border: 0; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--ink); font-weight: 650; box-shadow: none; transition: background .2s, color .2s, transform .15s; }
+html body .supply-days > button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+html body .supply-days > button:active { transform: scale(.94); }
