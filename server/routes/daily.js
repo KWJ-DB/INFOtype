@@ -87,7 +87,11 @@ export async function supplyForCode(/** @type {string} */ userId, /** @type {str
   const m = await one('SELECT id FROM materials WHERE user_id=$1 AND (upper(code)=upper($2) OR $2 = ANY(alt_codes))', [userId, code]);
   const f = await one('SELECT id FROM material_folders WHERE user_id=$1 AND upper(code)=upper($2)', [userId, code]);
   const hit = due.find((x) => (m && x.material_id === m.id) || (f && x.folder_id === f.id));
-  return hit ? { id: hit.id, title: hit.title, subject: hit.subject, day, kind: hit.folder_id ? 'folder' : 'material' } : null;
+  if (!hit) return null;
+  const where = hit.folder_id
+    ? await one('SELECT location FROM material_folders WHERE id=$1 AND user_id=$2', [hit.folder_id, userId])
+    : await one('SELECT location FROM materials WHERE id=$1 AND user_id=$2', [hit.material_id, userId]);
+  return { id: hit.id, title: hit.title, subject: hit.subject, day, kind: hit.folder_id ? 'folder' : 'material', location: String(where?.location || '') };
 }
 
 /** Pack a linked supply: mark it packed for that day and move its material (or L-file) to '가방'. */

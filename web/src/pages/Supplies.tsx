@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Trash2 } from 'lucide-react';
 import { del, get, post } from '../lib/api';
 import { longDate } from '../lib/format';
-import { Empty, Field, Skeleton, useAction, useToast } from '../components/ui';
+import { Dialog, Empty, Field, Skeleton, useAction } from '../components/ui';
+import { Scanner } from './Materials';
+import { scanBurst } from '../components/ScanBurst';
 import { DateInput } from '../components/DateTimeInput';
 
 type Item = { id: string; title: string; subject: string; packed?: boolean; date?: string | null; material_id?: string | null; folder_id?: string | null };
@@ -19,7 +21,9 @@ export default function Supplies() {
   const [subject, setSubject] = useState('');
   const [date, setDate] = useState('');
   const [pick, setPick] = useState('');
-  const toast = useToast();
+  const [scanFor, setScanFor] = useState<Item | null>(null);
+  const [scanErr, setScanErr] = useState('');
+  const busy = useRef(false);
   const { data: picks } = useQuery({
     queryKey: ['supply-picks'],
     queryFn: async () => {
@@ -62,9 +66,9 @@ export default function Supplies() {
             {data.next.map((x) => (
               <label key={x.id} className="list-row" style={{ cursor: 'pointer' }}>
                 {x.material_id || x.folder_id
-                  ? <input type="checkbox" checked={Boolean(x.packed)} title="라벨 QR을 폰 카메라로 찍으면 챙겨져요" onChange={(e) => { if (e.target.checked) toast('라벨 QR을 폰 카메라로 찍으면 챙겨지고, 위치가 ‘가방’으로 바뀌어요.'); else void run(() => post(`/api/supplies/${x.id}/pack`, { day: data.day, packed: false })).then(() => refetch()); }} />
+                  ? <input type="checkbox" checked={Boolean(x.packed)} title="체크하면 카메라가 열려요. 라벨 QR을 찍으면 챙겨져요" onChange={(e) => { if (e.target.checked) { setScanErr(''); setScanFor(x); } else void run(() => post(`/api/supplies/${x.id}/pack`, { day: data.day, packed: false })).then(() => refetch()); }} />
                   : <input type="checkbox" checked={Boolean(x.packed)} onChange={async (e) => { if (await run(() => post(`/api/supplies/${x.id}/pack`, { day: data.day, packed: e.target.checked }))) refetch(); }} />}
-                <div className="grow"><div className="title" style={x.packed ? { textDecoration: 'line-through', opacity: .6 } : undefined}>{x.title}</div><div className="meta">{[x.subject, (x.material_id || x.folder_id) && (x.packed ? '가방에 넣었어요' : '라벨 QR을 폰 카메라로 찍으면 챙겨져요')].filter(Boolean).join(' · ')}</div></div>
+                <div className="grow"><div className="title" style={x.packed ? { textDecoration: 'line-through', opacity: .6 } : undefined}>{x.title}</div><div className="meta">{[x.subject, (x.material_id || x.folder_id) && (x.packed ? '가방에 넣었어요' : '체크하고 라벨 QR 찍기')].filter(Boolean).join(' · ')}</div></div>
               </label>
             ))}
           </div>
@@ -98,6 +102,22 @@ export default function Supplies() {
             ))}
           </div>
         </section>
+      )}
+      {scanFor && data && (
+        <Dialog title="라벨 찍어서 챙기기" onClose={() => setScanFor(null)} className="pack-scan">
+          <div className="pack-scan__head"><Backpack /><div><b>{scanFor.title}</b><small>라벨 QR을 비추면 챙긴 것으로 표시하고, 위치를 ‘가방’으로 바꿔요</small></div></div>
+          <Scanner continuous manualEntry={false} scanSound hint="라벨 QR을 네모 안에 맞춰 주세요." onCode={async (code) => {
+            if (busy.current) return;
+            busy.current = true;
+            try {
+              await post(`/api/supplies/${scanFor.id}/pack-scan`, { day: data.day, code });
+              scanBurst(scanFor.title, 'pack');
+              setScanFor(null);
+              refetch();
+            } catch (e) { setScanErr((e as Error).message || '라벨을 읽지 못했어요.'); } finally { busy.current = false; }
+          }} />
+          {scanErr && <p className="small danger-text pack-scan__err">{scanErr}</p>}
+        </Dialog>
       )}
     </div>
   );

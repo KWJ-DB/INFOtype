@@ -356,7 +356,7 @@ export const scanActions = {
   /** The sitting in progress, if any (shown as a bar on every screen). */
   async active(/** @type {string} */ userId) {
     return (await one(
-      `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done, m.progress_unit FROM material_sessions s JOIN materials m ON m.id=s.material_id
+      `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done, m.progress_unit, m.cover_url FROM material_sessions s JOIN materials m ON m.id=s.material_id
        WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`,
       [userId],
     )) || null;

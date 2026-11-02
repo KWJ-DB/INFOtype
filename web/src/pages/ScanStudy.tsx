@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
-import { Backpack, CheckCircle2, ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
+import { Backpack, CheckCircle2, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
@@ -30,7 +30,7 @@ type Client = {
   supplyFor: (code: string) => Promise<DueSupply | null>;
   pack: (id: string, day: string) => Promise<unknown>;
 };
-type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder' };
+type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
 function makeClient(token?: string): Client {
@@ -76,6 +76,8 @@ function makeClient(token?: string): Client {
   };
 }
 const ClientContext = createContext<Client>(makeClient());
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+const dayLabel = (d: string) => { const t = new Date(d + 'T00:00:00+09:00'); return `${t.getMonth() + 1}월 ${t.getDate()}일 (${WEEK[t.getDay()]})`; };
 
 /**
  * 빠른 스캔 — the fast lane for 자료함: the camera is on as soon as the page opens.
@@ -141,7 +143,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
-  const { data: active, isLoading } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active() });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active() });
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
   const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
@@ -212,23 +214,31 @@ function ScanFlow({ linked }: { linked: boolean }) {
     }
   }
 
-  if (isLoading) return <div className="scan-page" />;
+  // Never wait on the server before showing the camera: a sleeping API can take a while to wake.
 
   return (
     <div className="scan-page">
       <div className="scan-top">
-        <h1>{linked ? '빠른 스캔' : '자료함 스캔'}</h1>
+        <h1>{linked ? '스캔' : '자료함 스캔'}</h1>
         {linked ? <a href="/" className="btn btn-sm btn-ghost">사이트</a> : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
       {supply ? (
         <div className="scan-card supply-card">
-          <span className="supply-card__tag">{supply.s.day.slice(5).replace('-', '/')} 준비물</span>
-          <b>{supply.s.title}</b>
-          <small className="muted">{supply.s.kind === 'folder' ? 'L자파일' : '자료함'}{supply.s.subject ? ` · ${supply.s.subject}` : ''} · 챙기면 위치가 ‘가방’으로 바뀌어요</small>
-          <button className="btn btn-primary btn-block" onClick={async () => {
+          <div className="supply-hero">
+            <span className="supply-hero__ic"><Backpack /></span>
+            <span className="supply-hero__day">{dayLabel(supply.s.day)} 준비물</span>
+            <b className="supply-hero__title">{supply.s.title}</b>
+            <span className="supply-hero__meta">{supply.s.kind === 'folder' ? 'L자파일' : '자료함'}{supply.s.subject ? ` · ${supply.s.subject}` : ''}</span>
+          </div>
+          <div className="supply-move" aria-label="위치가 바뀌어요">
+            <span className="supply-move__from"><small>지금</small><b>{supply.s.location || '자리 미정'}</b></span>
+            <span className="supply-move__arrow" aria-hidden><ChevronRight /></span>
+            <span className="supply-move__to"><small>챙기면</small><b>가방</b></span>
+          </div>
+          <button className="btn btn-primary btn-lg btn-block" onClick={async () => {
             if (await run(() => client.pack(supply.s.id, supply.s.day), '가방에 넣었어요.')) { scanBurst(supply.s.title, 'pack'); setSupply(null); setScanKey((k) => k + 1); }
-          }}><Backpack /> 챙겼어요 (가방에 넣기)</button>
-          <button className="btn btn-ghost btn-block" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부하기</button>
+          }}><Backpack /> 챙겼어요</button>
+          <button className="btn btn-ghost btn-block supply-alt" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부 시작하기</button>
         </div>
       ) : active ? (
         <Running active={active} onDone={() => { setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
@@ -340,7 +350,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const qc = useQueryClient();
   const [now, setNow] = useState(Date.now());
   const round = active.progress_unit === 'round';
-  const [page, setPage] = useState<number>((active.page_from ?? active.pages_done ?? 0) + (round ? 1 : 0));
+  // Empty until typed: the field shows where the sitting started as a hint, never a stray 0.
+  const [pageText, setPageText] = useState('');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -371,21 +382,40 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   }
 
 
+  const start = (active.page_from ?? active.pages_done ?? 0) + (round ? 1 : 0);
+  const shownPage = pageText === '' ? start : Number(pageText);
+  const bump = (n: number) => setPageText(String(Math.max(0, shownPage + n)));
+  const ring = limit ? left / (limit * 60) : (sec % 3600) / 3600;
   return (
-    <div className="scan-card">
-      <div className="start-head"><span className="sitting-dot" /><div><b>{active.title}</b><small>{active.code}{isBook && active.page_from != null ? (round ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}부터`) : ''}</small></div></div>
-      {limit ? <><div className={`scan-clock${left === 0 ? ' over' : ''}`}>{fmt(left)}</div><p className="small muted" style={{ textAlign: 'center', margin: 0 }}>제한시간 {limit}분 · 남은 시간</p></> : <div className="scan-clock">{clock}</div>}
-      <button className="btn btn-block" onClick={() => setFocus(true)}>{limit ? '시험 화면 (화면 켜 두기)' : '집중 모드 (화면 켜 두기 · 뽀모도로)'}</button>
+    <div className="scan-card run-card">
+      <div className="run-head">
+        <MatThumb m={{ kind: active.kind, title: active.title, subject: active.subject ?? '', cover_url: active.cover_url ?? '' }} />
+        <div className="run-head__txt"><b>{active.title}</b><small>{[active.subject, isBook && active.page_from != null ? (round ? `${active.page_from + 1}회째` : `p.${active.page_from}부터`) : null].filter(Boolean).join(' · ') || active.code}</small></div>
+        <span className={`run-live${limit ? ' is-exam' : ''}`}><i />{limit ? '시험 중' : '공부 중'}</span>
+      </div>
+      <div className={`run-dial${limit ? ' is-exam' : ''}${limit && left === 0 ? ' over' : ''}`}>
+        <svg viewBox="0 0 120 120" aria-hidden><circle className="run-dial__track" cx="60" cy="60" r="54" /><circle className="run-dial__arc" cx="60" cy="60" r="54" style={{ strokeDashoffset: 339.3 * (1 - ring) }} /></svg>
+        <div className="run-dial__in"><small>{limit ? '남은 시간' : '공부한 시간'}</small><b>{limit ? fmt(left) : clock}</b>{limit ? <small>제한 {limit}분</small> : null}</div>
+      </div>
+      <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>
       {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} limit={limit || undefined} finishLabel={limit ? '제출하기' : undefined} onFinish={limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {isBook ? (
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
-          <label className="scan-page-input">
-            <span>{round ? '몇 회까지 했어요?' : '어디까지 했어요?'}</span>
-            <span className="row">{!round && <b>p.</b>}<input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} />{round && <b>회</b>}</span>
-          </label>
-          <div className="row-wrap">{(round ? [1, 2, 3] : [1, 2, 5, 10]).map((n) => <button type="button" key={n} className="btn btn-sm" onClick={() => setPage((p) => p + n)}>+{n}</button>)}</div>
-          <button className="btn btn-primary btn-lg btn-block">끝내기 · {at(active, page)} 저장</button>
+        <form className="run-page" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: shownPage }); }}>
+          <span className="run-page__q">{round ? '몇 회까지 했어요?' : '어디까지 했어요?'}</span>
+          <div className="run-page__step">
+            <button type="button" className="run-page__btn" aria-label="하나 빼기" onClick={() => bump(-1)}><Minus /></button>
+            <label className="run-page__field">
+              {!round && <span>p.</span>}
+              <input type="text" inputMode="numeric" pattern="[0-9]*" placeholder={start ? String(start) : (round ? '회' : '쪽')} value={pageText}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setPageText(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 4))} aria-label={round ? '회차' : '쪽'} />
+              {round && <span>회</span>}
+            </label>
+            <button type="button" className="run-page__btn" aria-label="하나 더하기" onClick={() => bump(1)}><Plus /></button>
+          </div>
+          <div className="run-page__chips">{(round ? [1, 2, 3] : [2, 5, 10, 20]).map((n) => <button type="button" key={n} onClick={() => bump(n)}>+{n}</button>)}</div>
+          <button className="btn btn-primary btn-lg btn-block" disabled={pageText === '' && start === 0}>{pageText === '' && start === 0 ? (round ? '몇 회까지 했는지 적어 주세요' : '몇 쪽까지 했는지 적어 주세요') : `끝내기 · ${at(active, shownPage)} 저장`}</button>
         </form>
       ) : (
         <div className="stack">

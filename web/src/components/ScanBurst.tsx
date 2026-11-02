@@ -66,22 +66,27 @@ export function chime(delay = 0) {
     }).catch(() => undefined);
     return;
   }
+  // A short, glassy "payment done" bell: two quick strikes, each with bell-like (inharmonic) partials.
   const t0 = a.currentTime + delay;
   const out = a.createGain();
-  out.gain.value = 0.32;
+  out.gain.value = 0.34;
+  const hp = a.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 500;
+  hp.connect(out);
   out.connect(a.destination);
-  ([[1318.5, 0], [1760, 0.085]] as const).forEach(([f, at]) => {
-    for (const [mult, vol] of [[1, 1], [2, 0.18], [3, 0.06]] as const) {
+  ([[1567.98, 0, 0.9], [2349.32, 0.11, 1]] as const).forEach(([f, at, level]) => {
+    for (const [mult, vol, len] of [[1, 1, 0.9], [2.76, 0.22, 0.35], [5.4, 0.08, 0.18], [0.5, 0.12, 0.5]] as const) {
       const o = a.createOscillator();
       const g = a.createGain();
       o.type = 'sine';
       o.frequency.value = f * mult;
       g.gain.setValueAtTime(0, t0 + at);
-      g.gain.linearRampToValueAtTime(vol, t0 + at + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.55);
-      o.connect(g).connect(out);
+      g.gain.linearRampToValueAtTime(vol * level, t0 + at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      o.connect(g).connect(hp);
       o.start(t0 + at);
-      o.stop(t0 + at + 0.6);
+      o.stop(t0 + at + len + 0.05);
     }
   });
 }
