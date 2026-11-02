@@ -121,7 +121,7 @@ async function linkForCode(/** @type {string} */ userId, /** @type {string} */ c
     FROM supply_links l JOIN supplies s ON s.id=l.supply_id
     LEFT JOIN materials m ON m.id=l.material_id LEFT JOIN material_folders f ON f.id=l.folder_id
     WHERE l.user_id=$1 AND (l.packed_date IS NULL OR l.packed_date<>$3::date) AND ($4::uuid IS NULL OR l.supply_id=$4::uuid)
-      AND ((m.id IS NOT NULL AND (upper(m.code)=upper($2) OR $2 = ANY(m.alt_codes))) OR (f.id IS NOT NULL AND upper(f.code)=upper($2)))
+      AND ((m.id IS NOT NULL AND (upper(m.code)=upper($2) OR $2 = ANY(m.alt_codes) OR (m.isbn<>'' AND regexp_replace(upper(m.isbn), '[^0-9X]', '', 'g')=regexp_replace(upper($2), '[^0-9X]', '', 'g') AND length(regexp_replace(upper($2), '[^0-9X]', '', 'g')) IN (10,13))) OR (f.id IS NOT NULL AND upper(f.code)=upper($2)))
     ORDER BY l.sort LIMIT 1`, [userId, code, day, supplyId]);
 }
 
