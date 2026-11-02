@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
-import { padTimerOn } from '../components/PadTimer';
-import { CheckCircle2, ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
+import { Backpack, CheckCircle2, ChevronRight, FolderOpen, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, type Insight, type MatUnit } from './materials-common';
@@ -27,7 +26,11 @@ type Client = {
   match: (text: string, sig?: string) => Promise<(Material & { score: number })[]>;
   folderLookup: (code: string) => Promise<ScannedFolder>;
   folderItems: (id: string) => Promise<Material[]>;
+  /** A 준비물 this label stands for (due next school day, not packed yet), or null. */
+  supplyFor: (code: string) => Promise<DueSupply | null>;
+  pack: (id: string, day: string) => Promise<unknown>;
 };
+type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder' };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
 function makeClient(token?: string): Client {
@@ -45,6 +48,8 @@ function makeClient(token?: string): Client {
       match: (text, sig) => post<(Material & { score: number })[]>('/api/materials/match', { text, sig }),
       folderLookup: (code) => get<ScannedFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)),
       folderItems: (id) => get<Material[]>(`/api/materials/folders/${id}/items`),
+      supplyFor: (code) => get<DueSupply | null>(`/api/supplies/for-code/${encodeURIComponent(code)}`),
+      pack: (id, day) => post(`/api/supplies/${id}/pack-code`, { day }),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -66,6 +71,8 @@ function makeClient(token?: string): Client {
     match: (text, sig) => call<(Material & { score: number })[]>({ action: 'match', text, sig }),
     folderLookup: (code) => call<ScannedFolder>({ action: 'folder-lookup', code }),
     folderItems: (id) => call<Material[]>({ action: 'folder-items', id }),
+    supplyFor: (code) => call<DueSupply | null>({ action: 'supply', code }),
+    pack: (id, day) => call({ action: 'pack', id, day }),
   };
 }
 const ClientContext = createContext<Client>(makeClient());
@@ -76,27 +83,11 @@ const ClientContext = createContext<Client>(makeClient());
  */
 export default function ScanStudy({ token }: { token?: string }) {
   const client = useMemo(() => makeClient(token), [token]);
-  // ?pad=1 — the iPad shows the timer; ?remote=1 — the phone only scans and starts it there.
-  // The tabs at the top switch between them; the choice stays in the address so a reload keeps it.
-  type Mode = 'normal' | 'remote' | 'pad';
-  const [mode, setMode] = useState<Mode>(() => { const q = new URLSearchParams(window.location.search); const phone = /iPhone|iPod|Android.*Mobile|Mobile/i.test(navigator.userAgent); return q.get('pad') === '1' ? 'pad' : q.get('remote') === '1' ? 'remote' : phone ? 'remote' : 'normal'; });
-  const pick = (m: Mode) => {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('pad'); url.searchParams.delete('remote');
-    if (m !== 'normal') url.searchParams.set(m, '1');
-    window.history.replaceState(null, '', url.pathname + url.search);
-    setMode(m);
-  };
-  // A device used as the pad shows the timer itself, so "phone only scans" makes no sense there.
-  const tabs: [Mode, string][] = padTimerOn() ? [['normal', '빠른 스캔']] : [['normal', '빠른 스캔'], ['remote', '모바일 스캐너']];
+  // ?pad=1 — this device shows the timer. Otherwise the scan screen (a phone's own camera opens it with ?c=CODE).
+  const mode: 'normal' | 'pad' = new URLSearchParams(window.location.search).get('pad') === '1' ? 'pad' : 'normal';
   return (
     <ClientContext.Provider value={client}>
-      {tabs.length > 1 && <div className="scan-modes-wrap">
-        <div className="scan-modes" role="tablist" aria-label="빠른 스캔 방식">
-          {tabs.map(([m, label]) => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => pick(m)}>{label}</button>)}
-        </div>
-      </div>}
-      {mode === 'pad' ? <PadView key="pad" token={token} /> : mode === 'remote' ? <RemoteScanner key="remote" linked={Boolean(token)} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
+      {mode === 'pad' ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
     </ClientContext.Provider>
   );
 }
@@ -145,61 +136,6 @@ function PadView({ token }: { token?: string }) {
   );
 }
 
-/**
- * 폰 스캐너: only scans. The camera stays on between scans (asked once per visit), a scanned item starts on
- * the iPad at once, and the phone goes straight back to scanning.
- */
-function RemoteScanner({ linked }: { linked: boolean }) {
-  const client = useContext(ClientContext);
-  const qc = useQueryClient();
-  const toast = useToast();
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 5000 });
-  const [done, setDone] = useState<string | null>(null);
-  const [folder, setFolder] = useState<ScannedFolder | null>(null);
-  const [busy, setBusy] = useState(false);
-  const last = useRef<{ code: string; at: number }>({ code: '', at: 0 });
-
-  async function begin(m: Material) {
-    if (active && active.material_id === m.id) { setDone(`${m.title} · 이미 패드에서 공부 중이에요`); return; }
-    if (active) { toast(`패드에서 '${active.title}' 공부를 먼저 끝내 주세요.`, 'error'); return; }
-    await client.start(m.id);
-    navigator.vibrate?.([40, 60, 40]);
-    scanBurst(m.title);
-    setDone(`${m.title} · 패드에서 시작했어요`);
-    void qc.invalidateQueries({ queryKey: ['material-active'] });
-  }
-
-  async function onCode(code: string) {
-    // The camera keeps reading the same label: act once, then ignore it for a few seconds.
-    if (busy || (last.current.code === code && Date.now() - last.current.at < 4000)) return;
-    last.current = { code, at: Date.now() };
-    setBusy(true);
-    try {
-      const f = await client.folderLookup(code).catch(() => null);
-      if (f) { setFolder(f); return; }
-      const m = await client.lookup(code).catch(() => null);
-      if (!m) { toast(`등록되지 않은 코드예요: ${code}`, 'error'); return; }
-      await begin(m);
-    } catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
-  }
-  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(null), 2500); return () => clearTimeout(t); }, [done]);
-
-  return (
-    <div className="scan-page remote-page">
-      <div className="scan-top">
-        <h1>모바일 스캐너</h1>
-        {linked ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
-      </div>
-      {active && <div className="remote-status"><span className="sitting-dot" /> 패드에서 <b>{active.title}</b> 공부 중</div>}
-      {folder ? (
-        <FolderReady folder={folder} onBack={() => setFolder(null)} onSelect={(m) => { setFolder(null); void begin(m).catch((e) => toast((e as Error).message, 'error')); }} />
-      ) : (
-        <Scanner continuous manualEntry={false} onCode={(code) => void onCode(code)} hint="책이나 프린트의 QR·바코드를 비추면 패드에서 바로 시작돼요." />
-      )}
-    </div>
-  );
-}
-
 function ScanFlow({ linked }: { linked: boolean }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
@@ -211,6 +147,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const [scanKey, setScanKey] = useState(0);
   // Without a label: candidates from a photo, or the list of printouts still to do.
   const [pickFrom, setPickFrom] = useState<{ title: string; items: Material[] } | null>(null);
+  // A label that is also tomorrow's 준비물: ask to pack it first (the usual scan stays one tap away).
+  const [supply, setSupply] = useState<{ s: DueSupply; code: string } | null>(null);
 
   // Opened from a label read by the phone's own Camera app, or an NFC sticker (…/s/<link>?c=CODE):
   // the item is in hand, so it starts right away (and shows on a pad that has the site open).
@@ -219,6 +157,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
     if (!code) return;
     window.history.replaceState(null, '', window.location.pathname);
     void (async () => {
+      const due = await client.supplyFor(code).catch(() => null);
+      if (due) { setSupply({ s: due, code }); return; }
       const running = await client.active().catch(() => null);
       const m = await client.lookup(code).catch(() => null);
       if (m && !running) {
@@ -234,7 +174,11 @@ function ScanFlow({ linked }: { linked: boolean }) {
     try { setPickFrom({ title: '아직 안 끝난 자료', items: await client.open() }); } catch (e) { toast((e as Error).message, 'error'); }
   }
 
-  async function onCode(code: string, viaCamera: boolean) {
+  async function onCode(code: string, viaCamera: boolean, skipSupply = false) {
+    if (!skipSupply) {
+      const due = await client.supplyFor(code).catch(() => null);
+      if (due) { setSupply({ s: due, code }); return; }
+    }
     // Resolve L-file labels before material aliases: an L-file intentionally may share
     // an older B-/P- code, and should open as a collection rather than a separate route.
     const foundFolder = await client.folderLookup(code).catch(() => null);
@@ -276,7 +220,17 @@ function ScanFlow({ linked }: { linked: boolean }) {
         <h1>{linked ? '빠른 스캔' : '자료함 스캔'}</h1>
         {linked ? <a href="/" className="btn btn-sm btn-ghost">사이트</a> : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
-      {active ? (
+      {supply ? (
+        <div className="scan-card supply-card">
+          <span className="supply-card__tag">{supply.s.day.slice(5).replace('-', '/')} 준비물</span>
+          <b>{supply.s.title}</b>
+          <small className="muted">{supply.s.kind === 'folder' ? 'L자파일' : '자료함'}{supply.s.subject ? ` · ${supply.s.subject}` : ''} · 챙기면 위치가 ‘가방’으로 바뀌어요</small>
+          <button className="btn btn-primary btn-block" onClick={async () => {
+            if (await run(() => client.pack(supply.s.id, supply.s.day), '가방에 넣었어요.')) { scanBurst(supply.s.title, 'pack'); setSupply(null); setScanKey((k) => k + 1); }
+          }}><Backpack /> 챙겼어요 (가방에 넣기)</button>
+          <button className="btn btn-ghost btn-block" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부하기</button>
+        </div>
+      ) : active ? (
         <Running active={active} onDone={() => { setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       ) : folder ? (
         <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />

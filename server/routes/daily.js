@@ -63,35 +63,48 @@ router.post('/supplies/:id/pack', async (req, res) => {
   const b = parse(z.object({ day: zDate, packed: z.boolean() }), req.body);
   const s = await one('SELECT material_id, folder_id FROM supplies WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!s) throw notFound('준비물을 찾을 수 없어요.');
-  if (b.packed && (s.material_id || s.folder_id)) throw badRequest('자료함 자료는 QR을 찍어서 챙겨 주세요.');
+  if (b.packed && (s.material_id || s.folder_id)) throw badRequest('라벨 QR을 폰 카메라로 찍으면 챙겨져요.');
   await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2 AND user_id=$3', [b.packed ? b.day : null, req.params.id, req.session.userId]);
   res.json({ ok: true });
 });
 
-/** QR/바코드를 찍어 챙김: 맞는 라벨이면 챙긴 것으로 표시하고 그 자료(또는 L자파일)의 위치를 '가방'으로 바꾼다. */
-router.post('/supplies/:id/pack-scan', async (req, res) => {
-  const userId = req.session.userId;
-  const b = parse(z.object({ day: zDate, code: z.string().trim().min(1).max(400) }), req.body);
-  let code = b.code;
+const codeOf = (/** @type {string} */ raw) => {
+  let code = String(raw || '').trim();
   if (/^https?:\/\//i.test(code)) { try { code = new URL(code).searchParams.get('c') || code; } catch { /* keep */ } }
-  code = code.trim();
-  const s = await one('SELECT id, material_id, folder_id FROM supplies WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  return code.trim();
+};
+
+/**
+ * The 준비물 a scanned label stands for: a supply linked to that material (or L-file) that is due on the next
+ * school day and not packed yet. Null when the label is not a supply, so the scan goes on as usual.
+ */
+export async function supplyForCode(/** @type {string} */ userId, /** @type {string} */ raw) {
+  const code = codeOf(raw);
+  if (!code) return null;
+  const day = nextSchoolDay(await todayOf(userId));
+  const due = (await suppliesFor(userId, day)).filter((x) => !x.packed && (x.material_id || x.folder_id));
+  if (!due.length) return null;
+  const m = await one('SELECT id FROM materials WHERE user_id=$1 AND (upper(code)=upper($2) OR $2 = ANY(alt_codes))', [userId, code]);
+  const f = await one('SELECT id FROM material_folders WHERE user_id=$1 AND upper(code)=upper($2)', [userId, code]);
+  const hit = due.find((x) => (m && x.material_id === m.id) || (f && x.folder_id === f.id));
+  return hit ? { id: hit.id, title: hit.title, subject: hit.subject, day, kind: hit.folder_id ? 'folder' : 'material' } : null;
+}
+
+/** Pack a linked supply: mark it packed for that day and move its material (or L-file) to '가방'. */
+export async function packSupply(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string} */ day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw badRequest('날짜가 올바르지 않아요.');
+  const s = await one('SELECT id, material_id, folder_id FROM supplies WHERE id=$1 AND user_id=$2', [id, userId]);
   if (!s) throw notFound('준비물을 찾을 수 없어요.');
-  if (!s.material_id && !s.folder_id) throw badRequest('자료함에 연결된 준비물이 아니에요.');
-  let place = '';
-  if (s.material_id) {
-    const m = await one('SELECT id, code, alt_codes FROM materials WHERE id=$1 AND user_id=$2', [s.material_id, userId]);
-    if (!m || !(m.code.toUpperCase() === code.toUpperCase() || (m.alt_codes || []).includes(code))) throw badRequest('이 준비물의 라벨이 아니에요. 다른 라벨을 찍었어요.');
-    await exec("UPDATE materials SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [m.id, userId]);
-    place = 'material';
-  } else {
-    const f = await one('SELECT id, code FROM material_folders WHERE id=$1 AND user_id=$2', [s.folder_id, userId]);
-    if (!f || f.code.toUpperCase() !== code.toUpperCase()) throw badRequest('이 L자파일의 라벨이 아니에요. 다른 라벨을 찍었어요.');
-    await exec("UPDATE material_folders SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [f.id, userId]);
-    place = 'folder';
-  }
-  await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2 AND user_id=$3', [b.day, s.id, userId]);
-  res.json({ ok: true, place, location: '가방' });
+  if (s.material_id) await exec("UPDATE materials SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [s.material_id, userId]);
+  if (s.folder_id) await exec("UPDATE material_folders SET location='가방', updated_at=now() WHERE id=$1 AND user_id=$2", [s.folder_id, userId]);
+  await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2 AND user_id=$3', [day, s.id, userId]);
+  return { ok: true, location: '가방' };
+}
+
+router.get('/supplies/for-code/:code', async (req, res) => { res.json(await supplyForCode(req.session.userId, req.params.code)); });
+router.post('/supplies/:id/pack-code', async (req, res) => {
+  const b = parse(z.object({ day: zDate }), req.body);
+  res.json(await packSupply(req.session.userId, req.params.id, b.day));
 });
 
 router.delete('/supplies/:id', async (req, res) => {

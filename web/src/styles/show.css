@@ -675,3 +675,8 @@ html body .dt-date > input.input { min-width: 0 !important; }
 html body .dt-date { min-width: 140px; }
 html body .quick-add > .dt-input { flex: 1 1 150px; max-width: 200px; }
 html body .quick-add > .dt-input > input.input { width: 100% !important; }
+/* 빠른 스캔: 준비물 라벨이면 먼저 챙기기 */
+.supply-card { display: grid; gap: 10px; text-align: center; justify-items: center; }
+.supply-card > b { font-size: 22px; letter-spacing: -0.02em; }
+.supply-card__tag { padding: 5px 12px; border-radius: 999px; background: #e3f6e8; color: #1f7a3a; font-weight: 800; font-size: 13px; }
+.supply-card .btn-block { width: 100%; justify-content: center; }
