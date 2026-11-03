@@ -137,14 +137,19 @@ function PadView({ token }: { token?: string }) {
   // Keep the study view latched until the API has reported no active session continuously.
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
-    const timer = window.setTimeout(() => setVisibleActive(null), 12000);
+    const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
   const previousActive = useRef<Active | null>(null);
-  const completedSessions = useRef<Set<string>>(new Set());
+  const localFinish = useRef(false);
   useEffect(() => {
     const previous = previousActive.current;
-    if (previous && !visibleActive) completedSessions.current.add(previous.id);
+    if (previous && !visibleActive) {
+      // A finish made on the phone is observed by the pad through the shared active-session API.
+      // Play the same completion burst here; a finish made on this pad already played it locally.
+      if (!localFinish.current) scanBurst(previous.title, 'done');
+      localFinish.current = false;
+    }
     previousActive.current = visibleActive;
   }, [visibleActive]);
   const [launchNotice, setLaunchNotice] = useState(false);
@@ -165,7 +170,7 @@ function PadView({ token }: { token?: string }) {
       <div className="scan-page pad-page">
         <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
         {launchNotice && <div className="pad-scan-confirmation" role="status"><CheckCircle2 aria-hidden="true" /><span><b>{visibleActive.title}</b><small>스캔 완료 · 공부를 시작했어요</small></span></div>}
-        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { setLaunchNotice(false); setVisibleActive(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { localFinish.current = true; setLaunchNotice(false); setVisibleActive(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       </div>
     );
   }
@@ -191,7 +196,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
-    const timer = window.setTimeout(() => setVisibleActive(null), 2500);
+    const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
   // Do not infer completion from polling: brief null responses after a QR scan
