@@ -1069,7 +1069,7 @@ html body .scan-box.is-live video { opacity: 1; }
 html body .home-station-camera .scan-box video { object-fit: contain !important; }
 
 
-/* Mobile scanner correction: fixed viewport, uncropped camera feed, white idle guide. */
+/* Mobile scanner: keep the intended cover crop, but reveal it only after camera dimensions settle. */
 @media (max-width: 640px) {
   html body .scan-page .scan-box {
     position: relative !important;
@@ -1088,9 +1088,10 @@ html body .home-station-camera .scan-box video { object-fit: contain !important;
     display: block !important;
     width: 100% !important;
     height: 100% !important;
-    object-fit: contain !important;
+    object-fit: cover !important;
     object-position: center center !important;
     transform: none !important;
+    transition: none !important;
   }
   html body .scan-page .scan-box .scan-frame {
     position: absolute !important;
