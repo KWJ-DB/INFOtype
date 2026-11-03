@@ -119,12 +119,8 @@ export function planDays(/** @type {any} */ saved, /** @type {{ yesterday: numbe
   return out;
 }
 
-/** Today's projected time from the cumulative membership total, ignoring a tiny 1–3 minute
- * residual caused by rounding/sync drift when no study has happened yet. */
-export const todayMinutes = (/** @type {number} */ total, /** @type {number} */ before) => {
-  const remainder = Math.max(0, Math.min(720, total - before));
-  return remainder <= 3 ? 0 : remainder;
-};
+/** Today's projected time from the cumulative membership total. */
+export const todayMinutes = (/** @type {number} */ total, /** @type {number} */ before) => Math.max(0, Math.min(720, total - before));
 
 /**
  * Bring the study café's time into the study log. Yesterday is recorded exactly, missed days are
