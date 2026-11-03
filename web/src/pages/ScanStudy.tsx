@@ -306,7 +306,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
             setMoving(true);
             const r = await run(() => client.move(night.code, place));
             setMoving(false);
-            if (r) { navigator.vibrate?.([30, 50, 30]); scanBurst(`${r.name} → ${place}`, place === '가방' ? 'pack' : 'done'); setNight(null); setScanKey((k) => k + 1); }
+            if (r) { navigator.vibrate?.([30, 50, 30]); scanBurst(`${r.name} → ${place}`, 'done'); setNight(null); setScanKey((k) => k + 1); }
           }}
           onSkip={() => { const c = night.code; setNight(null); void onCode(c, true, true); }} />
       ) : supply ? (
@@ -326,7 +326,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
             if (packedOk) return;
             if (await run(() => client.pack(supply.s.id, supply.s.day))) {
               navigator.vibrate?.([30, 50, 30]);
-              scanBurst(supply.s.title, 'pack');
+              scanBurst(supply.s.title, 'done');
               setPackedOk(true);
               setTimeout(() => { setPackedOk(false); setSupply(null); setScanKey((k) => k + 1); }, 900);
             }
