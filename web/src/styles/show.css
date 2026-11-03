@@ -1052,3 +1052,11 @@ html body .home-station-camera .scan-box video { object-fit: contain !important;
     box-shadow: 0 0 0 2px rgba(52, 199, 89, .16) !important;
   }
 }
+
+
+/* Pad scan confirmation stays on a single compact line. */
+html body .pad-scan-confirmation { flex-wrap: nowrap; width: min(100%, 560px); min-width: 0; gap: 8px; padding: 9px 12px; }
+html body .pad-scan-confirmation > svg { width: 20px; height: 20px; }
+html body .pad-scan-confirmation > span { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; }
+html body .pad-scan-confirmation b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-size: 11px; }
