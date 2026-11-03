@@ -97,7 +97,7 @@ export function scanBurst(title: string, kind: AnimationKind = 'start') {
 }
 
 export function ScanBurstHost() {
-  const [shown, setShown] = useState<{ title: string; kind: 'start' | 'done' | 'pack' | 'homework'; n: number } | null>(null);
+  const [shown, setShown] = useState<{ title: string; kind: AnimationKind; n: number } | null>(null);
   useEffect(() => {
     let n = 0;
     const on = (e: Event) => {
@@ -144,7 +144,7 @@ export function ScanBurstHost() {
         {shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}
       </div>
       <p>{shown.title}</p>
-      <small>{shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'done' ? '완료했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
+      <small>{shown.kind === 'submit' ? '제출 완료' : shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'done' ? '완료했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
     </div>
   );
 }
