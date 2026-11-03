@@ -247,7 +247,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
       if (linked && !visibleActive && viaCamera && !hw?.ask) {
-        try { studyLock.current = true; await client.start(m.id); localStartedId.current = m.id; } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
+        try { studyLock.current = true; await client.start(m.id); } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
         await qc.invalidateQueries({ queryKey: ['material-active'] });
@@ -268,7 +268,6 @@ function ScanFlow({ linked }: { linked: boolean }) {
   async function start(m: Material) {
     studyLock.current = true;
     if (await run(() => client.start(m.id))) {
-      localStartedId.current = m.id;
       scanBurst(m.title);
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
@@ -450,7 +449,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       const homeworkCompleted = Boolean(homeworkBefore?.current && (!homeworkAfter?.current || homeworkAfter.current.id !== homeworkBefore.current.id));
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
-      scanBurst(active.title, exam ? 'submit' : homeworkCompleted ? 'homework' : 'done');
+      scanBurst(active.title, homeworkCompleted ? 'homework' : 'done');
       onDone();
     }
   }
