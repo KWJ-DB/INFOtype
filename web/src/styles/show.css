@@ -1067,3 +1067,44 @@ html body .scan-box { position: relative; contain: layout paint; min-height: 0; 
 html body .scan-box video { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: cover !important; opacity: 0; transition: opacity .25s ease; }
 html body .scan-box.is-live video { opacity: 1; }
 html body .home-station-camera .scan-box video { object-fit: contain !important; }
+
+
+/* INFOtype mobile scanner: keep the preview square and stable; never dim the outside as a giant shadow. */
+@media (max-width: 640px) {
+  html body .scan-page .scan-box {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: min(58svh, 560px) !important;
+    aspect-ratio: 1 / 1 !important;
+    overflow: hidden !important;
+    contain: layout paint !important;
+  }
+  html body .scan-page .scan-box video {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    transform: none !important;
+  }
+  html body .scan-page .scan-box .scan-frame {
+    left: 50% !important;
+    top: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 70% !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1 !important;
+    transform: translate(-50%, -50%) !important;
+    border: 3px solid rgba(52, 199, 89, .95) !important;
+    border-radius: 24px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  html body .scan-page .scan-box .scan-frame.is-hit {
+    border-color: #34c759 !important;
+    box-shadow: 0 0 0 2px rgba(52, 199, 89, .16) !important;
+  }
+}
