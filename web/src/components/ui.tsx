@@ -1,3 +1,4 @@
+import { SkeletonBox } from 'skullet/react';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
@@ -213,7 +214,7 @@ export function Progress({ value, label }: { value: number; label?: string }) {
 }
 
 export function Skeleton({ h = 18, w = '100%' }: { h?: number; w?: number | string }) {
-  return <div className="skeleton" style={{ height: h, width: w }} />;
+  return <SkeletonBox height={h} width={w} radius={h >= 60 ? 14 : 8} />;
 }
 
 /** Consistent network/data failure state with an explicit retry action. */

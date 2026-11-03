@@ -8,6 +8,7 @@ import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persist
 import { isNativeApp } from './lib/native';
 import { ConfirmProvider, ToastProvider } from './components/ui';
 import { App } from './App';
+import { SkulletProvider } from 'skullet/react';
 import './styles/app.css';
 import './styles/notion.css';
 import './styles/stage.css';
@@ -91,7 +92,7 @@ window.addEventListener('unhandledrejection', (event) => {
 // Signing out (or switching account) empties what is kept.
 window.addEventListener('infotype:signed-out', () => queryClient.clear());
 
-const tree = (
+const tree0 = (
   <BrowserRouter>
     <ToastProvider>
       <ConfirmProvider>
@@ -100,6 +101,12 @@ const tree = (
       </ConfirmProvider>
     </ToastProvider>
   </BrowserRouter>
+);
+// 불러오는 동안: 화면 모양 그대로 반짝이는 자리표시 (skullet), 사이트 색에 맞춰서.
+const tree = (
+  <SkulletProvider mode="system" reveal="together" theme={{ animation: 'shimmer', speed: 'fast', radius: '6px', light: { base: 'rgba(120,120,128,.12)', highlight: 'rgba(255,255,255,.55)' }, dark: { base: 'rgba(255,255,255,.07)', highlight: 'rgba(255,255,255,.14)' } }}>
+    {tree0}
+  </SkulletProvider>
 );
 
 /*

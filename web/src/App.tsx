@@ -1,13 +1,17 @@
 import { showWelcome } from './components/WelcomeHost';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { SkeletonSuspense } from 'skullet/react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { get } from './lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { isNativeApp } from './lib/native';
 import { reloadIfStale } from './lib/stale';
 
 /** A screen loaded when first opened; if its file is from a version replaced since, reload to the new one. */
-function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>) {
+const PRELOAD: (() => Promise<unknown>)[] = [];
+function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = true) {
+  if (preload) PRELOAD.push(() => load().catch(() => undefined));
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
 }
 import { QrStepUpHost } from './components/QrStepUp';
@@ -27,10 +31,10 @@ const QrApprove = lazyPage(() => import('./pages/QrApprove'));
 const Supplies = lazyPage(() => import('./pages/Supplies'));
 const Habits = lazyPage(() => import('./pages/Habits'));
 const Materials = lazyPage(() => import('./pages/Materials'));
-const HomeStation = lazyPage(() => import('./pages/HomeStation'));
-const HomeCamera = lazyPage(() => import('./pages/HomeCamera'));
+const HomeStation = lazyPage(() => import('./pages/HomeStation'), false);
+const HomeCamera = lazyPage(() => import('./pages/HomeCamera'), false);
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
-const OmrPrint = lazyPage(() => import('./pages/OmrPrint'));
+const OmrPrint = lazyPage(() => import('./pages/OmrPrint'), false);
 const Schedule = lazyPage(() => import('./pages/Schedule'));
 const Tasks = lazyPage(() => import('./pages/Tasks'));
 const MockExams = lazyPage(() => import('./pages/MockExams'));
@@ -68,6 +72,36 @@ const markUnlocked = () => {
     /* private mode: sign-in still works, it is just asked again on reload */
   }
 };
+
+/**
+ * 빠릿빠릿: once signed in and idle, every screen's code is fetched in the background (one after another),
+ * and the lists most opened are asked for too, so moving between screens never waits on a download.
+ */
+function Warmup() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    let stop = false;
+    const idle = (fn: () => void) => ('requestIdleCallback' in window ? (window as unknown as { requestIdleCallback: (f: () => void, o?: object) => void }).requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 800));
+    idle(async () => {
+      for (const load of PRELOAD) { if (stop) return; await load(); }
+    });
+    const t = setTimeout(() => {
+      if (stop) return;
+      void qc.prefetchQuery({ queryKey: ['tasks', 'all'], queryFn: () => get('/api/tasks') });
+      void qc.prefetchQuery({ queryKey: ['supplies'], queryFn: () => get('/api/supplies') });
+      void qc.prefetchQuery({ queryKey: ['materials'], queryFn: () => get('/api/materials') });
+    }, 1800);
+    return () => { stop = true; clearTimeout(t); };
+  }, [qc]);
+  return null;
+}
+
+/** While a screen's code arrives: the shape that screen had last time (skullet), or a plain outline the first time. */
+function RouteSuspense({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const id = 'route:' + pathname.split('/').slice(0, 2).join('/');
+  return <SkeletonSuspense id={id} skeleton={<PageFallback />} label="불러오는 중">{children}</SkeletonSuspense>;
+}
 
 function PageFallback() {
   // The API sleeps when idle and takes up to a minute to wake: say so after a few seconds instead of leaving a blank page.
@@ -190,8 +224,9 @@ export function App() {
       <ActiveSittingBar />
       <PadTimerHost />
       <ScanBurstHost />
+      <Warmup />
       <Shell>
-        <Suspense fallback={<PageFallback />}>
+        <RouteSuspense>
           <Routes>
             <Route path="/" element={<Today />} />
             <Route path="/schedule/*" element={<Schedule />} />
@@ -218,7 +253,7 @@ export function App() {
             <Route path="/settings/*" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </Suspense>
+        </RouteSuspense>
       </Shell>
     </SessionProvider>
   );
