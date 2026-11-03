@@ -90,7 +90,7 @@ export function chime(delay = 0) {
     }
   });
 }
-export function scanBurst(title: string, kind: 'start' | 'done' | 'pack' = 'start') {
+export function scanBurst(title: string, kind: 'start' | 'done' | 'pack' | 'homework' = 'start') {
   window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind } }));
 }
 
@@ -124,10 +124,10 @@ export function ScanBurstHost() {
         ) : (
           <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d={shown.kind === 'done' ? 'M12 27l10 10 18-21' : 'M12 27l10 10 18-21'} /></svg>
         )}
-        {shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}
+        {{shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}}
       </div>
       <p>{shown.title}</p>
-      <small>{shown.kind === 'done' ? '제출했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
+      <small>{shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'done' ? '제출했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
     </div>
   );
 }
