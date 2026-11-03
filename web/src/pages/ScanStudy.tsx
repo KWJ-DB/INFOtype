@@ -140,31 +140,13 @@ function PadView({ token }: { token?: string }) {
     const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
-  const previousActive = useRef<Active | null>(null);
-  const localFinish = useRef(false);
-  useEffect(() => {
-    const previous = previousActive.current;
-    if (previous && !visibleActive) {
-      // A finish made on the phone is observed by the pad through the shared active-session API.
-      // Play the same completion burst here; a finish made on this pad already played it locally.
-      if (!localFinish.current) scanBurst(previous.title, 'done');
-      localFinish.current = false;
-    }
-    previousActive.current = visibleActive;
-  }, [visibleActive]);
   const [launchNotice, setLaunchNotice] = useState(false);
-  const seenActive = useRef<string | null>(null);
-  // Briefly identify the newly scanned item on the pad; keep the running timer unobstructed.
+  // Animation playback comes from the account-wide event stream, not inferred polling transitions.
   useEffect(() => {
-    if (!visibleActive) { seenActive.current = null; setLaunchNotice(false); return; }
-    if (seenActive.current !== visibleActive.id) {
-      seenActive.current = visibleActive.id;
-      // Mirror the phone's scan-start burst on the pad using the same shared animation.
-      scanBurst(visibleActive.title, 'start');
-      setLaunchNotice(true);
-      const timer = window.setTimeout(() => setLaunchNotice(false), 1900);
-      return () => window.clearTimeout(timer);
-    }
+    if (!visibleActive) { setLaunchNotice(false); return; }
+    setLaunchNotice(true);
+    const timer = window.setTimeout(() => setLaunchNotice(false), 1900);
+    return () => window.clearTimeout(timer);
   }, [visibleActive?.id]);
 
   if (visibleActive) {
@@ -172,7 +154,7 @@ function PadView({ token }: { token?: string }) {
       <div className="scan-page pad-page">
         <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
         {launchNotice && <div className="pad-scan-confirmation" role="status"><CheckCircle2 aria-hidden="true" /><span><b>{visibleActive.title}</b><small>스캔 완료 · 공부를 시작했어요</small></span></div>}
-        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { localFinish.current = true; setLaunchNotice(false); setVisibleActive(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { setLaunchNotice(false); setVisibleActive(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       </div>
     );
   }
@@ -197,24 +179,6 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // Keep the scanner/timer mounted through brief stale null responses from the API.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   const studyLock = useRef(false);
-  // Suppress the cross-device observer for transitions initiated on this device.
-  const localStartedId = useRef<string | null>(null);
-  const localFinishedId = useRef<string | null>(null);
-  const previousSharedActive = useRef<Active | null | undefined>(undefined);
-  useEffect(() => {
-    if (active === undefined) return;
-    const previous = previousSharedActive.current;
-    if (previous !== undefined) {
-      if (active && active.id !== previous?.id) {
-        if (localStartedId.current !== active.id) scanBurst(active.title, 'start');
-        localStartedId.current = null;
-      } else if (!active && previous) {
-        if (localFinishedId.current !== previous.id) scanBurst(previous.title, 'done');
-        localFinishedId.current = null;
-      }
-    }
-    previousSharedActive.current = active;
-  }, [active]);
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
     // Do not return to the scanner during a transient empty active-session response.
@@ -258,7 +222,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code).catch(() => null);
       const hw = m ? await client.homework(m.id).catch(() => null) : null;
       if (m && !running && !hw?.ask) {
-        try { studyLock.current = true; await client.start(m.id); localStartedId.current = m.id; navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
+        try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
       }
       await onCode(code, true);
     })();
@@ -355,7 +319,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
           <button className="btn btn-ghost btn-block supply-alt" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부 시작하기</button>
         </div>
       ) : visibleActive ? (
-        <Running active={visibleActive} onDone={() => { localFinishedId.current = visibleActive?.id ?? null; studyLock.current = false; setVisibleActive(null); setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running active={visibleActive} onDone={() => { studyLock.current = false; setVisibleActive(null); setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       ) : folder ? (
         <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />
       ) : item ? (
@@ -472,7 +436,6 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const handedIn = useRef(false);
   useEffect(() => { if (limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); } }, [limit, left, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
-    // The shared active-session poll triggers the completion animation on every connected device.
     const [exam, homeworkBefore] = await Promise.all([
       get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined),
       client.homework(active.material_id).catch(() => null),
@@ -487,7 +450,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       const homeworkCompleted = Boolean(homeworkBefore?.current && (!homeworkAfter?.current || homeworkAfter.current.id !== homeworkBefore.current.id));
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
-      scanBurst(active.title, homeworkCompleted ? 'homework' : 'done');
+      scanBurst(active.title, exam ? 'submit' : homeworkCompleted ? 'homework' : 'done');
       onDone();
     }
   }
