@@ -136,7 +136,10 @@ function PadView({ token }: { token?: string }) {
   // A brief empty poll must never bring the camera back while a study session is running.
   // Keep the study view latched until the API has reported no active session continuously.
   useEffect(() => {
-    if (active) { setVisibleActive(active); return; }
+    if (active) { setVisibleActive(active); studyLock.current = true; return; }
+    // Once this phone starts a sitting, never fall back to the scanner because of a
+    // transient empty poll. Only the successful finish handler releases this lock.
+    if (studyLock.current) return;
     const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
@@ -237,7 +240,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code).catch(() => null);
       const hw = m ? await client.homework(m.id).catch(() => null) : null;
       if (m && !running && !hw?.ask) {
-        try { await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { /* fall back to the normal screen */ }
+        try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
       }
       await onCode(code, true);
     })();
@@ -262,7 +265,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
       if (linked && !visibleActive && viaCamera && !hw?.ask) {
-        try { await client.start(m.id); } catch (e) { toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
+        try { studyLock.current = true; await client.start(m.id); } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
         await qc.invalidateQueries({ queryKey: ['material-active'] });
@@ -330,7 +333,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
           <button className="btn btn-ghost btn-block supply-alt" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부 시작하기</button>
         </div>
       ) : visibleActive ? (
-        <Running active={visibleActive} onDone={() => { setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running active={visibleActive} onDone={() => { studyLock.current = false; setVisibleActive(null); setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       ) : folder ? (
         <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />
       ) : item ? (
