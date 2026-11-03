@@ -1069,9 +1069,11 @@ html body .scan-box.is-live video { opacity: 1; }
 html body .home-station-camera .scan-box video { object-fit: contain !important; }
 
 
-/* INFOtype mobile scanner: keep the preview square and stable; never dim the outside as a giant shadow. */
+/* Mobile scanner correction: fixed viewport, uncropped camera feed, white idle guide. */
 @media (max-width: 640px) {
   html body .scan-page .scan-box {
+    position: relative !important;
+    display: block !important;
     width: 100% !important;
     height: auto !important;
     min-height: 0 !important;
@@ -1086,10 +1088,12 @@ html body .home-station-camera .scan-box video { object-fit: contain !important;
     display: block !important;
     width: 100% !important;
     height: 100% !important;
-    object-fit: cover !important;
+    object-fit: contain !important;
+    object-position: center center !important;
     transform: none !important;
   }
   html body .scan-page .scan-box .scan-frame {
+    position: absolute !important;
     left: 50% !important;
     top: 50% !important;
     right: auto !important;
@@ -1098,10 +1102,11 @@ html body .home-station-camera .scan-box video { object-fit: contain !important;
     height: auto !important;
     aspect-ratio: 1 / 1 !important;
     transform: translate(-50%, -50%) !important;
-    border: 3px solid rgba(52, 199, 89, .95) !important;
+    border: 3px solid rgba(255, 255, 255, .95) !important;
     border-radius: 24px !important;
     background: transparent !important;
     box-shadow: none !important;
+    animation: none !important;
   }
   html body .scan-page .scan-box .scan-frame.is-hit {
     border-color: #34c759 !important;
