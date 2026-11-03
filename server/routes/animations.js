@@ -1,0 +1,42 @@
+// @ts-check
+import { Router } from 'express';
+import { many, one } from '../db/pool.js';
+import { uuid } from '../lib/crypto.js';
+import { badRequest } from '../lib/errors.js';
+
+const router = Router();
+
+// Events are account-scoped and short-lived; clients poll from their last seen cursor.
+router.get('/', async (req, res) => {
+  const after = Math.max(0, Number(req.query.after) || 0);
+  const rows = await many(
+    `SELECT id, event_key, title, kind, created_at
+       FROM animation_events
+      WHERE user_id=$1 AND id>$2
+      ORDER BY id ASC LIMIT 50`,
+    [req.session.userId, after],
+  );
+  res.json(rows);
+});
+
+router.post('/', async (req, res) => {
+  const kind = req.body?.kind;
+  const title = String(req.body?.title ?? '').trim().slice(0, 200);
+  if (!['start','done','pack','homework','submit'].includes(kind)) throw badRequest('잘못된 애니메이션 이벤트예요.');
+  const eventKey = String(req.body?.event_key ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(eventKey)) throw badRequest('이벤트 식별자가 올바르지 않아요.');
+  const row = await one(
+    `INSERT INTO animation_events(event_key,user_id,title,kind)
+     VALUES($1,$2,$3,$4)
+     ON CONFLICT(event_key) DO NOTHING
+     RETURNING id,event_key,title,kind,created_at`,
+    [eventKey, req.session.userId, title, kind],
+  );
+  if (row) {
+    // Keep only a short recent window; this is an animation signal, not an activity archive.
+    await many('DELETE FROM animation_events WHERE user_id=$1 AND id < $2', [req.session.userId, Math.max(0, Number(row.id)-300)]);
+  }
+  res.status(row ? 201 : 200).json(row ?? { duplicate: true });
+});
+
+export default router;
