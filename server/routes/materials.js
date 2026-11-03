@@ -294,7 +294,7 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
 }
 
 /** A task the student wrote for a book (숙제), not the daily share made by 자료함. */
-const HOMEWORK = `description NOT LIKE '자료함 오늘 분량%' AND title NOT LIKE '% 숙제 없음'`;
+const HOMEWORK = `t.description NOT LIKE '자료함 오늘 분량%' AND t.title NOT LIKE '% 숙제 없음'`;
 
 /** A linked academy book only asks for homework after that day's academy lesson has started. */
 async function routineHomeworkAvailable(/** @type {string} */ userId, /** @type {{ due_date: string, routine_id?: string | null, routine_title?: string }} */ task) {
@@ -549,7 +549,7 @@ export const scanActions = {
       // Study happens at the café: this time is a share of that day's café total, not on top of it.
       await carveFromDay(userId, day, minutes);
     }
-    const openHw = await many(`SELECT id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, s.material_id]);
+    const openHw = await many(`SELECT t.id FROM tasks t WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND ${HOMEWORK}`, [userId, s.material_id]);
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
     await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);
     if (finished) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed AND (routine_id IS NULL OR material_page_to IS NOT NULL)', [userId, s.material_id]);
