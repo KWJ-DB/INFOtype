@@ -963,8 +963,27 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
   const [cam, setCam] = useState<ScanControls | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [zoomed, setZoomed] = useState(false);
-  // The picture is shown only once frames are coming, so the box never flashes a small preview first.
+  // Keep the preview hidden until the camera's dimensions stop changing.
   const [live, setLive] = useState(false);
+  const revealTimer = useRef<number | null>(null);
+
+  function revealWhenStable() {
+    let previous = '';
+    let stableFrames = 0;
+    const check = () => {
+      const el = video.current;
+      if (!el || el.readyState < 2 || !el.videoWidth || !el.videoHeight) {
+        revealTimer.current = window.setTimeout(check, 120);
+        return;
+      }
+      const dimensions = `${el.videoWidth}x${el.videoHeight}`;
+      stableFrames = dimensions === previous ? stableFrames + 1 : 0;
+      previous = dimensions;
+      if (stableFrames >= 3) setLive(true);
+      else revealTimer.current = window.setTimeout(check, 120);
+    };
+    check();
+  }
 
   useEffect(() => {
     let controls: ScanControls | undefined;
@@ -989,7 +1008,7 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
         setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 사이트 설정에서 카메라를 허용해 주세요.' : manualEntry ? '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.' : '카메라를 열지 못했어요. 카메라 연결과 사이트 권한을 확인해 주세요.');
       }
     })();
-    return () => { cancelled = true; controls?.stop(); };
+    return () => { cancelled = true; if (revealTimer.current != null) window.clearTimeout(revealTimer.current); controls?.stop(); };
   }, [continuous, manualEntry, sourceStream, scanSound]);
 
   async function refocus() {
@@ -1006,7 +1025,7 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
   return (
     <div className="stack">
       <div className={`scan-box${live ? ' is-live' : ''}`} aria-label={hint}>
-        <video ref={video} playsInline muted autoPlay onPlaying={() => setLive(true)} />
+        <video ref={video} playsInline muted autoPlay onPlaying={revealWhenStable} />
         <span className={`scan-frame${hit ? ' is-hit' : ''}`} key={`f${hit}`} aria-hidden="true" />
         {hit > 0 && (
           <span className="scan-hit" key={hit} aria-hidden="true">
