@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, put } from '../lib/api';
 
 /** The full-screen "got it" beat: a ring draws, fills, a check draws with a chime, the name rises. */
-export const BURST_MS = 5000;
+export const BURST_MS = 3000;
 
 /** A short bright two-note chime (made here with Web Audio, no sound file). */
 let ctx: AudioContext | null = null;
