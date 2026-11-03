@@ -345,11 +345,12 @@ router.post('/:id/print', async (req, res) => {
 const sign = (/** @type {string} */ id, /** @type {string} */ kind, /** @type {number} */ exp) => crypto.createHmac('sha256', config.sessionSecret).update(`${id}:${kind}:${exp}`).digest('hex').slice(0, 32);
 /** A short-lived link to a stored file that works without signing in (for opening it in Safari from the home-screen app). */
 router.post('/:id/link/:kind', async (req, res) => {
+  const id = String(req.params.id ?? '');
   const kind = req.params.kind === 'key' ? 'key' : 'paper';
-  const row = await one(`SELECT ${kind}_object AS o FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
+  const row = await one(`SELECT ${kind}_object AS o FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [id, req.session.userId]);
   if (!row?.o) throw notFound('저장된 파일이 없어요.');
   const exp = Date.now() + 10 * 60_000;
-  res.json({ url: `/api/mock-files/${req.params.id}/${kind}?e=${exp}&s=${sign(req.params.id, kind, exp)}` });
+  res.json({ url: `/api/mock-files/${id}/${kind}?e=${exp}&s=${sign(id, kind, exp)}` });
 });
 /** Public handler for those signed links (mounted outside /api). */
 export async function serveMockFile(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
