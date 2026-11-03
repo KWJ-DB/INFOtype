@@ -8,6 +8,10 @@ const router = Router();
 
 // Events are account-scoped and short-lived; clients poll from their last seen cursor.
 router.get('/', async (req, res) => {
+  if (req.query.after === undefined) {
+    const latest = await one('SELECT COALESCE(max(id),0)::bigint AS cursor FROM animation_events WHERE user_id=$1', [req.session.userId]);
+    return res.json({ events: [], cursor: Number(latest?.cursor ?? 0) });
+  }
   const after = Math.max(0, Number(req.query.after) || 0);
   const rows = await many(
     `SELECT id, event_key, title, kind, created_at
@@ -16,7 +20,7 @@ router.get('/', async (req, res) => {
       ORDER BY id ASC LIMIT 50`,
     [req.session.userId, after],
   );
-  res.json(rows);
+  res.json({ events: rows, cursor: rows.length ? Number(rows[rows.length - 1].id) : after });
 });
 
 router.post('/', async (req, res) => {
