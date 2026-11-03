@@ -12,6 +12,7 @@ import { ShareDialog } from '../components/share';
 import { SplitDialog } from '../components/study';
 import { AssessmentDialog, KIND_LABEL } from './Assessments';
 import { DateInput } from '../components/DateTimeInput';
+import { publishAnimation } from '../lib/animations';
 
 type GradeLink = { gradebook_id: string; title: string; school_year: number; semester: number; item_name: string; weight: number };
 type Detail = { assessment: Assessment; files: FileItem[]; tasks: Task[]; sessions: AssessmentSession[]; grades?: GradeLink[] };
@@ -72,7 +73,7 @@ export default function AssessmentDetail() {
         <div className="page-actions">
           <button className="btn" onClick={openShare}><Share2 /> 공유</button>
           <button className={`btn ${done ? '' : 'btn-primary'}`} onClick={async () => {
-            if (await run(() => patch(`/api/assessments/${a.id}`, { status: done ? 'in_progress' : 'submitted', progress: done ? a.progress : 100 }), done ? '다시 진행 중으로 바꿨어요.' : '제출 완료로 표시했어요.')) refresh();
+            if (await run(() => patch(`/api/assessments/${a.id}`, { status: done ? 'in_progress' : 'submitted', progress: done ? a.progress : 100 }), done ? '다시 진행 중으로 바꿨어요.' : '제출 완료로 표시했어요.')) { if (!done) publishAnimation(a.title, 'submit'); refresh(); }
           }}>
             {done ? <><RotateCcw /> 진행 중으로</> : <><CheckCircle2 /> 제출 완료</>}
           </button>
