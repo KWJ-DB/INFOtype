@@ -784,6 +784,7 @@ html body .run-page__chips button:active { background: color-mix(in srgb, var(--
 html body .scan-burst { animation: burstIn 3.8s linear both; }
 html body .scan-burst.is-start { --bc: #30d158; }
 html body .scan-burst.is-done { --bc: #0a84ff; }
+html body .scan-burst.is-homework { --bc: #a855f7; }
 html body .scan-burst.is-pack { --bc: #ff9f0a; }
 .sb-spin { position: absolute; width: 64px; height: 64px; animation: sbSpinOut .28s .82s cubic-bezier(.4,0,.2,1) forwards; }
 .sb-spin i { position: absolute; left: 50%; top: 0; width: 6px; height: 19px; margin-left: -3px; border-radius: 3px; background: #fff; transform-origin: 3px 32px; opacity: .2; animation: sbTick .8s linear infinite; }
