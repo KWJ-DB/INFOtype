@@ -133,9 +133,11 @@ function PadView({ token }: { token?: string }) {
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1500, refetchIntervalInBackground: true });
   // A single stale/null poll must not unmount the timer or falsely announce completion.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
+  // A brief empty poll must never bring the camera back while a study session is running.
+  // Keep the study view latched until the API has reported no active session continuously.
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
-    const timer = window.setTimeout(() => setVisibleActive(null), 2500);
+    const timer = window.setTimeout(() => setVisibleActive(null), 12000);
     return () => window.clearTimeout(timer);
   }, [active]);
   const previousActive = useRef<Active | null>(null);
@@ -196,6 +198,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // can otherwise fire a false blue "submitted" animation over the scan confirmation.
 
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
+  const studyLock = useRef(false);
+  useEffect(() => { if (visibleActive) studyLock.current = true; else if (!active) studyLock.current = false; }, [visibleActive, active]);
   const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
   // Without a label: candidates from a photo, or the list of printouts still to do.
@@ -239,6 +243,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
 
 
   async function onCode(code: string, viaCamera: boolean, skipSupply = false) {
+    if (studyLock.current || visibleActive) { setScanKey((k) => k + 1); return; }
     if (!skipSupply && isMoveNight() && await askNight(code)) return;
     if (!skipSupply) {
       const due = await client.supplyFor(code).catch(() => null);
