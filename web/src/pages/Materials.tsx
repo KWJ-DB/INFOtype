@@ -963,6 +963,8 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
   const [cam, setCam] = useState<ScanControls | null>(null);
   const [torchOn, setTorchOn] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  // The picture is shown only once frames are coming, so the box never flashes a small preview first.
+  const [live, setLive] = useState(false);
 
   useEffect(() => {
     let controls: ScanControls | undefined;
@@ -1003,8 +1005,8 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
 
   return (
     <div className="stack">
-      <div className="scan-box" aria-label={hint}>
-        <video ref={video} playsInline muted />
+      <div className={`scan-box${live ? ' is-live' : ''}`} aria-label={hint}>
+        <video ref={video} playsInline muted autoPlay onPlaying={() => setLive(true)} />
         <span className={`scan-frame${hit ? ' is-hit' : ''}`} key={`f${hit}`} aria-hidden="true" />
         {hit > 0 && (
           <span className="scan-hit" key={hit} aria-hidden="true">

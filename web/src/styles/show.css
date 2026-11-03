@@ -1061,3 +1061,9 @@ html body .mood { display: grid; place-items: center; width: 44px; height: 44px;
 html body .mood.on { color: var(--ink); background: var(--sunken); }
 html body .connection-icon { display: grid; place-items: center; }
 .scan-result-check svg, .tp-num svg { display: block; }
+
+/* 카메라: 상자 크기는 처음부터 고정, 영상은 실제로 나오기 시작할 때 부드럽게 나타남 (작게 보였다 커지는 것 없음) */
+html body .scan-box { position: relative; contain: layout paint; min-height: 0; }
+html body .scan-box video { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: cover !important; opacity: 0; transition: opacity .25s ease; }
+html body .scan-box.is-live video { opacity: 1; }
+html body .home-station-camera .scan-box video { object-fit: contain !important; }
