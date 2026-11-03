@@ -29,7 +29,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       group: '공부',
       items: [
         { to: '/study', label: '공부 기록', icon: <Timer /> },
-        { to: '/materials', label: '자료함', icon: <BookOpenCheck /> },
+        { to: '/materials', label: 'L자파일', icon: <BookOpenCheck /> },
         { to: '/lectures', label: '강의 다시보기', icon: <PlayCircle /> },
         { to: '/habits', label: '습관', icon: <Flame /> },
       ],
