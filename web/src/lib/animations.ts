@@ -9,7 +9,6 @@ function eventId() {
 /** Broadcast an account-wide event after the underlying action has been saved. */
 export function publishAnimation(title: string, kind: Exclude<AnimationKind, 'pack'>) {
   const event_key = eventId();
-  seen.add(event_key);
   window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind, event_key } }));
   void post('/api/animations', { event_key, title, kind }).catch(() => undefined);
 }
