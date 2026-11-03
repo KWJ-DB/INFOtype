@@ -1061,3 +1061,65 @@ html body .pad-scan-confirmation > svg { width: 20px; height: 20px; }
 html body .pad-scan-confirmation > span { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; }
 html body .pad-scan-confirmation b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-size: 11px; }
+
+
+/* 기본 라벨: A4 한 장에 4개(2×2), 각 칸을 크게 써서 QR과 바코드를 선명하게 */
+@media print {
+  html body .label-sheet.ls-normal {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: 139mm !important;
+    gap: 2mm !important;
+    align-content: start !important;
+  }
+  html body .label-sheet.ls-normal .label {
+    box-sizing: border-box !important;
+    height: 139mm !important;
+    min-height: 139mm !important;
+    padding: 5mm !important;
+    border: .25mm dashed #aaa !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 4mm !important;
+    break-inside: avoid !important;
+  }
+  html body .label-sheet.ls-normal .label-qr {
+    display: block !important;
+    flex: 0 0 auto !important;
+    width: 66mm !important;
+    height: 66mm !important;
+  }
+  html body .label-sheet.ls-normal .label-qr svg {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    shape-rendering: crispEdges !important;
+  }
+  html body .label-sheet.ls-normal .label-side {
+    box-sizing: border-box !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    justify-items: center !important;
+    align-content: center !important;
+    gap: 2mm !important;
+  }
+  html body .label-sheet.ls-normal .label-side > svg {
+    display: block !important;
+    width: auto !important;
+    max-width: 90% !important;
+    height: 24mm !important;
+    shape-rendering: crispEdges !important;
+    image-rendering: pixelated !important;
+  }
+  html body .label-sheet.ls-normal .label-text {
+    text-align: center !important;
+    justify-items: center !important;
+    line-height: 1.2 !important;
+  }
+  html body .label-sheet.ls-normal .label-text b { font-size: 13pt !important; letter-spacing: .06em !important; }
+  html body .label-sheet.ls-normal .label-text span { font-size: 10pt !important; max-width: 85mm !important; }
+  html body .label-sheet.ls-normal .label-text small { font-size: 8pt !important; }
+  html body .label-sheet.ls-normal .label:nth-child(4n) { break-after: page !important; page-break-after: always !important; }
+}
