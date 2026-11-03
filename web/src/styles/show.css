@@ -1067,3 +1067,25 @@ html body .scan-box { position: relative; contain: layout paint; min-height: 0; 
 html body .scan-box video { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: cover !important; opacity: 0; transition: opacity .25s ease; }
 html body .scan-box.is-live video { opacity: 1; }
 html body .home-station-camera .scan-box video { object-fit: contain !important; }
+
+
+/* QR 스캔 완료: 프레임 바깥의 검은 원형 마스크를 없애고 3초 뒤 원래 흰색으로 복귀 */
+html body .scan-page .scan-frame,
+html body .scan-box .scan-frame,
+html body .scan-page .scan-box .scan-frame {
+  box-shadow: none !important;
+}
+html body .scan-page .scan-frame.is-hit,
+html body .scan-box .scan-frame.is-hit,
+html body .scan-page .scan-box .scan-frame.is-hit {
+  border-color: #34c759 !important;
+  box-shadow: none !important;
+  animation: scan-confirm-green 3.15s linear both !important;
+}
+@keyframes scan-confirm-green {
+  0%, 94% { border-color: #34c759; }
+  100% { border-color: rgba(255,255,255,.95); }
+}
+/* 완료 토스트는 카메라 화면을 어둡게 덮지 않음 */
+html body .scan-burst { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html body .scan-burst-core { background: transparent !important; box-shadow: none !important; }
