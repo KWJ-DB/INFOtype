@@ -953,7 +953,7 @@ function LinkCodeDialog({ code, items, onNew, onClose, onLinked }: { code: strin
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream, scanSound = false }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
+export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [hit, setHit] = useState(0);
