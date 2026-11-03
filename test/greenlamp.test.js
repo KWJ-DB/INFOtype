@@ -35,9 +35,9 @@ test('apple events are sorted into 학교 / 학원 / 집 / 대회', () => {
   assert.equal(categoryOf('수학', '학원 캘린더'), '학원');
 });
 
-test('today keeps its projected time but ignores a 1–3 minute idle residual', () => {
-  assert.equal(todayMinutes(2016, 2013), 0, 'a 3-minute sync drift is not shown as study');
-  assert.equal(todayMinutes(2023, 2013), 10, 'a real cumulative increase remains visible');
-  assert.equal(todayMinutes(2413, 2013), 400, 'today projection is preserved');
+test('today projection preserves the raw cumulative sync remainder', () => {
+  assert.equal(todayMinutes(2016, 2013), 3, 'keep the small sync remainder as received');
+  assert.equal(todayMinutes(2023, 2013), 10);
+  assert.equal(todayMinutes(2413, 2013), 400);
   assert.equal(todayMinutes(100, 150), 0);
 });
