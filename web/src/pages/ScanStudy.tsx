@@ -159,6 +159,8 @@ function PadView({ token }: { token?: string }) {
     if (!visibleActive) { seenActive.current = null; setLaunchNotice(false); return; }
     if (seenActive.current !== visibleActive.id) {
       seenActive.current = visibleActive.id;
+      // Mirror the phone's scan-start burst on the pad using the same shared animation.
+      scanBurst(visibleActive.title, 'start');
       setLaunchNotice(true);
       const timer = window.setTimeout(() => setLaunchNotice(false), 1900);
       return () => window.clearTimeout(timer);
