@@ -14,6 +14,7 @@ import { csrfGuard, requireAuth, requireRecentPasskey, requestLog, shareLimiter 
 
 import authRoutes, { passkeyAccountRoutes } from './routes/auth.js';
 import meRoutes from './routes/me.js';
+import animationRoutes from './routes/animations.js';
 import taskRoutes from './routes/tasks.js';
 import scheduleRoutes from './routes/schedule.js';
 import projectRoutes from './routes/projects.js';
@@ -106,6 +107,7 @@ export function createApp() {
   // Apple Calendar is no longer written to automatically: the site's own schedule is the calendar.
   app.use('/api', passkeyAccountRoutes);
   app.use('/api', meRoutes);
+  app.use('/api/animations', animationRoutes);
   app.use('/api/tasks', taskRoutes);
   app.use('/api', scheduleRoutes);
   app.use('/api/projects', projectRoutes);
