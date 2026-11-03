@@ -119,10 +119,16 @@ export function planDays(/** @type {any} */ saved, /** @type {{ yesterday: numbe
   return out;
 }
 
+/** Today's projected time from the cumulative membership total, ignoring a tiny 1–3 minute
+ * residual caused by rounding/sync drift when no study has happened yet. */
+export const todayMinutes = (/** @type {number} */ total, /** @type {number} */ before) => {
+  const remainder = Math.max(0, Math.min(720, total - before));
+  return remainder <= 3 ? 0 : remainder;
+};
+
 /**
- * Bring the study café's time into the study log. greenlamp.kr only shows yesterday's time and the
- * membership total, so only yesterday is written exactly; today's cumulative remainder is not
- * treated as a study session because it can include sync/rounding noise while the student is idle.
+ * Bring the study café's time into the study log. Yesterday is recorded exactly, missed days are
+ * reconciled from the cumulative total, and today's remaining total is shown as a live projection.
  */
 export async function syncGreenlamp(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp');
@@ -133,13 +139,14 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   const today = todayKST();
   await tx(async (client) => {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
-    // Remove the provisional 09:00 Greenlamp row previously inferred for today; today's
-    // cumulative remainder is not a confirmed study session.
-    await client.query(
-      `DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'
-        AND started_at = (($2::date + time '09:00') AT TIME ZONE 'Asia/Seoul')`,
-      [userId, today, GREENLAMP_SUBJECT],
+    // Keep today's live projection, but suppress the 1–3 minute idle residual.
+    const r = await client.query(
+      `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions
+        WHERE user_id=$1 AND ((subject=$2 AND mode='manual') OR mode='stopwatch')
+          AND date BETWEEN $3 AND $4`,
+      [userId, GREENLAMP_SUBJECT, info.periodStart ?? today, yesterday],
     );
+    await putDay(client, userId, today, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0)));
   });
   await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, syncedAt: new Date().toISOString() });
   return { ...info, days: days.length };
