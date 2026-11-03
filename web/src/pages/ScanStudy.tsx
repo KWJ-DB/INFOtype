@@ -197,6 +197,24 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // Keep the scanner/timer mounted through brief stale null responses from the API.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   const studyLock = useRef(false);
+  // Suppress the cross-device observer for transitions initiated on this device.
+  const localStartedId = useRef<string | null>(null);
+  const localFinishedId = useRef<string | null>(null);
+  const previousSharedActive = useRef<Active | null | undefined>(undefined);
+  useEffect(() => {
+    if (active === undefined) return;
+    const previous = previousSharedActive.current;
+    if (previous !== undefined) {
+      if (active && active.id !== previous?.id) {
+        if (localStartedId.current !== active.id) scanBurst(active.title, 'start');
+        localStartedId.current = null;
+      } else if (!active && previous) {
+        if (localFinishedId.current !== previous.id) scanBurst(previous.title, 'done');
+        localFinishedId.current = null;
+      }
+    }
+    previousSharedActive.current = active;
+  }, [active]);
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
     // Do not return to the scanner during a transient empty active-session response.
@@ -240,7 +258,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code).catch(() => null);
       const hw = m ? await client.homework(m.id).catch(() => null) : null;
       if (m && !running && !hw?.ask) {
-        try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
+        try { studyLock.current = true; await client.start(m.id); localStartedId.current = m.id; navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
       }
       await onCode(code, true);
     })();
@@ -265,7 +283,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
       if (linked && !visibleActive && viaCamera && !hw?.ask) {
-        try { studyLock.current = true; await client.start(m.id); } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
+        try { studyLock.current = true; await client.start(m.id); localStartedId.current = m.id; } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
         await qc.invalidateQueries({ queryKey: ['material-active'] });
@@ -286,6 +304,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   async function start(m: Material) {
     studyLock.current = true;
     if (await run(() => client.start(m.id))) {
+      localStartedId.current = m.id;
       scanBurst(m.title);
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
@@ -336,7 +355,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
           <button className="btn btn-ghost btn-block supply-alt" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부 시작하기</button>
         </div>
       ) : visibleActive ? (
-        <Running active={visibleActive} onDone={() => { studyLock.current = false; setVisibleActive(null); setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running active={visibleActive} onDone={() => { localFinishedId.current = visibleActive?.id ?? null; studyLock.current = false; setVisibleActive(null); setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       ) : folder ? (
         <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />
       ) : item ? (
