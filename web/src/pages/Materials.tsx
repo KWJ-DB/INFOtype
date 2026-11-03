@@ -1560,7 +1560,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                   <option value="">선택 자료를 다른 파일로 이동</option>
                   {(folders ?? []).filter((folder) => folder.id !== selectedId).map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
                 </select>
-                <button type="button" className="btn btn-sm btn-primary" disabled={!selectedItems.length || !bulkTarget} onClick={() => void moveSelectedItems()} disabled={Boolean(busyAction)}>{busyAction === 'bulk-move' ? '이동 중…' : '선택 자료 이동'}</button>
+                <button type="button" className="btn btn-sm btn-primary" disabled={!selectedItems.length || !bulkTarget || Boolean(busyAction)} onClick={() => void moveSelectedItems()}>{busyAction === 'bulk-move' ? '이동 중…' : '선택 자료 이동'}</button>
                 <button type="button" className="btn btn-sm btn-ghost" disabled={!selectedItems.length} onClick={() => setSelectedItems([])}>선택 해제</button>
               </div>}
               {(contents ?? []).map((item) => {
@@ -1579,7 +1579,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                           <option value="">다른 파일로 이동</option>
                           {otherFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
                         </select>
-                        <button type="button" className="btn btn-sm" disabled={!moveTargets[item.id]} onClick={() => void moveItem(item.id)} disabled={Boolean(busyAction)}>{busyAction === 'move:' + item.id ? '이동 중…' : '이동'}</button>
+                        <button type="button" className="btn btn-sm" disabled={!moveTargets[item.id] || Boolean(busyAction)} onClick={() => void moveItem(item.id)}>{busyAction === 'move:' + item.id ? '이동 중…' : '이동'}</button>
                       </>}
                     </div>
                   </div>
@@ -1602,7 +1602,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                 ))}
                 {!available.length && <small className="muted">추가할 자료가 없어요.</small>}
               </div>
-              <button type="button" className="btn btn-primary" disabled={!chosen.length} onClick={() => void addItems()} disabled={Boolean(busyAction) || !chosen.length}>{busyAction === 'add' ? '추가 중…' : `${chosen.length}개 파일에 넣기`}</button>
+              <button type="button" className="btn btn-primary" disabled={!chosen.length || Boolean(busyAction)} onClick={() => void addItems()}>{busyAction === 'add' ? '추가 중…' : `${chosen.length}개 파일에 넣기`}</button>
             </div>
           </section>
         )}
