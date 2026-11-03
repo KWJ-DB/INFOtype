@@ -1082,14 +1082,14 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
     flex-direction: column !important;
     justify-content: center !important;
     align-items: center !important;
-    gap: 4mm !important;
+    gap: 3mm !important;
     break-inside: avoid !important;
   }
   html body .label-sheet.ls-normal .label-qr {
     display: block !important;
     flex: 0 0 auto !important;
-    width: 66mm !important;
-    height: 66mm !important;
+    width: 58mm !important;
+    height: 58mm !important;
   }
   html body .label-sheet.ls-normal .label-qr svg {
     display: block !important;
@@ -1109,7 +1109,7 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
     display: block !important;
     width: auto !important;
     max-width: 90% !important;
-    height: 24mm !important;
+    height: 20mm !important;
     shape-rendering: crispEdges !important;
     image-rendering: pixelated !important;
   }
