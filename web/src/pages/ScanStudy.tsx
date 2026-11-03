@@ -130,36 +130,43 @@ function PadView({ token }: { token?: string }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1000, refetchIntervalInBackground: true });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1500, refetchIntervalInBackground: true });
+  // A single stale/null poll must not unmount the timer or falsely announce completion.
+  const [visibleActive, setVisibleActive] = useState<Active | null>(null);
+  useEffect(() => {
+    if (visibleActive) { setVisibleActive(active); return; }
+    const timer = window.setTimeout(() => setVisibleActive(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [active]);
   const previousActive = useRef<Active | null>(null);
   const completedSessions = useRef<Set<string>>(new Set());
   useEffect(() => {
     const previous = previousActive.current;
-    if (previous && !active && !completedSessions.current.has(previous.id)) {
+    if (previous && !visibleActive && !completedSessions.current.has(previous.id)) {
       completedSessions.current.add(previous.id);
       scanBurst(previous.title, 'done');
     }
-    previousActive.current = active ?? null;
-  }, [active]);
+    previousActive.current = visibleActive;
+  }, [visibleActive]);
   const [launchNotice, setLaunchNotice] = useState(false);
   const seenActive = useRef<string | null>(null);
   // Briefly identify the newly scanned item on the pad; keep the running timer unobstructed.
   useEffect(() => {
-    if (!active) { seenActive.current = null; setLaunchNotice(false); return; }
+    if (!visibleActive) { seenActive.current = null; setLaunchNotice(false); return; }
     if (seenActive.current !== active.id) {
       seenActive.current = active.id;
       setLaunchNotice(true);
       const timer = window.setTimeout(() => setLaunchNotice(false), 1900);
       return () => window.clearTimeout(timer);
     }
-  }, [active?.id]);
+  }, [visibleActive?.id]);
 
-  if (active) {
+  if (visibleActive) {
     return (
       <div className="scan-page pad-page">
         <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
         {launchNotice && <div className="pad-scan-confirmation" role="status"><CheckCircle2 aria-hidden="true" /><span><b>{active.title}</b><small>스캔 완료 · 공부를 시작했어요</small></span></div>}
-        <Running key={active.id} active={active} autoFocus onDone={() => { setLaunchNotice(false); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { setLaunchNotice(false); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       </div>
     );
   }
@@ -180,17 +187,24 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1000, refetchIntervalInBackground: true });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1500, refetchIntervalInBackground: true });
+  // Keep the scanner/timer mounted through brief stale null responses from the API.
+  const [visibleActive, setVisibleActive] = useState<Active | null>(null);
+  useEffect(() => {
+    if (active) { setVisibleActive(active); return; }
+    const timer = window.setTimeout(() => setVisibleActive(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [active]);
   const previousActive = useRef<Active | null>(null);
   const completedSessions = useRef<Set<string>>(new Set());
   useEffect(() => {
     const previous = previousActive.current;
-    if (previous && !active && !completedSessions.current.has(previous.id)) {
+    if (previous && !visibleActive && !completedSessions.current.has(previous.id)) {
       completedSessions.current.add(previous.id);
       scanBurst(previous.title, 'done');
     }
-    previousActive.current = active ?? null;
-  }, [active]);
+    previousActive.current = visibleActive;
+  }, [visibleActive]);
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
   const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
@@ -247,7 +261,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     try {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
-      if (linked && !active && viaCamera && !hw?.ask) {
+      if (linked && !visibleActive && viaCamera && !hw?.ask) {
         try { await client.start(m.id); } catch (e) { toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
@@ -315,8 +329,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
           }}><Backpack /> 챙겼어요</button>
           <button className="btn btn-ghost btn-block supply-alt" onClick={() => { const c = supply.code; setSupply(null); void onCode(c, true, true); }}>준비물 말고 공부 시작하기</button>
         </div>
-      ) : active ? (
-        <Running active={active} onDone={() => { setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+      ) : visibleActive ? (
+        <Running active={visibleActive} onDone={() => { setScanKey((k) => k + 1); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       ) : folder ? (
         <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />
       ) : item ? (
