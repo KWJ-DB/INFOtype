@@ -1063,13 +1063,13 @@ html body .pad-scan-confirmation b { min-width: 0; overflow: hidden; text-overfl
 html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-size: 11px; }
 
 
-/* 기본 라벨: A4 3열 배치, 내부 요소 1.2배 확대 */
+/* 기본 라벨: 외곽 라벨 테두리까지 1.2배 확대 */
 @media print {
   html body .label-sheet.ls-normal {
     box-sizing: border-box !important;
     display: grid !important;
     width: 100% !important;
-    grid-template-columns: repeat(3, 62mm) !important;
+    grid-template-columns: repeat(2, 74.4mm) !important;
     grid-auto-rows: 26.4mm !important;
     justify-content: center !important;
     align-content: start !important;
@@ -1077,12 +1077,12 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
   }
   html body .label-sheet.ls-normal .label {
     box-sizing: border-box !important;
-    width: 62mm !important;
+    width: 74.4mm !important;
     height: 26.4mm !important;
     min-height: 26.4mm !important;
     max-height: 26.4mm !important;
     padding: .84mm !important;
-    border: .25mm dashed #aaa !important;
+    border: .3mm dashed #aaa !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
@@ -1146,7 +1146,7 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
   }
   html body .label-sheet.ls-normal .label-text span,
   html body .label-sheet.ls-normal .label-text small { display: none !important; }
-  html body .label-sheet.ls-normal .label:nth-child(30n) {
+  html body .label-sheet.ls-normal .label:nth-child(20n) {
     break-after: page !important;
     page-break-after: always !important;
   }
