@@ -197,6 +197,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1500, refetchIntervalInBackground: true });
   // Keep the scanner/timer mounted through brief stale null responses from the API.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
+  const studyLock = useRef(false);
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
     const timer = window.setTimeout(() => setVisibleActive(null), 3500);
@@ -206,7 +207,6 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // can otherwise fire a false blue "submitted" animation over the scan confirmation.
 
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
-  const studyLock = useRef(false);
   useEffect(() => { if (visibleActive) studyLock.current = true; else if (!active) studyLock.current = false; }, [visibleActive, active]);
   const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
