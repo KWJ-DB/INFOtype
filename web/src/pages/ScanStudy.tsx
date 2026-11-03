@@ -212,9 +212,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // Android Chrome: holding a sticker to the phone while this page is open works too.
   useEffect(() => listenTags((code) => void onCode(code, true)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function showOpen() {
-    try { setPickFrom({ title: '아직 안 끝난 자료', items: await client.open() }); } catch (e) { toast((e as Error).message, 'error'); }
-  }
+
 
   async function onCode(code: string, viaCamera: boolean, skipSupply = false) {
     if (!skipSupply && isMoveNight() && await askNight(code)) return;
@@ -229,14 +227,14 @@ function ScanFlow({ linked }: { linked: boolean }) {
     try {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
-      if (linked && !active && (viaCamera || m.kind !== 'book') && !hw?.ask) {
+      if (linked && !active && viaCamera && !hw?.ask) {
         try { await client.start(m.id); } catch (e) { toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
         await qc.invalidateQueries({ queryKey: ['material-active'] });
         return;
       }
-      setItem({ m, viaCamera: viaCamera || m.kind !== 'book' });
+      setItem({ m, viaCamera });
     } catch {
       // A loose label from the preprinted pool is a registration shortcut, not an unknown-code error.
       if (!linked && /^I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code)) {
@@ -307,12 +305,11 @@ function ScanFlow({ linked }: { linked: boolean }) {
         }} />
       ) : pickFrom ? (
         <PickList title={pickFrom.title} items={pickFrom.items}
-          onPick={(m) => { setPickFrom(null); setItem({ m, viaCamera: true }); }}
+          onPick={(m) => { setPickFrom(null); setItem({ m, viaCamera: false }); }}
           onBack={() => { setPickFrom(null); setScanKey((k) => k + 1); }} />
       ) : (
         <div className="scan-alt">
           <Scanner key={scanKey} onCode={onCode} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
-          <button className="btn btn-ghost btn-block" onClick={() => void showOpen()}>바코드 없이 목록에서 고르기</button>
         </div>
       )}
     </div>
@@ -383,7 +380,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
       <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}</p>
       {viaCamera
         ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
-        : <p className="notice notice-warn small">책은 바코드를 카메라로 찍어야 시작할 수 있어요.</p>}
+        : <p className="notice notice-warn small">공부 시작은 라벨이나 바코드를 카메라로 찍어야 해요.</p>}
       {item.status !== 'done' && item.status !== 'filed' && <button className="btn btn-sm" onClick={() => onStatus('done')}>완료로 표시</button>}
       <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
     </div>

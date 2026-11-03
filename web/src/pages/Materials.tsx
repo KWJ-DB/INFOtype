@@ -554,7 +554,7 @@ export default function Materials() {
     }
     try {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
-      setStarting({ item: found, viaCamera: viaCamera || found.kind !== 'book' });
+      setStarting({ item: found, viaCamera });
     } catch {
       // A code nobody owns yet: add it as something new, or hang it on a book already in the list.
       if (data?.length) setUnknownCode(code);
