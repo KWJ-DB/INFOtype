@@ -130,7 +130,12 @@ function PadView({ token }: { token?: string }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 2000, refetchIntervalInBackground: false });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1000, refetchIntervalInBackground: true });
+  const previousActive = useRef<Active | null>(null);
+  useEffect(() => {
+    if (previousActive.current && !active) scanBurst(previousActive.current.title, 'done');
+    previousActive.current = active ?? null;
+  }, [active]);
   const [launchNotice, setLaunchNotice] = useState(false);
   const seenActive = useRef<string | null>(null);
   // Briefly identify the newly scanned item on the pad; keep the running timer unobstructed.
@@ -170,7 +175,12 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active() });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1000, refetchIntervalInBackground: true });
+  const previousActive = useRef<Active | null>(null);
+  useEffect(() => {
+    if (previousActive.current && !active) scanBurst(previousActive.current.title, 'done');
+    previousActive.current = active ?? null;
+  }, [active]);
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
   const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
