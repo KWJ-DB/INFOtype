@@ -1104,13 +1104,16 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
   });
   const [readyAssets, setReadyAssets] = useState<Set<string>>(() => new Set());
   const [failedAssets, setFailedAssets] = useState<Set<string>>(() => new Set());
+  const [printArmed, setPrintArmed] = useState(false);
   const pick = (v: LabelSize) => {
+    setPrintArmed(false);
     setSize(v);
     setReadyAssets(new Set());
     setFailedAssets(new Set());
     try { localStorage.setItem('label-size', v); } catch { /* ignore */ }
   };
   const togglePicked = (id: string) => {
+    setPrintArmed(false);
     const prefix = `${id}:`;
     setReadyAssets((old) => new Set([...old].filter((key) => !key.startsWith(prefix))));
     setFailedAssets((old) => new Set([...old].filter((key) => !key.startsWith(prefix))));
@@ -1132,7 +1135,11 @@ function LabelsDialog({ items, initialSize, onClose }: { items: Material[]; init
     qr: '정사각형 테두리 안에 QR을 넣고, 아래에 자료 이름과 과목을 표시해요.',
   } as const;
   return (
-    <Dialog title="바코드 라벨 인쇄" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" disabled={!printReady} onClick={() => printFromWebsite({ 'web-print': 'materials', ids: chosen.map((m) => m.id).join(','), size })}><Printer /> {printReady ? `${chosen.length}장 인쇄` : failedAssets.size ? '코드 생성 실패' : '코드 준비 중…'}</button></>}>
+    <Dialog title="바코드 라벨 인쇄" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className={`btn${printArmed ? ' btn-primary' : ''}`} disabled={!printReady} onClick={() => {
+      if (!printArmed) { setPrintArmed(true); return; }
+      printFromWebsite({ 'web-print': 'materials', ids: chosen.map((m) => m.id).join(','), size });
+      setPrintArmed(false);
+    }}><Printer /> {printReady ? (printArmed ? '한 번 더 눌러 인쇄' : `${chosen.length}장 인쇄`) : failedAssets.size ? '코드 생성 실패' : '코드 준비 중…'}</button></>}>
       <div className="stack">
         <div className="row-wrap" role="radiogroup" aria-label="라벨 크기">
           {([['normal', '기본'], ['small', '작게'], ['qr', 'QR 라벨']] as const).map(([v, l]) => (
