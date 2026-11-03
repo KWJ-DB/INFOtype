@@ -414,8 +414,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   useEffect(() => { if (limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); } }, [limit, left, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
     // The 제출 beat plays the moment it is pressed; saving happens underneath.
-    const hw = await client.homework(active.material_id).catch(() => null);
-    scanBurst(hw?.current ? hw.current.title : active.title, hw?.current ? 'homework' : 'done');
+    scanBurst(active.title, 'done');
     const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
@@ -517,7 +516,7 @@ function HomeworkBlock({ item }: { item: Material }) {
     const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
-      scanBurst(`${r.title}`, 'assign');
+      scanBurst(`${r.title}`, 'start');
       setSaved(true);
       for (const k of ['tasks', 'dashboard', 'material-tasks']) void qc.invalidateQueries({ queryKey: [k] });
       void refetch();
