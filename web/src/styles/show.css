@@ -417,7 +417,7 @@ html body .settings-nav > a[aria-current='page'] { background: var(--blue-soft) 
 
 /* Scan hit must win over the older "no animation" scan rules */
 html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animation: scanLock .55s cubic-bezier(.2,.9,.3,1) both !important; border-color: #34c759 !important; }
-.scan-burst { --bc: #30d158; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(8, 12, 18, .72); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #fff; text-align: center; animation: burstIn 1.7s linear both; pointer-events: none; }
+.scan-burst { --bc: #30d158; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(8, 12, 18, .72); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #fff; text-align: center; animation: burstIn 3.8s linear both; pointer-events: none; }
 .scan-burst.is-done { --bc: #0a84ff; }
 .scan-burst-core { position: relative; display: grid; place-items: center; width: 132px; height: 132px; margin-bottom: 14px; }
 .sb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
@@ -427,7 +427,7 @@ html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animatio
 .sb-check path { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 44; stroke-dashoffset: 44; animation: scanDraw .3s .66s cubic-bezier(.4,0,.2,1) forwards; }
 .scan-burst p { margin: 0; max-width: 86vw; font-size: clamp(22px, 5vw, 34px); font-weight: 760; letter-spacing: -.02em; word-break: keep-all; text-wrap: balance; color: #fff !important; animation: burstRise .34s .8s cubic-bezier(.2,.9,.3,1) both; }
 .scan-burst small { font-size: 15px; font-weight: 600; opacity: .78; animation: burstRise .34s .9s cubic-bezier(.2,.9,.3,1) both; }
-@keyframes burstIn { 0% { opacity: 0; } 8% { opacity: 1; } 84% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes burstIn { 0% { opacity: 0; } 5% { opacity: 1; } 92% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes scanDraw { to { stroke-dashoffset: 0; } }
 @keyframes sbFill { to { transform: scale(1); } }
 @keyframes scanDraw340 { to { stroke-dashoffset: 0; } }
@@ -780,7 +780,7 @@ html body .run-page__chips button:active { background: color-mix(in srgb, var(--
 @media (prefers-reduced-motion: reduce) { .supply-card *, .run-card *, html body .scan-card.supply-card, html body .scan-card.run-card { animation: none !important; transition: none !important; } }
 
 /* 완료 애니메이션 v3: 애플식 스피너가 돌다가 → 원이 차오르며 결과로. 시작(초록)·제출(파랑, 퍼지는 물결)·가방(주황, 가방이 떨어지고 체크 배지) */
-html body .scan-burst { animation: burstIn 2.4s linear both; }
+html body .scan-burst { animation: burstIn 3.8s linear both; }
 html body .scan-burst.is-start { --bc: #30d158; }
 html body .scan-burst.is-done { --bc: #0a84ff; }
 html body .scan-burst.is-pack { --bc: #ff9f0a; }
