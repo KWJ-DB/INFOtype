@@ -102,7 +102,7 @@ export function ScanBurstHost() {
     let n = 0;
     const on = (e: Event) => {
       const d = (e as CustomEvent).detail as { title?: string; kind?: AnimationKind; event_key?: string } | string;
-      const o = typeof d === 'string' ? { title: d } : d;
+      const o: { title?: string; kind?: AnimationKind; event_key?: string } = typeof d === 'string' ? { title: d } : d;
       if (typeof o.event_key === 'string' && wasAnimationSeen(o.event_key)) return;
       setShown({ title: o.title ?? '', kind: o.kind ?? 'start', n: ++n });
       chime(1.02);
