@@ -12,6 +12,7 @@ import { SummaryCard, RecentLogs, ProjectTasks } from '../components/embeds';
 import { logBlocks, logTitle, readDraft, same, writeDraft } from '../lib/pageDraft';
 import { FilePickerDialog } from './ProjectDetail';
 import { DateInput } from '../components/DateTimeInput';
+import { PageIcon } from '../components/PageIcon';
 
 type Detail = { project: Project; logs: ProjectLog[]; files: FileItem[]; tasks: Task[]; memos: Memo[] };
 type Doc = { title: string; log_date: string; blocks: PageBlock[] };
@@ -133,7 +134,7 @@ function LogEditor({ detail, log }: { detail: Detail; log: ProjectLog | null }) 
       <nav className="crumbs no-print" aria-label="위치">
         <Link to="/projects">프로젝트</Link>
         <ChevronRight size={14} />
-        <Link to={`/projects/${p.id}`} className="ellipsis">{p.icon} {p.title}</Link>
+        <Link to={`/projects/${p.id}`} className="ellipsis"><PageIcon icon={p.icon} size={16} /> {p.title}</Link>
         <ChevronRight size={14} />
         <span>기록</span>
       </nav>
@@ -171,7 +172,7 @@ function LogEditor({ detail, log }: { detail: Detail; log: ProjectLog | null }) 
         </div>
         <div className="prop">
           <span className="prop-k">프로젝트</span>
-          <div className="prop-v"><Link className="page-chip" to={`/projects/${p.id}`}>{p.icon || '📄'} {p.title}</Link></div>
+          <div className="prop-v"><Link className="page-chip" to={`/projects/${p.id}`}><PageIcon icon={p.icon} size={16} /> {p.title}</Link></div>
         </div>
       </div>
 

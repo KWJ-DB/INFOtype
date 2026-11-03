@@ -11,6 +11,7 @@ import type { Project, Task } from '../lib/types';
 import { todayKST } from '../lib/format';
 import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
+import { PageIcon } from './PageIcon';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
 
@@ -69,7 +70,7 @@ function ProjectTree() {
     <div className="nav-tree">
       {list.map((p) => (
         <NavLink key={p.id} to={`/projects/${p.id}`} className="nav-sub" title={p.title}>
-          <span aria-hidden>{p.icon || '📄'}</span>
+          <PageIcon icon={p.icon} size={18} />
           <span className="ellipsis">{p.title}</span>
         </NavLink>
       ))}

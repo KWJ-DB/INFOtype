@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
@@ -178,7 +179,7 @@ export function TodayPlanList({ data, onOpen }: { data: TodayPlan | undefined; o
               <small>{[x.subject, (x.pass_no ?? 1) > 1 ? `${x.pass_no}회독` : '', `${p.done}/${p.total}${p.unit}`].filter(Boolean).join(' · ')}</small>
               <span className="mat-progress"><i style={{ width: `${pct}%` }} /></span>
             </span>
-            <span className={`tp-left${p.leftToday ? '' : ' ok'}${p.late ? ' late' : ''}`}><span className="tp-num">{p.leftToday ? <><b>{p.leftToday}</b>{p.unit}</> : '✓'}</span><small>{p.late ? '지남' : p.daysLeft === 1 ? '오늘까지' : `D-${(p.daysLeft ?? 1) - 1}`}</small></span>
+            <span className={`tp-left${p.leftToday ? '' : ' ok'}${p.late ? ' late' : ''}`}><span className="tp-num">{p.leftToday ? <><b>{p.leftToday}</b>{p.unit}</> : <Check size={16} strokeWidth={3} />}</span><small>{p.late ? '지남' : p.daysLeft === 1 ? '오늘까지' : `D-${(p.daysLeft ?? 1) - 1}`}</small></span>
           </>
         );
         return onOpen ? <button key={x.id} type="button" className="tp-row" onClick={() => onOpen(x.id)}>{body}</button> : <div key={x.id} className="tp-row">{body}</div>;

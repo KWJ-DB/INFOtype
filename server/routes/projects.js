@@ -31,7 +31,7 @@ export const blockSchema = z.object({
 
 const projectSchema = z.object({
   title: zTitle(220, '프로젝트 이름'),
-  icon: zText(8).default(''),
+  icon: zText(16).default(''),
   content: z.array(blockSchema).max(1000, '블록이 너무 많아요.').default([]),
   description: zText(5000).default(''),
   category: zText(20).default('학교'),

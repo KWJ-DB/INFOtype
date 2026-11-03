@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Bold, Code, FileText, GripVertical, Highlighter, Italic, Link2, Plus, Palette, RemoveFormatting, Strikethrough } from 'lucide-react';
+import { Bold, Code, FileText, GripVertical, Highlighter, Italic, Link2, Plus, Palette, RemoveFormatting, Strikethrough, Lightbulb } from 'lucide-react';
 import { Menu } from './ui';
 import { bytes } from '../lib/format';
 import { Link } from 'react-router-dom';
 import { Rich, hasMarks, stripMarks } from './inline';
 import { Bookmark, LinkBlockEditor, VideoEmbed, isUrl, youtube } from './media';
 import type { BlockColor, BlockSize, BlockType, FileItem, PageBlock } from '../lib/types';
+import { PageIcon } from './PageIcon';
 
 /** Block kinds in the "/" menu. `find` holds extra words to match while typing. */
 export const BLOCK_KINDS: { type: BlockType; label: string; hint: string; find: string }[] = [
@@ -100,7 +101,7 @@ function Marker({ block, n, onToggle }: { block: PageBlock; n: number; onToggle?
   if (block.type === 'todo') return <input className="blk-check" type="checkbox" checked={block.checked} disabled={!onToggle} onChange={(e) => onToggle?.(e.target.checked)} aria-label="완료" />;
   if (block.type === 'bullet') return <span className="blk-mark" aria-hidden>•</span>;
   if (block.type === 'number') return <span className="blk-mark" aria-hidden>{n}.</span>;
-  if (block.type === 'callout') return <span className="blk-mark" aria-hidden>💡</span>;
+  if (block.type === 'callout') return <span className="blk-mark" aria-hidden><Lightbulb size={17} /></span>;
   return null;
 }
 
@@ -406,7 +407,7 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile, 
                 (() => {
                   const target = pages.find((x) => x.id === b.pageId);
                   return target ? (
-                    <Link className="page-chip" to={`/projects/${target.id}`}><span aria-hidden>{target.icon || '📄'}</span>{target.title}</Link>
+                    <Link className="page-chip" to={`/projects/${target.id}`}><PageIcon icon={target.icon} size={16} />{target.title}</Link>
                   ) : (
                     <span className="page-chip is-gone"><FileText />{b.text || '페이지'}<span className="tiny muted">찾을 수 없는 페이지</span></span>
                   );
@@ -446,7 +447,7 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile, 
                     <Menu align="left" trigger={(open) => <button type="button" title="페이지 링크" aria-label="페이지 링크" onClick={open}><Link2 /></button>}>
                       {() => (
                         <div className="pick-list menu-pages">
-                          {pages.length ? pages.map((pg) => <button key={pg.id} type="button" onClick={() => wrap(b, sel.s, sel.e, `[[p:${pg.id}|`, ']]')}><span aria-hidden>{pg.icon || '📄'}</span>{pg.title}</button>) : <span className="small muted pad">연결할 페이지가 없어요.</span>}
+                          {pages.length ? pages.map((pg) => <button key={pg.id} type="button" onClick={() => wrap(b, sel.s, sel.e, `[[p:${pg.id}|`, ']]')}><PageIcon icon={pg.icon} size={16} />{pg.title}</button>) : <span className="small muted pad">연결할 페이지가 없어요.</span>}
                         </div>
                       )}
                     </Menu>
@@ -493,7 +494,7 @@ export function BlockEditor({ blocks, onChange, fileOf, onOpenFile, onPickFile, 
                       const tail = last ? newBlock() : null;
                       if (tail) pending.current = { id: tail.id, at: 0 };
                       onChange([...now.map((x) => (x.id === b.id ? { ...x, type: 'page' as const, text: pg.title, pageId: pg.id } : x)), ...(tail ? [tail] : [])]);
-                    }}><b><span aria-hidden>{pg.icon || '📄'}</span> {pg.title}</b></button>
+                    }}><b><PageIcon icon={pg.icon} size={16} /> {pg.title}</b></button>
                   )) : <span className="small muted pad">연결할 다른 페이지가 없어요.</span>}
                 </div>
               )}

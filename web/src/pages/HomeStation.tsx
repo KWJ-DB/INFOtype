@@ -142,7 +142,7 @@ export default function HomeStation() {
         return;
       }
       await patch(`/api/materials/${item.id}`, { location: destination });
-      setMessage(`✓ ${item.title} → ${destination}`);
+      setMessage(`${item.title} → ${destination} 옮겼어요`);
       navigator.vibrate?.(45);
       void qc.invalidateQueries({ queryKey: ['materials'] });
     } catch (error) {

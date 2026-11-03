@@ -8,6 +8,7 @@ import { dday, shortDate, todayKST } from '../lib/format';
 import type { Project } from '../lib/types';
 import { Dialog, Empty, Field, LoadError, Segmented, Skeleton, useAction } from '../components/ui';
 import { DateInput } from '../components/DateTimeInput';
+import { PageIcon } from '../components/PageIcon';
 
 const STATUS: Record<Project['status'], string> = { active: '진행 중', paused: '보류', done: '완료' };
 
@@ -74,7 +75,7 @@ function ProjectList({ list }: { list: Project[] }) {
               {(Object.keys(STATUS) as Project['status'][]).map((k) => <option key={k} value={k}>{STATUS[k]}</option>)}
             </select>
             <Link to={`/projects/${p.id}`} className="proj-main">
-              <span className="proj-title"><span aria-hidden>{p.icon || '📄'}</span>{p.title}{p.pinned && <Pin size={12} />}{p.shared && <Link2 size={12} aria-label="링크로 공유 중" />}</span>
+              <span className="proj-title"><PageIcon icon={p.icon} size={22} />{p.title}{p.pinned && <Pin size={12} />}{p.shared && <Link2 size={12} aria-label="링크로 공유 중" />}</span>
               <span className="proj-meta">
                 {p.category && <span>{p.category}</span>}
                 {p.due_date && <span className={late ? 'danger-text' : ''}>마감 {shortDate(p.due_date)} · {dday(p.due_date)}</span>}

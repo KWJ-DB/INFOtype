@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { findPageIcon, PageIcon, PAGE_ICONS } from '../components/PageIcon';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
@@ -20,7 +21,6 @@ import { printScreen } from '../lib/print';
 
 type Detail = { project: Project; logs: ProjectLog[]; files: FileItem[]; tasks: Task[]; memos: Memo[] };
 
-const ICONS = ['📁', '🚗', '🤖', '💻', '📚', '🧪', '🎨', '🎵', '🏃', '🌱', '✈️', '🛠️', '📝', '🔬', '🎮', '💡', '📷', '🧩', '🚀', '⭐'];
 
 /** A project is a page: icon, title, properties, a free-form body, and sections for its journal, files, tasks and memos. */
 export default function ProjectDetail() {
@@ -59,7 +59,7 @@ export default function ProjectDetail() {
       <nav className="crumbs no-print" aria-label="위치">
         <Link to="/projects">프로젝트</Link>
         <ChevronRight size={14} />
-        <span className="ellipsis">{p.icon} {p.title}</span>
+        <span className="ellipsis"><PageIcon icon={p.icon} size={16} /> {p.title}</span>
       </nav>
 
       <header className="doc-head">
@@ -248,10 +248,10 @@ function PageTitle({ title, onSave }: { title: string; onSave: (v: string) => vo
 
 function IconPicker({ icon, onPick }: { icon: string; onPick: (icon: string) => void }) {
   return (
-    <Menu align="left" trigger={(open) => <button type="button" className={`doc-icon ${icon ? '' : 'is-empty'}`} onClick={open} aria-label="아이콘 바꾸기">{icon || '📄'}</button>}>
+    <Menu align="left" trigger={(open) => <button type="button" className={`doc-icon ${icon ? '' : 'is-empty'}`} onClick={open} aria-label="아이콘 바꾸기"><PageIcon icon={icon} size={44} /></button>}>
       {() => (
         <div className="icon-grid">
-          {ICONS.map((i) => <button key={i} type="button" onClick={() => onPick(i)}>{i}</button>)}
+          {PAGE_ICONS.map((i) => <button key={i.key} type="button" title={i.label} aria-label={i.label} className={findPageIcon(icon)?.key === i.key ? 'on' : ''} onClick={() => onPick(i.key)}><PageIcon icon={i.key} size={30} /></button>)}
           {icon && <button type="button" className="icon-clear" onClick={() => onPick('')}>아이콘 지우기</button>}
         </div>
       )}

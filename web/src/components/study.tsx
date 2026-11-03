@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
+import { Angry, ExternalLink, Frown, Laugh, Meh, Pencil, Pin, Plus, Smile, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, durationLabel, longDate, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -141,7 +141,7 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
 }
 
 /* Daily wrap-up (하루 마무리) ---------------------------------------------------------- */
-const MOODS = ['😫', '😕', '😐', '🙂', '😄'];
+const MOODS = [{ Icon: Angry, label: '힘듦' }, { Icon: Frown, label: '별로' }, { Icon: Meh, label: '보통' }, { Icon: Smile, label: '좋음' }, { Icon: Laugh, label: '최고' }];
 
 export function DailyWrapUp({ date = todayKST(), onClose }: { date?: string; onClose: () => void }) {
   const run = useAction();
@@ -199,7 +199,7 @@ export function DailyWrapUp({ date = todayKST(), onClose }: { date?: string; onC
           )}
           <div className="stack-sm">
             <span className="label">오늘 어땠나요?</span>
-            <div className="row" role="group" aria-label="기분">{MOODS.map((m, i) => <button key={m} type="button" className={`mood ${mood === i + 1 ? 'on' : ''}`} aria-pressed={mood === i + 1} onClick={() => setMood(mood === i + 1 ? null : i + 1)}>{m}</button>)}</div>
+            <div className="row" role="group" aria-label="기분">{MOODS.map((m, i) => <button key={m.label} type="button" title={m.label} aria-label={m.label} className={`mood ${mood === i + 1 ? 'on' : ''}`} aria-pressed={mood === i + 1} onClick={() => setMood(mood === i + 1 ? null : i + 1)}><m.Icon size={24} strokeWidth={1.8} /></button>)}</div>
           </div>
           <Field label="한 줄 회고"><textarea className="textarea" rows={4} value={reflection} onChange={(e) => setReflection(e.target.value)} placeholder="잘한 점, 아쉬운 점, 내일 먼저 할 일" /></Field>
         </div>

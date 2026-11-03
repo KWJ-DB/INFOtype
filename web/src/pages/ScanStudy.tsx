@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
-import { Backpack, CheckCircle2, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
+import { Backpack, Check, CheckCircle2, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
@@ -325,7 +325,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
   const palette: Record<string, string> = { blue: '#4387db', red: '#df6262', orange: '#e18b3b', yellow: '#c9a52c', green: '#39a477', purple: '#9870c9', gray: '#87909e' };
   return (
     <div className="scan-card scan-folder-view">
-      <div className="scan-result-kicker"><span className="scan-result-check">✓</span> L자파일 QR 스캔 완료 <span className="scan-result-code">{folder.code}</span></div>
+      <div className="scan-result-kicker"><span className="scan-result-check"><Check size={13} strokeWidth={3} /></span> L자파일 QR 스캔 완료 <span className="scan-result-code">{folder.code}</span></div>
       <div className="scan-folder-cover" style={{ '--folder-color': palette[folder.color] || palette.gray } as React.CSSProperties}>
         <div className="scan-folder-cover-top"><span>INFOTYPE · MY MATERIALS</span><span className="scan-folder-chip">L-FILE</span></div>
         <div className="scan-folder-cover-main"><span className="scan-folder-subject">{folder.subject || '개인 자료 보관함'}</span><h2>{folder.name}</h2><p>{folder.location ? `보관 위치 · ${folder.location}` : '한곳에 모아 둔 나의 자료'}</p></div>
@@ -356,7 +356,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
   const pct = item.pages_total ? Math.min(100, Math.round(((item.pages_done ?? 0) / item.pages_total) * 100)) : null;
   return (
     <div className="scan-card scan-result-content">
-      <div className="scan-result-kicker"><span className="scan-result-check">✓</span> {viaCamera ? 'QR 스캔 완료' : '자료 미리보기'} <span className="scan-result-code">{item.code}</span></div>
+      <div className="scan-result-kicker"><span className="scan-result-check"><Check size={13} strokeWidth={3} /></span> {viaCamera ? 'QR 스캔 완료' : '자료 미리보기'} <span className="scan-result-code">{item.code}</span></div>
       <div className="scan-result-hero">
         <MatThumb m={item} large />
         <div className="scan-result-heading">

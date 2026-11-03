@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Check } from 'lucide-react';
 import { durationLabel, fromMinutes, nowMinutesKST, shortDate, todayKST } from '../lib/format';
 import { put } from '../lib/api';
 import { Dialog, Field, useAction } from './ui';
@@ -229,7 +230,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
                     tabIndex={onToggleTask ? 0 : -1}
                     onClick={(e) => { if (!onToggleTask) return; e.stopPropagation(); onToggleTask(b); }}
                     onKeyDown={(e) => { if (onToggleTask && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); onToggleTask(b); } }}
-                  >{b.completed ? '✓' : ''}</span>
+                  >{b.completed ? <Check size={11} strokeWidth={3.5} /> : null}</span>
                 )}{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}
                 {/* Short blocks: the time range sits on the title line so every plan shows when it runs. */}
                 {h < 34 && <span className="tl-time">{fromMinutes(b.start as number)}–{fromMinutes(b.end as number)}</span>}

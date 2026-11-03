@@ -4,6 +4,7 @@ import { bytes, longDate, shortDate, WEEKDAYS, weekdayOf } from '../lib/format';
 import { BlockView } from '../components/blocks';
 import { SummaryCard, RecentLogs } from '../components/embeds';
 import type { PageBlock } from '../lib/types';
+import { PageIcon } from '../components/PageIcon';
 
 type Shared = {
   project: { title: string; icon: string; content: PageBlock[]; description: string; category: string; status: 'active' | 'paused' | 'done'; progress: number; start_date: string; due_date: string | null };
@@ -64,7 +65,7 @@ export default function SharedProject() {
           {p.status !== 'active' && <span className="badge badge-outline">{p.status === 'done' ? '완료' : '보류'}</span>}
           {p.due_date && <span className="badge badge-outline">마감 {shortDate(p.due_date)}</span>}
         </div>
-        <h1>{p.icon && <span aria-hidden>{p.icon} </span>}{p.title}</h1>
+        <h1>{p.icon && <><PageIcon icon={p.icon} size={30} /> </>}{p.title}</h1>
         {p.description && <p className="pre">{p.description}</p>}
         <div className="stack-sm">
           <div className="between small"><span className="strong">진행률</span><span className="num strong">{p.progress}%</span></div>
