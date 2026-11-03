@@ -518,8 +518,8 @@ export const scanActions = {
       const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
       const day = studyDate(started, reset);
       await exec(
-        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
-        [uuid(), userId, s.subject || '', started, ended, minutes, day],
+        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode,material_session_id) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch',$8) ON CONFLICT (material_session_id) DO NOTHING`,
+        [uuid(), userId, s.subject || '', started, ended, minutes, day, s.id],
       );
       // This is a transfer from the unassigned Greenlamp bucket, not extra study time.
       await carveFromDay(userId, day, minutes);
