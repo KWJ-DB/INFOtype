@@ -517,12 +517,12 @@ export const scanActions = {
       // Every material sitting is study time at Greenlamp, including books.
       const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
       const day = studyDate(started, reset);
-      await exec(
-        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode,material_session_id) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch',$8) ON CONFLICT (material_session_id) DO NOTHING`,
+      const attributed = await one(
+        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode,material_session_id) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch',$8) ON CONFLICT (material_session_id) DO NOTHING RETURNING id`,
         [uuid(), userId, s.subject || '', started, ended, minutes, day, s.id],
       );
-      // This is a transfer from the unassigned Greenlamp bucket, not extra study time.
-      await carveFromDay(userId, day, minutes);
+      // Only subtract when this sitting was newly attributed; retries must not subtract twice.
+      if (attributed) await carveFromDay(userId, day, minutes);
     }
     const openHw = await many(`SELECT id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, s.material_id]);
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
