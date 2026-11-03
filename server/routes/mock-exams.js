@@ -329,6 +329,7 @@ router.post('/:id/print', async (req, res) => {
   let row = await one('SELECT * FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!row) throw notFound('모의고사를 찾을 수 없어요.');
   row = await ensureStored(userId, row);
+  if (!row) throw notFound('모의고사 파일을 불러오지 못했어요.');
   let code = row.material_id ? (await one('SELECT code FROM materials WHERE id=$1 AND user_id=$2', [row.material_id, userId]))?.code : null;
   if (!code) {
     for (let i = 0; i < 8 && !code; i++) {
@@ -344,15 +345,17 @@ router.post('/:id/print', async (req, res) => {
 const sign = (/** @type {string} */ id, /** @type {string} */ kind, /** @type {number} */ exp) => crypto.createHmac('sha256', config.sessionSecret).update(`${id}:${kind}:${exp}`).digest('hex').slice(0, 32);
 /** A short-lived link to a stored file that works without signing in (for opening it in Safari from the home-screen app). */
 router.post('/:id/link/:kind', async (req, res) => {
+  const id = String(req.params.id ?? '');
   const kind = req.params.kind === 'key' ? 'key' : 'paper';
-  const row = await one(`SELECT ${kind}_object AS o FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
+  const row = await one(`SELECT ${kind}_object AS o FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [id, req.session.userId]);
   if (!row?.o) throw notFound('저장된 파일이 없어요.');
   const exp = Date.now() + 10 * 60_000;
-  res.json({ url: `/api/mock-files/${req.params.id}/${kind}?e=${exp}&s=${sign(req.params.id, kind, exp)}` });
+  res.json({ url: `/api/mock-files/${id}/${kind}?e=${exp}&s=${sign(id, kind, exp)}` });
 });
 /** Public handler for those signed links (mounted outside /api). */
 export async function serveMockFile(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
-  const { id, kind } = req.params;
+  const id = String(req.params.id ?? '');
+  const kind = String(req.params.kind ?? '');
   if (id === 'note') return serveNote(kind, res);
   const exp = Number(req.query.e);
   const ok = (kind === 'paper' || kind === 'key' || kind === 'print') && exp > Date.now() && crypto.timingSafeEqual(Buffer.from(sign(id, kind, exp)), Buffer.from(String(req.query.s ?? '').padEnd(32, '-').slice(0, 32)));
@@ -530,7 +533,8 @@ async function serveNote(/** @type {string} */ token, /** @type {import('express
   for (const w of all) {
     if (!papers.has(w.id)) {
       const row = await one('SELECT paper_object, key_type, key_elective FROM mock_exam_records WHERE id=$1', [w.id]);
-      const buf = row?.paper_object ? await loadMock(spec.userId, row.paper_object).catch(() => null) : null;
+      if (!row) continue;
+      const buf = row.paper_object ? await loadMock(spec.userId, row.paper_object).catch(() => null) : null;
       const bytes = buf ? new Uint8Array(buf) : null;
       papers.set(w.id, bytes ? { bytes, sets: await locateQuestions(bytes).catch(() => []), type: row.key_type || '홀수', elective: row.key_elective ?? 0 } : null);
     }
