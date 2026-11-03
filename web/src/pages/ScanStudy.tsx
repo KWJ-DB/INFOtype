@@ -132,8 +132,13 @@ function PadView({ token }: { token?: string }) {
   // Ask often: the phone may start a sitting at any moment.
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1000, refetchIntervalInBackground: true });
   const previousActive = useRef<Active | null>(null);
+  const completedSessions = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (previousActive.current && !active) scanBurst(previousActive.current.title, 'done');
+    const previous = previousActive.current;
+    if (previous && !active && !completedSessions.current.has(previous.id)) {
+      completedSessions.current.add(previous.id);
+      scanBurst(previous.title, 'done');
+    }
     previousActive.current = active ?? null;
   }, [active]);
   const [launchNotice, setLaunchNotice] = useState(false);
@@ -177,8 +182,13 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const run = useAction();
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1000, refetchIntervalInBackground: true });
   const previousActive = useRef<Active | null>(null);
+  const completedSessions = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (previousActive.current && !active) scanBurst(previousActive.current.title, 'done');
+    const previous = previousActive.current;
+    if (previous && !active && !completedSessions.current.has(previous.id)) {
+      completedSessions.current.add(previous.id);
+      scanBurst(previous.title, 'done');
+    }
     previousActive.current = active ?? null;
   }, [active]);
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
