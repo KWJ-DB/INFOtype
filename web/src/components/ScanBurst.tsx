@@ -90,16 +90,16 @@ export function chime(delay = 0) {
     }
   });
 }
-export function scanBurst(title: string, kind: 'start' | 'done' | 'pack' | 'homework' = 'start') {
+export function scanBurst(title: string, kind: 'start' | 'done' | 'homework' = 'start') {
   window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind } }));
 }
 
 export function ScanBurstHost() {
-  const [shown, setShown] = useState<{ title: string; kind: 'start' | 'done' | 'pack' | 'homework'; n: number } | null>(null);
+  const [shown, setShown] = useState<{ title: string; kind: 'start' | 'done' | 'homework'; n: number } | null>(null);
   useEffect(() => {
     let n = 0;
     const on = (e: Event) => {
-      const d = (e as CustomEvent).detail as { title?: string; kind?: 'start' | 'done' | 'pack' | 'homework' } | string;
+      const d = (e as CustomEvent).detail as { title?: string; kind?: 'start' | 'done' | 'homework' } | string;
       const o = typeof d === 'string' ? { title: d } : d;
       setShown({ title: o.title ?? '', kind: o.kind ?? 'start', n: ++n });
       chime(1.02);
@@ -116,18 +116,11 @@ export function ScanBurstHost() {
         {/* Face ID style: a big ring spins around, then closes into the result */}
         <span className="sb-spin" aria-hidden="true" />
         <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle className="sb-fill" cx="60" cy="60" r="52" /><circle className="sb-stroke" cx="60" cy="60" r="54" /></svg>
-        {shown.kind === 'pack' ? (
-          <>
-            <svg className="sb-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" /><path d="M8 10h8" /><path d="M8 18h8" /><path d="M8 22v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6" /><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>
-            <span className="sb-badge" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 16-18" /></svg></span>
-          </>
-        ) : (
-          <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d={shown.kind === 'done' ? 'M12 27l10 10 18-21' : 'M12 27l10 10 18-21'} /></svg>
-        )}
+        <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
         {shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}
       </div>
       <p>{shown.title}</p>
-      <small>{shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'done' ? '제출했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
+      <small>{shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'done' ? '완료했어요' : '시작해요'}</small>
     </div>
   );
 }
