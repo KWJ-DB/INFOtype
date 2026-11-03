@@ -539,24 +539,27 @@ export default function Materials() {
       const info = await get<WhereInfo>(`/api/materials/where/${encodeURIComponent(code)}`).catch(() => null);
       if (info) {
         const places = await get<string[]>('/api/materials/places').catch(() => ['가방', '스카 사물함']);
-        setScanning(false);
         setNightMove({ code, info, places });
+        setScanning(false);
         return;
       }
     }
-    setScanning(false);
+    // Keep the bright camera preview visible while the scanned code is being looked up.
     // A label deliberately assigned to an L-file must open the folder first,
     // even when its older B-/P- code also exists on a material record.
     const folder = await get<MaterialFolder>('/api/materials/folders/lookup/' + encodeURIComponent(code)).catch(() => null);
     if (folder) {
+      setScanning(false);
       setScannedFolder(folder);
       return;
     }
     try {
       const found = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      setScanning(false);
       setStarting({ item: found, viaCamera });
     } catch {
       // A code nobody owns yet: add it as something new, or hang it on a book already in the list.
+      setScanning(false);
       if (data?.length) setUnknownCode(code);
       else await addFromCode(code);
     }
@@ -1027,12 +1030,6 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
       <div className={`scan-box${live ? ' is-live' : ''}`} aria-label={hint}>
         <video ref={video} playsInline muted autoPlay onPlaying={revealWhenStable} />
         <span className={`scan-frame${hit ? ' is-hit' : ''}`} key={`f${hit}`} aria-hidden="true" />
-        {hit > 0 && (
-          <span className="scan-hit" key={hit} aria-hidden="true">
-            <i /><i /><i />
-            <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" /><path d="M15 27l8 8 15-17" /></svg>
-          </span>
-        )}
         {(cam?.torch || cam?.zoom || cam?.focus) && (
           <div className="scan-tools">
             {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
