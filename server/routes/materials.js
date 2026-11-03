@@ -296,6 +296,37 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
 /** A task the student wrote for a book (숙제), not the daily share made by 자료함. */
 const HOMEWORK = `description NOT LIKE '자료함 오늘 분량%' AND title NOT LIKE '% 숙제 없음'`;
 
+/** A linked academy book only asks for homework after that day's academy lesson has started. */
+async function routineHomeworkAvailable(/** @type {string} */ userId, /** @type {{ due_date: string, routine_id?: string | null, routine_title?: string }} */ task) {
+  if (!task.routine_id) return true;
+  const date = String(task.due_date).slice(0, 10);
+  const today = todayKST();
+  if (date > today) return false;
+  if (date < today) return true;
+  const events = await many(
+    `SELECT title, start_time FROM recurring_events
+      WHERE user_id=$1 AND category='학원'
+        AND weekday=EXTRACT(DOW FROM $2::date)::int
+        AND (valid_from IS NULL OR valid_from <= $2::date)
+        AND (valid_until IS NULL OR valid_until >= $2::date)
+      UNION ALL
+      SELECT title, start_time FROM weekly_schedule_entries
+      WHERE user_id=$1 AND date=$2::date AND category='학원' AND start_time IS NOT NULL`,
+    [userId, date],
+  );
+  if (!events.length) return true;
+  const routineTitle = String(task.routine_title || '').replace(/\\s/g, '').toLowerCase();
+  const matching = events.filter((event) => {
+    const title = String(event.title || '').replace(/\\s/g, '').toLowerCase();
+    return title && routineTitle && (title === routineTitle || title.includes(routineTitle) || routineTitle.includes(title));
+  });
+  const relevant = matching.length ? matching : events;
+  const startsAt = relevant.map((event) => String(event.start_time || '').slice(0, 5)).filter(Boolean).sort()[0];
+  if (!startsAt) return true;
+  const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  return now >= startsAt;
+}
+
 const ensuring = new Set();
 /**
  * 오늘 할 분량 as tasks: each item with a target date gets a task for today ("쎈 수학 23쪽"), placed in free time.
@@ -542,12 +573,16 @@ export const scanActions = {
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
-    const routine = await one('SELECT id, title FROM task_routines WHERE user_id=$1 AND $2::uuid = ANY(material_ids) ORDER BY created_at LIMIT 1', [userId, id]);
-    const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 10`, [userId, id]);
-    // Doing now: the first one with a range (or a hand-written one). To fill in: a 반복 숙제 day with no range yet.
-    const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
-    const fill = current ? null : open.find((t) => t.routine_id && t.material_page_to == null) ?? null;
-    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, ask: !current && Boolean(fill || series || routine) };
+    const routine = await one('SELECT id, title, weekdays FROM task_routines WHERE user_id=$1 AND $2::uuid = ANY(material_ids) ORDER BY created_at LIMIT 1', [userId, id]);
+    const open = await many(`SELECT t.id, t.title, t.due_date::text AS due_date, t.material_page_from, t.material_page_to, t.routine_id, r.title AS routine_title
+      FROM tasks t LEFT JOIN task_routines r ON r.id=t.routine_id
+      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND ${HOMEWORK} ORDER BY t.due_date LIMIT 10`, [userId, id]);
+    const visible = [];
+    for (const task of open) if (await routineHomeworkAvailable(userId, task)) visible.push(task);
+    // A routine book is shown for homework entry only after its academy lesson starts.
+    const current = visible.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
+    const fill = current ? null : visible.find((t) => t.routine_id && t.material_page_to == null) ?? null;
+    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, ask: !current && Boolean(fill || (series && !routine)) };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
   async assign(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {
@@ -566,10 +601,16 @@ export const scanActions = {
     if (to == null && !b.note) throw badRequest('어디까지인지(쪽) 또는 숙제 내용을 적어 주세요.');
     const range = to != null ? (from != null && from !== to ? `${from}–${to}쪽` : `${to}쪽까지`) : '';
     // A 반복 숙제 day waiting for its range: that task gets it (its own day stays).
-    const fill = await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
-      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, m.id]);
+    const routine = await one('SELECT id, title, weekdays FROM task_routines WHERE user_id=$1 AND $2::uuid = ANY(material_ids) ORDER BY created_at LIMIT 1', [userId, m.id]);
+    const candidates = await many(`SELECT t.id, t.due_date::text AS due_date, t.routine_id, r.title AS routine_title FROM tasks t JOIN task_routines r ON r.id=t.routine_id
+      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 10`, [userId, m.id]);
+    let fill = null;
+    for (const task of candidates) if (await routineHomeworkAvailable(userId, task)) { fill = task; break; }
+    if (!fill && routine?.weekdays?.map(Number).includes(new Date(`${todayKST()}T12:00:00Z`).getUTCDay())) {
+      throw badRequest('학원 수업이 시작된 뒤에 숙제를 입력할 수 있어요.');
+    }
     if (fill) {
-      const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
+      const ftitle = `${fill.routine_title} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
       const srow = await one(
         `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,NULL,0,$4)
@@ -596,9 +637,11 @@ export const scanActions = {
   /** 숙제 없음: this book's next 반복 숙제 day has nothing to do — it is closed without counting. */
   async noHomework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
-    const t = await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
-      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, id]);
-    if (!t) throw badRequest('적을 반복 숙제가 없어요.');
+    const candidates = await many(`SELECT t.id, t.due_date::text AS due_date, t.routine_id, r.title AS routine_title, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
+      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 10`, [userId, id]);
+    let t = null;
+    for (const task of candidates) if (await routineHomeworkAvailable(userId, task)) { t = { id: task.id, rtitle: task.routine_title, mtitle: task.mtitle }; break; }
+    if (!t) throw badRequest('학원 수업이 시작된 뒤에 확인할 수 있어요.');
     await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
     return this.homework(userId, id);
   },
