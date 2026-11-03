@@ -10,6 +10,7 @@ import { QuestionView } from '../components/QuestionView';
 import { measureLayout, readCard, toAnswers } from '../lib/omrScan';
 import { Dialog, Empty, Field, LoadError, Skeleton, useAction, useToast } from '../components/ui';
 import { DateInput } from '../components/DateTimeInput';
+import { publishAnimation } from '../lib/animations';
 
 type Paper = { id:string; title:string; subject:string; grade:number; exam_year:number; exam_month:number; source_url:string; answer_url?:string; paper_object?:string; omr_object?:string; key_object?:string; key_table?:{type:string;columns:{x:number;map:Record<string,number>}[]}[]|null; key_type?:string; key_elective?:number; material_id?:string|null; material_code?:string|null; answer_key:number[]; answers:number[]; score:number|null; scheduled_date:string|null; completed_at:string|null; updated_at:string };
 const SUBJECTS = ['국어','수학','영어','한국사','통합사회','통합과학','물리학','화학','생명과학','지구과학','사회·문화','생활과 윤리','윤리와 사상','한국지리','세계지리','정치와 법','경제'];
@@ -105,7 +106,7 @@ export default function MockExams() {
     applyScan(res);
   }
   async function pickKey(type:string,elective:number){if(!active)return;const r=await run(()=>post<Paper>(`/api/mock-exams/${active.id}/key`,{key_type:type,key_elective:elective}));if(r){setActive(r);qc.invalidateQueries({queryKey:['mock-exams']});}}
-  async function gradePaper(){if(!active)return;const keyed=active.answer_key.filter(a=>a).length;const score=keyed?Math.round(active.answer_key.reduce((n,a,i)=>n+(a&&answers[i]===a?1:0),0)/keyed*100):null;const r=await run(()=>patch<Paper>(`/api/mock-exams/${active.id}`,{answers,score,completed_at:new Date().toISOString()} as any),'채점 결과를 저장했어요.');if(r){if(active.material_id){try{const act=await get<{id:string;material_id:string}|null>('/api/materials/active');if(act&&act.material_id===active.material_id)await post(`/api/materials/sessions/${act.id}/finish`,{done:true});}catch{/* the sitting may already be finished */}}await qc.invalidateQueries({queryKey:['mock-exams']});setActive(null);setPhoto(null);}}
+  async function gradePaper(){if(!active)return;const keyed=active.answer_key.filter(a=>a).length;const score=keyed?Math.round(active.answer_key.reduce((n,a,i)=>n+(a&&answers[i]===a?1:0),0)/keyed*100):null;const r=await run(()=>patch<Paper>(`/api/mock-exams/${active.id}`,{answers,score,completed_at:new Date().toISOString()} as any),'채점 결과를 저장했어요.');if(r){publishAnimation(active.title,'submit');if(active.material_id){try{const act=await get<{id:string;material_id:string}|null>('/api/materials/active');if(act&&act.material_id===active.material_id)await post(`/api/materials/sessions/${act.id}/finish`,{done:true});}catch{/* the sitting may already be finished */}}await qc.invalidateQueries({queryKey:['mock-exams']});setActive(null);setPhoto(null);}}
   return <div className="page mock-page">
     <div className="page-head"><div><h1>실전 모의고사</h1><p>기출을 풀고, OMR 답안을 기록해 채점과 오답을 관리해요.</p></div><div className="row-wrap"><button className="btn" onClick={()=>setBulk(true)}><CalendarDays/> 기출 한 번에 등록</button><button className="btn btn-primary" onClick={()=>setAdding(true)}><Plus/> 시험 추가</button></div></div>
     <section className="panel panel-pad stack mock-archive">
