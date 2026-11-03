@@ -337,8 +337,8 @@ test('files go straight to Google Drive: session, register, link, delete, legacy
 test('a project is a page: icon and block body are saved, validated and kept out of the list', async () => {
   const c = new Client(base);
   await c.login();
-  const project = (await c.post('/api/projects', { title: '노션처럼', icon: '🚗' })).data;
-  assert.equal(project.icon, '🚗');
+  const project = (await c.post('/api/projects', { title: '노션처럼', icon: 'car' })).data;
+  assert.equal(project.icon, 'car');
   assert.deepEqual(project.content, []);
 
   const blocks = [
@@ -368,7 +368,7 @@ test('a project is a page: icon and block body are saved, validated and kept out
   assert.equal((await c.get('/api/projects')).data.find((/** @type {any} */ r) => r.id === project.id).shared, true);
   const token = (await c.get(`/api/projects/${project.id}`)).data.project.share_token;
   const pub = await (await fetch(`${base}/api/share/${token}`)).json();
-  assert.equal(pub.project.icon, '🚗');
+  assert.equal(pub.project.icon, 'car');
   assert.equal(pub.project.content[0].text, '목표', 'the shared page shows the body');
 });
 
@@ -885,7 +885,7 @@ test('import: file data is added once, and calendar exams/performance move into 
       { kind: 'exam', title: '1학년 1학기 중간고사', subject: '수학', school_year: 1, semester: 1, status: 'submitted', score: 95 },
       { title: '수행1', subject: '국어', semester: 2, deadline: '2025-11-21', weight: 20 },
     ],
-    projects: [{ title: '여행 준비물', icon: '😀', content: [{ id: 'a', type: 'todo', text: '여권' }], start_date: '2026-01-24', due_date: '2026-02-21', status: 'done' }],
+    projects: [{ title: '여행 준비물', icon: 'star', content: [{ id: 'a', type: 'todo', text: '여권' }], start_date: '2026-01-24', due_date: '2026-02-21', status: 'done' }],
     study_sessions: [{ date: '2026-10-17', start: '19:30', minutes: 150 }],
     gradebooks: [{ title: '수학', subject: '수학', school_year: 1, semester: 1, items: [{ name: '중간고사', weight: 50, score: 97 }, { name: '기말고사', weight: 50, score: null }] }],
   };
@@ -1581,7 +1581,7 @@ test('tasks already made for a book are tied to it: no double task, finishing on
   const list = (await c.get('/api/tasks')).data;
   assert.equal(list.find((t) => t.id === t1.id).material_id, b.id);
   assert.equal(list.find((t) => t.id === t2.id).material_id, b.id);
-  // The book already has today's task: no extra 📖 task.
+  // The book already has today's task: no extra daily-share task.
   assert.equal(list.filter((t) => t.material_id === b.id && t.due_date === day).length, 1);
   // Finishing the task moves the book to p.20.
   await c.patch(`/api/tasks/${t1.id}`, { completed: true });

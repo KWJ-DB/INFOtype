@@ -242,7 +242,7 @@ export async function todayPlans(/** @type {string} */ userId) {
 }
 
 /** Name without spaces or marks, for matching "쎈 수학 p.31–50" to the book "쎈수학". */
-const plain = (/** @type {string} */ t) => String(t || '').replace(/[\s·.,:()\[\]{}_\-–~📖]/g, '').toLowerCase();
+const plain = (/** @type {string} */ t) => String(t || '').replace(/[\s·.,:()\[\]{}_\-–~]|\p{Extended_Pictographic}/gu, '').toLowerCase();
 
 /** The last page (or 회차) a task's name covers: "p.31–50" → 50, "3–4회" → 4, "p.31" → 31. */
 export function taskEnd(/** @type {string} */ title) {
@@ -294,11 +294,11 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
 }
 
 /** A task the student wrote for a book (숙제), not the daily share made by 자료함. */
-const HOMEWORK = `description NOT LIKE '자료함 오늘 분량%' AND title NOT LIKE '📖 %' AND title NOT LIKE '% 숙제 없음'`;
+const HOMEWORK = `description NOT LIKE '자료함 오늘 분량%' AND title NOT LIKE '% 숙제 없음'`;
 
 const ensuring = new Set();
 /**
- * 오늘 할 분량 as tasks: each item with a target date gets a task for today ("📖 쎈 수학 23쪽"), placed in free time.
+ * 오늘 할 분량 as tasks: each item with a target date gets a task for today ("쎈 수학 23쪽"), placed in free time.
  * Made once per item and day (a deleted one stays deleted), and ticked by itself when the day's share is done.
  */
 export async function ensureMaterialTasks(/** @type {string} */ userId) {

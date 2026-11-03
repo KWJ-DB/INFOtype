@@ -30,7 +30,7 @@ const assessmentItem = z.object({
 
 const projectItem = z.object({
   title: zTitle(220, '프로젝트 이름'),
-  icon: zText(8).default(''),
+  icon: zText(16).default('').transform((v) => (/^[a-z]+$/.test(v) ? v : '')),
   category: zText(20).default('개인'),
   description: zText(5000).default(''),
   content: z.array(blockSchema).max(1000).default([]),

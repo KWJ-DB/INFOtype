@@ -306,7 +306,7 @@ struct TodayInfoPage: View {
                          lines: feed.lunch.isEmpty ? ["급식 정보 없음"] : Array(feed.lunch.prefix(6)))
                 if let plans = feed.plans, !plans.isEmpty {
                     InfoCard(icon: "books.vertical.fill", title: "오늘 분량", tint: .nextBlue,
-                             lines: plans.prefix(4).map { $0.left > 0 ? "\($0.title) \($0.left)\($0.unit)" : "✓ \($0.title)" })
+                             lines: plans.prefix(4).map { $0.left > 0 ? "\($0.title) \($0.left)\($0.unit)" : "\($0.title) 끝" })
                 }
                 InfoCard(icon: "checklist", title: "할 일 \(feed.tasks.count)개", tint: .taskOrange,
                          lines: feed.tasks.isEmpty ? ["남은 할 일 없음"] : Array(feed.tasks.prefix(4)))

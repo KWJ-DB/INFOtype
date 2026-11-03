@@ -67,7 +67,7 @@ router.get('/', async (req, res) => {
   if (to) where += ` AND due_date <= $${params.push(to)}`;
   if (req.query.open === '1') where += ' AND completed=false';
   if (typeof req.query.project === 'string') where += ` AND project_id = $${params.push(req.query.project)}`;
-  res.json(await many(`SELECT * FROM tasks WHERE ${where} ORDER BY due_date, start_time NULLS LAST, created_at LIMIT 1000`, params));
+  res.json(await many(`SELECT * FROM tasks WHERE ${where} ORDER BY abs(due_date - (now() AT TIME ZONE 'Asia/Seoul')::date), due_date, start_time NULLS LAST, created_at LIMIT 1000`, params));
 });
 
 router.post('/', async (req, res) => {

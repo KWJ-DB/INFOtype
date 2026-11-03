@@ -32,13 +32,20 @@ export default function Tasks() {
     }
   }, [params, data, setParams]);
 
+  // 가까운 순: 오늘에서 가까운 날부터 (앞으로 할 일은 빠른 날짜부터, 끝낸 일은 최근 것부터), 같은 날은 이른 시간부터.
   const filtered = useMemo(() => {
     const all = data ?? [];
+    const day = (d: string) => Date.parse(d.slice(0, 10) + 'T00:00:00Z');
+    const t0 = day(today);
+    const time = (a: Task, b: Task) => (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99');
+    const soonest = (a: Task, b: Task) => a.due_date.localeCompare(b.due_date) || time(a, b);
+    const latestDone = (a: Task, b: Task) => b.due_date.localeCompare(a.due_date) || time(a, b);
+    const nearest = (a: Task, b: Task) => Math.abs(day(a.due_date) - t0) - Math.abs(day(b.due_date) - t0) || (day(b.due_date) - day(a.due_date)) || time(a, b);
     switch (filter) {
-      case 'upcoming': return all.filter((t) => !t.completed).sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''));
-      case 'week': return all.filter((t) => t.due_date >= today && t.due_date <= addDays(today, 6)).sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''));
-      case 'done': return all.filter((t) => t.completed).sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? '')).slice(0, 200);
-      default: return [...all].sort((a, b) => b.due_date.localeCompare(a.due_date) || (b.start_time ?? '').localeCompare(a.start_time ?? '') || b.id.localeCompare(a.id));
+      case 'upcoming': return all.filter((t) => !t.completed).sort(soonest);
+      case 'week': return all.filter((t) => t.due_date >= today && t.due_date <= addDays(today, 6)).sort(soonest);
+      case 'done': return all.filter((t) => t.completed).sort(latestDone).slice(0, 200);
+      default: return [...all].sort(nearest);
     }
   }, [data, filter, today]);
 

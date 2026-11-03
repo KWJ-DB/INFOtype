@@ -197,7 +197,7 @@ struct TodayWidgetView: View {
             } else if let first = next.first {
                 (Text("◷ ").foregroundColor(Color.nextBlue) + Text("\(hhmm(first.start)) \(first.title)"))
             } else {
-                (Text("✓ ").foregroundColor(Color.nowGreen) + Text("남은 일정 없음"))
+                (Text(Image(systemName: "checkmark")).foregroundColor(Color.nowGreen) + Text(" 남은 일정 없음"))
             }
         #if os(watchOS)
         case .accessoryCorner:

@@ -6,30 +6,29 @@ import {
 } from 'lucide-react';
 
 /**
- * Page icons: drawn line icons on a soft tile instead of emoji. Saved as a short key ("car");
- * pages saved earlier with an emoji are shown with the matching icon.
+ * Page icons: drawn line icons on a soft tile. Saved as a short key ("car").
  */
-export const PAGE_ICONS: { key: string; label: string; Icon: LucideIcon; hue: number; emoji?: string }[] = [
-  { key: 'folder', label: '폴더', Icon: Folder, hue: 215, emoji: '📁' },
-  { key: 'car', label: '자동차', Icon: Car, hue: 205, emoji: '🚗' },
-  { key: 'bot', label: '로봇', Icon: Bot, hue: 250, emoji: '🤖' },
-  { key: 'laptop', label: '노트북', Icon: Laptop, hue: 225, emoji: '💻' },
-  { key: 'book', label: '책', Icon: BookOpen, hue: 30, emoji: '📚' },
-  { key: 'flask', label: '실험', Icon: FlaskConical, hue: 160, emoji: '🧪' },
-  { key: 'palette', label: '미술', Icon: Palette, hue: 330, emoji: '🎨' },
-  { key: 'music', label: '음악', Icon: Music, hue: 285, emoji: '🎵' },
-  { key: 'run', label: '운동', Icon: PersonStanding, hue: 10, emoji: '🏃' },
-  { key: 'sprout', label: '성장', Icon: Sprout, hue: 130, emoji: '🌱' },
-  { key: 'plane', label: '여행', Icon: Plane, hue: 195, emoji: '✈️' },
-  { key: 'wrench', label: '만들기', Icon: Wrench, hue: 40, emoji: '🛠️' },
-  { key: 'note', label: '기록', Icon: NotebookPen, hue: 50, emoji: '📝' },
-  { key: 'microscope', label: '탐구', Icon: Microscope, hue: 175, emoji: '🔬' },
-  { key: 'game', label: '게임', Icon: Gamepad2, hue: 265, emoji: '🎮' },
-  { key: 'idea', label: '아이디어', Icon: Lightbulb, hue: 48, emoji: '💡' },
-  { key: 'camera', label: '사진', Icon: Camera, hue: 0, emoji: '📷' },
-  { key: 'puzzle', label: '퍼즐', Icon: Puzzle, hue: 145, emoji: '🧩' },
-  { key: 'rocket', label: '도전', Icon: Rocket, hue: 15, emoji: '🚀' },
-  { key: 'star', label: '중요', Icon: Star, hue: 45, emoji: '⭐' },
+export const PAGE_ICONS: { key: string; label: string; Icon: LucideIcon; hue: number }[] = [
+  { key: 'folder', label: '폴더', Icon: Folder, hue: 215 },
+  { key: 'car', label: '자동차', Icon: Car, hue: 205 },
+  { key: 'bot', label: '로봇', Icon: Bot, hue: 250 },
+  { key: 'laptop', label: '노트북', Icon: Laptop, hue: 225 },
+  { key: 'book', label: '책', Icon: BookOpen, hue: 30 },
+  { key: 'flask', label: '실험', Icon: FlaskConical, hue: 160 },
+  { key: 'palette', label: '미술', Icon: Palette, hue: 330 },
+  { key: 'music', label: '음악', Icon: Music, hue: 285 },
+  { key: 'run', label: '운동', Icon: PersonStanding, hue: 10 },
+  { key: 'sprout', label: '성장', Icon: Sprout, hue: 130 },
+  { key: 'plane', label: '여행', Icon: Plane, hue: 195 },
+  { key: 'wrench', label: '만들기', Icon: Wrench, hue: 40 },
+  { key: 'note', label: '기록', Icon: NotebookPen, hue: 50 },
+  { key: 'microscope', label: '탐구', Icon: Microscope, hue: 175 },
+  { key: 'game', label: '게임', Icon: Gamepad2, hue: 265 },
+  { key: 'idea', label: '아이디어', Icon: Lightbulb, hue: 48 },
+  { key: 'camera', label: '사진', Icon: Camera, hue: 0 },
+  { key: 'puzzle', label: '퍼즐', Icon: Puzzle, hue: 145 },
+  { key: 'rocket', label: '도전', Icon: Rocket, hue: 15 },
+  { key: 'star', label: '중요', Icon: Star, hue: 45 },
   { key: 'code', label: '코딩', Icon: Code, hue: 220 },
   { key: 'cpu', label: '전자', Icon: Cpu, hue: 185 },
   { key: 'calc', label: '수학', Icon: Calculator, hue: 230 },
@@ -43,10 +42,9 @@ export const PAGE_ICONS: { key: string; label: string; Icon: LucideIcon; hue: nu
   { key: 'heart', label: '봉사', Icon: Heart, hue: 345 },
 ];
 
-const strip = (s: string) => s.replace(/️/g, '');
 export function findPageIcon(icon?: string | null) {
   if (!icon) return null;
-  return PAGE_ICONS.find((x) => x.key === icon || (x.emoji && strip(x.emoji) === strip(icon))) ?? null;
+  return PAGE_ICONS.find((x) => x.key === icon) ?? null;
 }
 
 export function PageIcon({ icon, size = 18, tile = true }: { icon?: string | null; size?: number; tile?: boolean }) {

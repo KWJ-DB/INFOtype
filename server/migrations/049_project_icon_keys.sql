@@ -1,0 +1,23 @@
+-- Project icons: pictographs saved earlier become the keys of the drawn line icons; anything else becomes the plain page icon.
+update public.projects set icon = replace(icon, U&'\FE0F', '') where icon like U&'%\FE0F%';
+update public.projects set icon = 'folder' where icon = U&'\+01F4C1';
+update public.projects set icon = 'car' where icon = U&'\+01F697';
+update public.projects set icon = 'bot' where icon = U&'\+01F916';
+update public.projects set icon = 'laptop' where icon = U&'\+01F4BB';
+update public.projects set icon = 'book' where icon = U&'\+01F4DA';
+update public.projects set icon = 'flask' where icon = U&'\+01F9EA';
+update public.projects set icon = 'palette' where icon = U&'\+01F3A8';
+update public.projects set icon = 'music' where icon = U&'\+01F3B5';
+update public.projects set icon = 'run' where icon = U&'\+01F3C3';
+update public.projects set icon = 'sprout' where icon = U&'\+01F331';
+update public.projects set icon = 'plane' where icon = U&'\+002708';
+update public.projects set icon = 'wrench' where icon = U&'\+01F6E0';
+update public.projects set icon = 'note' where icon = U&'\+01F4DD';
+update public.projects set icon = 'microscope' where icon = U&'\+01F52C';
+update public.projects set icon = 'game' where icon = U&'\+01F3AE';
+update public.projects set icon = 'idea' where icon = U&'\+01F4A1';
+update public.projects set icon = 'camera' where icon = U&'\+01F4F7';
+update public.projects set icon = 'puzzle' where icon = U&'\+01F9E9';
+update public.projects set icon = 'rocket' where icon = U&'\+01F680';
+update public.projects set icon = 'star' where icon = U&'\+002B50';
+update public.projects set icon = '' where icon <> '' and icon !~ '^[a-z]+$';
