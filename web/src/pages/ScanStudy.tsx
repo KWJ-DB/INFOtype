@@ -136,10 +136,7 @@ function PadView({ token }: { token?: string }) {
   // A brief empty poll must never bring the camera back while a study session is running.
   // Keep the study view latched until the API has reported no active session continuously.
   useEffect(() => {
-    if (active) { setVisibleActive(active); studyLock.current = true; return; }
-    // Once this phone starts a sitting, never fall back to the scanner because of a
-    // transient empty poll. Only the successful finish handler releases this lock.
-    if (studyLock.current) return;
+    if (active) { setVisibleActive(active); return; }
     const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
@@ -200,6 +197,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const studyLock = useRef(false);
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
+    // Do not return to the scanner during a transient empty active-session response.
+    if (studyLock.current) return;
     const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
@@ -207,7 +206,6 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // can otherwise fire a false blue "submitted" animation over the scan confirmation.
 
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
-  useEffect(() => { if (visibleActive) studyLock.current = true; else if (!active) studyLock.current = false; }, [visibleActive, active]);
   const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
   // Without a label: candidates from a photo, or the list of printouts still to do.
@@ -284,10 +282,13 @@ function ScanFlow({ linked }: { linked: boolean }) {
   }
 
   async function start(m: Material) {
+    studyLock.current = true;
     if (await run(() => client.start(m.id))) {
       scanBurst(m.title);
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
+    } else {
+      studyLock.current = false;
     }
   }
 
