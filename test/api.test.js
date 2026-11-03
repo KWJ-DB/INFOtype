@@ -1999,3 +1999,35 @@ test('숙제 없음: a 반복 숙제 day with no homework is closed from the sca
   assert.match(closed.title, /숙제 없음$/);
   assert.doesNotMatch(closed.title, /[\u{1F300}-\u{1FAFF}]/u);
 });
+
+
+test('학원 반복숙제 책은 해당 학원 수업 시작 전에는 스캔 숙제 입력에 나타나지 않는다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '수업 전에는 숨길 책' })).data;
+  const routine = await c.post('/api/tasks/routines', {
+    title: '영어학원',
+    weekdays: [weekday],
+    material_ids: [book.id],
+  });
+  assert.equal(routine.status, 201);
+  const lesson = await c.post('/api/recurring-events', {
+    title: '영어학원',
+    category: '학원',
+    weekday,
+    start_time: '23:58',
+    end_time: '23:59',
+  });
+  assert.equal(lesson.status, 201);
+
+  const beforeClass = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(beforeClass.fill, null);
+  assert.equal(beforeClass.ask, false);
+  assert.equal((await c.post(`/api/materials/${book.id}/homework`, { page_to: 10 })).status, 400);
+
+  await c.del(`/api/recurring-events/${lesson.data.id}`);
+  const withoutAcademyEvent = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.ok(withoutAcademyEvent.fill, 'existing routines without a matching academy timetable remain usable');
+});
