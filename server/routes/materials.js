@@ -513,15 +513,15 @@ export const scanActions = {
       `UPDATE materials SET pages_done=COALESCE($2, pages_done), status=CASE WHEN $3 THEN 'done' ELSE CASE WHEN status='new' THEN 'doing' ELSE status END END, updated_at=now() WHERE id=$1`,
       [s.material_id, pageTo, Boolean(finished)],
     );
-    if (minutes >= 1 && s.kind !== 'book') {
-      // Book progress belongs to 자료함; book sittings are deliberately excluded from 공부 기록.
+    if (minutes >= 1) {
+      // Every material sitting is study time at Greenlamp, including books.
       const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
       const day = studyDate(started, reset);
       await exec(
         `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch')`,
-        [uuid(), userId, s.subject || s.title.slice(0, 40), started, ended, minutes, day],
+        [uuid(), userId, s.subject || '', started, ended, minutes, day],
       );
-      // Study happens at the café: this time is a share of that day's café total, not on top of it.
+      // This is a transfer from the unassigned Greenlamp bucket, not extra study time.
       await carveFromDay(userId, day, minutes);
     }
     const openHw = await many(`SELECT id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, s.material_id]);
