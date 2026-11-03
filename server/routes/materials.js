@@ -474,12 +474,18 @@ export const scanActions = {
   },
   /** Start a sitting (after scanning the label). A sitting left open elsewhere is closed first. */
   async start(/** @type {string} */ userId, /** @type {string} */ id) {
-    const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [id, userId]);
-    if (!m) throw notFound('자료를 찾을 수 없어요.');
-    await exec(`UPDATE material_sessions SET ended_at=now(), minutes=GREATEST(0, round(extract(epoch from now()-started_at)/60))::int WHERE user_id=$1 AND ended_at IS NULL`, [userId]);
-    const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from,pass_no) VALUES($1,$2,$3,$4,$5) RETURNING id, started_at, page_from, pass_no`, [uuid(), userId, m.id, m.pages_done, m.pass_no]);
-    if (m.status === 'new') await exec(`UPDATE materials SET status='doing', updated_at=now() WHERE id=$1`, [m.id]);
-    return { ...row, material: { ...m, status: m.status === 'new' ? 'doing' : m.status } };
+    // Serialize starts per account. A close + insert must be one transaction:
+    // otherwise overlapping phone/pad requests can briefly leave no active sitting
+    // (or create two), making the timer flicker between scan and study views.
+    return tx(async (client) => {
+      await exec('SELECT pg_advisory_xact_lock(hashtext($1))', [userId], client);
+      const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE`, [id, userId], client);
+      if (!m) throw notFound('자료를 찾을 수 없어요.');
+      await exec(`UPDATE material_sessions SET ended_at=now(), minutes=GREATEST(0, round(extract(epoch from now()-started_at)/60))::int WHERE user_id=$1 AND ended_at IS NULL`, [userId], client);
+      const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from,pass_no) VALUES($1,$2,$3,$4,$5) RETURNING id, started_at, page_from, pass_no`, [uuid(), userId, m.id, m.pages_done, m.pass_no], client);
+      if (m.status === 'new') await exec(`UPDATE materials SET status='doing', updated_at=now() WHERE id=$1`, [m.id], client);
+      return { ...row, material: { ...m, status: m.status === 'new' ? 'doing' : m.status } };
+    });
   },
   /** Finish a sitting: the page reached (books) or whether it is done (printouts). Counts as study time too. */
   async finish(/** @type {string} */ userId, /** @type {string} */ sid, /** @type {unknown} */ body) {
