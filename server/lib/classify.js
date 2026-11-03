@@ -14,7 +14,7 @@ export function classify(/** @type {string} */ title) {
 /** Which of 학교 / 학원 / 집 / 대회 an event belongs to, from its title and calendar name. */
 export function categoryOf(/** @type {string} */ title, /** @type {string} */ calendar = '') {
   const t = `${title} ${calendar}`;
-  if (/대회|경진|올림피아드|콘테스트|공모전|챌린지|해커톤|경연|대전|예선|본선|결선|시상/.test(t)) return '대회';
+  // The College Scholastic Ability Test is a national exam, never a competition.\n  if (/대학수학능력시험|수능|국가시험/.test(t)) return '국가시험';\n  if (/대회|경진|올림피아드|콘테스트|공모전|챌린지|해커톤|경연|대전|예선|본선|결선|시상/.test(t)) return '대회';
   if (/학원|샘|쌤|선생님|과외|강의|인강|ET\b|틀잡|지대연|김채원|손샘|릴라|클리닉|특강/.test(t)) return '학원';
   if (/학교|시험|고사|수행|방과후|조회|체육대회|축제|소풍|수학여행|입학|졸업|개학|방학식|야영|동아리|학급|담임|반별|체험학습|교과|등교|하교|급식|자율학습/.test(t)) return '학교';
   return '집';
