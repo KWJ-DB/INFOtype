@@ -328,7 +328,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
             if (packedOk) return;
             if (await run(() => client.pack(supply.s.id, supply.s.day))) {
               navigator.vibrate?.([30, 50, 30]);
-              scanBurst(supply.s.title, 'done');
+              scanBurst(supply.s.title, 'pack');
               setPackedOk(true);
               setTimeout(() => { setPackedOk(false); setSupply(null); setScanKey((k) => k + 1); }, 900);
             }
