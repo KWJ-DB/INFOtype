@@ -142,10 +142,7 @@ function PadView({ token }: { token?: string }) {
   const completedSessions = useRef<Set<string>>(new Set());
   useEffect(() => {
     const previous = previousActive.current;
-    if (previous && !visibleActive && !completedSessions.current.has(previous.id)) {
-      completedSessions.current.add(previous.id);
-      scanBurst(previous.title, 'done');
-    }
+    if (previous && !visibleActive) completedSessions.current.add(previous.id);
     previousActive.current = visibleActive;
   }, [visibleActive]);
   const [launchNotice, setLaunchNotice] = useState(false);
@@ -448,12 +445,21 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   useEffect(() => { if (limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); } }, [limit, left, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
     // The shared active-session poll triggers the completion animation on every connected device.
-    const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
+    const [exam, homeworkBefore] = await Promise.all([
+      get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined),
+      client.homework(active.material_id).catch(() => null),
+    ]);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
       for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      // A homework animation is shown only when this finish actually closes the current homework task.
+      const homeworkAfter = homeworkBefore?.current
+        ? await client.homework(active.material_id).catch(() => homeworkBefore)
+        : homeworkBefore;
+      const homeworkCompleted = Boolean(homeworkBefore?.current && (!homeworkAfter?.current || homeworkAfter.current.id !== homeworkBefore.current.id));
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
+      scanBurst(active.title, homeworkCompleted ? 'homework' : 'done');
       onDone();
     }
   }
