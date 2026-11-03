@@ -519,7 +519,7 @@ export const scanActions = {
       const day = studyDate(started, reset);
       const attributed = await one(
         `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode,material_session_id) VALUES($1,$2,$3,$4,$5,$6,$7,'stopwatch',$8) ON CONFLICT (material_session_id) DO NOTHING RETURNING id`,
-        [uuid(), userId, s.subject || '', started, ended, minutes, day, s.id],
+        [uuid(), userId, s.subject || s.title, started, ended, minutes, day, s.id],
       );
       // Only subtract when this sitting was newly attributed; retries must not subtract twice.
       if (attributed) await carveFromDay(userId, day, minutes);
