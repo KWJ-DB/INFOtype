@@ -130,8 +130,16 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   const info = await fetchGreenlamp(saved.id, saved.pw);
   const yesterday = addDays(todayKST(), -1);
   const days = planDays(saved, info, yesterday);
+  const today = todayKST();
   await tx(async (client) => {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
+    // Remove the provisional 09:00 Greenlamp row previously inferred for today; today's
+    // cumulative remainder is not a confirmed study session.
+    await client.query(
+      `DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'
+        AND started_at = (($2::date + time '09:00') AT TIME ZONE 'Asia/Seoul')`,
+      [userId, today, GREENLAMP_SUBJECT],
+    );
   });
   await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, syncedAt: new Date().toISOString() });
   return { ...info, days: days.length };
