@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUseInfo, planDays } from '../server/lib/greenlamp.js';
+import { parseUseInfo, planDays, todayMinutes } from '../server/lib/greenlamp.js';
 import { categoryOf } from '../server/routes/import.js';
 
 const PAGE = `<div>이용기간 26.10.10 ~ 26.11.09</div><dl><dt>최근이용일</dt><dd>26.10.18</dd></dl>
@@ -35,8 +35,9 @@ test('apple events are sorted into 학교 / 학원 / 집 / 대회', () => {
   assert.equal(categoryOf('수학', '학원 캘린더'), '학원');
 });
 
-test('cumulative membership remainder is not treated as an unverified session for today', () => {
-  // Only the exact yesterday value is returned; no provisional today row is planned.
-  const planned = planDays({ periodStart: '2026-10-10', total: 2013, yesterday: 326, lastDay: '2026-11-01' }, { yesterday: 0, total: 2016, periodStart: '2026-10-10' }, '2026-11-02');
-  assert.deepEqual(planned, [['2026-11-02', 0]]);
+test('today keeps its projected time but ignores a 1–3 minute idle residual', () => {
+  assert.equal(todayMinutes(2016, 2013), 0, 'a 3-minute sync drift is not shown as study');
+  assert.equal(todayMinutes(2023, 2013), 10, 'a real cumulative increase remains visible');
+  assert.equal(todayMinutes(2413, 2013), 400, 'today projection is preserved');
+  assert.equal(todayMinutes(100, 150), 0);
 });
