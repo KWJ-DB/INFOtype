@@ -419,7 +419,8 @@ html body .settings-nav > a[aria-current='page'] { background: var(--blue-soft) 
 html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animation: scanLock .55s cubic-bezier(.2,.9,.3,1) both !important; border-color: #34c759 !important; }
 .scan-burst { --bc: #30d158; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; color: #fff; text-align: center; animation: burstIn 5s linear both; pointer-events: none; }
 .scan-burst.is-done { --bc: #30d158; }
-.scan-burst-core { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: 8px; border-radius: 50%; background: #30d158; box-shadow: 0 5px 24px rgba(48,209,88,.28); }\n.scan-burst .sb-spin, .scan-burst .sb-ring { display: none !important; }
+.scan-burst-core { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: 8px; border-radius: 50%; background: #30d158; box-shadow: 0 5px 24px rgba(48,209,88,.28); }
+.scan-burst .sb-spin, .scan-burst .sb-ring { display: none !important; }
 .sb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .sb-ring .sb-fill { fill: var(--bc); stroke: none; stroke-dasharray: none; stroke-dashoffset: 0; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: sbFill .34s .5s cubic-bezier(.2,1.25,.4,1) forwards; }
 .sb-ring .sb-stroke { fill: none; stroke: var(--bc); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 340; stroke-dashoffset: 340; animation: scanDraw340 .55s .05s cubic-bezier(.4,0,.2,1) forwards; }
