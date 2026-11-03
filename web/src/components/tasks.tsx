@@ -6,6 +6,7 @@ import { addDays, dday, diffDays, durationLabel, shortDate, todayKST, nowMinutes
 import type { Recurrence, Task } from '../lib/types';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
 import { DateInput, TimeInput } from './DateTimeInput';
+import { publishAnimation } from '../lib/animations';
 
 /** Invalidate every query that can show tasks or time. */
 export function useInvalidateTime() {
@@ -23,8 +24,9 @@ export function useToggleTask() {
   const toast = useToast();
   return async (b: { id: string; completed?: boolean }) => {
     try {
-      await patch(`/api/tasks/${b.id}`, { completed: !b.completed });
+      const r = await patch<Task>(`/api/tasks/${b.id}`, { completed: !b.completed });
       await invalidate();
+      if (!b.completed) publishAnimation(r.title, r.material_id || /숙제/.test(r.category || r.title) ? 'homework' : 'done');
     } catch (e) {
       toast((e as Error).message || '바꾸지 못했어요.');
     }
@@ -67,6 +69,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       const r = await patch<Task & { next?: Task }>(`/api/tasks/${task.id}`, { completed: !done });
       await invalidate();
       if (!done) {
+        publishAnimation(r.title, r.material_id || /숙제/.test(r.category || r.title) ? 'homework' : 'done');
         toast(r.next ? `완료! 다음은 ${shortDate(r.next.due_date)}에 다시 나와요.` : '완료했어요.', 'ok', {
           label: '되돌리기',
           run: async () => {
