@@ -95,11 +95,11 @@ export function scanBurst(title: string, kind: 'start' | 'done' | 'pack' | 'home
 }
 
 export function ScanBurstHost() {
-  const [shown, setShown] = useState<{ title: string; kind: 'start' | 'done' | 'pack'; n: number } | null>(null);
+  const [shown, setShown] = useState<{ title: string; kind: 'start' | 'done' | 'pack' | 'homework'; n: number } | null>(null);
   useEffect(() => {
     let n = 0;
     const on = (e: Event) => {
-      const d = (e as CustomEvent).detail as { title?: string; kind?: 'start' | 'done' | 'pack' } | string;
+      const d = (e as CustomEvent).detail as { title?: string; kind?: 'start' | 'done' | 'pack' | 'homework' } | string;
       const o = typeof d === 'string' ? { title: d } : d;
       setShown({ title: o.title ?? '', kind: o.kind ?? 'start', n: ++n });
       chime(1.02);
