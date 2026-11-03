@@ -455,7 +455,7 @@ export default function Materials() {
   const [labelsInitialSize, setLabelsInitialSize] = useState<'normal' | 'small' | 'qr' | undefined>();
   const [poolInitialCodes, setPoolInitialCodes] = useState<string[] | undefined>();
   const [labelPoolOpen, setLabelPoolOpen] = useState(false);
-  const [foldersOpen, setFoldersOpen] = useState(false);
+  const [foldersOpen, setFoldersOpen] = useState(true);
   const [folderPrintIds, setFolderPrintIds] = useState<string[]>([]);
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [initialFolderId, setInitialFolderId] = useState('');
@@ -584,14 +584,14 @@ export default function Materials() {
     <div className="page page-narrow materials-page">
       <div className="page-head materials-hero">
         <div className="materials-hero-copy">
-          <h1>자료함</h1>
+          <h1>L자파일</h1>
         </div>
         <div className="page-actions materials-actions">
           <button className="btn btn-primary materials-scan-button" onClick={() => setScanning(true)}><Camera /> 찍기</button>
           <Link className="btn" to="/scan?pad=1"><Tablet /> 패드에서 공부하기</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
-          <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 자료집 추가</button>
+          <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 기타 자료 추가</button>
         </div>
       </div>
 
@@ -602,7 +602,7 @@ export default function Materials() {
         </section>
       )}
 
-      <Segmented<'all' | Kind> label="종류" value={kind} onChange={setKind} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }, { value: 'other', label: '자료집·기타' }]} />
+      <Segmented<'all' | Kind> label="종류" value={kind} onChange={setKind} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }, { value: 'other', label: '기타 문서' }]} />
       <div className="row-wrap" style={{ margin: '10px 0' }}>
         <label className="input-icon grow" style={{ position: 'relative', flex: '1 1 200px' }}>
           <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }} />
@@ -1424,7 +1424,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
   }
 
   return (
-    <Dialog title="과목별 L자파일" onClose={onClose}>
+    <section className="page page-narrow materials-page lfile-workspace"><div className="page-head"><div><h2>L자파일 관리</h2><p className="muted small">책·프린트·문서를 실제 L자파일 단위로 모아 관리해요.</p></div><button type="button" className="btn btn-sm" onClick={onClose}>자료 목록 보기</button></div>
       <div className="folder-manager">
         <form className="folder-create stack-sm" onSubmit={createFolder}>
           <b>새 L자파일 등록</b>
@@ -1594,7 +1594,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
         </div>,
         document.body,
       )}
-    </Dialog>
+    </section>
   );
 }
 
