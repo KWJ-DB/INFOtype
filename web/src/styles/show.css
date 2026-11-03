@@ -1063,14 +1063,14 @@ html body .pad-scan-confirmation b { min-width: 0; overflow: hidden; text-overfl
 html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-size: 11px; }
 
 
-/* 기본 라벨: A4 3열 배치, QR과 바코드 사이 낭비 공간 최소화 */
+/* 기본 라벨: A4 3열 배치, 내부 요소 1.2배 확대 */
 @media print {
   html body .label-sheet.ls-normal {
     box-sizing: border-box !important;
     display: grid !important;
     width: 100% !important;
     grid-template-columns: repeat(3, 62mm) !important;
-    grid-auto-rows: 22mm !important;
+    grid-auto-rows: 26.4mm !important;
     justify-content: center !important;
     align-content: start !important;
     gap: 1mm 2mm !important;
@@ -1078,16 +1078,16 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
   html body .label-sheet.ls-normal .label {
     box-sizing: border-box !important;
     width: 62mm !important;
-    height: 22mm !important;
-    min-height: 22mm !important;
-    max-height: 22mm !important;
-    padding: .7mm !important;
+    height: 26.4mm !important;
+    min-height: 26.4mm !important;
+    max-height: 26.4mm !important;
+    padding: .84mm !important;
     border: .25mm dashed #aaa !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-start !important;
-    gap: .4mm !important;
+    gap: .48mm !important;
     overflow: hidden !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
@@ -1095,11 +1095,11 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
   html body .label-sheet.ls-normal .label-qr {
     display: block !important;
     box-sizing: border-box !important;
-    flex: 0 0 19.5mm !important;
-    width: 19.5mm !important;
-    height: 19.5mm !important;
-    min-width: 19.5mm !important;
-    min-height: 19.5mm !important;
+    flex: 0 0 23.4mm !important;
+    width: 23.4mm !important;
+    height: 23.4mm !important;
+    min-width: 23.4mm !important;
+    min-height: 23.4mm !important;
   }
   html body .label-sheet.ls-normal .label-qr svg {
     display: block !important;
@@ -1117,7 +1117,7 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
     width: auto !important;
     min-width: 0 !important;
     height: 100% !important;
-    gap: .3mm !important;
+    gap: .36mm !important;
     overflow: hidden !important;
   }
   html body .label-sheet.ls-normal .label-side > svg {
@@ -1125,7 +1125,7 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
     box-sizing: border-box !important;
     width: 100% !important;
     max-width: 100% !important;
-    height: 12mm !important;
+    height: 14.4mm !important;
     min-height: 0 !important;
     shape-rendering: crispEdges !important;
     image-rendering: pixelated !important;
@@ -1140,13 +1140,13 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
   }
   html body .label-sheet.ls-normal .label-text b {
     display: block !important;
-    font-size: 6.5pt !important;
+    font-size: 7.8pt !important;
     letter-spacing: 0 !important;
     line-height: 1.05 !important;
   }
   html body .label-sheet.ls-normal .label-text span,
   html body .label-sheet.ls-normal .label-text small { display: none !important; }
-  html body .label-sheet.ls-normal .label:nth-child(36n) {
+  html body .label-sheet.ls-normal .label:nth-child(30n) {
     break-after: page !important;
     page-break-after: always !important;
   }
