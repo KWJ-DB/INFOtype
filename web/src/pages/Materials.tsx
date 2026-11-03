@@ -993,6 +993,22 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
     let cancelled = false;
     (async () => {
       try {
+        // Safari/iOS may not implement camera permission queries. When supported,
+        // avoid repeatedly invoking getUserMedia after an explicit denial.
+        try {
+          const permissions = navigator.permissions as Permissions | undefined;
+          if (permissions?.query) {
+            const permission = await permissions.query({ name: 'camera' as PermissionName });
+            if (cancelled) return;
+            if (permission.state === 'denied') {
+              setError('카메라 접근이 차단되어 있어요. iPhone 설정에서 Safari의 카메라를 허용한 뒤 홈 화면 INFOtype를 다시 열어 주세요.');
+              return;
+            }
+          }
+        } catch {
+          // iOS Safari does not consistently expose the camera permission descriptor.
+          // getUserMedia below remains the authoritative permission check.
+        }
         const { startScanner } = await import('../lib/scan');
         if (cancelled || !video.current) return;
         controls = await startScanner(video.current, (text) => {
@@ -1008,11 +1024,20 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
           setFocusDistance(controls.focus?.distance?.value ?? null);
         }
       } catch (e) {
-        setError((e as Error)?.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 사이트 설정에서 카메라를 허용해 주세요.' : manualEntry ? '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.' : '카메라를 열지 못했어요. 카메라 연결과 사이트 권한을 확인해 주세요.');
+        const name = (e as Error)?.name;
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+          setError('카메라 권한이 필요해요. iPhone 설정 → 앱 → Safari → 카메라에서 허용한 뒤 INFOtype를 다시 열어 주세요.');
+        } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+          setError('사용할 수 있는 카메라를 찾지 못했어요. 기기의 카메라를 확인해 주세요.');
+        } else if (name === 'NotReadableError' || name === 'AbortError') {
+          setError('카메라가 다른 앱에서 사용 중일 수 있어요. 카메라를 사용하는 앱을 닫고 다시 시도해 주세요.');
+        } else {
+          setError(manualEntry ? '카메라를 열지 못했어요. 아래에 코드를 직접 입력해도 돼요.' : '카메라를 열지 못했어요. 카메라 연결과 사이트 권한을 확인해 주세요.');
+        }
       }
     })();
     return () => { cancelled = true; if (revealTimer.current != null) window.clearTimeout(revealTimer.current); controls?.stop(); };
-  }, [continuous, manualEntry, sourceStream, scanSound]);
+  }, [continuous, manualEntry, sourceStream]);
 
   async function refocus() {
     if (!cam?.focus) return;
