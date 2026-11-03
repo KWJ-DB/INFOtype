@@ -192,16 +192,9 @@ function ScanFlow({ linked }: { linked: boolean }) {
     const timer = window.setTimeout(() => setVisibleActive(null), 2500);
     return () => window.clearTimeout(timer);
   }, [active]);
-  const previousActive = useRef<Active | null>(null);
-  const completedSessions = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const previous = previousActive.current;
-    if (previous && !visibleActive && !completedSessions.current.has(previous.id)) {
-      completedSessions.current.add(previous.id);
-      scanBurst(previous.title, 'done');
-    }
-    previousActive.current = visibleActive;
-  }, [visibleActive]);
+  // Do not infer completion from polling: brief null responses after a QR scan
+  // can otherwise fire a false blue "submitted" animation over the scan confirmation.
+
   const [item, setItem] = useState<{ m: Material; viaCamera: boolean } | null>(null);
   const [folder, setFolder] = useState<ScannedFolder | null>(null);
   const [scanKey, setScanKey] = useState(0);
