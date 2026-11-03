@@ -219,7 +219,7 @@ function Tools() {
         <div className="tool-grid">
           {row('/materials?open=labels', '등록된 라벨 인쇄')}
           {row('/materials?open=pool', '빈 바코드 미리 출력')}
-          {row('/materials?open=folders', 'L자파일 관리')}
+          
           {row('/materials?open=csv', 'CSV 내보내기')}
         </div>
       </Section>
