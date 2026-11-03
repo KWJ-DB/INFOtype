@@ -26,7 +26,7 @@ test('greenlamp: read the study summary and spread the unknown days evenly', () 
 });
 
 test('apple events are sorted into 학교 / 학원 / 집 / 대회', () => {
-  assert.equal(categoryOf('대구학생로봇경진대회 본선'), '대회');
+  assert.equal(categoryOf('대구학생로봇경진대회 본선'), '대회');\n  assert.equal(categoryOf('2027학년도 대학수학능력시험'), '국가시험');\n  assert.equal(categoryOf('수능 국어 영역'), '국가시험');
   assert.equal(categoryOf('릴라ET'), '학원');
   assert.equal(categoryOf('지대연 물리1'), '학원');
   assert.equal(categoryOf('중국어수행3'), '학교');
