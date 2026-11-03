@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { get, put } from '../lib/api';
+import { localAnimation, publishAnimation, wasAnimationSeen, type AnimationKind } from '../lib/animations';
 
 /** The full-screen "got it" beat: a ring draws, fills, a check draws with a chime, the name rises. */
 export const BURST_MS = 3800;
@@ -90,8 +91,9 @@ export function chime(delay = 0) {
     }
   });
 }
-export function scanBurst(title: string, kind: 'start' | 'done' | 'pack' | 'homework' = 'start') {
-  window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind } }));
+export function scanBurst(title: string, kind: AnimationKind = 'start') {
+  if (kind === 'pack') localAnimation(title, kind);
+  else publishAnimation(title, kind);
 }
 
 export function ScanBurstHost() {
@@ -99,14 +101,29 @@ export function ScanBurstHost() {
   useEffect(() => {
     let n = 0;
     const on = (e: Event) => {
-      const d = (e as CustomEvent).detail as { title?: string; kind?: 'start' | 'done' | 'pack' | 'homework' } | string;
+      const d = (e as CustomEvent).detail as { title?: string; kind?: AnimationKind; event_key?: string } | string;
       const o = typeof d === 'string' ? { title: d } : d;
+      if (typeof o.event_key === 'string' && wasAnimationSeen(o.event_key)) return;
       setShown({ title: o.title ?? '', kind: o.kind ?? 'start', n: ++n });
       chime(1.02);
     };
     window.addEventListener('infotype:scan-burst', on);
     void syncCustomSound();
-    return () => window.removeEventListener('infotype:scan-burst', on);
+    let cursor = 0;
+    let alive = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const poll = async () => {
+      const path = cursor ? `/api/animations?after=${cursor}` : '/api/animations';
+      const data = await get<{ events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number }>(path).catch(() => null);
+      if (!alive || !data) return;
+      cursor = Math.max(cursor, data.cursor || 0);
+      for (const event of data.events ?? []) {
+        if (wasAnimationSeen(event.event_key)) continue;
+        window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: event.title, kind: event.kind, event_key: event.event_key } }));
+      }
+    };
+    void poll().then(() => { if (alive) timer = setInterval(() => { void poll(); }, 1800); });
+    return () => { alive = false; if (timer) clearInterval(timer); window.removeEventListener('infotype:scan-burst', on); };
   }, []);
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
   if (!shown) return null;
