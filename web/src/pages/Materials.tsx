@@ -582,6 +582,7 @@ export default function Materials() {
 
   return (
     <div className="page page-narrow materials-page">
+      {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} printIds={folderPrintIds} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); setFolderPrintIds([]); }} />}
       <div className="page-head materials-hero">
         <div className="materials-hero-copy">
           <h1>L자파일</h1>
@@ -657,7 +658,7 @@ export default function Materials() {
       {labels && <LabelsDialog items={labels} initialSize={labelsInitialSize} onClose={() => { setLabels(null); setLabelsInitialSize(undefined); }} />}
       {labelPoolOpen && <LabelPoolDialog initialCodes={poolInitialCodes} onClose={() => { setLabelPoolOpen(false); setPoolInitialCodes(undefined); }} />}
       {unknownCode && <LinkCodeDialog code={unknownCode} items={data ?? []} onNew={() => { const c = unknownCode; setUnknownCode(null); void addFromCode(c); }} onClose={() => setUnknownCode(null)} onLinked={(m) => { setUnknownCode(null); void refetch(); setEditing(m); }} />}
-      {foldersOpen && <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} printIds={folderPrintIds} onClose={() => { setFoldersOpen(false); setInitialFolderId(''); setFolderPrintIds([]); }} />}
+      
       {starting && <StartDialog item={starting.item} viaCamera={starting.viaCamera} onClose={() => setStarting(null)} onEdit={() => { setEditing(starting.item); setStarting(null); }} />}
       {scannedFolder && <FolderScanDialog folder={scannedFolder} onClose={() => setScannedFolder(null)} onOpenItem={(item) => { setScannedFolder(null); setStarting({ item, viaCamera: false }); }} />}
     </div>
