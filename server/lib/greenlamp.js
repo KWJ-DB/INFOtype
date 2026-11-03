@@ -119,14 +119,10 @@ export function planDays(/** @type {any} */ saved, /** @type {{ yesterday: numbe
   return out;
 }
 
-/** Today's time so far: the membership total minus what is already recorded on earlier days. */
-export const todayMinutes = (/** @type {number} */ total, /** @type {number} */ before) => Math.max(0, Math.min(720, total - before));
-
 /**
  * Bring the study café's time into the study log. greenlamp.kr only shows yesterday's time and the
- * total for the current membership, so yesterday is recorded exactly, any days that were missed
- * (including the days before the first sync) share the rest of the total evenly, and today gets what
- * the total has beyond all earlier days.
+ * membership total, so only yesterday is written exactly; today's cumulative remainder is not
+ * treated as a study session because it can include sync/rounding noise while the student is idle.
  */
 export async function syncGreenlamp(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp');
@@ -134,17 +130,8 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   const info = await fetchGreenlamp(saved.id, saved.pw);
   const yesterday = addDays(todayKST(), -1);
   const days = planDays(saved, info, yesterday);
-  const today = todayKST();
   await tx(async (client) => {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
-    // Today so far: whatever part of the membership total is not on an earlier day yet.
-    if (info.periodStart && info.periodStart <= today) {
-      const r = await client.query(
-        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND ((subject=$2 AND mode='manual') OR mode='stopwatch') AND date BETWEEN $3 AND $4`,
-        [userId, GREENLAMP_SUBJECT, info.periodStart, yesterday],
-      );
-      await putDay(client, userId, today, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0)));
-    }
   });
   await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, syncedAt: new Date().toISOString() });
   return { ...info, days: days.length };
