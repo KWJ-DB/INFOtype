@@ -120,8 +120,10 @@ router.post('/supplies', async (req, res) => {
   if (!title) throw badRequest('준비물 이름을 적어 주세요.');
   const row = await one('INSERT INTO supplies(id,user_id,title,subject,academy,weekdays,date) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, title, subject, academy, weekdays, date::text AS date',
     [uuid(), userId, title, b.subject, b.academy, [...new Set(b.weekdays)], b.date || null]);
+  if (!row) throw badRequest('준비물을 저장하지 못했어요.');
+  const supplyId = row.id;
   let i = 0;
-  for (const r of resolved) await exec('INSERT INTO supply_links(id,user_id,supply_id,material_id,folder_id,sort) VALUES($1,$2,$3,$4,$5,$6)', [uuid(), userId, row.id, r.material_id, r.folder_id, i++]);
+  for (const r of resolved) await exec('INSERT INTO supply_links(id,user_id,supply_id,material_id,folder_id,sort) VALUES($1,$2,$3,$4,$5,$6)', [uuid(), userId, supplyId, r.material_id, r.folder_id, i++]);
   res.status(201).json(row);
 });
 
