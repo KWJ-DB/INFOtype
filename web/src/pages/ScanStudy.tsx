@@ -165,7 +165,7 @@ function PadView({ token }: { token?: string }) {
       <div className="scan-page pad-page">
         <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
         {launchNotice && <div className="pad-scan-confirmation" role="status"><CheckCircle2 aria-hidden="true" /><span><b>{visibleActive.title}</b><small>스캔 완료 · 공부를 시작했어요</small></span></div>}
-        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { setLaunchNotice(false); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { setLaunchNotice(false); setVisibleActive(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       </div>
     );
   }
