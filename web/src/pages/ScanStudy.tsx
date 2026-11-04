@@ -18,7 +18,7 @@ type Client = {
   active: () => Promise<Active | null>;
   lookup: (code: string) => Promise<Material>;
   history: (id: string) => Promise<Sitting[]>;
-  start: (id: string) => Promise<unknown>;
+  start: (id: string, useTimeLimit?: boolean) => Promise<unknown>;
   finish: (sid: string, body: { page_to?: number; done?: boolean; note?: string; units?: string[] }) => Promise<unknown>;
   insight: (id: string) => Promise<Insight>;
   units: (id: string) => Promise<MatUnit[]>;
@@ -50,7 +50,7 @@ function makeClient(token?: string): Client {
       active: () => get<Active | null>('/api/materials/active'),
       lookup: (code) => get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`),
       history: (id) => get<Sitting[]>(`/api/materials/${id}/history`),
-      start: (id) => post(`/api/materials/${id}/start`, {}),
+      start: (id, useTimeLimit = false) => post(`/api/materials/${id}/start`, { use_time_limit: useTimeLimit }),
       finish: (sid, body) => post(`/api/materials/sessions/${sid}/finish`, body),
       insight: (id) => get<Insight>(`/api/materials/${id}/insight`),
       units: (id) => get<MatUnit[]>(`/api/materials/${id}/units`),
@@ -81,7 +81,7 @@ function makeClient(token?: string): Client {
     active: () => call<Active | null>({ action: 'active' }),
     lookup: (code) => call<Material>({ action: 'lookup', code }),
     history: (id) => call<Sitting[]>({ action: 'history', id }),
-    start: (id) => call({ action: 'start', id }),
+    start: (id, useTimeLimit = false) => call({ action: 'start', id, use_time_limit: useTimeLimit }),
     finish: (sid, body) => call({ action: 'finish', sid, ...body }),
     insight: (id) => call<Insight>({ action: 'insight', id }),
     units: (id) => call<MatUnit[]>({ action: 'units', id }),
@@ -265,9 +265,9 @@ function ScanFlow({ linked }: { linked: boolean }) {
     }
   }
 
-  async function start(m: Material) {
+  async function start(m: Material, useTimeLimit = false) {
     studyLock.current = true;
-    if (await run(() => client.start(m.id))) {
+    if (await run(() => client.start(m.id, useTimeLimit))) {
       scanBurst(m.title);
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
@@ -322,7 +322,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       ) : folder ? (
         <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />
       ) : item ? (
-        <Ready item={item.m} viaCamera={item.viaCamera} onStart={() => start(item.m)} onBack={() => { setItem(null); setScanKey((k) => k + 1); }} onStatus={async (status) => {
+        <Ready item={item.m} viaCamera={item.viaCamera} onStart={(useTimeLimit) => start(item.m, useTimeLimit)} onBack={() => { setItem(null); setScanKey((k) => k + 1); }} onStatus={async (status) => {
           if (await run(() => client.status(item.m.id, status), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
         }} />
       ) : pickFrom ? (
@@ -369,7 +369,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
   );
 }
 
-function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material; viaCamera: boolean; onStart: () => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void }) {
+function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material; viaCamera: boolean; onStart: (useTimeLimit: boolean) => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void }) {
   const client = useContext(ClientContext);
   const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => client.history(item.id) });
   const isBook = item.kind === 'book';
@@ -401,7 +401,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
       {last?.note && <p className="mat-last-note">지난 학습 메모 · {last.note}</p>}
       <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}</p>
       {viaCamera
-        ? <button className="btn btn-primary btn-lg btn-block" onClick={onStart}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
+        ? item.time_limit_minutes && item.kind === 'book' ? <div className="stack"><small className="muted">이 책의 기본 제한시간 · {item.time_limit_minutes}분</small><button className="btn btn-primary btn-lg btn-block" onClick={() => onStart(true)}>제한시간 {item.time_limit_minutes}분으로 시작</button><button className="btn btn-block" onClick={() => onStart(false)}>시간 제한 없이 시작</button></div> : <button className="btn btn-primary btn-lg btn-block" onClick={() => onStart(false)}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
         : <p className="notice notice-warn small">공부 시작은 라벨이나 바코드를 카메라로 찍어야 해요.</p>}
       {item.status !== 'done' && item.status !== 'filed' && <button className="btn btn-sm" onClick={() => onStatus('done')}>완료로 표시</button>}
       <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
