@@ -9,17 +9,24 @@ const router = Router();
 // Events are account-scoped and short-lived; clients poll from their last seen cursor.
 router.get('/', async (req, res) => {
   if (req.query.after === undefined) {
-    const [latest, recent] = await Promise.all([
-      one('SELECT COALESCE(max(id),0)::bigint AS cursor FROM animation_events WHERE user_id=$1', [req.session.userId]),
-      many(
-        `SELECT id, event_key, title, kind, created_at
+    // Read the bootstrap events and cursor from one MVCC snapshot. This avoids
+    // skipping an event inserted between two separate initial queries.
+    const initial = await one(
+      `WITH latest AS (
+         SELECT COALESCE(max(id),0)::bigint AS cursor
+           FROM animation_events WHERE user_id=$1
+       ), recent AS (
+         SELECT id, event_key, title, kind, created_at
            FROM animation_events
           WHERE user_id=$1 AND created_at >= now() - interval '12 seconds'
-          ORDER BY id ASC LIMIT 50`,
-        [req.session.userId],
-      ),
-    ]);
-    return res.json({ events: recent, cursor: Number(latest?.cursor ?? 0) });
+          ORDER BY id ASC LIMIT 50
+       )
+       SELECT latest.cursor,
+              COALESCE((SELECT json_agg(recent ORDER BY recent.id) FROM recent), '[]'::json) AS events
+         FROM latest`,
+      [req.session.userId],
+    );
+    return res.json({ events: initial?.events ?? [], cursor: Number(initial?.cursor ?? 0) });
   }
   const after = Math.max(0, Number(req.query.after) || 0);
   const rows = await many(
