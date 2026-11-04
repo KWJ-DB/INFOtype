@@ -441,6 +441,35 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
   const json = res.json.bind(res);
   res.json = (/** @type {any} */ body) => json(relink(body));
   switch (b.action) {
+    case 'animations': {
+      if (b.after === undefined) {
+        const initial = await one(
+          `WITH latest AS (
+             SELECT COALESCE(max(id),0)::bigint AS cursor
+               FROM animation_events WHERE user_id=$1
+           ), recent AS (
+             SELECT id, event_key, title, kind, created_at
+               FROM animation_events
+              WHERE user_id=$1 AND created_at >= now() - interval '12 seconds'
+              ORDER BY id ASC LIMIT 50
+           )
+           SELECT latest.cursor,
+                  COALESCE((SELECT json_agg(recent ORDER BY recent.id) FROM recent), '[]'::json) AS events
+             FROM latest`,
+          [user.id],
+        );
+        return res.json({ events: initial?.events ?? [], cursor: Number(initial?.cursor ?? 0) });
+      }
+      const after = Math.max(0, Number(b.after) || 0);
+      const rows = await many(
+        `SELECT id, event_key, title, kind, created_at
+           FROM animation_events
+          WHERE user_id=$1 AND id>$2
+          ORDER BY id ASC LIMIT 50`,
+        [user.id, after],
+      );
+      return res.json({ events: rows, cursor: rows.length ? Number(rows[rows.length - 1].id) : after });
+    }
     case 'animation': {
       const kind = b.kind;
       const title = String(b.title ?? '').trim().slice(0, 200);
