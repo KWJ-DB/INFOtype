@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
-import { BURST_MS } from './ScanBurst';
+import { BURST_MS, scanBurst } from './ScanBurst';
 import { mockLimit } from '../lib/mockLimits';
 
 const KEY = 'infotype.padTimer';
@@ -24,9 +25,10 @@ export function setPadTimer(on: boolean) {
 
 /**
  * 패드 타이머: with the site open on any screen, a sitting started elsewhere (the phone's camera on a label)
- * opens the big timer here within a few seconds. Closing it hides it for that sitting; finishing goes to the scan page.
+ * opens the big timer here within a few seconds. Closing or finishing hides it without changing this device's page.
  */
 export function PadTimerHost() {
+  const navigate = useNavigate();
   const [on, setOn] = useState(padTimerOn);
   useEffect(() => { const f = () => setOn(padTimerOn()); window.addEventListener('infotype:pad-timer', f); return () => window.removeEventListener('infotype:pad-timer', f); }, []);
   const { data: active } = useQuery({
