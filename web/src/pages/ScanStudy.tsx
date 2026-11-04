@@ -424,7 +424,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const isBook = active.kind === 'book';
   // A mock exam counts down from its time limit instead of counting up.
   const { data: exam } = useQuery({ queryKey: ['mock-exam-for', active.material_id], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[] }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id) ?? null).catch(() => null), staleTime: 60_000 });
-  const limit = exam ? mockLimit(exam.subject, exam) : 0;
+  const limit = exam ? mockLimit(exam.subject, exam) : (active.time_limit_minutes ?? 0);
   const left = Math.max(0, limit * 60 - sec);
   const fmt = (n: number) => `${Math.floor(n / 3600) ? `${Math.floor(n / 3600)}:` : ''}${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
