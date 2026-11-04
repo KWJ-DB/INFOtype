@@ -96,7 +96,7 @@ export const span = (m: { progress_unit?: Unit }, from: number | null, to: numbe
 
 export type Sitting = { id: string; started_at: string; ended_at: string | null; page_from: number | null; page_to: number | null; minutes: number | null; pass_no?: number; note?: string };
 
-export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit; cover_url?: string; time_limit_minutes?: number | null };
+export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit; cover_url?: string; time_limit_minutes?: number | null; mock_exam?: { id: string; subject: string; title: string; answer_key: number[]; started_at: string; duration_minutes: number } | null };
 
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
