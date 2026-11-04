@@ -446,14 +446,15 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
       for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
-      // Purple is reserved for when saved progress reaches the assigned homework range.
-      // Ending a sitting alone is not proof of range completion.
-      const homeworkEnd = homeworkBefore?.current?.material_page_to;
-      const savedProgress = (r as { page_to?: number }).page_to ?? body.page_to ?? active.pages_done ?? 0;
-      const homeworkCompleted = homeworkEnd != null && savedProgress >= homeworkEnd;
+      // Decide only when this sitting is submitted: the saved page must reach
+      // the assigned homework end page. Old progress must not turn a plain submit
+      // into a false homework-completed result.
+      const homeworkEnd = homeworkBefore?.current?.material_page_to ?? homeworkBefore?.open?.[0]?.material_page_to;
+      const savedProgress = (r as { page_to?: number }).page_to ?? body.page_to ?? null;
+      const homeworkCompleted = homeworkEnd != null && savedProgress != null && savedProgress >= homeworkEnd;
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
-      scanBurst(active.title, homeworkCompleted ? 'homework' : 'done', (event) => client.animation(event));
+      scanBurst(active.title, homeworkCompleted ? 'homework' : 'submit', (event) => client.animation(event));
       onDone();
     } else {
       finishLock.current = false;
