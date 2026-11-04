@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
-import { Backpack, Check, CheckCircle2, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
+import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
@@ -449,7 +449,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       // Purple is reserved for when saved progress reaches the assigned homework range.
       // Ending a sitting alone is not proof of range completion.
       const homeworkEnd = homeworkBefore?.current?.material_page_to;
-      const savedProgress = Math.max(active.pages_done ?? 0, body.page_to ?? 0);
+      const savedProgress = body.page_to ?? active.pages_done ?? 0;
       const homeworkCompleted = homeworkEnd != null && savedProgress >= homeworkEnd;
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
