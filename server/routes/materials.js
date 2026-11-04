@@ -297,6 +297,44 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
 /** A task the student wrote for a book (숙제), not the daily share made by 자료함. */
 const HOMEWORK = `description NOT LIKE '자료함 오늘 분량%' AND title NOT LIKE '% 숙제 없음'`;
 
+/**
+ * Persist a book's homework-series summary without assuming that every deployed
+ * database already has the (user_id, material_id) unique index. Serialize writes
+ * per book so finishing/assigning from two devices cannot create duplicate rows.
+ */
+async function saveHomeworkSeries(
+  /** @type {string} */ userId,
+  /** @type {string} */ materialId,
+  /** @type {number | null} */ pageTo,
+  /** @type {number} */ countDelta,
+  /** @type {string} */ lastTitle,
+  /** @type {boolean} */ advancePage = false,
+) {
+  return tx(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`homework:${userId}:${materialId}`]);
+    const existing = await one(
+      'SELECT id FROM homework_series WHERE user_id=$1 AND material_id=$2 ORDER BY created_at LIMIT 1 FOR UPDATE',
+      [userId, materialId],
+      client,
+    );
+    if (existing) {
+      return one(
+        `UPDATE homework_series
+            SET page_to=CASE WHEN $2 THEN GREATEST(COALESCE(page_to,0), COALESCE($3,0)) ELSE page_to END,
+                count=count+$4, last_title=$5, updated_at=now()
+          WHERE id=$1 RETURNING count`,
+        [existing.id, advancePage, pageTo, countDelta, lastTitle],
+        client,
+      );
+    }
+    return one(
+      'INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,$4,$5,$6) RETURNING count',
+      [uuid(), userId, materialId, pageTo, countDelta, lastTitle],
+      client,
+    );
+  });
+}
+
 const ensuring = new Set();
 /**
  * 오늘 할 분량 as tasks: each item with a target date gets a task for today ("쎈 수학 23쪽"), placed in free time.
@@ -560,12 +598,7 @@ export const scanActions = {
     let homework = null;
     if (doneHw.length) {
       const top = Math.max(...doneHw.map((t) => Number(t.material_page_to ?? 0)), Number(pageTo ?? 0)) || null;
-      const row = await one(
-        `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (user_id, material_id) DO UPDATE SET page_to=GREATEST(COALESCE(homework_series.page_to,0), COALESCE(EXCLUDED.page_to,0)), count=homework_series.count+EXCLUDED.count, last_title=EXCLUDED.last_title, updated_at=now()
-         RETURNING count`,
-        [uuid(), userId, s.material_id, top, doneHw.length, doneHw[0].title],
-      );
+      const row = await saveHomeworkSeries(userId, s.material_id, top, doneHw.length, doneHw[0].title, true);
       homework = { title: doneHw[0].title, count: Number(row?.count ?? 1) };
     }
     return { minutes, page_from: s.page_from, page_to: pageTo, done: Boolean(finished), homework };
@@ -573,7 +606,7 @@ export const scanActions = {
   /** 반복 숙제 of a book: the series (after one was done by scanning) and the homework still open. */
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
-    const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
+    const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2 ORDER BY created_at LIMIT 1', [userId, id]);
     const routine = await one(
       `SELECT id, title, weekdays FROM task_routines
         WHERE user_id=$1
@@ -675,11 +708,7 @@ export const scanActions = {
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
-      const srow = await one(
-        `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,NULL,0,$4)
-         ON CONFLICT (user_id, material_id) DO UPDATE SET last_title=EXCLUDED.last_title, updated_at=now() RETURNING count`,
-        [uuid(), userId, m.id, ftitle],
-      );
+      const srow = await saveHomeworkSeries(userId, m.id, null, 0, ftitle);
       if (b.prompt_key) await exec(
         `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
         [userId, m.id, b.prompt_key],
@@ -694,11 +723,7 @@ export const scanActions = {
        VALUES($1,$2,$3,'반복 숙제',$4,NULL,30,$5,'normal',$6,ARRAY[$6]::uuid[],$7,$8,true,now(),now())`,
       [tid, userId, title, b.due_date, m.subject || '숙제', m.id, to != null ? (from ?? to) : null, to],
     );
-    const row = await one(
-      `INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES($1,$2,$3,NULL,0,$4)
-       ON CONFLICT (user_id, material_id) DO UPDATE SET last_title=EXCLUDED.last_title, updated_at=now() RETURNING count`,
-      [uuid(), userId, m.id, title],
-    );
+    const row = await saveHomeworkSeries(userId, m.id, null, 0, title);
     if (b.prompt_key) await exec(
       `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
       [userId, m.id, b.prompt_key],
