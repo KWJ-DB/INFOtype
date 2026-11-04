@@ -7,13 +7,17 @@ function eventId() {
 }
 
 /** Broadcast an account-wide event after the underlying action has been saved. */
-export function publishAnimation(title: string, kind: Exclude<AnimationKind, 'pack'>) {
+export function publishAnimation(
+  title: string,
+  kind: Exclude<AnimationKind, 'pack'>,
+  send?: (event: { event_key: string; title: string; kind: Exclude<AnimationKind, 'pack'> }) => Promise<unknown>,
+) {
   const event_key = eventId();
-  // Play immediately on this device, then mark it seen so the polling stream
-  // cannot replay the same event a second time on this phone.
-  window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind, event_key } }));
-  seen.add(event_key);
-  void post('/api/animations', { event_key, title, kind }).catch(() => undefined);
+  // The event listener marks this key as seen synchronously. Pre-marking it
+  // here suppresses the local animation before React can display it.
+  const event = { event_key, title, kind };
+  window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: event }));
+  void (send ? send(event) : post('/api/animations', event)).catch(() => undefined);
 }
 
 /** Local-only animation; packing a bag must never trigger another device. */
