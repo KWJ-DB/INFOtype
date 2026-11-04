@@ -502,7 +502,13 @@ export const scanActions = {
     const ended = s.ended_at ? new Date(s.ended_at) : new Date();
     const minutes = Math.max(0, Math.min(720, Math.round((ended.getTime() - started.getTime()) / 60000)));
     const pageTo = b.page_to ?? s.page_to ?? null;
-    await exec('UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4, note=COALESCE($5, note) WHERE id=$1', [s.id, ended, minutes, pageTo, b.note ?? null]);
+    // Atomically claim this session's finish. Multiple taps / timer callbacks
+    // must never complete the same homework or publish multiple completion events.
+    const claimed = await one(
+      'UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4, note=COALESCE($5, note) WHERE id=$1 AND user_id=$6 AND ended_at IS NULL RETURNING id',
+      [s.id, ended, minutes, pageTo, b.note ?? null, userId],
+    );
+    if (!claimed) return { minutes: Number(s.minutes ?? 0), page_from: s.page_from, page_to: s.page_to ?? pageTo, done: false, homework: null, duplicate: true };
     if (b.units?.length) await exec('UPDATE material_units SET done=true, done_at=now() WHERE user_id=$1 AND material_id=$2 AND id = ANY($3::uuid[]) AND NOT done', [userId, s.material_id, b.units]);
     const units = await one('SELECT count(*)::int AS total, count(*) FILTER (WHERE done)::int AS done FROM material_units WHERE material_id=$1', [s.material_id]);
     const finished = b.done === true
