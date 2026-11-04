@@ -528,13 +528,13 @@ function HomeworkBlock({ item }: { item: Material }) {
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   if (isLoading) return <div className="hw-card is-next" aria-live="polite"><span className="hw-card__tag">숙제</span><small>숙제 정보를 불러오는 중…</small></div>;
   if (!hw) return null;
-  if (hw.current && !open) {
+  if (hw.current && hw.ask && !open) {
     const t = hw.current;
     return (
-      <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
-        {hw.can_enter_next === false
-          ? <small className="hw-lock-note">오늘 학원 시작 시간이 지나면 다음 숙제를 입력할 수 있어요. 시간이 되면 자동으로 열려요.</small>
-          : <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>다음 숙제 적기</button>}
+      <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
+        <small>학원 시작 시간이 지났어요. 이전 숙제를 완료했나요?</small>
+        <button type="button" className="btn btn-primary btn-block" onClick={async () => { const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true })); if (r) { await refetch(); setOpen(true); } }}>완료했어요 · 다음 숙제 입력</button>
+        <button type="button" className="btn btn-ghost btn-block" onClick={() => { setOpen(false); }}>아직 안 했어요 · 기존 숙제 유지</button>
       </div>
     );
   }
@@ -549,6 +549,7 @@ function HomeworkBlock({ item }: { item: Material }) {
     );
   }
   const isSeries = Boolean(hw.series || hw.routine || fill);
+  const roundMode = item.progress_unit === 'round';
   if (!isSeries && !open) return (
     <div className="hw-card is-next">
       <span className="hw-card__tag">숙제</span>
@@ -577,9 +578,9 @@ function HomeworkBlock({ item }: { item: Material }) {
       {hw.series?.last_title && <small>지난번 · {hw.series.last_title}</small>}
       {isBook && (
         <div className="hw-range">
-          <label><span>시작</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
+          <label><span>시작 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
           <i aria-hidden>–</i>
-          <label><span>끝</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder="쪽" autoFocus={isSeries} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
+          <label><span>끝 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder={roundMode ? '회차' : '쪽'} autoFocus={isSeries} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
         </div>
       )}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
