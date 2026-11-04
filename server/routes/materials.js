@@ -53,6 +53,7 @@ const fields = z.object({
   location: zText(80).default(''),
   pages_total: z.number().int().min(0).max(5000).nullable().default(null),
   pages_done: z.number().int().min(0).max(5000).nullable().default(null),
+  time_limit_minutes: z.number().int().min(1).max(600).nullable().default(null),
   // Progress counted by page (p.120) or by 회차 (3회).
   progress_unit: z.enum(['page', 'round']).default('page'),
   // Finish by this day: the pages (or 회차, or 단원) left are spread over the days until then.
@@ -105,7 +106,7 @@ const RANDOM_LABEL_CODE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789AB
 const randomReservedLabelCode = () => randomMaterialCode();
 const reservedLabelSchema = z.string().regex(/^(?:[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}){2}|I-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7})$/, '미리 출력한 바코드 형식이 아니에요.');
 
-const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end, cover_sig,
+const COLS = `id, kind, code, title, subject, isbn, author, publisher, cover_url, received_on::text AS received_on, status, location, pages_total, pages_done, lent_to, note, alt_codes, page_text, progress_unit, target_date::text AS target_date, pass_no, exam_id, range_end, cover_sig, time_limit_minutes,
   (SELECT a.title FROM assessments a WHERE a.id=materials.exam_id) AS exam_title, (SELECT a.deadline::text FROM assessments a WHERE a.id=materials.exam_id) AS exam_date,
   COALESCE((SELECT array_agg(f.name ORDER BY f.name) FROM material_folder_items fi JOIN material_folders f ON f.id=fi.folder_id WHERE fi.material_id=materials.id AND fi.user_id=materials.user_id), ARRAY[]::text[]) AS folder_names,
   created_at, updated_at`;
@@ -159,7 +160,7 @@ router.get('/', async (req, res) => {
 });
 
 /* Sittings: scan → start → finish with the page reached ---------------------------------- */
-const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes, s.pass_no, s.note`;
+const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes, s.pass_no, s.note, s.time_limit_minutes`;
 
 /**
  * Where an item stands against its target date (Todait-style spreading): today's share is worked out from where
@@ -473,7 +474,8 @@ export const scanActions = {
     return many(`SELECT ${COLS} FROM materials WHERE user_id=$1 AND status IN ('new','doing') ORDER BY (status='doing') DESC, updated_at DESC LIMIT 300`, [userId]);
   },
   /** Start a sitting (after scanning the label). A sitting left open elsewhere is closed first. */
-  async start(/** @type {string} */ userId, /** @type {string} */ id) {
+  async start(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body = {}) {
+    const startOptions = parse(z.object({ use_time_limit: z.boolean().default(false) }), body ?? {});
     // Serialize starts per account. A close + insert must be one transaction:
     // otherwise overlapping phone/pad requests can briefly leave no active sitting
     // (or create two), making the timer flicker between scan and study views.
@@ -482,7 +484,7 @@ export const scanActions = {
       const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2 FOR UPDATE`, [id, userId], client);
       if (!m) throw notFound('자료를 찾을 수 없어요.');
       await exec(`UPDATE material_sessions SET ended_at=now(), minutes=GREATEST(0, round(extract(epoch from now()-started_at)/60))::int WHERE user_id=$1 AND ended_at IS NULL`, [userId], client);
-      const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from,pass_no) VALUES($1,$2,$3,$4,$5) RETURNING id, started_at, page_from, pass_no`, [uuid(), userId, m.id, m.pages_done, m.pass_no], client);
+      const row = await one(`INSERT INTO material_sessions(id,user_id,material_id,page_from,pass_no,time_limit_minutes) VALUES($1,$2,$3,$4,$5,$6) RETURNING id, started_at, page_from, pass_no, time_limit_minutes`, [uuid(), userId, m.id, m.pages_done, m.pass_no, startOptions.use_time_limit ? m.time_limit_minutes : null], client);
       if (m.status === 'new') await exec(`UPDATE materials SET status='doing', updated_at=now() WHERE id=$1`, [m.id], client);
       return { ...row, material: { ...m, status: m.status === 'new' ? 'doing' : m.status } };
     });
@@ -914,9 +916,9 @@ router.post('/', async (req, res) => {
   if (n >= 5000) throw badRequest('자료는 5000개까지 등록할 수 있어요.');
   const id = uuid();
   const examId = await ownExam(userId, b.exam_id);
-  const insertValues = (code) => [id, userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, examId, b.range_end, b.cover_sig];
-  const insertSql = `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end,cover_sig)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+  const insertValues = (code) => [id, userId, b.kind, code, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on ?? todayKST(), b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, examId, b.range_end, b.cover_sig, b.time_limit_minutes];
+  const insertSql = `INSERT INTO materials(id,user_id,kind,code,title,subject,isbn,author,publisher,cover_url,received_on,status,location,pages_total,pages_done,lent_to,note,alt_codes,page_text,progress_unit,target_date,exam_id,range_end,cover_sig,time_limit_minutes)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
     ON CONFLICT (user_id, code) DO NOTHING RETURNING ${COLS}`;
 
   if (reservedCode) {
@@ -991,9 +993,9 @@ router.patch('/:id', async (req, res) => {
   if (!old) throw notFound('자료를 찾을 수 없어요.');
   const b = parse(fields.omit({ kind: true }), { ...old, ...req.body });
   res.json(await one(
-    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,cover_sig=$22,updated_at=now()
+    `UPDATE materials SET title=$3,subject=$4,isbn=$5,author=$6,publisher=$7,cover_url=$8,received_on=$9,status=$10,location=$11,pages_total=$12,pages_done=$13,lent_to=$14,note=$15,alt_codes=$16,page_text=$17,progress_unit=$18,target_date=$19,exam_id=$20,range_end=$21,cover_sig=$22,time_limit_minutes=$23,updated_at=now()
      WHERE id=$1 AND user_id=$2 RETURNING ${COLS}`,
-    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end, b.cover_sig],
+    [old.id, req.session.userId, b.title, b.subject, b.isbn, b.author, b.publisher, b.cover_url, b.received_on, b.status, b.location, b.pages_total, b.pages_done, b.lent_to, b.note, b.alt_codes, b.page_text, b.progress_unit, b.target_date, await ownExam(req.session.userId, b.exam_id), b.range_end, b.cover_sig, b.time_limit_minutes],
   ));
 });
 
