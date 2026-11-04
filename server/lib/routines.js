@@ -28,15 +28,16 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
       const wd = weekdayOf(date);
       for (const r of routines) {
         if (!(r.weekdays || []).map(Number).includes(wd)) continue;
-        // Record that this routine/day is due, but always verify its tasks exist.
-        // A previous interrupted request may have created routine_runs without
-        // creating every task; skipping on conflict would leave that day broken forever.
-        await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
+        // Record that this routine/day is due. Missing tasks are repaired below, except
+        // for an exact routine/day/book the student deliberately deleted.
+        await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date');
         // One task per book (none tied: one plain task). A book that already has its task that day is skipped.
         const books = (r.material_ids || []).length
           ? await many('SELECT id, title FROM materials WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, r.material_ids])
           : [null];
         for (const b of books) {
+          const materialKey = b?.id ?? '';
+          if (await one('SELECT 1 FROM routine_task_skips WHERE routine_id=$1 AND due_date=$2 AND material_key=$3', [r.id, date, materialKey])) continue;
           if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid', [userId, r.id, date, b?.id ?? null])) continue;
           const id = uuid();
           await exec(
