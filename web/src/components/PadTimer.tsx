@@ -6,6 +6,7 @@ import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
 import { BURST_MS, scanBurst } from './ScanBurst';
 import { mockLimit } from '../lib/mockLimits';
+import { useToast } from './ui';
 
 const KEY = 'infotype.padTimer';
 /** An iPad (or another big touch screen) shows the timer by itself; any device can turn it on or off. */
@@ -39,11 +40,13 @@ export function PadTimerHost() {
     refetchIntervalInBackground: false,
   });
   const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[] }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });
-  const exam = active ? exams?.find((x) => x.material_id === active.material_id) : undefined;
+  const exam = active?.mock_exam ?? (active ? exams?.find((x) => x.material_id === active.material_id) : undefined);
   const [hidden, setHidden] = useState<string | null>(null);
   useEffect(() => { if (!active) setHidden(null); }, [active]);
   const seen = useRef<string | null>(null);
   const [shownId, setShownId] = useState<string | null>(null);
+  const finishingExam = useRef(false);
+  const toast = useToast();
   useEffect(() => {
     if (!active) { seen.current = null; setShownId(null); return; }
     if (seen.current === active.id) return;
@@ -59,15 +62,23 @@ export function PadTimerHost() {
       title={active.title}
       startedAt={active.started_at}
       onClose={() => setHidden(active.id)}
-      limit={exam ? mockLimit(exam.subject, exam) : undefined}
+      startedAt={exam?.started_at ?? active.started_at}
+      limit={exam ? (exam.duration_minutes || mockLimit(exam.subject, exam)) : undefined}
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
       onFinish={() => {
+        if (finishingExam.current) return;
         setHidden(active.id);
         if (!exam) return; // Keep the iPad on the page it was already viewing.
-        // Handing in an exam: the 제출 beat right away, the clock stops now, then on to grading.
-        scanBurst(active.title, 'done');
-        void post(`/api/materials/sessions/${active.id}/finish`, { done: true }).catch(() => undefined);
-        setTimeout(() => navigate(`/mock-exams?grade=${exam.id}`), BURST_MS);
+        finishingExam.current = true;
+        // Save the sitting first, then open the same OMR camera flow as a manual submission.
+        void post(`/api/materials/sessions/${active.id}/finish`, { done: true }).then(() => {
+          scanBurst(active.title, 'submit');
+          navigate(`/mock-exams?grade=${exam.id}`);
+        }).catch((error) => {
+          finishingExam.current = false;
+          setHidden(null);
+          toast((error as Error).message || '모의고사를 제출하지 못했어요.', 'error');
+        });
       }}
     />
   );
