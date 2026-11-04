@@ -631,7 +631,6 @@ export const scanActions = {
           AND ${HOMEWORK}
           AND (
             due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
-            OR ($3::uuid IS NOT NULL AND routine_id=$3 AND material_page_to IS NULL)
           )
         ORDER BY due_date LIMIT 10`,
       [userId, id, classRow?.routine_id ?? null],
