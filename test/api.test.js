@@ -1948,10 +1948,11 @@ test('homework: a book task finished by scanning becomes 반복 숙제, and the 
 test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, the next day asks again', async () => {
   const c = new Client(base);
   await c.login();
-  await startAcademyForTest(c);
+  const academy = await startAcademyForTest(c);
   const book = (await c.post('/api/materials', { kind: 'book', title: '아키 교재', pages_total: 300 })).data;
   const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: book.id });
   assert.equal(r.status, 201);
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.data.id })).status, 200);
   let hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.routine.title, '아키');
   assert.equal(hw.ask, true);
@@ -1980,11 +1981,12 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
 test('반복 숙제 with several books: one task per book each day, each filled in by scanning its own book', async () => {
   const c = new Client(base);
   await c.login();
-  await startAcademyForTest(c);
+  const academy = await startAcademyForTest(c);
   const a = (await c.post('/api/materials', { kind: 'book', title: '책 A', pages_total: 100 })).data;
   const b = (await c.post('/api/materials', { kind: 'book', title: '책 B', pages_total: 100 })).data;
   const r = (await c.post('/api/tasks/routines', { title: '학원', weekdays: [0, 1, 2, 3, 4, 5, 6] })).data;
   assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { material_ids: [a.id, b.id] })).status, 200);
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.id })).status, 200);
   const today = todayKST();
   const mine = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && t.due_date.slice(0, 10) === today);
   assert.deepEqual(mine.map((t) => t.material_id).sort(), [a.id, b.id].sort());
@@ -1998,9 +2000,10 @@ test('반복 숙제 with several books: one task per book each day, each filled 
 test('a scanned book can be put into a 반복 숙제 right from the scan', async () => {
   const c = new Client(base);
   await c.login();
-  await startAcademyForTest(c);
+  const academy = await startAcademyForTest(c);
   const book = (await c.post('/api/materials', { kind: 'book', title: '스캔 연결 책', pages_total: 50 })).data;
   const r = (await c.post('/api/tasks/routines', { title: '수학학원', weekdays: [0, 1, 2, 3, 4, 5, 6] })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.id })).status, 200);
   assert.ok((await c.get('/api/materials/routines-for-scan')).data.some((x) => x.id === r.id));
   const hw = await c.post(`/api/materials/${book.id}/homework/routine`, { routine_id: r.id });
   assert.equal(hw.status, 200);
@@ -2012,9 +2015,10 @@ test('a scanned book can be put into a 반복 숙제 right from the scan', async
 test('숙제 없음: a 반복 숙제 day with no homework is closed from the scan, and the next day is asked next', async () => {
   const c = new Client(base);
   await c.login();
-  await startAcademyForTest(c);
+  const academy = await startAcademyForTest(c);
   const book = (await c.post('/api/materials', { kind: 'book', title: '없음 책', pages_total: 50 })).data;
-  await c.post('/api/tasks/routines', { title: '영어학원', weekdays: [0, 1, 2, 3, 4, 5, 6], material_ids: [book.id] });
+  const r = (await c.post('/api/tasks/routines', { title: '영어학원', weekdays: [0, 1, 2, 3, 4, 5, 6], material_ids: [book.id] })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.id })).status, 200);
   const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   const first = hw.fill;
   const after = await c.post(`/api/materials/${book.id}/homework/none`, { prompt_key: hw.prompt_key });
