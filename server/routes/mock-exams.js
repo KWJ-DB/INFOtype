@@ -372,7 +372,8 @@ export async function serveMockFile(/** @type {import('express').Request} */ req
     return void res.send(pdf);
   }
   const row = await one(`SELECT ${kind}_object AS o, title, user_id FROM mock_exam_records WHERE id=$1`, [id]);
-  const body = row?.o ? await loadMock(row.user_id, row.o) : null;
+  if (!row?.o) return void res.status(404).send('파일이 없어요.');
+  const body = await loadMock(row.user_id, row.o);
   if (!body) return void res.status(404).send('파일이 없어요.');
   const zip = row.o.endsWith('.zip');
   res.setHeader('Content-Type', zip ? 'application/zip' : 'application/pdf');
@@ -382,7 +383,8 @@ export async function serveMockFile(/** @type {import('express').Request} */ req
 }
 const sendFile = async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {'paper' | 'key'} */ kind) => {
   const row = await one(`SELECT ${kind}_object AS o, title FROM mock_exam_records WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.userId]);
-  const body = row?.o ? await loadMock(req.session.userId, row.o) : null;
+  if (!row?.o) throw notFound('저장된 파일이 없어요.');
+  const body = await loadMock(req.session.userId, row.o);
   if (!body) throw notFound('저장된 파일이 없어요.');
   const zip = row.o.endsWith('.zip');
   res.setHeader('Content-Type', zip ? 'application/zip' : 'application/pdf');
