@@ -386,6 +386,16 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
   const isAcademy = block.kind === 'recurring';
   const options = (free.data ?? []).filter((p) => !(target === date && p.period === block.period));
   const [slot, setSlot] = useState({ start: from, end: to });
+  const routines = useQuery({ queryKey: ['scan-routines'], queryFn: () => get<{id:string;title:string}[]>('/api/materials/routines-for-scan') });
+  const linkedRoutine = useQuery({ queryKey: ['academy-homework-link', block.id], queryFn: () => get<{routine_id:string;routine_title:string}|null>(`/api/materials/academy-links/${block.id}`), enabled: isAcademy });
+  const [routineId, setRoutineId] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const saveRoutineLink = async () => {
+    setLinkBusy(true);
+    const result = await run(() => put(`/api/materials/academy-links/${block.id}`, { routine_id: routineId || null }), '학원과 반복 숙제를 연결했어요.');
+    setLinkBusy(false);
+    if (result) { await qc.invalidateQueries({ queryKey: ['academy-homework-link', block.id] }); await qc.invalidateQueries({ queryKey: ['scan-routines'] }); }
+  };
   const cancelBody = { date, title: block.title, category: '휴강', start_time: from, end_time: to, location: '' };
   const makeupCategory = isAcademy ? block.category ?? '학원' : '보강';
 
@@ -424,6 +434,22 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
           {longDate(date)}
           {block.period ? ` · ${block.period}교시` : ''} · {from}–{to}
         </p>
+        {isAcademy && (
+          <div className="stack-sm panel-pad" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
+            <strong>반복숙제 연결</strong>
+            <p className="small muted">이 학원 일정이 시작한 날짜와 시간부터 연결한 숙제를 스캔 화면에 표시해요. 자동으로 이름을 맞추지 않아요.</p>
+            {routines.isLoading ? <span className="small muted">반복 숙제 불러오는 중…</span> : routines.isError ? <span className="small muted">반복 숙제를 불러오지 못했어요.</span> : (
+              <>
+                <select className="input" value={routineId || linkedRoutine.data?.routine_id || ''} onChange={(e) => setRoutineId(e.target.value)}>
+                  <option value="">연결 안 함</option>
+                  {(routines.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+                </select>
+                {linkedRoutine.data?.routine_title && !routineId && <span className="small muted">현재 연결: {linkedRoutine.data.routine_title}</span>}
+                <button type="button" className="btn btn-sm btn-primary" disabled={linkBusy || linkedRoutine.isLoading} onClick={() => void saveRoutineLink()}>{linkBusy ? '저장 중…' : '연결 저장'}</button>
+              </>
+            )}
+          </div>
+        )}
         {block.cancelled ? (
           <div className="notice notice-warn">
             <span>휴강이에요. 이 시간은 비어 있어요.</span>
