@@ -556,7 +556,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   if (!open && (hw.routine || hw.series || fill) && hw.can_enter_next === false) {
     return (
       <div className="hw-card is-open">
-        <span className="hw-card__tag">반복 숙제 · {hw.routine?.title ?? '연결됨'}</span>
+        
         <b>학원 시작 시간 전이에요</b>
         <small>오늘 등록된 학원 시작 시간이 지나면 자동으로 입력할 수 있어요. 다시 찍을 필요 없어요.</small>
       </div>
@@ -589,7 +589,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   }
   return (
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
-      <span className="hw-card__tag">{isSeries ? `반복 숙제${hw.routine ? ` · ${hw.routine.title}` : ''}${hw.series?.count ? ` · ${hw.series.count}번 끝냄` : ''}` : '숙제'}</span>
+      
       <b>{fill ? `${dayLabel(fill.due_date)} 숙제 범위를 적어요` : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
       {hw.series?.last_title && <small>지난번 · {hw.series.last_title}</small>}
       {isBook && (
