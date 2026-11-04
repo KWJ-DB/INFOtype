@@ -574,26 +574,18 @@ export const scanActions = {
     // The key identifies the exact class occurrence, so each book is prompted only once per class.
     const classRow = await one(
       `SELECT
-          'academy:' || lower(regexp_replace(title, '[[:space:][:punct:]]', '', 'g')) || ':' ||
-            (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
-          title AS academy_name
-       FROM (
-         SELECT e.start_time::time AS start_time, e.title
-           FROM recurring_events e
-          WHERE e.user_id=$1 AND e.category='학원'
-            AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
-            AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
-            AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
-            AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
-         UNION ALL
-         SELECT w.start_time::time AS start_time, w.title
-           FROM weekly_schedule_entries w
-          WHERE w.user_id=$1 AND w.category='학원'
-            AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
-            AND w.start_time IS NOT NULL
-            AND w.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
-       ) classes
-       ORDER BY start_time DESC LIMIT 1`,
+          'academy:' || e.id::text || ':' || (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
+          e.title AS academy_name,
+          l.routine_id
+       FROM recurring_events e
+       JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
+       JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
+       WHERE e.user_id=$1 AND e.category='학원'
+         AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
+         AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+         AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
+         AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
+       ORDER BY e.start_time DESC LIMIT 1`,
       [userId],
     );
     const promptDone = classRow ? await one(
@@ -603,7 +595,7 @@ export const scanActions = {
     const promptKey = classRow?.prompt_key ?? null;
     const promptCompleted = Boolean(promptDone);
     return {
-      series: series ?? null, routine: routine ?? null, open: current ? [current] : [],
+      series: series ?? null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? routine ?? null : routine ?? null, open: current ? [current] : [],
       current, fill, academy_name: classRow?.academy_name ?? null, prompt_key: promptKey, prompt_done: promptCompleted,
       can_enter_next: Boolean(promptKey), ask: Boolean(promptKey && !promptCompleted),
     };
@@ -711,6 +703,28 @@ export const scanActions = {
   },
 };
 
+router.get('/academy-links/:eventId', async (req, res) => {
+  const row = await one(`SELECT l.routine_id, r.title AS routine_title
+    FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
+    JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
+    WHERE l.user_id=$1 AND l.academy_event_id=$2 AND e.category='학원'`, [req.session.userId, req.params.eventId]);
+  res.json(row ?? null);
+});
+router.put('/academy-links/:eventId', async (req, res) => {
+  const event = await one("SELECT id FROM recurring_events WHERE id=$1 AND user_id=$2 AND category='학원'", [req.params.eventId, req.session.userId]);
+  if (!event) throw notFound('학원 일정을 찾을 수 없어요.');
+  const routineId = String(req.body?.routine_id || '');
+  if (!routineId) {
+    await exec('DELETE FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2', [req.session.userId, event.id]);
+    return res.json({ ok: true, routine_id: null });
+  }
+  const routine = await one('SELECT id,title FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, req.session.userId]);
+  if (!routine) throw notFound('반복 숙제를 찾을 수 없어요.');
+  await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at)
+    VALUES($1,$2,$3,now()) ON CONFLICT(user_id,academy_event_id)
+    DO UPDATE SET routine_id=EXCLUDED.routine_id,updated_at=now()`, [req.session.userId,event.id,routine.id]);
+  res.json({ ok: true, routine_id: routine.id, routine_title: routine.title });
+});
 router.get('/routines-for-scan', async (req, res) => { res.json(await scanActions.routines(req.session.userId)); });
 router.post('/:id/homework/routine', async (req, res) => { res.json(await scanActions.linkRoutine(req.session.userId, String(req.body?.routine_id || ''), req.params.id)); });
 router.post('/:id/homework/none', async (req, res) => { res.json(await scanActions.noHomework(req.session.userId, req.params.id, req.body?.prompt_key)); });
