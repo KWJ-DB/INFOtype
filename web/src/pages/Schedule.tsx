@@ -388,11 +388,11 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
   const [slot, setSlot] = useState({ start: from, end: to });
   const routines = useQuery({ queryKey: ['scan-routines'], queryFn: () => get<{id:string;title:string}[]>('/api/materials/routines-for-scan') });
   const linkedRoutine = useQuery({ queryKey: ['academy-homework-link', block.id], queryFn: () => get<{routine_id:string;routine_title:string}|null>(`/api/materials/academy-links/${block.id}`), enabled: isAcademy });
-  const [routineId, setRoutineId] = useState('');
+  const [routineId, setRoutineId] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
   const saveRoutineLink = async () => {
     setLinkBusy(true);
-    const result = await run(() => put(`/api/materials/academy-links/${block.id}`, { routine_id: routineId || null }), '학원과 반복 숙제를 연결했어요.');
+    const result = await run(() => put(`/api/materials/academy-links/${block.id}`, { routine_id: routineId ?? linkedRoutine.data?.routine_id ?? null }), '학원과 반복 숙제를 연결했어요.');
     setLinkBusy(false);
     if (result) { await qc.invalidateQueries({ queryKey: ['academy-homework-link', block.id] }); await qc.invalidateQueries({ queryKey: ['scan-routines'] }); }
   };
@@ -440,11 +440,11 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
             <p className="small muted">이 학원 일정이 시작한 날짜와 시간부터 연결한 숙제를 스캔 화면에 표시해요. 자동으로 이름을 맞추지 않아요.</p>
             {routines.isLoading ? <span className="small muted">반복 숙제 불러오는 중…</span> : routines.isError ? <span className="small muted">반복 숙제를 불러오지 못했어요.</span> : (
               <>
-                <select className="input" value={routineId || linkedRoutine.data?.routine_id || ''} onChange={(e) => setRoutineId(e.target.value)}>
+                <select className="input" value={routineId ?? linkedRoutine.data?.routine_id ?? ''} onChange={(e) => setRoutineId(e.target.value)}>
                   <option value="">연결 안 함</option>
                   {(routines.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
                 </select>
-                {linkedRoutine.data?.routine_title && !routineId && <span className="small muted">현재 연결: {linkedRoutine.data.routine_title}</span>}
+                {linkedRoutine.data?.routine_title && routineId === null && <span className="small muted">현재 연결: {linkedRoutine.data.routine_title}</span>}
                 <button type="button" className="btn btn-sm btn-primary" disabled={linkBusy || linkedRoutine.isLoading} onClick={() => void saveRoutineLink()}>{linkBusy ? '저장 중…' : '연결 저장'}</button>
               </>
             )}
