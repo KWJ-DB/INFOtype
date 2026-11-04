@@ -508,7 +508,7 @@ function HomeworkBlock({ item }: { item: Material }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   const run = useAction();
-  const { data: hw, refetch, isLoading } = useQuery({ queryKey: ['material-homework', item.id], queryFn: () => client.homework(item.id) });
+  const { data: hw, refetch, isLoading } = useQuery({ queryKey: ['material-homework', item.id], queryFn: () => client.homework(item.id), refetchInterval: 10000, refetchIntervalInBackground: true });
   const isBook = item.kind === 'book';
   const start = (hw?.series?.page_to ?? item.pages_done ?? 0) + 1;
   const [open, setOpen] = useState(false);
@@ -524,7 +524,9 @@ function HomeworkBlock({ item }: { item: Material }) {
     const t = hw.current;
     return (
       <div className="hw-card is-open"><span className="hw-card__tag">숙제</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
-        <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>다음 숙제 적기</button>
+        {hw.can_enter_next === false
+          ? <small className="hw-lock-note">오늘 학원 시작 시간이 지나면 다음 숙제를 입력할 수 있어요. 시간이 되면 자동으로 열려요.</small>
+          : <button type="button" className="btn btn-sm btn-ghost hw-add" onClick={() => setOpen(true)}>다음 숙제 적기</button>}
       </div>
     );
   }
@@ -534,7 +536,7 @@ function HomeworkBlock({ item }: { item: Material }) {
       <div className="hw-card is-open">
         <span className="hw-card__tag">반복 숙제 · {hw.routine?.title ?? '연결됨'}</span>
         <b>학원 시작 시간 전이에요</b>
-        <small>등록된 학원 시작 시간이 지난 뒤 책 QR을 다시 찍으면 다음 숙제를 입력할 수 있어요.</small>
+        <small>오늘 등록된 학원 시작 시간이 지나면 자동으로 입력할 수 있어요. 다시 찍을 필요 없어요.</small>
       </div>
     );
   }
