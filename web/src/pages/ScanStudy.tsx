@@ -508,7 +508,7 @@ function HomeworkBlock({ item }: { item: Material }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   const run = useAction();
-  const { data: hw, refetch } = useQuery({ queryKey: ['material-homework', item.id], queryFn: () => client.homework(item.id) });
+  const { data: hw, refetch, isLoading } = useQuery({ queryKey: ['material-homework', item.id], queryFn: () => client.homework(item.id) });
   const isBook = item.kind === 'book';
   const start = (hw?.series?.page_to ?? item.pages_done ?? 0) + 1;
   const [open, setOpen] = useState(false);
@@ -518,6 +518,7 @@ function HomeworkBlock({ item }: { item: Material }) {
   const [due, setDue] = useState(tomorrowKST());
   const [saved, setSaved] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
+  if (isLoading) return <div className="hw-card is-next" aria-live="polite"><span className="hw-card__tag">숙제</span><small>숙제 정보를 불러오는 중…</small></div>;
   if (!hw) return null;
   if (hw.current && !open) {
     const t = hw.current;
@@ -545,7 +546,6 @@ function HomeworkBlock({ item }: { item: Material }) {
     const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
-      scanBurst(`${r.title}`, 'start');
       setSaved(true);
       for (const k of ['tasks', 'dashboard', 'material-tasks']) void qc.invalidateQueries({ queryKey: [k] });
       void refetch();
