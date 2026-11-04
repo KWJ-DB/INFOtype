@@ -123,7 +123,7 @@ export function ScanBurstHost() {
         window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: event.title, kind: event.kind, event_key: event.event_key } }));
       }
     };
-    void poll().then(() => { if (alive) timer = setInterval(() => { void poll(); }, 1800); });
+    void poll().then(() => { if (alive) timer = setInterval(() => { void poll(); }, 650); });
     return () => { alive = false; if (timer) clearInterval(timer); window.removeEventListener('infotype:scan-burst', on); };
   }, []);
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
