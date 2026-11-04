@@ -587,7 +587,7 @@ export const scanActions = {
         LIMIT 1`,
       [userId],
     ));
-    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, can_enter_next: canEnterNext, ask: !current && canEnterNext && Boolean(fill || series || routine) };
+    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, can_enter_next: canEnterNext, ask: canEnterNext && Boolean(current || fill || series || routine) };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
   async assign(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {
