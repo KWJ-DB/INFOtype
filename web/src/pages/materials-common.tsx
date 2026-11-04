@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { scanBurst } from '../components/ScanBurst';
 import { get, post } from '../lib/api';
 import { Dialog, Field, useAction } from '../components/ui';
 
@@ -100,7 +101,7 @@ export type Active = Sitting & { material_id: string; title: string; code: strin
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
   const onScanPage = useLocation().pathname === '/scan';
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 120_000 });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 2500, refetchIntervalInBackground: true });
   const [now, setNow] = useState(Date.now());
   const [finishing, setFinishing] = useState(false);
   useEffect(() => { if (!active) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [active]);
@@ -133,9 +134,11 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   async function finish(body: { page_to?: number; done?: boolean }) {
-    const r = await run(() => post<{ minutes: number; done: boolean }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
+    const r = await run(() => post<{ minutes: number; done: boolean; homework?: { title: string; count: number } | null }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
     if (r) {
       for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      // The pad's finish dialog must announce locally as well as to the other device.
+      scanBurst(active.title, r.homework ? 'homework' : 'submit');
       onClose();
     }
   }
