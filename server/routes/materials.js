@@ -564,32 +564,44 @@ export const scanActions = {
       [userId, id],
     );
     const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 10`, [userId, id]);
-    // Doing now: the first one with a range (or a hand-written one). To fill in: a 반복 숙제 day with no range yet.
     const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.routine_id && t.material_page_to == null) ?? null;
-    // Unlock when today's academy start time has passed, whether the schedule is
-    // a recurring event or a one-off weekly schedule entry. The client refreshes this status automatically.
-    const canEnterNext = !routine || Boolean(await one(
-      `SELECT 1
-        WHERE EXISTS (
-          SELECT 1 FROM recurring_events e
-           WHERE e.user_id=$1 AND e.category='학원'
-             AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
-             AND e.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
-             AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
-             AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
-        )
-        OR EXISTS (
-          SELECT 1 FROM weekly_schedule_entries w
-           WHERE w.user_id=$1 AND w.category='학원'
-             AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
-             AND w.start_time IS NOT NULL
-             AND w.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
-        )
-        LIMIT 1`,
+
+    // QR is the trigger. A scan before today's academy start gets no homework prompt.
+    // The key identifies the exact class occurrence, so each book is prompted only once per class.
+    const classRow = await one(
+      `SELECT prompt_key, title FROM (
+         SELECT 'recurring:' || e.id::text || ':' || (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
+                e.start_time, e.title
+           FROM recurring_events e
+          WHERE e.user_id=$1 AND e.category='학원'
+            AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
+            AND e.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+            AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
+            AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
+         UNION ALL
+         SELECT 'weekly:' || w.id::text || ':' || w.date::text AS prompt_key,
+                w.start_time, w.title
+           FROM weekly_schedule_entries w
+          WHERE w.user_id=$1 AND w.category='학원'
+            AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
+            AND w.start_time IS NOT NULL
+            AND w.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+       ) classes
+       ORDER BY start_time DESC LIMIT 1`,
       [userId],
-    ));
-    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, can_enter_next: canEnterNext, ask: canEnterNext && Boolean(current || fill || series || routine) };
+    );
+    const promptDone = classRow ? await one(
+      'SELECT 1 FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3',
+      [userId, id, classRow.prompt_key],
+    ) : null;
+    const promptKey = classRow?.prompt_key ?? null;
+    const promptCompleted = Boolean(promptDone);
+    return {
+      series: series ?? null, routine: routine ?? null, open: current ? [current] : [],
+      current, fill, prompt_key: promptKey, prompt_done: promptCompleted,
+      can_enter_next: Boolean(promptKey), ask: Boolean(promptKey && !promptCompleted),
+    };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
   async assign(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {
@@ -598,6 +610,7 @@ export const scanActions = {
       page_to: z.number().int().min(0).max(5000).nullable().optional(),
       due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       note: z.string().trim().max(120).optional(),
+      prompt_key: z.string().trim().min(1).max(180).optional(),
     }), body ?? {});
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [id, userId]);
@@ -618,6 +631,10 @@ export const scanActions = {
          ON CONFLICT (user_id, material_id) DO UPDATE SET last_title=EXCLUDED.last_title, updated_at=now() RETURNING count`,
         [uuid(), userId, m.id, ftitle],
       );
+      if (b.prompt_key) await exec(
+        `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
+        [userId, m.id, b.prompt_key],
+      );
       return { id: fill.id, title: ftitle, due_date: fill.due_date, nth: Number(srow?.count ?? 0) + 1 };
     }
     const title = `${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
@@ -633,15 +650,23 @@ export const scanActions = {
        ON CONFLICT (user_id, material_id) DO UPDATE SET last_title=EXCLUDED.last_title, updated_at=now() RETURNING count`,
       [uuid(), userId, m.id, title],
     );
+    if (b.prompt_key) await exec(
+      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
+      [userId, m.id, b.prompt_key],
+    );
     return { id: tid, title, due_date: b.due_date, nth: Number(row?.count ?? 0) + 1 };
   },
   /** 숙제 없음: this book's next 반복 숙제 day has nothing to do — it is closed without counting. */
-  async noHomework(/** @type {string} */ userId, /** @type {string} */ id) {
+  async noHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string | undefined} */ promptKey) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const t = await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, id]);
     if (!t) throw badRequest('적을 반복 숙제가 없어요.');
     await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
+    if (promptKey) await exec(
+      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
+      [userId, id, promptKey],
+    );
     return this.homework(userId, id);
   },
   /** 반복 숙제 list, to tie the scanned book to one right from the scan. */
@@ -683,7 +708,7 @@ export const scanActions = {
 
 router.get('/routines-for-scan', async (req, res) => { res.json(await scanActions.routines(req.session.userId)); });
 router.post('/:id/homework/routine', async (req, res) => { res.json(await scanActions.linkRoutine(req.session.userId, String(req.body?.routine_id || ''), req.params.id)); });
-router.post('/:id/homework/none', async (req, res) => { res.json(await scanActions.noHomework(req.session.userId, req.params.id)); });
+router.post('/:id/homework/none', async (req, res) => { res.json(await scanActions.noHomework(req.session.userId, req.params.id, req.body?.prompt_key)); });
 router.get('/:id/homework', async (req, res) => { res.json(await scanActions.homework(req.session.userId, req.params.id)); });
 router.post('/:id/homework', async (req, res) => { res.status(201).json(await scanActions.assign(req.session.userId, req.params.id, req.body)); });
 router.get('/active', async (req, res) => { res.json(await scanActions.active(req.session.userId)); });
