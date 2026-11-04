@@ -28,8 +28,10 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
       const wd = weekdayOf(date);
       for (const r of routines) {
         if (!(r.weekdays || []).map(Number).includes(wd)) continue;
-        const run = await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
-        if (!run) continue;
+        // Record that this routine/day is due, but always verify its tasks exist.
+        // A previous interrupted request may have created routine_runs without
+        // creating every task; skipping on conflict would leave that day broken forever.
+        await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
         // One task per book (none tied: one plain task). A book that already has its task that day is skipped.
         const books = (r.material_ids || []).length
           ? await many('SELECT id, title FROM materials WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, r.material_ids])
