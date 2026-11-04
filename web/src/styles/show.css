@@ -420,7 +420,7 @@ html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animatio
 .scan-burst { --bc: #30d158; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(8, 12, 18, .72); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #fff; text-align: center; animation: burstIn 3.8s linear both; pointer-events: none; }
 .scan-burst.is-done { --bc: #0a84ff; }
 .scan-burst.is-homework { --bc: #a855f7; }
-.scan-burst.is-submit { --bc: #ff9f0a; }
+.scan-burst.is-submit { --bc: #0a84ff; }
 .scan-burst-core { position: relative; display: grid; place-items: center; width: 132px; height: 132px; margin-bottom: 14px; }
 .sb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .sb-ring .sb-fill { fill: var(--bc); stroke: none; stroke-dasharray: none; stroke-dashoffset: 0; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: sbFill .34s .5s cubic-bezier(.2,1.25,.4,1) forwards; }
@@ -707,13 +707,13 @@ html body .scan-card.run-card { gap: 18px; padding: 22px; border-radius: 28px; b
 .run-head__txt small { font-size: 12.5px; color: var(--muted); font-weight: 550; }
 .run-live { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .run-live i { width: 7px; height: 7px; border-radius: 50%; background: #34c759; animation: run-pulse 1.8s infinite; }
-.run-live.is-exam i { background: #ff9f0a; }
+.run-live.is-exam i { background: #0a84ff; }
 @keyframes run-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .run-dial { position: relative; width: min(236px, 68vw); aspect-ratio: 1; margin: 6px auto 2px; }
 .run-dial svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .run-dial__track { fill: none; stroke: color-mix(in srgb, var(--ink) 7%, transparent); stroke-width: 3; }
 .run-dial__arc { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 339.3; transition: stroke-dashoffset 1s linear; }
-.run-dial.is-exam .run-dial__arc { stroke: #ff9f0a; }
+.run-dial.is-exam .run-dial__arc { stroke: #0a84ff; }
 .run-dial.over .run-dial__arc { stroke: #ff3b30; }
 .run-dial__in { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; }
 .run-dial__in small { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .04em; }
