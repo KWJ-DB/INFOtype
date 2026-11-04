@@ -585,6 +585,14 @@ export const scanActions = {
          AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
          AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
          AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
+         AND NOT EXISTS (
+           SELECT 1 FROM weekly_schedule_entries w
+            WHERE w.user_id=e.user_id
+              AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
+              AND w.category='휴강'
+              AND w.start_time::time < e.end_time::time
+              AND w.end_time::time > e.start_time::time
+         )
        ORDER BY e.start_time DESC LIMIT 1`,
       [userId],
     );
