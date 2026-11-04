@@ -164,7 +164,7 @@ export function App() {
   if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
   // Quick scan by secret link (from the quick timetable): no sign-in, only the scan actions.
   const scanLink = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
-  if (scanLink) return <div className="main scan-public"><ScanBurstHost /><Suspense fallback={<PageFallback />}><ScanStudy token={scanLink[1]} /></Suspense></div>;
+  if (scanLink) return <div className="main scan-public"><ScanBurstHost token={scanLink[1]} /><Suspense fallback={<PageFallback />}><ScanStudy token={scanLink[1]} /></Suspense></div>;
 
   if (isLoading || locking) return <div className="main"><PageFallback /></div>;
   if (error) {
