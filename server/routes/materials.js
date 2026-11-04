@@ -566,10 +566,6 @@ export const scanActions = {
         ORDER BY created_at LIMIT 1`,
       [userId, id],
     );
-    const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 10`, [userId, id]);
-    const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
-    const fill = current ? null : open.find((t) => t.routine_id && t.material_page_to == null) ?? null;
-
     // QR is the trigger. A scan before today's academy start gets no homework prompt.
     // The key identifies the exact class occurrence, so each book is prompted only once per class.
     const classRow = await one(
@@ -602,6 +598,20 @@ export const scanActions = {
     ) : null;
     const promptKey = classRow?.prompt_key ?? null;
     const promptCompleted = Boolean(promptDone);
+    // Only the explicitly linked academy routine is relevant to this scan.
+    // Future routine runs (e.g. tomorrow's class) must never appear as today's
+    // unfinished homework or trigger the previous-homework question.
+    const open = classRow?.routine_id ? await many(
+      `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
+         FROM tasks
+        WHERE user_id=$1 AND material_id=$2 AND routine_id=$3 AND NOT completed
+          AND ${HOMEWORK}
+          AND due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
+        ORDER BY due_date LIMIT 10`,
+      [userId, id, classRow.routine_id],
+    ) : [];
+    const current = open.find((t) => t.material_page_to != null) ?? null;
+    const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
     return {
       series: series ?? null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? routine ?? null : routine ?? null, open: current ? [current] : [],
       current, fill, academy_name: classRow?.academy_name ?? null, prompt_key: promptKey, prompt_done: promptCompleted,
