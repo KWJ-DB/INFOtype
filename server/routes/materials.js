@@ -360,11 +360,26 @@ function labelCode(/** @type {unknown} */ text) {
 export const scanActions = {
   /** The sitting in progress, if any (shown as a bar on every screen). */
   async active(/** @type {string} */ userId) {
-    return (await one(
+    const sitting = await one(
       `SELECT ${SESSION_COLS}, m.title, m.code, m.kind, m.subject, m.pages_total, m.pages_done, m.progress_unit, m.cover_url FROM material_sessions s JOIN materials m ON m.id=s.material_id
        WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`,
       [userId],
-    )) || null;
+    );
+    if (!sitting) return null;
+    // The mock-exam start timestamp is the authoritative clock shared by the
+    // exam page, the iPad pad, and the phone's token-based timetable scanner.
+    const exam = await one(
+      `SELECT id, subject, title, answer_key, started_at
+         FROM mock_exam_records
+        WHERE user_id=$1 AND material_id=$2 AND completed_at IS NULL AND started_at IS NOT NULL
+        ORDER BY started_at DESC LIMIT 1`,
+      [userId, sitting.material_id],
+    );
+    if (!exam) return sitting;
+    const duration_minutes = exam.title.startsWith('오답 노트')
+      ? Math.max(5, Math.ceil((exam.answer_key ?? []).filter((a) => a).length * ({ 국어: 2, 수학: 3.5, 영어: 1.5 }[exam.subject] ?? 1.5)))
+      : ({ 국어: 80, 수학: 100, 영어: 70, 한국사: 30 }[exam.subject] ?? 30);
+    return { ...sitting, mock_exam: { id: exam.id, subject: exam.subject, title: exam.title, answer_key: exam.answer_key ?? [], started_at: exam.started_at, duration_minutes } };
   },
   /** Resolve an L-file label, including in the public quick-scan flow. */
   async folderLookup(/** @type {string} */ userId, /** @type {string} */ code) {
