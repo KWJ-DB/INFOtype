@@ -449,7 +449,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       // Purple is reserved for when saved progress reaches the assigned homework range.
       // Ending a sitting alone is not proof of range completion.
       const homeworkEnd = homeworkBefore?.current?.material_page_to;
-      const savedProgress = body.page_to ?? active.pages_done ?? 0;
+      const savedProgress = (r as { page_to?: number }).page_to ?? body.page_to ?? active.pages_done ?? 0;
       const homeworkCompleted = homeworkEnd != null && savedProgress >= homeworkEnd;
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
