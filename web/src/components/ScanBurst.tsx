@@ -118,7 +118,8 @@ export function ScanBurstHost() {
       if (!alive || !data) return;
       cursor = Math.max(cursor, data.cursor || 0);
       for (const event of data.events ?? []) {
-        if (wasAnimationSeen(event.event_key)) continue;
+        // The event listener owns deduplication. Marking it seen here as well
+        // caused the listener to discard every cross-device event.
         window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: event.title, kind: event.kind, event_key: event.event_key } }));
       }
     };
