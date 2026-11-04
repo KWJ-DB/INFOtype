@@ -14,7 +14,7 @@ export type Kind = 'print' | 'book' | 'other';
 export type Status = 'new' | 'doing' | 'done' | 'filed';
 export type Material = {
   id: string; kind: Kind; code: string; title: string; subject: string; isbn: string; author: string; publisher: string;
-  cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null;
+  cover_url: string; received_on: string | null; status: Status; location: string; pages_total: number | null; pages_done: number | null; time_limit_minutes?: number | null;
   lent_to: string; note: string; created_at: string; updated_at?: string; alt_codes?: string[]; page_text?: string; progress_unit?: Unit;
   target_date?: string | null; pass_no?: number;
   exam_id?: string | null; range_end?: number | null; exam_title?: string | null; exam_date?: string | null; folder_names?: string[]; cover_sig?: string;
@@ -95,7 +95,7 @@ export const span = (m: { progress_unit?: Unit }, from: number | null, to: numbe
 
 export type Sitting = { id: string; started_at: string; ended_at: string | null; page_from: number | null; page_to: number | null; minutes: number | null; pass_no?: number; note?: string };
 
-export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit; cover_url?: string };
+export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit; cover_url?: string; time_limit_minutes?: number | null };
 
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
