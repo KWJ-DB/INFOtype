@@ -574,7 +574,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined, prompt_key: hw.prompt_key }));
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined, prompt_key: hw.prompt_key ?? undefined }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
@@ -599,7 +599,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       {!fill && <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due} onChange={(e) => setDue(e.target.value || tomorrowKST())} /></label>}
       <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
-        const h = await run(() => client.noHomework(item.id, hw.prompt_key));
+        const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
         if (h) { navigator.vibrate?.(20); qc.setQueryData(['material-homework', item.id], h); for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }
       }}>이번엔 숙제 없음</button>}
     </form>
