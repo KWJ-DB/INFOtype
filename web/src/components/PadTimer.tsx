@@ -52,7 +52,7 @@ export function PadTimerHost() {
     // Do not publish a second, locally-generated start animation from the pad timer.
     const t = setTimeout(() => setShownId(active.id), BURST_MS - 120);
     return () => clearTimeout(t);
-  }, [active]);
+  }, [active?.id]);
   if (!on || !active || shownId !== active.id || hidden === active.id || window.location.pathname === '/scan') return null;
   return (
     <FocusMode
