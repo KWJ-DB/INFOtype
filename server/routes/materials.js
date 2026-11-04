@@ -573,9 +573,12 @@ export const scanActions = {
     // QR is the trigger. A scan before today's academy start gets no homework prompt.
     // The key identifies the exact class occurrence, so each book is prompted only once per class.
     const classRow = await one(
-      `SELECT prompt_key, title FROM (
-         SELECT 'recurring:' || e.id::text || ':' || (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
-                e.start_time::time AS start_time, e.title
+      `SELECT
+          'academy:' || lower(regexp_replace(title, '[[:space:][:punct:]]', '', 'g')) || ':' ||
+            (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
+          title AS academy_name
+       FROM (
+         SELECT e.start_time::time AS start_time, e.title
            FROM recurring_events e
           WHERE e.user_id=$1 AND e.category='학원'
             AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
@@ -583,8 +586,7 @@ export const scanActions = {
             AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
             AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
          UNION ALL
-         SELECT 'weekly:' || w.id::text || ':' || w.date::text AS prompt_key,
-                w.start_time::time AS start_time, w.title
+         SELECT w.start_time::time AS start_time, w.title
            FROM weekly_schedule_entries w
           WHERE w.user_id=$1 AND w.category='학원'
             AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
@@ -602,7 +604,7 @@ export const scanActions = {
     const promptCompleted = Boolean(promptDone);
     return {
       series: series ?? null, routine: routine ?? null, open: current ? [current] : [],
-      current, fill, prompt_key: promptKey, prompt_done: promptCompleted,
+      current, fill, academy_name: classRow?.academy_name ?? null, prompt_key: promptKey, prompt_done: promptCompleted,
       can_enter_next: Boolean(promptKey), ask: Boolean(promptKey && !promptCompleted),
     };
   },
