@@ -604,7 +604,7 @@ export const scanActions = {
     const to = b.page_to ?? null;
     if (to != null && from != null && to < from) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
     if (to == null && !b.note) throw badRequest('어디까지인지(쪽) 또는 숙제 내용을 적어 주세요.');
-    const range = to != null ? (from != null && from !== to ? `${from}–${to}쪽` : `${to}쪽까지`) : '';
+    const range = to != null ? (from != null && from !== to ? `${from}–${to}${m.progress_unit === 'round' ? '회차' : '쪽'}` : `${to}${m.progress_unit === 'round' ? '회차까지' : '쪽까지'}`) : '';
     // A 반복 숙제 day waiting for its range: that task gets it (its own day stays).
     const fill = await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, m.id]);
