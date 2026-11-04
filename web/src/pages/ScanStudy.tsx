@@ -417,10 +417,12 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
-  // A mock exam counts down from its time limit instead of counting up.
-  const { data: exam } = useQuery({ queryKey: ['mock-exam-for', active.material_id], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[] }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id) ?? null).catch(() => null), staleTime: 60_000 });
-  const limit = exam ? mockLimit(exam.subject, exam) : (active.time_limit_minutes ?? 0);
-  const left = Math.max(0, limit * 60 - sec);
+  // Signed-in and token-based scanners both receive this server-authoritative clock.
+  const { data: fetchedExam } = useQuery({ queryKey: ['mock-exam-for', active.material_id], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[]; started_at?: string }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id) ?? null).catch(() => null), staleTime: 60_000, enabled: !active.mock_exam });
+  const exam = active.mock_exam ?? fetchedExam;
+  const limit = exam ? ((exam as { duration_minutes?: number }).duration_minutes ?? mockLimit(exam.subject, exam)) : (active.time_limit_minutes ?? 0);
+  const examElapsed = exam && 'started_at' in exam && exam.started_at ? Math.max(0, Math.floor((now - Date.parse(exam.started_at)) / 1000)) : sec;
+  const left = Math.max(0, limit * 60 - (exam ? examElapsed : sec));
   const fmt = (n: number) => `${Math.floor(n / 3600) ? `${Math.floor(n / 3600)}:` : ''}${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => client.units(active.material_id) });
@@ -566,6 +568,8 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const isSeries = Boolean(hw.series || hw.routine || fill);
   const promptKey = hw.prompt_key ?? undefined;
   const roundMode = item.progress_unit === 'round';
+  // Books without a linked routine or an actual homework task stay free of homework UI.
+  if (isBook && !isSeries && !open) return null;
   if (!isSeries && !open) return (
     <div className="hw-card is-next">
       <span className="hw-card__tag">숙제</span>
