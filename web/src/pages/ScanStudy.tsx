@@ -538,10 +538,13 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // The academy name (not the timetable row ID or study duration) identifies the class.
   // Keep pending homework visible during study even after today's prompt was handled.
   if (!enabled || isLoading || !hw || !hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
+  // A homework range turns purple only after the book's saved progress reaches its end.
+  // Until then it stays blue, including when the academy asks to confirm yesterday's task.
+  const rangeDone = Boolean(hw.current?.material_page_to != null && (item.pages_done ?? 0) >= hw.current.material_page_to);
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
-      <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
+      <div className={`hw-card ${rangeDone ? 'is-open' : 'is-next'}`}><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
         <small>학원 시작 시간이 지났어요. 이전 숙제를 완료했나요?</small>
         <button type="button" className="btn btn-primary btn-block" onClick={async () => { const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true })); if (r) { await refetch(); setOpen(true); } }}>완료했어요 · 다음 숙제 입력</button>
         <button type="button" className="btn btn-ghost btn-block" onClick={() => { setKeepPrevious(true); }}>아직 안 했어요 · 기존 숙제 유지</button>
@@ -553,7 +556,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     const range = t.material_page_from != null || t.material_page_to != null
       ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
       : '';
-    return <div className="hw-card is-open">
+    return <div className={`hw-card ${rangeDone ? 'is-open' : 'is-next'}`}>
       <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
       <b>{t.title}</b>
       {range && <small>해야 할 범위 · {range}</small>}
