@@ -607,15 +607,17 @@ export const scanActions = {
     // Only the explicitly linked academy routine is relevant to this scan.
     // Future routine runs (e.g. tomorrow's class) must never appear as today's
     // unfinished homework or trigger the previous-homework question.
-    const open = classRow?.routine_id ? await many(
+    const open = await many(
       `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
          FROM tasks
-        WHERE user_id=$1 AND material_id=$2 AND routine_id=$3 AND NOT completed
+        WHERE user_id=$1 AND material_id=$2
+          AND (routine_id IS NULL OR ($3::uuid IS NOT NULL AND routine_id=$3))
+          AND NOT completed
           AND ${HOMEWORK}
           AND due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
         ORDER BY due_date LIMIT 10`,
-      [userId, id, classRow.routine_id],
-    ) : [];
+      [userId, id, classRow?.routine_id ?? null],
+    );
     const current = open.find((t) => t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
     return {
