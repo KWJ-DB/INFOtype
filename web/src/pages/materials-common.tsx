@@ -107,12 +107,14 @@ export function ActiveSittingBar() {
   if (!active || onScanPage) return null;
   const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  const remaining = active.time_limit_minutes == null ? null : Math.max(0, active.time_limit_minutes * 60 - sec);
+  const limitClock = remaining == null ? null : `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
   return (
     <>
       <div className="sitting-bar" role="status">
         <span className="sitting-dot" />
         <span className="sitting-title">{active.title}{(active.kind === 'book' || (active.kind === 'print' && (active.pages_total ?? 0) > 1)) && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
-        <b className="sitting-clock">{clock}</b>
+        <b className="sitting-clock">{remaining == null ? clock : remaining > 0 ? limitClock : '시간 종료'}</b>
         <Link className="btn btn-sm" to="/scan">집중</Link>
         <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
       </div>
