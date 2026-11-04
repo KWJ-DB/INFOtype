@@ -126,7 +126,19 @@ router.patch('/:id', async (req, res) => {
 });
 
 router.delete('/:id', async (req, res) => {
-  if (!(await exec('DELETE FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound('할 일을 찾을 수 없어요.');
+  const userId = req.session.userId;
+  const task = await one('SELECT id, routine_id, due_date::text AS due_date, material_id FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  if (!task) throw notFound('할 일을 찾을 수 없어요.');
+  if (task.routine_id) {
+    // A deliberate deletion is different from an interrupted generation:
+    // remember this exact routine/day/book so the next list refresh won't recreate it.
+    await exec(
+      `INSERT INTO routine_task_skips(routine_id, due_date, material_key)
+       VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
+      [task.routine_id, task.due_date, task.material_id ?? ''],
+    );
+  }
+  await exec('DELETE FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   res.json({ ok: true });
 });
 
