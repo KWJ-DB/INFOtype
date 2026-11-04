@@ -455,7 +455,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       const savedProgress = (r as { page_to?: number }).page_to ?? body.page_to ?? active.pages_done ?? null;
       const homeworkCompleted = homeworkEnd != null && savedProgress != null && savedProgress >= homeworkEnd;
       // A mock exam goes straight on to OMR grading.
-      if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
+      const examId = (active as Active & { mock_exam?: { id: string } }).mock_exam?.id ?? exam?.id;
+      if (examId) { window.location.assign(`/mock-exams?grade=${encodeURIComponent(examId)}`); return; }
       scanBurst(active.title, homeworkCompleted ? 'homework' : 'submit', (event) => client.animation(event));
       onDone();
     } else {
@@ -482,7 +483,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
       </div>
       <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>
-      {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
+      {focus && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {isBook ? (
@@ -532,7 +533,11 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   // The academy name (not the timetable row ID or study duration) identifies the class.
   // Keep pending homework visible during study even after today's prompt was handled.
-  if (!enabled || isLoading || !hw || !hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
+  if (!enabled || isLoading || !hw) return null;
+  // 숙제 입력은 실제 연결된 반복 숙제/회차/학원 일정 또는 미완료 숙제가 있을 때만 노출.
+  // 단순히 스캔한 책에는 숙제 지정 UI를 만들지 않는다.
+  if (!hw.current && !hw.routine && !hw.series && !hw.fill) return null;
+  if (!hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
