@@ -433,8 +433,13 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const handedIn = useRef(false);
+  const finishLock = useRef(false);
+  const [finishing, setFinishing] = useState(false);
   useEffect(() => { if (limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); } }, [limit, left, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
+    if (finishLock.current) return;
+    finishLock.current = true;
+    setFinishing(true);
     const [exam, homeworkBefore] = await Promise.all([
       get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined),
       client.homework(active.material_id).catch(() => null),
@@ -451,6 +456,9 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
       scanBurst(active.title, homeworkCompleted ? 'homework' : 'done');
       onDone();
+    } else {
+      finishLock.current = false;
+      setFinishing(false);
     }
   }
 
@@ -489,12 +497,12 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
             <button type="button" className="run-page__btn" aria-label="하나 더하기" onClick={() => bump(1)}><Plus /></button>
           </div>
           <div className="run-page__chips">{(round ? [1, 2, 3] : [2, 5, 10, 20]).map((n) => <button type="button" key={n} onClick={() => bump(n)}>+{n}</button>)}</div>
-          <button className="btn btn-primary btn-lg btn-block" disabled={pageText === '' && start === 0}>{pageText === '' && start === 0 ? (round ? '몇 회까지 했는지 적어 주세요' : '몇 쪽까지 했는지 적어 주세요') : `끝내기 · ${at(active, shownPage)} 저장`}</button>
+          <button className="btn btn-primary btn-lg btn-block" disabled={finishing || (pageText === '' && start === 0)}>{pageText === '' && start === 0 ? (round ? '몇 회까지 했는지 적어 주세요' : '몇 쪽까지 했는지 적어 주세요') : `끝내기 · ${at(active, shownPage)} 저장`}</button>
         </form>
       ) : (
         <div className="stack">
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => finish({ done: true })}>{limit ? '제출하기' : '다 풀었어요'}</button>
-          {!limit && <button className="btn btn-block" onClick={() => finish({})}>아직 남았어요 (끝내기)</button>}
+          <button className="btn btn-primary btn-lg btn-block" disabled={finishing} onClick={() => void finish({ done: true })}>{finishing ? '저장 중…' : limit ? '제출하기' : '다 풀었어요'}</button>
+          {!limit && <button className="btn btn-block" disabled={finishing} onClick={() => void finish({})}>아직 남았어요 (끝내기)</button>}
         </div>
       )}
     </div>
