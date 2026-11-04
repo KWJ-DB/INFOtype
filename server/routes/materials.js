@@ -553,18 +553,27 @@ export const scanActions = {
     // Doing now: the first one with a range (or a hand-written one). To fill in: a 반복 숙제 day with no range yet.
     const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.routine_id && t.material_page_to == null) ?? null;
-    // A book linked to a 반복 숙제 becomes eligible for the next entry only after
-    // today's matching academy schedule has started. The QR scan is still the trigger.
+    // Unlock when today's academy start time has passed, whether the schedule is
+    // a recurring event or a one-off weekly schedule entry. The client refreshes this status automatically.
     const canEnterNext = !routine || Boolean(await one(
-      `SELECT 1 FROM recurring_events e
-        WHERE e.user_id=$1 AND e.category='학원'
-          AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
-          AND e.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
-          AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
-          AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
-          AND EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int = ANY($2::int[])
+      `SELECT 1
+        WHERE EXISTS (
+          SELECT 1 FROM recurring_events e
+           WHERE e.user_id=$1 AND e.category='학원'
+             AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
+             AND e.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+             AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
+             AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
+        )
+        OR EXISTS (
+          SELECT 1 FROM weekly_schedule_entries w
+           WHERE w.user_id=$1 AND w.category='학원'
+             AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
+             AND w.start_time IS NOT NULL
+             AND w.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+        )
         LIMIT 1`,
-      [userId, routine.weekdays || []],
+      [userId],
     ));
     return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, can_enter_next: canEnterNext, ask: !current && canEnterNext && Boolean(fill || series || routine) };
   },
