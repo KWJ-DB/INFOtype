@@ -1408,6 +1408,14 @@ test('quick scan by link: no sign-in, only that student 자료함, only scan act
   const token = (await pool.query('SELECT calendar_token FROM users WHERE id=$1', [uid])).rows[0].calendar_token;
   const call = (body) => fetch(`${base}/calendar/feed/${token}.scan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, data: await r.json() }));
   assert.equal((await call({ action: 'lookup', code: book.code })).data.title, '개념원리');
+  const animation = await call({
+    action: 'animation', event_key: '123e4567-e89b-12d3-a456-426614174000',
+    title: '개념원리', kind: 'start',
+  });
+  assert.equal(animation.status, 201);
+  const feed = await call({ action: 'animations' });
+  assert.ok(feed.data.events.some((event) => event.title === '개념원리' && event.kind === 'start'));
+  assert.deepEqual((await call({ action: 'animations', after: feed.data.cursor })).data.events, []);
   const s = await call({ action: 'start', id: book.id });
   assert.equal(s.status, 201);
   assert.equal((await call({ action: 'active' })).data.material_id, book.id);
