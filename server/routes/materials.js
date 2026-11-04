@@ -688,7 +688,7 @@ router.get('/:id/homework', async (req, res) => { res.json(await scanActions.hom
 router.post('/:id/homework', async (req, res) => { res.status(201).json(await scanActions.assign(req.session.userId, req.params.id, req.body)); });
 router.get('/active', async (req, res) => { res.json(await scanActions.active(req.session.userId)); });
 router.get('/:id/history', async (req, res) => { res.json(await scanActions.history(req.session.userId, req.params.id)); });
-router.post('/:id/start', async (req, res) => { res.status(201).json(await scanActions.start(req.session.userId, req.params.id)); });
+router.post('/:id/start', async (req, res) => { res.status(201).json(await scanActions.start(req.session.userId, req.params.id, req.body)); });
 router.post('/sessions/:sid/finish', async (req, res) => { res.json(await scanActions.finish(req.session.userId, req.params.sid, req.body)); });
 /** One item's days: minutes and pages per day for the last 20 weeks (a 잔디-style calendar). */
 router.get('/:id/days', async (req, res) => {
