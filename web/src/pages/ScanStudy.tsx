@@ -397,7 +397,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
           {pct != null && <><span className="mat-progress" style={{ maxWidth: 'none', height: 8, width: '100%' }}><i style={{ width: `${pct}%` }} /></span><small>{item.pages_total}{unitWord(item)} 중 {pct}%</small></>}
         </div>
       ) : null}
-      <HomeworkBlock item={item} />
+      <HomeworkBlock item={item} enabled={viaCamera} />
       <InsightView data={insight} />
       {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
       {item.note && <p className="mat-last-note">메모 · {item.note}</p>}
@@ -520,7 +520,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
 const tomorrowKST = () => { const t = new Date(Date.now() + 9 * 3600_000 + 86400_000); return t.toISOString().slice(0, 10); };
 
 /** 반복 숙제: once a book's homework was finished by scanning, scanning it again asks for the next one. */
-function HomeworkBlock({ item }: { item: Material }) {
+function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boolean }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   const run = useAction();
@@ -537,7 +537,7 @@ function HomeworkBlock({ item }: { item: Material }) {
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   // This card is evaluated only after a QR scan. Keep it hidden before class start
   // and after this book's prompt has been handled for the current class.
-  if (isLoading || !hw || !hw.prompt_key || hw.prompt_done) return null;
+  if (!enabled || isLoading || !hw || !hw.prompt_key || hw.prompt_done) return null;
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
@@ -578,6 +578,7 @@ function HomeworkBlock({ item }: { item: Material }) {
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
+      qc.setQueryData<Homework>(['material-homework', item.id], (current) => current ? { ...current, prompt_done: true, ask: false } : current);
       for (const k of ['tasks', 'dashboard', 'material-tasks']) void qc.invalidateQueries({ queryKey: [k] });
       void refetch();
     }
