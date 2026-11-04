@@ -537,7 +537,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // 숙제 입력은 실제 연결된 반복 숙제/회차/학원 일정 또는 미완료 숙제가 있을 때만 노출.
   // 단순히 스캔한 책에는 숙제 지정 UI를 만들지 않는다.
   if (!hw.current && !hw.routine && !hw.series && !hw.fill) return null;
-  if (!hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
+  const fill = hw.fill ?? null;
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
@@ -560,16 +560,23 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       <small>{dayLabel(t.due_date)}까지 · 이 숙제를 이어서 진행해 주세요.</small>
     </div>;
   }
-  const fill = hw.fill ?? null;
   if (!open && (hw.routine || hw.series || fill) && hw.can_enter_next === false) {
+    const fillRange = fill?.material_page_from != null || fill?.material_page_to != null
+      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${fill.material_page_from ?? fill.material_page_to}–${fill.material_page_to ?? fill.material_page_from}`
+      : '';
     return (
       <div className="hw-card is-open">
-        
         <b>학원 시작 시간 전이에요</b>
-        <small>오늘 등록된 학원 시작 시간이 지나면 자동으로 입력할 수 있어요. 다시 찍을 필요 없어요.</small>
+        {fill && <strong>{fill.title}</strong>}
+        {fillRange && <small>해야 할 범위 · {fillRange}</small>}
+        <small>오늘 등록된 숙제예요. 학원 시작 시간이 지나면 숙제 입력을 할 수 있어요.</small>
       </div>
     );
   }
+  // The previous unfinished task must remain visible even when there is no
+  // academy prompt key (for example, before today's class begins).
+  // A prompt key is only required for entering/closing the next class homework.
+  if (!hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
   const isSeries = Boolean(hw.series || hw.routine || fill);
   const promptKey = hw.prompt_key ?? undefined;
   const roundMode = item.progress_unit === 'round';
