@@ -260,13 +260,15 @@ export function taskEnd(/** @type {string} */ title) {
  */
 export async function linkExistingTasks(/** @type {string} */ userId, /** @type {string | null} */ materialId = null) {
   const mats = await many(`SELECT id, title FROM materials WHERE user_id=$1 AND status NOT IN ('filed') ${materialId ? 'AND id=$2' : ''}`, materialId ? [userId, materialId] : [userId]);
-  const named = mats.map((m) => ({ id: m.id, key: plain(m.title) })).filter((m) => m.key.length >= 3).sort((a, b) => b.key.length - a.key.length);
+  const named = mats.map((m) => ({ id: m.id, key: plain(m.title) })).filter((m) => m.key.length > 0).sort((a, b) => b.key.length - a.key.length);
   if (!named.length) return 0;
   const tasks = await many(`SELECT id, title FROM tasks WHERE user_id=$1 AND material_id IS NULL AND due_date >= $2::date - 60`, [userId, todayKST()]);
   let n = 0;
   for (const t of tasks) {
     const key = plain(t.title);
-    const hit = named.find((m) => key.startsWith(m.key) || (m.key.length >= 4 && key.includes(m.key)));
+    // Short book names such as "쎈" are matched as a whole title token, not ignored.
+    const tokens = String(t.title || '').toLowerCase().split(/[\\s·.,:()\\[\\]{}_\\-–~]+/).map(plain);
+    const hit = named.find((m) => key.startsWith(m.key) || (m.key.length >= 4 && key.includes(m.key)) || tokens.includes(m.key));
     if (hit) { await exec('UPDATE tasks SET material_id=$1 WHERE id=$2 AND material_id IS NULL', [hit.id, t.id]); n++; }
   }
   return n;
@@ -558,6 +560,9 @@ export const scanActions = {
   /** 반복 숙제 of a book: the series (after one was done by scanning) and the homework still open. */
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
+    // Link legacy homework named after this book before reading its open tasks.
+    // This also catches titles with the academy first (e.g. "아르키메데스 숙제 쎈").
+    await linkExistingTasks(userId, id).catch(() => 0);
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
     const routine = await one(
       `SELECT id, title, weekdays FROM task_routines
