@@ -36,11 +36,12 @@ type Client = {
   homework: (id: string) => Promise<Homework>;
   routines: () => Promise<{ id: string; title: string }[]>;
   linkRoutine: (id: string, routineId: string) => Promise<Homework>;
-  noHomework: (id: string) => Promise<Homework>;
-  assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string }) => Promise<{ title: string; nth: number }>;
+  noHomework: (id: string, promptKey?: string) => Promise<Homework>;
+  assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string }) => Promise<{ title: string; nth: number }>;
+  animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' }) => Promise<unknown>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null };
-type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean };
+type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -67,8 +68,9 @@ function makeClient(token?: string): Client {
       homework: (id) => get<Homework>(`/api/materials/${id}/homework`),
       routines: () => get<{ id: string; title: string }[]>('/api/materials/routines-for-scan'),
       linkRoutine: (id, routineId) => post<Homework>(`/api/materials/${id}/homework/routine`, { routine_id: routineId }),
-      noHomework: (id) => post<Homework>(`/api/materials/${id}/homework/none`, {}),
+      noHomework: (id, promptKey) => post<Homework>(`/api/materials/${id}/homework/none`, { prompt_key: promptKey }),
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
+      animation: (event) => post('/api/animations', event),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -98,8 +100,9 @@ function makeClient(token?: string): Client {
     homework: (id) => call<Homework>({ action: 'homework', id }),
     routines: () => call<{ id: string; title: string }[]>({ action: 'routines' }),
     linkRoutine: (id, routineId) => call<Homework>({ action: 'routine-link', id, routine_id: routineId }),
-    noHomework: (id) => call<Homework>({ action: 'homework-none', id }),
+    noHomework: (id, promptKey) => call<Homework>({ action: 'homework-none', id, prompt_key: promptKey }),
     assign: (id, body) => call({ action: 'assign', id, ...body }),
+    animation: (event) => call({ action: 'animation', ...event }),
   };
 }
 const ClientContext = createContext<Client>(makeClient());
@@ -222,7 +225,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const m = await client.lookup(code).catch(() => null);
       const hw = m ? await client.homework(m.id).catch(() => null) : null;
       if (m && !running && !hw?.ask && !m.time_limit_minutes) {
-        try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
+        try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title, 'start', (event) => client.animation(event)); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
       }
       await onCode(code, true);
     })();
@@ -249,7 +252,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       if (linked && !visibleActive && viaCamera && !hw?.ask && !m.time_limit_minutes) {
         try { studyLock.current = true; await client.start(m.id); } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
-        scanBurst(m.title);
+        scanBurst(m.title, 'start', (event) => client.animation(event));
         await qc.invalidateQueries({ queryKey: ['material-active'] });
         return;
       }
@@ -268,7 +271,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   async function start(m: Material, useTimeLimit = false) {
     studyLock.current = true;
     if (await run(() => client.start(m.id, useTimeLimit))) {
-      scanBurst(m.title);
+      scanBurst(m.title, 'start', (event) => client.animation(event));
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
     } else {
@@ -290,7 +293,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
             setMoving(true);
             const r = await run(() => client.move(night.code, place));
             setMoving(false);
-            if (r) { navigator.vibrate?.([30, 50, 30]); scanBurst(`${r.name} → ${place}`, 'done'); setNight(null); setScanKey((k) => k + 1); }
+            if (r) { navigator.vibrate?.([30, 50, 30]); scanBurst(`${r.name} → ${place}`, 'done', (event) => client.animation(event)); setNight(null); setScanKey((k) => k + 1); }
           }}
           onSkip={() => { const c = night.code; setNight(null); void onCode(c, true, true); }} />
       ) : supply ? (
@@ -458,7 +461,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       const homeworkCompleted = Boolean(homeworkBefore?.current && (!homeworkAfter?.current || homeworkAfter.current.id !== homeworkBefore.current.id));
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
-      scanBurst(active.title, homeworkCompleted ? 'homework' : 'done');
+      scanBurst(active.title, homeworkCompleted ? 'homework' : 'done', (event) => client.animation(event));
       onDone();
     } else {
       finishLock.current = false;
@@ -532,8 +535,9 @@ function HomeworkBlock({ item }: { item: Material }) {
   const [due, setDue] = useState(tomorrowKST());
   const [saved, setSaved] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
-  if (isLoading) return <div className="hw-card is-next" aria-live="polite"><span className="hw-card__tag">숙제</span><small>숙제 정보를 불러오는 중…</small></div>;
-  if (!hw) return null;
+  // This card is evaluated only after a QR scan. Keep it hidden before class start
+  // and after this book's prompt has been handled for the current class.
+  if (isLoading || !hw || !hw.prompt_key || hw.prompt_done) return null;
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
@@ -570,7 +574,7 @@ function HomeworkBlock({ item }: { item: Material }) {
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined }));
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined, prompt_key: hw.prompt_key }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
@@ -594,7 +598,7 @@ function HomeworkBlock({ item }: { item: Material }) {
       {!fill && <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due} onChange={(e) => setDue(e.target.value || tomorrowKST())} /></label>}
       <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
-        const h = await run(() => client.noHomework(item.id));
+        const h = await run(() => client.noHomework(item.id, hw.prompt_key));
         if (h) { navigator.vibrate?.(20); qc.setQueryData(['material-homework', item.id], h); for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }
       }}>이번엔 숙제 없음</button>}
     </form>
