@@ -143,21 +143,13 @@ function PadView({ token }: { token?: string }) {
     const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
-  const [launchNotice, setLaunchNotice] = useState(false);
-  // Animation playback comes from the account-wide event stream, not inferred polling transitions.
-  useEffect(() => {
-    if (!visibleActive) { setLaunchNotice(false); return; }
-    setLaunchNotice(true);
-    const timer = window.setTimeout(() => setLaunchNotice(false), 1900);
-    return () => window.clearTimeout(timer);
-  }, [visibleActive?.id]);
+  // ScanBurstHost is the single source of start/completion animations; avoid a duplicate polling banner.
 
   if (visibleActive) {
     return (
       <div className="scan-page pad-page">
         <div className="scan-top"><h1>패드에서 공부</h1>{token ? null : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}</div>
-        {launchNotice && <div className="pad-scan-confirmation" role="status"><CheckCircle2 aria-hidden="true" /><span><b>{visibleActive.title}</b><small>스캔 완료 · 공부를 시작했어요</small></span></div>}
-        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { setLaunchNotice(false); setVisibleActive(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
+        <Running key={visibleActive.id} active={visibleActive} autoFocus onDone={() => { setVisibleActive(null); void qc.invalidateQueries({ queryKey: ['material-active'] }); }} />
       </div>
     );
   }
@@ -454,11 +446,11 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
       for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
-      // A homework animation is shown only when this finish actually closes the current homework task.
-      const homeworkAfter = homeworkBefore?.current
-        ? await client.homework(active.material_id).catch(() => homeworkBefore)
-        : homeworkBefore;
-      const homeworkCompleted = Boolean(homeworkBefore?.current && (!homeworkAfter?.current || homeworkAfter.current.id !== homeworkBefore.current.id));
+      // Purple is reserved for when saved progress reaches the assigned homework range.
+      // Ending a sitting alone is not proof of range completion.
+      const homeworkEnd = homeworkBefore?.current?.material_page_to;
+      const savedProgress = Math.max(active.pages_done ?? 0, body.page_to ?? 0);
+      const homeworkCompleted = homeworkEnd != null && savedProgress >= homeworkEnd;
       // A mock exam goes straight on to OMR grading.
       if (exam) { setTimeout(() => window.location.assign(`/mock-exams?grade=${exam.id}`), 1500); return; }
       scanBurst(active.title, homeworkCompleted ? 'homework' : 'done', (event) => client.animation(event));
@@ -538,13 +530,10 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // The academy name (not the timetable row ID or study duration) identifies the class.
   // Keep pending homework visible during study even after today's prompt was handled.
   if (!enabled || isLoading || !hw || !hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
-  // A homework range turns purple only after the book's saved progress reaches its end.
-  // Until then it stays blue, including when the academy asks to confirm yesterday's task.
-  const rangeDone = Boolean(hw.current?.material_page_to != null && (item.pages_done ?? 0) >= hw.current.material_page_to);
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
-      <div className={`hw-card ${rangeDone ? 'is-open' : 'is-next'}`}><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
+      <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
         <small>학원 시작 시간이 지났어요. 이전 숙제를 완료했나요?</small>
         <button type="button" className="btn btn-primary btn-block" onClick={async () => { const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true })); if (r) { await refetch(); setOpen(true); } }}>완료했어요 · 다음 숙제 입력</button>
         <button type="button" className="btn btn-ghost btn-block" onClick={() => { setKeepPrevious(true); }}>아직 안 했어요 · 기존 숙제 유지</button>
@@ -556,7 +545,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     const range = t.material_page_from != null || t.material_page_to != null
       ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
       : '';
-    return <div className={`hw-card ${rangeDone ? 'is-open' : 'is-next'}`}>
+    return <div className="hw-card is-open">
       <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
       <b>{t.title}</b>
       {range && <small>해야 할 범위 · {range}</small>}
