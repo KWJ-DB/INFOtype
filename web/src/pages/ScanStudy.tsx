@@ -560,6 +560,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     );
   }
   const isSeries = Boolean(hw.series || hw.routine || fill);
+  const promptKey = hw.prompt_key ?? undefined;
   const roundMode = item.progress_unit === 'round';
   if (!isSeries && !open) return (
     <div className="hw-card is-next">
@@ -574,7 +575,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined, prompt_key: hw.prompt_key ?? undefined }));
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined, prompt_key: promptKey }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
