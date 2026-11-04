@@ -221,7 +221,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const running = await client.active().catch(() => null);
       const m = await client.lookup(code).catch(() => null);
       const hw = m ? await client.homework(m.id).catch(() => null) : null;
-      if (m && !running && !hw?.ask) {
+      if (m && !running && !hw?.ask && !m.time_limit_minutes) {
         try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
       }
       await onCode(code, true);
@@ -246,7 +246,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     try {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
-      if (linked && !visibleActive && viaCamera && !hw?.ask) {
+      if (linked && !visibleActive && viaCamera && !hw?.ask && !m.time_limit_minutes) {
         try { studyLock.current = true; await client.start(m.id); } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title);
