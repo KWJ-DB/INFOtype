@@ -42,7 +42,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const kind = req.body?.kind;
   const title = String(req.body?.title ?? '').trim().slice(0, 200);
-  if (!['start','done','pack','homework','submit'].includes(kind)) throw badRequest('잘못된 애니메이션 이벤트예요.');
+  if (!['start','done','homework','submit'].includes(kind)) throw badRequest('가방 정리 애니메이션은 다른 기기로 전송하지 않아요.');
   const eventKey = String(req.body?.event_key ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(eventKey)) throw badRequest('이벤트 식별자가 올바르지 않아요.');
   const row = await one(
