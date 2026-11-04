@@ -40,7 +40,7 @@ type Client = {
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string }) => Promise<{ title: string; nth: number }>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null };
-type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; ask?: boolean };
+type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -529,6 +529,15 @@ function HomeworkBlock({ item }: { item: Material }) {
     );
   }
   const fill = hw.fill ?? null;
+  if (!open && (hw.routine || hw.series || fill) && hw.can_enter_next === false) {
+    return (
+      <div className="hw-card is-open">
+        <span className="hw-card__tag">반복 숙제 · {hw.routine?.title ?? '연결됨'}</span>
+        <b>학원 시작 시간 전이에요</b>
+        <small>등록된 학원 시작 시간이 지난 뒤 책 QR을 다시 찍으면 다음 숙제를 입력할 수 있어요.</small>
+      </div>
+    );
+  }
   const isSeries = Boolean(hw.series || hw.routine || fill);
   if (!isSeries && !open) return (
     <div className="hw-card is-next">
