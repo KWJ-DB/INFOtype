@@ -535,9 +535,9 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const [due, setDue] = useState(tomorrowKST());
   const [saved, setSaved] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
-  // This card is evaluated only after a QR scan. Keep it hidden before class start
-  // and after this book's prompt has been handled for the current class.
-  if (!enabled || isLoading || !hw || !hw.prompt_key || hw.prompt_done) return null;
+  // The academy name (not the timetable row ID or study duration) identifies the class.
+  // Keep pending homework visible during study even after today's prompt was handled.
+  if (!enabled || isLoading || !hw || !hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
@@ -548,7 +548,18 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       </div>
     );
   }
-  if (hw.current && keepPrevious) return <div className="hw-card is-open"><span className="hw-card__tag">미완료 숙제</span><b>{hw.current.title}</b><small>이 숙제를 먼저 진행해 주세요. 아래 공부 시작 버튼을 누르면 돼요.</small></div>;
+  if (hw.current && (keepPrevious || hw.prompt_done || !hw.ask)) {
+    const t = hw.current;
+    const range = t.material_page_from != null || t.material_page_to != null
+      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
+      : '';
+    return <div className="hw-card is-open">
+      <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
+      <b>{t.title}</b>
+      {range && <small>해야 할 범위 · {range}</small>}
+      <small>{dayLabel(t.due_date)}까지 · 이 숙제를 이어서 진행해 주세요.</small>
+    </div>;
+  }
   const fill = hw.fill ?? null;
   if (!open && (hw.routine || hw.series || fill) && hw.can_enter_next === false) {
     return (
