@@ -9,7 +9,10 @@ function eventId() {
 /** Broadcast an account-wide event after the underlying action has been saved. */
 export function publishAnimation(title: string, kind: Exclude<AnimationKind, 'pack'>) {
   const event_key = eventId();
+  // Play immediately on this device, then mark it seen so the polling stream
+  // cannot replay the same event a second time on this phone.
   window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind, event_key } }));
+  seen.add(event_key);
   void post('/api/animations', { event_key, title, kind }).catch(() => undefined);
 }
 
