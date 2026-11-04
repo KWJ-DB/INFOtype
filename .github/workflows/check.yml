@@ -27,5 +27,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Keep the independent frontend typecheck/build running even if API tests fail.
       - run: npm --prefix web ci
+        if: always()
       - run: npm --prefix web run build
+        if: always()
