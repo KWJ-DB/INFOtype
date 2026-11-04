@@ -54,7 +54,7 @@ export default function MockExams() {
   async function printPaper(p:Paper){
     setPrep({p});
     try{
-      const r=await post<{url:string;code:string;label:string;hasPaper:boolean}>(`/api/mock-exams/${p.id}/print`,{});
+      const r=await post<{url:string;code:string;label:string;startUrl:string;hasPaper:boolean}>(`/api/mock-exams/${p.id}/print`,{});
       setRender({p,qr:{url:r.startUrl,code:r.code,title:p.title}});
       await new Promise(res=>setTimeout(res,800));
       const node=document.querySelector<HTMLElement>('.omr-render .omr-sheet');
