@@ -30,7 +30,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
         if (!(r.weekdays || []).map(Number).includes(wd)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
-        await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date');
+        await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
         // One task per book (none tied: one plain task). A book that already has its task that day is skipped.
         const books = (r.material_ids || []).length
           ? await many('SELECT id, title FROM materials WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, r.material_ids])
