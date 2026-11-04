@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
-import { BURST_MS, scanBurst } from './ScanBurst';
+import { BURST_MS } from './ScanBurst';
 import { mockLimit } from '../lib/mockLimits';
 
 const KEY = 'infotype.padTimer';
@@ -30,7 +29,6 @@ export function setPadTimer(on: boolean) {
 export function PadTimerHost() {
   const [on, setOn] = useState(padTimerOn);
   useEffect(() => { const f = () => setOn(padTimerOn()); window.addEventListener('infotype:pad-timer', f); return () => window.removeEventListener('infotype:pad-timer', f); }, []);
-  const navigate = useNavigate();
   const { data: active } = useQuery({
     queryKey: ['material-active'],
     queryFn: () => get<Active | null>('/api/materials/active'),
@@ -48,7 +46,8 @@ export function PadTimerHost() {
     if (!active) { seen.current = null; setShownId(null); return; }
     if (seen.current === active.id) return;
     seen.current = active.id;
-    scanBurst(active.title);
+    // The account-wide ScanBurstHost plays the one start event from the phone.
+    // Do not publish a second, locally-generated start animation from the pad timer.
     const t = setTimeout(() => setShownId(active.id), BURST_MS - 120);
     return () => clearTimeout(t);
   }, [active]);
@@ -62,7 +61,7 @@ export function PadTimerHost() {
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
       onFinish={() => {
         setHidden(active.id);
-        if (!exam) { navigate('/scan'); return; }
+        if (!exam) return; // Keep the iPad on the page it was already viewing.
         // Handing in an exam: the 제출 beat right away, the clock stops now, then on to grading.
         scanBurst(active.title, 'done');
         void post(`/api/materials/sessions/${active.id}/finish`, { done: true }).catch(() => undefined);
