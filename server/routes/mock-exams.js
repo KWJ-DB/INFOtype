@@ -340,7 +340,7 @@ router.post('/:id/print', async (req, res) => {
     if (!code) throw badRequest('코드를 만들지 못했어요. 다시 시도해 주세요.');
   }
   const exp = Date.now() + 15 * 60_000;
-  res.json({ url: `/api/mock-files/${row.id}/print?e=${exp}&s=${sign(row.id, 'print', exp)}`, code, label: await labelFor(userId, code), hasPaper: Boolean(row.paper_object && row.paper_object.endsWith('.pdf')) });
+  res.json({ url: `/api/mock-files/${row.id}/print?e=${exp}&s=${sign(row.id, 'print', exp)}`, code, label: await labelFor(userId, code), startUrl: `${config.baseUrl}/mock-exams?grade=${row.id}`, hasPaper: Boolean(row.paper_object && row.paper_object.endsWith('.pdf')) });
 });
 const sign = (/** @type {string} */ id, /** @type {string} */ kind, /** @type {number} */ exp) => crypto.createHmac('sha256', config.sessionSecret).update(`${id}:${kind}:${exp}`).digest('hex').slice(0, 32);
 /** A short-lived link to a stored file that works without signing in (for opening it in Safari from the home-screen app). */
@@ -399,6 +399,25 @@ router.post('/:id/key', async (req, res) => {
   if (!row.key_table) throw badRequest('읽어 둔 정답표가 없어요.');
   const key = buildKey(row.key_table, b.key_type, b.key_elective);
   res.json(await one('UPDATE mock_exam_records SET answer_key=$3::jsonb, key_type=$4, key_elective=$5, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *', [req.params.id, req.session.userId, JSON.stringify(key), b.key_type, b.key_elective]));
+});
+/** Start once, on the server, so every device shares the same exam clock. */
+router.post('/:id/start', async (req, res) => {
+  const row = await one(
+    `UPDATE mock_exam_records
+        SET started_at=COALESCE(started_at,now()), updated_at=now()
+      WHERE id=$1 AND user_id=$2 AND completed_at IS NULL
+      RETURNING id, subject, title, answer_key, answers, started_at, completed_at`,
+    [req.params.id, req.session.userId],
+  );
+  if (!row) {
+    const existing = await one('SELECT id, started_at, completed_at FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+    if (!existing) throw notFound('모의고사를 찾을 수 없어요.');
+    return res.json({ ...existing, expired: true, duration_minutes: 0 });
+  }
+  const duration = row.title.startsWith('오답 노트')
+    ? Math.max(5, Math.ceil((row.answer_key ?? []).filter((a) => a).length * ({국어:2,수학:3.5,영어:1.5}[row.subject] ?? 1.5)))
+    : ({국어:80,수학:100,영어:70,한국사:30}[row.subject] ?? 30);
+  res.json({ ...row, duration_minutes: duration, expired: Date.now() >= new Date(row.started_at).getTime() + duration*60_000 });
 });
 router.patch('/:id', async (req, res) => {
   const b = parse(schema.partial(), req.body);
