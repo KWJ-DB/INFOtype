@@ -869,6 +869,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             <small className="muted">한 장짜리 학습지는 켜지 않아도 돼요. 여러 쪽일 때만 공부한 쪽과 진도를 기록해요.</small>
           </div>
         )}
+        {isBook && <Field label="책 기본 제한시간 (분)" hint="공부를 시작할 때 이 시간을 사용할지 선택할 수 있어요. 비워 두면 제한시간 없이 시작해요."><input className="input" type="number" min={1} max={600} step={1} value={d.time_limit_minutes ?? ''} onChange={(e) => set('time_limit_minutes', e.target.value === '' ? null : Number(e.target.value))} placeholder="예: 40" /></Field>}
         <ExamLink d={d} set={set} />
         {!d.exam_id && <Field label="언제까지 끝낼까요?" hint={d.target_date ? (d.pages_total ? '남은 양을 오늘부터 그날까지 나눠 하루 분량을 알려 줘요. 못 한 날은 남은 날에 다시 나눠요.' : '전체 쪽(또는 회차)이나 단원을 넣어야 하루 분량을 계산해요.') : '정하면 하루에 얼마나 하면 되는지 알려 줘요.'}>
           <div className="row">
