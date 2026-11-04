@@ -39,7 +39,7 @@ export function PadTimerHost() {
     refetchInterval: on ? 3000 : false,
     refetchIntervalInBackground: false,
   });
-  const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[] }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });
+  const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[]; started_at?: string; duration_minutes?: number }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });
   const exam = active?.mock_exam ?? (active ? exams?.find((x) => x.material_id === active.material_id) : undefined);
   const [hidden, setHidden] = useState<string | null>(null);
   useEffect(() => { if (!active) setHidden(null); }, [active]);
@@ -48,7 +48,7 @@ export function PadTimerHost() {
   const finishingExam = useRef(false);
   const toast = useToast();
   useEffect(() => {
-    if (!active) { seen.current = null; setShownId(null); return; }
+    if (!active) { seen.current = null; setShownId(null); finishingExam.current = false; return; }
     if (seen.current === active.id) return;
     seen.current = active.id;
     // The account-wide ScanBurstHost plays the one start event from the phone.
@@ -60,9 +60,8 @@ export function PadTimerHost() {
   return (
     <FocusMode
       title={active.title}
-      startedAt={active.started_at}
-      onClose={() => setHidden(active.id)}
       startedAt={exam?.started_at ?? active.started_at}
+      onClose={() => setHidden(active.id)}
       limit={exam ? (exam.duration_minutes || mockLimit(exam.subject, exam)) : undefined}
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
       onFinish={() => {
