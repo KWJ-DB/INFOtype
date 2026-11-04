@@ -520,6 +520,7 @@ function HomeworkBlock({ item }: { item: Material }) {
   const isBook = item.kind === 'book';
   const start = (hw?.series?.page_to ?? item.pages_done ?? 0) + 1;
   const [open, setOpen] = useState(false);
+  const [keepPrevious, setKeepPrevious] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
@@ -528,16 +529,17 @@ function HomeworkBlock({ item }: { item: Material }) {
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   if (isLoading) return <div className="hw-card is-next" aria-live="polite"><span className="hw-card__tag">숙제</span><small>숙제 정보를 불러오는 중…</small></div>;
   if (!hw) return null;
-  if (hw.current && hw.ask && !open) {
+  if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
       <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
         <small>학원 시작 시간이 지났어요. 이전 숙제를 완료했나요?</small>
         <button type="button" className="btn btn-primary btn-block" onClick={async () => { const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true })); if (r) { await refetch(); setOpen(true); } }}>완료했어요 · 다음 숙제 입력</button>
-        <button type="button" className="btn btn-ghost btn-block" onClick={() => { setOpen(false); }}>아직 안 했어요 · 기존 숙제 유지</button>
+        <button type="button" className="btn btn-ghost btn-block" onClick={() => { setKeepPrevious(true); }}>아직 안 했어요 · 기존 숙제 유지</button>
       </div>
     );
   }
+  if (hw.current && keepPrevious) return <div className="hw-card is-open"><span className="hw-card__tag">미완료 숙제</span><b>{hw.current.title}</b><small>이 숙제를 먼저 진행해 주세요. 아래 공부 시작 버튼을 누르면 돼요.</small></div>;
   const fill = hw.fill ?? null;
   if (!open && (hw.routine || hw.series || fill) && hw.can_enter_next === false) {
     return (
