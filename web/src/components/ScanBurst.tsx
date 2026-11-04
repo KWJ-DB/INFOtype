@@ -91,9 +91,13 @@ export function chime(delay = 0) {
     }
   });
 }
-export function scanBurst(title: string, kind: AnimationKind = 'start') {
+export function scanBurst(
+  title: string,
+  kind: AnimationKind = 'start',
+  send?: (event: { event_key: string; title: string; kind: Exclude<AnimationKind, 'pack'> }) => Promise<unknown>,
+) {
   if (kind === 'pack') localAnimation(title, kind);
-  else publishAnimation(title, kind);
+  else publishAnimation(title, kind, send);
 }
 
 export function ScanBurstHost() {
