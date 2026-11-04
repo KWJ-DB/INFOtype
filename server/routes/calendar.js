@@ -441,6 +441,22 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
   const json = res.json.bind(res);
   res.json = (/** @type {any} */ body) => json(relink(body));
   switch (b.action) {
+    case 'animation': {
+      const kind = b.kind;
+      const title = String(b.title ?? '').trim().slice(0, 200);
+      const eventKey = String(b.event_key ?? '');
+      if (!['start', 'done', 'pack', 'homework', 'submit'].includes(kind) || !/^[0-9a-f-]{36}$/i.test(eventKey)) {
+        return res.status(400).json({ error: '잘못된 애니메이션 이벤트예요.' });
+      }
+      const row = await one(
+        `INSERT INTO animation_events(event_key,user_id,title,kind)
+         VALUES($1,$2,$3,$4)
+         ON CONFLICT(event_key) DO NOTHING
+         RETURNING id,event_key,title,kind,created_at`,
+        [eventKey, user.id, title, kind],
+      );
+      return res.status(row ? 201 : 200).json(row ?? { duplicate: true });
+    }
     case 'active': return res.json(await scanActions.active(user.id));
     case 'lookup': return res.json(await scanActions.lookup(user.id, String(b.code || '')));
     case 'folder-lookup': return res.json(await scanActions.folderLookup(user.id, String(b.code || '')));
@@ -455,11 +471,11 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'match': return res.json(await scanActions.match(user.id, b.text, b.sig));
     case 'shelf': return res.json(await scanActions.shelf(user.id, b.texts));
     case 'where': return res.json(await scanActions.where(user.id, String(b.code || '')));
-    case 'homework-none': return res.json(await scanActions.noHomework(user.id, String(b.id || '')));
+    case 'homework-none': return res.json(await scanActions.noHomework(user.id, String(b.id || ''), typeof b.prompt_key === 'string' ? b.prompt_key : undefined));
     case 'routines': return res.json(await scanActions.routines(user.id));
     case 'routine-link': return res.json(await scanActions.linkRoutine(user.id, String(b.routine_id || ''), String(b.id || '')));
     case 'homework': return res.json(await scanActions.homework(user.id, String(b.id || '')));
-    case 'assign': return res.status(201).json(await scanActions.assign(user.id, String(b.id || ''), { page_from: b.page_from, page_to: b.page_to, due_date: b.due_date, note: b.note }));
+    case 'assign': return res.status(201).json(await scanActions.assign(user.id, String(b.id || ''), { page_from: b.page_from, page_to: b.page_to, due_date: b.due_date, note: b.note, prompt_key: b.prompt_key }));
     case 'places': return res.json(await scanActions.places(user.id));
     case 'move': return res.json(await scanActions.move(user.id, String(b.code || ''), b.location));
     case 'supply': { const { supplyForCode } = await import('./daily.js'); return res.json(await supplyForCode(user.id, String(b.code || ''))); }
