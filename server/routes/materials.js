@@ -548,12 +548,25 @@ export const scanActions = {
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
-    const routine = await one('SELECT id, title FROM task_routines WHERE user_id=$1 AND $2::uuid = ANY(material_ids) ORDER BY created_at LIMIT 1', [userId, id]);
+    const routine = await one('SELECT id, title, weekdays FROM task_routines WHERE user_id=$1 AND $2::uuid = ANY(material_ids) ORDER BY created_at LIMIT 1', [userId, id]);
     const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 10`, [userId, id]);
     // Doing now: the first one with a range (or a hand-written one). To fill in: a 반복 숙제 day with no range yet.
     const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.routine_id && t.material_page_to == null) ?? null;
-    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, ask: !current && Boolean(fill || series || routine) };
+    // A book linked to a 반복 숙제 becomes eligible for the next entry only after
+    // today's matching academy schedule has started. The QR scan is still the trigger.
+    const canEnterNext = !routine || Boolean(await one(
+      `SELECT 1 FROM recurring_events e
+        WHERE e.user_id=$1 AND e.category='학원'
+          AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
+          AND e.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+          AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
+          AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
+          AND EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int = ANY($2::int[])
+        LIMIT 1`,
+      [userId, routine.weekdays || []],
+    ));
+    return { series: series ?? null, routine: routine ?? null, open: current ? [current] : [], current, fill, can_enter_next: canEnterNext, ask: !current && canEnterNext && Boolean(fill || series || routine) };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
   async assign(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {
