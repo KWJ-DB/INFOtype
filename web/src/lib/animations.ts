@@ -2,6 +2,7 @@ import { post } from './api';
 
 export type AnimationKind = 'start' | 'done' | 'pack' | 'homework' | 'submit';
 const seen = new Set<string>();
+const SEEN_KEY = 'infotype.animationSeen';
 function eventId() {
   try { return crypto.randomUUID(); } catch { return `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
 }
@@ -25,8 +26,20 @@ export function localAnimation(title: string, kind: AnimationKind = 'start') {
   window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title, kind } }));
 }
 
+/**
+ * Deduplicate on this device, not across the account: iPhone and iPad have separate
+ * localStorage, so both play the same account event once. The stored keys also prevent
+ * two tabs on the same device from replaying it independently.
+ */
 export function wasAnimationSeen(key: string) {
   if (seen.has(key)) return true;
+  try {
+    const stored = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]') as unknown;
+    const keys = Array.isArray(stored) ? stored.filter((v): v is string => typeof v === 'string') : [];
+    if (keys.includes(key)) { seen.add(key); return true; }
+    keys.push(key);
+    localStorage.setItem(SEEN_KEY, JSON.stringify(keys.slice(-200)));
+  } catch { /* private browsing/storage restrictions: keep in-memory deduplication */ }
   seen.add(key);
   if (seen.size > 500) seen.clear();
   return false;
