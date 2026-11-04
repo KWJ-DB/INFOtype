@@ -8,6 +8,16 @@ import { forgetSessions } from '../server/lib/session-store.js';
 /** The student's day: until 4 a.m. it is still the day before (the default day-reset hour). */
 const studyToday = () => studyDate(new Date(), 4);
 
+/** Create an already-started academy block so QR homework prompts are eligible in this test. */
+async function startAcademyForTest(client) {
+  const weekday = new Date(`${todayKST()}T12:00:00Z`).getUTCDay();
+  const r = await client.post('/api/recurring-events', {
+    title: '테스트 학원', category: '학원', weekday, start_time: '00:00', end_time: '23:59',
+  });
+  assert.equal(r.status, 201);
+  return r.data;
+}
+
 /** @type {import('node:http').Server} */
 let server;
 /** @type {string} */
@@ -1906,6 +1916,7 @@ test('night move: a label tells what it is and where it is, and can be moved any
 test('homework: a book task finished by scanning becomes 반복 숙제, and the next one is entered at the scan', async () => {
   const c = new Client(base);
   await c.login();
+  await startAcademyForTest(c);
   const today = todayKST();
   const book = (await c.post('/api/materials', { kind: 'book', title: '숙제 문제집', pages_total: 200 })).data;
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.series, null);
@@ -1918,7 +1929,7 @@ test('homework: a book task finished by scanning becomes 반복 숙제, and the 
   assert.equal(hw.series.count, 1);
   assert.equal(hw.series.page_to, 22);
   assert.equal(hw.open.length, 0);
-  const next = await c.post(`/api/materials/${book.id}/homework`, { page_from: 23, page_to: 30, due_date: today });
+  const next = await c.post(`/api/materials/${book.id}/homework`, { page_from: 23, page_to: 30, due_date: today, prompt_key: hw.prompt_key });
   assert.equal(next.status, 201);
   assert.equal(next.data.nth, 2);
   assert.match(next.data.title, /23–30쪽/);
@@ -1929,6 +1940,7 @@ test('homework: a book task finished by scanning becomes 반복 숙제, and the 
 test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, the next day asks again', async () => {
   const c = new Client(base);
   await c.login();
+  await startAcademyForTest(c);
   const book = (await c.post('/api/materials', { kind: 'book', title: '아키 교재', pages_total: 300 })).data;
   const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: book.id });
   assert.equal(r.status, 201);
@@ -1936,7 +1948,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal(hw.routine.title, '아키');
   assert.equal(hw.ask, true);
   assert.ok(hw.fill);
-  const filled = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 10 });
+  const filled = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 10, prompt_key: hw.prompt_key });
   assert.equal(filled.status, 201);
   assert.equal(filled.data.id, hw.fill.id);
   assert.match(filled.data.title, /^아키 · 아키 교재 1–10쪽/);
@@ -1948,7 +1960,8 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal(fin.homework.count, 1);
   hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.current, null);
-  assert.equal(hw.ask, true);
+  assert.equal(hw.prompt_done, true, 'the same class prompt stays completed after studying');
+  assert.equal(hw.ask, false, 'a second QR scan in the same class does not ask again');
   assert.notEqual(hw.fill.id, filled.data.id);
   // Untie: open routine tasks drop the book.
   const rid = (await c.get('/api/tasks/routines')).data.find((x) => x.title === '아키').id;
@@ -1959,6 +1972,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
 test('반복 숙제 with several books: one task per book each day, each filled in by scanning its own book', async () => {
   const c = new Client(base);
   await c.login();
+  await startAcademyForTest(c);
   const a = (await c.post('/api/materials', { kind: 'book', title: '책 A', pages_total: 100 })).data;
   const b = (await c.post('/api/materials', { kind: 'book', title: '책 B', pages_total: 100 })).data;
   const r = (await c.post('/api/tasks/routines', { title: '학원', weekdays: [0, 1, 2, 3, 4, 5, 6] })).data;
@@ -1966,7 +1980,8 @@ test('반복 숙제 with several books: one task per book each day, each filled 
   const today = todayKST();
   const mine = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && t.due_date.slice(0, 10) === today);
   assert.deepEqual(mine.map((t) => t.material_id).sort(), [a.id, b.id].sort());
-  const fa = await c.post(`/api/materials/${a.id}/homework`, { page_from: 1, page_to: 5 });
+  const ahw = (await c.get(`/api/materials/${a.id}/homework`)).data;
+  const fa = await c.post(`/api/materials/${a.id}/homework`, { page_from: 1, page_to: 5, prompt_key: ahw.prompt_key });
   assert.match(fa.data.title, /^학원 · 책 A 1–5쪽/);
   assert.ok((await c.get(`/api/materials/${b.id}/homework`)).data.fill);
   assert.equal((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).material_titles.length, 2);
@@ -1975,6 +1990,7 @@ test('반복 숙제 with several books: one task per book each day, each filled 
 test('a scanned book can be put into a 반복 숙제 right from the scan', async () => {
   const c = new Client(base);
   await c.login();
+  await startAcademyForTest(c);
   const book = (await c.post('/api/materials', { kind: 'book', title: '스캔 연결 책', pages_total: 50 })).data;
   const r = (await c.post('/api/tasks/routines', { title: '수학학원', weekdays: [0, 1, 2, 3, 4, 5, 6] })).data;
   assert.ok((await c.get('/api/materials/routines-for-scan')).data.some((x) => x.id === r.id));
@@ -1988,10 +2004,12 @@ test('a scanned book can be put into a 반복 숙제 right from the scan', async
 test('숙제 없음: a 반복 숙제 day with no homework is closed from the scan, and the next day is asked next', async () => {
   const c = new Client(base);
   await c.login();
+  await startAcademyForTest(c);
   const book = (await c.post('/api/materials', { kind: 'book', title: '없음 책', pages_total: 50 })).data;
   await c.post('/api/tasks/routines', { title: '영어학원', weekdays: [0, 1, 2, 3, 4, 5, 6], material_ids: [book.id] });
-  const first = (await c.get(`/api/materials/${book.id}/homework`)).data.fill;
-  const after = await c.post(`/api/materials/${book.id}/homework/none`, {});
+  const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  const first = hw.fill;
+  const after = await c.post(`/api/materials/${book.id}/homework/none`, { prompt_key: hw.prompt_key });
   assert.equal(after.status, 200);
   assert.ok(after.data.fill && after.data.fill.id !== first.id);
   const closed = (await c.get('/api/tasks')).data.find((t) => t.id === first.id);
