@@ -572,21 +572,21 @@ export const scanActions = {
     const classRow = await one(
       `SELECT prompt_key, title FROM (
          SELECT 'recurring:' || e.id::text || ':' || (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
-                e.start_time, e.title
+                e.start_time::time AS start_time, e.title
            FROM recurring_events e
           WHERE e.user_id=$1 AND e.category='학원'
             AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
-            AND e.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+            AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
             AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
             AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
          UNION ALL
          SELECT 'weekly:' || w.id::text || ':' || w.date::text AS prompt_key,
-                w.start_time, w.title
+                w.start_time::time AS start_time, w.title
            FROM weekly_schedule_entries w
           WHERE w.user_id=$1 AND w.category='학원'
             AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
             AND w.start_time IS NOT NULL
-            AND w.start_time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+            AND w.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
        ) classes
        ORDER BY start_time DESC LIMIT 1`,
       [userId],
