@@ -554,7 +554,13 @@ export const scanActions = {
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, id]);
-    const routine = await one('SELECT id, title, weekdays FROM task_routines WHERE user_id=$1 AND $2::uuid = ANY(material_ids) ORDER BY created_at LIMIT 1', [userId, id]);
+    const routine = await one(
+      `SELECT id, title, weekdays FROM task_routines
+        WHERE user_id=$1
+          AND ($2::uuid = ANY(COALESCE(material_ids, ARRAY[]::uuid[])) OR material_id=$2::uuid)
+        ORDER BY created_at LIMIT 1`,
+      [userId, id],
+    );
     const open = await many(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK} ORDER BY due_date LIMIT 10`, [userId, id]);
     // Doing now: the first one with a range (or a hand-written one). To fill in: a 반복 숙제 day with no range yet.
     const current = open.find((t) => !t.routine_id || t.material_page_to != null) ?? null;
