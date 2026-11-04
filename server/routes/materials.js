@@ -614,7 +614,10 @@ export const scanActions = {
           AND (routine_id IS NULL OR ($3::uuid IS NOT NULL AND routine_id=$3))
           AND NOT completed
           AND ${HOMEWORK}
-          AND due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
+          AND (
+            due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
+            OR ($3::uuid IS NOT NULL AND routine_id=$3 AND material_page_to IS NULL)
+          )
         ORDER BY due_date LIMIT 10`,
       [userId, id, classRow?.routine_id ?? null],
     );
@@ -653,8 +656,8 @@ export const scanActions = {
     ) : null;
     // Only today's due item from that exact linked routine may receive the scanned range.
     const fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
-      WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND t.due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
-        AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, m.id, linkedRoutine.routine_id]) : null;
+      WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
+      ORDER BY (t.due_date < (now() AT TIME ZONE 'Asia/Seoul')::date), t.due_date LIMIT 1`, [userId, m.id, linkedRoutine.routine_id]) : null;
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
