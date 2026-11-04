@@ -100,7 +100,7 @@ export function scanBurst(
   else publishAnimation(title, kind, send);
 }
 
-export function ScanBurstHost() {
+export function ScanBurstHost({ token }: { token?: string } = {}) {
   const [shown, setShown] = useState<{ title: string; kind: AnimationKind; n: number } | null>(null);
   useEffect(() => {
     let n = 0;
@@ -117,13 +117,17 @@ export function ScanBurstHost() {
     let alive = true;
     let timer: ReturnType<typeof setInterval> | undefined;
     const poll = async () => {
-      const path = cursor ? `/api/animations?after=${cursor}` : '/api/animations';
-      const data = await get<{ events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number }>(path).catch(() => null);
+      const data = token
+        ? await fetch(`/calendar/feed/${token}.scan`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'animations', ...(cursor ? { after: cursor } : {}) }),
+          }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as { events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number } | null
+        : await get<{ events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number }>(cursor ? `/api/animations?after=${cursor}` : '/api/animations').catch(() => null);
       if (!alive || !data) return;
       cursor = Math.max(cursor, data.cursor || 0);
       for (const event of data.events ?? []) {
-        // The event listener owns deduplication. Marking it seen here as well
-        // caused the listener to discard every cross-device event.
+        // The event listener owns deduplication; the same event is not replayed locally.
         window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: event.title, kind: event.kind, event_key: event.event_key } }));
       }
     };
