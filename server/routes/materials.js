@@ -635,9 +635,16 @@ export const scanActions = {
     if (to != null && from != null && to < from) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
     if (to == null && !b.note) throw badRequest('어디까지인지(쪽) 또는 숙제 내용을 적어 주세요.');
     const range = to != null ? (from != null && from !== to ? `${from}–${to}${m.progress_unit === 'round' ? '회차' : '쪽'}` : `${to}${m.progress_unit === 'round' ? '회차까지' : '쪽까지'}`) : '';
-    // A 반복 숙제 day waiting for its range: that task gets it (its own day stays).
-    const fill = await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
-      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, m.id]);
+    // Resolve the exact academy routine from the occurrence key; never fill another academy's task.
+    const academyEventId = b.prompt_key?.match(/^academy:([0-9a-f-]{36}):\\d{4}-\\d{2}-\\d{2}$/i)?.[1] ?? null;
+    const linkedRoutine = academyEventId ? await one(
+      'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
+      [userId, academyEventId],
+    ) : null;
+    // Only today's due item from that exact linked routine may receive the scanned range.
+    const fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
+      WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND t.due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
+        AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, m.id, linkedRoutine.routine_id]) : null;
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
@@ -674,8 +681,14 @@ export const scanActions = {
   /** 숙제 없음: this book's next 반복 숙제 day has nothing to do — it is closed without counting. */
   async noHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string | undefined} */ promptKey) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
-    const t = await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
-      WHERE t.user_id=$1 AND t.material_id=$2 AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, id]);
+    const academyEventId = promptKey?.match(/^academy:([0-9a-f-]{36}):\\d{4}-\\d{2}-\\d{2}$/i)?.[1] ?? null;
+    const linkedRoutine = academyEventId ? await one(
+      'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
+      [userId, academyEventId],
+    ) : null;
+    const t = linkedRoutine?.routine_id ? await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
+      WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND t.due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
+        AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, id, linkedRoutine.routine_id]) : null;
     if (!t) throw badRequest('적을 반복 숙제가 없어요.');
     await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
     if (promptKey) await exec(
