@@ -435,7 +435,11 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const handedIn = useRef(false);
   const finishLock = useRef(false);
   const [finishing, setFinishing] = useState(false);
-  useEffect(() => { if (limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); } }, [limit, left, focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [limitNotice, setLimitNotice] = useState(false);
+  useEffect(() => {
+    if (exam && limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); }
+    if (!exam && active.time_limit_minutes && left === 0 && !limitNotice) { setLimitNotice(true); navigator.vibrate?.([300, 150, 300]); }
+  }, [exam, limit, left, focus, active.time_limit_minutes, limitNotice]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
     if (finishLock.current) return;
     finishLock.current = true;
@@ -477,9 +481,10 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       <div className={`run-dial${limit ? ' is-exam' : ''}${limit && left === 0 ? ' over' : ''}`}>
         <svg viewBox="0 0 120 120" aria-hidden><circle className="run-dial__track" cx="60" cy="60" r="54" /><circle className="run-dial__arc" cx="60" cy="60" r="54" style={{ strokeDashoffset: 339.3 * (1 - ring) }} /></svg>
         <div className="run-dial__in"><small>{limit ? '남은 시간' : '공부한 시간'}</small><b>{limit ? fmt(left) : clock}</b>{limit ? <small>제한 {limit}분</small> : null}</div>
+      {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
       </div>
       <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>
-      {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} limit={limit || undefined} finishLabel={limit ? '제출하기' : undefined} onFinish={limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
+      {focus && <FocusMode title={active.title} startedAt={active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {isBook ? (
