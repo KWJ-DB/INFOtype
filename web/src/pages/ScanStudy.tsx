@@ -555,10 +555,10 @@ function HomeworkBlock({ item }: { item: Material }) {
   if (!isSeries && !open) return (
     <div className="hw-card is-next">
       <span className="hw-card__tag">숙제</span>
-      <b>이 책 숙제가 있어요?</b>
+      <b>등록된 숙제가 없어요</b>
       {!!routines?.length && <><small>반복 숙제에 이 책을 넣으면, 찍을 때마다 그날 숙제 범위를 적어요.</small>
         <div className="chips">{routines.map((r) => <button type="button" key={r.id} className="chip" onClick={async () => { const h = await run(() => client.linkRoutine(item.id, r.id)); if (h) { qc.setQueryData(['material-homework', item.id], h); void qc.invalidateQueries({ queryKey: ['tasks'] }); } }}>{r.title}에 넣기</button>)}</div></>}
-      <button type="button" className="btn btn-sm hw-add" onClick={() => setOpen(true)}>한 번만 받은 숙제 적기</button>
+      <button type="button" className="btn btn-sm hw-add" onClick={() => setOpen(true)}>숙제 입력하기</button>
     </div>
   );
   async function save(e: React.FormEvent) {
