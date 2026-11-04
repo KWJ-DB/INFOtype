@@ -114,17 +114,20 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
     window.addEventListener('infotype:scan-burst', on);
     void syncCustomSound();
     let cursor = 0;
+    let initialized = false;
     let alive = true;
     let timer: ReturnType<typeof setInterval> | undefined;
     const poll = async () => {
+      const after = initialized ? cursor : undefined;
       const data = token
         ? await fetch(`/calendar/feed/${token}.scan`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'animations', ...(cursor ? { after: cursor } : {}) }),
+            body: JSON.stringify({ action: 'animations', ...(after !== undefined ? { after } : {}) }),
           }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as { events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number } | null
-        : await get<{ events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number }>(cursor ? `/api/animations?after=${cursor}` : '/api/animations').catch(() => null);
+        : await get<{ events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number }>(after !== undefined ? `/api/animations?after=${after}` : '/api/animations').catch(() => null);
       if (!alive || !data) return;
+      initialized = true;
       cursor = Math.max(cursor, data.cursor || 0);
       for (const event of data.events ?? []) {
         // The event listener owns deduplication; the same event is not replayed locally.
