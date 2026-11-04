@@ -41,7 +41,7 @@ type Client = {
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' }) => Promise<unknown>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null };
-type Homework = { series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
+type Homework = { academy_name?: string | null; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
