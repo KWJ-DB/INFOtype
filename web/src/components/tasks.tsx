@@ -115,7 +115,6 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
             </span>
           )}
           {task.material_range && <span className="task-material-range">범위 {task.material_range}</span>}
-          {task.category && task.category !== '할 일' && <span>{task.category}</span>}
           {task.recurrence && <span className="row" style={{ gap: 3 }}><Repeat size={12} />{RECURRENCE_LABEL[task.recurrence]}</span>}
           {subs.length > 0 && <span className="row" style={{ gap: 3 }}><ListChecks size={12} />{subs.filter((s) => s.done).length}/{subs.length}</span>}
           {(task.project_id || task.assessment_id) && <Link2 size={12} />}
