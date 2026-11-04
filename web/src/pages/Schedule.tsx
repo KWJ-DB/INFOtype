@@ -383,7 +383,7 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
   const clock = (n: number) => fromMinutes(n % 1440);
   const from = clock(block.start ?? 0);
   const to = clock(block.end ?? 0);
-  const isAcademy = block.kind === 'recurring';
+  const isAcademy = block.kind === 'recurring' && block.category === '학원';
   const options = (free.data ?? []).filter((p) => !(target === date && p.period === block.period));
   const [slot, setSlot] = useState({ start: from, end: to });
   const routines = useQuery({ queryKey: ['scan-routines'], queryFn: () => get<{id:string;title:string}[]>('/api/materials/routines-for-scan') });
