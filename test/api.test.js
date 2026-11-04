@@ -1937,7 +1937,7 @@ test('homework: a book task finished by scanning becomes 반복 숙제, and the 
   assert.equal(hw.series.count, 1);
   assert.equal(hw.series.page_to, 22);
   assert.equal(hw.open.length, 0);
-  const next = await c.post(`/api/materials/${book.id}/homework`, { page_from: 23, page_to: 30, due_date: today, prompt_key: hw.prompt_key });
+  const next = await c.post(`/api/materials/${book.id}/homework`, { page_from: 23, page_to: 30, due_date: today, ...(hw.prompt_key ? { prompt_key: hw.prompt_key } : {}) });
   assert.equal(next.status, 201);
   assert.equal(next.data.nth, 2);
   assert.match(next.data.title, /23–30쪽/);
@@ -1971,7 +1971,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal(hw.current, null);
   assert.equal(hw.prompt_done, true, 'the same class prompt stays completed after studying');
   assert.equal(hw.ask, false, 'a second QR scan in the same class does not ask again');
-  assert.notEqual(hw.fill.id, filled.data.id);
+  assert.equal(hw.fill, null, 'tomorrow’s routine task is not shown as today’s homework');
   // Untie: open routine tasks drop the book.
   const rid = (await c.get('/api/tasks/routines')).data.find((x) => x.title === '아키').id;
   assert.equal((await c.patch(`/api/tasks/routines/${rid}`, { material_id: null })).status, 200);
@@ -2023,7 +2023,7 @@ test('숙제 없음: a 반복 숙제 day with no homework is closed from the sca
   const first = hw.fill;
   const after = await c.post(`/api/materials/${book.id}/homework/none`, { prompt_key: hw.prompt_key });
   assert.equal(after.status, 200);
-  assert.ok(after.data.fill && after.data.fill.id !== first.id);
+  assert.equal(after.data.fill, null, 'the next scheduled homework is not exposed before its due day');
   const closed = (await c.get('/api/tasks')).data.find((t) => t.id === first.id);
   assert.equal(closed.completed, true);
   assert.match(closed.title, /숙제 없음$/);
