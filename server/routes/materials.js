@@ -636,7 +636,7 @@ export const scanActions = {
     if (to == null && !b.note) throw badRequest('어디까지인지(쪽) 또는 숙제 내용을 적어 주세요.');
     const range = to != null ? (from != null && from !== to ? `${from}–${to}${m.progress_unit === 'round' ? '회차' : '쪽'}` : `${to}${m.progress_unit === 'round' ? '회차까지' : '쪽까지'}`) : '';
     // Resolve the exact academy routine from the occurrence key; never fill another academy's task.
-    const academyEventId = b.prompt_key?.match(/^academy:([0-9a-f-]{36}):\\d{4}-\\d{2}-\\d{2}$/i)?.[1] ?? null;
+    const academyEventId = b.prompt_key?.match(/^academy:([0-9a-f-]{36}):\d{4}-\d{2}-\d{2}$/i)?.[1] ?? null;
     const linkedRoutine = academyEventId ? await one(
       'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
       [userId, academyEventId],
@@ -681,7 +681,7 @@ export const scanActions = {
   /** 숙제 없음: this book's next 반복 숙제 day has nothing to do — it is closed without counting. */
   async noHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string | undefined} */ promptKey) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
-    const academyEventId = promptKey?.match(/^academy:([0-9a-f-]{36}):\\d{4}-\\d{2}-\\d{2}$/i)?.[1] ?? null;
+    const academyEventId = promptKey?.match(/^academy:([0-9a-f-]{36}):\d{4}-\d{2}-\d{2}$/i)?.[1] ?? null;
     const linkedRoutine = academyEventId ? await one(
       'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
       [userId, academyEventId],
