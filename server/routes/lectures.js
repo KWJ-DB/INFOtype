@@ -56,7 +56,7 @@ router.post('/', async (req, res) => {
 router.get('/metadata/:videoId', async (req, res) => {
   res.setHeader('Cache-Control', 'private, max-age=3600');
   const videoId = String(req.params.videoId || '');
-  if (!/^[\\w-]{6,20}$/.test(videoId)) throw badRequest('유튜브 영상 주소를 확인해 주세요.');
+  if (!/^[\w-]{6,20}$/.test(videoId)) throw badRequest('유튜브 영상 주소를 확인해 주세요.');
   if (!config.youtubeApiKey) return res.json({ available: false, title: '', description: '', chapters: [] });
   const endpoint = new URL('https://www.googleapis.com/youtube/v3/videos');
   endpoint.searchParams.set('part', 'snippet');
@@ -70,8 +70,8 @@ router.get('/metadata/:videoId', async (req, res) => {
     if (!snippet) return res.json({ available: true, title: '', description: '', chapters: [] });
     const description = String(snippet.description || '').slice(0, 10000);
     const chapters = [];
-    for (const line of description.split(/\\r?\\n/)) {
-      const match = line.trim().match(/^(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})\\s+(.+)$/);
+    for (const line of description.split(/\r?\n/)) {
+      const match = line.trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+(.+)$/);
       if (!match) continue;
       const seconds = Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
       const title = match[4].trim().slice(0, 160);
