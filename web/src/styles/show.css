@@ -417,7 +417,7 @@ html body .settings-nav > a[aria-current='page'] { background: var(--blue-soft) 
 
 /* Scan hit must win over the older "no animation" scan rules */
 html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animation: scanLock .55s cubic-bezier(.2,.9,.3,1) both !important; border-color: #34c759 !important; }
-.scan-burst { --bc: #30d158; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(8, 12, 18, .72); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #fff; text-align: center; animation: burstIn 3.8s linear both; pointer-events: none; }
+.scan-burst { --bc: #0a84ff; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(8, 12, 18, .72); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #fff; text-align: center; animation: burstIn 3.8s linear both; pointer-events: none; }
 .scan-burst.is-done { --bc: #0a84ff; }
 .scan-burst.is-homework { --bc: #a855f7; }
 .scan-burst.is-submit { --bc: #0a84ff; }
@@ -783,7 +783,7 @@ html body .run-page__chips button:active { background: color-mix(in srgb, var(--
 
 /* 완료 애니메이션 v3: 애플식 스피너가 돌다가 → 원이 차오르며 결과로. 시작(초록)·제출(파랑, 퍼지는 물결)·가방(주황, 가방이 떨어지고 체크 배지) */
 html body .scan-burst { animation: burstIn 3.8s linear both; }
-html body .scan-burst.is-start { --bc: #30d158; }
+html body .scan-burst.is-start { --bc: #0a84ff !important; }
 html body .scan-burst.is-done { --bc: #0a84ff !important; }
 html body .scan-burst.is-homework { --bc: #a855f7; }
 html body .scan-burst.is-submit { --bc: #0a84ff !important; }
