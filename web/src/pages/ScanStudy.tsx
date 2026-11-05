@@ -441,19 +441,14 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     if (finishLock.current) return;
     finishLock.current = true;
     setFinishing(true);
-    const [exam, homeworkBefore] = await Promise.all([
-      get<{ id: string; material_id: string | null }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined),
-      client.homework(active.material_id).catch(() => null),
-    ]);
+    const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams')
+      .then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
     if (r) {
       for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
-      // Decide only when this sitting is submitted: the saved page must reach
-      // the assigned homework end page. Old progress must not turn a plain submit
-      // into a false homework-completed result.
-      const homeworkEnd = homeworkBefore?.current?.material_page_to ?? homeworkBefore?.open?.[0]?.material_page_to;
-      const savedProgress = (r as { page_to?: number }).page_to ?? body.page_to ?? active.pages_done ?? null;
-      const homeworkCompleted = homeworkEnd != null && savedProgress != null && savedProgress >= homeworkEnd;
+      // The server decides homework completion from the task rows it actually
+      // completed during this save. Do not infer it from a stale client-side poll.
+      const homeworkCompleted = Boolean((r as { homework?: { title: string; count: number } | null }).homework);
       // A mock exam goes straight on to OMR grading.
       const examId = (active as Active & { mock_exam?: { id: string } }).mock_exam?.id ?? exam?.id;
       if (examId) { window.location.assign(`/mock-exams?grade=${encodeURIComponent(examId)}`); return; }
