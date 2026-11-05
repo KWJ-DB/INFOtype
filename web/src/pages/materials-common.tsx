@@ -136,11 +136,16 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   async function finish(body: { page_to?: number; done?: boolean }) {
+    const homeworkBefore = active.kind === 'book'
+      ? await get<{ current?: { material_page_to?: number | null } | null; open?: { material_page_to?: number | null }[] }>(`/api/materials/${active.material_id}/homework`).catch(() => null)
+      : null;
     const r = await run(() => post<{ minutes: number; done: boolean; homework?: { title: string; count: number } | null }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
     if (r) {
       for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
-      // The pad's finish dialog must announce locally as well as to the other device.
-      scanBurst(active.title, r.homework ? 'homework' : 'submit');
+      const homeworkEnd = homeworkBefore?.current?.material_page_to ?? homeworkBefore?.open?.[0]?.material_page_to;
+      const homeworkCompleted = homeworkEnd != null && body.page_to != null && body.page_to >= homeworkEnd;
+      // Publish one account-wide result so both phone and pad show the same blue/purple animation.
+      scanBurst(active.title, homeworkCompleted ? 'homework' : 'submit', (event) => post('/api/animations', event));
       onClose();
     }
   }
