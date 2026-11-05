@@ -29,10 +29,11 @@ export function youtube(url: string): { id: string; start: number; shorts: boole
 export const isUrl = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
 
 /** A YouTube video played right on the page (privacy-enhanced mode), or a plain link for other video sites. */
-export function VideoEmbed({ url }: { url: string }) {
+export function VideoEmbed({ url, startAt }: { url: string; startAt?: number }) {
   const yt = youtube(url);
   if (!yt) return <Bookmark url={url} />;
-  const src = `https://www.youtube-nocookie.com/embed/${yt.id}?rel=0&modestbranding=1${yt.start ? `&start=${yt.start}` : ''}`;
+  const start = startAt ?? yt.start;
+  const src = `https://www.youtube-nocookie.com/embed/${yt.id}?rel=0&modestbranding=1&playsinline=1${start ? `&start=${start}` : ''}`;
   return (
     <div className={`video ${yt.shorts ? 'is-shorts' : ''}`}>
       <iframe src={src} title="YouTube 영상" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
