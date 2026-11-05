@@ -620,6 +620,8 @@ export const scanActions = {
       `SELECT
           'academy:' || e.id::text || ':' || (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
           e.title AS academy_name,
+          e.start_time::text AS academy_start_time,
+          (e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time) AS academy_started,
           l.routine_id
        FROM recurring_events e
        JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
@@ -632,7 +634,6 @@ export const scanActions = {
        ) AND r.user_id=e.user_id
        WHERE e.user_id=$1 AND e.category='학원'
          AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
-         AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
          AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
          AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
          AND NOT EXISTS (
@@ -643,7 +644,11 @@ export const scanActions = {
               AND w.start_time::time < e.end_time::time
               AND w.end_time::time > e.start_time::time
          )
-       ORDER BY e.start_time DESC LIMIT 1`,
+       ORDER BY
+         CASE WHEN e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time THEN 0 ELSE 1 END,
+         CASE WHEN e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time THEN e.start_time::time END DESC,
+         CASE WHEN e.start_time::time > (now() AT TIME ZONE 'Asia/Seoul')::time THEN e.start_time::time END ASC
+       LIMIT 1`,
       [userId],
     );
     const promptDone = classRow ? await one(
@@ -674,8 +679,9 @@ export const scanActions = {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
       series: series ?? null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
-      current, fill, academy_name: classRow?.academy_name ?? null, prompt_key: promptKey, prompt_done: promptCompleted,
-      can_enter_next: Boolean(promptKey), ask: Boolean(promptKey && !promptCompleted),
+      current, fill, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null,
+      academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
+      can_enter_next: Boolean(promptKey && classRow?.academy_started), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
     };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
