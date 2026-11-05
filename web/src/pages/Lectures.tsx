@@ -7,8 +7,6 @@ import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../compon
 import { VideoEmbed, youtube } from '../components/media';
 import { DateInput } from '../components/DateTimeInput';
 
-type YouTubeMetadata = { available: boolean; title: string; description: string; chapters: { start: number; title: string }[] };
-
 export type Lecture = { id: string; title: string; url: string; academy: string; subject: string; lecture_date: string | null; note: string; watched: boolean; created_at: string };
 
 /** Academy lectures (YouTube links) to watch again. Reading uses the signed-in session; protected changes still use the passkey policy. */
@@ -38,16 +36,6 @@ export default function Lectures() {
   }, [data]);
   const shown = filter ? groups.filter(([k]) => k === filter) : groups;
   const current = data?.find((l) => l.id === openId) ?? null;
-  const currentYoutube = current ? youtube(current.url) : null;
-  const metadataQuery = useQuery({
-    queryKey: ['lecture-youtube-metadata', current?.id],
-    queryFn: () => get<YouTubeMetadata>(`/api/lectures/metadata/${currentYoutube!.id}`),
-    enabled: !!currentYoutube,
-    staleTime: 24 * 60 * 60 * 1000,
-    retry: 1,
-  });
-  const [chapterSelection, setChapterSelection] = useState<{ id: string; start: number } | null>(null);
-  const activeStart = chapterSelection?.id === current?.id ? chapterSelection.start : undefined;
   const setCache = (row: Lecture) => qc.setQueryData<Lecture[]>(['lectures'], (old) => old?.map((l) => (l.id === row.id ? row : l)));
 
   if (isLoading || (isFetching && !data)) return <div className="page"><Skeleton h={40} w={240} /><Skeleton h={360} /></div>;
@@ -113,7 +101,7 @@ export default function Lectures() {
             <div className="lecture-back"><button className="btn btn-sm btn-ghost" onClick={() => setOpenId(null)}><ChevronLeft /> 강의 목록</button></div>
             {current && (
               <section className="lecture-player">
-                <VideoEmbed url={current.url} startAt={activeStart} />
+                <VideoEmbed url={current.url} />
                 <div className="lecture-info">
                   <div className="between">
                     <h2>{current.title || '제목 없는 강의'}</h2>
@@ -123,29 +111,6 @@ export default function Lectures() {
                     }}>{current.watched ? <><CheckCircle2 /> 봤어요</> : <><Circle /> 다 봤어요</>}</button>
                   </div>
                   <p className="small muted">{[current.academy, current.subject, current.lecture_date && shortDate(current.lecture_date)].filter(Boolean).join(' · ') || '정보 없음'}</p>
-                  {metadataQuery.isLoading ? (
-                    <p className="small muted">유튜브 설명과 타임라인을 불러오는 중이에요.</p>
-                  ) : metadataQuery.data?.available ? (
-                    <section className="panel stack" aria-label="영상 설명과 타임라인">
-                      <h3>영상 설명</h3>
-                      {metadataQuery.data.description ? <p className="small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{metadataQuery.data.description}</p> : <p className="small muted">등록된 영상 설명이 없어요.</p>}
-                      {metadataQuery.data.chapters.length > 0 && <>
-                        <h3>타임라인</h3>
-                        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                          {metadataQuery.data.chapters.map((chapter) => <button key={chapter.start} type="button" className={activeStart === chapter.start ? 'btn btn-primary btn-sm' : 'btn btn-sm'} onClick={() => setChapterSelection({ id: current.id, start: chapter.start })}>
-                            {Math.floor(chapter.start / 60)}:{String(chapter.start % 60).padStart(2, '0')} · {chapter.title}
-                          </button>)}
-                        </div>
-                      </>}
-                    </section>
-                  ) : metadataQuery.error ? (
-                    <div className="small muted">
-                      유튜브 설명을 불러오지 못했어요.
-                      <button type="button" className="btn btn-sm" onClick={() => metadataQuery.refetch()}>다시 불러오기</button>
-                    </div>
-                  ) : (
-                    <p className="small muted">영상 설명·타임라인을 표시하려면 서버에 YouTube Data API 키(YOUTUBE_API_KEY)를 설정해야 해요.</p>
-                  )}
                   <NoteBox key={current.id} lecture={current} onSaved={setCache} />
                   <div className="row">
                     <a className="btn btn-sm" href={current.url} target="_blank" rel="noopener noreferrer">유튜브에서 열기</a>
