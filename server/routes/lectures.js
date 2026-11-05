@@ -4,7 +4,6 @@ import { buildSet, exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDateOrNull, zText } from '../lib/validate.js';
-import { config } from '../config.js';
 
 const router = Router();
 
@@ -50,37 +49,6 @@ router.post('/', async (req, res) => {
     ));
   }
   res.status(201).json(Array.isArray(req.body?.items) ? rows : rows[0]);
-});
-
-/** Public YouTube metadata for a saved lecture. The API key stays on the server. */
-router.get('/metadata/:videoId', async (req, res) => {
-  res.setHeader('Cache-Control', 'private, max-age=3600');
-  const videoId = String(req.params.videoId || '');
-  if (!/^[\w-]{6,20}$/.test(videoId)) throw badRequest('유튜브 영상 주소를 확인해 주세요.');
-  if (!config.youtubeApiKey) return res.json({ available: false, title: '', description: '', chapters: [] });
-  const endpoint = new URL('https://www.googleapis.com/youtube/v3/videos');
-  endpoint.searchParams.set('part', 'snippet');
-  endpoint.searchParams.set('id', videoId);
-  endpoint.searchParams.set('key', config.youtubeApiKey);
-  try {
-    const response = await fetch(endpoint, { signal: AbortSignal.timeout(7000) });
-    if (!response.ok) return res.status(502).json({ error: '유튜브 설명을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' });
-    const payload = /** @type {{ items?: { snippet?: { title?: string; description?: string } }[] }} */ (await response.json());
-    const snippet = payload.items?.[0]?.snippet;
-    if (!snippet) return res.json({ available: true, title: '', description: '', chapters: [] });
-    const description = String(snippet.description || '').slice(0, 10000);
-    const chapters = [];
-    for (const line of description.split(/\r?\n/)) {
-      const match = line.trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+(.+)$/);
-      if (!match) continue;
-      const seconds = Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-      const title = match[4].trim().slice(0, 160);
-      if (title && (!chapters.length || seconds > chapters[chapters.length - 1].start)) chapters.push({ start: seconds, title });
-    }
-    return res.json({ available: true, title: String(snippet.title || '').slice(0, 200), description, chapters: chapters.slice(0, 100) });
-  } catch {
-    return res.status(502).json({ error: '유튜브 정보를 연결하지 못했어요. 잠시 후 다시 시도해 주세요.' });
-  }
 });
 
 router.patch('/:id', async (req, res) => {
