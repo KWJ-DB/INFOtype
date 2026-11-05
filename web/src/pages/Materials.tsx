@@ -1573,7 +1573,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                 <button type="button" className="btn btn-sm btn-primary" disabled={!selectedItems.length || !bulkTarget || Boolean(busyAction)} onClick={() => void moveSelectedItems()}>{busyAction === 'bulk-move' ? '이동 중…' : '선택 자료 이동'}</button>
                 <button type="button" className="btn btn-sm btn-ghost" disabled={!selectedItems.length} onClick={() => setSelectedItems([])}>선택 해제</button>
               </div>}
-              {Object.entries((contents ?? []).reduce<Record<string, typeof contents>>((groups, item) => {
+              {Object.entries((contents ?? []).reduce<Record<string, NonNullable<typeof contents>>>((groups, item) => {
                 const key = item.subject?.trim() || '과목 미지정';
                 (groups[key] ??= []).push(item);
                 return groups;
