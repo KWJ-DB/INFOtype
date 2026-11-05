@@ -138,6 +138,11 @@ export default function Lectures() {
                         </div>
                       </>}
                     </section>
+                  ) : metadataQuery.error ? (
+                    <div className="small muted">
+                      유튜브 설명을 불러오지 못했어요.
+                      <button type="button" className="btn btn-sm" onClick={() => metadataQuery.refetch()}>다시 불러오기</button>
+                    </div>
                   ) : (
                     <p className="small muted">영상 설명·타임라인을 표시하려면 서버에 YouTube Data API 키(YOUTUBE_API_KEY)를 설정해야 해요.</p>
                   )}
