@@ -7,6 +7,8 @@ import { Dialog, Empty, Field, Skeleton, useAction, useConfirm } from '../compon
 import { VideoEmbed, youtube } from '../components/media';
 import { DateInput } from '../components/DateTimeInput';
 
+type YouTubeMetadata = { available: boolean; title: string; description: string; chapters: { start: number; title: string }[] };
+
 export type Lecture = { id: string; title: string; url: string; academy: string; subject: string; lecture_date: string | null; note: string; watched: boolean; created_at: string };
 
 /** Academy lectures (YouTube links) to watch again. Reading uses the signed-in session; protected changes still use the passkey policy. */
@@ -36,6 +38,16 @@ export default function Lectures() {
   }, [data]);
   const shown = filter ? groups.filter(([k]) => k === filter) : groups;
   const current = data?.find((l) => l.id === openId) ?? null;
+  const currentYoutube = current ? youtube(current.url) : null;
+  const metadataQuery = useQuery({
+    queryKey: ['lecture-youtube-metadata', current?.id],
+    queryFn: () => get<YouTubeMetadata>(`/api/lectures/metadata/${currentYoutube!.id}`),
+    enabled: !!currentYoutube,
+    staleTime: 24 * 60 * 60 * 1000,
+    retry: 1,
+  });
+  const [chapterSelection, setChapterSelection] = useState<{ id: string; start: number } | null>(null);
+  const activeStart = chapterSelection?.id === current?.id ? chapterSelection.start : undefined;
   const setCache = (row: Lecture) => qc.setQueryData<Lecture[]>(['lectures'], (old) => old?.map((l) => (l.id === row.id ? row : l)));
 
   if (isLoading || (isFetching && !data)) return <div className="page"><Skeleton h={40} w={240} /><Skeleton h={360} /></div>;
@@ -101,7 +113,7 @@ export default function Lectures() {
             <div className="lecture-back"><button className="btn btn-sm btn-ghost" onClick={() => setOpenId(null)}><ChevronLeft /> 강의 목록</button></div>
             {current && (
               <section className="lecture-player">
-                <VideoEmbed url={current.url} />
+                <VideoEmbed url={current.url} startAt={activeStart} />
                 <div className="lecture-info">
                   <div className="between">
                     <h2>{current.title || '제목 없는 강의'}</h2>
