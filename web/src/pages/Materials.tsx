@@ -1555,6 +1555,15 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
               </div>
             )}
             <div className="folder-detail-items">
+              {(contents?.length ?? 0) > 0 && <div className="folder-partition-summary">
+                {Object.entries((contents ?? []).reduce<Record<string, number>>((groups, item) => {
+                  const key = item.subject?.trim() || '과목 미지정';
+                  groups[key] = (groups[key] ?? 0) + 1;
+                  return groups;
+                }, {})).sort(([a], [b]) => a.localeCompare(b, 'ko')).map(([name, count]) => (
+                  <span className="folder-partition-chip" key={name}><b>{name}</b><small>{count}개</small></span>
+                ))}
+              </div>}
               {(contents?.length ?? 0) > 0 && <div className="row-wrap folder-bulk-actions">
                 <span className="small muted">{selectedItems.length}개 선택</span>
                 <select className="input" style={{ maxWidth: 190 }} value={bulkTarget} onChange={(e) => setBulkTarget(e.target.value)} aria-label="선택 자료를 옮길 파일">
@@ -1564,7 +1573,14 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                 <button type="button" className="btn btn-sm btn-primary" disabled={!selectedItems.length || !bulkTarget || Boolean(busyAction)} onClick={() => void moveSelectedItems()}>{busyAction === 'bulk-move' ? '이동 중…' : '선택 자료 이동'}</button>
                 <button type="button" className="btn btn-sm btn-ghost" disabled={!selectedItems.length} onClick={() => setSelectedItems([])}>선택 해제</button>
               </div>}
-              {(contents ?? []).map((item) => {
+              {Object.entries((contents ?? []).reduce<Record<string, typeof contents>>((groups, item) => {
+                const key = item.subject?.trim() || '과목 미지정';
+                (groups[key] ??= []).push(item);
+                return groups;
+              }, {})).sort(([a], [b]) => a.localeCompare(b, 'ko')).map(([partition, partitionItems]) => (
+                <section className="folder-subject-partition" key={partition}>
+                  <header className="folder-subject-partition-head"><b>{partition}</b><span>{partitionItems?.length ?? 0}개</span></header>
+                  {(partitionItems ?? []).map((item) => {
                 const edit = itemEdits[item.id] ?? { note: item.folder_note ?? '' };
                 const otherFolders = (folders ?? []).filter((folder) => folder.id !== selectedId);
                 return (
@@ -1587,12 +1603,14 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => void removeItem(item.id)} disabled={Boolean(busyAction)} aria-label={item.title + ' 파일에서 빼기'}><X size={14} /></button>
                 </div>
                 );
-              })}
+                  })}
+                </section>
+              ))}
               {!contents?.length && <p className="small muted">아직 이 파일에 넣은 자료가 없어요.</p>}
             </div>
             <div className="folder-attach">
               <b>기존 자료 전체 목록에 넣기</b>
-              <small className="muted">칸막이 없는 L자파일 전체에 자료를 넣어요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
+              <small className="muted">자료는 과목별 칸막이로 자동 정리돼요. 과목이 없는 자료는 ‘과목 미지정’에 모여요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
               <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="자료 이름·과목·바코드 검색" />
               <div className="folder-material-options">
                 {available.slice(0, 120).map((item) => (
