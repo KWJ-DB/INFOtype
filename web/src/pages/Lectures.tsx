@@ -123,6 +123,24 @@ export default function Lectures() {
                     }}>{current.watched ? <><CheckCircle2 /> 봤어요</> : <><Circle /> 다 봤어요</>}</button>
                   </div>
                   <p className="small muted">{[current.academy, current.subject, current.lecture_date && shortDate(current.lecture_date)].filter(Boolean).join(' · ') || '정보 없음'}</p>
+                  {metadataQuery.isLoading ? (
+                    <p className="small muted">유튜브 설명과 타임라인을 불러오는 중이에요.</p>
+                  ) : metadataQuery.data?.available ? (
+                    <section className="panel stack" aria-label="영상 설명과 타임라인">
+                      <h3>영상 설명</h3>
+                      {metadataQuery.data.description ? <p className="small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{metadataQuery.data.description}</p> : <p className="small muted">등록된 영상 설명이 없어요.</p>}
+                      {metadataQuery.data.chapters.length > 0 && <>
+                        <h3>타임라인</h3>
+                        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                          {metadataQuery.data.chapters.map((chapter) => <button key={chapter.start} type="button" className={activeStart === chapter.start ? 'btn btn-primary btn-sm' : 'btn btn-sm'} onClick={() => setChapterSelection({ id: current.id, start: chapter.start })}>
+                            {Math.floor(chapter.start / 60)}:{String(chapter.start % 60).padStart(2, '0')} · {chapter.title}
+                          </button>)}
+                        </div>
+                      </>}
+                    </section>
+                  ) : (
+                    <p className="small muted">영상 설명·타임라인을 표시하려면 서버에 YouTube Data API 키(YOUTUBE_API_KEY)를 설정해야 해요.</p>
+                  )}
                   <NoteBox key={current.id} lecture={current} onSaved={setCache} />
                   <div className="row">
                     <a className="btn btn-sm" href={current.url} target="_blank" rel="noopener noreferrer">유튜브에서 열기</a>
