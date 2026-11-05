@@ -41,7 +41,7 @@ type Client = {
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' }) => Promise<unknown>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null };
-type Homework = { academy_name?: string | null; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
+type Homework = { academy_name?: string | null; academy_start_time?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -545,6 +545,22 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <small>학원 시작 시간이 지났어요. 이전 숙제를 완료했나요?</small>
         <button type="button" className="btn btn-primary btn-block" onClick={async () => { const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true })); if (r) { await refetch(); setOpen(true); } }}>완료했어요 · 다음 숙제 입력</button>
         <button type="button" className="btn btn-ghost btn-block" onClick={() => { setKeepPrevious(true); }}>아직 안 했어요 · 기존 숙제 유지</button>
+      </div>
+    );
+  }
+  // Before the linked academy starts, show its exact assigned homework range first.
+  // Only after that show the "class hasn't started" notice; never ask for input early.
+  if (hw.academy_name && !hw.can_enter_next && (hw.current || hw.fill)) {
+    const task = hw.current ?? hw.fill!;
+    const range = task.material_page_from != null || task.material_page_to != null
+      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${task.material_page_from ?? task.material_page_to}–${task.material_page_to ?? task.material_page_from}`
+      : '';
+    return (
+      <div className="hw-card is-open">
+        <span className="hw-card__tag">{hw.academy_name}{hw.routine?.title ? ` · ${hw.routine.title}` : ''}</span>
+        <b>{task.title}</b>
+        {range && <small>연결된 숙제 범위 · {range}</small>}
+        <small>학원 시작 시간 전이에요{hw.academy_start_time ? ` · 시작 ${hw.academy_start_time.slice(0,5)}` : ''}. 시작 후 숙제 입력이 가능해요.</small>
       </div>
     );
   }
