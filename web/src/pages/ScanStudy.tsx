@@ -434,7 +434,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const [finishing, setFinishing] = useState(false);
   const [limitNotice, setLimitNotice] = useState(false);
   useEffect(() => {
-    if (exam && limit && left === 0 && !focus && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); }
+    if (exam && limit && left === 0 && !handedIn.current) { handedIn.current = true; navigator.vibrate?.([300, 150, 300]); void finish({ done: true }); }
     if (!exam && active.time_limit_minutes && left === 0 && !limitNotice) { setLimitNotice(true); navigator.vibrate?.([300, 150, 300]); }
   }, [exam, limit, left, focus, active.time_limit_minutes, limitNotice]); // eslint-disable-line react-hooks/exhaustive-deps
   async function finish(body: { page_to?: number; done?: boolean }) {
