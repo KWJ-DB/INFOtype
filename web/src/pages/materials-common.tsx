@@ -106,9 +106,11 @@ export function ActiveSittingBar() {
   const [finishing, setFinishing] = useState(false);
   useEffect(() => { if (!active) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [active]);
   if (!active || onScanPage) return null;
-  const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
+  const clockStart = active.mock_exam?.started_at ?? active.started_at;
+  const sec = Math.max(0, Math.floor((now - Date.parse(clockStart)) / 1000));
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-  const remaining = active.time_limit_minutes == null ? null : Math.max(0, active.time_limit_minutes * 60 - sec);
+  const timeLimit = active.mock_exam?.duration_minutes ?? active.time_limit_minutes ?? null;
+  const remaining = timeLimit == null ? null : Math.max(0, timeLimit * 60 - sec);
   const limitClock = remaining == null ? null : `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
   return (
     <>
