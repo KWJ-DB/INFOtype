@@ -523,7 +523,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
-  const [due, setDue] = useState('');
   const [saved, setSaved] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   // The academy name (not the timetable row ID or study duration) identifies the class.
@@ -536,7 +535,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   if (hw.current && hw.ask && !open && !keepPrevious) {
     const t = hw.current;
     return (
-      <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{dayLabel(t.due_date)}까지{hw.series ? ` · ${hw.series.count + 1}번째` : ''}</small>
+      <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{hw.series ? `${hw.series.count + 1}번째 반복 숙제` : '연결된 반복 숙제'}</small>
         <small>학원 시작 시간이 지났어요. 이전 숙제를 완료했나요?</small>
         <button type="button" className="btn btn-primary btn-block" onClick={async () => { const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true })); if (r) { await refetch(); setOpen(true); } }}>완료했어요 · 다음 숙제 입력</button>
         <button type="button" className="btn btn-ghost btn-block" onClick={() => { setKeepPrevious(true); }}>아직 안 했어요 · 기존 숙제 유지</button>
@@ -578,7 +577,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
       <b>{t.title}</b>
       {range && <small>해야 할 범위 · {range}</small>}
-      <small>{dayLabel(t.due_date)}까지 · 이 숙제를 이어서 진행해 주세요.</small>
+      <small>등록된 범위를 이어서 진행해 주세요.</small>
     </div>;
   }
   if (!open && (hw.routine || hw.series || fill) && hw.can_enter_next === false) {
@@ -616,7 +615,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : (due || hw?.academy_date || tomorrowKST()), note: note.trim() || undefined, prompt_key: promptKey }));
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, note: note.trim() || undefined, prompt_key: promptKey }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
@@ -628,7 +627,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   return (
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
       
-      <b>{hw.academy_name && !hw.academy_started && hw.academy_date ? `${hw.academy_name} · ${dayLabel(hw.academy_date)} 숙제 범위를 미리 적어요` : fill ? `${dayLabel(fill.due_date)} 숙제 범위를 적어요` : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
+      <b>{hw.academy_name && !hw.academy_started && hw.academy_date ? `${hw.academy_name} · 연결된 반복 숙제 범위를 입력해요` : fill ? '연결된 반복 숙제 범위를 입력해요' : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
       {hw.series?.last_title && <small>지난번 · {hw.series.last_title}</small>}
       {isBook && (
         <div className="hw-range">
@@ -638,7 +637,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         </div>
       )}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
-      {!fill && <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due || hw.academy_date || tomorrowKST()} onChange={(e) => setDue(e.target.value || hw.academy_date || tomorrowKST())} /></label>}
       <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
