@@ -731,7 +731,10 @@ export const scanActions = {
         LIMIT 1`,
       [userId, id, classRow.routine_id, classRow.academy_date],
     ) : null;
-    const promptCompleted = Boolean(promptDone || registeredRange);
+    // Before class, a registered range remains visible and suppresses re-entry.
+    // After class starts, once that linked task is completed, allow the next homework range.
+    const completedBeforeClass = Boolean(registeredRange && !classRow?.academy_started);
+    const promptCompleted = Boolean(completedBeforeClass || (registeredRange && !registeredRange.completed) || (promptDone && !(classRow?.academy_started && registeredRange?.completed)));
     return {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
