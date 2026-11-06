@@ -2032,6 +2032,25 @@ test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당
   assert.equal(beforeClass.prompt_done, true);
   assert.equal(beforeClass.registered?.id, mondayTask.id);
   assert.equal(beforeClass.registered?.material_page_to, 20);
+
+  // "숙제 없음" must close the linked Monday task even when it is still
+  // in the future relative to today but precedes Tuesday's academy class.
+  const academy2 = (await c.post('/api/recurring-events', {
+    title: '화요일 영어학원 2', category: '학원', weekday: 2, start_time: '20:00', end_time: '21:00',
+  })).data;
+  const book2 = (await c.post('/api/materials', { kind: 'book', title: '영어 보조 교재', pages_total: 100 })).data;
+  const routine2 = (await c.post('/api/tasks/routines', {
+    title: '영어 보조 반복 숙제', weekdays: [1], material_id: book2.id,
+  })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${academy2.id}`, { routine_id: routine2.id })).status, 200);
+  const hw2 = (await c.get(`/api/materials/${book2.id}/homework`)).data;
+  const mondayTask2 = hw2.fill;
+  assert.ok(mondayTask2);
+  const none = await c.post(`/api/materials/${book2.id}/homework/none`, { prompt_key: hw2.prompt_key });
+  assert.equal(none.status, 200, 'future Monday routine item can be closed for Tuesday academy');
+  const closed2 = (await c.get('/api/tasks')).data.find((item) => item.id === mondayTask2.id);
+  assert.equal(closed2.completed, true);
+  assert.match(closed2.title, /숙제 없음$/);
 });
 
 test('반복 숙제 with several books: one task per book each day, each filled in by scanning its own book', async () => {
