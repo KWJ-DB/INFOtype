@@ -614,35 +614,40 @@ export const scanActions = {
         ORDER BY created_at LIMIT 1`,
       [userId, id],
     );
-    // QR is the trigger. A scan before today's academy start gets no homework prompt.
-    // The key identifies the exact class occurrence, so each book is prompted only once per class.
+    // Find the nearest linked academy occurrence, not only today's weekday.
+    // This lets the student enter next Tuesday's homework in advance when scanning today.
     const classRow = await one(
-      `SELECT
-          'academy:' || e.id::text || ':' || (now() AT TIME ZONE 'Asia/Seoul')::date::text AS prompt_key,
+      `WITH candidates AS (
+         SELECT e.*, l.routine_id,
+                ((now() AT TIME ZONE 'Asia/Seoul')::date
+                  + ((e.weekday - EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int + 7) % 7)
+                  + CASE WHEN ((e.weekday - EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int + 7) % 7)=0
+                              AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
+                         THEN 7 ELSE 0 END)::date AS class_date
+           FROM recurring_events e
+           JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
+           JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
+          WHERE e.user_id=$1 AND e.category='학원'
+       )
+       SELECT
+          'academy:' || e.id::text || ':' || e.class_date::text AS prompt_key,
           e.title AS academy_name,
           e.start_time::text AS academy_start_time,
-          (e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time) AS academy_started,
-          l.routine_id
-       FROM recurring_events e
-       JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
-       JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
-       WHERE e.user_id=$1 AND e.category='학원'
-         AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
-         AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
-         AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
-         AND NOT EXISTS (
-           SELECT 1 FROM weekly_schedule_entries w
-            WHERE w.user_id=e.user_id
-              AND w.date=(now() AT TIME ZONE 'Asia/Seoul')::date
-              AND w.category='휴강'
-              AND w.start_time::time < e.end_time::time
-              AND w.end_time::time > e.start_time::time
-         )
-       ORDER BY
-         CASE WHEN e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time THEN 0 ELSE 1 END,
-         CASE WHEN e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time THEN e.start_time::time END DESC,
-         CASE WHEN e.start_time::time > (now() AT TIME ZONE 'Asia/Seoul')::time THEN e.start_time::time END ASC
-       LIMIT 1`,
+          e.class_date::text AS academy_date,
+          (e.class_date=(now() AT TIME ZONE 'Asia/Seoul')::date
+             AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time) AS academy_started,
+          e.routine_id
+         FROM candidates e
+        WHERE (e.valid_from IS NULL OR e.valid_from <= e.class_date)
+          AND (e.valid_until IS NULL OR e.valid_until >= e.class_date)
+          AND NOT EXISTS (
+            SELECT 1 FROM weekly_schedule_entries w
+             WHERE w.user_id=e.user_id AND w.date=e.class_date AND w.category='휴강'
+               AND w.start_time::time < e.end_time::time
+               AND w.end_time::time > e.start_time::time
+          )
+        ORDER BY e.class_date, e.start_time::time
+        LIMIT 1`,
       [userId],
     );
     const promptDone = classRow ? await one(
@@ -662,10 +667,10 @@ export const scanActions = {
           AND NOT completed
           AND ${HOMEWORK}
           AND (
-            due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
+            due_date <= COALESCE($4::date, (now() AT TIME ZONE 'Asia/Seoul')::date)
           )
         ORDER BY due_date LIMIT 10`,
-      [userId, id, classRow?.routine_id ?? null],
+      [userId, id, classRow?.routine_id ?? null, classRow?.academy_date ?? null],
     );
     const current = open.find((t) => t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
@@ -673,9 +678,9 @@ export const scanActions = {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
       series: series ?? null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
-      current, fill, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null,
+      current, fill, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
       academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
-      can_enter_next: Boolean(promptKey && classRow?.academy_started), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
+      can_enter_next: Boolean(promptKey), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
     };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
@@ -701,10 +706,12 @@ export const scanActions = {
       'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
       [userId, academyEventId],
     ) : null;
-    // Only today's due item from that exact linked routine may receive the scanned range.
+    const occurrenceDate = b.prompt_key?.match(/^academy:[0-9a-f-]{36}:(\\d{4}-\\d{2}-\\d{2})$/i)?.[1] ?? b.due_date ?? null;
+    // Fill only the unassigned task for this exact academy occurrence; never another academy's homework.
     const fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
-      ORDER BY (t.due_date < (now() AT TIME ZONE 'Asia/Seoul')::date), t.due_date LIMIT 1`, [userId, m.id, linkedRoutine.routine_id]) : null;
+        AND ($4::date IS NULL OR t.due_date=$4::date)
+      ORDER BY t.due_date LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
@@ -719,9 +726,9 @@ export const scanActions = {
     if (!b.due_date) throw badRequest('언제까지인지 정해 주세요.');
     const tid = uuid();
     await exec(
-      `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,material_page_from,material_page_to,all_day,created_at,updated_at)
-       VALUES($1,$2,$3,'반복 숙제',$4,NULL,30,$5,'normal',$6,ARRAY[$6]::uuid[],$7,$8,true,now(),now())`,
-      [tid, userId, title, b.due_date, m.subject || '숙제', m.id, to != null ? (from ?? to) : null, to],
+      `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,routine_id,material_page_from,material_page_to,all_day,created_at,updated_at)
+       VALUES($1,$2,$3,'반복 숙제',$4,NULL,30,$5,'normal',$6,ARRAY[$6]::uuid[],$7,$8,$9,true,now(),now())`,
+      [tid, userId, title, occurrenceDate ?? b.due_date, m.subject || '숙제', m.id, linkedRoutine?.routine_id ?? null, to != null ? (from ?? to) : null, to],
     );
     const row = await saveHomeworkSeries(userId, m.id, null, 0, title);
     if (b.prompt_key) await exec(
