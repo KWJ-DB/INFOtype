@@ -824,7 +824,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         <Field label={isBook ? '책 이름' : d.kind === 'print' ? '프린트 이름' : '자료 이름'}><input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={200} placeholder={isBook ? '쎈 수학 3-2' : d.kind === 'print' ? '수학 3단원 형성평가' : '수학 자료집'} /></Field>
         <div className="grid-2">
           <Field label="과목"><input className="input" value={d.subject ?? ''} onChange={(e) => set('subject', e.target.value)} maxLength={40} placeholder="수학" /></Field>
-          <Field label="보관 위치"><LocationPicker value={d.location ?? ''} onChange={(v) => set('location', v)} /></Field>
+          <Field label="보관 위치"><LocationPicker value={d.location ?? ''} onChange={(v) => set('location', v)} includeLFile={d.kind === 'print'} /></Field>
         </div>
         {isBook && (
           <div className="grid-2">
@@ -1759,14 +1759,14 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
  * 보관 위치: pick one of the saved places (파란 파일, 책장 2칸 …) or add a new one, which is kept for next time.
  * The list is the saved places plus any place already used in 자료함.
  */
-function LocationPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function LocationPicker({ value, onChange, includeLFile = false }: { value: string; onChange: (v: string) => void; includeLFile?: boolean }) {
   const { settings, refresh } = useSession();
   const run = useAction();
   const { data: items } = useQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials') });
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const saved = settings.materialLocations ?? [];
-  const options = [...new Set([...saved, ...(items ?? []).map((m) => m.location).filter(Boolean), ...(value ? [value] : [])])];
+  const options = [...new Set([...saved, ...(includeLFile ? ['L자파일'] : []), ...(items ?? []).map((m) => m.location).filter(Boolean), ...(value ? [value] : [])])];
 
   async function add() {
     const v = name.trim();
