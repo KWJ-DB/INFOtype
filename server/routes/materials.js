@@ -731,13 +731,23 @@ export const scanActions = {
         LIMIT 1`,
       [userId, id, classRow.routine_id, classRow.academy_date],
     ) : null;
+    const nextRegistered = classRow?.routine_id && classRow?.academy_date ? await one(
+      `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id
+         FROM tasks
+        WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
+          AND due_date > $4::date AND due_date <= ($4::date + 6)
+          AND material_page_to IS NOT NULL AND ${HOMEWORK}
+        ORDER BY due_date, created_at
+        LIMIT 1`,
+      [userId, id, classRow.routine_id, classRow.academy_date],
+    ) : null;
     // Before class, a registered range remains visible and suppresses re-entry.
-    // After class starts, once that linked task is completed, allow the next homework range.
-    const completedBeforeClass = Boolean(registeredRange && !classRow?.academy_started);
-    const promptCompleted = Boolean(completedBeforeClass || (registeredRange && !registeredRange.completed) || (promptDone && !(classRow?.academy_started && registeredRange?.completed)));
-    // Once today's assigned range is completed after class starts, surface the next
-    // generated routine item (e.g. next Monday) for the next homework range.
-    const nextFill = classRow?.routine_id && classRow?.academy_started && registeredRange?.completed
+    // After class starts, an incomplete task asks for confirmation; a completed
+    // task unlocks the next generated routine item until its next range is entered.
+    const promptCompleted = classRow?.academy_started && registeredRange
+      ? (registeredRange.completed ? Boolean(nextRegistered) : false)
+      : Boolean(promptDone || registeredRange);
+    const nextFill = classRow?.routine_id && classRow?.academy_started && registeredRange?.completed && !nextRegistered
       ? await one(
           `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
              FROM tasks
@@ -749,11 +759,12 @@ export const scanActions = {
         )
       : null;
     const visibleFill = nextFill ?? fill;
+    const visibleRegistered = nextRegistered ?? registeredRange;
     return {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
       series: classRow?.routine_id ? (series ?? null) : null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
-      current, fill: visibleFill, registered: registeredRange ?? null, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
+      current, fill: visibleFill, registered: visibleRegistered ?? null, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
       academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
       can_enter_next: Boolean(promptKey && !promptCompleted), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
     };
