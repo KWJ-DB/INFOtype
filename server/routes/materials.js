@@ -287,11 +287,18 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
   if (pageTo == null) return [];
-  const open = await many('SELECT id, title, description, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
+  const open = await many(
+    `SELECT id, title, description, material_page_to FROM tasks
+      WHERE user_id=$1 AND NOT completed
+        AND (material_id=$2 OR $2 = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
+    [userId, materialId],
+  );
   const completed = [];
   for (const t of open) {
     const end = t.material_page_to == null ? taskEnd(t.title) : Number(t.material_page_to);
-    if (end != null && end <= pageTo) {
+    if (end != null && end <= pageTo
+      && !String(t.description ?? '').startsWith('자료함 오늘 분량')
+      && !String(t.title ?? '').endsWith(' 숙제 없음')) {
       const row = await one('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1 RETURNING id,title,description,material_page_to', [t.id]);
       if (row) completed.push(row);
     }
@@ -594,18 +601,23 @@ export const scanActions = {
       if (attributed) await carveFromDay(userId, day, minutes);
     }
     const previousSeries = await one('SELECT page_to FROM homework_series WHERE user_id=$1 AND material_id=$2 LIMIT 1', [userId, s.material_id]);
-    const lastRecordedPage = Number(previousSeries?.page_to ?? 0);
+    // Include both direct book links and multi-book links. A recurring task can
+    // be associated through material_ids even when material_id is empty.
     const bookTasks = await many(
-      'SELECT id,title,description,material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2',
+      `SELECT id,title,description,material_page_to FROM tasks
+        WHERE user_id=$1
+          AND (material_id=$2 OR $2 = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
       [userId, s.material_id],
     );
+    // Completion is based on the assigned target range, not the book's global
+    // previous progress. Repeating homework may legitimately reuse the same pages.
     const doneHw = pageTo == null ? [] : bookTasks.filter((t) => {
       const title = String(t.title ?? '');
       const description = String(t.description ?? '');
       const endPage = t.material_page_to == null ? taskEnd(title) : Number(t.material_page_to);
       return !description.startsWith('자료함 오늘 분량')
         && !title.endsWith(' 숙제 없음')
-        && endPage != null && endPage > lastRecordedPage && endPage <= Number(pageTo);
+        && endPage != null && endPage <= Number(pageTo);
     });
     for (const task of doneHw) {
       await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1 AND user_id=$2', [task.id, userId]);
