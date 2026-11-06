@@ -1952,6 +1952,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   const c = new Client(base);
   const userId = await c.login();
   const academy = await startAcademyForTest(c);
+  const today = todayKST();
   const eventsBefore = await pool.query('SELECT count(*)::int AS count FROM recurring_events WHERE user_id=$1', [userId]);
   const book = (await c.post('/api/materials', { kind: 'book', title: '아키 교재', pages_total: 300 })).data;
   const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: book.id });
