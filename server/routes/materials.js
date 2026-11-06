@@ -661,8 +661,9 @@ export const scanActions = {
              FROM tasks
             WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
               AND NOT completed AND ${HOMEWORK}
+              AND due_date <= $4::date
             ORDER BY due_date, created_at LIMIT 10`,
-          [userId, id, classRow.routine_id],
+          [userId, id, classRow.routine_id, classRow.academy_date],
         )
       : await many(
           `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
