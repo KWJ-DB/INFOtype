@@ -288,7 +288,8 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
   if (pageTo == null) return [];
   const open = await many(
-    `SELECT id, title, description, material_page_to FROM tasks
+    `SELECT id, title, description, material_page_from, material_page_to, routine_id
+       FROM tasks
       WHERE user_id=$1 AND NOT completed
         AND (material_id=$2 OR $2 = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
     [userId, materialId],
@@ -299,7 +300,11 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
     if (end != null && end <= pageTo
       && !String(t.description ?? '').startsWith('자료함 오늘 분량')
       && !String(t.title ?? '').endsWith(' 숙제 없음')) {
-      const row = await one('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1 RETURNING id,title,description,material_page_to', [t.id]);
+      const from = t.material_page_from == null ? null : Number(t.material_page_from);
+      const range = from == null ? `${end}쪽` : `${from}–${end}쪽`;
+      const baseTitle = String(t.title ?? '').replace(/\\s*[·•-]?\\s*\\d+\\s*[–~-]\\s*\\d+\\s*쪽?$/, '').trim();
+      const title = t.routine_id ? (baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`) : t.title;
+      const row = await one('UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1 AND NOT completed RETURNING id,title,description,material_page_to', [t.id, title]);
       if (row) completed.push(row);
     }
   }
@@ -603,9 +608,11 @@ export const scanActions = {
     // Include both direct book links and multi-book links. A recurring task can
     // be associated through material_ids even when material_id is empty.
     const bookTasks = await many(
-      `SELECT id,title,description,material_page_to FROM tasks
+      `SELECT id,title,description,material_page_from,material_page_to,routine_id
+         FROM tasks
         WHERE user_id=$1
           AND NOT completed
+          AND routine_id IS NOT NULL
           AND (material_id=$2 OR $2 = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
       [userId, s.material_id],
     );
@@ -620,7 +627,17 @@ export const scanActions = {
         && endPage != null && endPage <= Number(pageTo);
     });
     for (const task of doneHw) {
-      await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1 AND user_id=$2', [task.id, userId]);
+      const from = task.material_page_from == null ? null : Number(task.material_page_from);
+      const to = task.material_page_to == null ? Number(pageTo) : Number(task.material_page_to);
+      const range = from == null ? `${to}쪽` : `${from}–${to}쪽`;
+      const baseTitle = String(task.title ?? '').replace(/\\s*[·•-]?\\s*\\d+\\s*[–~-]\\s*\\d+\\s*쪽?$/, '').trim();
+      const title = baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`;
+      // Complete the generated instance of the linked repeating homework.
+      // Keep its routine/category links intact; never create an academic event.
+      await exec(
+        'UPDATE tasks SET title=$3, completed=true, updated_at=now() WHERE id=$1 AND user_id=$2 AND routine_id IS NOT NULL AND NOT completed',
+        [task.id, userId, title],
+      );
     }
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
     await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);
