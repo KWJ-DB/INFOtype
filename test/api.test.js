@@ -1983,6 +1983,40 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.fill, null);
 });
 
+test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const today = todayKST();
+  const todayWeekday = new Date(`${today}T00:00:00+09:00`).getDay();
+  const daysToTuesday = (2 - todayWeekday + 7) % 7 || 7;
+  const classDate = addDays(today, daysToTuesday);
+  const academy = (await c.post('/api/recurring-events', {
+    title: '화요일 영어학원', category: '학원', weekday: 2, start_time: '17:00', end_time: '19:00',
+  })).data;
+  const book = (await c.post('/api/materials', { kind: 'book', title: '전국연합 영어', pages_total: 300 })).data;
+  const routine = (await c.post('/api/tasks/routines', {
+    title: '영어 반복 숙제', weekdays: [1], material_id: book.id,
+  })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: routine.id })).status, 200);
+  const monday = addDays(classDate, -1);
+  const mondayTask = (await c.get('/api/tasks')).data.find((task) =>
+    task.routine_id === routine.id && task.material_id === book.id && task.due_date.slice(0, 10) === monday
+  );
+  assert.ok(mondayTask, 'Monday repeating task exists before Tuesday academy class');
+  const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(hw.academy_name, '화요일 영어학원');
+  assert.equal(hw.fill?.id, mondayTask.id, 'scanner finds Monday task linked to Tuesday academy');
+  assert.equal(hw.can_enter_next, true);
+  const assigned = await c.post(`/api/materials/${book.id}/homework`, {
+    page_from: 1, page_to: 20, prompt_key: hw.prompt_key,
+  });
+  assert.equal(assigned.status, 201);
+  assert.equal(assigned.data.id, mondayTask.id, 'assignment fills the Monday task instead of creating a Tuesday duplicate');
+  const task = (await c.get('/api/tasks')).data.find((item) => item.id === mondayTask.id);
+  assert.equal(task.material_page_to, 20);
+  assert.equal(task.due_date.slice(0, 10), monday, 'the repeating task keeps its own scheduled weekday');
+});
+
 test('반복 숙제 with several books: one task per book each day, each filled in by scanning its own book', async () => {
   const c = new Client(base);
   await c.login();
