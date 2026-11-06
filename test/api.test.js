@@ -2022,6 +2022,9 @@ test('학원 시작 후 연결된 반복 숙제를 완료하면 다음 숙제 �
   assert.equal(second.status, 201);
   assert.equal(second.data.id, next.fill.id, 'the next range fills the next repeating task rather than creating a duplicate');
   assert.equal(second.data.due_date, next.fill.due_date);
+  const afterSecond = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(afterSecond.prompt_done, true, 'once the next range is registered, repeated scans do not reopen the same form');
+  assert.equal(afterSecond.registered?.id, second.data.id);
 });
 
 test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', async () => {
