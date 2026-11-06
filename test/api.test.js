@@ -1991,6 +1991,30 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.fill, null);
 });
 
+test('학원 시작 후 연결된 반복 숙제를 완료하면 다음 숙제 범위를 입력할 수 있다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const academy = await startAcademyForTest(c);
+  const book = (await c.post('/api/materials', { kind: 'book', title: '다음 숙제 교재', pages_total: 200 })).data;
+  const routine = (await c.post('/api/tasks/routines', {
+    title: '오늘 반복 숙제', weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: book.id,
+  })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: routine.id })).status, 200);
+  const first = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.ok(first.fill);
+  const assigned = await c.post(`/api/materials/${book.id}/homework`, {
+    page_from: 1, page_to: 10, prompt_key: first.prompt_key,
+  });
+  assert.equal(assigned.status, 201);
+  assert.equal((await c.patch(`/api/tasks/${assigned.data.id}`, { completed: true })).status, 200);
+  const next = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(next.academy_started, true);
+  assert.equal(next.registered?.completed, true);
+  assert.equal(next.prompt_done, false);
+  assert.equal(next.can_enter_next, true);
+  assert.equal(next.ask, true);
+});
+
 test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', async () => {
   const c = new Client(base);
   const userId = await c.login();
