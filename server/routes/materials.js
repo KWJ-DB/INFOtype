@@ -733,7 +733,7 @@ export const scanActions = {
       return { id: fill.id, title: ftitle, due_date: fill.due_date, nth: Number(srow?.count ?? 0) + 1 };
     }
     const title = `${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
-    if (!occurrenceDate && !b.due_date) throw badRequest('언제까지인지 정해 주세요.');
+    if (!occurrenceDate && !b.due_date) throw badRequest('연결된 학원 반복 숙제 회차를 찾을 수 없어요. 학원과 반복 숙제 연결을 확인해 주세요.');
     const tid = uuid();
     await exec(
       `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,routine_id,material_page_from,material_page_to,all_day,created_at,updated_at)
