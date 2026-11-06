@@ -507,8 +507,6 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   );
 }
 
-const tomorrowKST = () => { const t = new Date(Date.now() + 9 * 3600_000 + 86400_000); return t.toISOString().slice(0, 10); };
-
 /** 반복 숙제: once a book's homework was finished by scanning, scanning it again asks for the next one. */
 function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boolean }) {
   const client = useContext(ClientContext);
