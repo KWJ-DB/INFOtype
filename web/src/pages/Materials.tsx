@@ -1770,9 +1770,11 @@ function LocationPicker({ value, onChange, includeLFile = false }: { value: stri
   });
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
-  const saved = settings.materialLocations ?? [];
+  const saved = (settings.materialLocations ?? []).filter((location) => includeLFile || !location.startsWith('L자파일-'));
   const folderLocations = includeLFile ? (folders ?? []).map((folder) => `L자파일-${folder.name}`) : [];
-  const options = [...new Set([...saved, ...folderLocations, ...(items ?? []).map((m) => m.location).filter(Boolean), ...(value ? [value] : [])])];
+  const itemLocations = (items ?? []).map((m) => m.location).filter((location): location is string => Boolean(location) && (includeLFile || !location.startsWith('L자파일-')));
+  // Keep an existing selection visible so editing an older record never silently clears it.
+  const options = [...new Set([...saved, ...folderLocations, ...itemLocations, ...(value ? [value] : [])])];
 
   async function add() {
     const v = name.trim();
