@@ -625,13 +625,7 @@ export const scanActions = {
           l.routine_id
        FROM recurring_events e
        JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
-       JOIN task_routines r ON r.id=(
-         CASE WHEN e.title='아르키매스' THEN (
-           SELECT target.id FROM task_routines target
-            WHERE target.user_id=e.user_id AND target.title='아르키매스 숙제'
-            ORDER BY target.created_at LIMIT 1
-         ) ELSE l.routine_id END
-       ) AND r.user_id=e.user_id
+       JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
        WHERE e.user_id=$1 AND e.category='학원'
          AND e.weekday=EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int
          AND (e.valid_from IS NULL OR e.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date)
