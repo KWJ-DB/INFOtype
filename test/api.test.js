@@ -1953,8 +1953,11 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: book.id });
   assert.equal(r.status, 201);
   assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.data.id })).status, 200);
+  // An unrelated/manual task on the same book must never override the academy-linked routine.
+  await c.post('/api/tasks', { title: '델타 물리1 · 잘못 연결된 숙제', due_date: todayKST(), material_id: book.id, material_page_from: 80, material_page_to: 90 });
   let hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.routine.title, '아키');
+  assert.equal(hw.current, null, 'unlinked task must not appear as this academy homework');
   assert.equal(hw.ask, true);
   assert.ok(hw.fill);
   const filled = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 10, prompt_key: hw.prompt_key });
