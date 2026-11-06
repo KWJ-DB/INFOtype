@@ -593,15 +593,23 @@ export const scanActions = {
       // Only subtract when this sitting was newly attributed; retries must not subtract twice.
       if (attributed) await carveFromDay(userId, day, minutes);
     }
-    // Capture exactly the homework ranges completed by this scan before other task
-    // completion helpers update unrelated book tasks.
-    const coveredTasks = await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => []);
-    const doneHw = coveredTasks.filter((t) =>
-      !String(t.description ?? '').startsWith('자료함 오늘 분량')
-      && !String(t.title ?? '').endsWith(' 숙제 없음'),
-    );
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
+    await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);
     if (finished) await exec(`UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed AND NOT (${HOMEWORK})`, [userId, s.material_id]);
+    // Count only completed ranges beyond the last range already recorded for this book.
+    // This also recovers a task completed just before the scan without counting it twice.
+    const doneHw = pageTo == null ? [] : await many(
+      `SELECT title, material_page_to FROM tasks
+        WHERE user_id=$1 AND material_id=$2 AND completed=true
+          AND material_page_to IS NOT NULL AND material_page_to <= $3
+          AND material_page_to > COALESCE((
+            SELECT page_to FROM homework_series WHERE user_id=$1 AND material_id=$2 LIMIT 1
+          ), 0)
+          AND COALESCE(description,'') NOT LIKE '자료함 오늘 분량%'
+          AND COALESCE(title,'') NOT LIKE '% 숙제 없음'
+        ORDER BY material_page_to`,
+      [userId, s.material_id, pageTo],
+    );
     /** @type {{ title: string, count: number } | null} */
     let homework = null;
     if (doneHw.length) {
