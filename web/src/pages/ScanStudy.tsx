@@ -7,7 +7,7 @@ import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from
 import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
-import { scanBurst } from '../components/ScanBurst';
+import { BURST_MS, scanBurst } from '../components/ScanBurst';
 import { mockLimit } from '../lib/mockLimits';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
@@ -180,6 +180,27 @@ function ScanFlow({ linked }: { linked: boolean }) {
     const timer = window.setTimeout(() => setVisibleActive(null), 3500);
     return () => window.clearTimeout(timer);
   }, [active]);
+  // A finish on the iPad is announced through the shared animation stream.
+  // Keep the phone's study view mounted for the complete animation, then restore its scanner.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onRemoteFinish = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { kind?: string; event_key?: string } | undefined;
+      if (detail?.kind !== 'submit' && detail?.kind !== 'homework') return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        studyLock.current = false;
+        setVisibleActive(null);
+        setScanKey((key) => key + 1);
+        void qc.invalidateQueries({ queryKey: ['material-active'] });
+      }, BURST_MS);
+    };
+    window.addEventListener('infotype:scan-burst', onRemoteFinish);
+    return () => {
+      window.removeEventListener('infotype:scan-burst', onRemoteFinish);
+      if (timer) clearTimeout(timer);
+    };
+  }, [qc]);
   // Do not infer completion from polling: brief null responses after a QR scan
   // can otherwise fire a false blue "submitted" animation over the scan confirmation.
 
