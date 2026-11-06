@@ -40,7 +40,7 @@ type Client = {
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' }) => Promise<unknown>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null };
-type Homework = { academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
+type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -563,9 +563,9 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // Before the linked academy starts, show its exact assigned homework range first.
   // Only after that show the "class hasn't started" notice; never ask for input early.
   // A completed/registered range needs no extra status card; keep the scan screen clean.
-  if (hw.prompt_done && !hw.current) return null;
+  if (hw.prompt_done && !hw.current && !(hw.academy_name && !hw.academy_started && hw.registered)) return null;
   if (hw.academy_name && !hw.can_enter_next) {
-    const task = hw.current ?? hw.fill ?? null;
+    const task = hw.current ?? hw.fill ?? hw.registered ?? null;
     const range = task && (task.material_page_from != null || task.material_page_to != null)
       ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${task.material_page_from ?? task.material_page_to}–${task.material_page_to ?? task.material_page_from}`
       : '';
