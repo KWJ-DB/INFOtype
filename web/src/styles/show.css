@@ -1173,3 +1173,11 @@ html body .scan-burst.is-pack .sb-bag {
 }
 html body .scan-burst.is-pack .sb-bag,
 html body .scan-burst.is-pack .sb-badge { backface-visibility: hidden; }
+
+
+/* Scan homework: quiet, compact, neutral surface */
+.hw-card { gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: none; }
+.hw-card.is-open { border-color: var(--line); background: var(--surface); }
+.hw-card__tag, .hw-card.is-open .hw-card__tag { padding: 0; border-radius: 0; color: var(--muted); background: transparent; font-size: 12px; font-weight: 650; }
+.hw-card > b { font-size: 15px; font-weight: 650; }
+.hw-card > small { font-size: 12px; line-height: 1.45; }
