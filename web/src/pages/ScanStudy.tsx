@@ -41,7 +41,7 @@ type Client = {
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' }) => Promise<unknown>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null };
-type Homework = { academy_name?: string | null; academy_start_time?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
+type Homework = { academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -216,7 +216,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       const running = await client.active().catch(() => null);
       const m = await client.lookup(code).catch(() => null);
       const hw = m ? await client.homework(m.id).catch(() => null) : null;
-      if (m && !running && !hw?.ask && !m.time_limit_minutes) {
+      if (m && !running && !hw?.prompt_key && !m.time_limit_minutes) {
         try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title, 'start', (event) => client.animation(event)); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
       }
       await onCode(code, true);
@@ -241,7 +241,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     try {
       const m = await client.lookup(code);
       const hw = await client.homework(m.id).catch(() => null);
-      if (linked && !visibleActive && viaCamera && !hw?.ask && !m.time_limit_minutes) {
+      if (linked && !visibleActive && viaCamera && !hw?.prompt_key && !m.time_limit_minutes) {
         try { studyLock.current = true; await client.start(m.id); } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title, 'start', (event) => client.animation(event));
@@ -523,7 +523,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
-  const [due, setDue] = useState(tomorrowKST());
+  const [due, setDue] = useState('');
   const [saved, setSaved] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   // The academy name (not the timetable row ID or study duration) identifies the class.
@@ -606,7 +606,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : due, note: note.trim() || undefined, prompt_key: promptKey }));
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : (due || hw.academy_date || tomorrowKST()), note: note.trim() || undefined, prompt_key: promptKey }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
@@ -628,7 +628,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         </div>
       )}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
-      {!fill && <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due} onChange={(e) => setDue(e.target.value || tomorrowKST())} /></label>}
+      {!fill && <label className="hw-due"><span>언제까지</span><DateInput className="input" value={due || hw.academy_date || tomorrowKST()} onChange={(e) => setDue(e.target.value || hw.academy_date || tomorrowKST())} /></label>}
       <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
