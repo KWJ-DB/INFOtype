@@ -607,13 +607,6 @@ export const scanActions = {
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2 ORDER BY created_at LIMIT 1', [userId, id]);
-    const routine = await one(
-      `SELECT id, title, weekdays FROM task_routines
-        WHERE user_id=$1
-          AND ($2::uuid = ANY(COALESCE(material_ids, ARRAY[]::uuid[])) OR material_id=$2::uuid)
-        ORDER BY created_at LIMIT 1`,
-      [userId, id],
-    );
     // Find the nearest linked academy occurrence, not only today's weekday.
     // This lets the student enter next Tuesday's homework in advance when scanning today.
     const classRow = await one(
@@ -627,6 +620,7 @@ export const scanActions = {
            FROM recurring_events e
            JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
            JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
+             AND (r.material_id=$2::uuid OR $2::uuid = ANY(COALESCE(r.material_ids, ARRAY[]::uuid[])))
           WHERE e.user_id=$1 AND e.category='학원'
        )
        SELECT
@@ -648,7 +642,7 @@ export const scanActions = {
           )
         ORDER BY e.class_date, e.start_time::time
         LIMIT 1`,
-      [userId],
+      [userId, id],
     );
     const promptDone = classRow ? await one(
       'SELECT 1 FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3',
@@ -662,7 +656,7 @@ export const scanActions = {
       `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
          FROM tasks
         WHERE user_id=$1 AND material_id=$2
-          AND (routine_id IS NULL OR ($3::uuid IS NOT NULL AND routine_id=$3))
+          AND $3::uuid IS NOT NULL AND routine_id=$3
           AND NOT completed
           AND ${HOMEWORK}
           AND (
@@ -675,19 +669,18 @@ export const scanActions = {
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
     // A page range already registered for this book and this academy occurrence
     // suppresses the advance-entry form, even if the task was completed elsewhere.
-    const registeredRange = classRow?.routine_id && classRow?.academy_date ? await one(
+    const registeredRange = classRow?.routine_id ? await one(
       `SELECT 1 FROM tasks
         WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
-          AND due_date=$4::date AND material_page_to IS NOT NULL
-          AND ${HOMEWORK}
+          AND material_page_to IS NOT NULL AND ${HOMEWORK}
         LIMIT 1`,
-      [userId, id, classRow.routine_id, classRow.academy_date],
+      [userId, id, classRow.routine_id],
     ) : null;
     const promptCompleted = Boolean(promptDone || registeredRange);
     return {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
-      series: series ?? null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
+      series: classRow?.routine_id ? (series ?? null) : null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
       current, fill, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
       academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
       can_enter_next: Boolean(promptKey && !promptCompleted), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
