@@ -15,10 +15,9 @@ const todayOf = async (/** @type {string} */ userId) => todayKST(withDefaults(us
 
 /* 준비물 ------------------------------------------------------------------------ */
 
-/** The next day with classes: tomorrow, or Monday from Friday and the weekend. */
+/** The next calendar day. Weekends are not skipped: Friday → Saturday, Saturday → Sunday. */
 export function nextSchoolDay(/** @type {string} */ today) {
-  const wd = weekdayOf(today);
-  return addDays(today, wd === 5 ? 3 : wd === 6 ? 2 : 1);
+  return addDays(today, 1);
 }
 
 const LINK_COLS = `l.id, l.supply_id, l.material_id, l.folder_id, l.packed_date::text AS packed_date, l.sort,
