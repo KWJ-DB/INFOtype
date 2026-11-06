@@ -606,7 +606,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : (due || hw.academy_date || tomorrowKST()), note: note.trim() || undefined, prompt_key: promptKey }));
+    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, due_date: fill ? undefined : (due || hw?.academy_date || tomorrowKST()), note: note.trim() || undefined, prompt_key: promptKey }));
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
