@@ -1921,30 +1921,25 @@ test('night move: a label tells what it is and where it is, and can be moved any
   assert.equal((await c.get('/api/materials/where/NOPE-0000')).status, 404);
 });
 
-test('homework: a book task finished by scanning becomes 반복 숙제, and the next one is entered at the scan', async () => {
+test('homework: a standalone book task is completed by its page range but is not converted into a repeating academy item', async () => {
   const c = new Client(base);
   await c.login();
   await startAcademyForTest(c);
   const today = todayKST();
   const book = (await c.post('/api/materials', { kind: 'book', title: '숙제 문제집', pages_total: 200 })).data;
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.series, null);
-  await c.post('/api/tasks', { title: '문제집 10-20쪽', due_date: today, material_id: book.id, material_page_from: 10, material_page_to: 20 });
-  assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.open.length, 1);
+  const created = await c.post('/api/tasks', { title: '문제집 10-20쪽', due_date: today, material_id: book.id, material_page_from: 10, material_page_to: 20 });
+  assert.equal(created.status, 201);
   const s = (await c.post(`/api/materials/${book.id}/start`, {})).data;
   const fin = (await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 22 })).data;
-  assert.equal(fin.homework.count, 1);
+  assert.equal(fin.homework, null, 'an unlinked task must not be reported as academy repeating homework');
+  const tasks = (await c.get('/api/tasks')).data;
+  const task = tasks.find((x) => x.id === created.data.id);
+  assert.equal(task.completed, true, 'reaching the assigned book range completes the standalone task');
   const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
-  assert.equal(hw.series.count, 1);
-  assert.equal(hw.series.page_to, 22);
+  assert.equal(hw.series, null, 'a standalone task must not create a repeating homework series');
   assert.equal(hw.open.length, 0);
-  const next = await c.post(`/api/materials/${book.id}/homework`, { page_from: 23, page_to: 30, due_date: today, ...(hw.prompt_key ? { prompt_key: hw.prompt_key } : {}) });
-  assert.equal(next.status, 201);
-  assert.equal(next.data.nth, 2);
-  assert.match(next.data.title, /23–30쪽/);
-  assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.open.length, 1);
-  assert.equal((await c.post(`/api/materials/${book.id}/homework`, { due_date: today })).status, 400);
 });
-
 test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, the next day asks again', async () => {
   const c = new Client(base);
   await c.login();
