@@ -783,7 +783,7 @@ html body .run-page__chips button:active { background: color-mix(in srgb, var(--
 
 /* 완료 애니메이션 v3: 애플식 스피너가 돌다가 → 원이 차오르며 결과로. 시작(초록)·제출(파랑, 퍼지는 물결)·가방(주황, 가방이 떨어지고 체크 배지) */
 html body .scan-burst { animation: burstIn 3.8s linear both; }
-html body .scan-burst.is-start { --bc: #0a84ff !important; }
+html body .scan-burst.is-start { --bc: #30d158 !important; }
 html body .scan-burst.is-done { --bc: #0a84ff !important; }
 html body .scan-burst.is-homework { --bc: #a855f7; }
 html body .scan-burst.is-submit { --bc: #0a84ff !important; }
@@ -1153,3 +1153,23 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
     page-break-after: always !important;
   }
 }
+
+
+/* Restore the original green start state and keep the bag motion fluid on iOS. */
+html body .scan-burst.is-start { --bc: #30d158 !important; }
+html body .scan-burst.is-pack .sb-bag {
+  opacity: 0;
+  transform: translate3d(0, -64px, 0) rotate(-10deg) scale(.94);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  animation: sbBagDropSmooth .78s .98s cubic-bezier(.2,.72,.25,1) both;
+}
+@keyframes sbBagDropSmooth {
+  0% { opacity: 0; transform: translate3d(0, -64px, 0) rotate(-10deg) scale(.94); }
+  52% { opacity: 1; transform: translate3d(0, 7px, 0) rotate(3deg) scale(1.035); }
+  72% { opacity: 1; transform: translate3d(0, -3px, 0) rotate(-1.2deg) scale(.99); }
+  88% { opacity: 1; transform: translate3d(0, 1px, 0) rotate(.4deg) scale(1.005); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0) scale(1); }
+}
+html body .scan-burst.is-pack .sb-bag,
+html body .scan-burst.is-pack .sb-badge { backface-visibility: hidden; }
