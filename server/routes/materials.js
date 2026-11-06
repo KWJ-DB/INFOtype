@@ -721,11 +721,13 @@ export const scanActions = {
     // A page range already registered for this book and this academy occurrence
     // suppresses the advance-entry form, even if the task was completed elsewhere.
     const registeredRange = classRow?.routine_id && classRow?.academy_date ? await one(
-      `SELECT 1 FROM tasks
+      `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id
+         FROM tasks
         WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
           AND due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date
           AND due_date <= $4::date AND material_page_to IS NOT NULL
           AND ${HOMEWORK}
+        ORDER BY due_date, created_at
         LIMIT 1`,
       [userId, id, classRow.routine_id, classRow.academy_date],
     ) : null;
@@ -734,7 +736,7 @@ export const scanActions = {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
       series: classRow?.routine_id ? (series ?? null) : null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
-      current, fill, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
+      current, fill, registered: registeredRange ?? null, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
       academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
       can_enter_next: Boolean(promptKey && !promptCompleted), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
     };
