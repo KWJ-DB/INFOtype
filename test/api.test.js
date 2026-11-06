@@ -1970,7 +1970,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.match(filled.data.title, /^아키 · 아키 교재 1–10쪽/);
   hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.current.id, filled.data.id);
-  assert.equal(hw.ask, false);
+  assert.equal(hw.ask, true, 'after class has started, the next scan checks whether the previous homework was completed');
   const s = (await c.post(`/api/materials/${book.id}/start`, {})).data;
   const fin = (await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 10 })).data;
   assert.equal(fin.homework.count, 1);
