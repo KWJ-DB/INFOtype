@@ -1985,7 +1985,8 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal(hw.prompt_done, false, 'after class starts and the linked homework is completed, the next range can be entered');
   assert.equal(hw.can_enter_next, true);
   assert.equal(hw.ask, true, 'a second QR scan after completion asks for the next homework range');
-  assert.equal(hw.fill, null, 'tomorrow’s routine task is not shown as today’s homework');
+  assert.ok(hw.fill, 'after completion during class, the next generated routine item is ready for the next homework range');
+  assert.equal(hw.fill.due_date.slice(0, 10), addDays(today, 1));
   // Untie: open routine tasks drop the book.
   const rid = (await c.get('/api/tasks/routines')).data.find((x) => x.title === '아키').id;
   assert.equal((await c.patch(`/api/tasks/routines/${rid}`, { material_id: null })).status, 200);
