@@ -550,7 +550,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // 단순히 스캔한 책에는 숙제 지정 UI를 만들지 않는다.
   if (!hw.current && !hw.routine && !hw.series && !hw.fill) return null;
   const fill = hw.fill ?? null;
-  if (hw.current && hw.ask && !open && !keepPrevious) {
+  if (hw.current && hw.ask && !open && !keepPrevious && !saved) {
     const t = hw.current;
     return (
       <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{hw.series ? `${hw.series.count + 1}번째 반복 숙제` : '연결된 반복 숙제'}</small>
