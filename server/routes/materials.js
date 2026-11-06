@@ -286,12 +286,18 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
-  if (pageTo == null) return;
-  const open = await many('SELECT id, title, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
+  if (pageTo == null) return [];
+  const open = await many(`SELECT id, title, material_page_to FROM tasks
+    WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, materialId]);
+  const completed = [];
   for (const t of open) {
     const end = t.material_page_to == null ? taskEnd(t.title) : Number(t.material_page_to);
-    if (end != null && end <= pageTo) await exec('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1', [t.id]);
+    if (end != null && end <= pageTo) {
+      const row = await one('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1 RETURNING id,title,material_page_to', [t.id]);
+      if (row) completed.push(row);
+    }
   }
+  return completed;
 }
 
 /** A task the student wrote for a book (숙제), not the daily share made by 자료함. */
