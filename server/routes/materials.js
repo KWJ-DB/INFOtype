@@ -287,13 +287,12 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
   if (pageTo == null) return [];
-  const open = await many(`SELECT id, title, material_page_to FROM tasks
-    WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, materialId]);
+  const open = await many('SELECT id, title, description, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed', [userId, materialId]);
   const completed = [];
   for (const t of open) {
     const end = t.material_page_to == null ? taskEnd(t.title) : Number(t.material_page_to);
     if (end != null && end <= pageTo) {
-      const row = await one('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1 RETURNING id,title,material_page_to', [t.id]);
+      const row = await one('UPDATE tasks SET completed=true, updated_at=now() WHERE id=$1 RETURNING id,title,description,material_page_to', [t.id]);
       if (row) completed.push(row);
     }
   }
@@ -596,7 +595,11 @@ export const scanActions = {
     }
     // Capture exactly the homework ranges completed by this scan before other task
     // completion helpers update unrelated book tasks.
-    const doneHw = await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => []);
+    const coveredTasks = await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => []);
+    const doneHw = coveredTasks.filter((t) =>
+      !String(t.description ?? '').startsWith('자료함 오늘 분량')
+      && !String(t.title ?? '').endsWith(' 숙제 없음'),
+    );
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
     if (finished) await exec(`UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed AND NOT (${HOMEWORK})`, [userId, s.material_id]);
     /** @type {{ title: string, count: number } | null} */
