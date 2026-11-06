@@ -18,22 +18,59 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
-  // Keep the screen on while focusing (where the browser allows it).
+  // Keep the iPad display awake for the entire focus session. Re-request after
+  // returning from another app/tab and after a user gesture (Safari may reject
+  // the first request while the page is still becoming active).
   useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    const nav = navigator as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
-    const get = () => { void nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); };
-    get();
+    type ScreenLock = { release: () => Promise<void>; addEventListener?: (name: 'release', fn: () => void) => void };
+    const nav = navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<ScreenLock> } };
+    let lock: ScreenLock | null = null;
+    let requesting = false;
+    let disposed = false;
+
+    const keepAwake = async () => {
+      if (disposed || document.visibilityState !== 'visible' || !nav.wakeLock || lock || requesting) return;
+      requesting = true;
+      try {
+        const next = await nav.wakeLock.request('screen');
+        if (disposed || document.visibilityState !== 'visible') {
+          await next.release().catch(() => undefined);
+          return;
+        }
+        lock = next;
+        next.addEventListener?.('release', () => { if (lock === next) lock = null; });
+      } catch {
+        // Unsupported browsers and low-power mode may reject the request.
+      } finally {
+        requesting = false;
+      }
+    };
+
     const onVis = () => {
-      if (document.visibilityState === 'hidden') leftAt.current = Date.now();
-      else {
-        get();
+      if (document.visibilityState === 'hidden') {
+        leftAt.current = Date.now();
+      } else {
+        void keepAwake();
         if (leftAt.current && Date.now() - leftAt.current > 15_000) setAway(Math.round((Date.now() - leftAt.current) / 60000));
         leftAt.current = null;
       }
     };
+    const onInteraction = () => { void keepAwake(); };
+
+    void keepAwake();
     document.addEventListener('visibilitychange', onVis);
-    return () => { document.removeEventListener('visibilitychange', onVis); void lock?.release().catch(() => undefined); };
+    document.addEventListener('pointerdown', onInteraction, { passive: true });
+    document.addEventListener('touchstart', onInteraction, { passive: true });
+    document.addEventListener('keydown', onInteraction);
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('pointerdown', onInteraction);
+      document.removeEventListener('touchstart', onInteraction);
+      document.removeEventListener('keydown', onInteraction);
+      void lock?.release().catch(() => undefined);
+      lock = null;
+    };
   }, []);
 
   const sec = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
