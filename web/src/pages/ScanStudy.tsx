@@ -550,10 +550,10 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       : '';
     return (
       <div className="hw-card is-open">
-        <span className="hw-card__tag">{hw.academy_name}{hw.routine?.title ? ` · ${hw.routine.title}` : ''}</span>
+        <span className="hw-card__tag">{hw.academy_name}</span>
         <b>{task?.title ?? hw.routine?.title ?? '연결된 숙제'}</b>
-        {range && <small>연결된 숙제 범위 · {range}</small>}
-        <small>학원 시작 시간이 전이에요{hw.academy_start_time ? ` · 시작 ${hw.academy_start_time.slice(0,5)}` : ''}. 시작 후 숙제 입력이 가능해요.</small>
+        {range && <small>숙제 범위 · {range}</small>}
+        <small>수업 전{hw.academy_start_time ? ` · ${hw.academy_start_time.slice(0,5)} 시작` : ''}</small>
       </div>
     );
   }
