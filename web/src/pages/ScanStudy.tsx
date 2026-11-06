@@ -618,7 +618,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   return (
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
       
-      <b>{fill ? `${dayLabel(fill.due_date)} 숙제 범위를 적어요` : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
+      <b>{hw.academy_name && !hw.academy_started && hw.academy_date ? `${hw.academy_name} · ${dayLabel(hw.academy_date)} 숙제 범위를 미리 적어요` : fill ? `${dayLabel(fill.due_date)} 숙제 범위를 적어요` : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
       {hw.series?.last_title && <small>지난번 · {hw.series.last_title}</small>}
       {isBook && (
         <div className="hw-range">
