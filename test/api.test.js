@@ -2023,6 +2023,15 @@ test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당
   const task = (await c.get('/api/tasks')).data.find((item) => item.id === mondayTask.id);
   assert.equal(task.material_page_to, 20);
   assert.equal(task.due_date.slice(0, 10), monday, 'the repeating task keeps its own scheduled weekday');
+
+  // Even when the range is already checked off, a scan before Tuesday's class
+  // must still show the linked homework title/range instead of a blank card.
+  assert.equal((await c.patch(`/api/tasks/${mondayTask.id}`, { completed: true })).status, 200);
+  const beforeClass = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(beforeClass.academy_started, false);
+  assert.equal(beforeClass.prompt_done, true);
+  assert.equal(beforeClass.registered?.id, mondayTask.id);
+  assert.equal(beforeClass.registered?.material_page_to, 20);
 });
 
 test('반복 숙제 with several books: one task per book each day, each filled in by scanning its own book', async () => {
