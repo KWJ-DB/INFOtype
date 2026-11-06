@@ -563,6 +563,18 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // Before the linked academy starts, show its exact assigned homework range first.
   // Only after that show the "class hasn't started" notice; never ask for input early.
   // A completed/registered range needs no extra status card; keep the scan screen clean.
+  if (hw.prompt_done && !hw.current && hw.registered && hw.academy_started) {
+    const task = hw.registered;
+    const range = task.material_page_from != null || task.material_page_to != null
+      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${task.material_page_from ?? task.material_page_to}–${task.material_page_to ?? task.material_page_from}`
+      : '';
+    return <div className="hw-card is-open">
+      <span className="hw-card__tag">다음 반복 숙제</span>
+      <b>{task.title}</b>
+      {range && <small>등록된 범위 · {range}</small>}
+      <small>다음 반복 일정에 숙제가 등록되어 있어요.</small>
+    </div>;
+  }
   if (hw.prompt_done && !hw.current && !(hw.academy_name && !hw.academy_started && hw.registered)) return null;
   if (hw.academy_name && !hw.can_enter_next) {
     const task = hw.current ?? hw.fill ?? hw.registered ?? null;
