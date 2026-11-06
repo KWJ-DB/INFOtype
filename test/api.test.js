@@ -2,7 +2,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client, pool, resetDatabase, startServer } from './helpers.js';
-import { addDays, mondayOf, studyDate, todayKST } from '../server/lib/dates.js';
+import { addDays, mondayOf, studyDate, todayKST, weekdayOf } from '../server/lib/dates.js';
 import { forgetSessions } from '../server/lib/session-store.js';
 
 /** The student's day: until 4 a.m. it is still the day before (the default day-reset hour). */
@@ -1995,7 +1995,7 @@ test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당
   const c = new Client(base);
   const userId = await c.login();
   const today = todayKST();
-  const todayWeekday = new Date(`${today}T00:00:00+09:00`).getDay();
+  const todayWeekday = weekdayOf(today); // timezone-independent KST weekday
   const daysToTuesday = (2 - todayWeekday + 7) % 7 || 7;
   const classDate = addDays(today, daysToTuesday);
   const academy = (await c.post('/api/recurring-events', {
