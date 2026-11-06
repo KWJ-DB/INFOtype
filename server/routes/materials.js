@@ -723,7 +723,8 @@ export const scanActions = {
     const registeredRange = classRow?.routine_id && classRow?.academy_date ? await one(
       `SELECT 1 FROM tasks
         WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
-          AND due_date=$4::date AND material_page_to IS NOT NULL
+          AND due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date
+          AND due_date <= $4::date AND material_page_to IS NOT NULL
           AND ${HOMEWORK}
         LIMIT 1`,
       [userId, id, classRow.routine_id, classRow.academy_date],
@@ -762,11 +763,14 @@ export const scanActions = {
       [userId, academyEventId],
     ) : null;
     const occurrenceDate = b.prompt_key?.match(/^academy:[0-9a-f-]{36}:(\d{4}-\d{2}-\d{2})$/i)?.[1] ?? b.due_date ?? null;
-    // Fill only the unassigned task for this exact academy occurrence; never another academy's homework.
+    // The repeating-homework weekday can differ from the academy weekday (e.g. homework is
+    // generated Monday for a Tuesday class). Fill the next unassigned task in the window
+    // leading up to that class; do not require its due_date to equal the academy date.
     const fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
-        AND ($4::date IS NULL OR t.due_date=$4::date)
-      ORDER BY t.due_date LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
+        AND t.due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date
+        AND ($4::date IS NULL OR t.due_date <= $4::date)
+      ORDER BY t.due_date, t.created_at LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
