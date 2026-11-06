@@ -600,12 +600,12 @@ export const scanActions = {
       // Only subtract when this sitting was newly attributed; retries must not subtract twice.
       if (attributed) await carveFromDay(userId, day, minutes);
     }
-    const previousSeries = await one('SELECT page_to FROM homework_series WHERE user_id=$1 AND material_id=$2 LIMIT 1', [userId, s.material_id]);
     // Include both direct book links and multi-book links. A recurring task can
     // be associated through material_ids even when material_id is empty.
     const bookTasks = await many(
       `SELECT id,title,description,material_page_to FROM tasks
         WHERE user_id=$1
+          AND NOT completed
           AND (material_id=$2 OR $2 = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
       [userId, s.material_id],
     );
