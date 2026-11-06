@@ -669,12 +669,13 @@ export const scanActions = {
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
     // A page range already registered for this book and this academy occurrence
     // suppresses the advance-entry form, even if the task was completed elsewhere.
-    const registeredRange = classRow?.routine_id ? await one(
+    const registeredRange = classRow?.routine_id && classRow?.academy_date ? await one(
       `SELECT 1 FROM tasks
         WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
-          AND material_page_to IS NOT NULL AND ${HOMEWORK}
+          AND due_date=$4::date AND material_page_to IS NOT NULL
+          AND ${HOMEWORK}
         LIMIT 1`,
-      [userId, id, classRow.routine_id],
+      [userId, id, classRow.routine_id, classRow.academy_date],
     ) : null;
     const promptCompleted = Boolean(promptDone || registeredRange);
     return {
