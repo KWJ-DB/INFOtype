@@ -1968,7 +1968,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal(fin.homework.count, 1);
   const completedTask = (await c.get('/api/tasks')).data.find((x) => x.id === filled.data.id);
   assert.equal(completedTask.completed, true, 'the linked repeating schedule item is checked');
-  assert.equal(completedTask.title, '아키 · 아키 교재 1–10쪽', 'the page range is appended once to the repeating item name');
+  assert.equal(completedTask.title, '아키 · 아키 교재 · 1–10쪽', 'the page range is appended once to the repeating item name');
   assert.equal(completedTask.routine_id, r.data.id, 'the repeating schedule link is preserved');
   const eventsAfter = await pool.query('SELECT count(*)::int AS count FROM recurring_events WHERE user_id=$1', [userId]);
   assert.equal(eventsAfter.rows[0].count, eventsBefore.rows[0].count, 'finishing homework must not create an academic/calendar event');
