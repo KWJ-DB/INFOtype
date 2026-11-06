@@ -735,11 +735,25 @@ export const scanActions = {
     // After class starts, once that linked task is completed, allow the next homework range.
     const completedBeforeClass = Boolean(registeredRange && !classRow?.academy_started);
     const promptCompleted = Boolean(completedBeforeClass || (registeredRange && !registeredRange.completed) || (promptDone && !(classRow?.academy_started && registeredRange?.completed)));
+    // Once today's assigned range is completed after class starts, surface the next
+    // generated routine item (e.g. next Monday) for the next homework range.
+    const nextFill = classRow?.routine_id && classRow?.academy_started && registeredRange?.completed
+      ? await one(
+          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
+             FROM tasks
+            WHERE user_id=$1 AND material_id=$2 AND routine_id=$3 AND NOT completed
+              AND material_page_to IS NULL AND due_date > $4::date
+              AND due_date <= ($4::date + 6) AND ${HOMEWORK}
+            ORDER BY due_date, created_at LIMIT 1`,
+          [userId, id, classRow.routine_id, classRow.academy_date],
+        )
+      : null;
+    const visibleFill = nextFill ?? fill;
     return {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
       series: classRow?.routine_id ? (series ?? null) : null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
-      current, fill, registered: registeredRange ?? null, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
+      current, fill: visibleFill, registered: registeredRange ?? null, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
       academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
       can_enter_next: Boolean(promptKey && !promptCompleted), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
     };
@@ -771,11 +785,20 @@ export const scanActions = {
     // The repeating-homework weekday can differ from the academy weekday (e.g. homework is
     // generated Monday for a Tuesday class). Fill the next unassigned task in the window
     // leading up to that class; do not require its due_date to equal the academy date.
-    const fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
+    let fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
-        AND ($4::date IS NULL OR t.due_date >= ($4::date - 6))
-        AND ($4::date IS NULL OR t.due_date <= $4::date)
+        AND ($4::date IS NULL OR t.due_date BETWEEN ($4::date - 6) AND $4::date)
       ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
+    // If the current class's linked homework is already completed, write into
+    // the next generated repeating item before the next academy occurrence.
+    if (!fill && linkedRoutine?.routine_id && occurrenceDate) fill = await one(
+      `SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
+        WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed
+          AND t.material_page_to IS NULL AND t.due_date > $4::date
+          AND t.due_date <= ($4::date + 6)
+        ORDER BY t.due_date, t.created_at LIMIT 1`,
+      [userId, m.id, linkedRoutine.routine_id, occurrenceDate],
+    );
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
@@ -810,11 +833,19 @@ export const scanActions = {
       [userId, academyEventId],
     ) : null;
     const occurrenceDate = promptKey?.match(/^academy:[0-9a-f-]{36}:(\d{4}-\d{2}-\d{2})$/i)?.[1] ?? null;
-    const t = linkedRoutine?.routine_id ? await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
+    let t = linkedRoutine?.routine_id ? await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3
         AND ($4::date IS NULL OR t.due_date BETWEEN ($4::date - 6) AND $4::date)
         AND NOT t.completed AND t.material_page_to IS NULL
       ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, id, linkedRoutine.routine_id, occurrenceDate]) : null;
+    if (!t && linkedRoutine?.routine_id && occurrenceDate) t = await one(
+      `SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
+        WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3
+          AND t.due_date > $4::date AND t.due_date <= ($4::date + 6)
+          AND NOT t.completed AND t.material_page_to IS NULL
+        ORDER BY t.due_date, t.created_at LIMIT 1`,
+      [userId, id, linkedRoutine.routine_id, occurrenceDate],
+    );
     if (!t) throw badRequest('적을 반복 숙제가 없어요.');
     await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
     if (promptKey) await exec(
