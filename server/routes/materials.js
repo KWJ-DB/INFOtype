@@ -655,7 +655,6 @@ export const scanActions = {
       [userId, id, classRow.prompt_key],
     ) : null;
     const promptKey = classRow?.prompt_key ?? null;
-    const promptCompleted = Boolean(promptDone);
     // Only the explicitly linked academy routine is relevant to this scan.
     // Future routine runs (e.g. tomorrow's class) must never appear as today's
     // unfinished homework or trigger the previous-homework question.
@@ -674,6 +673,17 @@ export const scanActions = {
     );
     const current = open.find((t) => t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
+    // A page range already registered for this book and this academy occurrence
+    // suppresses the advance-entry form, even if the task was completed elsewhere.
+    const registeredRange = classRow?.routine_id && classRow?.academy_date ? await one(
+      `SELECT 1 FROM tasks
+        WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
+          AND due_date=$4::date AND material_page_to IS NOT NULL
+          AND ${HOMEWORK}
+        LIMIT 1`,
+      [userId, id, classRow.routine_id, classRow.academy_date],
+    ) : null;
+    const promptCompleted = Boolean(promptDone || registeredRange);
     return {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
