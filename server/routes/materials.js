@@ -706,7 +706,7 @@ export const scanActions = {
       'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
       [userId, academyEventId],
     ) : null;
-    const occurrenceDate = b.prompt_key?.match(/^academy:[0-9a-f-]{36}:(\\d{4}-\\d{2}-\\d{2})$/i)?.[1] ?? b.due_date ?? null;
+    const occurrenceDate = b.prompt_key?.match(/^academy:[0-9a-f-]{36}:(\d{4}-\d{2}-\d{2})$/i)?.[1] ?? b.due_date ?? null;
     // Fill only the unassigned task for this exact academy occurrence; never another academy's homework.
     const fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
