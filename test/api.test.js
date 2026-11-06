@@ -1161,6 +1161,14 @@ test('postpone: overdue and today tasks move to tomorrow, untimed again', async 
   assert.equal((await c.post('/api/tasks/postpone', { to: today })).status, 400);
 });
 
+test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
+  const { nextSchoolDay } = await import('../server/routes/daily.js');
+  assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday
+  assert.equal(nextSchoolDay('2026-11-07'), '2026-11-08'); // Saturday → Sunday
+  assert.equal(nextSchoolDay('2026-11-08'), '2026-11-09'); // Sunday → Monday
+  assert.equal(nextSchoolDay('2026-11-09'), '2026-11-10'); // Monday → Tuesday
+});
+
 test('supplies: by subject for the next school day, by date, packing, and habits with streaks', async () => {
   const c = new Client(base);
   await c.login();
