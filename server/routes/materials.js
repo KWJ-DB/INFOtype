@@ -588,12 +588,18 @@ export const scanActions = {
       // Only subtract when this sitting was newly attributed; retries must not subtract twice.
       if (attributed) await carveFromDay(userId, day, minutes);
     }
-    const openHw = await many(`SELECT id, title, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND NOT completed AND ${HOMEWORK}`, [userId, s.material_id]);
     await tickMaterialTask(userId, s.material_id).catch(() => undefined);
     await tickCoveredTasks(userId, s.material_id, pageTo).catch(() => undefined);
     if (finished) await exec(`UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND material_id=$2 AND NOT completed AND NOT (${HOMEWORK})`, [userId, s.material_id]);
     // 숙제: a task of the user's own for this book got done by this sitting → it joins (or continues) the book's 반복 숙제.
-    const doneHw = openHw.filter((t) => t.material_page_to != null && pageTo != null && Number(t.material_page_to) <= Number(pageTo));
+    const doneHw = pageTo == null ? [] : await many(
+      `SELECT title, material_page_to FROM tasks
+        WHERE user_id=$1 AND material_id=$2 AND completed=true
+          AND material_page_to IS NOT NULL AND material_page_to <= $3
+          AND updated_at >= $4 AND ${HOMEWORK}
+        ORDER BY updated_at DESC LIMIT 10`,
+      [userId, s.material_id, pageTo, started],
+    );
     /** @type {{ title: string, count: number } | null} */
     let homework = null;
     if (doneHw.length) {
