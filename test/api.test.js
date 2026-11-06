@@ -1948,7 +1948,7 @@ test('homework: a standalone book task is completed by its page range but is not
   assert.equal(hw.series, null, 'a standalone task must not create a repeating homework series');
   assert.equal(hw.open.length, 0);
 });
-test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, the next day asks again', async () => {
+test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, the next scan asks for the next range', async () => {
   const c = new Client(base);
   const userId = await c.login();
   const academy = await startAcademyForTest(c);
@@ -1982,8 +1982,9 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal(eventsAfter.rows[0].count, eventsBefore.rows[0].count, 'finishing homework must not create an academic/calendar event');
   hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.current, null);
-  assert.equal(hw.prompt_done, true, 'the same class prompt stays completed after studying');
-  assert.equal(hw.ask, false, 'a second QR scan in the same class does not ask again');
+  assert.equal(hw.prompt_done, false, 'after class starts and the linked homework is completed, the next range can be entered');
+  assert.equal(hw.can_enter_next, true);
+  assert.equal(hw.ask, true, 'a second QR scan after completion asks for the next homework range');
   assert.equal(hw.fill, null, 'tomorrow’s routine task is not shown as today’s homework');
   // Untie: open routine tasks drop the book.
   const rid = (await c.get('/api/tasks/routines')).data.find((x) => x.title === '아키').id;
