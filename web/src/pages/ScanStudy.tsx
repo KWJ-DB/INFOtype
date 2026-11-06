@@ -545,17 +545,17 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   }
   // Before the linked academy starts, show its exact assigned homework range first.
   // Only after that show the "class hasn't started" notice; never ask for input early.
-  if (hw.academy_name && !hw.can_enter_next && (hw.current || hw.fill)) {
-    const task = hw.current ?? hw.fill!;
-    const range = task.material_page_from != null || task.material_page_to != null
+  if (hw.academy_name && !hw.can_enter_next) {
+    const task = hw.current ?? hw.fill ?? null;
+    const range = task && (task.material_page_from != null || task.material_page_to != null)
       ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${task.material_page_from ?? task.material_page_to}–${task.material_page_to ?? task.material_page_from}`
       : '';
     return (
       <div className="hw-card is-open">
         <span className="hw-card__tag">{hw.academy_name}{hw.routine?.title ? ` · ${hw.routine.title}` : ''}</span>
-        <b>{task.title}</b>
+        <b>{task?.title ?? hw.routine?.title ?? '연결된 숙제'}</b>
         {range && <small>연결된 숙제 범위 · {range}</small>}
-        <small>학원 시작 시간 전이에요{hw.academy_start_time ? ` · 시작 ${hw.academy_start_time.slice(0,5)}` : ''}. 시작 후 숙제 입력이 가능해요.</small>
+        <small>학원 시작 시간이 전이에요{hw.academy_start_time ? ` · 시작 ${hw.academy_start_time.slice(0,5)}` : ''}. 시작 후 숙제 입력이 가능해요.</small>
       </div>
     );
   }
