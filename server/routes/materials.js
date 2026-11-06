@@ -302,7 +302,7 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
       && !String(t.title ?? '').endsWith(' 숙제 없음')) {
       const from = t.material_page_from == null ? null : Number(t.material_page_from);
       const range = from == null ? `${end}쪽` : `${from}–${end}쪽`;
-      const baseTitle = String(t.title ?? '').replace(/\\s*[·•-]?\\s*\\d+\\s*[–~-]\\s*\\d+\\s*쪽?$/, '').trim();
+      const baseTitle = String(t.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*쪽?$/, '').trim();
       const title = t.routine_id ? (baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`) : t.title;
       const row = await one('UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1 AND NOT completed RETURNING id,title,description,material_page_to', [t.id, title]);
       if (row) completed.push(row);
@@ -630,7 +630,7 @@ export const scanActions = {
       const from = task.material_page_from == null ? null : Number(task.material_page_from);
       const to = task.material_page_to == null ? Number(pageTo) : Number(task.material_page_to);
       const range = from == null ? `${to}쪽` : `${from}–${to}쪽`;
-      const baseTitle = String(task.title ?? '').replace(/\\s*[·•-]?\\s*\\d+\\s*[–~-]\\s*\\d+\\s*쪽?$/, '').trim();
+      const baseTitle = String(task.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*쪽?$/, '').trim();
       const title = baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`;
       // Complete the generated instance of the linked repeating homework.
       // Keep its routine/category links intact; never create an academic event.
