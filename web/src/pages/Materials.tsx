@@ -1763,10 +1763,16 @@ function LocationPicker({ value, onChange, includeLFile = false }: { value: stri
   const { settings, refresh } = useSession();
   const run = useAction();
   const { data: items } = useQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials') });
+  const { data: folders } = useQuery({
+    queryKey: ['material-folders'],
+    queryFn: () => get<MaterialFolder[]>('/api/materials/folders'),
+    enabled: includeLFile,
+  });
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const saved = settings.materialLocations ?? [];
-  const options = [...new Set([...saved, ...(includeLFile ? ['L자파일'] : []), ...(items ?? []).map((m) => m.location).filter(Boolean), ...(value ? [value] : [])])];
+  const folderLocations = includeLFile ? (folders ?? []).map((folder) => `L자파일-${folder.name}`) : [];
+  const options = [...new Set([...saved, ...folderLocations, ...(items ?? []).map((m) => m.location).filter(Boolean), ...(value ? [value] : [])])];
 
   async function add() {
     const v = name.trim();
