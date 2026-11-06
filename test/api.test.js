@@ -2014,6 +2014,13 @@ test('학원 시작 후 연결된 반복 숙제를 완료하면 다음 숙제 �
   assert.equal(next.prompt_done, false);
   assert.equal(next.can_enter_next, true);
   assert.equal(next.ask, true);
+  assert.ok(next.fill, 'the next generated routine item is offered for the next range');
+  const second = await c.post(`/api/materials/${book.id}/homework`, {
+    page_from: 11, page_to: 20, prompt_key: next.prompt_key,
+  });
+  assert.equal(second.status, 201);
+  assert.equal(second.data.id, next.fill.id, 'the next range fills the next repeating task rather than creating a duplicate');
+  assert.equal(second.data.due_date, next.fill.due_date);
 });
 
 test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', async () => {
