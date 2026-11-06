@@ -652,22 +652,27 @@ export const scanActions = {
       [userId, id, classRow.prompt_key],
     ) : null;
     const promptKey = classRow?.prompt_key ?? null;
-    // Only the explicitly linked academy routine is relevant to this scan.
-    // Future routine runs (e.g. tomorrow's class) must never appear as today's
-    // unfinished homework or trigger the previous-homework question.
-    const open = await many(
-      `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
-         FROM tasks
-        WHERE user_id=$1 AND material_id=$2
-          AND (routine_id IS NULL OR ($3::uuid IS NOT NULL AND routine_id=$3))
-          AND NOT completed
-          AND ${HOMEWORK}
-          AND (
-            due_date <= COALESCE($4::date, (now() AT TIME ZONE 'Asia/Seoul')::date)
-          )
-        ORDER BY due_date LIMIT 10`,
-      [userId, id, classRow?.routine_id ?? null, classRow?.academy_date ?? null],
-    );
+    // A scan is scoped to the exact book + exact routine linked to its academy.
+    // Never let an unrelated/manual task (routine_id NULL) leak into an academy's homework.
+    // The routine defines the cadence; generated due dates are internal only.
+    const open = classRow?.routine_id
+      ? await many(
+          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
+             FROM tasks
+            WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
+              AND NOT completed AND ${HOMEWORK}
+            ORDER BY due_date, created_at LIMIT 10`,
+          [userId, id, classRow.routine_id],
+        )
+      : await many(
+          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
+             FROM tasks
+            WHERE user_id=$1 AND material_id=$2 AND routine_id IS NULL
+              AND NOT completed AND ${HOMEWORK}
+              AND due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
+            ORDER BY due_date, created_at LIMIT 10`,
+          [userId, id],
+        );
     const current = open.find((t) => t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
     // A page range already registered for this book and this academy occurrence
