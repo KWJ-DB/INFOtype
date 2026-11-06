@@ -704,7 +704,7 @@ export const scanActions = {
             WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
               AND NOT completed AND ${HOMEWORK}
               AND due_date <= $4::date
-            ORDER BY due_date, created_at LIMIT 10`,
+            ORDER BY due_date DESC, created_at DESC LIMIT 10`,
           [userId, id, classRow.routine_id, classRow.academy_date],
         )
       : await many(
@@ -724,7 +724,7 @@ export const scanActions = {
       `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id
          FROM tasks
         WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
-          AND due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date
+          AND due_date >= ($4::date - 6)
           AND due_date <= $4::date AND material_page_to IS NOT NULL
           AND ${HOMEWORK}
         ORDER BY due_date, created_at
@@ -770,7 +770,7 @@ export const scanActions = {
     // leading up to that class; do not require its due_date to equal the academy date.
     const fill = linkedRoutine?.routine_id ? await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
-        AND t.due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date
+        AND ($4::date IS NULL OR t.due_date >= ($4::date - 6))
         AND ($4::date IS NULL OR t.due_date <= $4::date)
       ORDER BY t.due_date, t.created_at LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
     if (fill) {
@@ -806,9 +806,12 @@ export const scanActions = {
       'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
       [userId, academyEventId],
     ) : null;
+    const occurrenceDate = promptKey?.match(/^academy:[0-9a-f-]{36}:(\\d{4}-\\d{2}-\\d{2})$/i)?.[1] ?? null;
     const t = linkedRoutine?.routine_id ? await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
-      WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND t.due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date
-        AND NOT t.completed AND t.material_page_to IS NULL ORDER BY t.due_date LIMIT 1`, [userId, id, linkedRoutine.routine_id]) : null;
+      WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3
+        AND ($4::date IS NULL OR t.due_date BETWEEN ($4::date - 6) AND $4::date)
+        AND NOT t.completed AND t.material_page_to IS NULL
+      ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, id, linkedRoutine.routine_id, occurrenceDate]) : null;
     if (!t) throw badRequest('적을 반복 숙제가 없어요.');
     await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
     if (promptKey) await exec(
