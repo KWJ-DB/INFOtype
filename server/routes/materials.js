@@ -613,10 +613,7 @@ export const scanActions = {
       `WITH candidates AS (
          SELECT e.*, l.routine_id,
                 ((now() AT TIME ZONE 'Asia/Seoul')::date
-                  + ((e.weekday - EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int + 7) % 7)
-                  + CASE WHEN ((e.weekday - EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int + 7) % 7)=0
-                              AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time
-                         THEN 7 ELSE 0 END)::date AS class_date
+                  + ((e.weekday - EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int + 7) % 7))::date AS class_date
            FROM recurring_events e
            JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
            JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
