@@ -690,7 +690,7 @@ export const scanActions = {
       series: series ?? null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
       current, fill, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
       academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
-      can_enter_next: Boolean(promptKey), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
+      can_enter_next: Boolean(promptKey && !promptCompleted), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
     };
   },
   /** The next 숙제 for a book, entered at the scan: a task tied to the book, and the series goes on. */
