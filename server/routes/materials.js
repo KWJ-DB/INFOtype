@@ -727,7 +727,7 @@ export const scanActions = {
           AND due_date >= ($4::date - 6)
           AND due_date <= $4::date AND material_page_to IS NOT NULL
           AND ${HOMEWORK}
-        ORDER BY due_date, created_at
+        ORDER BY due_date DESC, created_at DESC
         LIMIT 1`,
       [userId, id, classRow.routine_id, classRow.academy_date],
     ) : null;
@@ -772,7 +772,7 @@ export const scanActions = {
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
         AND ($4::date IS NULL OR t.due_date >= ($4::date - 6))
         AND ($4::date IS NULL OR t.due_date <= $4::date)
-      ORDER BY t.due_date, t.created_at LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
+      ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
@@ -806,7 +806,7 @@ export const scanActions = {
       'SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2',
       [userId, academyEventId],
     ) : null;
-    const occurrenceDate = promptKey?.match(/^academy:[0-9a-f-]{36}:(\\d{4}-\\d{2}-\\d{2})$/i)?.[1] ?? null;
+    const occurrenceDate = promptKey?.match(/^academy:[0-9a-f-]{36}:(\d{4}-\d{2}-\d{2})$/i)?.[1] ?? null;
     const t = linkedRoutine?.routine_id ? await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3
         AND ($4::date IS NULL OR t.due_date BETWEEN ($4::date - 6) AND $4::date)
