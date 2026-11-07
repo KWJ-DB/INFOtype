@@ -1245,3 +1245,46 @@ html body .task.is-swiping > .task-check, html body .task.is-swiping > .task-mai
 .task-swipe-hint.is-undo { background: #8e8e93; }
 .task-swipe-hint.is-ready { box-shadow: 0 0 0 6px color-mix(in srgb, #34c759 22%, transparent); }
 .task-swipe-hint.is-undo.is-ready { box-shadow: 0 0 0 6px rgba(142, 142, 147, .22); }
+
+/* ── 하단 탭 (최종): 한 가지 색, 알약·원색 없음. 선택 = 진한 색 + 살짝 채운 아이콘 + 굵은 글씨 ── */
+@media (max-width: 1024px) {
+  html body nav.tabbar {
+    --tab-off: #8b9099; --tab-on: #17181a;
+    display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 0 !important; align-items: stretch !important;
+    min-height: 0 !important; height: auto !important;
+    padding: 6px 4px calc(4px + env(safe-area-inset-bottom)) !important;
+    background: var(--surface) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    border: 0 !important; border-top: 1px solid var(--line) !important; box-shadow: none !important;
+  }
+  html body nav.tabbar > .tab {
+    display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
+    gap: 3px !important; min-height: 50px !important; padding: 4px 0 2px !important; margin: 0 !important;
+    background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    color: var(--tab-off) !important; font: inherit; -webkit-tap-highlight-color: transparent;
+    transition: color .18s ease, transform .18s cubic-bezier(.3, 1.4, .5, 1);
+  }
+  html body nav.tabbar > .tab > svg {
+    width: 23px !important; height: 23px !important; padding: 0 !important; margin: 0 !important;
+    background: none !important; border-radius: 0 !important; box-shadow: none !important;
+    color: currentColor !important; stroke-width: 1.8; fill: none; opacity: 1 !important;
+    transition: stroke-width .18s ease, fill .18s ease;
+  }
+  html body nav.tabbar > .tab > span {
+    font-size: 10.5px !important; line-height: 1.1 !important; font-weight: 500 !important; letter-spacing: 0 !important;
+    color: currentColor !important; background: none !important; padding: 0 !important; white-space: nowrap;
+  }
+  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active {
+    color: var(--tab-on) !important; background: transparent !important;
+  }
+  html body nav.tabbar > .tab[aria-current='page'] > svg, html body nav.tabbar > .tab.active > svg {
+    stroke-width: 2.2; fill: color-mix(in srgb, currentColor 13%, transparent) !important; background: none !important; color: currentColor !important;
+  }
+  html body nav.tabbar > .tab[aria-current='page'] > span, html body nav.tabbar > .tab.active > span { font-weight: 700 !important; }
+  html body nav.tabbar > .tab:active { transform: scale(.9); }
+  html body nav.tabbar > .tab:focus-visible { outline: 2px solid var(--tab-on); outline-offset: -4px; border-radius: 10px !important; }
+}
+@media (max-width: 1024px) and (prefers-color-scheme: dark) {
+  html:not([data-theme='light']) body nav.tabbar { --tab-off: #8e8e93; --tab-on: #f5f5f7; }
+}
+html[data-theme='dark'] body nav.tabbar { --tab-off: #8e8e93; --tab-on: #f5f5f7; }
