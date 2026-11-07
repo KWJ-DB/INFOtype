@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import { isNativeApp } from './lib/native';
+import { installDirectApi } from './lib/direct';
 import { ConfirmProvider, ToastProvider } from './components/ui';
 import { App } from './App';
 import { SkulletProvider } from 'skullet/react';
@@ -16,6 +17,8 @@ import './styles/google.css';
 import './styles/show.css';
 import './styles/mock-exams.css';
 import './styles/omr.css';
+
+installDirectApi();
 
 const queryClient = new QueryClient({
   defaultOptions: {

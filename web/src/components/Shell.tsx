@@ -12,6 +12,7 @@ import { todayKST } from '../lib/format';
 import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
 import { PageIcon } from './PageIcon';
+import { PullToRefresh } from './PullToRefresh';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
 
@@ -182,6 +183,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
+      <PullToRefresh />
       <main className="main" id="main">{children}</main>
 
       <nav className="tabbar" aria-label="하단 메뉴">

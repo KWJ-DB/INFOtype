@@ -68,6 +68,36 @@ export function createApp() {
   app.use(express.json({ limit: '8mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
+  // Direct mode: when the Pages proxy is down (Cloudflare daily limit), the site calls this API straight from
+  // its own origin. Safari blocks third-party cookies there, so the session cookie travels in a header instead.
+  const siteOrigin = new URL(config.baseUrl).origin;
+  const directOrigins = new Set([siteOrigin, ...String(process.env.DIRECT_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)]);
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (!origin || !directOrigins.has(origin) || req.headers.host === new URL(origin).host) return next();
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Expose-Headers', 'X-Infotype-Session');
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-CSRF-Token, X-Infotype-Session');
+      res.setHeader('Access-Control-Max-Age', '600');
+      return res.status(204).end();
+    }
+    const token = req.headers['x-infotype-session'];
+    if (typeof token === 'string' && /^[A-Za-z0-9%._\-]{10,400}$/.test(token)) req.headers.cookie = `infotype.sid=${token}`;
+    const setHeader = res.setHeader.bind(res);
+    res.setHeader = (name, value) => {
+      if (String(name).toLowerCase() === 'set-cookie') {
+        const list = Array.isArray(value) ? value : [String(value)];
+        const sid = list.map((c) => /^infotype\.sid=([^;]+)/.exec(String(c))?.[1]).find(Boolean);
+        if (sid) setHeader('X-Infotype-Session', sid);
+      }
+      return setHeader(name, value);
+    };
+    next();
+  });
+
   const PgStore = /** @type {ReturnType<typeof PgSession>} */ (cachedStore(PgSession(session)));
   app.use(
     session({

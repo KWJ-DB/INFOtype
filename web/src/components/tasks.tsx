@@ -98,32 +98,51 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
     const dy = e.clientY - st.y;
     if (!st.active) {
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe.current = null; return; }
-      if (dx > 12 && dx > Math.abs(dy) * 1.3) st.active = true;
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) st.active = true;
       else return;
     }
-    setSwipe(Math.max(0, Math.min(140, dx - 12)));
+    setSwipe(dx > 0 ? Math.min(140, dx - 12) : Math.max(-150, dx + 12));
   };
   const endSwipe = (commit: boolean) => {
     const st = swipe.current;
     swipe.current = null;
     if (!st?.active) return;
     const go = commit && sxRef.current > 76;
-    setSwipe(0);
+    const drop = commit && sxRef.current < -96;
     suppressClick.current = true;
     setTimeout(() => { suppressClick.current = false; }, 350);
+    if (drop) { navigator.vibrate?.(20); setSwipe(-480); void swipeDelete(); return; }
+    setSwipe(0);
     if (go) { navigator.vibrate?.(15); void toggle(); }
   };
-  const sp = Math.min(1, sx / 76);
+  // 밀어서 삭제 (왼쪽): 바로 지우고, 스낵바의 되돌리기로 같은 내용 그대로 다시 만들어요.
+  async function swipeDelete() {
+    try {
+      await del(`/api/tasks/${task.id}`);
+      await invalidate();
+      const { id: _id, created_at: _c, updated_at: _u, next: _n, ...rest } = task as Task & { created_at?: string; updated_at?: string; next?: unknown };
+      toast('할 일을 삭제했어요.', 'ok', {
+        label: '되돌리기',
+        run: async () => { await post('/api/tasks', rest); invalidate(); },
+      });
+    } catch (error) {
+      setSwipe(0);
+      toast((error as Error).message, 'error');
+    }
+  }
+  const sp = Math.min(1, Math.max(0, sx) / 76);
+  const dp = Math.min(1, Math.max(0, -sx) / 96);
   return (
     <div
-      className={`task ${done ? 'done' : ''} ${sx > 0 ? 'is-swiping' : ''}`}
-      style={sx > 0 ? ({ '--sx': `${sx}px`, '--sp': sp } as React.CSSProperties) : undefined}
+      className={`task ${done ? 'done' : ''} ${sx !== 0 ? 'is-swiping' : ''} ${sx < 0 ? 'is-swiping-left' : ''} ${sx <= -480 ? 'is-gone' : ''}`}
+      style={sx !== 0 ? ({ '--sx': `${sx}px`, '--sp': sx > 0 ? sp : dp } as React.CSSProperties) : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={() => endSwipe(true)}
       onPointerCancel={() => endSwipe(false)}
       onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); e.preventDefault(); } }}
     >
+      {sx < 0 && <span className={`task-swipe-hint is-delete ${dp >= 1 ? 'is-ready' : ''}`} aria-hidden><Trash2 size={16} strokeWidth={2.4} /></span>}
       {sx > 0 && <span className={`task-swipe-hint ${done ? 'is-undo' : ''} ${sp >= 1 ? 'is-ready' : ''}`} aria-hidden>{done ? <RotateCcw size={16} strokeWidth={2.6} /> : <Check size={16} strokeWidth={3} />}</span>}
       <button
         className={`task-check ${task.priority === 'high' && !done ? 'high' : ''}`}
@@ -439,6 +458,8 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
   const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState(date ?? '');
   const [minutes, setMinutes] = useState(30);
+  const [err, setErr] = useState('');
+  const busy = useRef(false);
   const invalidate = useInvalidateTime();
   const run = useAction();
   const toast = useToast();
@@ -448,12 +469,15 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       onSubmit={async (e) => {
         e.preventDefault();
         const t = title.trim();
-        if (!t) return;
+        if (!t || busy.current) return;
         if (!deadline) {
-          toast(minutes === 0 ? '하루 종일 할 날짜를 넣어 주세요.' : '마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.', 'error');
+          setErr(minutes === 0 ? '하루 종일 할 날짜를 넣어 주세요.' : '마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.');
           (e.currentTarget.querySelector('input[type=date]') as HTMLInputElement | null)?.focus();
           return;
         }
+        setErr('');
+        busy.current = true;
+        setTimeout(() => { busy.current = false; }, 900);
         setTitle('');
         if (minutes === 0) {
           // 하루 종일: on that day, above the timeline, never placed into free time.
@@ -471,7 +495,7 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       }}
     >
       <input className="input grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={placeholder ?? '할 일을 입력하고 Enter'} aria-label="빠른 할 일 추가" maxLength={220} />
-      <DateInput className="input quick-date" value={deadline} min={todayKST()} onChange={(e) => setDeadline(e.target.value)} aria-label="마감일" title="마감일" />
+      <DateInput className={`input quick-date ${err ? 'is-invalid' : ''}`} value={deadline} min={todayKST()} onChange={(e) => { setDeadline(e.target.value); setErr(''); }} aria-label="마감일" title="마감일" />
       <select className="select quick-min" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="걸리는 시간">
         {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
         <option value={0}>하루 종일</option>
@@ -479,6 +503,7 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       <button className="btn" disabled={!title.trim()}>
         추가
       </button>
+      {err && <span className="field-error" role="alert" style={{ flexBasis: '100%', gridColumn: '1 / -1' }}>{err}</span>}
     </form>
   );
 }

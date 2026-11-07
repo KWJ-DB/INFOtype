@@ -10,6 +10,7 @@ import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, LoadError, Progress, Skeleton, useAction } from '../components/ui';
 import { CountUp } from '../components/CountUp';
+import { ProgressRing, useAllDoneCelebration } from '../components/Confetti';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { AdjustDialog, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
@@ -110,8 +111,13 @@ export default function Today() {
     }
   }
 
+  const todayOpen = d ? d.todayTasks.filter((t) => !t.completed).length : null;
+  const todayTotal = d?.todayTasks.length ?? 0;
+  const celebration = useAllDoneCelebration(today, todayOpen, todayTotal);
+
   return (
     <div className="page">
+      {celebration}
       <header className="hello">
         <div>
           <div className="date row">
@@ -131,9 +137,10 @@ export default function Today() {
           </h1>
         </div>
         <div className="stats">
-          <div className="stat">
-            <b>{d ? <CountUp value={d.todayTasks.filter((t) => !t.completed).length} /> : '–'}</b>
-            <span>남은 할 일</span>
+          <div className="stat stat--ring">
+            <b>{d ? <CountUp value={todayOpen ?? 0} /> : '–'}</b>
+            <span>{d && todayTotal > 0 && todayOpen === 0 ? '오늘 할 일 끝' : '남은 할 일'}</span>
+            {d && todayTotal > 0 && <ProgressRing done={todayTotal - (todayOpen ?? 0)} total={todayTotal} />}
           </div>
           <Link to="/study" className="stat">
             <b>{study.data ? `${durationLabel(study.data.todayMinutes).replace(' ', '')}` : '–'}</b>

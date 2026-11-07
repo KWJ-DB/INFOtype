@@ -1288,3 +1288,96 @@ html body .task.is-swiping > .task-check, html body .task.is-swiping > .task-mai
   html:not([data-theme='light']) body nav.tabbar { --tab-off: #8e8e93; --tab-on: #f5f5f7; }
 }
 html[data-theme='dark'] body nav.tabbar { --tab-off: #8e8e93; --tab-on: #f5f5f7; }
+
+/* ---------- One system: ink + a single blue accent, one radius scale ---------- */
+:root { --r-sm: 10px; --r-md: 14px; --r-lg: 18px; }
+/* Stat tiles: same neutral tile for all four, no pastel fills or dots */
+html body .stats > .stat:nth-child(n) {
+  background: var(--surface) !important; color: var(--ink) !important; border: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--line) !important; border-radius: var(--r-md) !important;
+}
+html body .stats > .stat:nth-child(n) span { color: var(--ink-2) !important; }
+html body .stats > .stat:nth-child(n) span::before { content: none !important; display: none !important; }
+html body .stats > .stat:nth-child(n) b { color: var(--ink) !important; }
+/* Sidebar: monochrome icons, current page ink on a light chip */
+html body .sidebar .nav-group:nth-of-type(n) { --gc: var(--ink-2); --gcc: var(--surface-2); --gco: var(--ink); }
+html body .sidebar .nav-group .nav-title { color: var(--ink-3, var(--ink-2)) !important; font-weight: 600; }
+html body .sidebar .nav-group .nav-link[aria-current='page'] { font-weight: 600; box-shadow: inset 0 0 0 1px var(--line) !important; }
+/* Segmented: white chip on a quiet track */
+html body .segmented, html body .scan-modes, html body .schedule-tabs { background: var(--surface-2) !important; box-shadow: inset 0 0 0 1px var(--line) !important; }
+html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
+html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'] {
+  background: var(--surface) !important; color: var(--ink) !important; font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 16, 24, .08), 0 0 0 1px var(--line) !important;
+  transition: background .2s ease, box-shadow .2s ease, color .2s ease;
+}
+/* Chips that used green/yellow fills: the one accent */
+html body .mat-chips button.on { background: var(--ink) !important; color: var(--surface) !important; }
+html body .dday-chip { background: var(--blue-soft) !important; color: var(--blue) !important; }
+html body .mock-tag { background: var(--blue-soft); color: var(--blue); }
+/* Homework cards: purple → the same blue as everything else */
+html body .hw-card { border: 1px solid color-mix(in srgb, var(--blue) 22%, var(--line)); background: color-mix(in srgb, var(--blue) 5%, var(--surface)); border-radius: var(--r-md); }
+html body .hw-card__tag { background: var(--blue); }
+html body .hw-row__academy { color: var(--blue); background: var(--blue-soft); }
+html body .hw-row__bar i { background: var(--blue); }
+/* Primary buttons and the selected day: flat accent, no gradient sheen */
+html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--blue) !important; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(16, 16, 24, .12) !important; }
+html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--ink) !important; color: var(--surface) !important; border-radius: 12px !important; }
+html body .home-day-pill[aria-pressed='true'] *, html body .home-day-pill.is-today *, html body .home-day-pill.active *, html body .home-day-pill[aria-current] * { color: inherit !important; }
+/* Cards: one radius, one hairline */
+html body .card, html body .panel, html body .home-card { border-radius: var(--r-lg) !important; }
+html body .dialog, html body .search-palette { border-radius: 20px !important; }
+/* Background: plain, no dot grid */
+html body .main { background-image: none !important; }
+html body .sidebar .nav-group .nav-link svg, html body .sidebar .nav-group .nav-link[aria-current='page'] svg {
+  background: transparent !important; box-shadow: none !important; color: var(--ink-2) !important; padding: 5px;
+}
+html body .sidebar .nav-group .nav-link[aria-current='page'] svg { color: var(--ink) !important; }
+
+/* 밀어서 삭제 (왼쪽): 오른쪽 끝에 휴지통이 차오르고, 놓으면 줄이 밀려 나감 */
+.task-swipe-hint.is-delete { left: auto; right: 12px; background: #ff3b30; }
+.task-swipe-hint.is-delete.is-ready { box-shadow: 0 0 0 6px rgba(255, 59, 48, .2); }
+html body .task.is-gone > .task-check, html body .task.is-gone > .task-main { transition: transform .26s cubic-bezier(.4, 0, 1, 1), opacity .26s ease !important; opacity: 0; }
+html body .task.is-gone { animation: taskCollapse .3s .2s ease forwards; overflow: hidden; }
+@keyframes taskCollapse { to { max-height: 0; padding-top: 0; padding-bottom: 0; margin: 0; opacity: 0; } }
+
+/* 완료 표시: 체크는 그려지고, 제목에는 줄이 왼쪽부터 그어짐 */
+html body .task-check[aria-checked='true'] svg path, html body .task-check[aria-checked='true'] svg polyline { stroke-dasharray: 24; stroke-dashoffset: 24; animation: checkDraw .32s .06s cubic-bezier(.65, 0, .35, 1) forwards; }
+@keyframes checkDraw { to { stroke-dashoffset: 0; } }
+html body .task.done .task-title {
+  text-decoration: none !important; color: var(--muted) !important;
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1.5px;
+  animation: strikeIn .38s .1s cubic-bezier(.65, 0, .35, 1) both;
+}
+@keyframes strikeIn { from { background-size: 0 1.5px; } to { background-size: 100% 1.5px; } }
+
+/* 인라인 오류: 입력칸 바로 아래 한 줄 */
+.field-error { display: block; margin-top: 6px; font-size: 12.5px; font-weight: 500; color: #d70015; animation: fieldErr .22s ease; }
+html body .input.is-invalid { box-shadow: inset 0 0 0 1.5px #ff3b30 !important; }
+@keyframes fieldErr { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  html body .task.done .task-title, html body .task-check[aria-checked='true'] svg path, html body .task-check[aria-checked='true'] svg polyline { animation: none; stroke-dashoffset: 0; }
+}
+
+/* 진행률 링 + 다 끝낸 순간의 컨페티 */
+html body .stats > .stat.stat--ring { position: relative; }
+.stat--ring .p-ring { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
+.p-ring circle { fill: none; stroke-width: 3; }
+.p-ring__track { stroke: var(--line); }
+.p-ring__bar { stroke: var(--blue); stroke-linecap: round; transition: stroke-dashoffset .7s cubic-bezier(.2, .8, .2, 1), stroke .3s ease; }
+.p-ring.is-full .p-ring__bar { stroke: #34c759; }
+.p-ring__check { fill: none; stroke: #34c759; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: checkDraw .4s .35s cubic-bezier(.65, 0, .35, 1) forwards; }
+.confetti { position: fixed; z-index: 9999; width: 0; height: 0; pointer-events: none; }
+.confetti i { position: absolute; left: 0; top: 0; opacity: 0; animation: confettiFly 1.5s cubic-bezier(.15, .7, .3, 1) forwards; }
+@keyframes confettiFly {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  60% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(calc(var(--r) * .7)); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.1), calc(var(--dy) + 260px)) rotate(var(--r)); }
+}
+.ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 6px); z-index: 60; pointer-events: none; transform: translate(-50%, calc(var(--ptr-y) - 44px)); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.ptr.is-dragging { transition: none; }
+.ptr__ball { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 6px 18px -6px rgba(16, 16, 24, .3); opacity: calc(.3 + var(--ptr-p) * .7); }
+.ptr.is-spinning .ptr__ball { opacity: 1; color: var(--blue); }
+.ptr.is-spinning svg { animation: ptrSpin .7s linear infinite; }
+@keyframes ptrSpin { to { transform: rotate(360deg); } }
+html body .task.done .task-title { width: fit-content; max-width: 100%; }
