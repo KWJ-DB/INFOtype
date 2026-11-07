@@ -560,60 +560,48 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       </div>
     );
   }
-  // Before the linked academy starts, show its exact assigned homework range first.
-  // Only after that show the "class hasn't started" notice; never ask for input early.
-  // A completed/registered range needs no extra status card; keep the scan screen clean.
-  if (hw.prompt_done && !hw.current && hw.registered && hw.academy_started) {
-    const task = hw.registered;
-    const range = task.material_page_from != null || task.material_page_to != null
-      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${task.material_page_from ?? task.material_page_to}–${task.material_page_to ?? task.material_page_from}`
-      : '';
-    return <div className="hw-card is-open">
-      <span className="hw-card__tag">다음 반복 숙제</span>
-      <b>{task.title}</b>
-      {range && <small>등록된 범위 · {range}</small>}
-      <small>다음 반복 일정에 숙제가 등록되어 있어요.</small>
-    </div>;
-  }
-  if (hw.prompt_done && !hw.current && !(hw.academy_name && !hw.academy_started && hw.registered)) return null;
-  if (hw.academy_name && !hw.can_enter_next) {
-    const task = hw.current ?? hw.fill ?? hw.registered ?? null;
-    const range = task && (task.material_page_from != null || task.material_page_to != null)
-      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${task.material_page_from ?? task.material_page_to}–${task.material_page_to ?? task.material_page_from}`
-      : '';
+  const rangeOf = (t: HwTask | null) => t && (t.material_page_from != null || t.material_page_to != null)
+    ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
+    : '';
+  // Academy-linked book before its class starts: show what is registered (if any).
+  // Homework is only entered after the class starts — never show the form early.
+  if (hw.academy_name && !hw.academy_started && !open) {
+    const task = hw.current ?? hw.registered ?? fill ?? null;
+    const range = rangeOf(task);
     return (
       <div className="hw-card is-open">
         <span className="hw-card__tag">{hw.academy_name}</span>
         <b>{task?.title ?? hw.routine?.title ?? '연결된 숙제'}</b>
         {range && <small>숙제 범위 · {range}</small>}
-        <small>수업 전{hw.academy_start_time ? ` · ${hw.academy_start_time.slice(0,5)} 시작` : ''}</small>
+        <small>수업 전{hw.academy_start_time ? ` · ${hw.academy_start_time.slice(0, 5)} 시작` : ''} · 시작 후 입력해요</small>
       </div>
     );
   }
-  if (hw.current && (keepPrevious || hw.prompt_done || !hw.ask)) {
-    const t = hw.current;
-    const range = t.material_page_from != null || t.material_page_to != null
-      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
-      : '';
-    return <div className="hw-card is-open">
-      <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
-      <b>{t.title}</b>
-      {range && <small>해야 할 범위 · {range}</small>}
-      <small>등록된 범위를 이어서 진행해 주세요.</small>
-    </div>;
-  }
-  if (!open && (hw.routine || hw.series || fill) && hw.can_enter_next === false) {
-    const fillRange = fill?.material_page_from != null || fill?.material_page_to != null
-      ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${fill.material_page_from ?? fill.material_page_to}–${fill.material_page_to ?? fill.material_page_from}`
-      : '';
+  // This class's homework has been entered (or kept): show it, continue it — never re-ask.
+  if (hw.current && !open && (hw.prompt_done || keepPrevious || !hw.ask)) {
+    const range = rangeOf(hw.current);
     return (
       <div className="hw-card is-open">
-        <b>학원 시작 시간 전이에요</b>
-        {fill && <strong>{fill.title}</strong>}
-        {fillRange && <small>해야 할 범위 · {fillRange}</small>}
-        <small>오늘 등록된 숙제예요. 학원 시작 시간이 지나면 숙제 입력을 할 수 있어요.</small>
+        <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
+        <b>{hw.current.title}</b>
+        {range && <small>해야 할 범위 · {range}</small>}
+        <small>등록된 범위를 이어서 진행해 주세요.</small>
       </div>
     );
+  }
+  // This class's homework is done (or nothing to do): a quiet status, never a new form.
+  if (hw.prompt_done && !open) {
+    if (hw.registered) {
+      const range = rangeOf(hw.registered);
+      return (
+        <div className="hw-card is-open">
+          <span className="hw-card__tag">숙제 완료{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
+          <b>{hw.registered.title}</b>
+          {range && <small>마친 범위 · {range}</small>}
+        </div>
+      );
+    }
+    return null;
   }
   // The previous unfinished task must remain visible even when there is no
   // academy prompt key (for example, before today's class begins).

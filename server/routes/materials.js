@@ -718,8 +718,7 @@ export const scanActions = {
         );
     const current = open.find((t) => t.material_page_to != null) ?? null;
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
-    // A page range already registered for this book and this academy occurrence
-    // suppresses the advance-entry form, even if the task was completed elsewhere.
+    // The range already registered for this book around this occurrence's class, for display.
     const registeredRange = classRow?.routine_id && classRow?.academy_date ? await one(
       `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id
          FROM tasks
@@ -731,35 +730,14 @@ export const scanActions = {
         LIMIT 1`,
       [userId, id, classRow.routine_id, classRow.academy_date],
     ) : null;
-    const nextRegistered = classRow?.routine_id && classRow?.academy_date ? await one(
-      `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id
-         FROM tasks
-        WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
-          AND due_date > $4::date AND due_date <= ($4::date + 6)
-          AND material_page_to IS NOT NULL AND ${HOMEWORK}
-        ORDER BY due_date, created_at
-        LIMIT 1`,
-      [userId, id, classRow.routine_id, classRow.academy_date],
-    ) : null;
-    // Before class, a registered range remains visible and suppresses re-entry.
-    // After class starts, an incomplete task asks for confirmation; a completed
-    // task unlocks the next generated routine item until its next range is entered.
-    const promptCompleted = classRow?.academy_started && registeredRange
-      ? (registeredRange.completed ? Boolean(nextRegistered) : false)
-      : Boolean(promptDone || registeredRange);
-    const nextFill = classRow?.routine_id && classRow?.academy_started && registeredRange?.completed && !nextRegistered
-      ? await one(
-          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
-             FROM tasks
-            WHERE user_id=$1 AND material_id=$2 AND routine_id=$3 AND NOT completed
-              AND material_page_to IS NULL AND due_date > $4::date
-              AND due_date <= ($4::date + 6) AND ${HOMEWORK}
-            ORDER BY due_date, created_at LIMIT 1`,
-          [userId, id, classRow.routine_id, classRow.academy_date],
-        )
-      : null;
-    const visibleFill = nextFill ?? fill;
-    const visibleRegistered = nextRegistered ?? registeredRange;
+    // Each academy occurrence's homework is entered once, only after that class starts.
+    // A recorded prompt for THIS exact occurrence (a range entered, or "숙제 없음")
+    // closes it so the form never reopens within the same class. The next class has its
+    // own key and asks again only after its own start time — there is no entering a
+    // future class's homework in advance (see the user's rule: 입력은 수업 시작 이후).
+    const promptCompleted = Boolean(promptDone);
+    const visibleFill = fill;
+    const visibleRegistered = registeredRange;
     return {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.

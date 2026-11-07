@@ -1948,7 +1948,7 @@ test('homework: a standalone book task is completed by its page range but is not
   assert.equal(hw.series, null, 'a standalone task must not create a repeating homework series');
   assert.equal(hw.open.length, 0);
 });
-test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, the next scan asks for the next range', async () => {
+test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, same class never re-asks', async () => {
   const c = new Client(base);
   const userId = await c.login();
   const academy = await startAcademyForTest(c);
@@ -1971,7 +1971,8 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.match(filled.data.title, /^아키 · 아키 교재 1–10쪽/);
   hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.current.id, filled.data.id);
-  assert.equal(hw.ask, true, 'after class has started, the next scan checks whether the previous homework was completed');
+  assert.equal(hw.ask, false, "once this class's homework is entered, the form does not reopen for the same class");
+  assert.equal(hw.prompt_done, true);
   const s = (await c.post(`/api/materials/${book.id}/start`, {})).data;
   const fin = (await c.post(`/api/materials/sessions/${s.id}/finish`, { page_to: 10 })).data;
   assert.equal(fin.homework.count, 1);
@@ -1983,18 +1984,16 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.equal(eventsAfter.rows[0].count, eventsBefore.rows[0].count, 'finishing homework must not create an academic/calendar event');
   hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.current, null);
-  assert.equal(hw.prompt_done, false, 'after class starts and the linked homework is completed, the next range can be entered');
-  assert.equal(hw.can_enter_next, true);
-  assert.equal(hw.ask, true, 'a second QR scan after completion asks for the next homework range');
-  assert.ok(hw.fill, 'after completion during class, the next generated routine item is ready for the next homework range');
-  assert.equal(hw.fill.due_date.slice(0, 10), addDays(today, 1));
+  assert.equal(hw.prompt_done, true, "this class's homework stays handled after it is completed");
+  assert.equal(hw.can_enter_next, false, "the next class's homework is only entered after that class starts");
+  assert.equal(hw.ask, false, 'completing homework does not reopen the form for the same class');
   // Untie: open routine tasks drop the book.
   const rid = (await c.get('/api/tasks/routines')).data.find((x) => x.title === '아키').id;
   assert.equal((await c.patch(`/api/tasks/routines/${rid}`, { material_id: null })).status, 200);
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.fill, null);
 });
 
-test('학원 시작 후 연결된 반복 숙제를 완료하면 다음 숙제 범위를 입력할 수 있다', async () => {
+test('학원 숙제는 한 회차에 한 번만 입력하고, 완료해도 같은 회차 폼을 다시 열지 않는다', async () => {
   const c = new Client(base);
   await c.login();
   const academy = await startAcademyForTest(c);
@@ -2005,27 +2004,24 @@ test('학원 시작 후 연결된 반복 숙제를 완료하면 다음 숙제 �
   assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: routine.id })).status, 200);
   const first = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.ok(first.fill);
+  assert.equal(first.ask, true, 'after class starts, this occurrence asks for its homework range');
   const assigned = await c.post(`/api/materials/${book.id}/homework`, {
     page_from: 1, page_to: 10, prompt_key: first.prompt_key,
   });
   assert.equal(assigned.status, 201);
+  // Entering this class's homework closes its prompt; the form must not reopen.
+  const afterEnter = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(afterEnter.prompt_done, true);
+  assert.equal(afterEnter.ask, false, 'the same class never asks for homework twice');
+  assert.equal(afterEnter.can_enter_next, false, 'no entering a future class homework in advance');
+  // Completing it must not reopen the form or pull the next class forward.
   assert.equal((await c.patch(`/api/tasks/${assigned.data.id}`, { completed: true })).status, 200);
   const next = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(next.academy_started, true);
   assert.equal(next.registered?.completed, true);
-  assert.equal(next.prompt_done, false);
-  assert.equal(next.can_enter_next, true);
-  assert.equal(next.ask, true);
-  assert.ok(next.fill, 'the next generated routine item is offered for the next range');
-  const second = await c.post(`/api/materials/${book.id}/homework`, {
-    page_from: 11, page_to: 20, prompt_key: next.prompt_key,
-  });
-  assert.equal(second.status, 201);
-  assert.equal(second.data.id, next.fill.id, 'the next range fills the next repeating task rather than creating a duplicate');
-  assert.equal(second.data.due_date, next.fill.due_date);
-  const afterSecond = (await c.get(`/api/materials/${book.id}/homework`)).data;
-  assert.equal(afterSecond.prompt_done, true, 'once the next range is registered, repeated scans do not reopen the same form');
-  assert.equal(afterSecond.registered?.id, second.data.id);
+  assert.equal(next.prompt_done, true);
+  assert.equal(next.can_enter_next, false);
+  assert.equal(next.ask, false, 'completing homework does not reopen entry for the same class');
 });
 
 test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', async () => {
