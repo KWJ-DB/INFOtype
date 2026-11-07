@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { isTouch } from '../lib/device';
 import { Link, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AtSign, CalendarDays, CalendarSync, Copy, Download, HardDrive, KeyRound, Lamp, LogOut, Mail, MessageCircle, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react';
@@ -649,7 +650,7 @@ function Security() {
       {renaming && (
         <Dialog title="패스키 이름" onClose={() => setRenaming(null)} footer={<><button className="btn" onClick={() => setRenaming(null)}>취소</button><button className="btn btn-primary" form="pk-form">저장</button></>}>
           <form id="pk-form" onSubmit={async (e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get('name'); if (await run(() => patch(`/api/security/passkeys/${renaming.id}`, { name }), '저장했어요.')) { refetch(); setRenaming(null); } }}>
-            <Field label="이름"><input className="input" name="name" defaultValue={renaming.name} maxLength={40} autoFocus /></Field>
+            <Field label="이름"><input className="input" name="name" defaultValue={renaming.name} maxLength={40} autoFocus={!isTouch} /></Field>
           </form>
         </Dialog>
       )}

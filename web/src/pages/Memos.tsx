@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { isTouch } from '../lib/device';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImageDown, Lightbulb, PenLine, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react';
@@ -147,7 +148,7 @@ export function MemoEditor({ memo, startDrawing, onClose, projectId }: { memo: M
         ) : (
           <button className="btn btn-sm" style={{ justifySelf: 'start' }} onClick={() => setDrawing(emptyDrawing())}><PenLine /> 그림 추가</button>
         )}
-        <textarea className="textarea" value={body} onChange={(e) => setBody(e.target.value)} placeholder="생각나는 대로 적어 보세요" rows={drawing ? 3 : 10} autoFocus={!drawing} />
+        <textarea className="textarea" value={body} onChange={(e) => setBody(e.target.value)} placeholder="생각나는 대로 적어 보세요" rows={drawing ? 3 : 10} autoFocus={!drawing && !isTouch} />
         <div className="between" style={{ flexWrap: 'wrap' }}>
           <div className="swatches" role="group" aria-label="메모 색">
             {COLORS.map((c) => (

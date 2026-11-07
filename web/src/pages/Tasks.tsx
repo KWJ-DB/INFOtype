@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckSquare, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, CheckSquare, Plus, Repeat, Sparkles, Trash2, Hand } from 'lucide-react';
 import { SplitDialog } from '../components/study';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, longDate, todayKST } from '../lib/format';
@@ -82,6 +82,7 @@ export default function Tasks() {
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 할 일</button>
         </div>
       </div>
+      <CoachMark id="task-gestures" text="오른쪽으로 밀면 완료, 왼쪽으로 밀면 삭제, 길게 누르면 메뉴가 열려요." />
       <Segmented<Filter>
         label="할 일 보기"
         value={filter}
@@ -208,6 +209,23 @@ function BookPicks({ list, value, onChange }: { list: { id: string; title: strin
         {shown.map((m) => <button type="button" key={m.id} className={value.includes(m.id) ? 'chip on' : 'chip'} onClick={() => onChange(value.includes(m.id) ? value.filter((x) => x !== m.id) : [...value, m.id])}>{m.title}</button>)}
         {!list.length && <span className="small muted">자료함에 책이 없어요.</span>}
       </div>
+    </div>
+  );
+}
+
+/** 코치마크: a one-time hint on touch screens, dismissed for good once closed. */
+function CoachMark({ id, text }: { id: string; text: string }) {
+  const key = `infotype.coach.${id}`;
+  const [show, setShow] = useState(() => {
+    try { return window.matchMedia('(pointer: coarse)').matches && !localStorage.getItem(key); } catch { return false; }
+  });
+  if (!show) return null;
+  const close = () => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } setShow(false); };
+  return (
+    <div className="coach-mark" role="note">
+      <span className="coach-mark__hand" aria-hidden><Hand size={18} /></span>
+      <p>{text}</p>
+      <button className="coach-mark__ok" onClick={close}>알겠어요</button>
     </div>
   );
 }

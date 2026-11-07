@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { isTouch } from '../lib/device';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Angry, ExternalLink, Frown, Laugh, Meh, Pencil, Pin, Plus, Smile, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
@@ -113,7 +114,7 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
           </Field>
         )}
         <div className="grid-3">
-          <Field label="교재·강의 이름"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={120} placeholder="수학 쎈 B" autoFocus /></Field>
+          <Field label="교재·강의 이름"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={120} placeholder="수학 쎈 B" autoFocus={!isTouch} /></Field>
           <Field label="과목"><select className="select" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })}>{settings.subjects.map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="단위"><select className="select" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })}>{['쪽', '문제', '강', '단원', '회'].map((u) => <option key={u}>{u}</option>)}</select></Field>
         </div>
@@ -244,7 +245,7 @@ export function QuickLinks() {
             const body = { title: fd.get('title'), url, sort: editing === 'new' ? (data?.length ?? 0) : editing.sort };
             if (await run(() => (editing === 'new' ? post('/api/links', body) : patch(`/api/links/${editing.id}`, body)), '저장했어요.')) { refresh(); setEditing(null); }
           }}>
-            <Field label="이름"><input className="input" name="title" defaultValue={editing === 'new' ? '' : editing.title} required maxLength={40} autoFocus /></Field>
+            <Field label="이름"><input className="input" name="title" defaultValue={editing === 'new' ? '' : editing.title} required maxLength={40} autoFocus={!isTouch} /></Field>
             <Field label="주소"><input className="input" name="url" defaultValue={editing === 'new' ? '' : editing.url} required placeholder="https://www.ebsi.co.kr" inputMode="url" /></Field>
           </form>
         </Dialog>

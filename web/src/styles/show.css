@@ -1669,3 +1669,67 @@ html body .study-day.is-picked { background: var(--blue) !important; box-shadow:
 html body .study-day.is-picked, html body .study-day.is-picked * { color: #fff !important; }
 html body .study-day { transition: background .2s ease, transform .25s var(--spring) !important; }
 html body .study-day:active { transform: scale(.94); }
+
+/* ================= 공부 달력: 둥근 칸, 공부량만큼 파랑이 차오름 ================= */
+html body .study-cal { gap: 6px !important; }
+html body .study-cal-head { font-size: 12px !important; font-weight: 600 !important; color: var(--muted) !important; padding: 2px 0 6px !important; }
+html body .study-day {
+  min-height: 58px !important; padding: 9px 2px 8px !important; gap: 6px !important; border: 0 !important; border-radius: 14px !important;
+  background: color-mix(in srgb, var(--blue) calc(var(--p) * 2.2), rgba(16, 16, 24, .03)) !important;
+  box-shadow: none !important; outline: 0 !important;
+}
+html body .study-day b { font-size: 14px !important; font-weight: 600 !important; }
+html body .study-day b span { min-width: 0 !important; height: auto !important; margin: 0 !important; background: none !important; color: inherit !important; border-radius: 0 !important; }
+html body .study-day small { font-size: 11.5px !important; font-weight: 600 !important; color: color-mix(in srgb, var(--blue) 75%, var(--ink)) !important; }
+html body .study-day.is-out { background: transparent !important; }
+html body .study-day.is-out b { color: var(--faint) !important; font-weight: 500 !important; }
+html body .study-day.is-today:not(.is-picked) { box-shadow: inset 0 0 0 1.5px var(--blue) !important; }
+html body .study-day.is-today:not(.is-picked) b { color: var(--blue) !important; font-weight: 700 !important; }
+html body .study-day.is-picked { background: var(--blue) !important; box-shadow: 0 8px 16px -10px color-mix(in srgb, var(--blue) 90%, transparent) !important; }
+html body .study-day.is-picked b, html body .study-day.is-picked small { color: #fff !important; }
+html body .study-day:hover:not(.is-picked) { background: color-mix(in srgb, var(--blue) calc(var(--p) * 2.2 + 8%), rgba(16, 16, 24, .03)) !important; }
+@media (max-width: 640px) { html body .study-cal { gap: 4px !important; } html body .study-day { min-height: 50px !important; border-radius: 12px !important; } html body .study-day small { font-size: 10.5px !important; } }
+
+/* 배지 */
+.streak-badge { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 14px 8px 8px; border-radius: 999px; background: var(--blue-soft); width: fit-content; animation: badgeIn .6s var(--spring) both .2s; }
+.streak-badge__medal { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: #fff; box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--blue) 80%, transparent); animation: medalSpin .9s var(--out) both .35s; }
+.streak-badge__medal svg { fill: currentColor; }
+.streak-badge b { display: block; font-size: 14px; color: var(--blue); }
+.streak-badge small { display: block; font-size: 11.5px; color: var(--ink-2); }
+@keyframes badgeIn { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.92); } }
+@keyframes medalSpin { from { transform: rotateY(180deg) scale(.6); } }
+
+/* 길게 누르기 메뉴 (바텀시트) */
+.quick-sheet { position: fixed; inset: 0; z-index: 200; display: grid; align-items: end; justify-items: center; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: rgba(10, 12, 20, .32); animation: fadeIn .2s ease both; }
+.quick-sheet__card { width: min(420px, 100%); display: grid; gap: 4px; padding: 10px; border-radius: 26px; background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); box-shadow: inset 0 0 0 1px var(--glass-line), 0 30px 60px -20px rgba(0, 0, 0, .45); animation: sheetIn .38s var(--out) both; }
+.quick-sheet__title { padding: 8px 12px 10px; font-size: 14px; color: var(--muted); font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-sheet__card button { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 16px; border: 0; border-radius: 16px; background: transparent; color: var(--ink); font: inherit; font-size: 16px; font-weight: 500; text-align: left; transition: background .15s ease, transform .2s var(--spring); }
+.quick-sheet__card button svg { color: var(--blue); }
+.quick-sheet__card button:active { background: rgba(16, 16, 24, .06); transform: scale(.98); }
+.quick-sheet__card button.is-danger, .quick-sheet__card button.is-danger svg { color: #ff3b30; }
+.quick-sheet__card button.is-cancel { justify-content: center; margin-top: 4px; background: rgba(16, 16, 24, .05); font-weight: 600; }
+
+/* 코치마크 */
+.coach-mark { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 20px; background: var(--blue); color: #fff; box-shadow: 0 14px 28px -16px color-mix(in srgb, var(--blue) 90%, transparent); animation: rise .5s var(--out) both .3s; }
+.coach-mark p { margin: 0; flex: 1; font-size: 13.5px; line-height: 1.45; color: #fff !important; }
+.coach-mark__hand { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .2); animation: handSwipe 1.6s ease-in-out infinite 1s; }
+.coach-mark__ok { flex: none; border: 0; border-radius: 999px; padding: 8px 14px; background: #fff; color: var(--blue); font: inherit; font-size: 13px; font-weight: 700; }
+@keyframes handSwipe { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(6px); } 60% { transform: translateX(-6px); } }
+
+/* 버튼 모핑: 추가 → 체크 */
+html body .quick-add__go { min-width: 64px; transition: background .25s ease, color .25s ease, transform .3s var(--spring) !important; }
+html body .quick-add__go.is-added { background: var(--blue) !important; color: #fff !important; box-shadow: none !important; }
+html body .quick-add__go.is-added svg { color: #fff; stroke-dasharray: 24; stroke-dashoffset: 24; animation: checkDraw .35s var(--out) forwards; }
+
+/* 탭 전환 방향: 오른쪽 탭으로 가면 오른쪽에서, 돌아오면 왼쪽에서 */
+html body .main[data-dir='next'] .page > *:first-child { animation-name: fromRight; }
+html body .main[data-dir='prev'] .page > *:first-child { animation-name: fromLeft; }
+@keyframes fromRight { from { opacity: 0; transform: translate3d(18px, 0, 0); } }
+@keyframes fromLeft { from { opacity: 0; transform: translate3d(-18px, 0, 0); } }
+html body, html body button, html body input, html body select, html body textarea { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif !important; }
+html body h1 { letter-spacing: -0.035em; font-weight: 750; }
+html body h2 { letter-spacing: -0.025em; }
+html body .study-today b { color: var(--ink) !important; letter-spacing: -.04em; }
+html body .progress { background: rgba(16, 16, 24, .07) !important; border-radius: 999px !important; overflow: hidden; }
+html body .progress > i { background: var(--blue) !important; border-radius: inherit; transition: width .8s var(--out); }
+html body .study-figs > div { background: var(--well) !important; box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgba(16, 16, 24, .05) !important; border-radius: 18px !important; }

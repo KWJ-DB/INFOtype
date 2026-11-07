@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isTouch } from '../lib/device';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react';
@@ -146,7 +147,7 @@ function LogEditor({ detail, log }: { detail: Detail; log: ProjectLog | null }) 
           maxLength={160}
           aria-label="기록 제목"
           placeholder="제목 없는 기록"
-          autoFocus={!log}
+          autoFocus={!log && !isTouch}
           onChange={(e) => setDoc({ ...doc, title: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {

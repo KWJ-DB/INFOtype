@@ -89,8 +89,12 @@ export function Dialog({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = ref.current;
-    const first = node?.querySelector<HTMLElement>('[autofocus], input, textarea, select, button:not(.icon-btn), a[href]');
-    first?.focus();
+    // On touch screens (iPad, phone) focusing a text field pops the keyboard up over the content: focus the
+    // dialog itself there, and only jump into the first field with a real keyboard and mouse.
+    const touch = window.matchMedia?.('(pointer: coarse)').matches;
+    const first = node?.querySelector<HTMLElement>(touch ? 'button:not(.icon-btn), a[href]' : '[autofocus], input, textarea, select, button:not(.icon-btn), a[href]');
+    if (touch && node) { if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1'); node.focus({ preventScroll: true }); }
+    else first?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissRef.current) closeRef.current();
       if (e.key === 'Tab' && node) {

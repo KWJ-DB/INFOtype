@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { isTouch } from '../lib/device';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ChevronLeft, Circle, KeyRound, Lock, Plus, Trash2, Video } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
@@ -191,7 +192,7 @@ function AddLectures({ onClose, onAdded }: { onClose: () => void; onAdded: (rows
     <Dialog title="강의 추가" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="lecture-form" disabled={!links.length}>{links.length ? `${links.length}개 넣기` : '넣기'}</button></>}>
       <form id="lecture-form" className="stack" onSubmit={save}>
         <Field label="유튜브 링크" hint="여러 개를 줄마다 붙여 넣어도 돼요. 제목은 유튜브에서 가져와요.">
-          <textarea className="textarea" rows={5} value={f.links} onChange={(e) => setF({ ...f, links: e.target.value })} placeholder="https://youtu.be/…" autoFocus />
+          <textarea className="textarea" rows={5} value={f.links} onChange={(e) => setF({ ...f, links: e.target.value })} placeholder="https://youtu.be/…" autoFocus={!isTouch} />
         </Field>
         <div className="grid-3">
           <Field label="학원"><input className="input" value={f.academy} onChange={(e) => setF({ ...f, academy: e.target.value })} placeholder="예: 릴라ET" /></Field>

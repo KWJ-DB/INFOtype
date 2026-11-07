@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -126,6 +126,15 @@ export function Shell({ children }: { children: ReactNode }) {
     window.scrollTo({ top: 0 });
   }, [location.pathname]);
 
+  // 탭 전환 방향: moving to a tab further right slides in from the right, and back from the left.
+  const order = useMemo(() => nav.flatMap((g) => g.items.map((i) => i.to)), [nav]);
+  const [dir, setDir] = useState<'next' | 'prev'>('next');
+  const lastIdx = useRef(0);
+  useEffect(() => {
+    const idx = order.findIndex((to) => to !== '/' && location.pathname.startsWith(to));
+    const i = location.pathname === '/' ? 0 : idx;
+    if (i >= 0) { setDir(i >= lastIdx.current ? 'next' : 'prev'); lastIdx.current = i; }
+  }, [location.pathname, order]);
   const initials = (me.name || 'IT').slice(0, me.name && /[가-힣]/.test(me.name) ? 1 : 2);
   const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2]], [nav]);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -184,7 +193,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <PullToRefresh />
-      <main className="main" id="main">{children}</main>
+      <main className="main" id="main" data-dir={dir}>{children}</main>
 
       <nav className="tabbar" aria-label="하단 메뉴">
         {tabs.map((t) => (

@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Star, Trash2 } from 'lucide-react';
 import { del, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, diffDays, durationLabel, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import type { StudySession, StudyStats } from '../lib/types';
 import { Skeleton, useAction } from '../components/ui';
 import { subjectColor } from '../lib/colors';
+import { ConfettiBurst } from '../components/Confetti';
 
 
 /** Study time as H:MM, the way study timers show it. */
@@ -74,8 +75,9 @@ export default function Study() {
         <div className="study-today">
           <span className="small muted">오늘 공부</span>
           <b className="num">{hm(todayTotal)}</b>
-          <div className="progress"><i style={{ width: `${pct * 100}%`, background: pct >= 1 ? 'var(--ok)' : undefined }} /></div>
+          <div className="progress"><i style={{ width: `${pct * 100}%` }} /></div>
           <span className="tiny muted">목표 {durationLabel(goal)} · {Math.round(pct * 100)}%</span>
+          <StreakBadge days={s?.streak ?? 0} />
         </div>
         <div className="study-figs">
           <div><span>이번 주</span><b className="num">{hm(s?.weekMinutes ?? 0)}</b></div>
@@ -171,6 +173,29 @@ export default function Study() {
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+const MILESTONES = [3, 7, 14, 30, 50, 100];
+/** 배지 획득: 3일 이상 이어서 공부하면 배지가 보이고, 3·7·14·30일 같은 고비를 처음 넘은 날 한 번 축하해요. */
+function StreakBadge({ days }: { days: number }) {
+  const [burst, setBurst] = useState<{ x: number; y: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const hit = [...MILESTONES].reverse().find((m) => days >= m) ?? 0;
+  useEffect(() => {
+    if (!hit) return;
+    const key = `infotype.streakBadge.${hit}`;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { return; }
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setBurst({ x: r.left + 22, y: r.top + 22 });
+  }, [hit]);
+  if (days < 3) return null;
+  return (
+    <div ref={ref} className="streak-badge" title={`${days}일 연속 공부`}>
+      <span className="streak-badge__medal"><Star size={18} strokeWidth={2.2} /></span>
+      <span><b>{days}일 연속</b><small>{hit >= 7 ? `${hit}일 배지를 얻었어요` : '이어서 공부하는 중'}</small></span>
+      {burst && <ConfettiBurst x={burst.x} y={burst.y} onDone={() => setBurst(null)} />}
     </div>
   );
 }

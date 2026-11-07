@@ -643,7 +643,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <div className="hw-range">
           <label><span>시작 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
           <i aria-hidden>–</i>
-          <label><span>끝 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder={roundMode ? '회차' : '쪽'} autoFocus={isSeries} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
+          <label><span>끝 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder={roundMode ? '회차' : '쪽'} autoFocus={isSeries && !window.matchMedia?.('(pointer: coarse)').matches} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
         </div>
       )}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />

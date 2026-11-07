@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { CheckSquare, ClipboardList, File, FolderKanban, Lightbulb, Table2, CornerDownLeft, ArrowRight, Search, X } from 'lucide-react';
@@ -113,7 +114,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         <div className="search-box">
           <Search aria-hidden="true" />
           <input
-            autoFocus
+            autoFocus={!isTouch}
             value={q}
             placeholder="할 일, 평가, 프로젝트, 메모, 파일 검색"
             onChange={(e) => setQ(e.target.value)}

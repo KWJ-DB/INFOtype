@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isTouch } from '../lib/device';
 import { ExternalLink, Link2, PlayCircle } from 'lucide-react';
 
 /** The YouTube video id and start time in a link, or null for anything else. */
@@ -84,7 +85,7 @@ export function LinkBlockEditor({ type, url, onChange }: { type: 'video' | 'book
       <input
         className="input input-sm"
         value={v}
-        autoFocus
+        autoFocus={!isTouch}
         placeholder={type === 'video' ? '유튜브 링크를 붙여 넣으면 바로 재생돼요' : '링크를 붙여 넣으면 카드로 보여요'}
         onChange={(e) => setV(e.target.value)}
         onBlur={commit}

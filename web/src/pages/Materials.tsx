@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, Check, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
@@ -319,7 +320,7 @@ function UnitsEditor({ materialId }: { materialId: string }) {
       )}
       {adding ? (
         <div className="stack">
-          <textarea className="textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'한 줄에 하나씩 (목차를 붙여 넣어도 돼요)\n1. 수와 연산\n2. 문자와 식'} autoFocus />
+          <textarea className="textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'한 줄에 하나씩 (목차를 붙여 넣어도 돼요)\n1. 수와 연산\n2. 문자와 식'} autoFocus={!isTouch} />
           <div className="row">
             <button type="button" className="btn btn-sm btn-primary" disabled={!text.trim()} onClick={async () => {
               const titles = text.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 200);
@@ -1788,7 +1789,7 @@ function LocationPicker({ value, onChange, includeLFile = false }: { value: stri
   if (adding) {
     return (
       <div className="row">
-        <input className="input grow" autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="예: 파란 파일, 자료 보관함"
+        <input className="input grow" autoFocus={!isTouch} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="예: 파란 파일, 자료 보관함"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} aria-label="새 보관 위치" />
         <button type="button" className="btn btn-primary" onClick={() => void add()} disabled={!name.trim()}>추가</button>
         <button type="button" className="btn" onClick={() => setAdding(false)}>취소</button>
