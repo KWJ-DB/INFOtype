@@ -80,6 +80,42 @@ router.get('/study/stats', async (req, res) => {
   });
 });
 
+/** 공부 잔디 + 이번 주 돌아보기: 26 weeks of daily minutes (Monday-aligned) and this week's recap. */
+router.get('/study/recap', async (req, res) => {
+  const userId = req.session.userId;
+  const today = todayKST(await resetHourOf(userId));
+  const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+  const monday = addDays(today, -dow);
+  const from = addDays(monday, -7 * 25);
+  const [daily, doneRows, hwRows] = await Promise.all([
+    many('SELECT date::text, sum(minutes)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 GROUP BY date', [userId, from, today]),
+    many('SELECT due_date::text AS date, count(*)::int AS n FROM tasks WHERE user_id=$1 AND completed AND due_date BETWEEN $2 AND $3 GROUP BY due_date', [userId, monday, today]),
+    one(`SELECT count(*)::int AS n FROM tasks WHERE user_id=$1 AND completed AND routine_id IS NOT NULL AND material_page_to IS NOT NULL
+          AND due_date BETWEEN $2 AND $3`, [userId, monday, addDays(monday, 6)]),
+  ]);
+  const byDate = new Map(daily.map((d) => [d.date, d.minutes]));
+  const doneBy = new Map(doneRows.map((d) => [d.date, d.n]));
+  const heat = [];
+  for (let d = from; d <= today; d = addDays(d, 1)) heat.push({ date: d, minutes: byDate.get(d) ?? 0 });
+  const week = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(monday, i);
+    week.push({ date: d, minutes: d <= today ? (byDate.get(d) ?? 0) : null, done: doneBy.get(d) ?? 0 });
+  }
+  const past = week.filter((w) => w.minutes != null);
+  const best = past.reduce((b, w) => (w.minutes > (b?.minutes ?? 0) ? w : b), null);
+  const lastWeek = (() => { let m = 0; for (let i = 7; i < 14; i++) m += byDate.get(addDays(monday, i - 14)) ?? 0; return m; })();
+  res.json({
+    today, monday, heat, week,
+    weekMinutes: past.reduce((s, w) => s + (w.minutes ?? 0), 0),
+    lastWeekMinutes: lastWeek,
+    tasksDone: week.reduce((s, w) => s + w.done, 0),
+    homeworkDone: hwRows?.n ?? 0,
+    best: best && best.minutes > 0 ? best : null,
+    maxDay: Math.max(0, ...heat.map((h) => h.minutes)),
+  });
+});
+
 /* D-days ------------------------------------------------------------------------ */
 const ddaySchema = z.object({ title: zTitle(80, '이름'), date: zDate, pinned: z.boolean().default(false) });
 
