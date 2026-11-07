@@ -905,15 +905,20 @@ router.put('/academy-links/:eventId', async (req, res) => {
 /** 학원 숙제 한눈에: entered academy homework not done yet, with the academy, range and pages left. */
 router.get('/homework-overview', async (req, res) => {
   const rows = await many(
-    `SELECT t.id, t.title, t.due_date::text AS due_date, t.material_page_from, t.material_page_to,
-            m.id AS material_id, m.title AS material_title, m.pages_done, m.progress_unit,
-            (SELECT e.title FROM academy_homework_links l JOIN recurring_events e ON e.id = l.academy_event_id
-              WHERE l.user_id = t.user_id AND l.routine_id = t.routine_id ORDER BY e.weekday, e.start_time LIMIT 1) AS academy
-       FROM tasks t JOIN materials m ON m.id = t.material_id AND m.user_id = t.user_id
-      WHERE t.user_id = $1 AND NOT t.completed AND t.routine_id IS NOT NULL
-        AND t.material_page_to IS NOT NULL
-        AND t.description NOT LIKE '자료함 오늘 분량%' AND t.title NOT LIKE '% 숙제 없음'
-      ORDER BY t.due_date, t.created_at LIMIT 12`,
+    // One row per book of each repeating homework: the nearest one still open (a later copy of the same
+    // book is the next class's, not a second homework).
+    `SELECT * FROM (
+       SELECT DISTINCT ON (t.routine_id, t.material_id)
+              t.id, t.title, t.due_date::text AS due_date, t.created_at, t.material_page_from, t.material_page_to,
+              m.id AS material_id, m.title AS material_title, m.pages_done, m.progress_unit,
+              (SELECT e.title FROM academy_homework_links l JOIN recurring_events e ON e.id = l.academy_event_id
+                WHERE l.user_id = t.user_id AND l.routine_id = t.routine_id ORDER BY e.weekday, e.start_time LIMIT 1) AS academy
+         FROM tasks t JOIN materials m ON m.id = t.material_id AND m.user_id = t.user_id
+        WHERE t.user_id = $1 AND NOT t.completed AND t.routine_id IS NOT NULL
+          AND t.material_page_to IS NOT NULL
+          AND t.description NOT LIKE '자료함 오늘 분량%' AND t.title NOT LIKE '% 숙제 없음'
+        ORDER BY t.routine_id, t.material_id, t.due_date, t.created_at
+     ) x ORDER BY due_date, created_at LIMIT 12`,
     [req.session.userId],
   );
   res.json(rows.map((r) => {

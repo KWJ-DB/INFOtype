@@ -1,6 +1,6 @@
 import { post } from './api';
 
-export type AnimationKind = 'start' | 'done' | 'pack' | 'homework' | 'submit';
+export type AnimationKind = 'start' | 'done' | 'pack' | 'homework' | 'submit' | 'assign';
 const seen = new Set<string>();
 const SEEN_KEY = 'infotype.animationSeen';
 function eventId() {

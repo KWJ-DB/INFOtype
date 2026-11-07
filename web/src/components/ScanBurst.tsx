@@ -145,8 +145,9 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
       cursor = Math.max(cursor, data.cursor || 0);
       if (data.events?.length) {
         wait = FAST;
-        // A sitting may have started or ended on another device: refresh it right away.
-        void qc.invalidateQueries({ queryKey: ['material-active'] });
+        // Something happened on the other device (iPad ↔ phone): a sitting started or ended, homework was
+        // written down or finished. Refresh exactly what that changes, right away.
+        for (const k of ['material-active', 'material-homework', 'homework-overview', 'tasks', 'dashboard', 'study', 'materials-today']) void qc.invalidateQueries({ queryKey: [k] });
       } else wait = Math.min(SLOW, Math.round(wait * 1.5));
       for (const event of data.events ?? []) {
         // The event listener owns deduplication; the same event is not replayed locally.
@@ -173,7 +174,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
   if (!shown) return null;
   return (
-    <div className={`scan-burst is-${shown.kind}`} key={shown.n} role="status" aria-live="polite">
+    <div className={`scan-burst is-${shown.kind === 'assign' ? 'homework' : shown.kind}`} key={shown.n} role="status" aria-live="polite">
       <div className="scan-burst-core">
         {/* Face ID style: a big ring spins around, then closes into the result */}
         <span className="sb-spin" aria-hidden="true" />
@@ -189,7 +190,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
         {shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}
       </div>
       <p>{shown.title}</p>
-      <small>{shown.kind === 'submit' ? '제출 완료' : shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'done' ? '완료했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
+      <small>{shown.kind === 'submit' ? '제출 완료' : shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'assign' ? '숙제를 적었어요' : shown.kind === 'done' ? '완료했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
     </div>
   );
 }

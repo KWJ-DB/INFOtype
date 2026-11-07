@@ -474,7 +474,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
       const kind = b.kind;
       const title = String(b.title ?? '').trim().slice(0, 200);
       const eventKey = String(b.event_key ?? '');
-      if (!['start', 'done', 'pack', 'homework', 'submit'].includes(kind) || !/^[0-9a-f-]{36}$/i.test(eventKey)) {
+      if (!['start', 'done', 'pack', 'homework', 'submit', 'assign'].includes(kind) || !/^[0-9a-f-]{36}$/i.test(eventKey)) {
         return res.status(400).json({ error: '잘못된 애니메이션 이벤트예요.' });
       }
       const row = await one(
