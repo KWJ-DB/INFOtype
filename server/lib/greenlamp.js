@@ -138,7 +138,10 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   await tx(async (client) => {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
     // Today so far: whatever part of the membership total is not on an earlier day yet.
-    if (info.periodStart && info.periodStart <= today) {
+    // Not at the café today (최근이용일 is an earlier day): nothing for today, even if the total
+    // and the earlier days differ by a few rounded minutes.
+    if (info.lastUsed && info.lastUsed < today) await putDay(client, userId, today, 0);
+    else if (info.periodStart && info.periodStart <= today) {
       const r = await client.query(
         `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND ((subject=$2 AND mode='manual') OR mode='stopwatch') AND date BETWEEN $3 AND $4`,
         [userId, GREENLAMP_SUBJECT, info.periodStart, yesterday],

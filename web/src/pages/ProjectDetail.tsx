@@ -95,7 +95,7 @@ export default function ProjectDetail() {
           </select>
         </Prop>
         <Prop label="기간">
-          <div className="row-wrap">
+          <div className="period-row">
             <DateInput className="input input-sm" value={p.start_date} onChange={(e) => e.target.value && update({ start_date: e.target.value })} aria-label="시작일" />
             <span className="muted">→</span>
             <DateInput className="input input-sm" value={p.due_date ?? ''} onChange={(e) => update({ due_date: e.target.value })} aria-label="마감일" />
