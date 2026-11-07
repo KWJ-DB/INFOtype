@@ -134,8 +134,8 @@ function WeekView() {
           <button className="icon-btn" onClick={() => setFrom(addDays(from, 7))} aria-label="다음 주"><ChevronRight /></button>
           {from !== viewWeekOf(today) && <button className="btn btn-sm btn-ghost" onClick={() => setFrom(viewWeekOf(today))}>{viewWeekOf(today) === mondayOf(today) ? '이번 주' : '다음 주로'}</button>}
         </div>
-        <div className="row-wrap">
-          <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--ok)' }}>{durationLabel(freeTotal)}</b></span>
+        <div className="row-wrap week-tools">
+          <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--blue)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
           <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 일정표 출력</button>
           <button className="btn btn-sm btn-primary" onClick={autoPlace}><Sparkles /> 할 일 자동 배치</button>

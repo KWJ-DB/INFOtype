@@ -1573,7 +1573,7 @@ html body .panel, html body .hello, html body .home-more > *:not(.panel):not(scr
 }
 
 /* ================= Motion: one spring, used everywhere ================= */
-:root { --spring: cubic-bezier(.34, 1.4, .64, 1); --out: cubic-bezier(.2, .8, .2, 1); }
+:root { --spring: cubic-bezier(.32, 1.15, .6, 1); --out: cubic-bezier(.22, 1, .36, 1); }
 /* Page enter: sections rise in one after another */
 html body .main .page > * { animation: rise .5s var(--out) both; }
 html body .main .page > *:nth-child(2) { animation-delay: .05s; }
@@ -1585,21 +1585,21 @@ html body .home-more > * { animation: rise .55s var(--out) both; }
 html body .home-more > *:nth-child(2) { animation-delay: .08s; }
 html body .home-more > *:nth-child(3) { animation-delay: .14s; }
 html body .home-more > *:nth-child(n+4) { animation-delay: .2s; }
-@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
 /* Lists: rows cascade in */
 html body .task { animation: rowIn .38s var(--out) both; }
 html body .task:nth-child(2) { animation-delay: .03s; } html body .task:nth-child(3) { animation-delay: .06s; }
 html body .task:nth-child(4) { animation-delay: .09s; } html body .task:nth-child(n+5) { animation-delay: .12s; }
-@keyframes rowIn { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes rowIn { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
 /* Stat tiles pop */
 html body .stats > .stat { animation: pop .5s var(--spring) both; }
 html body .stats > .stat:nth-child(2) { animation-delay: .06s; } html body .stats > .stat:nth-child(3) { animation-delay: .12s; } html body .stats > .stat:nth-child(4) { animation-delay: .18s; }
-@keyframes pop { from { opacity: 0; transform: scale(.9); } }
+@keyframes pop { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
 /* Sidebar: current pill springs in, icons nudge on hover */
 html body .sidebar .nav-group .nav-link[aria-current='page'] { animation: pillIn .42s var(--spring); }
-@keyframes pillIn { from { transform: scale(.94); opacity: .6; } }
+@keyframes pillIn { from { transform: scale(.97); opacity: .7; } }
 html body .sidebar .nav-group .nav-link svg { transition: transform .3s var(--spring), background .2s ease, color .2s ease !important; }
-html body .sidebar .nav-group .nav-link:hover svg { transform: scale(1.1) rotate(-4deg); }
+html body .sidebar .nav-group .nav-link:hover svg { transform: scale(1.06); }
 /* Tab bar: selected pill springs, icon bounces */
 @media (max-width: 1024px) {
   html body nav.tabbar > .tab[aria-current='page'] { animation: pillIn .42s var(--spring); }
@@ -1607,10 +1607,10 @@ html body .sidebar .nav-group .nav-link:hover svg { transform: scale(1.1) rotate
   html body nav.tabbar > .tab:active { transform: scale(.92); }
   html body nav.tabbar > .tab { transition: transform .25s var(--spring), background .25s ease !important; }
 }
-@keyframes iconHop { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(-4px) scale(1.12); } 100% { transform: none; } }
+@keyframes iconHop { 0% { transform: none; } 45% { transform: translate3d(0, -2px, 0); } 100% { transform: none; } }
 /* Press feedback on every button */
 html body .btn, html body .icon-btn, html body .lecture-card, html body .stat { transition: transform .25s var(--spring), box-shadow .2s ease, background .2s ease !important; }
-html body .btn:active:not(:disabled), html body .icon-btn:active, html body .lecture-card:active { transform: scale(.96) !important; }
+html body .btn:active:not(:disabled), html body .icon-btn:active, html body .lecture-card:active { transform: scale(.97) !important; }
 /* Cards lift a little under the pointer (desktop) */
 @media (hover: hover) {
   html body .panel, html body .hello { transition: transform .35s var(--out), box-shadow .35s ease !important; }
@@ -1628,7 +1628,44 @@ html body .toast { animation: toastIn .45s var(--spring) both !important; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(18px) scale(.94); } }
 /* Segmented: the chosen chip settles in */
 html body .segmented > [aria-pressed='true'], html body .segmented > [aria-selected='true'], html body .segmented > .on { animation: chipIn .35s var(--spring); }
-@keyframes chipIn { from { transform: scale(.9); } }
+@keyframes chipIn { from { transform: scale(.96); } }
 @media (prefers-reduced-motion: reduce) {
   html body *, html body *::before, html body *::after { animation-duration: .001s !important; animation-delay: 0s !important; transition-duration: .001s !important; }
 }
+/* Long lists: only the first rows cascade; the rest are simply there (no jank on big lists) */
+html body .task:nth-child(n+9) { animation: none; }
+html body .main .page > * { animation-duration: .42s; }
+
+/* ================= Typesetting: Korean line breaks and alignment ================= */
+html body { word-break: keep-all; overflow-wrap: anywhere; }
+html body h1, html body h2, html body h3, html body .hello h1, html body .section-title h2 { text-wrap: balance; }
+html body p, html body .muted, html body .small { text-wrap: pretty; }
+html body .btn, html body .chip, html body .nav-label, html body .tab, html body .stat span, html body kbd, html body .task-meta > span, html body .segmented > * { white-space: nowrap; }
+html body .btn { justify-content: center; text-align: center; }
+html body .stat span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
+/* Rows of action buttons split the width evenly instead of running off the edge */
+@media (max-width: 640px) {
+  html body .page-head { display: grid !important; gap: 12px; }
+  html body .page-actions { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  html body .page-actions > .btn-primary { grid-column: 1 / -1; order: -1; min-height: 48px; }
+  html body .page-actions > .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-inline: 8px; }
+  html body .page-actions > .btn:not(.btn-primary):only-of-type, html body .page-actions:has(> .btn:nth-of-type(2):last-of-type) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Headers: title left, actions right, vertically centred on one line */
+html body .panel-head, html body .page-head, html body .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+html body .panel-head > h2, html body .panel-head > h3, html body .page-head > h1 { margin: 0; min-width: 0; }
+html body .panel-head, html body .panel-pad { padding-left: 20px !important; padding-right: 20px !important; }
+/* Stat numbers line up */
+html body .stat b, html body .stats b { font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  html body .week-tools { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  html body .week-tools > .week-free { grid-column: 1 / -1; }
+  html body .week-tools > .btn { min-width: 0; padding-inline: 6px; overflow: hidden; text-overflow: ellipsis; }
+}
+/* Today on calendars: the one blue */
+html body .study-day.is-today { box-shadow: none !important; outline: 0 !important; border: 0 !important; }
+html body .study-day.is-today, html body .study-day.is-today * { color: var(--blue) !important; font-weight: 700; }
+html body .study-day.is-picked { background: var(--blue) !important; box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--blue) 80%, transparent) !important; }
+html body .study-day.is-picked, html body .study-day.is-picked * { color: #fff !important; }
+html body .study-day { transition: background .2s ease, transform .25s var(--spring) !important; }
+html body .study-day:active { transform: scale(.94); }
