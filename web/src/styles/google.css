@@ -212,31 +212,6 @@ html body .auth-form { background: var(--bg) !important; }
   --g-green: #81c995; --g-green-c: #0f4a24; --g-green-on: #ceead6;
 }
 
-/* Sidebar: each group gets its colour on the icons; the current page fills with that group's container. */
-html body .sidebar .nav-group:nth-of-type(4n+1) { --gc: var(--g-blue); --gcc: var(--g-blue-c); --gco: var(--g-blue-on); }
-html body .sidebar .nav-group:nth-of-type(4n+2) { --gc: var(--g-green); --gcc: var(--g-green-c); --gco: var(--g-green-on); }
-html body .sidebar .nav-group:nth-of-type(4n+3) { --gc: var(--g-red); --gcc: var(--g-red-c); --gco: var(--g-red-on); }
-html body .sidebar .nav-group:nth-of-type(4n+4) { --gc: var(--g-yellow); --gcc: var(--g-yellow-c); --gco: var(--g-yellow-on); }
-html body .sidebar .nav-group .nav-link svg { color: var(--gc) !important; }
-html body .sidebar .nav-group .nav-title { color: var(--gc); font-weight: 600; }
-html body .sidebar .nav-group .nav-link[aria-current='page'] { background: var(--gcc) !important; color: var(--gco) !important; }
-html body .sidebar .nav-group .nav-link[aria-current='page'] svg { color: var(--gco) !important; }
-
-/* Today stat tiles: four colours. */
-html body .stats > .stat:nth-child(1) { background: var(--g-blue-c) !important; color: var(--g-blue-on) !important; }
-html body .stats > .stat:nth-child(2) { background: var(--g-green-c) !important; color: var(--g-green-on) !important; }
-html body .stats > .stat:nth-child(3) { background: var(--g-yellow-c) !important; color: var(--g-yellow-on) !important; }
-html body .stats > .stat:nth-child(4) { background: var(--g-red-c) !important; color: var(--g-red-on) !important; }
-html body .stats > .stat * { color: inherit !important; }
-
-/* Mobile tab bar: each tab its own colour, the current one filled. */
-html body .tabbar .tab:nth-child(1) { --gc: var(--g-blue); --gcc: var(--g-blue-c); --gco: var(--g-blue-on); }
-html body .tabbar .tab:nth-child(2) { --gc: var(--g-red); --gcc: var(--g-red-c); --gco: var(--g-red-on); }
-html body .tabbar .tab:nth-child(3) { --gc: var(--g-yellow); --gcc: var(--g-yellow-c); --gco: var(--g-yellow-on); }
-html body .tabbar .tab:nth-child(4) { --gc: var(--g-green); --gcc: var(--g-green-c); --gco: var(--g-green-on); }
-html body .tabbar .tab:nth-child(5) { --gc: var(--g-blue); --gcc: var(--g-blue-c); --gco: var(--g-blue-on); }
-html body .tabbar .tab svg { color: var(--gc) !important; }
-html body .tabbar .tab[aria-current='page'] svg, html body .tabbar .tab.active svg { background: var(--gcc) !important; color: var(--gco) !important; }
 
 /* Materials action buttons: coloured icons, the camera stays blue. */
 html body .materials-actions .btn:not(.btn-primary):nth-child(4n+2) svg { color: var(--g-green) !important; }
