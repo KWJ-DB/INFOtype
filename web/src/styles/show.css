@@ -1502,3 +1502,41 @@ html body .dialog, html body .search-palette, html body .menu {
 }
 html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--nav-on) !important; color: var(--surface) !important; border-radius: 999px !important; box-shadow: 0 10px 22px -12px rgba(0, 0, 0, .5) !important; }
 html body .btn-primary svg { color: var(--nav-dot) !important; }
+
+/* ---------- One main colour: blue. Lime, black pills and extra hues replaced ---------- */
+:root, html:root { --main: #2f6fec; --main-ink: #ffffff; --main-soft: #e8efff; --nav-on: var(--main); --nav-dot: rgba(255, 255, 255, .2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --main: #4b7ff0; --main-soft: #1d2b47; --nav-on: var(--main); } }
+:root[data-theme='dark'] { --main: #4b7ff0; --main-soft: #1d2b47; --nav-on: var(--main); }
+html body .shell {
+  background:
+    radial-gradient(60% 45% at 0% 0%, color-mix(in srgb, var(--main) 14%, transparent), transparent 70%),
+    radial-gradient(55% 50% at 100% 30%, color-mix(in srgb, var(--main) 7%, transparent), transparent 70%),
+    radial-gradient(50% 60% at 10% 100%, rgba(150, 155, 170, .12), transparent 70%),
+    var(--bg) !important;
+  background-attachment: fixed !important;
+}
+/* Sidebar icons: soft blue wells with blue line icons; the current page is a blue pill with white icon */
+html body .sidebar .nav-group .nav-link svg { background: var(--main-soft) !important; color: var(--main) !important; box-shadow: none !important; stroke-width: 1.9; }
+html body .sidebar .nav-group .nav-link[aria-current='page'] { background: var(--main) !important; color: var(--main-ink) !important; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--main) 80%, transparent) !important; }
+html body .sidebar .nav-group .nav-link[aria-current='page'] svg { background: rgba(255, 255, 255, .2) !important; color: #fff !important; }
+html body .sidebar .nav-link[aria-current='page'] .nav-badge { background: rgba(255, 255, 255, .22); color: #fff; }
+/* Buttons, selected day, tab bar: the same blue */
+html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--main) !important; color: #fff !important; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--main) 80%, transparent) !important; }
+html body .btn-primary svg { color: #fff !important; }
+html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--main) !important; color: #fff !important; }
+@media (max-width: 1024px) {
+  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active { background: var(--main) !important; }
+  html body nav.tabbar > .tab[aria-current='page'] svg, html body nav.tabbar > .tab.active svg,
+  :root:not([data-theme='light']) body nav.tabbar > .tab[aria-current='page'] svg { color: #fff !important; }
+  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab[aria-current='page'] * { color: #fff !important; }
+}
+/* Selection, checks and progress all in blue (red stays only for overdue / delete) */
+html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
+html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'] { color: var(--main) !important; }
+html body .task-check[aria-checked='true'] { background: var(--main) !important; box-shadow: none !important; }
+.p-ring__bar, .p-ring.is-full .p-ring__bar { stroke: var(--main); }
+.p-ring__check { stroke: var(--main); }
+.task-swipe-hint { background: var(--main); }
+.task-swipe-hint.is-ready { box-shadow: 0 0 0 6px color-mix(in srgb, var(--main) 22%, transparent); }
+html body .mat-chips button.on { background: var(--main) !important; color: #fff !important; }
+html body .dday-chip, html body .mock-tag { background: var(--main-soft) !important; color: var(--main) !important; }
