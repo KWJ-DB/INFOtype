@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type PointerEvent as RPointerEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
@@ -13,7 +13,7 @@ export function useInvalidateTime() {
   const qc = useQueryClient();
   // Refreshing the lists happens in the background: a save closes its dialog right away instead of waiting for the big week view to reload.
   return () => {
-    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'materials', 'materials-today', 'material-tasks'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'materials', 'materials-today', 'material-tasks', 'homework-overview'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
     return Promise.resolve();
   };
 }
@@ -84,8 +84,47 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       setOptimistic(null);
     }
   }
+  // 밀어서 완료 (폰): 오른쪽으로 밀면 체크/되돌리기. 세로 스크롤은 그대로, 짧게 밀면 제자리로.
+  const [sx, setSx] = useState(0);
+  const sxRef = useRef(0);
+  const swipe = useRef<{ x: number; y: number; id: number; active: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const setSwipe = (v: number) => { sxRef.current = v; setSx(v); };
+  const onPointerDown = (e: RPointerEvent) => { if (e.pointerType === 'touch') swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId, active: false }; };
+  const onPointerMove = (e: RPointerEvent) => {
+    const st = swipe.current;
+    if (!st || st.id !== e.pointerId) return;
+    const dx = e.clientX - st.x;
+    const dy = e.clientY - st.y;
+    if (!st.active) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe.current = null; return; }
+      if (dx > 12 && dx > Math.abs(dy) * 1.3) st.active = true;
+      else return;
+    }
+    setSwipe(Math.max(0, Math.min(140, dx - 12)));
+  };
+  const endSwipe = (commit: boolean) => {
+    const st = swipe.current;
+    swipe.current = null;
+    if (!st?.active) return;
+    const go = commit && sxRef.current > 76;
+    setSwipe(0);
+    suppressClick.current = true;
+    setTimeout(() => { suppressClick.current = false; }, 350);
+    if (go) { navigator.vibrate?.(15); void toggle(); }
+  };
+  const sp = Math.min(1, sx / 76);
   return (
-    <div className={`task ${done ? 'done' : ''}`}>
+    <div
+      className={`task ${done ? 'done' : ''} ${sx > 0 ? 'is-swiping' : ''}`}
+      style={sx > 0 ? ({ '--sx': `${sx}px`, '--sp': sp } as React.CSSProperties) : undefined}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={() => endSwipe(true)}
+      onPointerCancel={() => endSwipe(false)}
+      onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); e.preventDefault(); } }}
+    >
+      {sx > 0 && <span className={`task-swipe-hint ${done ? 'is-undo' : ''} ${sp >= 1 ? 'is-ready' : ''}`} aria-hidden>{done ? <RotateCcw size={16} strokeWidth={2.6} /> : <Check size={16} strokeWidth={3} />}</span>}
       <button
         className={`task-check ${task.priority === 'high' && !done ? 'high' : ''}`}
         role="checkbox"

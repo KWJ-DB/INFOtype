@@ -283,6 +283,7 @@ export default function Today() {
 
       {/* Everything else sits below in an even grid, so the right column never towers over the timeline. */}
       <div className="home-more">
+        <AcademyHomework today={today} />
         {d && d.weekChanges.length > 0 && (
           <section className="panel">
             <div className="panel-head">
@@ -378,6 +379,46 @@ function TodayMaterials() {
         <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>
       </div>
       <TodayPlanList data={data} />
+    </section>
+  );
+}
+
+type HomeworkItem = { id: string; title: string; due_date: string; material_title: string; material_page_from: number | null; material_page_to: number; progress_unit: string; academy: string | null; left: number; progress: number };
+
+/** 학원 숙제 한눈에: what each academy gave that is not done yet — range, deadline, pages left. */
+function AcademyHomework({ today }: { today: string }) {
+  const { data } = useQuery({ queryKey: ['homework-overview'], queryFn: () => get<HomeworkItem[]>('/api/materials/homework-overview'), staleTime: 0, refetchOnMount: 'always' });
+  if (!data?.length) return null;
+  const unit = (h: HomeworkItem) => (h.progress_unit === 'round' ? '회차' : '쪽');
+  const due = (d: string) => {
+    const n = diffDays(today, d.slice(0, 10));
+    return n < 0 ? { text: `${-n}일 지남`, tone: 'late' } : n === 0 ? { text: '오늘까지', tone: 'soon' } : n === 1 ? { text: '내일까지', tone: 'soon' } : { text: `${shortDate(d.slice(0, 10))}까지`, tone: '' };
+  };
+  return (
+    <section className="panel panel-flush hw-overview">
+      <div className="panel-head">
+        <h2>학원 숙제</h2>
+        <span className="small muted">{data.length}개 남음</span>
+      </div>
+      <ul className="hw-list">
+        {data.slice(0, 6).map((h) => {
+          const d = due(h.due_date);
+          const from = h.material_page_from ?? h.material_page_to;
+          return (
+            <li key={h.id}>
+              <Link to="/tasks" className="hw-row">
+                <span className="hw-row__top">
+                  {h.academy && <span className="hw-row__academy">{h.academy}</span>}
+                  <span className={`hw-row__due ${d.tone ? `is-${d.tone}` : ''}`}>{d.text}</span>
+                </span>
+                <b className="hw-row__book">{h.material_title}</b>
+                <span className="hw-row__meta">{from === h.material_page_to ? `${h.material_page_to}${unit(h)}까지` : `${from}–${h.material_page_to}${unit(h)}`}{h.left > 0 ? ` · ${h.left}${unit(h)} 남음` : ' · 거의 끝'}</span>
+                <span className="hw-row__bar" aria-hidden><i style={{ width: `${h.progress}%` }} /></span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -253,13 +253,16 @@ export async function autoPlaceTasks(userId, body) {
   await tx(async (client) => {
     for (const p of result.placed) {
       const t = /** @type {any} */ (byId.get(p.id));
+      // 자료함's daily share stays one task: it takes the first slot (whole length) and is never split
+      // into "(2/2)" or "(남은 N분)" pieces, which late at night left two tasks for the same book.
+      if (body.whole && p.part > 1) continue;
       const title = p.parts > 1 ? `${String(t.title).replace(/\s*\(\d+\/\d+\)$/, '')} (${p.part}/${p.parts})` : t.title;
       if (p.part === 1) {
         // The task itself becomes the first sitting.
         await exec(
           `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, duration_minutes=$3, title=$4, updated_at=now()
            WHERE id=$5 AND user_id=$6`,
-          [p.date, p.start_time, p.minutes, title, p.id, userId],
+          [p.date, p.start_time, body.whole ? t.duration_minutes : p.minutes, body.whole ? t.title : title, p.id, userId],
           client,
         );
       } else {
@@ -273,7 +276,7 @@ export async function autoPlaceTasks(userId, body) {
       }
     }
     // What did not fit before the deadline stays as one untimed task for the rest of the time.
-    for (const [id, minutes] of Object.entries(result.remaining)) {
+    for (const [id, minutes] of Object.entries(body.whole ? {} : result.remaining)) {
       const t = /** @type {any} */ (byId.get(id));
       const base = String(t.title).replace(/\s*\((\d+\/\d+|남은 \d+분)\)$/, '');
       await exec(

@@ -384,7 +384,7 @@ export async function ensureMaterialTasks(/** @type {string} */ userId) {
     }
     if (made.length) {
       const { autoPlaceTasks } = await import('./tasks.js');
-      await autoPlaceTasks(userId, { from: today, to: today, ids: made }).catch(() => undefined);
+      await autoPlaceTasks(userId, { from: today, to: today, ids: made, whole: true }).catch(() => undefined);
     }
     return made.length;
   } finally {
@@ -901,6 +901,28 @@ router.put('/academy-links/:eventId', async (req, res) => {
     VALUES($1,$2,$3,now()) ON CONFLICT(user_id,academy_event_id)
     DO UPDATE SET routine_id=EXCLUDED.routine_id,updated_at=now()`, [req.session.userId,event.id,routine.id]);
   res.json({ ok: true, routine_id: routine.id, routine_title: routine.title });
+});
+/** 학원 숙제 한눈에: entered academy homework not done yet, with the academy, range and pages left. */
+router.get('/homework-overview', async (req, res) => {
+  const rows = await many(
+    `SELECT t.id, t.title, t.due_date::text AS due_date, t.material_page_from, t.material_page_to,
+            m.id AS material_id, m.title AS material_title, m.pages_done, m.progress_unit,
+            (SELECT e.title FROM academy_homework_links l JOIN recurring_events e ON e.id = l.academy_event_id
+              WHERE l.user_id = t.user_id AND l.routine_id = t.routine_id ORDER BY e.weekday, e.start_time LIMIT 1) AS academy
+       FROM tasks t JOIN materials m ON m.id = t.material_id AND m.user_id = t.user_id
+      WHERE t.user_id = $1 AND NOT t.completed AND t.routine_id IS NOT NULL
+        AND t.material_page_to IS NOT NULL
+        AND t.description NOT LIKE '자료함 오늘 분량%' AND t.title NOT LIKE '% 숙제 없음'
+      ORDER BY t.due_date, t.created_at LIMIT 12`,
+    [req.session.userId],
+  );
+  res.json(rows.map((r) => {
+    const from = r.material_page_from ?? r.material_page_to;
+    const to = r.material_page_to;
+    const done = Math.max(0, Math.min(to, Number(r.pages_done ?? 0)) - from + 1);
+    const span = Math.max(1, to - from + 1);
+    return { ...r, left: Math.max(0, span - done), progress: Math.round((done / span) * 100) };
+  }));
 });
 router.get('/routines-for-scan', async (req, res) => { res.json(await scanActions.routines(req.session.userId)); });
 router.post('/:id/homework/routine', async (req, res) => { res.json(await scanActions.linkRoutine(req.session.userId, String(req.body?.routine_id || ''), req.params.id)); });

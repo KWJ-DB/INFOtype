@@ -2137,3 +2137,23 @@ test('숙제 없음: a 반복 숙제 day with no homework is closed from the sca
   assert.match(closed.title, /숙제 없음$/);
   assert.doesNotMatch(closed.title, /[\u{1F300}-\u{1FAFF}]/u);
 });
+
+test('학원 숙제 한눈에: 입력한 학원 숙제만, 학원 이름·범위·남은 쪽수와 함께', async () => {
+  const c = new Client(base);
+  await c.login();
+  const academy = await startAcademyForTest(c);
+  const book = (await c.post('/api/materials', { kind: 'book', title: '개요 교재', pages_total: 200 })).data;
+  const routine = (await c.post('/api/tasks/routines', { title: '개요 학원 숙제', weekdays: [0, 1, 2, 3, 4, 5, 6], material_id: book.id })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: routine.id })).status, 200);
+  assert.equal((await c.get('/api/materials/homework-overview')).data.length, 0, 'nothing until a range is entered');
+  const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  await c.post(`/api/materials/${book.id}/homework`, { page_from: 11, page_to: 20, prompt_key: hw.prompt_key });
+  const list = (await c.get('/api/materials/homework-overview')).data;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].academy, '테스트 학원');
+  assert.equal(list[0].material_title, '개요 교재');
+  assert.equal(list[0].left, 10);
+  await c.post('/api/tasks', { title: '일반 할 일', due_date: todayKST() });
+  assert.equal((await c.get('/api/materials/homework-overview')).data.length, 1, 'ordinary tasks are not academy homework');
+});
+
