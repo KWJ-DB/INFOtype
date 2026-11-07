@@ -868,9 +868,15 @@ html body .btn:active:not(:disabled), html body .icon-btn:active, html body .seg
   html body .home-agenda-row:hover, html body .memo:hover { transform: translateY(-2px); }
 }
 
-/* 체크: 톡 튀면서 */
+/* 체크: 톡 튀면서 체크마크가 그려짐 */
 html body input[type='checkbox']:checked, html body .task-check[aria-checked='true'] { animation: ux-check .3s var(--ease-spring); }
+html body .task-check[aria-checked='true'] svg path, html body .task-subcheck.is-done .task-subcheck-box svg path {
+  stroke-dasharray: 22; stroke-dashoffset: 22; animation: ux-draw .32s .04s var(--ease-out) forwards;
+}
+@keyframes ux-draw { to { stroke-dashoffset: 0; } }
 html body .task.done .task-title { transition: color .25s ease, opacity .25s ease; }
+/* 완료되어 목록에서 사라질 때 스르륵 */
+html body .task { transition: opacity .2s ease; }
 
 /* 사이드바 선택: 부드럽게 */
 html body .nav-link[aria-current='page'] { transition: background-color .25s ease, box-shadow .25s ease; }
@@ -881,6 +887,7 @@ html body .skeleton { background: linear-gradient(100deg, var(--sunken) 30%, col
 /* 움직임 줄이기 설정이면 전부 멈춤 */
 @media (prefers-reduced-motion: reduce) {
   html body .main > .page *, html body .overlay, html body .overlay > .dialog, html body .toast, html body input[type='checkbox'], html body .task-check { animation: none !important; }
+  html body .task-check[aria-checked='true'] svg path, html body .task-subcheck.is-done .task-subcheck-box svg path { animation: none !important; stroke-dashoffset: 0 !important; }
   html body .btn, html body .icon-btn { transition: none !important; }
 }
 /* 빠른 할 일 추가: 제목 한 줄, 아래 줄은 날짜 · 걸리는 시간 · 추가 (겹치지 않게 칸으로) */
