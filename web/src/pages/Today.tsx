@@ -9,6 +9,7 @@ import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, LoadError, Progress, Skeleton, useAction } from '../components/ui';
+import { CountUp } from '../components/CountUp';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { AdjustDialog, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
@@ -130,7 +131,7 @@ export default function Today() {
         </div>
         <div className="stats">
           <div className="stat">
-            <b>{d ? d.todayTasks.filter((t) => !t.completed).length : '–'}</b>
+            <b>{d ? <CountUp value={d.todayTasks.filter((t) => !t.completed).length} /> : '–'}</b>
             <span>남은 할 일</span>
           </div>
           <Link to="/study" className="stat">
@@ -138,7 +139,7 @@ export default function Today() {
             <span>오늘 공부 {study.data ? `/ 목표 ${durationLabel(study.data.goalMinutes).replace(' ', '')}` : ''}</span>
           </Link>
           <div className="stat">
-            <b>{d ? `${d.counts.week_done}/${d.counts.week_done + d.counts.week_open}` : '–'}</b>
+            <b>{d ? <><CountUp value={d.counts.week_done} />/{d.counts.week_done + d.counts.week_open}</> : '–'}</b>
             <span>이번 주 완료</span>
           </div>
           <div className="stat">
