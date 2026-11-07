@@ -121,7 +121,7 @@ const persister = isNativeApp
   ? (() => { try { return createSyncStoragePersister({ storage: window.localStorage, key: 'infotype.cache', throttleTime: 2000 }); } catch { return null; } })()
   : null;
 
-createRoot(document.getElementById('root')!).render(
+if (!(window as { __infotypeFeed?: boolean }).__infotypeFeed) createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {persister ? (
       <PersistQueryClientProvider
