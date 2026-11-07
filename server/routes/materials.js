@@ -413,6 +413,28 @@ function labelCode(/** @type {unknown} */ text) {
 
 /* The scan actions, shared by the signed-in routes and the link-based quick scan (/calendar/feed/<token>.scan). */
 export const scanActions = {
+  /**
+   * One round trip for a scanned code (was 4–6 in a row): 준비물 → L자파일 → 자료 + 숙제, and with
+   * `autostart` the sitting starts right here when nothing needs asking first.
+   */
+  async resolve(/** @type {string} */ userId, /** @type {string} */ code, /** @type {{ autostart?: boolean, skipSupply?: boolean }} */ opts = {}) {
+    const { supplyForCode } = await import('./daily.js');
+    const [supply, folder, material, running] = await Promise.all([
+      opts.skipSupply ? null : supplyForCode(userId, code).catch(() => null),
+      scanActions.folderLookup(userId, code).catch(() => null),
+      scanActions.lookup(userId, code).catch(() => null),
+      opts.autostart ? scanActions.active(userId).catch(() => null) : null,
+    ]);
+    if (supply) return { supply };
+    if (folder) return { folder };
+    if (!material) return { material: null };
+    const homework = await scanActions.homework(userId, material.id).catch(() => null);
+    if (opts.autostart && !running && !homework?.prompt_key && !material.time_limit_minutes) {
+      const started = await scanActions.start(userId, material.id, {});
+      return { material, homework, started };
+    }
+    return { material, homework };
+  },
   /** The sitting in progress, if any (shown as a bar on every screen). */
   async active(/** @type {string} */ userId) {
     const sitting = await one(
@@ -1086,6 +1108,7 @@ router.post('/shelf', async (req, res) => { res.json(await scanActions.shelf(req
 router.get('/where/:code', async (req, res) => { res.json(await scanActions.where(req.session.userId, req.params.code)); });
 router.get('/places', async (req, res) => { res.json(await scanActions.places(req.session.userId)); });
 router.post('/move', async (req, res) => { res.json(await scanActions.move(req.session.userId, String(req.body?.code || ''), req.body?.location)); });
+router.post('/resolve', async (req, res) => { res.json(await scanActions.resolve(req.session.userId, String(req.body?.code || ''), { autostart: req.body?.autostart === true, skipSupply: req.body?.skip_supply === true })); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });
 
 /** First page count in a string like "352 p." or "xii, 300 p.". */

@@ -4,6 +4,7 @@ import { busyForRange } from '../routes/schedule.js';
 import { schoolMeals } from '../routes/school.js';
 import { nextSchoolDay, suppliesFor } from '../routes/daily.js';
 import { many } from '../db/pool.js';
+import { config } from '../config.js';
 
 /** Same colours as the site's timetable (web/src/lib/colors.ts). */
 const PALETTE = ['#86acd7', '#8bbca3', '#d9a099', '#b6a4d8', '#d7b77c', '#8fc5bf', '#d6a1b6', '#aaa5bc'];
@@ -30,7 +31,12 @@ const KIND = /** @type {Record<string, string>} */ ({ lesson: '수업', lunch: '
  * A light page that opens instantly from the iPhone home screen: today's plan, the school lunch,
  * this week's class timetable and tomorrow. No app to load, no sign-in (the secret link is the key).
  */
+// Static files (icons) and the scan page live on the site, never on the API host: absolute links keep them
+// working when this page is opened straight from the API (Cloudflare daily limit).
+const SITE = config.baseUrl;
+
 export async function weekPage(/** @type {string} */ userId, manifestHref = '', scanHref = '/scan') {
+  if (scanHref.startsWith('/')) scanHref = SITE + scanHref;
   const today = todayKST();
   const wd = weekdayOf(today);
   // On the weekend the week ahead is the useful one.
@@ -114,7 +120,7 @@ ${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join(
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${title}"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=13"><link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png?v=13"><link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png?v=13"><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=14"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=14"><link rel="icon" type="image/png" sizes="192x192" href="/icon-round-192.png?v=14"><link rel="manifest" href="${esc(manifestHref)}"><title>${title}</title>
+<link rel="apple-touch-icon" href="${SITE}/timetable-180.png?v=1"><link rel="apple-touch-icon" sizes="180x180" href="${SITE}/timetable-180.png?v=1"><link rel="apple-touch-icon" sizes="512x512" href="${SITE}/timetable-512.png?v=1"><link rel="icon" type="image/png" sizes="192x192" href="${SITE}/timetable-round-192.png?v=1"><link rel="manifest" href="${esc(manifestHref)}"><title>${title}</title>
 <style>
 :root{--bg:#f4f5f9;--card:#fff;--ink:#191c24;--muted:#7a808c;--line:#e9ebf0;--accent:#4f63e7;--soft:#eef0fd;--warn:#d9480f;--warn-soft:#fff0e6;--mix:#ffffff}
 @media (prefers-color-scheme:dark){:root{--bg:#121316;--card:#1c1e23;--ink:#eef0f3;--muted:#9097a3;--line:#2a2d33;--accent:#8c9cff;--soft:#232845;--warn:#ffa36b;--warn-soft:#3a2617;--mix:#1c1e23}}

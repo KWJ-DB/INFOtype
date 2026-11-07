@@ -38,6 +38,7 @@ type Client = {
   noHomework: (id: string, promptKey?: string) => Promise<Homework>;
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string }) => Promise<{ title: string; nth: number }>;
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' | 'assign' }) => Promise<unknown>;
+  resolve: (code: string, opts: { autostart?: boolean; skipSupply?: boolean }) => Promise<Resolved>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null };
 type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
@@ -70,6 +71,7 @@ function makeClient(token?: string): Client {
       noHomework: (id, promptKey) => post<Homework>(`/api/materials/${id}/homework/none`, { prompt_key: promptKey }),
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
       animation: (event) => post('/api/animations', event),
+      resolve: (code, o) => post<Resolved>('/api/materials/resolve', { code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -102,8 +104,11 @@ function makeClient(token?: string): Client {
     noHomework: (id, promptKey) => call<Homework>({ action: 'homework-none', id, prompt_key: promptKey }),
     assign: (id, body) => call({ action: 'assign', id, ...body }),
     animation: (event) => call({ action: 'animation', ...event }),
+    resolve: (code, o) => call<Resolved>({ action: 'resolve', code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
   };
 }
+/** What one scanned code turned out to be, in a single answer from the server. */
+type Resolved = { supply?: DueSupply; folder?: ScannedFolder; material?: Material | null; homework?: Homework | null; started?: unknown };
 const ClientContext = createContext<Client>(makeClient());
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const dayLabel = (d: string) => { const t = new Date(d + 'T00:00:00+09:00'); return `${t.getMonth() + 1}월 ${t.getDate()}일 (${WEEK[t.getDay()]})`; };
@@ -231,15 +236,17 @@ function ScanFlow({ linked }: { linked: boolean }) {
     window.history.replaceState(null, '', window.location.pathname);
     void (async () => {
       if (isMoveNight() && await askNight(code)) return;
-      const due = await client.supplyFor(code).catch(() => null);
-      if (due) { setSupply({ s: due, code }); return; }
-      const running = await client.active().catch(() => null);
-      const m = await client.lookup(code).catch(() => null);
-      const hw = m ? await client.homework(m.id).catch(() => null) : null;
-      if (m && !running && !hw?.prompt_key && !m.time_limit_minutes) {
-        try { studyLock.current = true; await client.start(m.id); navigator.vibrate?.([40, 60, 40]); scanBurst(m.title, 'start', (event) => client.animation(event)); await qc.invalidateQueries({ queryKey: ['material-active'] }); return; } catch { studyLock.current = false; /* fall back to the normal screen */ }
+      studyLock.current = true;
+      const r = await client.resolve(code, { autostart: true }).catch(() => null);
+      studyLock.current = false;
+      if (r?.supply) { setSupply({ s: r.supply, code }); return; }
+      if (r?.started && r.material) {
+        studyLock.current = true; navigator.vibrate?.([40, 60, 40]);
+        scanBurst(r.material.title, 'start', (event) => client.animation(event));
+        void qc.invalidateQueries({ queryKey: ['material-active'] });
+        return;
       }
-      await onCode(code, true);
+      await onCode(code, true, false, r);
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Android Chrome: holding a sticker to the phone while this page is open works too.
@@ -247,25 +254,30 @@ function ScanFlow({ linked }: { linked: boolean }) {
 
 
 
-  async function onCode(code: string, viaCamera: boolean, skipSupply = false) {
+  async function onCode(code: string, viaCamera: boolean, skipSupply = false, known?: Resolved | null) {
     if (studyLock.current || visibleActive) { setScanKey((k) => k + 1); return; }
     if (!skipSupply && isMoveNight() && await askNight(code)) return;
-    if (!skipSupply) {
-      const due = await client.supplyFor(code).catch(() => null);
-      if (due) { setSupply({ s: due, code }); return; }
+    // One request answers everything (준비물, L자파일, 자료, 숙제) and, when nothing needs asking, starts at once.
+    const autostart = linked && viaCamera;
+    let r: Resolved | null = known ?? null;
+    if (!r) {
+      studyLock.current = true;
+      try { r = await client.resolve(code, { autostart, skipSupply }); }
+      catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
+      studyLock.current = false;
     }
-    // Resolve L-file labels before material aliases: an L-file intentionally may share
-    // an older B-/P- code, and should open as a collection rather than a separate route.
-    const foundFolder = await client.folderLookup(code).catch(() => null);
-    if (foundFolder) { setFolder(foundFolder); return; }
+    if (r.supply && !skipSupply) { setSupply({ s: r.supply, code }); return; }
+    // L-file labels win over material aliases: an L-file may share an older B-/P- code on purpose.
+    if (r.folder) { setFolder(r.folder); return; }
     try {
-      const m = await client.lookup(code);
-      const hw = await client.homework(m.id).catch(() => null);
-      if (linked && !visibleActive && viaCamera && !hw?.prompt_key && !m.time_limit_minutes) {
-        try { studyLock.current = true; await client.start(m.id); } catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
+      const m = r.material;
+      if (!m) throw new Error('unknown');
+      if (r.homework) qc.setQueryData(['material-homework', m.id], r.homework);
+      if (r.started) {
+        studyLock.current = true;
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title, 'start', (event) => client.animation(event));
-        await qc.invalidateQueries({ queryKey: ['material-active'] });
+        void qc.invalidateQueries({ queryKey: ['material-active'] });
         return;
       }
       setItem({ m, viaCamera });

@@ -238,15 +238,15 @@ export async function publicFeed(req, res) {
       name: '시간표', short_name: '시간표', start_url: `/calendar/feed/${token}.week`, scope: '/', display: 'standalone',
       background_color: '#f4f5f9', theme_color: '#f4f5f9', lang: 'ko',
       icons: [
-        { src: '/icon-round-192.png?v=14', sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: '/icon-round-512.png?v=14', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/icon-512.png?v=13', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: `${config.baseUrl}/timetable-round-192.png?v=1`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: `${config.baseUrl}/timetable-round-512.png?v=1`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: `${config.baseUrl}/timetable-512.png?v=1`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     }));
   }
   if (kind === 'week') {
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' ${new URL(config.baseUrl).origin}; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`);
     return res.type('text/html; charset=utf-8').send(await weekPage(user.id, `/calendar/feed/${token}.webmanifest`, `/s/${token}`));
   }
   if (kind) {
@@ -487,6 +487,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
       return res.status(row ? 201 : 200).json(row ?? { duplicate: true });
     }
     case 'active': return res.json(await scanActions.active(user.id));
+    case 'resolve': return res.json(await scanActions.resolve(user.id, String(b.code || ''), { autostart: b.autostart === true, skipSupply: b.skip_supply === true }));
     case 'lookup': return res.json(await scanActions.lookup(user.id, String(b.code || '')));
     case 'folder-lookup': return res.json(await scanActions.folderLookup(user.id, String(b.code || '')));
     case 'folder-items': return res.json(await scanActions.folderItems(user.id, String(b.id || '')));
