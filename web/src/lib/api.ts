@@ -122,7 +122,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
       }
       return request<T>(path, opts, true);
     }
-    if (res.status === 401 && code === 'AUTH_REQUIRED') window.dispatchEvent(new Event('infotype:signed-out'));
+    if (res.status === 401 && code === 'AUTH_REQUIRED' && !path.startsWith('/api/me')) window.dispatchEvent(new Event('infotype:signed-out'));
     throw new ApiError(res.status, message, code);
   }
   return data as T;
