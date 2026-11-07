@@ -1195,5 +1195,5 @@ html body .scan-burst.is-pack .sb-badge { backface-visibility: hidden; }
 .period-row .input { width: 100%; min-width: 0; }
 
 /* 모의고사 요일 고르기: 7칸 한 줄 */
-html body .mock-page .mock-weekdays { display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 420px; margin: 0 auto; }
+html body .mock-page .mock-weekdays { display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 420px; margin: 0 auto; }
 html body .mock-page .mock-weekdays > .btn { width: 100%; min-width: 0; height: 40px; padding: 0; border-radius: 12px; }
