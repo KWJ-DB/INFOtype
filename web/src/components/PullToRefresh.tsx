@@ -13,8 +13,17 @@ export function PullToRefresh() {
   const pullRef = useRef(0);
   useEffect(() => {
     if (!window.matchMedia?.('(pointer: coarse)').matches) return;
+    // Inside a box that scrolls on its own (강의 목록, 시간표 …) a downward drag scrolls that box, never the page refresh.
+    const inScroller = (el: HTMLElement | null) => {
+      for (let n = el; n && n !== document.body; n = n.parentElement) {
+        const oy = getComputedStyle(n).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return true;
+      }
+      return false;
+    };
     const blocked = (t: EventTarget | null) => {
       const el = t as HTMLElement | null;
+      if (inScroller(el)) return true;
       return !!el?.closest?.('.dialog, .search-palette, input, textarea, select, video, canvas, [data-no-ptr], .week-scroll, .task.is-swiping')
         || !!document.querySelector('.dialog, .scan-camera, .omr-cam');
     };

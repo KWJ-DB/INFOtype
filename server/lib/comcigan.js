@@ -86,7 +86,7 @@ export async function fetchWeek(code, r) {
  * @param {any} data
  * @param {string | number} grade
  * @param {string | number} klass
- * @returns {{ monday: string, days: Map<string, { lessons: { period: number, subject: string, changed: boolean, was: string }[], removed: { period: number, was: string }[] }> } | null}
+ * @returns {{ monday: string, days: Map<string, { lessons: { period: number, subject: string, changed: boolean, was: string, teacher: string }[], removed: { period: number, was: string }[] }> } | null}
  */
 export function parseWeek(data, grade, klass) {
   const sep = Number(data?.['분리']) > 0 ? Number(data['분리']) : 1000;
@@ -99,13 +99,17 @@ export function parseWeek(data, grade, klass) {
   if (!Array.isArray(mine) || !start) return null;
   const regularMine = regular?.[Number(grade)]?.[Number(klass)];
   const subjectOf = (/** @type {number} */ code) => (code > 0 ? String(names[Math.floor(code / sep)] || '') : '');
+  // Teacher names ("김*", "이선") sit in another 자료 list; the code's remainder points into it.
+  const teachers = /** @type {string[]} */ (Object.entries(data || {}).find(([k, v]) => k !== '자료492' && /^자료/.test(k) && Array.isArray(v) && v.length > 3
+    && v.slice(1).filter((x) => typeof x === 'string' && /^[가-힣]{1,4}\*?$/.test(x)).length >= Math.max(3, (v.length - 1) * 0.6))?.[1] || []);
+  const teacherOf = (/** @type {number} */ code) => (code > 0 ? String(teachers[code % sep] || '').replace(/\*$/, '') : '');
   const days = new Map();
   for (let d = 1; d <= 5; d++) {
     const day = mine[d];
     if (!Array.isArray(day)) continue;
     const base = regularMine?.[d];
     const count = Math.max(Number(day[0]) || 0, Number(base?.[0]) || 0);
-    /** @type {{ period: number, subject: string, changed: boolean, was: string }[]} */
+    /** @type {{ period: number, subject: string, changed: boolean, was: string, teacher: string }[]} */
     const lessons = [];
     /** @type {{ period: number, was: string }[]} */
     const removed = [];
@@ -114,7 +118,8 @@ export function parseWeek(data, grade, klass) {
       const changed = typeof cell === 'string' && cell.startsWith('>');
       const subject = subjectOf(Number(String(cell ?? 0).replace('>', '')) || 0);
       const was = changed ? subjectOf(Number(base?.[p]) || 0) : '';
-      if (subject) lessons.push({ period: p, subject, changed, was });
+      const teacher = teacherOf(Number(String(cell ?? 0).replace('>', '')) || 0);
+      if (subject) lessons.push({ period: p, subject, changed, was, teacher });
       else if (changed && was) removed.push({ period: p, was });
     }
     days.set(addDays(start, d - 1), { lessons, removed });

@@ -265,10 +265,13 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       .filter((c) => c.category === '휴강' && c.start_time && c.end_time)
       .map((c) => ({ id: c.id, iv: interval(c.start_time, c.end_time) }));
 
-    // 나이스 decides which lessons there are; 컴시간 is only used for the lesson names (영어A, 기가B …), and as the source when 나이스 has nothing for the week.
-    const hasCycleDay = lessons.some((x) => x.weekday === wd && x.week_pattern === activeCycle);
-    const fromNeis = neisWeeks.has(mondayOf(date)) && !hasCycleDay;
-    const fromComci = !fromNeis && !hasCycleDay && Boolean(comci?.weeks.has(mondayOf(date)));
+    // 나이스 decides which lessons there are, for every week it has (my fixed A/B timetable included);
+    // 컴시간 only supplies the names (영어A, 기가B …) and the teacher, and is the source only when 나이스 has nothing.
+    const fromNeis = neisWeeks.has(mondayOf(date));
+    const fromComci = !fromNeis && Boolean(comci?.weeks.has(mondayOf(date)));
+    // Schools whose 컴시간 names carry the section (국어A) need nothing more; where it is just "국어", the teacher tells the classes apart.
+    /** @param {string} subject @param {string | undefined} teacher @param {string} room */
+    const withTeacher = (subject, teacher, room) => (room || (!teacher || /[A-Za-zⅠⅡⅢ]$/.test(subject) ? room : `${teacher} 선생님`));
     const fixedCandidates = lessons
       .filter((x) => x.weekday === wd && (!x.week_pattern || x.week_pattern === 'every' || x.week_pattern === activeCycle))
       .sort((a, b) => Number(b.week_pattern === 'every') - Number(a.week_pattern === 'every'));
@@ -284,7 +287,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         const mine = GENERIC_ACTIVITY.test(n.subject) ? fixedDay.find((x) => x.period === n.period) : null;
         if (mine) return { id: `comci-${date}-${n.period}`, period: n.period, subject: mine.subject, start_time: mine.start_time, end_time: mine.end_time, room: mine.room, color: mine.color, grade_level: null, class_name: '', changed: false, was: '' };
         if (n.changed) timetableChanges.push({ period: n.period, type: n.was ? 'changed' : 'added', subject: n.subject, was: n.was });
-        return { id: `comci-${date}-${n.period}`, period: n.period, subject: n.subject, start_time: null, end_time: null, room: '', color: '', grade_level: null, class_name: '', changed: n.changed, was: n.was };
+        return { id: `comci-${date}-${n.period}`, period: n.period, subject: n.subject, start_time: null, end_time: null, room: withTeacher(n.subject, n.teacher, ''), color: '', grade_level: null, class_name: '', changed: n.changed, was: n.was };
       });
       for (const r of day?.removed ?? []) timetableChanges.push({ period: r.period, type: 'removed', subject: '', was: r.was });
     } else if (fromNeis) {
@@ -298,7 +301,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         // The school lists only the plain subject; my own section name (기가A, 영어B…) comes from my settings.
         const alias = settings.subjectAliases?.[n.subject];
         // 컴시간 only supplies the name (영어 → 영어A, 동아리 → 스포츠): a lesson 나이스 has as something else entirely (반별체험, 시험 …) keeps the 나이스 name.
-        const comciName = comci?.days.get(date)?.lessons.find((c) => c.period === n.period && (GENERIC_ACTIVITY.test(n.subject) || sameSubject(n.subject, c.subject)))?.subject;
+        const comciLesson = comci?.days.get(date)?.lessons.find((c) => c.period === n.period && (GENERIC_ACTIVITY.test(n.subject) || sameSubject(n.subject, c.subject)));
+        const comciName = comciLesson?.subject;
         const shown = generic ? fixed.subject : comciName || (same ? fixed.subject : alias || n.subject);
         let changed = false;
         if (fixedDay.length && fromSchool.length) {
@@ -307,7 +311,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         }
         return {
           id: `neis-${date}-${n.period}`, period: n.period, subject: shown,
-          start_time: same ? fixed.start_time : null, end_time: same ? fixed.end_time : null, room: same ? fixed.room : '',
+          start_time: same ? fixed.start_time : null, end_time: same ? fixed.end_time : null, room: withTeacher(shown, comciLesson?.teacher, same ? fixed.room || '' : ''),
           color: same ? fixed.color : '', grade_level: null, class_name: '', changed, was: changed && fixed ? fixed.subject : '',
         };
       });
@@ -316,7 +320,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         for (const c of comci?.days.get(date)?.lessons ?? []) {
           if (dayLessons.some((l) => l.period === c.period)) continue;
           const fixed = /** @type {any} */ (fixedDay.find((x) => x.period === c.period));
-          dayLessons.push({ id: `comci-${date}-${c.period}`, period: c.period, subject: c.subject, start_time: fixed?.start_time ?? null, end_time: fixed?.end_time ?? null, room: fixed?.room ?? '', color: fixed?.color ?? '', grade_level: null, class_name: '', changed: false, was: '' });
+          dayLessons.push({ id: `comci-${date}-${c.period}`, period: c.period, subject: c.subject, start_time: fixed?.start_time ?? null, end_time: fixed?.end_time ?? null, room: withTeacher(c.subject, c.teacher, fixed?.room ?? ''), color: fixed?.color ?? '', grade_level: null, class_name: '', changed: false, was: '' });
         }
         dayLessons.sort((a, b) => a.period - b.period);
       }

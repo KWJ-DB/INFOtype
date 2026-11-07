@@ -707,6 +707,10 @@ test('컴시간: EUC-KR search, section names (영어A/기가B) and changed less
   assert.deepEqual(tue?.lessons.filter((l) => l.changed).map((l) => [l.period, l.subject, l.was]), [[4, '수학', '국어'], [5, '국어', '수학']]);
   assert.deepEqual(tue?.removed, [{ period: 6, was: '음악실' }]);
   assert.equal(parseWeek(week('2026-10-19', changedDays), 1, 9), null);
+  // Teacher names come from another 자료 list (code % 분리); shown where the subject has no section letter.
+  const teachers = [50, ...Array.from({ length: 50 }, (_, i) => ['김*', '이선', '박*', '최*', '정*'][i % 5])];
+  const withT = parseWeek({ ...week('2026-10-19', changedDays), 자료446: teachers }, 1, 1);
+  assert.equal(withT?.days.get('2026-10-19')?.lessons[0].teacher, teachers[42].replace('*', ''));
 
   // end to end: lessons come from 컴시간 and flag the changes
   const c = new Client(base);

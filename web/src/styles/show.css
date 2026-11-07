@@ -1571,3 +1571,7 @@ html body .mat-chips button.on { background: var(--blue) !important; color: #fff
 html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
 html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'] { color: var(--blue) !important; }
 .confetti i:nth-child(5n+3) { background: var(--blue-2) !important; }
+/* 강의 다시보기: 오른쪽 목록은 스스로 스크롤 (.panel/.panel-flush 의 overflow:hidden 보다 우선) */
+@media (min-width: 1061px) {
+  html body .lectures > .lecture-list.panel { overflow-x: hidden !important; overflow-y: auto !important; overscroll-behavior: contain; max-height: calc(100dvh - 120px) !important; position: sticky; top: 20px; }
+}
