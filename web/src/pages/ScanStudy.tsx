@@ -132,7 +132,7 @@ function PadView({ token }: { token?: string }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1500, refetchIntervalInBackground: true });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 15000, refetchIntervalInBackground: false });
   // A single stale/null poll must not unmount the timer or falsely announce completion.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   // A brief empty poll must never bring the camera back while a study session is running.
@@ -169,7 +169,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 1500, refetchIntervalInBackground: true });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 15000, refetchIntervalInBackground: false });
   // Keep the scanner/timer mounted through brief stale null responses from the API.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   const studyLock = useRef(false);
@@ -533,7 +533,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   const run = useAction();
-  const { data: hw, refetch, isLoading } = useQuery({ queryKey: ['material-homework', item.id], queryFn: () => client.homework(item.id), refetchInterval: 10000, refetchIntervalInBackground: true });
+  const { data: hw, refetch, isLoading } = useQuery({ queryKey: ['material-homework', item.id], queryFn: () => client.homework(item.id), refetchInterval: 30000, refetchIntervalInBackground: false });
   const isBook = item.kind === 'book';
   const start = (hw?.series?.page_to ?? item.pages_done ?? 0) + 1;
   const [open, setOpen] = useState(false);

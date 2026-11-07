@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "description": "Only the API and calendar feeds run the worker; every other file is served as a free static asset.",
+  "include": ["/api/*", "/calendar/feed/*"],
+  "exclude": []
+}

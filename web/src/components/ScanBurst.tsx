@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { get, put } from '../lib/api';
 import { localAnimation, publishAnimation, wasAnimationSeen, type AnimationKind } from '../lib/animations';
 
@@ -102,6 +103,7 @@ export function scanBurst(
 
 export function ScanBurstHost({ token }: { token?: string } = {}) {
   const [shown, setShown] = useState<{ title: string; kind: AnimationKind; n: number } | null>(null);
+  const qc = useQueryClient();
   useEffect(() => {
     let n = 0;
     const on = (e: Event) => {
@@ -116,7 +118,19 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
     let cursor = 0;
     let initialized = false;
     let alive = true;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Cheap on the free request budget: ask only while this screen is visible, and back off
+    // (2s → 6s) while nothing happens. Touching the screen, coming back to it, or any event
+    // makes it quick again. (It used to ask every 0.65s, on every screen, even in the background.)
+    const FAST = 2000, SLOW = 6000;
+    let wait = FAST;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      if (!alive || document.hidden) return;
+      timer = setTimeout(async () => { await poll(); schedule(); }, wait);
+    };
+    const quicken = () => { if (wait !== FAST) { wait = FAST; schedule(); } };
+    const onVisible = () => { if (!document.hidden) { wait = FAST; void poll().then(schedule); } else if (timer) clearTimeout(timer); };
     const poll = async () => {
       const after = initialized ? cursor : undefined;
       const data = token
@@ -126,9 +140,14 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
             body: JSON.stringify({ action: 'animations', ...(after !== undefined ? { after } : {}) }),
           }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as { events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number } | null
         : await get<{ events: { id: number; event_key: string; title: string; kind: AnimationKind }[]; cursor: number }>(after !== undefined ? `/api/animations?after=${after}` : '/api/animations').catch(() => null);
-      if (!alive || !data) return;
+      if (!alive || !data) { wait = Math.min(SLOW, Math.round(wait * 1.5)); return; }
       initialized = true;
       cursor = Math.max(cursor, data.cursor || 0);
+      if (data.events?.length) {
+        wait = FAST;
+        // A sitting may have started or ended on another device: refresh it right away.
+        void qc.invalidateQueries({ queryKey: ['material-active'] });
+      } else wait = Math.min(SLOW, Math.round(wait * 1.5));
       for (const event of data.events ?? []) {
         // The event listener owns deduplication; the same event is not replayed locally.
         // Bag-packing animations are device-local only. If an older client accidentally
@@ -138,9 +157,19 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
         window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: event.title, kind, event_key: event.event_key } }));
       }
     };
-    void poll().then(() => { if (alive) timer = setInterval(() => { void poll(); }, 650); });
-    return () => { alive = false; if (timer) clearInterval(timer); window.removeEventListener('infotype:scan-burst', on); };
-  }, []);
+    void poll().then(schedule);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pointerdown', quicken, { passive: true });
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('infotype:scan-burst', on);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pointerdown', quicken);
+    };
+  }, [qc, token]);
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
   if (!shown) return null;
   return (

@@ -101,7 +101,7 @@ export type Active = Sitting & { material_id: string; title: string; code: strin
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
   const onScanPage = useLocation().pathname === '/scan';
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 2500, refetchIntervalInBackground: true });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 15000, refetchIntervalInBackground: false });
   const [now, setNow] = useState(Date.now());
   const [finishing, setFinishing] = useState(false);
   useEffect(() => { if (!active) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [active]);

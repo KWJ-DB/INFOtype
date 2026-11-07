@@ -36,7 +36,7 @@ export function PadTimerHost() {
     queryKey: ['material-active'],
     queryFn: () => get<Active | null>('/api/materials/active'),
     enabled: on,
-    refetchInterval: on ? 3000 : false,
+    refetchInterval: on ? 10000 : false,
     refetchIntervalInBackground: false,
   });
   const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[]; started_at?: string; duration_minutes?: number }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });
