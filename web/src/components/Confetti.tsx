@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-const COLORS = ['#2f6fec', '#6f9bf5', '#a9c3fb', '#1e4fc2', '#ffffff'];
+const COLORS = ['#3563e9', '#5a82f0', '#9bb4ff', '#c9d6fb', '#1e3a8a'];
 
 /** One burst of paper pieces from the given point; removes itself after it falls. */
 export function ConfettiBurst({ x, y, onDone }: { x: number; y: number; onDone: () => void }) {

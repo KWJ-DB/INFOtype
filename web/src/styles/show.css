@@ -416,7 +416,7 @@ html body .settings-nav > a[aria-current='page'] { background: var(--blue-soft) 
 .mock-job { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 50; padding: 10px 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; box-shadow: var(--ring-lift); }
 
 /* Scan hit must win over the older "no animation" scan rules */
-html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animation: scanLock .55s cubic-bezier(.2,.9,.3,1) both !important; border-color: #34c759 !important; }
+html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animation: scanLock .55s cubic-bezier(.2,.9,.3,1) both !important; border-color: var(--blue) !important; }
 .scan-burst { --bc: #0a84ff; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(8, 12, 18, .72); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #fff; text-align: center; animation: burstIn 3.8s linear both; pointer-events: none; }
 .scan-burst.is-done { --bc: #0a84ff; }
 .scan-burst.is-homework { --bc: #a855f7; }
@@ -451,7 +451,7 @@ html body .scan-box .scan-frame, html body .scan-page .scan-box .scan-frame {
   border: 3px solid rgba(255, 255, 255, .95) !important; border-radius: 24px !important;
   box-shadow: 0 0 0 999px rgba(5, 12, 22, .34) !important;
 }
-html body .scan-box .scan-frame.is-hit, html body .scan-page .scan-box .scan-frame.is-hit { border-color: #34c759 !important; box-shadow: 0 0 0 999px rgba(5, 12, 22, .45), 0 0 34px 4px rgba(52, 199, 89, .7) !important; }
+html body .scan-box .scan-frame.is-hit, html body .scan-page .scan-box .scan-frame.is-hit { border-color: var(--blue) !important; box-shadow: 0 0 0 999px rgba(5, 12, 22, .45), 0 0 34px 4px rgba(53, 99, 233, .6) !important; }
 @media (max-width: 640px) { html body .scan-box .scan-frame, html body .scan-page .scan-box .scan-frame { height: auto !important; width: 70% !important; } }
 
 .mock-time { background: var(--sunken) !important; color: var(--ink-2) !important; }
@@ -484,7 +484,7 @@ html body .login-welcome h1, html body .login-welcome p { color: #fff !important
 .omr-cam-frame i:nth-child(2) { top: -2px; right: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 16px; }
 .omr-cam-frame i:nth-child(3) { bottom: -2px; left: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 16px; }
 .omr-cam-frame i:nth-child(4) { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 16px; }
-.omr-cam-line { position: absolute; left: 4%; right: 4%; height: 2px; top: 10%; background: linear-gradient(90deg, transparent, #30d158, transparent); animation: omrSweep 1.8s ease-in-out infinite alternate; }
+.omr-cam-line { position: absolute; left: 4%; right: 4%; height: 2px; top: 10%; background: linear-gradient(90deg, transparent, var(--blue), transparent); animation: omrSweep 1.8s ease-in-out infinite alternate; }
 @keyframes omrSweep { to { top: 90%; } }
 .omr-cam-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .5); color: #fff; display: grid; place-items: center; }
 .omr-cam-hint { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); left: 16px; right: 16px; margin: 0; text-align: center; color: #fff; font-size: 15px; font-weight: 600; text-shadow: 0 1px 6px rgb(0 0 0 / .6); }
@@ -506,7 +506,7 @@ html body .login-welcome h1, html body .login-welcome p { color: #fff !important
 .gs-bubbles button { width: 19px; height: 27px; padding: 0; border: 1.3px solid var(--om); border-radius: 50%; background: #fff; color: var(--om); font-size: 11px; font-weight: 700; line-height: 1; transition: background .12s, color .12s; }
 .gs-bubbles button.on { background: #111; border-color: #111; color: #111; }
 .gs-short { margin: 3px 8px; height: 26px; border: 1.3px solid var(--om); border-radius: 6px; padding: 0 8px; font-size: 14px; font-weight: 700; width: calc(100% - 16px); background: #fff; color: #111; }
-.gs-row.right > b { background: color-mix(in srgb, #30d158 22%, #fff); color: #138a3c; }
+.gs-row.right > b { background: color-mix(in srgb, var(--blue) 22%, #fff); color: #138a3c; }
 .gs-row.wrong > b { background: color-mix(in srgb, #ff3b30 18%, #fff); color: #d70015; }
 .gs-row em { position: absolute; right: 4px; top: 2px; font-style: normal; font-size: 10px; font-weight: 800; color: #d70015; }
 .grade-key summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 0; }
@@ -532,7 +532,7 @@ html body .login-welcome h1, html body .login-welcome p { color: #fff !important
 .gres-c { position: relative; display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 10px; background: var(--sunken, #f2f3f5); font-size: 13px; }
 .gres-c b { color: var(--muted); font-weight: 700; min-width: 18px; }
 .gres-c i { font-style: normal; font-weight: 800; }
-.gres-c.right { background: color-mix(in srgb, #30d158 16%, var(--surface)); }
+.gres-c.right { background: color-mix(in srgb, var(--blue) 16%, var(--surface)); }
 .gres-c.wrong { background: color-mix(in srgb, #ff3b30 14%, var(--surface)); }
 .gres-c.wrong i { color: #d70015; text-decoration: line-through; }
 .gres-c em { margin-left: auto; font-style: normal; font-weight: 800; color: #138a3c; }
@@ -611,7 +611,7 @@ html body .proj-row .proj-check:not(.on) { background: transparent !important; }
 html body .proj-row select.proj-status { flex: none !important; width: 78px !important; min-width: 78px !important; height: 30px !important; min-height: 30px !important; padding: 0 20px 0 11px !important; border-radius: 999px !important; border: 0 !important; box-shadow: none !important; font-size: 12.5px !important; font-weight: 800 !important; appearance: none; -webkit-appearance: none; background-repeat: no-repeat !important; background-position: right 8px center !important; background-size: 9px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23666' stroke-width='1.6'/%3E%3C/svg%3E") !important; cursor: pointer; }
 html body .proj-row select.proj-status.s-active { background-color: #e7f0ff !important; color: #1d5bd8 !important; }
 html body .proj-row select.proj-status.s-paused { background-color: #fff3d6 !important; color: #a15c00 !important; }
-html body .proj-row select.proj-status.s-done { background-color: #e3f6e8 !important; color: #1f7a3a !important; }
+html body .proj-row select.proj-status.s-done { background-color: #e3f6e8 !important; color: var(--blue) !important; }
 /* 라벨: QR과 바코드를 붙여서 */
 @media print {
   html body .label-sheet .label:not(.label-qr-only) { justify-content: center; gap: 1.5mm !important; }
@@ -690,7 +690,7 @@ html body .scan-card.supply-card { padding: 28px 22px 20px; gap: 0; border-radiu
 .supply-move b { font-size: 15px; font-weight: 650; color: var(--ink); }
 .supply-move__from b { color: var(--muted); text-decoration: none; }
 .supply-move__to b { color: var(--ink); }
-.supply-move__to b::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #34c759; margin-right: 7px; vertical-align: 2px; }
+.supply-move__to b::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--blue); margin-right: 7px; vertical-align: 2px; }
 .supply-move__arrow { color: color-mix(in srgb, var(--ink) 30%, transparent); display: grid; place-items: center; margin: 0 6px; }
 .supply-move__arrow svg { width: 18px; height: 18px; }
 .supply-card > .btn { margin: 0; width: 100% !important; justify-content: center; }
@@ -706,7 +706,7 @@ html body .scan-card.run-card { gap: 18px; padding: 22px; border-radius: 28px; b
 .run-head__txt b { font-size: 16.5px; font-weight: 720; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-head__txt small { font-size: 12.5px; color: var(--muted); font-weight: 550; }
 .run-live { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
-.run-live i { width: 7px; height: 7px; border-radius: 50%; background: #34c759; animation: run-pulse 1.8s infinite; }
+.run-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); animation: run-pulse 1.8s infinite; }
 .run-live.is-exam i { background: #0a84ff; }
 @keyframes run-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .run-dial { position: relative; width: min(236px, 68vw); aspect-ratio: 1; margin: 6px auto 2px; }
@@ -763,8 +763,8 @@ html body .run-page__chips button:active { background: color-mix(in srgb, var(--
 /* 챙김 완료: 카드 내용이 물러나고 초록 체크가 그려져요 */
 .supply-done { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; background: var(--surface); border-radius: inherit; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
 .supply-done svg { width: 76px; height: 76px; margin-bottom: 8px; }
-.supply-done circle { fill: none; stroke: #34c759; stroke-width: 3; stroke-dasharray: 145; stroke-dashoffset: 145; transform: rotate(-90deg); transform-origin: center; }
-.supply-done path { fill: none; stroke: #34c759; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
+.supply-done circle { fill: none; stroke: var(--blue); stroke-width: 3; stroke-dasharray: 145; stroke-dashoffset: 145; transform: rotate(-90deg); transform-origin: center; }
+.supply-done path { fill: none; stroke: var(--blue); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
 .supply-done b { font-size: 22px; font-weight: 760; letter-spacing: -.03em; opacity: 0; transform: translateY(6px); transition: opacity .4s .45s, transform .5s .45s cubic-bezier(.16,.84,.24,1); }
 .supply-done small { font-size: 13px; color: var(--muted); opacity: 0; transition: opacity .4s .55s; }
 .supply-card.is-packed .supply-done { opacity: 1; }
@@ -783,7 +783,7 @@ html body .run-page__chips button:active { background: color-mix(in srgb, var(--
 
 /* 완료 애니메이션 v3: 애플식 스피너가 돌다가 → 원이 차오르며 결과로. 시작(초록)·제출(파랑, 퍼지는 물결)·가방(주황, 가방이 떨어지고 체크 배지) */
 html body .scan-burst { animation: burstIn 3.8s linear both; }
-html body .scan-burst.is-start { --bc: #30d158 !important; }
+html body .scan-burst.is-start { --bc: var(--blue) !important; }
 html body .scan-burst.is-done { --bc: #0a84ff !important; }
 html body .scan-burst.is-homework { --bc: #a855f7; }
 html body .scan-burst.is-submit { --bc: #0a84ff !important; }
@@ -803,7 +803,7 @@ html body .scan-burst small { animation: burstRise .38s 1.4s cubic-bezier(.2,.9,
 /* 가방: 가방이 위에서 떨어져 통 튀고, 오른쪽 아래에 체크 배지 */
 .sb-bag { position: absolute; width: 58px; height: 58px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: translateY(-70px); animation: sbBagDrop .6s 1.1s cubic-bezier(.3,1.5,.5,1) forwards; }
 @keyframes sbBagDrop { 0% { opacity: 0; transform: translateY(-70px) rotate(-8deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
-.sb-badge { position: absolute; right: 2px; bottom: 6px; width: 40px; height: 40px; border-radius: 50%; background: #30d158; box-shadow: 0 0 0 4px rgba(8,12,18,.72); display: grid; place-items: center; transform: scale(0); animation: sbFill .36s 1.55s cubic-bezier(.2,1.4,.4,1) forwards; }
+.sb-badge { position: absolute; right: 2px; bottom: 6px; width: 40px; height: 40px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 4px rgba(8,12,18,.72); display: grid; place-items: center; transform: scale(0); animation: sbFill .36s 1.55s cubic-bezier(.2,1.4,.4,1) forwards; }
 .sb-badge svg { width: 26px; height: 26px; } .sb-badge path { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 44; stroke-dashoffset: 44; animation: scanDraw .28s 1.75s forwards; }
 html body .scan-burst.is-pack p { animation-delay: 1.6s; } html body .scan-burst.is-pack small { animation-delay: 1.7s; }
 @media (prefers-reduced-motion: reduce) { .sb-spin { display: none; } .sb-bag { opacity: 1; transform: none; } .sb-badge { transform: none; } }
@@ -920,20 +920,20 @@ html body .supply-pick__row[aria-pressed='true'] { background: color-mix(in srgb
 .supply-pick__txt { display: grid; min-width: 0; } .supply-pick__txt b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .supply-pick__txt small { font-size: 12px; color: var(--muted); }
 .supply-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .supply-chips span { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--muted); }
-.supply-chips span[data-on] { background: color-mix(in srgb, #34c759 14%, var(--surface)); color: #1f7a3a; }
+.supply-chips span[data-on] { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); color: var(--blue); }
 .supply-chips svg { width: 12px; height: 12px; stroke-width: 3; }
 .pack-scan__list { display: grid; gap: 6px; margin-bottom: 12px; }
 .pack-scan__list span { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, var(--surface)); font-size: 14px; font-weight: 600; transition: background .25s, color .25s; }
-.pack-scan__list span[data-on] { background: color-mix(in srgb, #34c759 12%, var(--surface)); color: #1f7a3a; }
+.pack-scan__list span[data-on] { background: color-mix(in srgb, var(--blue) 12%, var(--surface)); color: var(--blue); }
 .pack-scan__list i { width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 22%, transparent); }
-.pack-scan__list span[data-on] i { background: #34c759; box-shadow: none; color: #fff; animation: ux-check .35s var(--ease-spring); }
+.pack-scan__list span[data-on] i { background: var(--blue); box-shadow: none; color: #fff; animation: ux-check .35s var(--ease-spring); }
 .pack-scan__list i svg { width: 13px; height: 13px; stroke-width: 3.2; }
-.pack-scan__err.ok { color: #1f7a3a; font-weight: 650; }
+.pack-scan__err.ok { color: var(--blue); font-weight: 650; }
 /* 할 일: 자료함 자료 연결 목록이 창 안에서 스크롤되게 */
 html body .dialog .stack-sm .field > .list { max-height: 260px !important; overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 
 /* 마무리: 내일 준비물 미리 챙기기 */
-.wrap-supplies { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, #34c759 8%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #34c759 22%, transparent); }
+.wrap-supplies { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--blue) 8%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 22%, transparent); }
 .wrap-supplies ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
 .wrap-supplies small { color: var(--muted); }
 .wrap-supplies .btn { justify-self: start; }
@@ -1058,7 +1058,7 @@ html body .home-station-camera .scan-box video { object-fit: contain !important;
     animation: none !important;
   }
   html body .scan-page .scan-box .scan-frame.is-hit {
-    border-color: #34c759 !important;
+    border-color: var(--blue) !important;
     box-shadow: 0 0 0 2px rgba(52, 199, 89, .16) !important;
   }
 }
@@ -1163,7 +1163,7 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
 
 
 /* Restore the original green start state and keep the bag motion fluid on iOS. */
-html body .scan-burst.is-start { --bc: #30d158 !important; }
+html body .scan-burst.is-start { --bc: var(--blue) !important; }
 html body .scan-burst.is-pack .sb-bag {
   opacity: 0;
   transform: translate3d(0, -64px, 0) rotate(-10deg) scale(.94);
@@ -1241,9 +1241,9 @@ html body .home-past-toggle { position: relative; z-index: 1; }
 html body .task { position: relative; touch-action: pan-y; }
 html body .task > .task-check, html body .task > .task-main { transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
 html body .task.is-swiping > .task-check, html body .task.is-swiping > .task-main { transform: translateX(var(--sx)); transition: none; }
-.task-swipe-hint { position: absolute; left: 12px; top: 50%; z-index: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #34c759; opacity: var(--sp); transform: translateY(-50%) scale(calc(.55 + var(--sp) * .45)); pointer-events: none; }
+.task-swipe-hint { position: absolute; left: 12px; top: 50%; z-index: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--blue); opacity: var(--sp); transform: translateY(-50%) scale(calc(.55 + var(--sp) * .45)); pointer-events: none; }
 .task-swipe-hint.is-undo { background: #8e8e93; }
-.task-swipe-hint.is-ready { box-shadow: 0 0 0 6px color-mix(in srgb, #34c759 22%, transparent); }
+.task-swipe-hint.is-ready { box-shadow: 0 0 0 6px color-mix(in srgb, var(--blue) 22%, transparent); }
 .task-swipe-hint.is-undo.is-ready { box-shadow: 0 0 0 6px rgba(142, 142, 147, .22); }
 
 /* ── 하단 탭 (최종): 한 가지 색, 알약·원색 없음. 선택 = 진한 색 + 살짝 채운 아이콘 + 굵은 글씨 ── */
@@ -1365,8 +1365,8 @@ html body .stats > .stat.stat--ring { position: relative; }
 .p-ring circle { fill: none; stroke-width: 3; }
 .p-ring__track { stroke: var(--line); }
 .p-ring__bar { stroke: var(--blue); stroke-linecap: round; transition: stroke-dashoffset .7s cubic-bezier(.2, .8, .2, 1), stroke .3s ease; }
-.p-ring.is-full .p-ring__bar { stroke: #34c759; }
-.p-ring__check { fill: none; stroke: #34c759; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: checkDraw .4s .35s cubic-bezier(.65, 0, .35, 1) forwards; }
+.p-ring.is-full .p-ring__bar { stroke: var(--blue); }
+.p-ring__check { fill: none; stroke: var(--blue); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: checkDraw .4s .35s cubic-bezier(.65, 0, .35, 1) forwards; }
 .confetti { position: fixed; z-index: 9999; width: 0; height: 0; pointer-events: none; }
 .confetti i { position: absolute; left: 0; top: 0; opacity: 0; animation: confettiFly 1.5s cubic-bezier(.15, .7, .3, 1) forwards; }
 @keyframes confettiFly {
@@ -1540,3 +1540,34 @@ html body .task-check[aria-checked='true'] { background: var(--main) !important;
 .task-swipe-hint.is-ready { box-shadow: 0 0 0 6px color-mix(in srgb, var(--main) 22%, transparent); }
 html body .mat-chips button.on { background: var(--main) !important; color: #fff !important; }
 html body .dday-chip, html body .mock-tag { background: var(--main-soft) !important; color: var(--main) !important; }
+
+/* ---------- One main colour: blue. Neon green removed; every accent derives from --blue ---------- */
+:root, html:root { --blue: #3563e9; --blue-2: #5a82f0; --blue-soft: #e8eefd; --ok-green: var(--blue); --nav-on: var(--blue); --nav-dot: rgba(255, 255, 255, .2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --blue: #7c9cff; --blue-2: #9bb4ff; --blue-soft: #1e2a4d; --nav-on: #3f63e0; } }
+:root[data-theme='dark'] { --blue: #7c9cff; --blue-2: #9bb4ff; --blue-soft: #1e2a4d; --nav-on: #3f63e0; }
+html body .shell {
+  background:
+    radial-gradient(60% 45% at 0% 0%, color-mix(in srgb, var(--blue) 12%, transparent), transparent 70%),
+    radial-gradient(55% 50% at 100% 30%, color-mix(in srgb, var(--blue) 7%, transparent), transparent 70%),
+    radial-gradient(50% 60% at 10% 100%, rgba(150, 155, 170, .12), transparent 70%),
+    var(--bg) !important;
+  background-attachment: fixed !important;
+}
+/* Sidebar current page: blue pill, white icon on a translucent white well */
+html body .sidebar .nav-group .nav-link[aria-current='page'] { background: var(--blue) !important; color: #fff !important; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--blue) 80%, transparent) !important; }
+html body .sidebar .nav-group .nav-link[aria-current='page'] svg { background: rgba(255, 255, 255, .2) !important; color: #fff !important; }
+html body .sidebar .nav-group .nav-link svg { color: var(--blue) !important; stroke-width: 1.9; }
+/* Buttons, tab bar, selected day: same blue */
+html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--blue) !important; color: #fff !important; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--blue) 80%, transparent) !important; }
+html body .btn-primary svg { color: #fff !important; }
+html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--blue) !important; color: #fff !important; }
+@media (max-width: 1024px) {
+  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active { background: var(--blue) !important; }
+  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab[aria-current='page'] *, html body nav.tabbar > .tab.active, html body nav.tabbar > .tab.active * { color: #fff !important; }
+  html body nav.tabbar > .tab[aria-current='page'] svg, html body nav.tabbar > .tab.active svg { color: #fff !important; }
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) body nav.tabbar > .tab[aria-current='page'] svg { color: #fff !important; } }
+html body .mat-chips button.on { background: var(--blue) !important; color: #fff !important; }
+html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
+html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'] { color: var(--blue) !important; }
+.confetti i:nth-child(5n+3) { background: var(--blue-2) !important; }
