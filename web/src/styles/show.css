@@ -1447,3 +1447,58 @@ html body .sidebar .me-chip .avatar { width: 40px; height: 40px; border-radius: 
   html body .shell { --sidebar: 92px; }
   html body .sidebar .nav-group .nav-link { justify-content: center; padding: 4px !important; }
 }
+
+/* ---------- Floating glass everywhere (same material as the sidebar) ---------- */
+html body .shell {
+  background:
+    radial-gradient(60% 45% at 0% 0%, color-mix(in srgb, var(--nav-dot) 24%, transparent), transparent 70%),
+    radial-gradient(55% 50% at 100% 30%, rgba(160, 165, 175, .16), transparent 70%),
+    radial-gradient(50% 60% at 10% 100%, rgba(150, 150, 160, .14), transparent 70%),
+    var(--bg) !important;
+  background-attachment: fixed !important;
+}
+html body .main { background: transparent !important; }
+html body .panel, html body .hello, html body .home-more > *:not(.panel):not(script), html body .scan-card, html body .card {
+  background: var(--glass) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
+  border: 0 !important; border-radius: 26px !important;
+  box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgba(16, 16, 24, .04), 0 22px 44px -26px rgba(16, 16, 24, .28) !important;
+}
+html body .panel-head { border-bottom-color: rgba(16, 16, 24, .06) !important; }
+html body .stats > .stat:nth-child(n) { background: var(--well) !important; box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgba(16, 16, 24, .05) !important; border-radius: 18px !important; }
+html body .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) { background: var(--well) !important; box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgba(16, 16, 24, .06) !important; }
+html body .input, html body .select, html body .textarea { background: rgba(16, 16, 24, .045) !important; border: 0 !important; box-shadow: none !important; border-radius: 14px !important; }
+html body .input:focus, html body .select:focus, html body .textarea:focus { background: var(--well) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 45%, transparent) !important; }
+html body .segmented, html body .scan-modes, html body .schedule-tabs { background: rgba(16, 16, 24, .05) !important; box-shadow: none !important; }
+html body .quick-add { background: transparent !important; border-bottom-color: rgba(16, 16, 24, .06) !important; }
+html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--nav-on) !important; color: var(--surface) !important; border-radius: 16px !important; }
+html body .dialog, html body .search-palette, html body .menu {
+  background: color-mix(in srgb, var(--surface) 82%, transparent) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--glass-line), 0 30px 70px -20px rgba(16, 16, 24, .45) !important;
+}
+/* Phone: floating glass top bar and a floating glass tab bar */
+@media (max-width: 1024px) {
+  html body .mobile-top {
+    background: color-mix(in srgb, var(--bg) 55%, transparent) !important; border-bottom: 0 !important;
+    -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+  }
+  html body nav.tabbar {
+    left: 12px !important; right: 12px !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; width: auto !important;
+    padding: 6px !important; border-radius: 26px !important; border: 0 !important; border-top: 0 !important;
+    background: var(--glass) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(1.6) !important; backdrop-filter: blur(26px) saturate(1.6) !important;
+    box-shadow: inset 0 0 0 1px var(--glass-line), 0 18px 40px -16px rgba(16, 16, 24, .38) !important;
+  }
+  html body nav.tabbar > .tab { min-height: 52px !important; border-radius: 20px !important; transition: background .2s ease; }
+  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active { background: var(--nav-on) !important; }
+  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab[aria-current='page'] *, html body nav.tabbar > .tab.active, html body nav.tabbar > .tab.active * { color: var(--surface) !important; }
+  html body nav.tabbar > .tab[aria-current='page'] svg, html body nav.tabbar > .tab.active svg { color: var(--nav-dot) !important; fill: none !important; }
+  html body .main { padding-bottom: calc(100px + env(safe-area-inset-bottom)) !important; }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) body .input, :root:not([data-theme='light']) body .select, :root:not([data-theme='light']) body .textarea { background: rgba(255, 255, 255, .06) !important; }
+  :root:not([data-theme='light']) body nav.tabbar > .tab[aria-current='page'] svg { color: #141416 !important; }
+}
+html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--nav-on) !important; color: var(--surface) !important; border-radius: 999px !important; box-shadow: 0 10px 22px -12px rgba(0, 0, 0, .5) !important; }
+html body .btn-primary svg { color: var(--nav-dot) !important; }
