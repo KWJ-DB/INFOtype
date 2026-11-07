@@ -48,7 +48,8 @@ export default function Today() {
   const pinned = ddays?.find((x) => x.pinned && x.date >= today) ?? ddays?.find((x) => x.date >= today);
   const study = useQuery({ queryKey: ['study', 'stats'], queryFn: () => get<StudyStats>('/api/study/stats?days=14') });
 
-  const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => get<Dashboard>('/api/dashboard') });
+  // The hub: show the last numbers at once, then always refresh (other devices, the phone scan link and routines change them).
+  const dash = useQuery({ queryKey: ['dashboard', today], queryFn: () => get<Dashboard>('/api/dashboard'), staleTime: 0, refetchOnMount: 'always' });
   const weekFrom = mondayOf(today);
   const week = useQuery({ queryKey: ['week', weekFrom, 7], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${weekFrom}&days=7`) });
   const weekDays = week.data?.days ?? [];

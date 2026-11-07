@@ -29,5 +29,6 @@ export function CountUp({ value, duration = 480, className }: { value: number; d
   }, [value, duration]);
   // The very first mount counts from 0; later mounts start from the last shown value.
   if (!started.current) { started.current = true; from.current = 0; }
-  return <span className={className}>{shown}</span>;
+  // Plain text (no wrapper) so it inherits the number's own style, not label rules for spans.
+  return className ? <span className={className}>{shown}</span> : <>{shown}</>;
 }
