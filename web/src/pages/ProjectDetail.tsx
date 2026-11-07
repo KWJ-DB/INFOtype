@@ -1,19 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { findPageIcon, PageIcon, PAGE_ICONS } from '../components/PageIcon';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronRight, Copy, FileText, Link2, MoreHorizontal, Pencil, Plus, Printer, Share2, Tag, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { bytes, dday, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
-import type { FileItem, Memo, PageBlock, Project, ProjectLog, Task } from '../lib/types';
+import type { FileItem, Memo, Project, ProjectLog, Task } from '../lib/types';
 import { Dialog, Empty, Field, Menu, Segmented, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { FileCard, FilePreview, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow } from '../components/tasks';
 import { MemoThumb } from '../components/drawing';
-import { SummaryCard, RecentLogs, ProjectTasks } from '../components/embeds';
-import { BlockEditor } from '../components/blocks';
-import { logHasCode, logPreview, logTitle, readDraft, same, starting, writeDraft } from '../lib/pageDraft';
+import { logHasCode, logPreview, logTitle } from '../lib/pageDraft';
 import { MemoEditor } from './Memos';
 import { ProjectDialog } from './Projects';
 import { DateInput } from '../components/DateTimeInput';
@@ -106,7 +104,6 @@ export default function ProjectDetail() {
         <Prop label="설명"><TextProp key={`${p.id}-${p.description}`} value={p.description} onSave={(description) => update({ description })} /></Prop>
       </div>
 
-      <PageBody key={p.id} project={p} logs={data.logs} tasks={data.tasks} />
 
       <div className="toggles">
         <Toggle title="기록" count={data.logs.length} defaultOpen action={
@@ -115,31 +112,42 @@ export default function ProjectDetail() {
           {!byDay.length ? (
             <Empty icon={<FileText />} title="첫 기록을 남겨 보세요" action={<Link className="btn btn-sm" to={`/projects/${p.id}/logs/new`}>오늘 기록 쓰기</Link>}>기록 하나가 페이지 하나예요. 제목, 날짜, 본문을 노션처럼 자유롭게 써요.</Empty>
           ) : (
-            <div className="journal">
+            <div className="ndb" role="table" aria-label="날짜별 기록">
+              <div className="ndb-row ndb-head" role="row">
+                <span role="columnheader"><FileText size={14} /> 이름</span>
+                <span role="columnheader"><CalendarDays size={14} /> 날짜</span>
+                <span role="columnheader" className="ndb-tags-col"><Tag size={14} /> 태그</span>
+              </div>
               {byDay.map(([date, logs]) => (
-                <div className="journal-day" key={date}>
-                  <div className="journal-date">
+                <div className="ndb-group" key={date} role="rowgroup">
+                  <div className="ndb-group-head">
                     <b>{shortDate(date)}</b>
                     <span>{WEEKDAYS[weekdayOf(date)]}요일 · {dday(date)}</span>
+                    <i className="num">{logs.length}</i>
                   </div>
-                  <div className="journal-entries">
-                    {logs.map((l) => {
-                      const text = logPreview(l);
-                      return (
-                        <Link key={l.id} className="entry entry-link" to={`/projects/${p.id}/logs/${l.id}`}>
-                          <div className="entry-head">
-                            <FileText className="entry-ic" />
-                            <strong className="ellipsis">{logTitle(l)}</strong>
-                            {logHasCode(l) && <span className="badge">코드</span>}
-                            {l.progress != null && <span className="badge">진행률 {l.progress}%</span>}
-                          </div>
-                          {text && text !== logTitle(l) && <p className="entry-preview">{text}</p>}
-                        </Link>
-                      );
-                    })}
-                  </div>
+                  {logs.map((l) => {
+                    const text = logPreview(l);
+                    return (
+                      <Link key={l.id} className="ndb-row" role="row" to={`/projects/${p.id}/logs/${l.id}`}>
+                        <span className="ndb-name" role="cell">
+                          <FileText className="ndb-ic" size={16} />
+                          <span className="ndb-title">
+                            <strong>{logTitle(l)}</strong>
+                            {text && text !== logTitle(l) && <small>{text}</small>}
+                          </span>
+                          <em className="ndb-open">열기</em>
+                        </span>
+                        <span className="ndb-date num" role="cell">{date.slice(0, 4)}년 {Number(date.slice(5, 7))}월 {Number(date.slice(8, 10))}일</span>
+                        <span className="ndb-tags" role="cell">
+                          {logHasCode(l) && <span className="ndb-tag is-code">코드</span>}
+                          {l.progress != null && <span className="ndb-tag is-progress">진행률 {l.progress}%</span>}
+                        </span>
+                      </Link>
+                    );
+                  })}
                 </div>
               ))}
+              <Link className="ndb-new no-print" to={`/projects/${p.id}/logs/new`}><Plus size={15} /> 새로 만들기</Link>
             </div>
           )}
         </Toggle>
@@ -258,117 +266,6 @@ function IconPicker({ icon, onPick }: { icon: string; onPick: (icon: string) => 
     </Menu>
   );
 }
-
-/**
- * The free-form body. It is saved by pressing 저장 (or Ctrl/⌘+S), and every save is confirmed with the
- * passkey. Until then the edits are kept on this device as a draft, so leaving the page loses nothing.
- */
-function PageBody({ project, logs, tasks }: { project: Project; logs: ProjectLog[]; tasks: Task[] }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [init] = useState(() => {
-    const server = starting(project.content);
-    const draft = readDraft(project.id);
-    const useDraft = Boolean(draft) && !same(draft!, server);
-    return { server, blocks: useDraft ? draft! : server, restored: useDraft };
-  });
-  const [blocks, setBlocks] = useState<PageBlock[]>(init.blocks);
-  const [saved, setSaved] = useState<PageBlock[]>(init.server);
-  const [restored, setRestored] = useState(init.restored);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [picker, setPicker] = useState<((file: FileItem) => void) | null>(null);
-  const [preview, setPreview] = useState<FileItem | null>(null);
-  const dirty = useMemo(() => !same(blocks, saved), [blocks, saved]);
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const blocksRef = useRef(blocks);
-  blocksRef.current = blocks;
-
-  const { data: files } = useQuery({ queryKey: ['files', 'all'], queryFn: () => get<FileItem[]>('/api/files'), enabled: blocks.some((b) => b.type === 'file') });
-  const { data: all } = useQuery({ queryKey: ['projects'], queryFn: () => get<Project[]>('/api/projects') });
-  const pages = useMemo(() => (all ?? []).filter((x) => x.id !== project.id).map((x) => ({ id: x.id, title: x.title, icon: x.icon ?? '' })), [all, project.id]);
-  const fileOf = (id: string) => (files ? files.find((f) => f.id === id) ?? null : undefined);
-
-  // The server's copy changed (another device, or our own save): follow it unless there are unsaved edits.
-  useEffect(() => {
-    if (dirtyRef.current) return;
-    const next = starting(project.content);
-    setBlocks(next);
-    setSaved(next);
-  }, [project.content]);
-
-  // Keep a draft on this device while there are unsaved edits.
-  useEffect(() => {
-    const t = window.setTimeout(() => writeDraft(project.id, dirty ? blocks : null), 300);
-    return () => window.clearTimeout(t);
-  }, [blocks, dirty, project.id]);
-  useEffect(() => () => { if (dirtyRef.current) writeDraft(project.id, blocksRef.current); }, [project.id]);
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirtyRef.current) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, []);
-
-  async function save() {
-    if (!dirty || saving) return;
-    const sent = blocks;
-    setSaving(true);
-    setError('');
-    try {
-      const row = await patch<Project>(`/api/projects/${project.id}`, { content: sent });
-      setSaved(sent);
-      setRestored(false);
-      writeDraft(project.id, null);
-      qc.setQueryData<Detail>(['project', project.id], (old) => (old ? { ...old, project: { ...old.project, content: row.content ?? sent } } : old));
-      toast('저장했어요.');
-    } catch (e) {
-      setError((e as Error).message || '저장하지 못했어요.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <section
-      className="page-body"
-      aria-label="본문"
-      onKeyDown={(e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-          e.preventDefault();
-          void save();
-        }
-      }}
-    >
-      {restored && (
-        <div className="notice notice-warn no-print">
-          <span>저장하지 않은 내용을 이 기기에서 불러왔어요.</span>
-          <button type="button" className="link-btn" onClick={() => { writeDraft(project.id, null); setBlocks(saved); setRestored(false); }}>버리기</button>
-        </div>
-      )}
-      <BlockEditor
-        blocks={blocks}
-        onChange={setBlocks}
-        fileOf={fileOf}
-        onOpenFile={setPreview}
-        onPickFile={(done) => setPicker(() => done)}
-        pages={pages}
-        embed={(b) => (b.type === 'summary' ? <SummaryCard status={project.status} progress={project.progress} due={project.due_date} logs={logs.length} /> : b.type === 'recent' ? <RecentLogs logs={logs} /> : <ProjectTasks tasks={tasks} />)}
-      />
-      <div className="save-bar no-print" role="status" aria-live="polite">
-        <span className={`tiny ${error ? 'danger-text' : 'muted'}`}>
-          {error || (saving ? '패스키로 확인하는 중…' : dirty ? '저장하지 않은 변경이 있어요 · 저장할 때마다 패스키로 확인해요' : '저장됨')}
-        </span>
-        {(dirty || saving) && <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={save}>저장</button>}
-      </div>
-      {picker && <FilePickerDialog projectId={project.id} onClose={() => setPicker(null)} onPick={(file) => { picker(file); setPicker(null); }} />}
-      {preview && <FilePreview file={preview} onClose={() => setPreview(null)} />}
-    </section>
-  );
-}
-
 /** Choose a file to link from the page: one of the files already uploaded, or a new upload. */
 export function FilePickerDialog({ projectId, onPick, onClose }: { projectId: string; onPick: (file: FileItem) => void; onClose: () => void }) {
   const [q, setQ] = useState('');

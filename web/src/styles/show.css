@@ -1733,3 +1733,39 @@ html body .study-today b { color: var(--ink) !important; letter-spacing: -.04em;
 html body .progress { background: rgba(16, 16, 24, .07) !important; border-radius: 999px !important; overflow: hidden; }
 html body .progress > i { background: var(--blue) !important; border-radius: inherit; transition: width .8s var(--out); }
 html body .study-figs > div { background: var(--well) !important; box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgba(16, 16, 24, .05) !important; border-radius: 18px !important; }
+
+/* ================= 프로젝트 기록: 노션 데이터베이스(표) 보기 ================= */
+.ndb { display: grid; margin: 4px -4px 0; font-size: 14px; }
+.ndb-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px; align-items: center; min-height: 40px; border-bottom: 1px solid rgba(16, 16, 24, .06); color: var(--ink); text-decoration: none; transition: background .15s ease; }
+.ndb-row > span { padding: 6px 10px; min-width: 0; }
+.ndb-row > span + span { border-left: 1px solid rgba(16, 16, 24, .05); align-self: stretch; display: flex; align-items: center; }
+.ndb-head { min-height: 34px; color: var(--muted); font-size: 12.5px; font-weight: 500; border-bottom-color: rgba(16, 16, 24, .09); }
+.ndb-head > span { display: flex; align-items: center; gap: 6px; }
+.ndb-head svg { color: var(--faint); }
+a.ndb-row:hover { background: rgba(16, 16, 24, .035); }
+a.ndb-row:active { background: rgba(16, 16, 24, .06); }
+.ndb-name { display: flex; align-items: center; gap: 8px; position: relative; }
+.ndb-ic { flex: none; color: var(--muted); }
+.ndb-title { display: grid; min-width: 0; }
+.ndb-title strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: rgba(16, 16, 24, .15); text-underline-offset: 3px; }
+.ndb-title small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.ndb-open { margin-left: auto; flex: none; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--ink-2); padding: 2px 8px; border-radius: 6px; background: var(--surface); box-shadow: 0 0 0 1px rgba(16, 16, 24, .1), 0 1px 2px rgba(16, 16, 24, .06); opacity: 0; transform: translateX(-4px); transition: opacity .15s ease, transform .2s var(--out); }
+a.ndb-row:hover .ndb-open { opacity: 1; transform: none; }
+.ndb-date { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.ndb-tags { gap: 6px; flex-wrap: wrap; }
+.ndb-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; background: rgba(16, 16, 24, .06); color: var(--ink-2); }
+.ndb-tag.is-progress { background: var(--blue-soft); color: var(--blue); }
+.ndb-group-head { display: flex; align-items: baseline; gap: 8px; padding: 18px 10px 6px; }
+.ndb-group-head b { font-size: 14px; font-weight: 700; }
+.ndb-group-head span { font-size: 12.5px; color: var(--muted); }
+.ndb-group-head i { font-style: normal; font-size: 12px; color: var(--faint); }
+.ndb-group:first-of-type .ndb-group-head { padding-top: 10px; }
+.ndb-new { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; color: var(--muted); font-size: 14px; text-decoration: none; border-radius: 8px; transition: background .15s ease, color .15s ease; }
+.ndb-new:hover { background: rgba(16, 16, 24, .035); color: var(--ink); }
+@media (max-width: 720px) {
+  .ndb-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .ndb-row > .ndb-date, .ndb-head > span:nth-child(2) { display: none !important; }
+  .ndb-tags-col { display: none !important; }
+  .ndb-head { grid-template-columns: 1fr; }
+  .ndb-open { display: none; }
+}
