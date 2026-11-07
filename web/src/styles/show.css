@@ -1197,3 +1197,13 @@ html body .scan-burst.is-pack .sb-badge { backface-visibility: hidden; }
 /* 모의고사 요일 고르기: 7칸 한 줄 */
 html body .mock-page .mock-weekdays { display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 420px; margin: 0 auto; }
 html body .mock-page .mock-weekdays > .btn { width: 100%; min-width: 0; height: 40px; padding: 0; border-radius: 12px; }
+
+/* 할 일 완료 체크: 상자가 톡 눌리고 체크가 그려짐 (모션 줄이기 존중) */
+@media (prefers-reduced-motion: no-preference) {
+  html body .task-check[aria-checked='true'] { animation: taskCheckPop .28s cubic-bezier(.3, 1.4, .5, 1); }
+  html body .task-check[aria-checked='true'] svg { animation: taskCheckDraw .26s .02s ease-out both; }
+  @keyframes taskCheckPop { 0% { transform: scale(1); } 40% { transform: scale(.84); } 100% { transform: scale(1); } }
+  @keyframes taskCheckDraw { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+  /* 완료되면 제목이 흐려지며 선이 그어지는 느낌 */
+  html body .task .task-title { transition: color .25s ease; }
+}
