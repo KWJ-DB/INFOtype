@@ -1777,3 +1777,47 @@ a.ndb-row:hover .ndb-open { opacity: 1; transform: none; }
 .quick-chips button:active { transform: scale(.94); }
 .quick-chips button.on { background: var(--blue); color: #fff; box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--blue) 90%, transparent); }
 .quick-chips__sep { flex: none; width: 1px; margin: 6px 4px; background: var(--line); }
+
+/* 성공 모션: 글자 → 링 → 체크 */
+.morph { position: relative; display: inline-grid; place-items: center; }
+.morph__text { grid-area: 1 / 1; transition: opacity .18s ease, transform .25s var(--out); }
+.morph__ico { grid-area: 1 / 1; width: 22px; height: 22px; opacity: 0; transform: scale(.6); transition: opacity .18s ease, transform .35s var(--spring); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.morph__ring { stroke-dasharray: 57; stroke-dashoffset: 40; transform-origin: center; opacity: .9; }
+.morph__check { stroke-dasharray: 16; stroke-dashoffset: 16; }
+.morph.is-loading .morph__text, .morph.is-done .morph__text { opacity: 0; transform: scale(.9); }
+.morph.is-loading .morph__ico, .morph.is-done .morph__ico { opacity: 1; transform: none; }
+.morph.is-loading .morph__ring { animation: morphSpin .8s linear infinite; }
+.morph.is-done .morph__ring { stroke-dashoffset: 0; opacity: 0; transition: stroke-dashoffset .25s ease, opacity .2s ease .2s; }
+.morph.is-done .morph__check { animation: checkDraw .3s .12s var(--out) forwards; }
+@keyframes morphSpin { to { transform: rotate(360deg); } }
+html body .btn:has(> .morph.is-done) { animation: morphPop .42s var(--spring); }
+@keyframes morphPop { 40% { transform: scale(1.04); } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 메뉴: 열릴 때 위에서 접혀 내려오고(폴드 다운), 항목은 하나씩 */
+html body .menu { transform-origin: top right; animation: menuIn .28s var(--out) both; }
+@keyframes menuIn { from { opacity: 0; transform: scale(.94) translate3d(0, -6px, 0); } }
+html body .menu > * { animation: foldRow .3s var(--out) both; transform-origin: top; }
+html body .menu > *:nth-child(2) { animation-delay: .04s; } html body .menu > *:nth-child(3) { animation-delay: .08s; }
+html body .menu > *:nth-child(4) { animation-delay: .12s; } html body .menu > *:nth-child(n+5) { animation-delay: .15s; }
+@keyframes foldRow { from { opacity: 0; transform: perspective(400px) rotateX(-55deg); } }
+.quick-sheet__card > button { animation: foldRow .32s var(--out) both; }
+.quick-sheet__card > button:nth-of-type(2) { animation-delay: .04s; } .quick-sheet__card > button:nth-of-type(3) { animation-delay: .08s; }
+.quick-sheet__card > button:nth-of-type(4) { animation-delay: .12s; } .quick-sheet__card > button:nth-of-type(5) { animation-delay: .16s; }
+
+/* 검색(커맨드 팔레트): 위에서 떨어지듯 내려오고, 결과가 차례로 */
+html body .search-palette { animation: paletteDrop .36s var(--spring) both !important; transform-origin: top center; }
+@keyframes paletteDrop { from { opacity: 0; transform: translate3d(0, -18px, 0) scale(.97); } }
+html body .palette-item { animation: rowIn .28s var(--out) both; }
+html body .palette-item:nth-child(2) { animation-delay: .025s; } html body .palette-item:nth-child(3) { animation-delay: .05s; }
+html body .palette-item:nth-child(4) { animation-delay: .075s; } html body .palette-item:nth-child(5) { animation-delay: .1s; }
+html body .palette-item:nth-child(n+6) { animation-delay: .12s; }
+html body .palette-item[aria-selected='true'] { background: var(--blue-soft) !important; }
+html body .palette-item[aria-selected='true'] .palette-item-icon { color: var(--blue); }
+/* Strikethrough: real line-through on every wrapped line (the drawn background only worked for one line) */
+html body .task.done .task-title {
+  background: none !important; width: auto; animation: none;
+  text-decoration: line-through !important; text-decoration-thickness: 1.5px; text-decoration-color: var(--muted);
+  transition: text-decoration-color .35s ease, color .35s ease;
+}
+@starting-style { html body .task.done .task-title { text-decoration-color: transparent; } }

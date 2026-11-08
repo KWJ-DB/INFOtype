@@ -8,6 +8,7 @@ import { get, patch, post } from '../lib/api';
 import { Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { BURST_MS, scanBurst } from '../components/ScanBurst';
+import { MorphLabel } from '../components/MorphButton';
 import { mockLimit } from '../lib/mockLimits';
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
@@ -554,6 +555,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   // The academy name (not the timetable row ID or study duration) identifies the class.
   // Keep pending homework visible during study even after today's prompt was handled.
@@ -637,7 +639,9 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     e.preventDefault();
     const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
     const pt = to.trim() ? Number(to) : null;
+    setBusy(true);
     const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, note: note.trim() || undefined, prompt_key: promptKey }));
+    setBusy(false);
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
       setSaved(true);
@@ -661,7 +665,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         </div>
       )}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
-      <button className="btn btn-primary btn-block" disabled={saved || (!to.trim() && !note.trim())}>{saved ? '적었어요' : '숙제 기입'}</button>
+      <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim())}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 기입</MorphLabel></button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
         if (h) {
