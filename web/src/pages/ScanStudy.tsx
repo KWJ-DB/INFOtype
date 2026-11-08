@@ -499,23 +499,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const shownPage = pageText === '' ? start : Number(pageText);
   const bump = (n: number) => setPageText(String(Math.max(0, shownPage + n)));
   const ring = limit ? left / (limit * 60) : (sec % 3600) / 3600;
-  return (
-    <div className="scan-card run-card">
-      <div className="run-head">
-        <MatThumb m={{ kind: active.kind, title: active.title, subject: active.subject ?? '', cover_url: active.cover_url ?? '' }} />
-        <div className="run-head__txt"><b>{active.title}</b><small>{[active.subject, isBook && active.page_from != null ? (round ? `${active.page_from + 1}회째` : `p.${active.page_from}부터`) : null].filter(Boolean).join(' · ') || active.code}</small></div>
-        <span className={`run-live${limit ? ' is-exam' : ''}`}><i />{limit ? '시험 중' : '공부 중'}</span>
-      </div>
-      <div className={`run-dial${limit ? ' is-exam' : ''}${limit && left === 0 ? ' over' : ''}`}>
-        <svg viewBox="0 0 120 120" aria-hidden><circle className="run-dial__track" cx="60" cy="60" r="54" /><circle className="run-dial__arc" cx="60" cy="60" r="54" style={{ strokeDashoffset: 339.3 * (1 - ring) }} /></svg>
-        <div className="run-dial__in"><small>{limit ? '남은 시간' : '공부한 시간'}</small><b>{limit ? fmt(left) : clock}</b>{limit ? <small>제한 {limit}분</small> : null}</div>
-      {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
-      </div>
-      <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>
-      {focus && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} />}
-      <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
-      <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
-      {isBook ? (
+  const finishUI = (isBook ? (
         <form className="run-page" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: shownPage }); }}>
           <span className="run-page__q">{round ? '몇 회까지 했어요?' : '어디까지 했어요?'}</span>
           <div className="run-page__step">
@@ -537,7 +521,25 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
           <button className="btn btn-primary btn-lg btn-block" disabled={finishing} onClick={() => void finish({ done: true })}>{finishing ? '저장 중…' : limit ? '제출하기' : '다 풀었어요'}</button>
           {!limit && <button className="btn btn-block" disabled={finishing} onClick={() => void finish({})}>아직 남았어요 (끝내기)</button>}
         </div>
-      )}
+      )
+  );
+  return (
+    <div className="scan-card run-card">
+      <div className="run-head">
+        <MatThumb m={{ kind: active.kind, title: active.title, subject: active.subject ?? '', cover_url: active.cover_url ?? '' }} />
+        <div className="run-head__txt"><b>{active.title}</b><small>{[active.subject, isBook && active.page_from != null ? (round ? `${active.page_from + 1}회째` : `p.${active.page_from}부터`) : null].filter(Boolean).join(' · ') || active.code}</small></div>
+        <span className={`run-live${limit ? ' is-exam' : ''}`}><i />{limit ? '시험 중' : '공부 중'}</span>
+      </div>
+      <div className={`run-dial${limit ? ' is-exam' : ''}${limit && left === 0 ? ' over' : ''}`}>
+        <svg viewBox="0 0 120 120" aria-hidden><circle className="run-dial__track" cx="60" cy="60" r="54" /><circle className="run-dial__arc" cx="60" cy="60" r="54" style={{ strokeDashoffset: 339.3 * (1 - ring) }} /></svg>
+        <div className="run-dial__in"><small>{limit ? '남은 시간' : '공부한 시간'}</small><b>{limit ? fmt(left) : clock}</b>{limit ? <small>제한 {limit}분</small> : null}</div>
+      {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
+      </div>
+      <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>
+      {focus && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} />}
+      <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
+      <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
+      {finishUI}
     </div>
   );
 }

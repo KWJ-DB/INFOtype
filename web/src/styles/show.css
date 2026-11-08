@@ -2071,3 +2071,11 @@ html body .g-seg { max-width: none; }
 .dg-submit .dg-sent { stroke: #fff; stroke-width: 4.5; fill: rgba(255, 255, 255, .25); transform-box: fill-box; transform-origin: center; animation: popIn .45s var(--ios-spring) .9s both; }
 /* Scan page: fit the content column (it used the whole window width and ran under the sidebar on iPad/computer) */
 @media (min-width: 641px) { html body .scan-page { width: min(900px, 100%) !important; max-width: 100% !important; box-sizing: border-box; } }
+/* Pad focus: "끝내기" brings up a small sheet with the finish form, over the timer */
+.focus-end { position: fixed; inset: 0; z-index: 2; display: grid; align-items: end; justify-items: center; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); background: rgba(0, 0, 0, .35); animation: dimIn .25s ease both; }
+.focus-end__card { width: min(440px, 100%); max-height: 86vh; overflow: auto; display: grid; gap: 12px; padding: 10px 20px 20px; border-radius: 38px; background: var(--ios-card); color: var(--ink); text-align: left; box-shadow: 0 -10px 40px -20px rgba(0, 0, 0, .4); animation: sheetUp .5s var(--ios-spring) both; }
+.focus-end__grabber { justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: rgba(120, 120, 128, .3); margin-bottom: 4px; }
+.focus-end__card .run-page { margin: 0; }
+.focus-end__back { background: rgba(120, 120, 128, .12) !important; color: var(--ink) !important; }
+@media (min-width: 700px) { .focus-end { align-items: center; } }
+.focus-end__title { text-align: center; font-size: 17px; font-weight: 700; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
 
 type Plan = { label: string; work: number; rest: number } | null;
 const PLANS: Plan[] = [null, { label: '25·5', work: 25, rest: 5 }, { label: '50·10', work: 50, rest: 10 }];
@@ -9,7 +8,8 @@ const PLANS: Plan[] = [null, { label: '25·5', work: 25, rest: 5 }, { label: '50
  * 집중 모드: the whole screen is the clock. Optional 뽀모도로 (25분 공부·5분 휴식, or 50·10) counted from when the
  * sitting started, the screen kept on while it is open, and a note when you come back from another app.
  */
-export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel }: { title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string }) {
+export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel, finishPanel }: { title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string; finishPanel?: React.ReactNode }) {
+  const [ending, setEnding] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [plan, setPlan] = useState<Plan>(() => { try { const v = localStorage.getItem('infotype.pomodoro'); return PLANS.find((p) => p?.label === v) ?? null; } catch { return null; } });
   const [away, setAway] = useState<number | null>(null);
@@ -106,7 +106,6 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
 
   return createPortal(
     <div className={`focus-mode${plan && phase === '휴식' ? ' rest' : ''}`} role="dialog" aria-label="집중 모드">
-      {!limit && <button className="focus-close" onClick={onClose} aria-label="집중 모드 닫기"><X /></button>}
       <div className="focus-title">{title}</div>
       {limit ? (
         <>
@@ -133,7 +132,17 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
           </button>
         ))}
       </div>}
-      <button className="focus-done" onClick={onFinish ?? onClose}>{finishLabel ?? '끝내러 가기'}</button>
+      <button className="focus-done" onClick={finishPanel ? () => setEnding(true) : onFinish ?? onClose}>{finishLabel ?? '끝내기'}</button>
+      {ending && finishPanel && (
+        <div className="focus-end" onClick={() => setEnding(false)}>
+          <div className="focus-end__card" onClick={(e) => e.stopPropagation()}>
+            <span className="focus-end__grabber" aria-hidden />
+            <b className="focus-end__title">{title}</b>
+            {finishPanel}
+            <button type="button" className="btn btn-block focus-end__back" onClick={() => setEnding(false)}>계속 공부하기</button>
+          </div>
+        </div>
+      )}
     </div>,
     document.body,
   );
