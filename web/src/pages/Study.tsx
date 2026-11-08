@@ -173,6 +173,7 @@ export default function Study() {
           </section>
         </div>
       </div>
+      <StudyRecap />
     </div>
   );
 }
@@ -197,5 +198,50 @@ function StreakBadge({ days }: { days: number }) {
       <span><b>{days}일 연속</b><small>{hit >= 7 ? `${hit}일 배지를 얻었어요` : '이어서 공부하는 중'}</small></span>
       {burst && <ConfettiBurst x={burst.x} y={burst.y} onDone={() => setBurst(null)} />}
     </div>
+  );
+}
+
+type Recap = { today: string; monday: string; heat: { date: string; minutes: number }[]; week: { date: string; minutes: number | null; done: number }[]; weekMinutes: number; lastWeekMinutes: number; tasksDone: number; homeworkDone: number; best: { date: string; minutes: number } | null; maxDay: number };
+
+/** 이번 주 정리 + 공부 잔디(26주): how this week went against last week, and every day's study as a square. */
+function StudyRecap() {
+  const { data } = useQuery({ queryKey: ['study', 'recap'], queryFn: () => get<Recap>('/api/study/recap') });
+  if (!data) return null;
+  const diff = data.weekMinutes - data.lastWeekMinutes;
+  const maxWeek = Math.max(60, ...data.week.map((w) => w.minutes ?? 0));
+  const level = (m: number) => (m <= 0 ? 0 : m < 30 ? 1 : m < 90 ? 2 : m < 180 ? 3 : 4);
+  // Columns are weeks (Monday on top), like a contribution graph.
+  const cols: { date: string; minutes: number }[][] = [];
+  data.heat.forEach((h, i) => { const c = Math.floor(i / 7); (cols[c] ??= []).push(h); });
+  return (
+    <section className="panel recap">
+      <div className="panel-head"><h2>이번 주 정리</h2><span className="small muted">{shortDate(data.monday)}부터</span></div>
+      <div className="panel-pad">
+        <div className="recap-top">
+          <div><b className="num">{durationLabel(data.weekMinutes)}</b><span>공부</span></div>
+          <div><b className={`num ${diff >= 0 ? 'is-up' : 'is-down'}`}>{diff >= 0 ? '+' : '−'}{durationLabel(Math.abs(diff))}</b><span>지난주보다</span></div>
+          <div><b className="num">{data.tasksDone}</b><span>끝낸 할 일</span></div>
+          <div><b className="num">{data.homeworkDone}</b><span>끝낸 숙제</span></div>
+        </div>
+        <div className="recap-bars" aria-label="요일별 공부 시간">
+          {data.week.map((w) => (
+            <div key={w.date} className={`recap-bar ${w.date === data.today ? 'is-today' : ''} ${w.minutes == null ? 'is-future' : ''}`}>
+              <i style={{ height: `${w.minutes ? Math.max(6, (w.minutes / maxWeek) * 100) : 4}%` }} title={w.minutes != null ? durationLabel(w.minutes) : ''} />
+              <span>{WEEKDAYS[weekdayOf(w.date)]}</span>
+            </div>
+          ))}
+        </div>
+        {data.best && <p className="small muted recap-best">가장 많이 한 날 · {shortDate(data.best.date)} {durationLabel(data.best.minutes)}</p>}
+        <h3 className="recap-h">공부 잔디</h3>
+        <div className="heat" role="img" aria-label="지난 26주 공부 기록" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth; }}>
+          {cols.map((col, ci) => (
+            <div className="heat-col" key={ci}>
+              {col.map((h) => <i key={h.date} className={`heat-cell l${level(h.minutes)} ${h.date === data.today ? 'is-today' : ''}`} title={`${shortDate(h.date)} ${durationLabel(h.minutes)}`} />)}
+            </div>
+          ))}
+        </div>
+        <div className="heat-legend"><span>적게</span>{[0, 1, 2, 3, 4].map((l) => <i key={l} className={`heat-cell l${l}`} />)}<span>많이</span></div>
+      </div>
+    </section>
   );
 }

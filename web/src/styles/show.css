@@ -2015,3 +2015,33 @@ html body .login-welcome h1 { font-size: 17px !important; font-weight: 600 !impo
 html body .login-welcome p { font-size: 13px !important; margin: 0 !important; color: var(--ios-label2) !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { html body .scan-burst, html body .login-welcome-card { animation-duration: .01s !important; } }
 html body .scan-burst .sb-check path { fill: none !important; stroke: var(--blue) !important; stroke-width: 5.5 !important; opacity: 1 !important; }
+
+/* 이번 주 정리 + 공부 잔디 */
+.recap-top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.recap-top > div { display: grid; gap: 2px; padding: 12px; border-radius: 16px; background: rgba(120, 120, 128, .08); }
+.recap-top b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.recap-top b.is-up { color: var(--blue); }
+.recap-top b.is-down { color: #ff3b30; }
+.recap-top span { font-size: 12.5px; color: var(--ios-label2); }
+@media (max-width: 640px) { .recap-top { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.recap-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 132px; margin-top: 18px; align-items: end; }
+.recap-bar { display: grid; grid-template-rows: 1fr auto; gap: 6px; height: 100%; align-items: end; justify-items: center; }
+.recap-bar i { width: 100%; max-width: 34px; border-radius: 8px; background: color-mix(in srgb, var(--blue) 30%, transparent); transform-origin: bottom; animation: barGrow .7s var(--ios-ease) both; }
+.recap-bar.is-today i { background: var(--blue); }
+.recap-bar.is-future i { background: rgba(120, 120, 128, .12); }
+.recap-bar span { font-size: 12px; color: var(--ios-label2); font-weight: 600; }
+.recap-bar.is-today span { color: var(--blue); }
+@keyframes barGrow { from { transform: scaleY(0); } }
+.recap-best { margin: 10px 0 0; }
+.recap-h { margin: 22px 0 10px; font-size: 15px; font-weight: 700; }
+.heat { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.heat::-webkit-scrollbar { display: none; }
+.heat-col { display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; }
+.heat-cell { display: block; width: 12px; height: 12px; border-radius: 3px; background: rgba(120, 120, 128, .12); }
+.heat-cell.l1 { background: color-mix(in srgb, var(--blue) 25%, transparent); }
+.heat-cell.l2 { background: color-mix(in srgb, var(--blue) 50%, transparent); }
+.heat-cell.l3 { background: color-mix(in srgb, var(--blue) 75%, transparent); }
+.heat-cell.l4 { background: var(--blue); }
+.heat-cell.is-today { box-shadow: 0 0 0 1.5px var(--ink); }
+.heat-legend { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 11.5px; color: var(--ios-label2); justify-content: flex-end; }
+.heat-legend span { margin: 0 4px; }
