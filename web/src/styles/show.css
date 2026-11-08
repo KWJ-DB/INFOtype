@@ -1832,3 +1832,17 @@ html body .task.done .task-title {
   html body nav.tabbar.tabbar--glass svg { width: 22px; height: 22px; }
 }
 @media (min-width: 1025px) { html body nav.tabbar.tabbar--glass { display: none !important; } }
+
+/* ================= glisse (Liquid Glass) controls: tinted with the site's blue, sized to fit the layout ================= */
+html body { --lg-fill: var(--blue); }
+html body .g-seg { max-width: 100%; }
+html body [class*='lg-'] button, html body .lg-tab { min-height: 0 !important; min-width: 0 !important; height: var(--lg-tab-height); transform: none; box-shadow: none !important; }
+html body .lg-tab-bar .lg-tab { height: auto; }
+@media (max-width: 420px) { html body .lg-segmented { --lg-tab-width: 76px; } }
+html body .g-search { width: 100%; flex: 1 1 220px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid rgba(16, 16, 24, .06); cursor: pointer; }
+.switch-row:last-child { border-bottom: 0; }
+.switch-row__text { font-size: 15px; line-height: 1.45; color: var(--ink); }
+.switch-row .lg-switch { flex: none; }
+html body .doc-actions .lg-menu, html body .page-actions .lg-menu { flex: none; }
+html body .lg-input input, html body .lg-input input:focus { background: transparent !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; padding-block: 0; min-height: 0; }

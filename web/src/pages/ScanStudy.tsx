@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { SearchField } from 'glisse';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listenTags } from '../lib/nfc';
@@ -687,7 +688,7 @@ function PickList({ title, items, onPick, onBack }: { title: string; items: Mate
   return (
     <div className="scan-card pick-card">
       <div className="pick-head"><b>{title}</b><span>{shown.length}개</span></div>
-      {items.length > 5 && <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름이나 코드로 찾기" enterKeyHint="search" />}
+      {items.length > 5 && <SearchField className="g-search" value={q} onValueChange={setQ} placeholder="이름이나 코드로 찾기" aria-label="자료 찾기" enterKeyHint="search" />}
       {subjects.length > 1 && (
         <div className="pick-subj">
           <button type="button" className={subj ? '' : 'on'} onClick={() => setSubj('')}>전체</button>

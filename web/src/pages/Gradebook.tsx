@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Menu as GMenu } from 'glisse';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, Download, MoreHorizontal, Plus, Settings2, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
 import type { Assessment, GradebookFull, GradeItem, GradeStudent, RubricCriterion, Scale } from '../lib/types';
-import { Dialog, Empty, Field, Menu, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
+import { Dialog, Empty, Field, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 
 type ScoreUpdate = { student_id: string; item_id: string; score?: number | null; rubric_levels?: Record<string, number> };
 
@@ -120,18 +121,14 @@ export default function GradebookPage() {
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => setItemOpen('new')}><Plus /> 평가 항목</button>
-          <Menu trigger={(open) => <button className="btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
-            {() => (
-              <>
-                <button onClick={() => setSettingsOpen(true)}><Settings2 /> 성적표 설정</button>
-                <button onClick={() => { window.location.href = `/api/gradebooks/${book.id}/export.csv`; }}><Download /> CSV 내려받기</button>
-                <button className="danger" onClick={async () => {
+          <GMenu aria-label="더 보기" align="end" icon={<MoreHorizontal />} items={[
+            { label: '성적표 설정', icon: <Settings2 />, onSelect: () => setSettingsOpen(true) },
+            { label: 'CSV 내려받기', icon: <Download />, onSelect: () => { window.location.href = `/api/gradebooks/${book.id}/export.csv`; } },
+            { label: '삭제', icon: <Trash2 />, onSelect: async () => {
                   if (!(await confirm({ title: '성적표를 삭제할까요?', body: '모든 점수가 함께 삭제돼요. 되돌릴 수 없어요.', confirm: '삭제', danger: true }))) return;
                   if (await run(() => del(`/api/gradebooks/${book.id}`), '삭제했어요.')) { qc.invalidateQueries({ queryKey: ['gradebooks'] }); navigate('/grades'); }
-                }}><Trash2 /> 삭제</button>
-              </>
-            )}
-          </Menu>
+                }, destructive: true },
+          ]} />
         </div>
       </header>
 

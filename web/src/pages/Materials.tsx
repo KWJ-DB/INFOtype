@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { SearchField } from 'glisse';
 import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -606,10 +607,7 @@ export default function Materials() {
       <Segmented<'all' | 'print' | 'book' | 'folders'> label="자료함" value={activeTab} onChange={setActiveTab} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }, { value: 'folders', label: 'L자파일' }]} />
       {activeTab === 'folders' ? <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} printIds={folderPrintIds} onClose={() => { setActiveTab('all'); setInitialFolderId(''); setFolderPrintIds([]); }} /> : <>
       <div className="row-wrap" style={{ margin: '10px 0' }}>
-        <label className="input-icon grow" style={{ position: 'relative', flex: '1 1 200px' }}>
-          <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', opacity: 0.5 }} />
-          <input className="input" style={{ paddingLeft: 36, width: '100%' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 과목, 코드, 위치, 첫 장 글자로 찾기" aria-label="자료 찾기" />
-        </label>
+        <SearchField className="g-search grow" value={q} onValueChange={setQ} placeholder="이름, 과목, 코드, 위치, 첫 장 글자로 찾기" aria-label="자료 찾기" />
       </div>
       <div className="mat-chips">
         <button className={status === 'all' ? 'on' : ''} onClick={() => setStatus('all')}>전부</button>
@@ -1509,7 +1507,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
 
         <section className="folder-list">
           <b>등록된 파일 {folders?.length ?? 0}개</b>
-          <div className="row-wrap folder-tools"><input className="input" value={folderSearch} onChange={(e) => setFolderSearch(e.target.value)} placeholder="L자파일 이름·과목·보관 위치 검색" aria-label="L자파일 검색" />{(folders ?? []).length > 0 && <button type="button" className="btn btn-sm" onClick={() => void printFolderLabels(visibleFolders)}><Printer /> {folderSearch.trim() ? `찾은 ${visibleFolders.length}개` : `전체 ${(folders ?? []).length}개`} 라벨 인쇄</button>}</div>
+          <div className="row-wrap folder-tools"><SearchField className="g-search grow" value={folderSearch} onValueChange={setFolderSearch} placeholder="L자파일 이름·과목·보관 위치 검색" aria-label="L자파일 검색" />{(folders ?? []).length > 0 && <button type="button" className="btn btn-sm" onClick={() => void printFolderLabels(visibleFolders)}><Printer /> {folderSearch.trim() ? `찾은 ${visibleFolders.length}개` : `전체 ${(folders ?? []).length}개`} 라벨 인쇄</button>}</div>
           {visibleFolders.map((folder) => (
             <button type="button" key={folder.id} className={'folder-row' + (selectedId === folder.id ? ' selected' : '')} onClick={() => { setSelectedId(folder.id); setChosen([]); setSelectedItems([]); setBulkTarget(''); }}>
               <i style={{ background: FOLDER_COLORS[folder.color] || FOLDER_COLORS.gray }} />
@@ -1612,7 +1610,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
             <div className="folder-attach">
               <b>기존 자료 전체 목록에 넣기</b>
               <small className="muted">자료는 과목별 칸막이로 자동 정리돼요. 과목이 없는 자료는 ‘과목 미지정’에 모여요. 파일에서 빼도 원본 자료는 삭제되지 않아요.</small>
-              <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="자료 이름·과목·바코드 검색" />
+              <SearchField className="g-search" value={search} onValueChange={setSearch} placeholder="자료 이름·과목·바코드 검색" aria-label="자료 검색" />
               <div className="folder-material-options">
                 {available.slice(0, 120).map((item) => (
                   <label className="check small" key={item.id}>

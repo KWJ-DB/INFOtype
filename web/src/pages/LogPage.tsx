@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Menu as GMenu } from 'glisse';
 import { isTouch } from '../lib/device';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +7,7 @@ import { ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react'
 import { del, get, patch, post } from '../lib/api';
 import { dday, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import type { FileItem, Memo, PageBlock, Project, ProjectLog, Task } from '../lib/types';
-import { Empty, Menu, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
+import { Empty, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
 import { FilePreview } from '../components/files';
 import { BlockEditor } from '../components/blocks';
 import { SummaryCard, RecentLogs, ProjectTasks } from '../components/embeds';
@@ -157,9 +158,9 @@ function LogEditor({ detail, log }: { detail: Detail; log: ProjectLog | null }) 
           }}
         />
         <div className="doc-actions no-print">
-          <Menu trigger={(open) => <button className="icon-btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
-            {() => <button className="danger" onClick={remove}><Trash2 /> {log ? '기록 삭제' : '쓰던 기록 버리기'}</button>}
-          </Menu>
+          <GMenu aria-label="더 보기" align="end" icon={<MoreHorizontal />} items={[
+            { label: log ? '기록 삭제' : '쓰던 기록 버리기', icon: <Trash2 />, onSelect: remove, destructive: true },
+          ]} />
         </div>
       </header>
 

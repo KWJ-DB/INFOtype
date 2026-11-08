@@ -1,4 +1,6 @@
 import { SkeletonBox } from 'skullet/react';
+import { SegmentedControl as GSegmented, Switch as GSwitch } from 'glisse';
+import 'glisse/styles.css';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
@@ -197,15 +199,18 @@ export function Field({ label, hint, children, className }: { label: string; hin
   );
 }
 
+/** iOS segmented control (glisse): the selection springs between options and follows a drag. */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
+  return <GSegmented className="g-seg" aria-label={label} value={value} onValueChange={(v) => onChange(v as T)} items={options} />;
+}
+
+/** iOS switch row: label on the left, switch on the right. */
+export function SwitchRow({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean }) {
   return (
-    <div className="segmented" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <label className="switch-row">
+      <span className="switch-row__text">{children}</span>
+      <GSwitch checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={typeof children === 'string' ? children : undefined} />
+    </label>
   );
 }
 

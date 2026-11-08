@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { Menu as GMenu } from 'glisse';
+import { SearchField } from 'glisse';
 import { findPageIcon, PageIcon, PAGE_ICONS } from '../components/PageIcon';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -65,21 +67,17 @@ export default function ProjectDetail() {
         <PageTitle key={p.id} title={p.title} onSave={(title) => update({ title })} />
         <div className="doc-actions no-print">
           <button className="btn btn-sm" onClick={() => setSharing(true)}><Link2 /> {p.shared || p.share_token ? '공유 중' : '링크 공유'}</button>
-          <Menu trigger={(open) => <button className="icon-btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
-            {() => (
-              <>
-                <button onClick={() => setEditing(true)}><Pencil /> 편집</button>
-                <button onClick={() => setTimeout(() => printScreen(), 50)}><Printer /> PDF로 저장</button>
-                <button className="danger" onClick={async () => {
+          <GMenu aria-label="더 보기" align="end" icon={<MoreHorizontal />} items={[
+            { label: '편집', icon: <Pencil />, onSelect: () => setEditing(true) },
+            { label: 'PDF로 저장', icon: <Printer />, onSelect: () => setTimeout(() => printScreen(), 50) },
+            { label: '삭제', icon: <Trash2 />, onSelect: async () => {
                   if (!(await confirm({ title: '프로젝트를 삭제할까요?', body: '본문과 기록도 함께 삭제돼요. 파일과 할 일은 남고 연결만 끊어져요.', confirm: '삭제', danger: true }))) return;
                   if (await run(() => del(`/api/projects/${p.id}`), '삭제했어요.')) {
                     await refresh();
                     navigate('/projects');
                   }
-                }}><Trash2 /> 삭제</button>
-              </>
-            )}
-          </Menu>
+                }, destructive: true },
+          ]} />
         </div>
       </header>
 
@@ -280,7 +278,7 @@ export function FilePickerDialog({ projectId, onPick, onClose }: { projectId: st
     <Dialog title="파일 바로가기 넣기" onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>닫기</button>}>
       <div className="stack">
         <Uploader compact links={{ project_id: projectId }} label="새 파일을 올려서 바로 넣기" onDone={(fs) => fs[0] && onPick(fs[0])} />
-        <input className="input" placeholder="올려 둔 파일 찾기" value={q} onChange={(e) => setQ(e.target.value)} aria-label="파일 검색" />
+        <SearchField className="g-search" placeholder="올려 둔 파일 찾기" value={q} onValueChange={setQ} aria-label="파일 검색" />
         <div className="pick-list">
           {isLoading ? <p className="small muted">불러오는 중…</p> : !list.length ? <p className="small muted">{q ? '찾는 파일이 없어요.' : '올려 둔 파일이 아직 없어요. 위에서 올려 보세요.'}</p> : list.map((f) => (
             <button key={f.id} type="button" className="pick-item" onClick={() => onPick(f)}>

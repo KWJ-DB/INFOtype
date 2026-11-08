@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { Menu as GMenu } from 'glisse';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, CheckCircle2, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { dday, longDate, shortDate, todayKST } from '../lib/format';
 import type { Assessment, AssessmentSession, FileItem, Task } from '../lib/types';
-import { Dialog, Empty, Field, Menu, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
+import { Dialog, Empty, Field, Progress, Skeleton, useAction, useConfirm } from '../components/ui';
 import { contentUrl, FileCard, FilePreview, fileKind, Uploader } from '../components/files';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { ShareDialog } from '../components/share';
@@ -77,17 +78,13 @@ export default function AssessmentDetail() {
           }}>
             {done ? <><RotateCcw /> 진행 중으로</> : <><CheckCircle2 /> 제출 완료</>}
           </button>
-          <Menu trigger={(open) => <button className="btn" onClick={open} aria-label="더 보기"><MoreHorizontal /></button>}>
-            {() => (
-              <>
-                <button onClick={() => setEditing(true)}><Pencil /> 편집</button>
-                <button className="danger" onClick={async () => {
+          <GMenu aria-label="더 보기" align="end" icon={<MoreHorizontal />} items={[
+            { label: '편집', icon: <Pencil />, onSelect: () => setEditing(true) },
+            { label: '삭제', icon: <Trash2 />, onSelect: async () => {
                   if (!(await confirm({ title: '평가를 삭제할까요?', body: '파일과 할 일은 남고 연결만 끊어져요.', confirm: '삭제', danger: true }))) return;
                   if (await run(() => del(`/api/assessments/${a.id}`), '삭제했어요.')) { await refresh(); navigate('/assessments'); }
-                }}><Trash2 /> 삭제</button>
-              </>
-            )}
-          </Menu>
+                }, destructive: true },
+          ]} />
         </div>
       </header>
 

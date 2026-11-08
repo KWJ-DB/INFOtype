@@ -8,7 +8,7 @@ import { useSession } from '../lib/session';
 import { relativeTime } from '../lib/format';
 import type { IntegrationKey, Passkey } from '../lib/types';
 import { CATEGORY_COLORS } from '../components/timeline';
-import { Dialog, Field, Skeleton, useAction, useConfirm, useToast } from '../components/ui';
+import { Dialog, Field, Skeleton, useAction, useConfirm, useToast, SwitchRow } from '../components/ui';
 import { createPasskey, passkeyError } from './Auth';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
@@ -127,7 +127,7 @@ function ImportData() {
       <AppleMove />
       <Section title="캘린더의 수행·시험을 수행평가 탭으로" desc="일정, 할 일, 연결한 Apple 캘린더의 일정 중 이름에 수행, 발표, 보고서, 중간·기말고사, 시험 같은 말이 들어간 것을 찾아 수행평가·시험으로 만들어요. 캘린더에 있던 일정은 지우지 않아요.">
         <div className="stack">
-          <label className="small row"><input type="checkbox" checked={includeSubjects} onChange={(e) => setIncludeSubjects(e.target.checked)} /> 과목 이름이 들어간 Apple 캘린더 일정도 수행평가로 포함</label>
+          <SwitchRow checked={includeSubjects} onChange={(v) => setIncludeSubjects(v)}>과목 이름이 들어간 Apple 캘린더 일정도 수행평가로 포함</SwitchRow>
           <div><button type="button" className="btn" onClick={() => scan(false)}>옮길 항목 찾기</button></div>
           {plan?.apple && (
             <p className="small muted">{!plan.apple.linked ? 'Apple 캘린더가 연결돼 있지 않아요. 설정에서 먼저 연결해 주세요.' : plan.apple.error ? `Apple 캘린더를 불러오지 못했어요: ${plan.apple.error}` : `Apple 캘린더 일정 ${plan.apple.events}개를 확인했어요.`}</p>
@@ -225,10 +225,7 @@ function Tools() {
         </div>
       </Section>
       <Section title="이 기기">
-        <label className="check">
-          <input type="checkbox" checked={pad} onChange={(e) => { setPadTimer(e.target.checked); setPad(e.target.checked); }} />
-          패드로 쓰기 (폰으로 라벨을 찍으면 여기 타이머가 떠요)
-        </label>
+        <SwitchRow checked={pad} onChange={(v) => { setPadTimer(v); setPad(v); }}>패드로 쓰기 (폰으로 라벨을 찍으면 여기 타이머가 떠요)</SwitchRow>
       </Section>
       <Section title="스캔·제출 효과음" desc="체크 표시가 그려질 때 나는 소리예요. 소리 파일(mp3, m4a, wav · 1MB 이하)을 고르면 내 계정의 모든 기기에서 그 소리가 나요.">
         <SoundPicker />
@@ -326,9 +323,9 @@ function Preferences() {
             </div>
           </Field>
           <Field label="저녁 시간" hint="17:30부터 비는 첫 30분을 저녁으로 잡아요.">
-            <label className="check" style={{ alignItems: 'center', minHeight: 38 }}><input type="checkbox" checked={f.autoPlaceNextDay} onChange={(e) => setF({ ...f, autoPlaceNextDay: e.target.checked })} /> 할 일 자동 배치는 내일부터 (오늘 마감인 건 오늘)</label>
-            <label className="check" style={{ alignItems: 'center', minHeight: 38 }}><input type="checkbox" checked={f.materialTasks} onChange={(e) => setF({ ...f, materialTasks: e.target.checked })} /> 자료함 오늘 분량을 할 일로 자동 추가</label>
-            <label className="check" style={{ alignItems: 'center', minHeight: 38 }}><input type="checkbox" checked={f.autoDinner} onChange={(e) => setF({ ...f, autoDinner: e.target.checked })} /> 매일 저녁 30분 자동으로 넣기</label>
+            <SwitchRow checked={f.autoPlaceNextDay} onChange={(v) => setF({ ...f, autoPlaceNextDay: v })}>할 일 자동 배치는 내일부터 (오늘 마감인 건 오늘)</SwitchRow>
+            <SwitchRow checked={f.materialTasks} onChange={(v) => setF({ ...f, materialTasks: v })}>자료함 오늘 분량을 할 일로 자동 추가</SwitchRow>
+            <SwitchRow checked={f.autoDinner} onChange={(v) => setF({ ...f, autoDinner: v })}>매일 저녁 30분 자동으로 넣기</SwitchRow>
           </Field>
         </div>
         <div className="grid-2">
@@ -361,7 +358,7 @@ function Notifications() {
       <Section title="매일 카카오톡 알림" desc="그날 일정, 내일 마감, 주간 정리를 카카오톡 ‘나와의 채팅’으로 보내요.">
         {!kakao ? <p className="muted small">먼저 계정 연결에서 카카오톡을 연결해 주세요.</p> : (
           <div className="stack">
-            <label className="check"><input type="checkbox" checked={daily} onChange={(e) => setDaily(e.target.checked)} /> 매일 알림 받기</label>
+            <SwitchRow checked={daily} onChange={(v) => setDaily(v)}>매일 알림 받기</SwitchRow>
             <div className="row-wrap">
               <Field label="새벽 (그날 일정)"><TimeInput className="input" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
               <Field label="아침 (그날 일정)" hint="비우면 아침 알림은 안 보내요."><TimeInput className="input" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
@@ -369,7 +366,7 @@ function Notifications() {
             <div className="row-wrap">
               <Field label="저녁 (내일 마감 알림)" hint="내일까지인 마감이 있을 때만 보내요. 비우면 안 보내요."><TimeInput className="input" value={deadline} onChange={(e) => setDeadline(e.target.value)} style={{ maxWidth: 160 }} /></Field>
             </div>
-            <label className="check"><input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} /> 일요일 밤 주간 정리 받기 (공부 시간, 끝낸 할 일, 다음 주 마감)</label>
+            <SwitchRow checked={weekly} onChange={(v) => setWeekly(v)}>일요일 밤 주간 정리 받기 (공부 시간, 끝낸 할 일, 다음 주 마감)</SwitchRow>
             {settings.kakaoLast && (
               <p className={`small ${settings.kakaoLast.ok ? 'muted' : 'danger-text'}`}>
                 마지막 자동 발송 {new Date(settings.kakaoLast.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {settings.kakaoLast.ok ? '성공' : `실패 (${settings.kakaoLast.error})`}
@@ -383,10 +380,7 @@ function Notifications() {
         )}
       </Section>
       <Section title="공지 수신 동의">
-        <label className="check">
-          <input type="checkbox" checked={me.noticeConsent} onChange={async (e) => { if (await run(() => patch('/api/me', { noticeConsent: e.target.checked }), '저장했어요.')) refresh(); }} />
-          일정 알림·공지 수신에 동의해요
-        </label>
+        <SwitchRow checked={me.noticeConsent} onChange={async (v) => { if (await run(() => patch('/api/me', { noticeConsent: v }), '저장했어요.')) refresh(); }}>일정 알림·공지 수신에 동의해요</SwitchRow>
       </Section>
     </>
   );

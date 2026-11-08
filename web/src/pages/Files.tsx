@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SearchField } from 'glisse';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ExternalLink, FilePlus2, Folder, FolderOpen, HardDrive, Search, Trash2 } from 'lucide-react';
@@ -109,7 +110,7 @@ function DriveBrowser() {
     <div className="stack">
       <form className="row" onSubmit={(e) => { e.preventDefault(); setTerm(q); setStack([]); }}>
         {stack.length > 0 && <button type="button" className="btn btn-sm" onClick={() => setStack(stack.slice(0, -1))}><ArrowLeft /> {stack.length > 1 ? stack[stack.length - 2].name : '내 드라이브'}</button>}
-        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Drive에서 검색" style={{ maxWidth: 320 }} />
+        <SearchField className="g-search" value={q} onValueChange={setQ} placeholder="Drive에서 검색" aria-label="Drive에서 검색" style={{ maxWidth: 320 }} />
         <button className="btn btn-sm">검색</button>
       </form>
       <div className="panel panel-flush">

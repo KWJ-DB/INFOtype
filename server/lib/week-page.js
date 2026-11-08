@@ -122,8 +122,8 @@ ${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join(
 <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="${SITE}/timetable-180.png?v=1"><link rel="apple-touch-icon" sizes="180x180" href="${SITE}/timetable-180.png?v=1"><link rel="apple-touch-icon" sizes="512x512" href="${SITE}/timetable-512.png?v=1"><link rel="icon" type="image/png" sizes="192x192" href="${SITE}/timetable-round-192.png?v=1"><link rel="manifest" href="${esc(manifestHref)}"><title>${title}</title>
 <style>
-:root{--bg:#f4f5f9;--card:#fff;--ink:#191c24;--muted:#7a808c;--line:#e9ebf0;--accent:#4f63e7;--soft:#eef0fd;--warn:#d9480f;--warn-soft:#fff0e6;--mix:#ffffff}
-@media (prefers-color-scheme:dark){:root{--bg:#121316;--card:#1c1e23;--ink:#eef0f3;--muted:#9097a3;--line:#2a2d33;--accent:#8c9cff;--soft:#232845;--warn:#ffa36b;--warn-soft:#3a2617;--mix:#1c1e23}}
+:root{--bg:#f4f5f9;--card:#fff;--ink:#191c24;--muted:#7a808c;--line:#e9ebf0;--accent:#3563e9;--soft:#e8eefd;--warn:#d9480f;--warn-soft:#fff0e6;--mix:#ffffff}
+@media (prefers-color-scheme:dark){:root{--bg:#121316;--card:#1c1e23;--ink:#eef0f3;--muted:#9097a3;--line:#2a2d33;--accent:#7c9cff;--soft:#1e2a4d;--warn:#ffa36b;--warn-soft:#3a2617;--mix:#1c1e23}}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom))}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:6px 2px 12px}
@@ -155,6 +155,14 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-radius:14px;color:var(--muted);text-decoration:none;font-size:12px;font-weight:700}
 .tabs a svg{width:24px;height:24px}.tabs a.on{color:var(--accent);background:var(--soft)}
+
+/* Apple-style Liquid Glass: floating glass tab bar, soft glass cards (same look as the app) */
+body{background:radial-gradient(60% 40% at 0% 0%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 70%),radial-gradient(50% 40% at 100% 30%,color-mix(in srgb,var(--accent) 7%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
+.tabs{left:14px;right:14px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;border:0;border-radius:30px;background:color-mix(in srgb,var(--card) 58%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 0 0 1px rgba(255,255,255,.35),0 18px 40px -16px rgba(16,16,24,.38)}
+.tabs a{min-height:52px;justify-content:center;border-radius:24px;transition:background .25s ease,color .2s ease,transform .3s cubic-bezier(.32,1.15,.6,1)}
+.tabs a:active{transform:scale(.94)}
+.tabs a.on{color:var(--accent);background:color-mix(in srgb,var(--card) 92%,transparent);box-shadow:0 1px 2px rgba(16,16,24,.08),0 6px 16px -8px rgba(16,16,24,.25),inset 0 1px 0 rgba(255,255,255,.9)}
+@media (prefers-color-scheme:dark){.tabs{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 18px 40px -16px rgba(0,0,0,.6)}.tabs a.on{background:rgba(255,255,255,.12);box-shadow:none}}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(md(today))}</h1></div>
 <div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)} D-${dleft(d.date) || 'DAY'}</span>`).join('')}</div></header>
