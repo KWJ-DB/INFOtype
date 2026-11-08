@@ -131,7 +131,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
     worker.postMessage({ id, data: img.data, w: img.width, h: img.height, hard, tilt }, [img.data.buffer]);
   });
   const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4;
-  const scanDelayMs = lowPowerDevice ? 120 : 40;
+  const scanDelayMs = lowPowerDevice ? 60 : 0;
   const settings = track.getSettings();
   console.info(
     `[INFOtype scanner] ${track.label || 'camera'} · ${settings.width ?? '?'}×${settings.height ?? '?'} · ${settings.frameRate ?? '?'}fps · ${native ? 'native detector' : 'ZXing'}`,
@@ -178,7 +178,7 @@ export async function startScanner(video: HTMLVideoElement, onHit: Hit, options:
       // center crop for small QR labels. The crop matches the on-screen guide.
       const thoroughFrame = which === 'full' || which === 'qr';
       const c = which === 'middle'
-        ? grab(0.1, 0.2, 0.8, 0.6, 1100)
+        ? grab(0.1, 0.2, 0.8, 0.6, 720)
         : which === 'full'
           ? grab(0, 0, 1, 1, 1280)
           : which === 'qr'

@@ -40,6 +40,6 @@ self.onmessage = (e: MessageEvent<{ id: number; data: Uint8ClampedArray; w: numb
   const lum = luminance(data, w, h);
   let text = zx(hard ? thorough : fast, lum, w, h);
   if (!text && hard) text = zx(qrThorough, lum, w, h);
-  if (!text && tilt) text = jsQR(data, w, h, { inversionAttempts: 'attemptBoth' })?.data || null;
+  if (!text && tilt) text = jsQR(data, w, h, { inversionAttempts: hard ? 'attemptBoth' : 'dontInvert' })?.data || null;
   (self as unknown as Worker).postMessage({ id, text });
 };
