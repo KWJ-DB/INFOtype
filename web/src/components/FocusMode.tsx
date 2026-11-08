@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { focusScore, useDistraction, useFlipFocus, useNoise } from '../lib/focusExtras';
 import { useSheetDrag } from '../lib/gestures';
 import { createPortal } from 'react-dom';
 
@@ -11,6 +12,17 @@ const PLANS: Plan[] = [null, { label: '25·5', work: 25, rest: 5 }, { label: '50
  */
 export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel, finishPanel, subtitle }: { subtitle?: string; title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string; finishPanel?: React.ReactNode }) {
   const [ending, setEnding] = useState(false);
+  const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
+  const flip = useFlipFocus(isPhone);
+  const dist = useDistraction();
+  const noise = useNoise();
+  const [lockHelp, setLockHelp] = useState(false);
+  const flipAwayAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!flip.on) return;
+    if (!flip.flipped) flipAwayAt.current = Date.now();
+    else if (flipAwayAt.current) { const d = Math.round((Date.now() - flipAwayAt.current) / 1000); flipAwayAt.current = null; if (d > 3) dist.addAway(d); }
+  }, [flip.flipped, flip.on]);
   const [now, setNow] = useState(Date.now());
   const [plan, setPlan] = useState<Plan>(() => { try { const v = localStorage.getItem('infotype.pomodoro'); return PLANS.find((p) => p?.label === v) ?? null; } catch { return null; } });
   const [away, setAway] = useState<number | null>(null);
@@ -135,13 +147,22 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
         ))}
       </div>}
       <button className="focus-done" onClick={finishPanel ? () => setEnding(true) : onFinish ?? onClose}>{finishLabel ?? '끝내기'}</button>
-      {ending && finishPanel && <EndSheet title={title} onClose={() => setEnding(false)}>{finishPanel}</EndSheet>}
+      <div className="focus-tools">
+        {isPhone && <button type="button" className={flip.on ? 'on' : ''} onClick={() => (flip.on ? flip.stop() : void flip.start())}>{flip.on ? '뒤집기 끄기' : '폰 뒤집어 두기'}</button>}
+        <button type="button" className={noise.kind === 'rain' ? 'on' : ''} onClick={() => noise.play(noise.kind === 'rain' ? '' : 'rain')}>빗소리</button>
+        <button type="button" className={noise.kind === 'brown' ? 'on' : ''} onClick={() => noise.play(noise.kind === 'brown' ? '' : 'brown')}>백색소음</button>
+        {!isPhone && <button type="button" onClick={() => setLockHelp(true)}>앱 잠그기</button>}
+      </div>
+      {(dist.awaySec > 0 || flip.pickups > 0) && <div className="focus-stats">{focusScore(sec, dist.awaySec) != null && <b>집중도 {focusScore(sec, dist.awaySec)}%</b>}<span>딴짓 {Math.ceil(dist.awaySec / 60)}분{flip.pickups ? ` · 폰 든 횟수 ${flip.pickups}` : ''}</span></div>}
+      {flip.on && flip.flipped && <div className="focus-flipped" aria-live="polite"><b>{fmt(sec)}</b><span>뒤집어 둔 동안 공부 중</span></div>}
+      {lockHelp && <EndSheet title="공부하는 동안 이 화면에 고정하기" onClose={() => setLockHelp(false)} back="닫기"><ol className="lock-steps"><li>설정 → 손쉬운 사용 → 사용법 유도(Guided Access)를 켜요.</li><li>이 화면에서 측면(또는 홈) 버튼을 세 번 눌러 시작해요.</li><li>끝낼 때 다시 세 번 누르고 암호를 넣어요.</li></ol></EndSheet>}
+      {ending && finishPanel && <EndSheet title={title} sub={focusScore(sec, dist.awaySec) != null ? `집중도 ${focusScore(sec, dist.awaySec)}% · 딴짓 ${Math.ceil(dist.awaySec / 60)}분` : undefined} onClose={() => setEnding(false)}>{finishPanel}</EndSheet>}
     </div>,
     document.body,
   );
 }
 
-function EndSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function EndSheet({ title, sub, back = '계속 공부하기', onClose, children }: { title: string; sub?: string; back?: string; onClose: () => void; children: React.ReactNode }) {
   const card = useRef<HTMLDivElement>(null);
   const dim = useRef<HTMLDivElement>(null);
   useSheetDrag(card, onClose, { dim });
@@ -150,8 +171,9 @@ function EndSheet({ title, onClose, children }: { title: string; onClose: () => 
       <div ref={card} className="focus-end__card" onClick={(e) => e.stopPropagation()}>
         <span className="focus-end__grabber" aria-hidden />
         <b className="focus-end__title">{title}</b>
+        {sub && <span className="focus-end__sub">{sub}</span>}
         {children}
-        <button type="button" className="btn btn-block focus-end__back" onClick={onClose}>계속 공부하기</button>
+        <button type="button" className="btn btn-block focus-end__back" onClick={onClose}>{back}</button>
       </div>
     </div>
   );

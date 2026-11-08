@@ -2123,3 +2123,18 @@ html body .scan-big .mat-progress i { background: var(--blue); border-radius: in
 .scan-actions button:active { background: rgba(120, 120, 128, .14); }
 html body .scan-result-hero > :first-child { width: 96px !important; min-width: 0 !important; height: 128px !important; max-height: 128px; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, .35); }
 html body .scan-result-hero > :first-child * { font-size: 12px; }
+
+/* Focus extras: flip, sound, app lock, focus score */
+.focus-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+.focus-tools button { height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .8); font: inherit; font-size: 14px; font-weight: 600; transition: background .2s ease, color .2s ease, transform .2s var(--ios-ease); }
+.focus-tools button:active { transform: scale(.95); }
+.focus-tools button.on { background: #fff; color: #111; }
+.focus-stats { margin-top: 14px; display: flex; gap: 10px; align-items: baseline; justify-content: center; color: rgba(255, 255, 255, .7); font-size: 14px; }
+.focus-stats b { color: #fff; font-size: 16px; }
+.focus-flipped { position: fixed; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 10px; background: #000; color: #fff; animation: fadeIn .4s ease both; }
+.focus-flipped b { font-size: 64px; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.focus-flipped span { color: rgba(255, 255, 255, .6); }
+.focus-end__sub { text-align: center; font-size: 14px; color: var(--blue); font-weight: 600; margin-top: -6px; }
+.lock-steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 15px; line-height: 1.5; }
+.focus-mode > .focus-done { order: 10; margin-top: 22px; }
+.focus-mode > .focus-tools, .focus-mode > .focus-stats { order: 5; }
