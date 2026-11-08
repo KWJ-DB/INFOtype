@@ -1,6 +1,7 @@
 import { SkeletonBox } from 'skullet/react';
 import { SegmentedControl as GSegmented, Switch as GSwitch } from 'glisse';
 import 'glisse/styles.css';
+import { useSheetDrag } from '../lib/gestures';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
@@ -124,9 +125,13 @@ export function Dialog({
       previous?.focus?.();
     };
   }, []);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
+  useSheetDrag(ref, onClose, { enabled: dismissable && isPhone, dim: overlayRef });
   return createPortal(
-    <div className={`overlay ${overlayClassName}`} onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
+    <div ref={overlayRef} className={`overlay ${overlayClassName}`} onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
       <div ref={ref} className={`dialog ${size ? `dialog-${size}` : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        {isPhone && dismissable && <span className="sheet-grabber" aria-hidden />}
         <div className="dialog-head">
           <h2 id={titleId}>{title}</h2>
           {dismissable && (

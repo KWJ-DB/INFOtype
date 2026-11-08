@@ -15,6 +15,7 @@ import { mockLimit } from '../lib/mockLimits';
 const EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
 if (EMBED) document.documentElement.classList.add('is-embed');
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
+import { addDays, shortDate, todayKST } from '../lib/format';
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
 
@@ -434,9 +435,11 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
       <p className="small muted">{last ? `지난번 ${new Date(last.started_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })} · ${last.minutes ?? 0}분${isBook && last.page_to != null ? ` · ${span(item, last.page_from ?? 0, last.page_to)}` : ''}` : '처음 시작해요.'}</p>
       {viaCamera
         ? item.time_limit_minutes && item.kind === 'book' ? <div className="stack"><small className="muted">이 책의 기본 제한시간 · {item.time_limit_minutes}분</small><button className="btn btn-primary btn-lg btn-block" onClick={() => onStart(true)}>제한시간 {item.time_limit_minutes}분으로 시작</button><button className="btn btn-block" onClick={() => onStart(false)}>시간 제한 없이 시작</button></div> : <button className="btn btn-primary btn-lg btn-block" onClick={() => onStart(false)}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
-        : <p className="notice notice-warn small">공부 시작은 라벨이나 바코드를 카메라로 찍어야 해요.</p>}
-      {item.status !== 'done' && item.status !== 'filed' && <button className="btn btn-sm" onClick={() => onStatus('done')}>완료로 표시</button>}
-      <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
+        : <button className="btn btn-primary btn-lg btn-block" onClick={onBack}><ScanLine /> 카메라로 찍고 시작</button>}
+      <div className="scan-actions">
+        {item.status !== 'done' && item.status !== 'filed' && <button type="button" onClick={() => onStatus('done')}><Check size={18} />완료로 표시</button>}
+        <button type="button" onClick={onBack}><ScanLine size={18} />다시 찍기</button>
+      </div>
     </div>
   );
 }
@@ -451,6 +454,11 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   // Empty until typed: the field shows where the sitting started as a hint, never a stray 0.
   const [pageText, setPageText] = useState('');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const { data: hwNow } = useQuery({ queryKey: ['material-homework', active.material_id], queryFn: () => client.homework(active.material_id), refetchInterval: 30000, refetchIntervalInBackground: false });
+  const hwTask = hwNow ? hwNow.registered ?? hwNow.current ?? hwNow.open?.[0] ?? null : null;
+  const hwLine = hwTask && (hwTask.material_page_from != null || hwTask.material_page_to != null)
+    ? `숙제 ${hwTask.material_page_from ?? hwTask.material_page_to}–${hwTask.material_page_to ?? hwTask.material_page_from}${round ? '회' : '쪽'} · ${hwTask.due_date === todayKST() ? '오늘까지' : hwTask.due_date === addDays(todayKST(), 1) ? '내일까지' : `${shortDate(hwTask.due_date)}까지`}`
+    : '';
   const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
@@ -539,7 +547,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
       </div>
       <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>
-      {focus && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} />}
+      {focus && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {finishUI}

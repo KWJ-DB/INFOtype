@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSheetDrag } from '../lib/gestures';
 import { useQueryClient } from '@tanstack/react-query';
 import { get, put } from '../lib/api';
 import { localAnimation, publishAnimation, wasAnimationSeen, type AnimationKind } from '../lib/animations';
@@ -173,11 +174,19 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
   }, [qc, token]);
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
   if (!shown) return null;
-  const meta = DONE_META[shown.kind];
+  return <DoneSheet key={shown.n} kind={shown.kind} title={shown.title} onClose={() => setShown(null)} />;
+}
+
+function DoneSheet({ kind, title, onClose }: { kind: AnimationKind; title: string; onClose: () => void }) {
+  const card = useRef<HTMLDivElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
+  useSheetDrag(card, onClose, { dim });
+  const meta = DONE_META[kind];
+  const shown = { kind, title };
   return (
-    <div className={`done-sheet is-${shown.kind}`} key={shown.n} role="status" aria-live="polite">
-      <div className="done-sheet__dim" aria-hidden onClick={() => setShown(null)} />
-      <div className="done-sheet__card">
+    <div className={`done-sheet is-${kind}`} role="status" aria-live="polite">
+      <div ref={dim} className="done-sheet__dim" aria-hidden onClick={onClose} />
+      <div ref={card} className="done-sheet__card">
         <span className="done-sheet__grabber" aria-hidden />
         <div className="done-sheet__stage" aria-hidden><DoneGlyph kind={shown.kind} /></div>
         <b className="done-sheet__label">{meta.label}</b>

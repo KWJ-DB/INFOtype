@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type PointerEvent as RPointerEvent } from 'react';
 import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
+import { useSheetDrag } from '../lib/gestures';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
@@ -173,16 +174,14 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); e.preventDefault(); } }}
     >
       {menu && createPortal(
-        <div className="quick-sheet" role="dialog" aria-label={`${task.title} 메뉴`} onClick={() => setMenu(false)}>
-          <div className="quick-sheet__card" onClick={(e) => e.stopPropagation()}>
+        <QuickSheet label={`${task.title} 메뉴`} onClose={() => setMenu(false)}>
             <b className="quick-sheet__title">{task.title}</b>
             <button onClick={() => { setMenu(false); void toggle(); }}>{done ? <RotateCcw size={18} /> : <Check size={18} />}{done ? '완료 취소' : '완료'}</button>
             <button onClick={postponeTomorrow}><Clock size={18} />내일로 미루기</button>
             <button onClick={() => { setMenu(false); onOpen(task); }}><ListChecks size={18} />자세히 보기</button>
             <button className="is-danger" onClick={() => { setMenu(false); setSwipe(-480); void swipeDelete(); }}><Trash2 size={18} />삭제</button>
             <button className="is-cancel" onClick={() => setMenu(false)}>닫기</button>
-          </div>
-        </div>,
+        </QuickSheet>,
         document.body,
       )}
       {sx < 0 && <span className={`task-swipe-hint is-delete ${dp >= 1 ? 'is-ready' : ''}`} aria-hidden><Trash2 size={16} strokeWidth={2.4} /></span>}
@@ -575,5 +574,19 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       </div>
       {err && <span className="field-error" role="alert" style={{ flexBasis: '100%', gridColumn: '1 / -1' }}>{err}</span>}
     </form>
+  );
+}
+
+function QuickSheet({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+  const card = useRef<HTMLDivElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
+  useSheetDrag(card, onClose, { dim });
+  return (
+    <div ref={dim} className="quick-sheet" role="dialog" aria-label={label} onClick={onClose}>
+      <div ref={card} className="quick-sheet__card" onClick={(e) => e.stopPropagation()}>
+        <span className="sheet-grabber" aria-hidden />
+        {children}
+      </div>
+    </div>
   );
 }

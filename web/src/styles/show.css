@@ -2081,3 +2081,45 @@ html body .g-seg { max-width: none; }
 .focus-end__title { text-align: center; font-size: 17px; font-weight: 700; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.is-embed body .scan-page { padding-bottom: calc(110px + env(safe-area-inset-bottom)) !important; }
 html.is-embed body { background: var(--ios-bg); }
+
+/* SF Symbols-style effects (iOS 26 "Draw On" + "Bounce"): every symbol draws itself along its path,
+   then gives one soft bounce. No flying or dropping props. */
+@keyframes symBounce { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.dg { transform-origin: 50% 50%; animation: symBounce .42s var(--ios-ease) 1.05s both; }
+.dg-pack .dg-bag { animation: none; stroke-dasharray: 300; stroke-dashoffset: 300; }
+.dg-pack .dg-bag path { stroke-dasharray: 300; stroke-dashoffset: 300; animation: drawIn .75s var(--ios-ease) .1s forwards; }
+.dg-assign .dg-pencil { animation: none; fill: none; stroke: var(--blue); stroke-width: 4.5; stroke-dasharray: 80; stroke-dashoffset: 80; }
+.dg-assign .dg-pencil { animation: drawIn .4s var(--ios-ease) 1s forwards; }
+.dg-submit .dg-plane { animation: none; opacity: 0; }
+.dg-submit .dg-disc { animation: popIn .5s var(--ios-spring) .1s both; }
+.dg-submit .dg-sent { fill: none; stroke-dasharray: 140; stroke-dashoffset: 140; animation: drawIn .6s var(--ios-ease) .4s forwards; transform: none; }
+.dg-badge { animation: stamp .5s var(--ios-spring) .85s both; }
+@keyframes stamp { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+.sheet-grabber { display: block; width: 36px; height: 5px; margin: 8px auto 4px; border-radius: 3px; background: rgba(120, 120, 128, .3); flex: none; }
+html body .dialog > .sheet-grabber { margin-top: 2px; }
+.quick-sheet__card > .sheet-grabber { margin: 0 auto 6px; }
+.done-sheet__card, .quick-sheet__card, .focus-end__card, html body .dialog { will-change: transform; }
+@media (max-width: 640px) { html body .dialog { background: var(--ios-card) !important; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.focus-hw { margin-top: 10px; padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .85); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+
+/* After a scan: Apple-style detail card */
+html body .scan-result { display: grid; gap: 14px; padding: 18px !important; border-radius: 26px !important; background: var(--ios-card) !important; box-shadow: 0 10px 30px -22px rgba(0, 0, 0, .25) !important; animation: iosPage .4s var(--ios-ease) both; }
+html body .scan-result-kicker { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ios-label2); }
+html body .scan-result-check { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--blue) !important; color: #fff; }
+html body .scan-result-code { margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: rgba(120, 120, 128, .12); color: var(--ios-label2); border: 0 !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+html body .scan-result-hero { display: grid !important; grid-template-columns: auto 1fr; gap: 16px; align-items: center; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+html body .scan-result-hero .mat-thumb { width: 92px !important; height: 124px !important; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, .35); }
+html body .scan-result-heading b { font-size: 24px !important; font-weight: 700 !important; letter-spacing: -.03em; line-height: 1.2; }
+html body .scan-result-kind { font-size: 13px !important; font-weight: 600; color: var(--blue) !important; }
+html body .scan-result-heading small { color: var(--ios-label2) !important; }
+html body .scan-big { display: grid; justify-items: start; gap: 6px; padding: 14px 16px !important; border-radius: 18px !important; background: rgba(120, 120, 128, .08) !important; text-align: left; }
+html body .scan-big > span:first-child { font-size: 13px; color: var(--ios-label2); font-weight: 600; }
+html body .scan-big b { font-size: 34px !important; font-weight: 700 !important; letter-spacing: -.03em; line-height: 1; }
+html body .scan-big .mat-progress { height: 6px !important; border-radius: 999px; background: rgba(120, 120, 128, .16); }
+html body .scan-big .mat-progress i { background: var(--blue); border-radius: inherit; }
+.scan-actions { display: grid; border-radius: 16px; overflow: hidden; background: rgba(120, 120, 128, .08); }
+.scan-actions button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--blue); text-align: left; }
+.scan-actions button + button { border-top: .5px solid var(--ios-sep); }
+.scan-actions button:active { background: rgba(120, 120, 128, .14); }
+html body .scan-result-hero > :first-child { width: 96px !important; min-width: 0 !important; height: 128px !important; max-height: 128px; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, .35); }
+html body .scan-result-hero > :first-child * { font-size: 12px; }

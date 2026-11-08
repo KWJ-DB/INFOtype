@@ -1,4 +1,4 @@
-import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,6 +14,7 @@ import { CommandPalette } from './CommandPalette';
 import { PageIcon } from './PageIcon';
 import { PullToRefresh } from './PullToRefresh';
 import { Glass, TabBar } from 'glisse';
+import { useEdgeSwipeBack } from '../lib/gestures';
 import 'glisse/styles.css';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
@@ -89,6 +90,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const [more, setMore] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const mainRef = useRef<HTMLElement>(null);
+  const canBack = useCallback(() => location.pathname !== '/' && window.history.length > 1, [location.pathname]);
+  const goBack = useCallback(() => navigate(-1), [navigate]);
+  useEdgeSwipeBack(mainRef, canBack, goBack);
   const today = todayKST();
   const { data: openToday } = useQuery({
     queryKey: ['tasks', 'badge', today],
@@ -209,7 +214,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <PullToRefresh />
-      <main className="main" id="main" data-dir={dir}>{children}</main>
+      <main ref={mainRef} className="main" id="main" data-dir={dir}>{children}</main>
 
       <nav className="gtabbar" aria-label="하단 메뉴">
         <TabBar
