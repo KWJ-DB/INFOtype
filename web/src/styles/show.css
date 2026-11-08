@@ -1822,22 +1822,19 @@ html body .task.done .task-title {
 }
 @starting-style { html body .task.done .task-title { text-decoration-color: transparent; } }
 
-/* Phone tab bar: glisse Liquid Glass. The nav only positions it; the glass, selection spring and lens are glisse's. */
-@media (max-width: 1024px) {
-  html body nav.tabbar.tabbar--glass {
-    display: block !important; background: none !important; box-shadow: none !important; padding: 0 !important; border: 0 !important;
-    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; height: auto !important; min-height: 0 !important;
-  }
-  html body nav.tabbar.tabbar--glass > * { width: 100%; }
-  html body nav.tabbar.tabbar--glass svg { width: 22px; height: 22px; }
-}
-@media (min-width: 1025px) { html body nav.tabbar.tabbar--glass { display: none !important; } }
+/* Phone tab bar: glisse Liquid Glass, untouched by the old .tabbar styles (own class). */
+.gtabbar { position: fixed; left: 12px; right: 12px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 50; display: flex; justify-content: center; pointer-events: none; }
+.gtabbar > * { pointer-events: auto; width: 100%; }
+.gtabbar .lg-tab-bar { --lg-tab-width: calc((100vw - 32px) / 5); }
+.gtabbar svg { width: 24px; height: 24px; }
+@media (min-width: 1025px) { .gtabbar { display: none; } }
+@media print { .gtabbar { display: none; } }
 
 /* ================= glisse (Liquid Glass) controls: tinted with the site's blue, sized to fit the layout ================= */
 html body { --lg-fill: var(--blue); }
 html body .g-seg { max-width: 100%; }
-html body [class*='lg-'] button, html body .lg-tab { min-height: 0 !important; min-width: 0 !important; height: var(--lg-tab-height); transform: none; box-shadow: none !important; }
-html body .lg-tab-bar .lg-tab { height: auto; }
+html body .lg-segmented .lg-tab { min-height: 0 !important; min-width: 0 !important; height: var(--lg-tab-height); transform: none; box-shadow: none !important; }
+html body .gtabbar .lg-tab { min-height: 0 !important; min-width: 0 !important; transform: none; box-shadow: none !important; background: none; }
 @media (max-width: 420px) { html body .lg-segmented { --lg-tab-width: 76px; } }
 html body .g-search { width: 100%; flex: 1 1 220px; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid rgba(16, 16, 24, .06); cursor: pointer; }
@@ -1846,3 +1843,6 @@ html body .g-search { width: 100%; flex: 1 1 220px; }
 .switch-row .lg-switch { flex: none; }
 html body .doc-actions .lg-menu, html body .page-actions .lg-menu { flex: none; }
 html body .lg-input input, html body .lg-input input:focus { background: transparent !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; padding-block: 0; min-height: 0; }
+.gtabbar .lg-tab-bar-glass { background-color: rgba(255, 255, 255, .78) !important; box-shadow: 0 10px 30px -12px rgba(16, 16, 24, .35); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .gtabbar .lg-tab-bar-glass { background-color: rgba(30, 30, 34, .78) !important; } }
+:root[data-theme='dark'] .gtabbar .lg-tab-bar-glass { background-color: rgba(30, 30, 34, .78) !important; }

@@ -198,7 +198,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <PullToRefresh />
       <main className="main" id="main" data-dir={dir}>{children}</main>
 
-      <nav className="tabbar tabbar--glass" aria-label="하단 메뉴">
+      <nav className="gtabbar" aria-label="하단 메뉴">
         <TabBar
           aria-label="하단 메뉴"
           link={RouterLink}
