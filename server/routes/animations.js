@@ -1,5 +1,6 @@
 // @ts-check
 import { Router } from 'express';
+import { emit, subscribe } from '../lib/live.js';
 import { many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest } from '../lib/errors.js';
@@ -39,6 +40,8 @@ router.get('/', async (req, res) => {
   res.json({ events: rows, cursor: rows.length ? Number(rows[rows.length - 1].id) : after });
 });
 
+router.get('/stream', (req, res) => { subscribe(req.session.userId, req, res); });
+
 router.post('/', async (req, res) => {
   const kind = req.body?.kind;
   const title = String(req.body?.title ?? '').trim().slice(0, 200);
@@ -53,6 +56,7 @@ router.post('/', async (req, res) => {
     [eventKey, req.session.userId, title, kind],
   );
   if (row) {
+    emit(req.session.userId, { type: 'animation', event: row });
     // Keep only a short recent window; this is an animation signal, not an activity archive.
     await many('DELETE FROM animation_events WHERE user_id=$1 AND id < $2', [req.session.userId, Math.max(0, Number(row.id)-300)]);
   }

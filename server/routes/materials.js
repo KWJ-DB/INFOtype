@@ -8,6 +8,7 @@ import { withDefaults } from './me.js';
 import { badRequest, notFound, upstream } from '../lib/errors.js';
 import { config } from '../config.js';
 import { carveFromDay } from '../lib/greenlamp.js';
+import { emit } from '../lib/live.js';
 import { parse, z, zText, zTitle } from '../lib/validate.js';
 
 /**
@@ -440,7 +441,9 @@ export const scanActions = {
       ? await one(`UPDATE material_sessions SET paused_at=now() WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NULL RETURNING id`, [userId])
       : await one(`UPDATE material_sessions SET paused_seconds=paused_seconds + GREATEST(0, EXTRACT(EPOCH FROM now()-paused_at))::int, paused_at=NULL WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NOT NULL RETURNING id`, [userId]);
     if (row) await one(`INSERT INTO animation_events(event_key,user_id,title,kind) VALUES ($1,$2,$3,'pause') ON CONFLICT DO NOTHING RETURNING id`, [uuid(), userId, on ? '일시정지' : '다시 시작']).catch(() => null);
-    return { ok: Boolean(row), active: await scanActions.active(userId) };
+    const active = await scanActions.active(userId);
+    if (row) emit(userId, { type: 'active', active });
+    return { ok: Boolean(row), active };
   },
   /** The sitting in progress, if any (shown as a bar on every screen). */
   async active(/** @type {string} */ userId) {
@@ -909,6 +912,15 @@ export const scanActions = {
     return row;
   },
 };
+for (const k of /** @type {const} */ (['start', 'finish', 'pause', 'assign', 'noHomework', 'status', 'linkRoutine', 'move'])) {
+  const f = /** @type {any} */ (scanActions)[k];
+  /** @type {any} */ (scanActions)[k] = async (/** @type {string} */ userId, /** @type {any[]} */ ...rest) => {
+    const r = await f.call(scanActions, userId, ...rest);
+    emit(userId, { type: 'changed', what: k });
+    return r;
+  };
+}
+
 
 router.get('/academy-links/:eventId', async (req, res) => {
   const row = await one(`SELECT l.routine_id, r.title AS routine_title

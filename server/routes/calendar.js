@@ -1,5 +1,6 @@
 // @ts-check
 import { Router } from 'express';
+import { emit, subscribe } from '../lib/live.js';
 import { fileURLToPath } from 'node:url';
 import ical from 'node-ical';
 import { exec, many, one } from '../db/pool.js';
@@ -210,6 +211,12 @@ const widgetHtml = (/** @type {{ lines: { text: string, color: string }[] }} */ 
 /** @type {import('express').RequestHandler} */
 export async function publicFeed(req, res) {
   const file = String(req.params.file || '');
+  const live = /^([A-Za-z0-9_-]{20,})\.events$/.exec(file);
+  if (live) {
+    const u = await one('SELECT id FROM users WHERE calendar_token=$1', [live[1]]);
+    if (!u) return res.status(404).end();
+    return subscribe(u.id, req, res);
+  }
   // The live page's font (a small Hangul subset of Pretendard).
   const font = /^Pretendard-(Bold|Medium)\.woff2$/.exec(file);
   if (font) {
@@ -484,6 +491,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
          RETURNING id,event_key,title,kind,created_at`,
         [eventKey, user.id, title, kind],
       );
+      if (row) emit(user.id, { type: 'animation', event: row });
       return res.status(row ? 201 : 200).json(row ?? { duplicate: true });
     }
     case 'active': return res.json(await scanActions.active(user.id));

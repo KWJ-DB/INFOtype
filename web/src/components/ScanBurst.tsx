@@ -123,15 +123,36 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
     // Cheap on the free request budget: ask only while this screen is visible, and back off
     // (2s → 6s) while nothing happens. Touching the screen, coming back to it, or any event
     // makes it quick again. (It used to ask every 0.65s, on every screen, even in the background.)
-    const FAST = 2000, SLOW = 6000;
+    let FAST = 2000, SLOW = 6000;
     let wait = FAST;
+    // Live push: the server sends every change the moment it happens (one long request instead of polling).
+    let es: EventSource | null = null;
+    const refreshAll = () => { for (const k of ['material-active', 'material-homework', 'homework-overview', 'tasks', 'dashboard', 'study', 'materials-today']) void qc.invalidateQueries({ queryKey: [k] }); };
+    const openLive = () => {
+      if (es || typeof EventSource === 'undefined' || document.hidden) return;
+      es = new EventSource(token ? `/calendar/feed/${token}.events` : '/api/animations/stream', { withCredentials: !token });
+      es.onopen = () => { FAST = 15000; SLOW = 30000; wait = FAST; };
+      es.onerror = () => { FAST = 2000; SLOW = 6000; wait = FAST; };
+      es.onmessage = (m) => {
+        let d: { type?: string; event?: { event_key: string; title: string; kind: AnimationKind; id?: number }; active?: unknown };
+        try { d = JSON.parse(m.data); } catch { return; }
+        if (d.type === 'active') qc.setQueryData(['material-active'], d.active ?? null);
+        if (d.type === 'animation' && d.event) {
+          if (d.event.id) cursor = Math.max(cursor, d.event.id);
+          if ((d.event.kind as string) !== 'pause') window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: d.event.title, kind: d.event.kind === 'pack' ? 'submit' : d.event.kind, event_key: d.event.event_key } }));
+        }
+        refreshAll();
+      };
+    };
+    const closeLive = () => { es?.close(); es = null; FAST = 2000; SLOW = 6000; };
+    openLive();
     const schedule = () => {
       if (timer) clearTimeout(timer);
       if (!alive || document.hidden) return;
       timer = setTimeout(async () => { await poll(); schedule(); }, wait);
     };
     const quicken = () => { if (wait !== FAST) { wait = FAST; schedule(); } };
-    const onVisible = () => { if (!document.hidden) { wait = FAST; void poll().then(schedule); } else if (timer) clearTimeout(timer); };
+    const onVisible = () => { if (!document.hidden) { openLive(); wait = FAST; void poll().then(schedule); } else { closeLive(); if (timer) clearTimeout(timer); } };
     const poll = async () => {
       const after = initialized ? cursor : undefined;
       const data = token
@@ -166,6 +187,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
     window.addEventListener('pointerdown', quicken, { passive: true });
     return () => {
       alive = false;
+      closeLive();
       if (timer) clearTimeout(timer);
       window.removeEventListener('infotype:scan-burst', on);
       document.removeEventListener('visibilitychange', onVisible);
