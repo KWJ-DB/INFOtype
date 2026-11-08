@@ -44,7 +44,6 @@ export default function Memos() {
       <div className="page-head">
         <div>
           <h1>아이디어 메모</h1>
-          <p>떠오른 생각을 글이나 그림으로 바로 남겨요. Apple Pencil 필압을 지원해요.</p>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => setOpen('draw')}><PenLine /> 그림 메모</button>

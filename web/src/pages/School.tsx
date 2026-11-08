@@ -34,7 +34,7 @@ export default function School() {
       <div className="page-head">
         <div>
           <h1>학교 정보</h1>
-          <p>{configured ? `${settings.schoolName ?? '연결된 학교'} · 나이스(NEIS) 공개 데이터` : '학사일정, 급식, 우리 반 시간표를 가져와요.'}</p>
+          <p>{configured ? `${settings.schoolName ?? '연결된 학교'} · 나이스(NEIS) 공개 데이터` : ''}</p>
         </div>
         {configured && <button className="btn" onClick={() => setChanging(true)}>학교 바꾸기</button>}
       </div>
@@ -80,7 +80,7 @@ export function SchoolConnect({ onDone }: { onDone?: () => void }) {
   return (
     <div className="stack">
       <form className="row" onSubmit={search}>
-        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="학교 이름 (예: 한빛고등학교)" aria-label="학교 이름" />
+        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="학교 이름" aria-label="학교 이름" />
         <button className="btn btn-primary"><Search /> 찾기</button>
       </form>
       {hits && !hits.length && <p className="muted small">검색 결과가 없어요. 학교 이름을 다시 확인해 주세요.</p>}
@@ -100,7 +100,7 @@ export function SchoolConnect({ onDone }: { onDone?: () => void }) {
           <div className="grid-3">
             <Field label="학년 (반 시간표용)"><input className="input" value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="2" maxLength={2} /></Field>
             <Field label="반"><input className="input" value={klass} onChange={(e) => setKlass(e.target.value)} placeholder="3" maxLength={10} /></Field>
-            <Field label="NEIS 인증키 (선택)" hint="없으면 하루 사용량이 적은 체험 모드로 동작해요."><input className="input" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="open.neis.go.kr에서 발급" /></Field>
+            <Field label="NEIS 인증키 (선택)"><input className="input" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="open.neis.go.kr에서 발급" /></Field>
           </div>
           <div className="row"><button className="btn btn-primary" onClick={save}>이 학교로 연결</button><button className="btn" onClick={() => setPicked(null)}>다시 고르기</button></div>
         </div>

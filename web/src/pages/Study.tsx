@@ -67,7 +67,6 @@ export default function Study() {
       <div className="page-head">
         <div>
           <h1>공부 기록</h1>
-          <p>공부는 그린램프에서 하고, 시간은 그린램프에서 가져와 여기 쌓여요.</p>
         </div>
       </div>
 

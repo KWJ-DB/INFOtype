@@ -193,7 +193,6 @@ function LinkedTasks({ m }: { m: Material }) {
             <b>기존 일정·할 일 선택</b>
             <small className="muted">다른 책에 연결된 항목도 추가 연결 가능</small>
           </div>
-          <p className="small muted">각 할 일에 해당하는 책의 시작 쪽과 끝 쪽을 입력해 주세요. 완료할 때 책 진도가 자동으로 올라가요.</p>
           {loadingAvailable ? <Skeleton h={72} /> : !available?.length ? (
             <p className="small muted">연결할 수 있는 미완료 일정이나 할 일이 없어요.</p>
           ) : (
@@ -868,7 +867,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             <small className="muted">한 장짜리 학습지는 켜지 않아도 돼요. 여러 쪽일 때만 공부한 쪽과 진도를 기록해요.</small>
           </div>
         )}
-        {isBook && <Field label="책 기본 제한시간 (분)" hint="공부를 시작할 때 이 시간을 사용할지 선택할 수 있어요. 비워 두면 제한시간 없이 시작해요."><input className="input" type="number" min={1} max={600} step={1} value={d.time_limit_minutes ?? ''} onChange={(e) => set('time_limit_minutes', e.target.value === '' ? null : Number(e.target.value))} placeholder="예: 40" /></Field>}
+        {isBook && <Field label="책 기본 제한시간 (분)"><input className="input" type="number" min={1} max={600} step={1} value={d.time_limit_minutes ?? ''} onChange={(e) => set('time_limit_minutes', e.target.value === '' ? null : Number(e.target.value))} /></Field>}
         <ExamLink d={d} set={set} />
         {!d.exam_id && <Field label="언제까지 끝낼까요?" hint={d.target_date ? (d.pages_total ? '남은 양을 오늘부터 그날까지 나눠 하루 분량을 알려 줘요. 못 한 날은 남은 날에 다시 나눠요.' : '전체 쪽(또는 회차)이나 단원을 넣어야 하루 분량을 계산해요.') : '정하면 하루에 얼마나 하면 되는지 알려 줘요.'}>
           <div className="row">
@@ -1244,7 +1243,6 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
       </>
     }>
       <div className="stack">
-        <p className="small muted">책·프린트·자료집에 먼저 붙여 두세요. 나중에 스캔하면 이 무작위 코드에 자료 정보를 연결할 수 있어요.</p>
         <div className="field">
           <span>라벨 크기</span>
           <div className="row-wrap" role="radiogroup" aria-label="빈 라벨 크기">
@@ -1457,7 +1455,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
         <form className="folder-create stack-sm" onSubmit={createFolder}>
           <b>새 L자파일 등록</b>
           <div className="grid-2">
-            <Field label="파일 이름"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 수학 수행평가" required maxLength={120} /></Field>
+            <Field label="파일 이름"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></Field>
             <Field label="과목"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="수학" maxLength={40} /></Field>
           </div>
           <div className="grid-2">
@@ -1516,7 +1514,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
             </button>
           ))}
           {!!folders?.length && !visibleFolders.length && <p className="small muted">검색한 L자파일이 없어요.</p>}
-          {!folders?.length && <p className="small muted">과목별 L자파일을 등록하면 안에 넣은 자료를 함께 관리할 수 있어요.</p>}
+          {!folders?.length && <p className="small muted">L자파일이 없어요.</p>}
         </section>
 
         {selectedFolder && (
@@ -1587,7 +1585,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                   <div className="folder-item-content">
                     <label className="check small folder-item-select"><input type="checkbox" checked={selectedItems.includes(item.id)} onChange={(e) => setSelectedItems((old) => e.target.checked ? [...old, item.id] : old.filter((id) => id !== item.id))} /><span>선택</span></label>
                     <b>{item.title}</b><small>{[item.subject, item.code, item.location].filter(Boolean).join(' · ')}</small>
-                    <Field label="이 자료의 메모"><input className="input" value={edit.note} placeholder="예: 2학기 시험 범위" onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
+                    <Field label="이 자료의 메모"><input className="input" value={edit.note} onChange={(e) => setItemEdits((old) => ({ ...old, [item.id]: { ...edit, note: e.target.value } }))} /></Field>
                     <div className="row-wrap">
                       <button type="button" className="btn btn-sm btn-primary" onClick={() => void saveItem(item)} disabled={Boolean(busyAction)}>{busyAction === 'item:' + item.id ? '저장 중…' : '메모 저장'}</button>
                       {otherFolders.length > 0 && <>
@@ -1787,7 +1785,7 @@ function LocationPicker({ value, onChange, includeLFile = false }: { value: stri
   if (adding) {
     return (
       <div className="row">
-        <input className="input grow" autoFocus={!isTouch} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="예: 파란 파일, 자료 보관함"
+        <input className="input grow" autoFocus={!isTouch} value={name} onChange={(e) => setName(e.target.value)} maxLength={80}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} aria-label="새 보관 위치" />
         <button type="button" className="btn btn-primary" onClick={() => void add()} disabled={!name.trim()}>추가</button>
         <button type="button" className="btn" onClick={() => setAdding(false)}>취소</button>

@@ -145,7 +145,6 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
         </div>
         <div>
           <h1>종이 울리기 전에, 오늘이 정리돼요.</h1>
-          <p>시간표, 수행평가, 공부 시간, 파일을 한곳에서. 빈 시간에는 할 일이 알아서 들어가요.</p>
         </div>
         <div className="bell">
           {BELL.map((b) => (
@@ -178,7 +177,6 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
               <QrLogin onSignedIn={onSignedIn} />
-              <p className="tiny faint">비밀번호를 저장하지 않아요. 로그인 정보는 기기의 패스키(iCloud 키체인, Google 비밀번호 관리자 등)에 보관돼요.</p>
             </>
           ) : (
             !status ? <div className="stack-sm"><h1>회원가입 확인 중</h1><p className="muted">서버에서 가입 가능 여부를 확인하고 있어요.</p></div> : status.registrationOpen ? <Register status={status} onBack={goToLogin} /> : <div className="stack-sm"><h1>회원가입이 닫혀 있어요</h1><p className="muted">현재 새 계정 등록이 허용되지 않았어요. 관리자에게 회원가입 활성화를 요청해 주세요.</p><button type="button" className="btn btn-primary btn-block" onClick={goToLogin}>로그인으로 돌아가기</button></div>
@@ -233,7 +231,7 @@ function Register({ status, onBack }: { status?: Status; onBack: () => void }) {
           <DateInput className="input" value={form.dob} onChange={(e) => setForm((f) => ({ ...f, dob: e.target.value }))} autoComplete="bday" required />
         </Field>
       </div>
-      {status?.firstRegistration && <Field label="등록 보안키" hint="최초 계정을 만들 때만 서버 관리자에게 받은 키가 필요해요.">
+      {status?.firstRegistration && <Field label="등록 보안키">
         <input className="input" type="password" value={form.setupSecret} onChange={set('setupSecret')} autoComplete="off" required />
       </Field>}
       <div className="stack-sm">

@@ -54,7 +54,6 @@ export default function Mail() {
       <div className="page-head">
         <div>
           <h1>메일</h1>
-          <p>Gmail과 iCloud 메일을 모아 보고, 첨부파일을 받고 Gmail에서 새 메일을 보낼 수 있어요.</p>
         </div>
         <div className="row">
           <Segmented<Provider> label="메일 계정" value={provider} onChange={(p) => { setProvider(p); setSelected(null); }} options={[{ value: 'gmail', label: 'Gmail' }, { value: 'icloud', label: 'iCloud' }]} />
@@ -74,10 +73,10 @@ export default function Mail() {
       {sendSuccess && <div className="notice notice-ok" role="status">{sendSuccess}</div>}
       {compose && <form className="panel panel-pad stack" onSubmit={sendMail}>
         <div className="between"><h2>새 메일 · Gmail</h2><button type="button" className="icon-btn" onClick={() => setCompose(false)} aria-label="작성 닫기"><X /></button></div>
-        <Field label="받는 사람" hint="여러 명은 쉼표로 구분해 주세요."><input className="input" type="text" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@example.com" required /></Field>
+        <Field label="받는 사람"><input className="input" type="text" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@example.com" required /></Field>
         <Field label="제목"><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={500} /></Field>
         <Field label="내용"><textarea className="input" value={body} onChange={(e) => setBody(e.target.value)} rows={7} style={{ resize: 'vertical' }} /></Field>
-        <Field label="첨부파일" hint="최대 5개, 전체 2MB 이하"><input className="input" type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, 5))} /></Field>
+        <Field label="첨부파일"><input className="input" type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, 5))} /></Field>
         {files.length > 0 && <div className="row-wrap">{files.map((f) => <span className="badge" key={`${f.name}-${f.size}`}>{f.name} · {bytes(f.size)}</span>)}</div>}
         {sendError && <p className="danger-text small" role="alert">{sendError}</p>}
         <div className="row"><button className="btn btn-primary" disabled={sending}>{sending ? '보내는 중…' : <><Send size={15}/> 보내기</>}</button><button type="button" className="btn" onClick={() => setCompose(false)}>취소</button></div>

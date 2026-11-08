@@ -28,7 +28,6 @@ export default function Schedule() {
       <div className="page-head">
         <div>
           <h1>일정·시간표</h1>
-          <p>수업, 고정 일정, 이번 주 변동을 합쳐 빈 시간을 계산해요.</p>
         </div>
       </div>
       <nav className="tabs schedule-tabs" aria-label="일정 보기">
@@ -437,7 +436,6 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
         {isAcademy && (
           <div className="stack-sm panel-pad" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
             <strong>반복숙제 연결</strong>
-            <p className="small muted">이 학원 일정이 시작한 날짜와 시간부터 연결한 숙제를 스캔 화면에 표시해요. 자동으로 이름을 맞추지 않아요.</p>
             {routines.isLoading ? <span className="small muted">반복 숙제 불러오는 중…</span> : routines.isError ? <span className="small muted">반복 숙제를 불러오지 못했어요.</span> : (
               <>
                 <select className="input" value={routineId ?? linkedRoutine.data?.routine_id ?? ''} onChange={(e) => setRoutineId(e.target.value)}>
@@ -563,7 +561,7 @@ function LessonDialog({ cell, onClose }: { cell: { weekday: number; period: numb
           </div>
         )}
         <Field label="과목">
-          <input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} placeholder="예: 정보" />
+          <input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} />
         </Field>
         <div className="grid-2">
           <Field label="교실">
@@ -621,13 +619,13 @@ function BellDialog({ onClose }: { onClose: () => void }) {
         }}><Plus /> 교시 추가</button>
         <div className="grid-2">
           <Field label="점심 시작"><TimeInput className="input" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} /></Field>
-          <Field label="점심 끝" hint="수업이 있는 평일에 쉬는 시간으로 표시돼요"><TimeInput className="input" value={lunchEnd} onChange={(e) => setLunchEnd(e.target.value)} /></Field>
+          <Field label="점심 끝"><TimeInput className="input" value={lunchEnd} onChange={(e) => setLunchEnd(e.target.value)} /></Field>
         </div>
         <div className="grid-2">
           <Field label="하루 시작" hint="빈 시간 계산 범위">
             <TimeInput className="input" value={dayStart} onChange={(e) => setDayStart(e.target.value)} />
           </Field>
-          <Field label="하루 끝" hint="자정을 넘겨도 돼요. 예: 02:00이면 새벽 2시까지">
+          <Field label="하루 끝">
             <TimeInput className="input" value={dayEnd} onChange={(e) => setDayEnd(e.target.value)} />
           </Field>
         </div>
@@ -714,7 +712,7 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
           </div>
         )}
         {event.id && mode === 'from' && (
-          <Field label="바뀌는 날" hint="이 날부터 아래 내용이 적용돼요. 그 전 날까지는 지금 일정이 그대로 남아요.">
+          <Field label="바뀌는 날">
             <DateInput className="input" value={changeDate} onChange={(e) => setChangeDate(e.target.value)} required />
           </Field>
         )}
@@ -818,7 +816,7 @@ function ChangeDialog({ change, onClose }: { change: Partial<WeekChange>; onClos
       }
     >
       <form id="change-form" className="stack" onSubmit={save}>
-        <Field label="내용"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} placeholder="예: 3교시 시간표 교체, 현장체험학습" /></Field>
+        <Field label="내용"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} /></Field>
         <div className="grid-2">
           <Field label="날짜"><DateInput className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
           <Field label="분류">
@@ -888,7 +886,7 @@ function OverridesList() {
               <Field label="날짜"><DateInput className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
               <Field label="이름"><input className="input" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} required maxLength={40} /></Field>
             </div>
-            <Field label="교시" hint="비우면 그날 하루 전체. 예: 5,6,7"><input className="input" value={f.periods} onChange={(e) => setF({ ...f, periods: e.target.value })} placeholder="전체" /></Field>
+            <Field label="교시"><input className="input" value={f.periods} onChange={(e) => setF({ ...f, periods: e.target.value })} placeholder="전체" /></Field>
           </form>
         </Dialog>
       )}

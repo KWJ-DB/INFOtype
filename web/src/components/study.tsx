@@ -106,7 +106,7 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
     <Dialog title="분량 나누기" size="wide" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="split-form" disabled={!preview?.length}>{preview?.length ? `할 일 ${preview.length}개 만들기` : '만들기'}</button></>}>
       <form id="split-form" className="stack" onSubmit={create}>
         {!!mats?.some((m) => m.kind === 'book' && m.status !== 'filed') && (
-          <Field label="자료함 책" hint="고르면 이름·진도가 채워지고, 만든 할 일이 그 책과 연결돼요.">
+          <Field label="자료함 책">
             <select className="select" value={materialId} onChange={(e) => pickMaterial(mats?.find((m) => m.id === e.target.value))}>
               <option value="">직접 입력</option>
               {mats.filter((m) => m.kind === 'book' && m.status !== 'done' && m.status !== 'filed').map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
@@ -222,7 +222,7 @@ export function QuickLinks() {
     <section className="panel">
       <div className="panel-head"><h2>바로가기</h2><button className="btn btn-sm btn-ghost" onClick={() => setEditing('new')}><Plus /> 추가</button></div>
       <div className="panel-body">
-        {!data?.length ? <p className="small muted">자주 가는 사이트(EBSi, 학교 홈페이지, 리로스쿨 등)를 넣어 두세요.</p> : (
+        {!data?.length ? <p className="small muted">바로가기가 없어요.</p> : (
           <div className="links">
             {data.map((l) => (
               <div key={l.id} className="link-chip">

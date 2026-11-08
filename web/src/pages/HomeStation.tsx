@@ -254,7 +254,7 @@ export default function HomeStation() {
 
       {mode === 'location' && (
         <section className="home-station-content home-station-screen-location">
-          <div className="home-station-welcome"><span>LOCATION</span><h1>책 위치 변경</h1><p>위치를 선택한 다음 책 라벨을 카메라에 보여 주세요.</p></div>
+          <div className="home-station-welcome"><span>LOCATION</span><h1>책 위치 변경</h1></div>
           <div className="home-station-location-picker">
             <label htmlFor="home-station-location">이동할 위치</label>
             <select id="home-station-location" value={destination} onChange={(e) => { setDestination(e.target.value); setMessage(`선택한 위치: ${e.target.value}`); }}>
@@ -262,7 +262,7 @@ export default function HomeStation() {
               {locations.map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
             <form onSubmit={(e) => { e.preventDefault(); void saveLocation(newLocation); }}>
-              <input value={newLocation} onChange={(e) => setNewLocation(e.target.value)} maxLength={80} placeholder="새 위치 이름 (예: 책장 2단)" />
+              <input value={newLocation} onChange={(e) => setNewLocation(e.target.value)} maxLength={80} placeholder="새 위치 이름" />
               <button type="submit" disabled={!newLocation.trim()}>추가</button>
             </form>
           </div>

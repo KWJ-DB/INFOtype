@@ -190,7 +190,7 @@ function SessionDialog({ assessment, next, onClose, onSaved }: { assessment: Ass
             </select>
           </Field>
         </div>
-        <Field label="메모"><input className="input" value={memo} maxLength={300} placeholder="예: 대본 쓰기, 발표 연습" onChange={(e) => setMemo(e.target.value)} /></Field>
+        <Field label="메모"><input className="input" value={memo} maxLength={300} onChange={(e) => setMemo(e.target.value)} /></Field>
       </div>
     </Dialog>
   );

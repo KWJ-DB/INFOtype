@@ -28,7 +28,6 @@ export default function Assessments() {
       <div className="page-head">
         <div>
           <h1>수행평가·시험</h1>
-          <p>공지 사진을 올려 두고 마감일까지 준비 단계를 나눠요.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 평가 추가</button>
       </div>
@@ -125,7 +124,7 @@ export function AssessmentDialog({ assessment, onClose }: { assessment?: Assessm
           <Field label="시작일"><DateInput className="input" value={f.start_date ?? ''} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
           <Field label={f.kind === 'exam' ? '시험일' : '마감일'}><DateInput className="input" value={f.deadline ?? ''} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></Field>
         </div>
-        <Field label="공지 내용" hint="평가 기준, 준비물, 제출 방법 등. 사진 공지는 만든 뒤 올릴 수 있어요.">
+        <Field label="공지 내용">
           <textarea className="textarea" rows={5} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
         </Field>
         <label className="check"><input type="checkbox" checked={f.report_required} onChange={(e) => setF({ ...f, report_required: e.target.checked })} /> 보고서 파일이 있어야 완료 처리할 수 있어요</label>

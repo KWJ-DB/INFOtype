@@ -46,7 +46,7 @@ export default function Files() {
       <div className="page-head">
         <div>
           <h1>파일</h1>
-          <p>{data ? `${data.length}개 · ${bytes(total)}` : ' '} · 파일은 내 구글 드라이브의 "INFOtype" 폴더에 저장돼요.</p>
+          <p>{data ? `${data.length}개 · ${bytes(total)}` : ' '}</p>
         </div>
         <Segmented<'local' | 'drive'> label="파일 위치" value={source} onChange={setSource} options={[{ value: 'local', label: '올린 파일' }, { value: 'drive', label: '내 드라이브' }]} />
       </div>

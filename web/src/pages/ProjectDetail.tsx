@@ -336,7 +336,7 @@ function ShareLinkDialog({ project, onClose, onChanged }: { project: Project; on
           </>
         ) : (
           <>
-            <Field label="공유 링크" hint="링크를 아는 사람은 누구나 볼 수 있어요.">
+            <Field label="공유 링크">
               <input className="input" readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
             </Field>
             <div className="row-wrap">
@@ -344,7 +344,6 @@ function ShareLinkDialog({ project, onClose, onChanged }: { project: Project; on
               {canShare && <button type="button" className="btn" onClick={systemShare}><Share2 /> 공유</button>}
               <a className="btn btn-ghost" href={url} target="_blank" rel="noopener noreferrer">미리보기</a>
             </div>
-            <p className="small muted">공개되는 것: 이름, 아이콘, 설명, 진행률, 본문, 기록, 이 프로젝트에 올린 파일. 할 일과 메모는 공개되지 않아요. 파일은 내 구글 드라이브에서 가져오니, 드라이브 연결을 끊으면 열리지 않아요.</p>
             <div className="row-wrap">
               <button type="button" className="btn btn-sm" onClick={() => turnOn(true)}>새 링크로 바꾸기</button>
               <button type="button" className="btn btn-sm btn-danger" onClick={turnOff}>공유 끄기</button>

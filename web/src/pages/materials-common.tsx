@@ -81,7 +81,7 @@ export function FinishExtras({ units, picked, onPick, note, onNote }: { units: M
           </div>
         </div>
       )}
-      <input className="input" value={note} onChange={(e) => onNote(e.target.value)} maxLength={500} placeholder="한 줄 메모 (예: 3번 다시 보기)" aria-label="한 줄 메모" />
+      <input className="input" value={note} onChange={(e) => onNote(e.target.value)} maxLength={500} placeholder="한 줄 메모" aria-label="한 줄 메모" />
     </div>
   );
 }
@@ -219,7 +219,7 @@ export function NightMove({ info, places, onMove, onSkip, busy }: { info: WhereI
           <button key={p} type="button" role="radio" aria-checked={pick === p && !custom.trim()} onClick={() => { setPick(p); setCustom(''); }}>{p}</button>
         ))}
       </div>
-      <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="다른 곳 직접 적기 (예: 책상 서랍)" maxLength={80} />
+      <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="다른 곳 직접 적기" maxLength={80} />
       <button className="btn btn-primary btn-lg btn-block" disabled={!choice || busy} onClick={() => onMove(choice)}>{choice ? `‘${choice}’(으)로 옮기기` : '옮길 위치를 골라 주세요'}</button>
       <button className="btn btn-ghost btn-block night-move__skip" onClick={onSkip}>옮기지 않고 평소대로</button>
     </div>

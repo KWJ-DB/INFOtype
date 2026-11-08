@@ -42,7 +42,7 @@ export function ProjectTasks({ tasks }: { tasks: Pick<Task, 'id' | 'title' | 'co
   const done = tasks.length - open.length;
   return (
     <div className="embed" aria-label="연결된 할 일">
-      {!tasks.length ? <p className="small muted">이 프로젝트에 연결된 할 일이 없어요. 할 일을 만들 때 프로젝트를 골라 연결해요.</p> : (
+      {!tasks.length ? <p className="small muted">연결된 할 일이 없어요.</p> : (
         <>
           {open.slice(0, 8).map((t) => (
             <div key={t.id} className="embed-log">

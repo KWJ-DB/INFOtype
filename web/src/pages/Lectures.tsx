@@ -59,7 +59,6 @@ export default function Lectures() {
       <div className="page-head">
         <div>
           <h1>강의 다시보기</h1>
-          <p>학원에서 들은 수업 영상을 모아 두고 사이트 안에서 바로 봐요.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus /> 강의 추가</button>
       </div>
@@ -191,12 +190,12 @@ function AddLectures({ onClose, onAdded }: { onClose: () => void; onAdded: (rows
   return (
     <Dialog title="강의 추가" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="lecture-form" disabled={!links.length}>{links.length ? `${links.length}개 넣기` : '넣기'}</button></>}>
       <form id="lecture-form" className="stack" onSubmit={save}>
-        <Field label="유튜브 링크" hint="여러 개를 줄마다 붙여 넣어도 돼요. 제목은 유튜브에서 가져와요.">
+        <Field label="유튜브 링크">
           <textarea className="textarea" rows={5} value={f.links} onChange={(e) => setF({ ...f, links: e.target.value })} placeholder="https://youtu.be/…" autoFocus={!isTouch} />
         </Field>
         <div className="grid-3">
-          <Field label="학원"><input className="input" value={f.academy} onChange={(e) => setF({ ...f, academy: e.target.value })} placeholder="예: 릴라ET" /></Field>
-          <Field label="과목"><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} placeholder="예: 물리1" /></Field>
+          <Field label="학원"><input className="input" value={f.academy} onChange={(e) => setF({ ...f, academy: e.target.value })} /></Field>
+          <Field label="과목"><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></Field>
           <Field label="수업 날짜"><DateInput className="input" value={f.lecture_date} onChange={(e) => setF({ ...f, lecture_date: e.target.value })} /></Field>
         </div>
       </form>

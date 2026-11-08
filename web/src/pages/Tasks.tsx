@@ -77,7 +77,7 @@ export default function Tasks() {
       <div className="page-head">
         <div>
           <h1>할 일</h1>
-          <p>{unscheduled ? `시간이 정해지지 않은 할 일 ${unscheduled}개가 2주 안에 있어요.` : '날짜와 걸리는 시간을 적어 두면 빈 시간에 넣어 드려요.'}</p>
+          <p>{unscheduled ? `시간이 정해지지 않은 할 일 ${unscheduled}개가 2주 안에 있어요.` : ''}</p>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => setRoutinesOpen(true)}><Repeat /> 반복 숙제</button>
@@ -160,7 +160,6 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="반복 숙제" onClose={onClose}>
       <div className="stack">
-        <p className="small muted">요일을 정해 두면 그날마다 할 일이 생기고, 그날 빈 시간에 알아서 들어가요.</p>
         <form className="stack" onSubmit={async (e) => {
           e.preventDefault();
           if (await run(() => post('/api/tasks/routines', { title, weekdays: days, duration_minutes: minutes, material_ids: book }), '반복 숙제를 만들었어요.')) {

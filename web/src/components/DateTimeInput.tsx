@@ -88,7 +88,7 @@ function DigitsInput({ kind, value, onChange, className = 'input', style, requir
         value={text}
         required={required}
         disabled={disabled}
-        title={title ?? (kind === 'date' ? '숫자 6자리로 입력 (예: 261102)' : '숫자 4자리로 입력 (예: 0930)')}
+        title={title ?? (kind === 'date' ? '숫자 6자리로 입력' : '숫자 4자리로 입력')}
         aria-label={rest['aria-label']}
         aria-invalid={bad || undefined}
         onFocus={(e) => { focused.current = true; setText(kind === 'date' ? v.replace(/-/g, '').slice(2) : v.replace(':', '')); requestAnimationFrame(() => e.target.select()); }}

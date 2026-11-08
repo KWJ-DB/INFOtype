@@ -390,7 +390,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
     >
       <form id="task-form" className="stack" onSubmit={save}>
         <Field label="할 일">
-          <input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={220} autoFocus={!isTouch} placeholder="예: 2학년 수행평가 채점" />
+          <input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} required maxLength={220} autoFocus={!isTouch} />
         </Field>
         <label className="check">
           <input type="checkbox" checked={Boolean(d.all_day)} onChange={(e) => set('all_day', e.target.checked)} /> 하루 종일 하는 일 (시간에 넣지 않고 그날 위에 표시)
@@ -414,7 +414,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
           <Field label="마감일" hint={task ? '이 날까지 끝내요.' : '꼭 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.'}>
             <DateInput className="input" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} required={!task && !d.start_time} />
           </Field>
-          <Field label="걸리는 시간" hint="빈 시간에 통째로 들어가면 그대로, 아니면 나눠 넣어요.">
+          <Field label="걸리는 시간">
             <select className="select" value={d.duration_minutes} onChange={(e) => set('duration_minutes', Number(e.target.value))}>
               {[10, 15, 20, 30, 40, 45, 50, 60, 90, 120, 150, 180, 240, 300, 360].map((m) => (
                 <option key={m} value={m}>
@@ -435,7 +435,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
           <Field label="할 날 (선택)" hint="비워 두면 알아서 정해요.">
             <DateInput className="input" value={d.due_date ?? ''} onChange={(e) => set('due_date', e.target.value)} required />
           </Field>
-          <Field label="시작 시간 (선택)" hint="정해진 시간이 있을 때만 넣어요.">
+          <Field label="시작 시간 (선택)">
             <TimeInput className="input" value={d.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
           </Field>
         </div>
@@ -463,13 +463,13 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
               <Field label="시작 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_from ?? ''} onChange={(e) => set('material_page_from', e.target.value === '' ? null : Number(e.target.value))} /></Field>
               <Field label="끝 쪽"><input className="input" type="number" min={0} max={5000} value={d.material_page_to ?? ''} onChange={(e) => set('material_page_to', e.target.value === '' ? null : Number(e.target.value))} /></Field>
             </div>
-            <Field label="범위 / 단원 (선택)" hint="책·여러 쪽 프린트의 범위나 단원을 적어요. 예: 3단원, 문제 1~20번">
-              <input className="input" value={d.material_range ?? ''} onChange={(e) => set('material_range', e.target.value)} maxLength={120} placeholder="예: 3단원 · 유형 01~05" />
+            <Field label="범위 / 단원 (선택)">
+              <input className="input" value={d.material_range ?? ''} onChange={(e) => set('material_range', e.target.value)} maxLength={120} />
             </Field>
           </>}
         </div>
         <div className="grid-2">
-          <Field label="반복" hint="완료하면 다음 날짜에 새로 만들어져요.">
+          <Field label="반복">
             <select className="select" value={d.recurrence ?? ''} onChange={(e) => set('recurrence', (e.target.value || null) as Recurrence | null)}>
               <option value="">반복 안 함</option>
               {Object.entries(RECURRENCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}

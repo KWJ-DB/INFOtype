@@ -42,7 +42,6 @@ export default function Grades() {
       <div className="page-head">
         <div>
           <h1>내 성적</h1>
-          <p>평가 항목과 반영 비율, 루브릭을 정하면 환산 점수와 성취도(A–E)를 바로 계산해요.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 성적표 만들기</button>
       </div>

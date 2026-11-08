@@ -118,7 +118,6 @@ export default function SharedProject() {
           </div>
         )}
       </section>
-      <p className="tiny muted">INFOtype에서 공유한 프로젝트예요. 보기만 할 수 있어요.</p>
     </div>
   );
 }

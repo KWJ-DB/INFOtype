@@ -270,7 +270,7 @@ function Profile() {
           {avatarError && <p className="danger-text small" role="alert">{avatarError}</p>}
         </Field>
         <Field label="이름"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required /></Field>
-        <Field label="휴대전화" hint="등록할 때 쓴 번호예요. 암호화되어 보관돼요."><input className="input" value={me.phone} disabled /></Field>
+        <Field label="휴대전화"><input className="input" value={me.phone} disabled /></Field>
         <p className="tiny muted">가입 {relativeTime(me.createdAt)}</p>
         <div><button className="btn btn-primary">저장</button></div>
       </form>
@@ -299,22 +299,22 @@ function Preferences() {
     <Section title="사용 방식" desc="내 학년·반, 공부 목표, 하루 기준 시각, 빈 시간 계산 범위를 정해요.">
       <form className="stack" onSubmit={save}>
         <div className="grid-2">
-          <Field label="내 학년" hint="성적·평가·학사일정은 이 학년 것만 보여요."><select className="select" value={f.defaultSchoolYear} onChange={(e) => setF({ ...f, defaultSchoolYear: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
+          <Field label="내 학년"><select className="select" value={f.defaultSchoolYear} onChange={(e) => setF({ ...f, defaultSchoolYear: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
           <Field label="내 반"><input className="input" value={f.schoolClass} onChange={(e) => setF({ ...f, schoolClass: e.target.value })} placeholder="3" maxLength={10} /></Field>
           <Field label="지금 학기"><select className="select" value={f.defaultSemester} onChange={(e) => setF({ ...f, defaultSemester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
-          <Field label="하루가 바뀌는 시각" hint="이 시각 전까지 공부한 건 전날 기록으로 쳐요.">
+          <Field label="하루가 바뀌는 시각">
             <select className="select" value={f.dayResetHour} onChange={(e) => setF({ ...f, dayResetHour: Number(e.target.value) })}>
               {[0, 1, 2, 3, 4, 5, 6].map((h) => <option key={h} value={h}>{h === 0 ? '자정 (00:00)' : `새벽 ${h}시`}</option>)}
             </select>
           </Field>
           <Field label="하루 시작 (빈 시간 계산)"><TimeInput className="input" value={f.dayStart} onChange={(e) => setF({ ...f, dayStart: e.target.value })} /></Field>
-          <Field label="하루 끝" hint="자정을 넘겨도 돼요. 예: 02:00이면 새벽 2시까지"><TimeInput className="input" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
-          <Field label="일정 사이 이동 시간" hint="모든 일정 앞뒤로 비워 두고, 할 일도 그만큼 띄워서 넣어요.">
+          <Field label="하루 끝"><TimeInput className="input" value={f.dayEnd} onChange={(e) => setF({ ...f, dayEnd: e.target.value })} /></Field>
+          <Field label="일정 사이 이동 시간">
             <select className="select" value={f.travelBufferMinutes} onChange={(e) => setF({ ...f, travelBufferMinutes: Number(e.target.value) })}>
               {[0, 5, 10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m ? `${m}분` : '없음'}</option>)}
             </select>
           </Field>
-          <Field label="밤에 집 가는 시간" hint="이 시각에 출발해서 걸리는 만큼 '귀가'로 잡고, 그 뒤엔 할 일을 넣지 않아요. 비우면 안 넣어요.">
+          <Field label="밤에 집 가는 시간">
             <div className="row">
               <TimeInput className="input" value={f.homeTripAt} onChange={(e) => setF({ ...f, homeTripAt: e.target.value })} style={{ width: 130 }} />
               <select className="select" value={f.homeTripMinutes} onChange={(e) => setF({ ...f, homeTripMinutes: Number(e.target.value) })} style={{ width: 110 }}>
@@ -322,22 +322,22 @@ function Preferences() {
               </select>
             </div>
           </Field>
-          <Field label="저녁 시간" hint="17:30부터 비는 첫 30분을 저녁으로 잡아요.">
+          <Field label="저녁 시간">
             <SwitchRow checked={f.autoPlaceNextDay} onChange={(v) => setF({ ...f, autoPlaceNextDay: v })}>할 일 자동 배치는 내일부터 (오늘 마감인 건 오늘)</SwitchRow>
             <SwitchRow checked={f.materialTasks} onChange={(v) => setF({ ...f, materialTasks: v })}>자료함 오늘 분량을 할 일로 자동 추가</SwitchRow>
             <SwitchRow checked={f.autoDinner} onChange={(v) => setF({ ...f, autoDinner: v })}>매일 저녁 30분 자동으로 넣기</SwitchRow>
           </Field>
         </div>
         <div className="grid-2">
-          <Field label="하루 공부 목표" hint="공부 기록과 오늘 화면에 쓰여요.">
+          <Field label="하루 공부 목표">
             <select className="select" value={f.dailyStudyGoal} onChange={(e) => setF({ ...f, dailyStudyGoal: Number(e.target.value) })}>
               {[60, 90, 120, 180, 240, 300, 360, 480, 600].map((m) => <option key={m} value={m}>{m / 60}시간</option>)}
             </select>
           </Field>
-          <Field label="내 분반 이름" hint="학교 시간표엔 '기가'처럼만 나와요. 쉼표로 구분해 '기가=기가A, 영어=영어B'처럼 적으면 시간표에 내 이름으로 보여요."><input className="input" value={f.aliases} placeholder="기가=기가A, 영어=영어B" onChange={(e) => setF({ ...f, aliases: e.target.value })} /></Field>
+          <Field label="내 분반 이름"><input className="input" value={f.aliases} placeholder="기가=기가A, 영어=영어B" onChange={(e) => setF({ ...f, aliases: e.target.value })} /></Field>
           <Field label="과목" hint="쉼표로 구분."><input className="input" value={f.subjects} onChange={(e) => setF({ ...f, subjects: e.target.value })} /></Field>
         </div>
-        <Field label="프로젝트 분류" hint="쉼표로 구분해요. 예: 학교, 개인, 가족"><input className="input" value={f.projectCategories} onChange={(e) => setF({ ...f, projectCategories: e.target.value })} /></Field>
+        <Field label="프로젝트 분류"><input className="input" value={f.projectCategories} onChange={(e) => setF({ ...f, projectCategories: e.target.value })} /></Field>
         <div><button className="btn btn-primary">저장</button></div>
       </form>
     </Section>
@@ -361,10 +361,10 @@ function Notifications() {
             <SwitchRow checked={daily} onChange={(v) => setDaily(v)}>매일 알림 받기</SwitchRow>
             <div className="row-wrap">
               <Field label="새벽 (그날 일정)"><TimeInput className="input" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
-              <Field label="아침 (그날 일정)" hint="비우면 아침 알림은 안 보내요."><TimeInput className="input" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+              <Field label="아침 (그날 일정)"><TimeInput className="input" value={morning} onChange={(e) => setMorning(e.target.value)} style={{ maxWidth: 160 }} /></Field>
             </div>
             <div className="row-wrap">
-              <Field label="저녁 (내일 마감 알림)" hint="내일까지인 마감이 있을 때만 보내요. 비우면 안 보내요."><TimeInput className="input" value={deadline} onChange={(e) => setDeadline(e.target.value)} style={{ maxWidth: 160 }} /></Field>
+              <Field label="저녁 (내일 마감 알림)"><TimeInput className="input" value={deadline} onChange={(e) => setDeadline(e.target.value)} style={{ maxWidth: 160 }} /></Field>
             </div>
             <SwitchRow checked={weekly} onChange={(v) => setWeekly(v)}>일요일 밤 주간 정리 받기 (공부 시간, 끝낸 할 일, 다음 주 마감)</SwitchRow>
             {settings.kakaoLast && (
@@ -429,7 +429,7 @@ function Connections() {
   return (
     <>
       <section className="panel panel-flush">
-        <div className="panel-head"><div><h2>계정 연결</h2><p className="tiny muted">인증 정보는 서버에서 AES-256으로 암호화해 보관해요. 비밀번호 대신 앱 전용 암호나 OAuth만 사용해요.</p></div></div>
+        <div className="panel-head"><div><h2>계정 연결</h2></div></div>
         {rows.map((r) => (
           <div key={r.key}>
             <div className="connection">
@@ -473,16 +473,15 @@ function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav
       <form id="cred-form" className="stack" onSubmit={submit}>
         {kind === 'greenlamp' ? (
           <>
-            <p className="small muted">greenlamp.kr 아이디로 로그인해서 이용정보의 "어제 학습시간"을 매일 공부 기록에 넣어요. 처음 연결하면 이용 시작일부터 어제 전까지는 총 학습시간을 날짜별로 나눠 넣어요. 비밀번호는 암호화해서 보관해요.</p>
             <Field label="그린램프 아이디"><input className="input" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></Field>
             <Field label="비밀번호"><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="current-password" /></Field>
           </>
         ) : kind === 'apple_calendar' ? (
-          <Field label="공개 캘린더 링크" hint="캘린더 앱 → 캘린더 정보 → ‘공개 캘린더’를 켜고 링크를 복사해요. webcal:// 링크도 돼요."><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="webcal://p00-caldav.icloud.com/published/2/…" /></Field>
+          <Field label="공개 캘린더 링크"><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="webcal://p00-caldav.icloud.com/published/2/…" /></Field>
         ) : (
           <>
             <Field label="Apple ID 이메일"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></Field>
-            <Field label="앱 전용 암호" hint="account.apple.com → 로그인 및 보안 → 앱 전용 암호에서 만들어요. Apple ID 비밀번호가 아니에요."><input className="input" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="off" placeholder="xxxx-xxxx-xxxx-xxxx" /></Field>
+            <Field label="앱 전용 암호"><input className="input" value={pw} onChange={(e) => setPw(e.target.value)} required autoComplete="off" placeholder="xxxx-xxxx-xxxx-xxxx" /></Field>
           </>
         )}
       </form>
@@ -529,7 +528,6 @@ function IcloudCalendarPanel() {
         </div>
       </div>
       <div className="stack-sm">
-        <p className="small muted">INFOtype는 iCloud에 직접 쓰지 않아요. 모든 일정은 아래 ‘구독 주소’로 Apple 캘린더에 보여요. 예전에 INFOtype가 iCloud에 써 둔 일정이 두 번씩 보이면 지워 주세요.</p>
         <div><button className="btn btn-sm" onClick={async () => {
           if (!(await confirm({ title: '예전에 보낸 일정을 지울까요?', body: 'INFOtype가 예전에 iCloud 캘린더에 직접 써 둔 일정만 지워요. 내가 Apple 캘린더에서 만든 일정은 그대로예요.', confirm: '지우기', danger: true }))) return;
           const r = await run(() => post<{ message: string }>('/api/calendar/icloud/cleanup'));
@@ -548,19 +546,19 @@ function CalendarFeed() {
   return (
     <Section title="캘린더 내보내기·가져오기" desc="수업, 점심·저녁, 귀가, 고정·변동 일정, 할 일, 수행평가, 학사일정까지 전부 Apple·Google 캘린더에서 구독해요. 내 Apple 캘린더에 이미 있는 일정은 두 번 보이지 않게 빼요. 15분마다 새로 고쳐져요.">
       <div className="stack">
-        <Field label="구독 주소" hint="이 주소를 아는 사람은 일정을 볼 수 있어요. 노출되면 새 주소로 바꿔 주세요.">
+        <Field label="구독 주소">
           <div className="row">
             <input className="input" readOnly value={data?.url ?? ''} onFocus={(e) => e.target.select()} />
             <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url); toast('복사했어요.'); } }}><Copy /></button>
           </div>
         </Field>
-        <Field label="위젯·애플워치용 주소" hint="단축어에서 ‘URL의 콘텐츠 가져오기’ → ‘빠른 보기’(이미지)로 이어 주세요. 지금 수업, 다음 일정, 급식, 할 일이 카드 이미지로 나와요. 글자로 받으려면 주소 끝을 .html이나 .txt로 바꾸세요. 주소 끝을 .live로 바꿔 사파리에서 열고 ‘홈 화면에 추가’하면 초 단위로 줄어드는 화면이 돼요(폰·아이패드). 구독 주소와 같은 비밀이라 노출되면 ‘주소 바꾸기’를 눌러 주세요.">
+        <Field label="위젯·애플워치용 주소">
           <div className="row">
             <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.png') : ''} onFocus={(e) => e.target.select()} />
             <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.png')); toast('복사했어요.'); } }}><Copy /></button>
           </div>
         </Field>
-        <Field label="빠른 시간표 (아이폰 홈 화면용)" hint="사파리에서 열고 공유 → ‘홈 화면에 추가’를 누르면 앱처럼 바로 열려요. 로그인 없이 오늘 일정, 급식, 이번 주 시간표, 내일 일정이 보여요. 구독 주소와 같은 비밀이에요.">
+        <Field label="빠른 시간표 (아이폰 홈 화면용)">
           <div className="row">
             <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.week') : ''} onFocus={(e) => e.target.select()} />
             <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.week')); toast('복사했어요.'); } }}><Copy /></button>

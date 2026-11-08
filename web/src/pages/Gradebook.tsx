@@ -142,7 +142,6 @@ export default function GradebookPage() {
         <div className="panel"><Empty title="점수를 넣을 행이 없어요" action={<button className="btn btn-sm" onClick={() => run(() => post<GradebookFull>(`/api/gradebooks/${book.id}/students`, { name: '나', number: 1 })).then((r) => r && apply(r))}>내 점수 행 만들기</button>} /></div>
       ) : (
         <>
-          <p className="tiny muted">점수를 입력하고 Enter를 누르면 저장돼요. 루브릭 항목은 칸을 눌러 단계를 골라요.</p>
           <div className="sheet-wrap">
             <table className="sheet" ref={table}>
               <thead>
@@ -274,23 +273,23 @@ function ItemDialog({ bookId, item, onSaved, onClose }: { bookId: string; item: 
           <Field label="종류"><select className="select" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as GradeItem['kind'] })}><option value="written">지필</option><option value="performance">수행</option></select></Field>
           <Field label="반영 비율 (%)"><input className="input" type="number" min={0} max={100} step="0.1" value={f.weight} onChange={(e) => setF({ ...f, weight: Number(e.target.value) })} required /></Field>
         </div>
-        <Field label="수행평가·시험 연결" hint="연결하면 수행평가 탭에서 넣은 점수가 여기에도 들어가고, 여기서 넣은 점수도 그쪽에 들어가요. (나 혼자 쓰는 성적표만)">
+        <Field label="수행평가·시험 연결">
           <select className="select" value={f.assessment_id ?? ''} onChange={(e) => setF({ ...f, assessment_id: e.target.value || null })}>
             <option value="">연결 안 함</option>
             {(assessments ?? []).map((a) => <option key={a.id} value={a.id}>{a.school_year}-{a.semester} · {a.subject ? `${a.subject} · ` : ''}{a.title}</option>)}
           </select>
         </Field>
-        {!rubric.length && <Field label="만점" hint="입력한 점수 ÷ 만점 × 반영 비율로 환산해요."><input className="input" type="number" min={0.01} step="0.01" value={f.max_score} onChange={(e) => setF({ ...f, max_score: Number(e.target.value) })} required /></Field>}
+        {!rubric.length && <Field label="만점"><input className="input" type="number" min={0.01} step="0.01" value={f.max_score} onChange={(e) => setF({ ...f, max_score: Number(e.target.value) })} required /></Field>}
         <div className="stack-sm">
           <div className="between">
             <span className="label">루브릭 {rubric.length > 0 && <span className="muted">· 만점 {rubricMax}점</span>}</span>
             <button type="button" className="btn btn-sm" onClick={() => setRubric([...rubric, { criterion: '', levels: [{ label: '상', points: 10 }, { label: '중', points: 7 }, { label: '하', points: 4 }] }])}><Plus /> 평가 기준</button>
           </div>
-          {!rubric.length && <p className="tiny muted">기준별 단계(상·중·하 등)를 정하면, 점수 대신 단계를 골라 채점할 수 있어요.</p>}
+          {!rubric.length && <p className="small muted">루브릭이 없어요.</p>}
           {rubric.map((c, i) => (
             <div key={i} className="panel panel-pad stack-sm">
               <div className="row">
-                <input className="input input-sm grow" value={c.criterion} onChange={(e) => setCrit(i, { criterion: e.target.value })} placeholder={`평가 기준 ${i + 1} (예: 알고리즘 설계)`} required aria-label="평가 기준" />
+                <input className="input input-sm grow" value={c.criterion} onChange={(e) => setCrit(i, { criterion: e.target.value })} placeholder={`평가 기준 ${i + 1}`} required aria-label="평가 기준" />
                 <button type="button" className="icon-btn sm" onClick={() => setRubric(rubric.filter((_, j) => j !== i))} aria-label="기준 삭제"><Trash2 /></button>
               </div>
               <div className="row-wrap">

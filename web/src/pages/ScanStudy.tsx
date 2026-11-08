@@ -677,7 +677,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
           })}
         </div>
       )}
-      <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
+      <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
       <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim())}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 저장</MorphLabel></button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));

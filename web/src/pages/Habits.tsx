@@ -27,7 +27,7 @@ export default function Habits() {
       <div className="page-head">
         <div>
           <h1>습관</h1>
-          <p>{data?.habits.length ? `오늘 ${doneCount}/${data.habits.length}개 했어요.` : '매일 하고 싶은 작은 일을 적어 두고, 하나씩 체크해요.'}</p>
+          <p>{data?.habits.length ? `오늘 ${doneCount}/${data.habits.length}개 했어요.` : ''}</p>
         </div>
       </div>
 

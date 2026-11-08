@@ -84,7 +84,6 @@ export default function Supplies() {
       <div className="page-head">
         <div>
           <h1>준비물</h1>
-          <p>스카에서 오늘 이따 쓸 것과 다음 등교일 것을 한 번에 챙겨요.</p>
         </div>
       </div>
 
@@ -111,7 +110,7 @@ export default function Supplies() {
           </Field>
           {type === 'material' ? (
             <>
-              <Field label={`자료 고르기${picked.length ? ` · ${picked.length}개` : ''}`} hint="여러 개 고를 수 있어요. 챙길 때 하나씩 찍어요">
+              <Field label={`자료 고르기${picked.length ? ` · ${picked.length}개` : ''}`}>
                 <div className="supply-pick">
                   <label className="supply-pick__search"><Search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="자료 이름·과목·코드 검색" /></label>
                   <div className="supply-pick__list">
@@ -143,7 +142,7 @@ export default function Supplies() {
               ? <select className="select" value={academy} onChange={(e) => setAcademy(e.target.value)}><option value="">고르세요</option>{academyNames.map((n) => <option key={n} value={n}>{n}</option>)}</select>
               : <input className="input" value={academy} onChange={(e) => setAcademy(e.target.value)} placeholder="수학 학원" maxLength={40} />}
           </Field>}
-          {when === 'weekday' && <Field label="반복 요일" hint="고른 요일마다 그 전날 챙길 것으로 떠요">
+          {when === 'weekday' && <Field label="반복 요일">
             <div className="supply-days">{['일', '월', '화', '수', '목', '금', '토'].map((d, i) => <button key={d} type="button" aria-pressed={days.includes(i)} onClick={() => setDays((o) => o.includes(i) ? o.filter((x) => x !== i) : [...o, i])}>{d}</button>)}</div>
           </Field>}
           {when === 'date' && <Field label="날짜 (한 번만)"><DateInput className="input" value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
