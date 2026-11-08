@@ -13,7 +13,7 @@ import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
 import { PageIcon } from './PageIcon';
 import { PullToRefresh } from './PullToRefresh';
-import { TabBar } from 'glisse';
+import { Glass, TabBar } from 'glisse';
 import 'glisse/styles.css';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
@@ -145,6 +145,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="주 메뉴">
+        <Glass className="chrome-glass" aria-hidden />
         <Link to="/" className="brand brand-link" aria-label="INFOtype 홈으로">
           <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
           <span className="brand-name">INFOtype</span>
@@ -181,6 +182,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="mobile-top">
+        <Glass className="chrome-glass" aria-hidden />
         <Link to="/" className="brand brand-link" style={{ padding: 0 }} aria-label="INFOtype 홈으로">
           <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
           INFOtype

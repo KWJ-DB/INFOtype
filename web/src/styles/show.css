@@ -1846,3 +1846,54 @@ html body .lg-input input, html body .lg-input input:focus { background: transpa
 .gtabbar .lg-tab-bar-glass { background-color: rgba(255, 255, 255, .78) !important; box-shadow: 0 10px 30px -12px rgba(16, 16, 24, .35); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .gtabbar .lg-tab-bar-glass { background-color: rgba(30, 30, 34, .78) !important; } }
 :root[data-theme='dark'] .gtabbar .lg-tab-bar-glass { background-color: rgba(30, 30, 34, .78) !important; }
+
+/* ================= Apple-app feel everywhere (phone, iPad, computer) ================= */
+/* System font first (SF Pro on Apple devices), Pretendard elsewhere */
+html body { letter-spacing: -0.01em; }
+/* Apple devices (WebKit): the system font, as in Apple's own apps. Everywhere else stays on Pretendard. */
+@supports (font: -apple-system-body) {
+  html body, html body button, html body input, html body select, html body textarea { font-family: -apple-system, 'Apple SD Gothic Neo', 'Pretendard Variable', Pretendard, sans-serif !important; }
+}
+/* iOS grouped background */
+:root { --ios-bg: #f2f2f7; --ios-card: #ffffff; --ios-sep: rgba(60, 60, 67, .12); --ios-label2: rgba(60, 60, 67, .6); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --ios-bg: #000; --ios-card: #1c1c1e; --ios-sep: rgba(84, 84, 88, .55); --ios-label2: rgba(235, 235, 245, .6); } }
+:root[data-theme='dark'] { --ios-bg: #000; --ios-card: #1c1c1e; --ios-sep: rgba(84, 84, 88, .55); --ios-label2: rgba(235, 235, 245, .6); }
+html body .shell { background: var(--ios-bg) !important; }
+/* Glass chrome: sidebar and phone/iPad top bar are real glisse glass (refraction rim, light follows the pointer) */
+html body aside.sidebar, html body .mobile-top { position: relative; isolation: isolate; background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
+html body aside.sidebar { position: sticky; }
+html body .mobile-top { position: sticky !important; }
+.chrome-glass { position: absolute !important; inset: 0; z-index: -1; border-radius: inherit; --lg-blur: 22px; }
+html body aside.sidebar .chrome-glass { border-radius: 28px; }
+html body .mobile-top .chrome-glass { border-radius: 0; }
+/* Large titles (iOS) */
+html body .page-head h1, html body .hello h1 { font-size: clamp(28px, 4vw, 34px) !important; font-weight: 700 !important; letter-spacing: -0.03em !important; }
+/* Inset grouped cards: white on grouped grey, no glass blur needed (cheaper) */
+html body .panel, html body .hello, html body .home-more > *:not(.panel):not(script), html body .scan-card, html body .card {
+  background: var(--ios-card) !important; border-radius: 22px !important;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .02), 0 8px 24px -18px rgba(0, 0, 0, .18) !important;
+}
+html body .panel-head { border-bottom: .5px solid var(--ios-sep) !important; }
+html body .panel-head h2, html body .panel-head h3 { font-size: 20px !important; font-weight: 700 !important; letter-spacing: -0.02em; }
+html body .task, html body .row-item, html body .list > * { border-bottom-color: var(--ios-sep) !important; }
+html body .muted, html body .small.muted { color: var(--ios-label2) !important; }
+/* Buttons: glass capsules; primary = filled capsule */
+html body .btn:not(.btn-primary):not(.btn-danger):not(.btn-ghost) {
+  border-radius: 999px !important; background: rgba(120, 120, 128, .12) !important; box-shadow: none !important; color: var(--blue) !important; font-weight: 600;
+}
+html body .btn:not(.btn-primary):not(.btn-danger):not(.btn-ghost) svg { color: var(--blue) !important; }
+html body .btn-primary { border-radius: 999px !important; font-weight: 600; }
+html body .icon-btn { border-radius: 999px !important; background: rgba(120, 120, 128, .12) !important; color: var(--blue) !important; }
+/* Inputs: iOS filled fields */
+html body .input, html body .select, html body .textarea { background: rgba(120, 120, 128, .12) !important; border-radius: 12px !important; }
+/* Dialogs: iOS sheets with glass */
+html body .dialog { border-radius: 26px !important; background: color-mix(in srgb, var(--ios-card) 86%, transparent) !important; -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); }
+@media (max-width: 640px) { html body .dialog { border-radius: 26px 26px 0 0 !important; } }
+html body .overlay, html body .dialog-backdrop, html body .backdrop { background: rgba(0, 0, 0, .28) !important; }
+/* Sidebar: SF-style rows */
+html body .sidebar .nav-group .nav-title { font-size: 13px; font-weight: 600 !important; color: var(--ios-label2) !important; text-transform: none; }
+/* iPad and computer get the same glass tab bar when there is no sidebar; computer keeps the glass sidebar */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .gtabbar { left: 50%; right: auto; transform: translateX(-50%); width: min(560px, calc(100vw - 48px)); bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .gtabbar .lg-tab-bar { --lg-tab-width: calc(min(560px, 100vw - 48px) / 5 - 2px); }
+}
