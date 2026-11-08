@@ -126,16 +126,18 @@ export function Dialog({
     };
   }, []);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const [closing, setClosing] = useState(false);
+  const close = () => { if (closing) return; setClosing(true); setTimeout(() => closeRef.current(), 200); };
   const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
   useSheetDrag(ref, onClose, { enabled: dismissable && isPhone, dim: overlayRef });
   return createPortal(
-    <div ref={overlayRef} className={`overlay ${overlayClassName}`} onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
-      <div ref={ref} className={`dialog ${size ? `dialog-${size}` : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div ref={overlayRef} className={`overlay ${overlayClassName}${closing ? ' is-closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && dismissable && close()}>
+      <div ref={ref} className={`${closing ? 'is-closing ' : ''}dialog ${size ? `dialog-${size}` : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         {isPhone && dismissable && <span className="sheet-grabber" aria-hidden />}
         <div className="dialog-head">
           <h2 id={titleId}>{title}</h2>
           {dismissable && (
-            <button className="icon-btn" onClick={onClose} aria-label="닫기">
+            <button className="icon-btn" onClick={close} aria-label="닫기">
               <X />
             </button>
           )}

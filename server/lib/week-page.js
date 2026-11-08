@@ -193,12 +193,16 @@ ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul c
 <a class="on" href="" aria-current="page" data-tab="week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>시간표</a>
 <a href="${esc(scanHref)}" data-tab="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>스캔</a>
 </nav><script>
-(function(){var pane=document.getElementById('scanPane');var tabs=document.querySelectorAll('.tabs a[data-tab]');var scanUrl=document.querySelector('.tabs a[data-tab=scan]').href;
+(function(){var pane=document.getElementById('scanPane');var tabs=document.querySelectorAll('.tabs a[data-tab]');var scanUrl=document.querySelector('.tabs a[data-tab=scan]').href;var frame=null,want=false;
+function cam(on){if(frame&&frame.contentWindow)frame.contentWindow.postMessage({type:'infotype:cam',on:on},location.origin);}
+function make(){if(frame)return;frame=document.createElement('iframe');frame.src=scanUrl+(scanUrl.indexOf('?')<0?'?':'&')+'embed=1&idle=1';frame.allow='camera; microphone; autoplay; clipboard-write';frame.title='스캔';pane.appendChild(frame);}
 function show(t){tabs.forEach(function(a){var on=a.dataset.tab===t;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-if(t==='scan'){pane.hidden=false;if(!pane.firstChild){var f=document.createElement('iframe');f.src=scanUrl+(scanUrl.indexOf('?')<0?'?':'&')+'embed=1';f.allow='camera; microphone; autoplay; clipboard-write';f.title='스캔';pane.appendChild(f);}requestAnimationFrame(function(){pane.classList.add('in');});document.body.classList.add('scanning');}
-else{pane.classList.remove('in');document.body.classList.remove('scanning');setTimeout(function(){if(!pane.classList.contains('in')){pane.hidden=true;pane.innerHTML='';}},320);}}
+if(t==='scan'){make();want=true;pane.hidden=false;requestAnimationFrame(function(){pane.classList.add('in');});document.body.classList.add('scanning');cam(true);}
+else{want=false;cam(false);pane.classList.remove('in');document.body.classList.remove('scanning');document.body.classList.remove('pane-overlay');setTimeout(function(){if(!pane.classList.contains('in'))pane.hidden=true;},320);}}
 tabs.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();show(a.dataset.tab);});});
-window.addEventListener('message',function(e){if(e.origin!==location.origin)return;if(e.data==='infotype:week')show('week');if(e.data&&e.data.type==='infotype:overlay'){document.body.classList.toggle('pane-overlay',!!e.data.open);}});
+window.addEventListener('message',function(e){if(e.origin!==location.origin)return;var d=e.data;if(d==='infotype:week')show('week');if(d&&d.type==='infotype:ready')cam(want);if(d&&d.type==='infotype:overlay')document.body.classList.toggle('pane-overlay',!!d.open&&want);});
+var idle=window.requestIdleCallback||function(f){return setTimeout(f,1200);};idle(function(){pane.hidden=true;make();});
+document.addEventListener('visibilitychange',function(){if(document.hidden)cam(false);else if(want)cam(true);});
 })();
 </script><script>
 (function(){var box=document.getElementById('now');var B=[];try{B=JSON.parse(box.dataset.blocks||'[]')}catch(e){}

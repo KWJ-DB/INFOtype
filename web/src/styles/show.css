@@ -2100,7 +2100,7 @@ html body .dialog > .sheet-grabber { margin-top: 2px; }
 .quick-sheet__card > .sheet-grabber { margin: 0 auto 6px; }
 .done-sheet__card, .quick-sheet__card, .focus-end__card, html body .dialog { will-change: transform; }
 @media (max-width: 640px) { html body .dialog { background: var(--ios-card) !important; -webkit-backdrop-filter: none; backdrop-filter: none; } }
-.focus-hw { margin-top: 10px; padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .85); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.focus-hw { order: -1; margin: 0 0 6px; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .8); font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
 
 /* After a scan: Apple-style detail card */
 html body .scan-result { display: grid; gap: 14px; padding: 18px !important; border-radius: 26px !important; background: var(--ios-card) !important; box-shadow: 0 10px 30px -22px rgba(0, 0, 0, .25) !important; animation: iosPage .4s var(--ios-ease) both; }
@@ -2160,3 +2160,15 @@ html body .toasts { z-index: 1300 !important; }
 html body .btn.run-pause.is-paused, html body .btn.run-pause.is-paused:not(.btn-primary) { background: var(--blue) !important; color: #fff !important; }
 html body .sitting-bar.is-paused .sitting-dot { background: #ff9f0a !important; animation: none !important; }
 html body .sitting-bar.is-paused .sitting-clock { animation: pausedBlink 1.6s ease-in-out infinite; }
+
+/* Closing: sheets slide back down, dialogs shrink and fade, the dim fades (instead of vanishing) */
+html body .overlay.is-closing { animation: dimOut .2s ease forwards !important; }
+html body .dialog.is-closing { animation: dialogOut .2s var(--ios-ease) forwards !important; }
+@keyframes dialogOut { to { opacity: 0; transform: scale(.96); } }
+@media (max-width: 640px) { html body .dialog.is-closing { animation: sheetOut .22s var(--ios-ease) forwards !important; } }
+@keyframes sheetOut { to { transform: translate3d(0, 100%, 0); } }
+/* Opening, a touch more refined: dialogs rise slightly as they scale in; sheets keep the iOS spring */
+@media (min-width: 641px) { html body .dialog:not(.is-closing) { animation: dialogIn2 .42s var(--ios-spring) both !important; } }
+@keyframes dialogIn2 { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.97); } }
+@media (max-width: 640px) { html body .dialog:not(.is-closing) { animation: sheetUp .5s var(--ios-spring) both !important; } }
+.scan-cam-idle { aspect-ratio: 1; width: 100%; border-radius: 24px; background: #0f131c; }

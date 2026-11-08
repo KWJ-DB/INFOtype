@@ -24,7 +24,7 @@ if (EMBED) {
 }
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 import { elapsedSec, pausedLocally } from './materials-common';
-import { addDays, shortDate, todayKST } from '../lib/format';
+import { homeworkLine } from '../components/PadTimer';
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
 
@@ -188,6 +188,14 @@ function PadView({ token }: { token?: string }) {
 }
 
 function ScanFlow({ linked }: { linked: boolean }) {
+  const [camOn, setCamOn] = useState(() => !(EMBED && new URLSearchParams(window.location.search).get('idle') === '1'));
+  useEffect(() => {
+    if (!EMBED) return;
+    const on = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.type === 'infotype:cam') setCamOn(Boolean(e.data.on)); };
+    window.addEventListener('message', on);
+    window.parent?.postMessage({ type: 'infotype:ready' }, window.location.origin);
+    return () => window.removeEventListener('message', on);
+  }, []);
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   const toast = useToast();
@@ -376,7 +384,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
           onBack={() => { setPickFrom(null); setScanKey((k) => k + 1); }} />
       ) : (
         <div className="scan-alt">
-          <Scanner key={scanKey} onCode={onCode} hint="책이나 프린트의 바코드·QR을 비춰 주세요. 찍히면 바로 보여요." />
+          {camOn ? <Scanner key={scanKey} onCode={onCode} hint="" /> : <div className="scan-cam-idle" aria-hidden />}
         </div>
       )}
     </div>
@@ -467,10 +475,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const [pageText, setPageText] = useState('');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const { data: hwNow } = useQuery({ queryKey: ['material-homework', active.material_id], queryFn: () => client.homework(active.material_id), refetchInterval: 30000, refetchIntervalInBackground: false });
-  const hwTask = hwNow ? hwNow.registered ?? hwNow.current ?? hwNow.open?.[0] ?? null : null;
-  const hwLine = hwTask && (hwTask.material_page_from != null || hwTask.material_page_to != null)
-    ? `숙제 ${hwTask.material_page_from ?? hwTask.material_page_to}–${hwTask.material_page_to ?? hwTask.material_page_from}${round ? '회' : '쪽'} · ${hwTask.due_date === todayKST() ? '오늘까지' : hwTask.due_date === addDays(todayKST(), 1) ? '내일까지' : `${shortDate(hwTask.due_date)}까지`}`
-    : '';
+  const hwLine = homeworkLine(hwNow);
   const paused = Boolean(active.paused_at);
   const sec = elapsedSec(active, now);
   const pausing = false;

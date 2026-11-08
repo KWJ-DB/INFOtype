@@ -31,6 +31,9 @@ export function setPadTimer(on: boolean) {
  */
 export function PadTimerHost() {
   const qc = useQueryClient();
+  const activeId = qc.getQueryData<{ material_id?: string } | null>(['material-active'])?.material_id;
+  const { data: hwNow } = useQuery({ queryKey: ['material-homework', activeId], queryFn: () => get<{ registered?: HwT | null; current?: HwT | null; open?: HwT[] }>(`/api/materials/${activeId}/homework`), enabled: Boolean(activeId), staleTime: 30_000 });
+  const hwLine = homeworkLine(hwNow);
   const navigate = useNavigate();
   const [on, setOn] = useState(padTimerOn);
   useEffect(() => { const f = () => setOn(padTimerOn()); window.addEventListener('infotype:pad-timer', f); return () => window.removeEventListener('infotype:pad-timer', f); }, []);
@@ -63,6 +66,7 @@ export function PadTimerHost() {
     <FocusMode
       title={active.title}
       startedAt={exam?.started_at ?? active.started_at}
+      subtitle={hwLine}
       pausedAt={exam ? null : active.paused_at ?? null}
       pausedSeconds={exam ? 0 : active.paused_seconds ?? 0}
       onPause={exam ? undefined : () => {
@@ -91,4 +95,15 @@ export function PadTimerHost() {
       }}
     />
   );
+}
+
+type HwT = { title: string; due_date: string; material_page_from?: number | null; material_page_to?: number | null };
+export function homeworkLine(hw: { registered?: HwT | null; current?: HwT | null; open?: HwT[] } | undefined | null) {
+  const t = hw ? hw.registered ?? hw.current ?? hw.open?.[0] ?? null : null;
+  if (!t) return '';
+  const today = new Date(Date.now() - 4 * 3600e3 + 9 * 3600e3).toISOString().slice(0, 10);
+  const tm = new Date(Date.parse(today) + 86400e3).toISOString().slice(0, 10);
+  const due = t.due_date === today ? '오늘까지' : t.due_date === tm ? '내일까지' : `${Number(t.due_date.slice(5, 7))}/${Number(t.due_date.slice(8, 10))}까지`;
+  const range = t.material_page_from != null || t.material_page_to != null ? `${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}쪽` : t.title.replace(/^.*?숙제 · /, '');
+  return `숙제 ${range} · ${due}`;
 }
