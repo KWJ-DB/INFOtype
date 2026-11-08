@@ -15,12 +15,14 @@ import { mockLimit } from '../lib/mockLimits';
 const EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
 if (EMBED) document.documentElement.classList.add('is-embed');
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
+import { elapsedSec } from './materials-common';
 import { addDays, shortDate, todayKST } from '../lib/format';
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
 
 type Client = {
   active: () => Promise<Active | null>;
+  pause: (paused: boolean) => Promise<{ ok: boolean; active: Active | null }>;
   lookup: (code: string) => Promise<Material>;
   history: (id: string) => Promise<Sitting[]>;
   start: (id: string, useTimeLimit?: boolean) => Promise<unknown>;
@@ -55,6 +57,7 @@ function makeClient(token?: string): Client {
   if (!token) {
     return {
       active: () => get<Active | null>('/api/materials/active'),
+      pause: (paused) => post('/api/materials/active/pause', { paused }),
       lookup: (code) => get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`),
       history: (id) => get<Sitting[]>(`/api/materials/${id}/history`),
       start: (id, useTimeLimit = false) => post(`/api/materials/${id}/start`, { use_time_limit: useTimeLimit }),
@@ -88,6 +91,7 @@ function makeClient(token?: string): Client {
   };
   return {
     active: () => call<Active | null>({ action: 'active' }),
+    pause: (paused) => call({ action: 'pause', paused }),
     lookup: (code) => call<Material>({ action: 'lookup', code }),
     history: (id) => call<Sitting[]>({ action: 'history', id }),
     start: (id, useTimeLimit = false) => call({ action: 'start', id, use_time_limit: useTimeLimit }),
@@ -459,7 +463,18 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const hwLine = hwTask && (hwTask.material_page_from != null || hwTask.material_page_to != null)
     ? `숙제 ${hwTask.material_page_from ?? hwTask.material_page_to}–${hwTask.material_page_to ?? hwTask.material_page_from}${round ? '회' : '쪽'} · ${hwTask.due_date === todayKST() ? '오늘까지' : hwTask.due_date === addDays(todayKST(), 1) ? '내일까지' : `${shortDate(hwTask.due_date)}까지`}`
     : '';
-  const sec = Math.max(0, Math.floor((now - Date.parse(active.started_at)) / 1000));
+  const paused = Boolean(active.paused_at);
+  const sec = elapsedSec(active, now);
+  const [pausing, setPausing] = useState(false);
+  async function togglePause() {
+    setPausing(true);
+    try {
+      const r = await client.pause(!paused);
+      if (r?.active) qc.setQueryData(['material-active'], r.active);
+      void qc.invalidateQueries({ queryKey: ['material-active'] });
+      navigator.vibrate?.(10);
+    } finally { setPausing(false); }
+  }
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
   // Signed-in and token-based scanners both receive this server-authoritative clock.
@@ -539,15 +554,16 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       <div className="run-head">
         <MatThumb m={{ kind: active.kind, title: active.title, subject: active.subject ?? '', cover_url: active.cover_url ?? '' }} />
         <div className="run-head__txt"><b>{active.title}</b><small>{[active.subject, isBook && active.page_from != null ? (round ? `${active.page_from + 1}회째` : `p.${active.page_from}부터`) : null].filter(Boolean).join(' · ') || active.code}</small></div>
-        <span className={`run-live${limit ? ' is-exam' : ''}`}><i />{limit ? '시험 중' : '공부 중'}</span>
+        <span className={`run-live${limit ? ' is-exam' : ''}${paused ? ' is-paused' : ''}`}><i />{limit ? '시험 중' : paused ? '일시정지' : '공부 중'}</span>
       </div>
-      <div className={`run-dial${limit ? ' is-exam' : ''}${limit && left === 0 ? ' over' : ''}`}>
+      <div className={`run-dial${paused ? ' is-paused' : ''}${limit ? ' is-exam' : ''}${limit && left === 0 ? ' over' : ''}`}>
         <svg viewBox="0 0 120 120" aria-hidden><circle className="run-dial__track" cx="60" cy="60" r="54" /><circle className="run-dial__arc" cx="60" cy="60" r="54" style={{ strokeDashoffset: 339.3 * (1 - ring) }} /></svg>
         <div className="run-dial__in"><small>{limit ? '남은 시간' : '공부한 시간'}</small><b>{limit ? fmt(left) : clock}</b>{limit ? <small>제한 {limit}분</small> : null}</div>
       {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
       </div>
+      {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}
-      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} />}
+      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {finishUI}

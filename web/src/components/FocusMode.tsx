@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { focusScore, useDistraction, useFlipFocus, useNoise } from '../lib/focusExtras';
+import { focusScore, useDistraction, useFlipFocus } from '../lib/focusExtras';
 import { useSheetDrag } from '../lib/gestures';
 import { createPortal } from 'react-dom';
 
@@ -10,13 +10,11 @@ const PLANS: Plan[] = [null, { label: '25·5', work: 25, rest: 5 }, { label: '50
  * 집중 모드: the whole screen is the clock. Optional 뽀모도로 (25분 공부·5분 휴식, or 50·10) counted from when the
  * sitting started, the screen kept on while it is open, and a note when you come back from another app.
  */
-export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel, finishPanel, subtitle }: { subtitle?: string; title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string; finishPanel?: React.ReactNode }) {
+export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel, finishPanel, subtitle, pausedAt = null, pausedSeconds = 0, onPause, pausing }: { pausedAt?: string | null; pausedSeconds?: number; onPause?: () => void; pausing?: boolean; subtitle?: string; title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string; finishPanel?: React.ReactNode }) {
   const [ending, setEnding] = useState(false);
   const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
   const flip = useFlipFocus(isPhone);
   const dist = useDistraction();
-  const noise = useNoise();
-  const [lockHelp, setLockHelp] = useState(false);
   const flipAwayAt = useRef<number | null>(null);
   useEffect(() => {
     if (!flip.on) return;
@@ -86,7 +84,7 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
     };
   }, []);
 
-  const sec = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
+  const sec = Math.max(0, Math.floor(((pausedAt ? Date.parse(pausedAt) : now) - Date.parse(startedAt)) / 1000) - pausedSeconds);
   const fmt = (s: number) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   let phase = '집중';
   let phaseLeft = 0;
@@ -136,7 +134,7 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
           <div className="focus-sub">전체 {fmt(sec)}</div>
         </>
       ) : (
-        <div className="focus-clock">{fmt(sec)}</div>
+        <div className={`focus-clock${pausedAt ? ' is-paused' : ''}`}>{fmt(sec)}</div>
       )}
       {away != null && <p className="focus-away" onClick={() => setAway(null)}>다른 앱에 {away || 1}분 있었어요. 다시 집중!</p>}
       {!limit && <div className="focus-plans" role="radiogroup" aria-label="뽀모도로">
@@ -149,13 +147,10 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
       <button className="focus-done" onClick={finishPanel ? () => setEnding(true) : onFinish ?? onClose}>{finishLabel ?? '끝내기'}</button>
       <div className="focus-tools">
         {isPhone && <button type="button" className={flip.on ? 'on' : ''} onClick={() => (flip.on ? flip.stop() : void flip.start())}>{flip.on ? '뒤집기 끄기' : '폰 뒤집어 두기'}</button>}
-        <button type="button" className={noise.kind === 'rain' ? 'on' : ''} onClick={() => noise.play(noise.kind === 'rain' ? '' : 'rain')}>빗소리</button>
-        <button type="button" className={noise.kind === 'brown' ? 'on' : ''} onClick={() => noise.play(noise.kind === 'brown' ? '' : 'brown')}>백색소음</button>
-        {!isPhone && <button type="button" onClick={() => setLockHelp(true)}>앱 잠그기</button>}
+        {onPause && <button type="button" className={`focus-pause ${pausedAt ? 'on' : ''}`} disabled={pausing} onClick={onPause}>{pausedAt ? '다시 시작' : '일시정지'}</button>}
       </div>
       {(dist.awaySec > 0 || flip.pickups > 0) && <div className="focus-stats">{focusScore(sec, dist.awaySec) != null && <b>집중도 {focusScore(sec, dist.awaySec)}%</b>}<span>딴짓 {Math.ceil(dist.awaySec / 60)}분{flip.pickups ? ` · 폰 든 횟수 ${flip.pickups}` : ''}</span></div>}
       {flip.on && flip.flipped && <div className="focus-flipped" aria-live="polite"><b>{fmt(sec)}</b><span>뒤집어 둔 동안 공부 중</span></div>}
-      {lockHelp && <EndSheet title="공부하는 동안 이 화면에 고정하기" onClose={() => setLockHelp(false)} back="닫기"><ol className="lock-steps"><li>설정 → 손쉬운 사용 → 사용법 유도(Guided Access)를 켜요.</li><li>이 화면에서 측면(또는 홈) 버튼을 세 번 눌러 시작해요.</li><li>끝낼 때 다시 세 번 누르고 암호를 넣어요.</li></ol></EndSheet>}
       {ending && finishPanel && <EndSheet title={title} sub={focusScore(sec, dist.awaySec) != null ? `집중도 ${focusScore(sec, dist.awaySec)}% · 딴짓 ${Math.ceil(dist.awaySec / 60)}분` : undefined} onClose={() => setEnding(false)}>{finishPanel}</EndSheet>}
     </div>,
     document.body,

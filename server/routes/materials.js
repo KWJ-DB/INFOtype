@@ -160,7 +160,7 @@ router.get('/', async (req, res) => {
 });
 
 /* Sittings: scan → start → finish with the page reached ---------------------------------- */
-const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes, s.pass_no, s.note, s.time_limit_minutes`;
+const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes, s.pass_no, s.note, s.time_limit_minutes, s.paused_at, s.paused_seconds`;
 
 /**
  * Where an item stands against its target date (Todait-style spreading): today's share is worked out from where
@@ -435,6 +435,12 @@ export const scanActions = {
     }
     return { material, homework };
   },
+  async pause(/** @type {string} */ userId, /** @type {boolean} */ on) {
+    const row = on
+      ? await one(`UPDATE material_sessions SET paused_at=now() WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NULL RETURNING id`, [userId])
+      : await one(`UPDATE material_sessions SET paused_seconds=paused_seconds + GREATEST(0, EXTRACT(EPOCH FROM now()-paused_at))::int, paused_at=NULL WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NOT NULL RETURNING id`, [userId]);
+    return { ok: Boolean(row), active: await scanActions.active(userId) };
+  },
   /** The sitting in progress, if any (shown as a bar on every screen). */
   async active(/** @type {string} */ userId) {
     const sitting = await one(
@@ -594,7 +600,8 @@ export const scanActions = {
     if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');
     const started = new Date(s.started_at);
     const ended = s.ended_at ? new Date(s.ended_at) : new Date();
-    const minutes = Math.max(0, Math.min(720, Math.round((ended.getTime() - started.getTime()) / 60000)));
+    const pausedMs = (Number(s.paused_seconds) || 0) * 1000 + (s.paused_at ? Math.max(0, ended.getTime() - new Date(s.paused_at).getTime()) : 0);
+    const minutes = Math.max(0, Math.min(720, Math.round((ended.getTime() - started.getTime() - pausedMs) / 60000)));
     const pageTo = b.page_to ?? s.page_to ?? null;
     // Atomically claim this session's finish. Multiple taps / timer callbacks
     // must never complete the same homework or publish multiple completion events.
@@ -1108,6 +1115,7 @@ router.post('/shelf', async (req, res) => { res.json(await scanActions.shelf(req
 router.get('/where/:code', async (req, res) => { res.json(await scanActions.where(req.session.userId, req.params.code)); });
 router.get('/places', async (req, res) => { res.json(await scanActions.places(req.session.userId)); });
 router.post('/move', async (req, res) => { res.json(await scanActions.move(req.session.userId, String(req.body?.code || ''), req.body?.location)); });
+router.post('/active/pause', async (req, res) => { res.json(await scanActions.pause(req.session.userId, req.body?.paused !== false)); });
 router.post('/resolve', async (req, res) => { res.json(await scanActions.resolve(req.session.userId, String(req.body?.code || ''), { autostart: req.body?.autostart === true, skipSupply: req.body?.skip_supply === true })); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });
 

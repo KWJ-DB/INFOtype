@@ -46,39 +46,4 @@ export function useDistraction() {
   return { awaySec, addAway: (s: number) => setAwaySec((v) => v + s) };
 }
 
-export function useNoise() {
-  const ctx = useRef<AudioContext | null>(null);
-  const node = useRef<AudioBufferSourceNode | null>(null);
-  const [kind, setKind] = useState<'' | 'rain' | 'brown'>('');
-  const stop = () => { try { node.current?.stop(); } catch { /* ignore */ } node.current = null; };
-  const play = (k: '' | 'rain' | 'brown') => {
-    stop();
-    setKind(k);
-    if (!k) return;
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    ctx.current ??= new AC();
-    const c = ctx.current;
-    void c.resume();
-    const len = c.sampleRate * 4;
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      last = k === 'brown' ? (last + 0.02 * w) / 1.02 : last * 0.6 + w * 0.4;
-      d[i] = last * (k === 'brown' ? 3.2 : 0.5);
-    }
-    const src = c.createBufferSource();
-    src.buffer = buf; src.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = k === 'brown' ? 900 : 4200;
-    const g = c.createGain(); g.gain.value = 0.35;
-    src.connect(f).connect(g).connect(c.destination);
-    src.start();
-    node.current = src;
-  };
-  useEffect(() => () => stop(), []);
-  return { kind, play };
-}
-
 export const focusScore = (elapsedSec: number, awaySec: number) => (elapsedSec < 60 ? null : Math.max(0, Math.min(100, Math.round((1 - awaySec / elapsedSec) * 100))));

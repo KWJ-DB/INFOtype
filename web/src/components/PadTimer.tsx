@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
@@ -29,6 +29,7 @@ export function setPadTimer(on: boolean) {
  * opens the big timer here within a few seconds. Closing or finishing hides it without changing this device's page.
  */
 export function PadTimerHost() {
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const [on, setOn] = useState(padTimerOn);
   useEffect(() => { const f = () => setOn(padTimerOn()); window.addEventListener('infotype:pad-timer', f); return () => window.removeEventListener('infotype:pad-timer', f); }, []);
@@ -61,6 +62,9 @@ export function PadTimerHost() {
     <FocusMode
       title={active.title}
       startedAt={exam?.started_at ?? active.started_at}
+      pausedAt={exam ? null : active.paused_at ?? null}
+      pausedSeconds={exam ? 0 : active.paused_seconds ?? 0}
+      onPause={exam ? undefined : () => { void post('/api/materials/active/pause', { paused: !active.paused_at }).then(() => qc.invalidateQueries({ queryKey: ['material-active'] })); }}
       onClose={() => setHidden(active.id)}
       limit={exam ? (exam.duration_minutes || mockLimit(exam.subject, exam)) : undefined}
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}

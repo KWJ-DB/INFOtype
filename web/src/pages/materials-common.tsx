@@ -96,7 +96,7 @@ export const span = (m: { progress_unit?: Unit }, from: number | null, to: numbe
 
 export type Sitting = { id: string; started_at: string; ended_at: string | null; page_from: number | null; page_to: number | null; minutes: number | null; pass_no?: number; note?: string };
 
-export type Active = Sitting & { material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit; cover_url?: string; time_limit_minutes?: number | null; mock_exam?: { id: string; subject: string; title: string; answer_key: number[]; started_at: string; duration_minutes: number } | null };
+export type Active = Sitting & { paused_at?: string | null; paused_seconds?: number; material_id: string; title: string; code: string; kind: Kind; subject: string; pages_total: number | null; pages_done: number | null; progress_unit?: Unit; cover_url?: string; time_limit_minutes?: number | null; mock_exam?: { id: string; subject: string; title: string; answer_key: number[]; started_at: string; duration_minutes: number } | null };
 
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
@@ -107,7 +107,7 @@ export function ActiveSittingBar() {
   useEffect(() => { if (!active) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [active]);
   if (!active || onScanPage) return null;
   const clockStart = active.mock_exam?.started_at ?? active.started_at;
-  const sec = Math.max(0, Math.floor((now - Date.parse(clockStart)) / 1000));
+  const sec = active.mock_exam ? Math.max(0, Math.floor((now - Date.parse(clockStart)) / 1000)) : elapsedSec(active, now);
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const timeLimit = active.mock_exam?.duration_minutes ?? active.time_limit_minutes ?? null;
   const remaining = timeLimit == null ? null : Math.max(0, timeLimit * 60 - sec);
@@ -224,4 +224,9 @@ export function NightMove({ info, places, onMove, onSkip, busy }: { info: WhereI
       <button className="btn btn-ghost btn-block night-move__skip" onClick={onSkip}>옮기지 않고 평소대로</button>
     </div>
   );
+}
+
+export function elapsedSec(a: { started_at: string; paused_at?: string | null; paused_seconds?: number }, now = Date.now()) {
+  const end = a.paused_at ? Date.parse(a.paused_at) : now;
+  return Math.max(0, Math.floor((end - Date.parse(a.started_at)) / 1000) - (a.paused_seconds ?? 0));
 }
