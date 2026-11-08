@@ -453,15 +453,6 @@ export const scanActions = {
     if (row) emit(userId, { type: 'active', active });
     return { ok: Boolean(row), active };
   },
-  /** Timer for the sitting in progress: minutes counted from its start (pauses excluded). null turns it off. */
-  async limit(/** @type {string} */ userId, /** @type {unknown} */ minutes) {
-    const m = minutes == null ? null : Math.round(Number(minutes));
-    if (m != null && !(m >= 1 && m <= 600)) throw badRequest('타이머는 1–600분으로 정해 주세요.');
-    const row = await one('UPDATE material_sessions SET time_limit_minutes=$2 WHERE user_id=$1 AND ended_at IS NULL RETURNING id', [userId, m]);
-    const active = await scanActions.active(userId);
-    if (row) emit(userId, { type: 'active', active });
-    return { ok: Boolean(row), active };
-  },
   /** The sitting in progress, if any (shown as a bar on every screen). */
   async active(/** @type {string} */ userId) {
     const sitting = await one(
@@ -1168,7 +1159,6 @@ router.post('/shelf', async (req, res) => { res.json(await scanActions.shelf(req
 router.get('/where/:code', async (req, res) => { res.json(await scanActions.where(req.session.userId, req.params.code)); });
 router.get('/places', async (req, res) => { res.json(await scanActions.places(req.session.userId)); });
 router.post('/move', async (req, res) => { res.json(await scanActions.move(req.session.userId, String(req.body?.code || ''), req.body?.location)); });
-router.post('/active/limit', async (req, res) => { res.json(await scanActions.limit(req.session.userId, req.body?.minutes ?? null)); });
 router.post('/active/pause', async (req, res) => { res.json(await scanActions.pause(req.session.userId, req.body?.paused !== false)); });
 router.post('/resolve', async (req, res) => { res.json(await scanActions.resolve(req.session.userId, String(req.body?.code || ''), { autostart: req.body?.autostart === true, skipSupply: req.body?.skip_supply === true })); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });

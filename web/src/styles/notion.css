@@ -2330,20 +2330,14 @@ button.tp-row:hover { background: var(--surface-2); }
 
 /* 집중 모드 */
 .focus-mode { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); background: #12141c; color: #f2f3f7; text-align: center; }
-.focus-mode.rest { background: #0f2a22; }
 .focus-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; border: 0; background: rgba(255,255,255,.1); color: inherit; border-radius: 999px; width: 42px; height: 42px; display: grid; place-items: center; cursor: pointer; }
 .focus-title { font-size: 17px; font-weight: 700; opacity: .8; max-width: 90vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .focus-phase { font-size: 15px; font-weight: 800; color: #9fb4ff; }
-.focus-mode.rest .focus-phase { color: #6fe0b4; }
 .focus-clock { font-size: clamp(64px, 22vw, 150px); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
 .focus-bar { width: min(80vw, 420px); height: 8px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
 .focus-bar i { display: block; height: 100%; background: #9fb4ff; border-radius: inherit; transition: width 1s linear; }
-.focus-mode.rest .focus-bar i { background: #6fe0b4; }
 .focus-sub { font-size: 14px; opacity: .65; font-variant-numeric: tabular-nums; }
 .focus-away { margin: 0; padding: 8px 14px; border-radius: 12px; background: rgba(255,190,90,.18); color: #ffd28a; font-size: 14px; cursor: pointer; }
-.focus-plans { display: flex; gap: 6px; margin-top: 10px; }
-.focus-plans button { border: 1px solid rgba(255,255,255,.18); background: none; color: inherit; border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.focus-plans button[aria-checked="true"] { background: #f2f3f7; color: #12141c; }
 .focus-done { margin-top: 6px; border: 0; background: rgba(255,255,255,.12); color: inherit; border-radius: 14px; padding: 12px 22px; font: inherit; font-weight: 700; cursor: pointer; }
 .focus-mode { left: 0; top: 0; width: 100vw; height: 100dvh; max-width: none; margin: 0; border-radius: 0; }
 .mat-linked { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }

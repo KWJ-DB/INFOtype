@@ -31,7 +31,6 @@ type ScannedFolder = { id: string; code: string; name: string; subject: string; 
 type Client = {
   active: () => Promise<Active | null>;
   pause: (paused: boolean) => Promise<{ ok: boolean; active: Active | null }>;
-  limit: (minutes: number | null) => Promise<{ ok: boolean; active: Active | null }>;
   lookup: (code: string) => Promise<Material>;
   history: (id: string) => Promise<Sitting[]>;
   start: (id: string, useTimeLimit?: boolean) => Promise<unknown>;
@@ -67,7 +66,6 @@ function makeClient(token?: string): Client {
     return {
       active: () => get<Active | null>('/api/materials/active'),
       pause: (paused) => post('/api/materials/active/pause', { paused }),
-      limit: (minutes) => post('/api/materials/active/limit', { minutes }),
       lookup: (code) => get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`),
       history: (id) => get<Sitting[]>(`/api/materials/${id}/history`),
       start: (id, useTimeLimit = false) => post(`/api/materials/${id}/start`, { use_time_limit: useTimeLimit }),
@@ -102,7 +100,6 @@ function makeClient(token?: string): Client {
   return {
     active: () => call<Active | null>({ action: 'active' }),
     pause: (paused) => call({ action: 'pause', paused }),
-    limit: (minutes) => call({ action: 'limit', minutes }),
     lookup: (code) => call<Material>({ action: 'lookup', code }),
     history: (id) => call<Sitting[]>({ action: 'history', id }),
     start: (id, useTimeLimit = false) => call({ action: 'start', id, use_time_limit: useTimeLimit }),
@@ -494,13 +491,6 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       qc.setQueryData(['material-active'], prev ?? active);
     }
   }
-  async function setTimer(minutes: number | null) {
-    navigator.vibrate?.(10);
-    setLimitNotice(false);
-    qc.setQueryData(['material-active'], { ...active, time_limit_minutes: minutes });
-    const r = await client.limit(minutes).catch(() => null);
-    if (r?.active) qc.setQueryData(['material-active'], r.active);
-  }
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
   // Signed-in and token-based scanners both receive this server-authoritative clock.
@@ -589,7 +579,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       </div>
       {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}
-      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} onTimer={exam ? undefined : (m) => void setTimer(m)} />}
+      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {finishUI}

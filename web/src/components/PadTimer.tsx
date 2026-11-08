@@ -76,11 +76,6 @@ export function PadTimerHost() {
         void post<{ active: typeof active | null }>('/api/materials/active/pause', { paused: next }).then((r) => { if (r?.active) qc.setQueryData(['material-active'], r.active); }).catch(() => qc.invalidateQueries({ queryKey: ['material-active'] }));
       }}
       timer={exam ? null : active.time_limit_minutes ?? null}
-      onTimer={exam ? undefined : (minutes) => {
-        navigator.vibrate?.(10);
-        qc.setQueryData(['material-active'], { ...active, time_limit_minutes: minutes });
-        void post<{ active: typeof active | null }>('/api/materials/active/limit', { minutes }).then((r) => { if (r?.active) qc.setQueryData(['material-active'], r.active); }).catch(() => qc.invalidateQueries({ queryKey: ['material-active'] }));
-      }}
       onClose={() => setHidden(active.id)}
       limit={exam ? (exam.duration_minutes || mockLimit(exam.subject, exam)) : undefined}
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}

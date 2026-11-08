@@ -496,7 +496,6 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     }
     case 'active': return res.json(await scanActions.active(user.id));
     case 'pause': return res.json(await scanActions.pause(user.id, b.paused !== false));
-    case 'limit': return res.json(await scanActions.limit(user.id, b.minutes ?? null));
     case 'resolve': return res.json(await scanActions.resolve(user.id, String(b.code || ''), { autostart: b.autostart === true, skipSupply: b.skip_supply === true }));
     case 'lookup': return res.json(await scanActions.lookup(user.id, String(b.code || '')));
     case 'folder-lookup': return res.json(await scanActions.folderLookup(user.id, String(b.code || '')));
