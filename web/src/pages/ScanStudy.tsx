@@ -13,9 +13,17 @@ import { MorphLabel } from '../components/MorphButton';
 import { mockLimit } from '../lib/mockLimits';
 
 const EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
-if (EMBED) document.documentElement.classList.add('is-embed');
+if (EMBED) {
+  document.documentElement.classList.add('is-embed');
+  let last = false;
+  const report = () => {
+    const open = Boolean(document.querySelector('.overlay, .quick-sheet, .done-sheet, .focus-mode, .search-palette'));
+    if (open !== last) { last = open; window.parent?.postMessage({ type: 'infotype:overlay', open }, window.location.origin); }
+  };
+  new MutationObserver(report).observe(document.body, { childList: true, subtree: true });
+}
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
-import { elapsedSec } from './materials-common';
+import { elapsedSec, pausedLocally } from './materials-common';
 import { addDays, shortDate, todayKST } from '../lib/format';
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
@@ -465,15 +473,18 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     : '';
   const paused = Boolean(active.paused_at);
   const sec = elapsedSec(active, now);
-  const [pausing, setPausing] = useState(false);
+  const pausing = false;
   async function togglePause() {
-    setPausing(true);
+    const next = !paused;
+    navigator.vibrate?.(10);
+    const prev = qc.getQueryData<Active | null>(['material-active']);
+    qc.setQueryData(['material-active'], pausedLocally(active, next));
     try {
-      const r = await client.pause(!paused);
+      const r = await client.pause(next);
       if (r?.active) qc.setQueryData(['material-active'], r.active);
-      void qc.invalidateQueries({ queryKey: ['material-active'] });
-      navigator.vibrate?.(10);
-    } finally { setPausing(false); }
+    } catch {
+      qc.setQueryData(['material-active'], prev ?? active);
+    }
   }
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';

@@ -2145,3 +2145,18 @@ html body .scan-result-hero > :first-child * { font-size: 12px; }
 .focus-tools button.focus-pause.on { background: var(--blue); color: #fff; }
 html body .run-pause.is-paused { background: var(--blue) !important; color: #fff !important; }
 .run-live.is-paused i { background: #ff9f0a !important; animation: none !important; }
+
+/* Layer order, one scale for the whole site: page chrome < sheets/dialogs < focus < completion < toasts */
+html body .mobile-top { z-index: 40 !important; }
+html body .sitting-bar { z-index: 45 !important; }
+.gtabbar { z-index: 50 !important; }
+.ptr { z-index: 55 !important; }
+html body .overlay, .quick-sheet { z-index: 1000 !important; }
+html body .focus-mode { z-index: 1100 !important; }
+.done-sheet { z-index: 1200 !important; }
+html body .toasts { z-index: 1300 !important; }
+
+/* Pause state everywhere */
+html body .btn.run-pause.is-paused, html body .btn.run-pause.is-paused:not(.btn-primary) { background: var(--blue) !important; color: #fff !important; }
+html body .sitting-bar.is-paused .sitting-dot { background: #ff9f0a !important; animation: none !important; }
+html body .sitting-bar.is-paused .sitting-clock { animation: pausedBlink 1.6s ease-in-out infinite; }

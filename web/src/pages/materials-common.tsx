@@ -104,6 +104,7 @@ export function ActiveSittingBar() {
   const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 15000, refetchIntervalInBackground: false });
   const [now, setNow] = useState(Date.now());
   const [finishing, setFinishing] = useState(false);
+  const qc = useQueryClient();
   useEffect(() => { if (!active) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [active]);
   if (!active || onScanPage) return null;
   const clockStart = active.mock_exam?.started_at ?? active.started_at;
@@ -114,10 +115,15 @@ export function ActiveSittingBar() {
   const limitClock = remaining == null ? null : `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
   return (
     <>
-      <div className="sitting-bar" role="status">
+      <div className={`sitting-bar${active.paused_at ? ' is-paused' : ''}`} role="status">
         <span className="sitting-dot" />
         <span className="sitting-title">{active.title}{(active.kind === 'book' || (active.kind === 'print' && (active.pages_total ?? 0) > 1)) && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
         <b className="sitting-clock">{remaining == null ? clock : remaining > 0 ? limitClock : '시간 종료'}</b>
+        {!active.mock_exam && <button className="btn btn-sm" onClick={() => {
+          const next = !active.paused_at;
+          qc.setQueryData(['material-active'], pausedLocally(active, next));
+          void post<{ active: Active | null }>('/api/materials/active/pause', { paused: next }).then((r) => { if (r?.active) qc.setQueryData(['material-active'], r.active); }).catch(() => qc.invalidateQueries({ queryKey: ['material-active'] }));
+        }}>{active.paused_at ? '다시 시작' : '일시정지'}</button>}
         <Link className="btn btn-sm" to="/scan">집중</Link>
         <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
       </div>
@@ -229,4 +235,11 @@ export function NightMove({ info, places, onMove, onSkip, busy }: { info: WhereI
 export function elapsedSec(a: { started_at: string; paused_at?: string | null; paused_seconds?: number }, now = Date.now()) {
   const end = a.paused_at ? Date.parse(a.paused_at) : now;
   return Math.max(0, Math.floor((end - Date.parse(a.started_at)) / 1000) - (a.paused_seconds ?? 0));
+}
+
+/** Pause / resume shown at once on this device, then saved (other devices follow within a moment). */
+export function pausedLocally<T extends { paused_at?: string | null; paused_seconds?: number }>(a: T, pause: boolean, now = Date.now()): T {
+  if (pause) return a.paused_at ? a : { ...a, paused_at: new Date(now).toISOString() };
+  if (!a.paused_at) return a;
+  return { ...a, paused_at: null, paused_seconds: (a.paused_seconds ?? 0) + Math.max(0, Math.round((now - Date.parse(a.paused_at)) / 1000)) };
 }

@@ -155,6 +155,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
         // Bag-packing animations are device-local only. If an older client accidentally
         // persisted one as an account event, treat it as a normal blue submission on
         // the receiving device; orange is reserved for the local bag action.
+        if ((event.kind as string) === 'pause') continue;
         const kind = event.kind === 'pack' ? 'submit' : event.kind;
         window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: event.title, kind, event_key: event.event_key } }));
       }

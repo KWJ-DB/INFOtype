@@ -439,6 +439,7 @@ export const scanActions = {
     const row = on
       ? await one(`UPDATE material_sessions SET paused_at=now() WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NULL RETURNING id`, [userId])
       : await one(`UPDATE material_sessions SET paused_seconds=paused_seconds + GREATEST(0, EXTRACT(EPOCH FROM now()-paused_at))::int, paused_at=NULL WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NOT NULL RETURNING id`, [userId]);
+    if (row) await one(`INSERT INTO animation_events(event_key,user_id,title,kind) VALUES ($1,$2,$3,'pause') ON CONFLICT DO NOTHING RETURNING id`, [uuid(), userId, on ? '일시정지' : '다시 시작']).catch(() => null);
     return { ok: Boolean(row), active: await scanActions.active(userId) };
   },
   /** The sitting in progress, if any (shown as a bar on every screen). */

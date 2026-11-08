@@ -166,6 +166,9 @@ body{background:radial-gradient(60% 40% at 0% 0%,color-mix(in srgb,var(--accent)
 
 .scan-pane{position:fixed;inset:0;z-index:9;background:var(--bg);opacity:0;transform:translateY(16px);transition:opacity .3s cubic-bezier(.32,.72,0,1),transform .38s cubic-bezier(.32,.72,0,1)}
 .scan-pane.in{opacity:1;transform:none}
+body.pane-overlay .scan-pane{z-index:11}
+.tabs{transition:transform .35s cubic-bezier(.32,.72,0,1),opacity .25s ease}
+body.pane-overlay .tabs{transform:translateY(140%);opacity:0;pointer-events:none}
 .scan-pane iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
 body.scanning{overflow:hidden}
 </style></head><body><main>
@@ -195,7 +198,7 @@ function show(t){tabs.forEach(function(a){var on=a.dataset.tab===t;a.classList.t
 if(t==='scan'){pane.hidden=false;if(!pane.firstChild){var f=document.createElement('iframe');f.src=scanUrl+(scanUrl.indexOf('?')<0?'?':'&')+'embed=1';f.allow='camera; microphone; autoplay; clipboard-write';f.title='스캔';pane.appendChild(f);}requestAnimationFrame(function(){pane.classList.add('in');});document.body.classList.add('scanning');}
 else{pane.classList.remove('in');document.body.classList.remove('scanning');setTimeout(function(){if(!pane.classList.contains('in')){pane.hidden=true;pane.innerHTML='';}},320);}}
 tabs.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();show(a.dataset.tab);});});
-window.addEventListener('message',function(e){if(e.origin===location.origin&&e.data==='infotype:week')show('week');});
+window.addEventListener('message',function(e){if(e.origin!==location.origin)return;if(e.data==='infotype:week')show('week');if(e.data&&e.data.type==='infotype:overlay'){document.body.classList.toggle('pane-overlay',!!e.data.open);}});
 })();
 </script><script>
 (function(){var box=document.getElementById('now');var B=[];try{B=JSON.parse(box.dataset.blocks||'[]')}catch(e){}
