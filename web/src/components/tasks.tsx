@@ -497,6 +497,19 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
 }
 
 /** Inline "type and press enter" adder. */
+/** 마감 빠른 칩: 오늘 · 내일 · 모레 · 이번 주(금, 지났으면 다음 주 금). */
+function deadlineChips() {
+  const t = todayKST();
+  const wd = new Date(`${t}T00:00:00+09:00`).getDay();
+  const fri = addDays(t, ((5 - wd + 7) % 7) || 7);
+  return [
+    { label: '오늘', date: t },
+    { label: '내일', date: addDays(t, 1) },
+    { label: '모레', date: addDays(t, 2) },
+    { label: wd >= 5 || wd === 0 ? '다음 주 금' : '이번 주 금', date: fri },
+  ];
+}
+
 export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: Partial<Task>; placeholder?: string }) {
   const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState(date ?? '');
@@ -549,6 +562,17 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       <button className={`btn quick-add__go ${added ? 'is-added' : ''}`} disabled={!title.trim() && !added}>
         {added ? <Check size={18} strokeWidth={3} aria-label="추가했어요" /> : '추가'}
       </button>
+      <div className="quick-chips" role="group" aria-label="마감 빠르게 고르기">
+        {deadlineChips().map((c) => (
+          <button type="button" key={c.label} className={deadline === c.date ? 'on' : ''} aria-pressed={deadline === c.date} onClick={() => { setDeadline(c.date); setErr(''); }}>
+            {c.label}
+          </button>
+        ))}
+        <span className="quick-chips__sep" aria-hidden />
+        {[15, 30, 60].map((m) => (
+          <button type="button" key={m} className={minutes === m ? 'on' : ''} aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{m === 60 ? '1시간' : `${m}분`}</button>
+        ))}
+      </div>
       {err && <span className="field-error" role="alert" style={{ flexBasis: '100%', gridColumn: '1 / -1' }}>{err}</span>}
     </form>
   );

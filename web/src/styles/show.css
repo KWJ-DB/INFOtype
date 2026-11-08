@@ -1769,3 +1769,11 @@ a.ndb-row:hover .ndb-open { opacity: 1; transform: none; }
   .ndb-head { grid-template-columns: 1fr; }
   .ndb-open { display: none; }
 }
+
+/* 빠른 추가: 마감·시간을 한 번에 고르는 칩 */
+.quick-chips { grid-column: 1 / -1; flex-basis: 100%; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.quick-chips::-webkit-scrollbar { display: none; }
+.quick-chips button { flex: none; height: 32px; padding: 0 11px; border: 0; border-radius: 999px; background: rgba(16, 16, 24, .05); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .2s ease, color .2s ease, transform .25s var(--spring); }
+.quick-chips button:active { transform: scale(.94); }
+.quick-chips button.on { background: var(--blue); color: #fff; box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--blue) 90%, transparent); }
+.quick-chips__sep { flex: none; width: 1px; margin: 6px 4px; background: var(--line); }

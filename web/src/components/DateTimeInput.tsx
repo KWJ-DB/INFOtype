@@ -84,7 +84,7 @@ function DigitsInput({ kind, value, onChange, className = 'input', style, requir
         inputMode="numeric"
         enterKeyHint="done"
         autoComplete={autoComplete ?? 'off'}
-        placeholder={kind === 'date' ? '예: 261102' : '예: 0930'}
+        placeholder={kind === 'date' ? '날짜 (1102)' : '시간 (0930)'}
         value={text}
         required={required}
         disabled={disabled}
