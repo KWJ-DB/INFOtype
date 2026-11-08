@@ -38,11 +38,11 @@ function originOf(el: HTMLElement | null): Origin {
 }
 
 const BELL = [
-  { t: '08:40', label: '1교시 수학', color: '#12a37a' },
-  { t: '09:40', label: '2교시 영어', color: '#d9465f' },
-  { t: '10:40', label: '3교시 과학', color: '#e0912b' },
+  { t: '08:40', label: '1교시 수학', color: '' },
+  { t: '09:40', label: '2교시 영어', color: '' },
+  { t: '10:40', label: '3교시 과학', color: '' },
   { t: '12:30', label: '빈 시간 · 영단어 30분', color: '' },
-  { t: '22:00', label: '수학 쎈 p.120–128', color: '#2f6feb' },
+  { t: '22:00', label: '수학 쎈 p.120–128', color: 'var(--blue)' },
 ];
 
 export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; onSignedIn: (o: Origin, name?: string, avatar?: string | null) => Promise<void> }) {
@@ -158,6 +158,11 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       </section>
 
       <section className="auth-form">
+        <div className="auth-app" aria-hidden>
+          <img src="/icon-180.png?v=13" alt="" />
+          <b>INFOtype</b>
+          <span>시간표 · 할 일 · 공부 기록</span>
+        </div>
         <div className="auth-form-inner">
           {needsPasskey ? (
             <PasskeySetup onDone={(o) => onSignedIn(o)} />
