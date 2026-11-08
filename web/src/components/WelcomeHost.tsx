@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DoneGlyph } from './ScanBurst';
 import { get } from '../lib/api';
 import { chime, syncCustomSound } from './ScanBurst';
 
@@ -27,14 +28,16 @@ export function WelcomeHost() {
   }, []);
   if (!w) return null;
   return (
-    <div className="login-welcome" key={w.n} role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setW(null); }}>
-      <div className="login-welcome-card">
-        <div className="lw-stage">
-          <svg className="lw-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" /></svg>
-          <svg className="lw-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
-          <div className="lw-photo">{w.avatar ? <img src={w.avatar} alt="" /> : <span>{(w.name || 'IT').slice(0, 1)}</span>}</div>
+    <div className="done-sheet is-login" key={w.n} role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setW(null); }}>
+      <div className="done-sheet__dim" aria-hidden />
+      <div className="done-sheet__card">
+        <span className="done-sheet__grabber" aria-hidden />
+        <div className="done-sheet__stage" aria-hidden><DoneGlyph kind="login" /></div>
+        <b className="done-sheet__label">{w.name ? `${w.name}님, 어서 와요` : '어서 와요'}</b>
+        <div className="done-sheet__who">
+          <span className="done-sheet__avatar">{w.avatar ? <img src={w.avatar} alt="" /> : (w.name || 'IT').slice(0, 1)}</span>
+          <span>패스키로 로그인했어요</span>
         </div>
-        <h1>{w.name ? `${w.name}님, 어서 와요` : '어서 와요'}</h1><p>로그인했어요</p>
       </div>
     </div>
   );

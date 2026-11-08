@@ -173,24 +173,50 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
   }, [qc, token]);
   useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), BURST_MS); return () => clearTimeout(t); }, [shown]);
   if (!shown) return null;
+  const meta = DONE_META[shown.kind];
   return (
-    <div className={`scan-burst is-${shown.kind === 'assign' ? 'homework' : shown.kind}`} key={shown.n} role="status" aria-live="polite">
-      <div className="scan-burst-core">
-        {/* Face ID style: a big ring spins around, then closes into the result */}
-        <span className="sb-spin" aria-hidden="true" />
-        <svg className="sb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle className="sb-fill" cx="60" cy="60" r="52" /><circle className="sb-stroke" cx="60" cy="60" r="54" /></svg>
-        {shown.kind === 'pack' ? (
-          <>
-            <svg className="sb-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" /><path d="M8 10h8" /><path d="M8 18h8" /><path d="M8 22v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6" /><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>
-            <span className="sb-badge" aria-hidden="true"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 16-18" /></svg></span>
-          </>
-        ) : (
-          <svg className="sb-check" viewBox="0 0 52 52" aria-hidden="true"><path d="M12 27l10 10 18-21" /></svg>
-        )}
-        {shown.kind === 'done' && <span className="sb-wave" aria-hidden="true" />}
+    <div className={`done-sheet is-${shown.kind}`} key={shown.n} role="status" aria-live="polite">
+      <div className="done-sheet__dim" aria-hidden onClick={() => setShown(null)} />
+      <div className="done-sheet__card">
+        <span className="done-sheet__grabber" aria-hidden />
+        <div className="done-sheet__stage" aria-hidden><DoneGlyph kind={shown.kind} /></div>
+        <b className="done-sheet__label">{meta.label}</b>
+        {shown.title && <p className="done-sheet__title">{shown.title}</p>}
       </div>
-      <p>{shown.title}</p>
-      <small>{shown.kind === 'submit' ? '제출 완료' : shown.kind === 'homework' ? '숙제 완료' : shown.kind === 'assign' ? '숙제를 적었어요' : shown.kind === 'done' ? '완료했어요' : shown.kind === 'pack' ? '가방에 넣었어요' : '시작해요'}</small>
     </div>
+  );
+}
+
+const DONE_META: Record<AnimationKind, { label: string }> = {
+  start: { label: '공부 시작' },
+  done: { label: '완료' },
+  homework: { label: '숙제 완료' },
+  assign: { label: '숙제 기록' },
+  pack: { label: '가방에 넣었어요' },
+  submit: { label: '제출 완료' },
+};
+
+/** Each moment has its own symbol and motion, all drawn in the one blue. */
+export function DoneGlyph({ kind }: { kind: AnimationKind | 'login' }) {
+  if (kind === 'start') return (
+    <svg className="dg dg-start" viewBox="0 0 96 96"><circle className="dg-track" cx="48" cy="48" r="40" /><circle className="dg-sweep" cx="48" cy="48" r="40" /><path className="dg-play" d="M41 34 L62 48 L41 62 Z" /></svg>
+  );
+  if (kind === 'homework') return (
+    <svg className="dg dg-homework" viewBox="0 0 96 96"><path className="dg-book" d="M16 26c10-4 22-4 32 3 10-7 22-7 32-3v44c-10-4-22-4-32 3-10-7-22-7-32-3Z" /><path className="dg-spine" d="M48 29v44" /><g className="dg-badge"><circle cx="70" cy="70" r="16" /><path d="M63 70l5 5 9-10" /></g></svg>
+  );
+  if (kind === 'assign') return (
+    <svg className="dg dg-assign" viewBox="0 0 96 96"><rect className="dg-page" x="22" y="14" width="52" height="68" rx="10" /><path className="dg-line l1" d="M32 34h32" /><path className="dg-line l2" d="M32 46h32" /><path className="dg-line l3" d="M32 58h20" /><path className="dg-pencil" d="M60 70l18-18 6 6-18 18h-6z" /></svg>
+  );
+  if (kind === 'pack') return (
+    <svg className="dg dg-pack" viewBox="0 0 96 96"><g className="dg-bag"><path d="M26 40a14 14 0 0 1 14-14h16a14 14 0 0 1 14 14v34a6 6 0 0 1-6 6H32a6 6 0 0 1-6-6Z" /><path d="M38 26v-4a6 6 0 0 1 6-6h8a6 6 0 0 1 6 6v4" /><path d="M36 54h24" /></g><g className="dg-badge"><circle cx="70" cy="70" r="16" /><path d="M63 70l5 5 9-10" /></g></svg>
+  );
+  if (kind === 'submit') return (
+    <svg className="dg dg-submit" viewBox="0 0 96 96"><circle className="dg-disc" cx="48" cy="48" r="40" /><g className="dg-plane"><path d="M28 50 70 30 58 70 48 54Z" /><path d="M48 54 70 30" /></g><path className="dg-sent" d="M30 50 66 33 56 66 47 54Z M47 54 66 33" /></svg>
+  );
+  if (kind === 'login') return (
+    <svg className="dg dg-login" viewBox="0 0 96 96"><g className="dg-face"><path d="M18 34V26a8 8 0 0 1 8-8h8M62 18h8a8 8 0 0 1 8 8v8M78 62v8a8 8 0 0 1-8 8h-8M34 78h-8a8 8 0 0 1-8-8v-8" /><path d="M36 38v6M60 38v6M48 40v12h-4M38 62c6 5 14 5 20 0" /></g><circle className="dg-ring" cx="48" cy="48" r="40" /><path className="dg-tick" d="M30 49l12 12 24-26" /></svg>
+  );
+  return (
+    <svg className="dg dg-done" viewBox="0 0 96 96"><circle className="dg-disc" cx="48" cy="48" r="40" /><path className="dg-tick" d="M30 49l12 12 24-26" /></svg>
   );
 }

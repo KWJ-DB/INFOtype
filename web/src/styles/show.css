@@ -2066,3 +2066,84 @@ html body .scan-burst .sb-check path { fill: none !important; stroke: var(--blue
 .keys-help dt { width: 70px; margin: 0; }
 .keys-help dd { margin: 0; font-size: 15px; }
 .keys-help kbd { display: inline-block; min-width: 28px; padding: 3px 8px; border-radius: 8px; background: rgba(120, 120, 128, .12); font: 600 13px/1.4 inherit; text-align: center; }
+
+/* ================= Completion sheet (Apple Pay / AirPods style) =================
+   A white sheet floats up from the bottom over a light dim, the moment's symbol plays in the middle, a short
+   label below; it drops away on its own. Every kind has its own symbol and motion. */
+.done-sheet { position: fixed; inset: 0; z-index: 9000; display: grid; align-items: end; justify-items: center; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); pointer-events: none;
+  animation: sheetLife 2.9s linear forwards; }
+@keyframes sheetLife { 0%, 99% { visibility: visible; } 100% { visibility: hidden; } }
+.done-sheet.is-login { animation: welcome-out .01s linear 2.9s forwards; }
+@keyframes welcome-out { to { visibility: hidden; } }
+.done-sheet__dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .28); pointer-events: auto; animation: dimIn .3s ease both, dimOut .35s ease 2.45s forwards; }
+@keyframes dimIn { from { opacity: 0; } }
+@keyframes dimOut { to { opacity: 0; } }
+.done-sheet__card { position: relative; width: min(420px, 100%); display: grid; justify-items: center; gap: 6px; padding: 10px 24px 34px; border-radius: 40px;
+  background: var(--ios-card); color: var(--ink); box-shadow: 0 -10px 40px -20px rgba(0, 0, 0, .3);
+  animation: sheetUp .55s var(--ios-spring) both, sheetDown .38s var(--ios-ease) 2.4s forwards; }
+@keyframes sheetUp { from { transform: translate3d(0, 115%, 0); } }
+@keyframes sheetDown { to { transform: translate3d(0, 115%, 0); } }
+@media (min-width: 641px) { .done-sheet { padding-bottom: calc(24px + env(safe-area-inset-bottom)); } }
+.done-sheet__grabber { width: 36px; height: 5px; border-radius: 3px; background: rgba(120, 120, 128, .3); margin-bottom: 18px; }
+.done-sheet__stage { width: 104px; height: 104px; display: grid; place-items: center; margin-bottom: 10px; }
+.done-sheet__label { font-size: 22px; font-weight: 700; letter-spacing: -.02em; text-align: center; }
+.done-sheet__title { margin: 0; max-width: 100%; font-size: 15px; color: var(--ios-label2); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.done-sheet__label, .done-sheet__title, .done-sheet__who { animation: dimIn .3s ease .35s both; }
+.done-sheet__who { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ios-label2); }
+.done-sheet__avatar { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); font-weight: 700; font-size: 13px; }
+.done-sheet__avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.dg { width: 104px; height: 104px; overflow: visible; fill: none; stroke: var(--blue); stroke-linecap: round; stroke-linejoin: round; }
+.dg-tick, .dg-badge path { stroke: #fff; stroke-width: 7; stroke-dasharray: 60; stroke-dashoffset: 60; }
+.dg-badge path { stroke-width: 4; stroke-dasharray: 24; stroke-dashoffset: 24; animation: drawIn .25s var(--ios-ease) .95s forwards; }
+.dg-badge circle { fill: var(--blue); stroke: var(--ios-card); stroke-width: 4; }
+.dg-badge { transform-box: fill-box; transform-origin: center; animation: stamp .45s var(--ios-spring) .75s both; }
+@keyframes drawIn { to { stroke-dashoffset: 0; } }
+@keyframes stamp { from { transform: scale(1.8); opacity: 0; } }
+@keyframes popIn { from { transform: scale(.4); opacity: 0; } }
+
+/* 완료: the disc fills from the centre, the check draws */
+.dg-done .dg-disc { fill: var(--blue); stroke: none; transform-box: fill-box; transform-origin: center; animation: popIn .5s var(--ios-spring) .1s both; }
+.dg-done .dg-tick { animation: drawIn .32s var(--ios-ease) .42s forwards; }
+
+/* 공부 시작: a timer ring sweeps once around, then the play mark settles */
+.dg-start .dg-track { stroke: rgba(120, 120, 128, .18); stroke-width: 8; }
+.dg-start .dg-sweep { stroke-width: 8; stroke-dasharray: 252; stroke-dashoffset: 252; transform: rotate(-90deg); transform-origin: 48px 48px; animation: drawIn .9s var(--ios-ease) .15s forwards; }
+.dg-start .dg-play { fill: var(--blue); stroke: var(--blue); stroke-width: 4; transform-box: fill-box; transform-origin: center; animation: popIn .45s var(--ios-spring) .7s both; }
+
+/* 숙제 완료: the book draws itself, then a check badge stamps onto it */
+.dg-homework .dg-book, .dg-homework .dg-spine { stroke-width: 5; stroke-dasharray: 260; stroke-dashoffset: 260; animation: drawIn .7s var(--ios-ease) .1s forwards; }
+.dg-homework .dg-book { fill: color-mix(in srgb, var(--blue) 10%, transparent); }
+
+/* 숙제 기록: the page appears and three lines are written in turn, the pencil slides along */
+.dg-assign .dg-page { stroke-width: 5; fill: color-mix(in srgb, var(--blue) 8%, transparent); animation: popIn .4s var(--ios-spring) .05s both; transform-box: fill-box; transform-origin: center; }
+.dg-assign .dg-line { stroke-width: 5; stroke-dasharray: 34; stroke-dashoffset: 34; }
+.dg-assign .l1 { animation: drawIn .28s var(--ios-ease) .4s forwards; }
+.dg-assign .l2 { animation: drawIn .28s var(--ios-ease) .68s forwards; }
+.dg-assign .l3 { animation: drawIn .22s var(--ios-ease) .96s forwards; }
+.dg-assign .dg-pencil { fill: var(--blue); stroke: var(--ios-card); stroke-width: 3; animation: pencilRun 1s var(--ios-ease) .35s both; }
+@keyframes pencilRun { 0% { transform: translate(-28px, -34px); opacity: 0; } 15% { opacity: 1; } 40% { transform: translate(0, -22px); } 70% { transform: translate(-18px, -10px); } 100% { transform: none; } }
+
+/* 가방: the bag drops in and settles, a check badge pops on */
+.dg-pack .dg-bag { stroke-width: 5; fill: color-mix(in srgb, var(--blue) 10%, transparent); animation: bagDrop .7s var(--ios-spring) .05s both; }
+@keyframes bagDrop { 0% { transform: translateY(-46px); opacity: 0; } 60% { opacity: 1; } }
+
+/* 제출: a paper plane takes off to the top right, the disc closes with a check */
+.dg-submit .dg-disc { fill: var(--blue); stroke: none; transform-box: fill-box; transform-origin: center; animation: popIn .45s var(--ios-spring) .65s both; }
+.dg-submit .dg-plane { stroke-width: 5; fill: color-mix(in srgb, var(--blue) 14%, transparent); animation: planeOff .7s var(--ios-ease) .05s both; }
+@keyframes planeOff { 0% { transform: translate(-20px, 20px); opacity: 0; } 25% { opacity: 1; transform: none; } 100% { transform: translate(60px, -60px); opacity: 0; } }
+.dg-submit .dg-tick { animation: drawIn .3s var(--ios-ease) .95s forwards; }
+
+/* 로그인: the Face ID glyph looks for you (two pulses), then turns into a ring with a check */
+.dg-login .dg-face { stroke-width: 5; transform-box: fill-box; transform-origin: center; animation: faceScan .9s ease-in-out both, faceGone .2s ease .9s forwards; }
+@keyframes faceScan { 0%, 100% { transform: scale(1); } 30% { transform: scale(.9); } 60% { transform: scale(1.02); } }
+@keyframes faceGone { to { opacity: 0; transform: scale(.85); } }
+.dg-login .dg-ring { stroke-width: 7; stroke-dasharray: 252; stroke-dashoffset: 252; transform: rotate(-90deg); transform-origin: 48px 48px; animation: drawIn .45s var(--ios-ease) 1s forwards; }
+.dg-login .dg-tick { stroke: var(--blue); animation: drawIn .3s var(--ios-ease) 1.3s forwards; }
+@media (prefers-reduced-motion: reduce) { .done-sheet__card, .dg *, .dg { animation-duration: .01s !important; animation-delay: 0s !important; } }
+/* iOS 26: a partial-height sheet floats off the screen edges, corners follow the device, Liquid Glass surface */
+.done-sheet__card { border-radius: 46px; background: color-mix(in srgb, var(--ios-card) 88%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 0 0 .5px rgba(255, 255, 255, .6), 0 20px 60px -20px rgba(0, 0, 0, .35); }
+.done-sheet__dim { background: rgba(0, 0, 0, .18); }
+.dg-submit .dg-sent { stroke: #fff; stroke-width: 4.5; fill: rgba(255, 255, 255, .25); transform-box: fill-box; transform-origin: center; animation: popIn .45s var(--ios-spring) .9s both; }
