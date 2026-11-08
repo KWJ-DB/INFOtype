@@ -13,6 +13,9 @@ export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const push = useCallback((text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) => {
+    // Only what needs attention: errors, and a way back after deleting something. Plain "done/saved" notes are
+    // left out; the completion sheet and the screen itself already show that it worked.
+    if (kind !== 'error' && !(action && /삭제|지웠|버렸/.test(text))) return;
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, kind, text, action }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 6000 : action ? 6000 : 3200);

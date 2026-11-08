@@ -155,11 +155,11 @@ html body .dialog-backdrop, html body .backdrop { background: rgba(0, 0, 0, 0.32
 html body .toast { border-radius: 8px !important; background: #303030 !important; color: #f2f2f2 !important; }
 
 /* ---- Bottom navigation bar: an indicator pill behind the current icon ---- */
-html body .tabbar { background: var(--surface-2) !important; backdrop-filter: none; box-shadow: none !important; }
-html body .tabbar .tab { color: var(--ink-2) !important; font-weight: 500; }
-html body .tabbar .tab svg { padding: 4px 16px; box-sizing: content-box; border-radius: 999px; }
-html body .tabbar .tab[aria-current='page'], html body .tabbar .tab.active { color: var(--ink) !important; font-weight: 700; }
-html body .tabbar .tab[aria-current='page'] svg, html body .tabbar .tab.active svg { background: var(--tonal); color: var(--on-tonal) !important; }
+
+
+
+
+
 html body .mobile-top { background: var(--bg) !important; backdrop-filter: none; box-shadow: none !important; }
 
 /* ---- Home ---- */

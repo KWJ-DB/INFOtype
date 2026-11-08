@@ -121,10 +121,10 @@ html body .sidebar .nav-group .nav-link:hover:not([aria-current='page']) { backg
 html body .sidebar .nav-group .nav-title { color: var(--muted) !important; font-weight: 500; }
 
 /* Phone tab bar: floating white bar; the current tab's icon becomes its app-icon square */
-html body .tabbar { background: color-mix(in srgb, var(--surface) 92%, transparent) !important; backdrop-filter: blur(16px) saturate(1.4) !important; box-shadow: 0 -1px 0 var(--line), 0 -8px 24px -16px rgba(0, 0, 0, 0.18) !important; }
-html body .tabbar .tab svg { background: transparent !important; color: var(--ink-2) !important; padding: 5px 12px; border-radius: 10px; }
-html body .tabbar .tab[aria-current='page'] svg, html body .tabbar .tab.active svg { background: var(--gc) !important; color: #fff !important; }
-html body .tabbar .tab[aria-current='page'] { color: var(--ink) !important; }
+
+
+
+
 
 /* Popups */
 html body .dialog { border-radius: 24px !important; box-shadow: 0 0 0 1px rgba(16, 16, 24, 0.06), 0 24px 60px -12px rgba(16, 16, 24, 0.35) !important; }
@@ -407,24 +407,24 @@ html body .settings-nav > a[aria-current='page'] { background: var(--blue-soft) 
 
 /* Scan hit must win over the older "no animation" scan rules */
 html body .scan-page .scan-frame.is-hit, html body .scan-frame.is-hit { animation: scanLock .55s cubic-bezier(.2,.9,.3,1) both !important; border-color: var(--blue) !important; }
-.scan-burst { --bc: #0a84ff; position: fixed; inset: 0; z-index: 400; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(8, 12, 18, .72); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); color: #fff; text-align: center; animation: burstIn 3.8s linear both; pointer-events: none; }
-.scan-burst.is-done { --bc: #0a84ff; }
-.scan-burst.is-homework { --bc: #a855f7; }
-.scan-burst.is-submit { --bc: #0a84ff; }
-.scan-burst-core { position: relative; display: grid; place-items: center; width: 132px; height: 132px; margin-bottom: 14px; }
-.sb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
-.sb-ring .sb-fill { fill: var(--bc); stroke: none; stroke-dasharray: none; stroke-dashoffset: 0; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: sbFill .34s .5s cubic-bezier(.2,1.25,.4,1) forwards; }
-.sb-ring .sb-stroke { fill: none; stroke: var(--bc); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 340; stroke-dashoffset: 340; animation: scanDraw340 .55s .05s cubic-bezier(.4,0,.2,1) forwards; }
-.sb-check { position: absolute; width: 62px; height: 62px; overflow: visible; }
-.sb-check path { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 44; stroke-dashoffset: 44; animation: scanDraw .3s .66s cubic-bezier(.4,0,.2,1) forwards; }
-.scan-burst p { margin: 0; max-width: 86vw; font-size: clamp(22px, 5vw, 34px); font-weight: 760; letter-spacing: -.02em; word-break: keep-all; text-wrap: balance; color: #fff !important; animation: burstRise .34s .8s cubic-bezier(.2,.9,.3,1) both; }
-.scan-burst small { font-size: 15px; font-weight: 600; opacity: .78; animation: burstRise .34s .9s cubic-bezier(.2,.9,.3,1) both; }
+
+
+
+
+
+
+
+
+
+
+
+
 @keyframes burstIn { 0% { opacity: 0; } 5% { opacity: 1; } 92% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes scanDraw { to { stroke-dashoffset: 0; } }
 @keyframes sbFill { to { transform: scale(1); } }
 @keyframes scanDraw340 { to { stroke-dashoffset: 0; } }
 @keyframes burstRise { 0% { transform: translateY(10px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .scan-burst, .scan-burst * { animation-duration: .01s !important; animation-delay: 0s !important; } .sb-ring circle, .sb-check path { stroke-dashoffset: 0; } .sb-ring .sb-fill { transform: scale(1); } }
+
 
 /* Every top tab: label centred in its pill */
 html body .segmented > button, html body .scan-modes > button, html body .schedule-tabs > a, html body .tabs > a, html body .tabs > button,
@@ -459,7 +459,7 @@ html body .mock-page .mock-planner .row-wrap > .btn { height: 44px; }
 /* 모의고사 카드: 이름과 태그는 왼쪽 정렬 */
 html body .mock-paper, html body .mock-paper .grow, html body .mock-paper h3, html body .mock-paper .mock-meta { text-align: left !important; justify-content: flex-start !important; }
 html body .mock-paper .mock-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-html body .login-welcome h1, html body .login-welcome p { color: #fff !important; }
+
 
 .note-pick { display: grid; gap: 8px; max-height: 220px; overflow: auto; padding: 12px; border-radius: 14px; background: var(--sunken, #f2f3f5); font-size: 13px; }
 .note-pick b { display: block; margin-bottom: 2px; }
@@ -772,31 +772,33 @@ html body .run-page__chips button:active { background: color-mix(in srgb, var(--
 @media (prefers-reduced-motion: reduce) { .supply-card *, .run-card *, html body .scan-card.supply-card, html body .scan-card.run-card { animation: none !important; transition: none !important; } }
 
 /* 완료 애니메이션 v3: 애플식 스피너가 돌다가 → 원이 차오르며 결과로. 시작(초록)·제출(파랑, 퍼지는 물결)·가방(주황, 가방이 떨어지고 체크 배지) */
-html body .scan-burst { animation: burstIn 3.8s linear both; }
-html body .scan-burst.is-start { --bc: var(--blue) !important; }
-html body .scan-burst.is-done { --bc: #0a84ff !important; }
-html body .scan-burst.is-homework { --bc: #a855f7; }
-html body .scan-burst.is-submit { --bc: #0a84ff !important; }
-html body .scan-burst.is-pack { --bc: #ff9f0a !important; }
-.sb-spin { position: absolute; width: 64px; height: 64px; animation: sbSpinOut .28s .82s cubic-bezier(.4,0,.2,1) forwards; }
-.sb-spin i { position: absolute; left: 50%; top: 0; width: 6px; height: 19px; margin-left: -3px; border-radius: 3px; background: #fff; transform-origin: 3px 32px; opacity: .2; animation: sbTick .8s linear infinite; }
+
+
+
+
+
+
+
+
 @keyframes sbTick { 0% { opacity: 1; } 100% { opacity: .18; } }
 @keyframes sbSpinOut { to { opacity: 0; transform: scale(.4) rotate(40deg); } }
-html body .scan-burst .sb-ring .sb-stroke { animation: scanDraw340 .42s .86s cubic-bezier(.4,0,.2,1) forwards; }
-html body .scan-burst .sb-ring .sb-fill { animation: sbFill .36s 1.08s cubic-bezier(.2,1.25,.4,1) forwards; }
-html body .scan-burst .sb-check path { animation: scanDraw .3s 1.22s cubic-bezier(.4,0,.2,1) forwards; }
-html body .scan-burst p { animation: burstRise .38s 1.3s cubic-bezier(.2,.9,.3,1) both; }
-html body .scan-burst small { animation: burstRise .38s 1.4s cubic-bezier(.2,.9,.3,1) both; }
+
+
+
+
+
 /* 제출: 원 밖으로 한 번 퍼지는 물결 */
-.sb-wave { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--bc); opacity: 0; animation: sbWave .9s 1.2s cubic-bezier(.2,.7,.3,1) forwards; }
+
 @keyframes sbWave { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.7); } }
 /* 가방: 가방이 위에서 떨어져 통 튀고, 오른쪽 아래에 체크 배지 */
-.sb-bag { position: absolute; width: 58px; height: 58px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: translateY(-70px); animation: sbBagDrop .6s 1.1s cubic-bezier(.3,1.5,.5,1) forwards; }
+
 @keyframes sbBagDrop { 0% { opacity: 0; transform: translateY(-70px) rotate(-8deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
-.sb-badge { position: absolute; right: 2px; bottom: 6px; width: 40px; height: 40px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 4px rgba(8,12,18,.72); display: grid; place-items: center; transform: scale(0); animation: sbFill .36s 1.55s cubic-bezier(.2,1.4,.4,1) forwards; }
-.sb-badge svg { width: 26px; height: 26px; } .sb-badge path { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 44; stroke-dashoffset: 44; animation: scanDraw .28s 1.75s forwards; }
-html body .scan-burst.is-pack p { animation-delay: 1.6s; } html body .scan-burst.is-pack small { animation-delay: 1.7s; }
-@media (prefers-reduced-motion: reduce) { .sb-spin { display: none; } .sb-bag { opacity: 1; transform: none; } .sb-badge { transform: none; } }
+
+
+
+
+
+
 
 .supply-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 html body .supply-days > button { height: 40px; border-radius: 12px; border: 0; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); color: var(--ink); font-weight: 650; box-shadow: none; transition: background .2s, color .2s, transform .15s; }
@@ -804,12 +806,8 @@ html body .supply-days > button[aria-pressed="true"] { background: var(--ink); c
 html body .supply-days > button:active { transform: scale(.94); }
 
 /* 스피너 → Face ID처럼 큰 원이 뱅글뱅글 돌다가 닫히며 채워짐 */
-html body .scan-burst .sb-spin { position: absolute; inset: 0; width: auto; height: auto; border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0deg, transparent 150deg, color-mix(in srgb, var(--bc) 25%, transparent) 220deg, var(--bc) 356deg, transparent 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px));
-  animation: sbRingSpin .72s linear infinite, sbRingOut .2s .86s ease forwards; }
-html body .scan-burst .sb-spin::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 5px rgba(255,255,255,.08); }
+
+
 @keyframes sbRingSpin { to { transform: rotate(360deg); } }
 @keyframes sbRingOut { to { opacity: 0; } }
 
@@ -887,7 +885,7 @@ html body form.quick-add > .dt-input { max-width: none; min-width: 0; width: 100
 html body form.quick-add > .quick-min { width: 100% !important; min-width: 0; flex: none !important; }
 /* 덜 버벅이게: 큰 흐림 효과를 가볍게 (아이패드·폰에서 흐림이 가장 무거움) */
 html body .overlay { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-html body .scan-burst { -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2); }
+
 @media (max-width: 1024px) { html body .overlay { backdrop-filter: none; -webkit-backdrop-filter: none; } }
 /* 일정 탭(주간·월간·이번 주 변동): 크게, 같은 너비로 */
 html body .schedule-tabs { width: min(100%, 460px) !important; display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px !important; }
@@ -1153,14 +1151,8 @@ html body .pad-scan-confirmation small { flex: none; white-space: nowrap; font-s
 
 
 /* Restore the original green start state and keep the bag motion fluid on iOS. */
-html body .scan-burst.is-start { --bc: var(--blue) !important; }
-html body .scan-burst.is-pack .sb-bag {
-  opacity: 0;
-  transform: translate3d(0, -64px, 0) rotate(-10deg) scale(.94);
-  transform-origin: 50% 50%;
-  will-change: transform, opacity;
-  animation: sbBagDropSmooth .78s .98s cubic-bezier(.2,.72,.25,1) both;
-}
+
+
 @keyframes sbBagDropSmooth {
   0% { opacity: 0; transform: translate3d(0, -64px, 0) rotate(-10deg) scale(.94); }
   52% { opacity: 1; transform: translate3d(0, 7px, 0) rotate(3deg) scale(1.035); }
@@ -1168,8 +1160,7 @@ html body .scan-burst.is-pack .sb-bag {
   88% { opacity: 1; transform: translate3d(0, 1px, 0) rotate(.4deg) scale(1.005); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0) scale(1); }
 }
-html body .scan-burst.is-pack .sb-bag,
-html body .scan-burst.is-pack .sb-badge { backface-visibility: hidden; }
+
 
 
 /* Scan homework: quiet, compact, neutral surface */
@@ -1237,47 +1228,9 @@ html body .task.is-swiping > .task-check, html body .task.is-swiping > .task-mai
 .task-swipe-hint.is-undo.is-ready { box-shadow: 0 0 0 6px rgba(142, 142, 147, .22); }
 
 /* ── 하단 탭 (최종): 한 가지 색, 알약·원색 없음. 선택 = 진한 색 + 살짝 채운 아이콘 + 굵은 글씨 ── */
-@media (max-width: 1024px) {
-  html body nav.tabbar {
-    --tab-off: #8b9099; --tab-on: #17181a;
-    display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-    gap: 0 !important; align-items: stretch !important;
-    min-height: 0 !important; height: auto !important;
-    padding: 6px 4px calc(4px + env(safe-area-inset-bottom)) !important;
-    background: var(--surface) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-    border: 0 !important; border-top: 1px solid var(--line) !important; box-shadow: none !important;
-  }
-  html body nav.tabbar > .tab {
-    display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
-    gap: 3px !important; min-height: 50px !important; padding: 4px 0 2px !important; margin: 0 !important;
-    background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
-    color: var(--tab-off) !important; font: inherit; -webkit-tap-highlight-color: transparent;
-    transition: color .18s ease, transform .18s cubic-bezier(.3, 1.4, .5, 1);
-  }
-  html body nav.tabbar > .tab > svg {
-    width: 23px !important; height: 23px !important; padding: 0 !important; margin: 0 !important;
-    background: none !important; border-radius: 0 !important; box-shadow: none !important;
-    color: currentColor !important; stroke-width: 1.8; fill: none; opacity: 1 !important;
-    transition: stroke-width .18s ease, fill .18s ease;
-  }
-  html body nav.tabbar > .tab > span {
-    font-size: 10.5px !important; line-height: 1.1 !important; font-weight: 500 !important; letter-spacing: 0 !important;
-    color: currentColor !important; background: none !important; padding: 0 !important; white-space: nowrap;
-  }
-  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active {
-    color: var(--tab-on) !important; background: transparent !important;
-  }
-  html body nav.tabbar > .tab[aria-current='page'] > svg, html body nav.tabbar > .tab.active > svg {
-    stroke-width: 2.2; fill: color-mix(in srgb, currentColor 13%, transparent) !important; background: none !important; color: currentColor !important;
-  }
-  html body nav.tabbar > .tab[aria-current='page'] > span, html body nav.tabbar > .tab.active > span { font-weight: 700 !important; }
-  html body nav.tabbar > .tab:active { transform: scale(.9); }
-  html body nav.tabbar > .tab:focus-visible { outline: 2px solid var(--tab-on); outline-offset: -4px; border-radius: 10px !important; }
-}
-@media (max-width: 1024px) and (prefers-color-scheme: dark) {
-  html:not([data-theme='light']) body nav.tabbar { --tab-off: #8e8e93; --tab-on: #f5f5f7; }
-}
-html[data-theme='dark'] body nav.tabbar { --tab-off: #8e8e93; --tab-on: #f5f5f7; }
+
+
+
 
 /* ---------- One system: ink + a single blue accent, one radius scale ---------- */
 :root { --r-sm: 10px; --r-md: 14px; --r-lg: 18px; }
@@ -1473,22 +1426,16 @@ html body .dialog, html body .search-palette, html body .menu {
     background: color-mix(in srgb, var(--bg) 55%, transparent) !important; border-bottom: 0 !important;
     -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
   }
-  html body nav.tabbar {
-    left: 12px !important; right: 12px !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; width: auto !important;
-    padding: 6px !important; border-radius: 26px !important; border: 0 !important; border-top: 0 !important;
-    background: var(--glass) !important;
-    -webkit-backdrop-filter: blur(26px) saturate(1.6) !important; backdrop-filter: blur(26px) saturate(1.6) !important;
-    box-shadow: inset 0 0 0 1px var(--glass-line), 0 18px 40px -16px rgba(16, 16, 24, .38) !important;
-  }
-  html body nav.tabbar > .tab { min-height: 52px !important; border-radius: 20px !important; transition: background .2s ease; }
-  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active { background: var(--nav-on) !important; }
-  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab[aria-current='page'] *, html body nav.tabbar > .tab.active, html body nav.tabbar > .tab.active * { color: var(--surface) !important; }
-  html body nav.tabbar > .tab[aria-current='page'] svg, html body nav.tabbar > .tab.active svg { color: var(--nav-dot) !important; fill: none !important; }
+
+
+
+
+
   html body .main { padding-bottom: calc(100px + env(safe-area-inset-bottom)) !important; }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) body .input, :root:not([data-theme='light']) body .select, :root:not([data-theme='light']) body .textarea { background: rgba(255, 255, 255, .06) !important; }
-  :root:not([data-theme='light']) body nav.tabbar > .tab[aria-current='page'] svg { color: #141416 !important; }
+
 }
 html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--nav-on) !important; color: var(--surface) !important; border-radius: 999px !important; box-shadow: 0 10px 22px -12px rgba(0, 0, 0, .5) !important; }
 html body .btn-primary svg { color: var(--nav-dot) !important; }
@@ -1514,12 +1461,7 @@ html body .sidebar .nav-link[aria-current='page'] .nav-badge { background: rgba(
 html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--main) !important; color: #fff !important; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--main) 80%, transparent) !important; }
 html body .btn-primary svg { color: #fff !important; }
 html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--main) !important; color: #fff !important; }
-@media (max-width: 1024px) {
-  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active { background: var(--main) !important; }
-  html body nav.tabbar > .tab[aria-current='page'] svg, html body nav.tabbar > .tab.active svg,
-  :root:not([data-theme='light']) body nav.tabbar > .tab[aria-current='page'] svg { color: #fff !important; }
-  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab[aria-current='page'] * { color: #fff !important; }
-}
+
 /* Selection, checks and progress all in blue (red stays only for overdue / delete) */
 html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
 html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'] { color: var(--main) !important; }
@@ -1551,12 +1493,8 @@ html body .sidebar .nav-group .nav-link svg { color: var(--blue) !important; str
 html body .btn-primary, html body .btn-primary:hover:not(:disabled) { background: var(--blue) !important; color: #fff !important; box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--blue) 80%, transparent) !important; }
 html body .btn-primary svg { color: #fff !important; }
 html body .home-day-pill[aria-pressed='true'], html body .home-day-pill.is-today, html body .home-day-pill.active, html body .home-day-pill[aria-current] { background: var(--blue) !important; color: #fff !important; }
-@media (max-width: 1024px) {
-  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab.active { background: var(--blue) !important; }
-  html body nav.tabbar > .tab[aria-current='page'], html body nav.tabbar > .tab[aria-current='page'] *, html body nav.tabbar > .tab.active, html body nav.tabbar > .tab.active * { color: #fff !important; }
-  html body nav.tabbar > .tab[aria-current='page'] svg, html body nav.tabbar > .tab.active svg { color: #fff !important; }
-}
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) body nav.tabbar > .tab[aria-current='page'] svg { color: #fff !important; } }
+
+
 html body .mat-chips button.on { background: var(--blue) !important; color: #fff !important; }
 html body .segmented > button[aria-pressed='true'], html body .segmented > button[aria-checked='true'], html body .segmented > button[aria-selected='true'], html body .segmented > .on,
 html body .scan-modes > button[aria-selected='true'], html body .schedule-tabs > a.active, html body .schedule-tabs > a[aria-current='page'] { color: var(--blue) !important; }
@@ -1601,12 +1539,7 @@ html body .sidebar .nav-group .nav-link[aria-current='page'] { animation: pillIn
 html body .sidebar .nav-group .nav-link svg { transition: transform .3s var(--spring), background .2s ease, color .2s ease !important; }
 html body .sidebar .nav-group .nav-link:hover svg { transform: scale(1.06); }
 /* Tab bar: selected pill springs, icon bounces */
-@media (max-width: 1024px) {
-  html body nav.tabbar > .tab[aria-current='page'] { animation: pillIn .42s var(--spring); }
-  html body nav.tabbar > .tab[aria-current='page'] svg { animation: iconHop .5s var(--spring); }
-  html body nav.tabbar > .tab:active { transform: scale(.92); }
-  html body nav.tabbar > .tab { transition: transform .25s var(--spring), background .25s ease !important; }
-}
+
 @keyframes iconHop { 0% { transform: none; } 45% { transform: translate3d(0, -2px, 0); } 100% { transform: none; } }
 /* Press feedback on every button */
 html body .btn, html body .icon-btn, html body .lecture-card, html body .stat { transition: transform .25s var(--spring), box-shadow .2s ease, background .2s ease !important; }
@@ -1825,7 +1758,7 @@ html body .task.done .task-title {
 /* Phone tab bar: glisse Liquid Glass, untouched by the old .tabbar styles (own class). */
 .gtabbar { position: fixed; left: 12px; right: 12px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 50; display: flex; justify-content: center; pointer-events: none; }
 .gtabbar > * { pointer-events: auto; width: 100%; }
-.gtabbar .lg-tab-bar { --lg-tab-width: calc((100vw - 32px) / 5); }
+.gtabbar .lg-tab-bar { --lg-tab-width: calc((100vw - 32px) / 4); }
 .gtabbar svg { width: 24px; height: 24px; }
 @media (min-width: 1025px) { .gtabbar { display: none; } }
 @media print { .gtabbar { display: none; } }
@@ -1895,7 +1828,7 @@ html body .sidebar .nav-group .nav-title { font-size: 13px; font-weight: 600 !im
 /* iPad and computer get the same glass tab bar when there is no sidebar; computer keeps the glass sidebar */
 @media (min-width: 641px) and (max-width: 1024px) {
   .gtabbar { left: 50%; right: auto; transform: translateX(-50%); width: min(560px, calc(100vw - 48px)); bottom: calc(14px + env(safe-area-inset-bottom)); }
-  .gtabbar .lg-tab-bar { --lg-tab-width: calc(min(560px, 100vw - 48px) / 5 - 2px); }
+  .gtabbar .lg-tab-bar { --lg-tab-width: calc(min(560px, 100vw - 48px) / 4 - 2px); }
 }
 
 /* ================= glisse controls: never inherit the site's button sizing ================= */
@@ -1969,52 +1902,41 @@ html body .g-seg { max-width: none; }
    draws itself closed, then the check; no dimmed screen, no bursts or waves. Appears with iOS's default spring
    (response .55, damping .825 sampled into linear()), holds, and fades out on its own. */
 :root { --ios-spring: linear(0, .046, .154, .287, .425, .553, .664, .757, .831, .888, .931, .961, .982, .995, 1.004, 1.008, 1.01, 1.01, 1.009, 1.008, 1.007, 1.005, 1.004, 1.003, 1.002); }
-html body .scan-burst {
-  position: fixed !important; inset: auto !important; left: 50% !important; top: 50% !important; z-index: 9000;
-  width: 208px; min-height: 0; padding: 26px 18px 20px !important; margin: 0 !important; border-radius: 30px !important;
-  display: grid !important; justify-items: center; gap: 6px; text-align: center; pointer-events: none;
-  background: color-mix(in srgb, var(--ios-card) 74%, transparent) !important; color: var(--ink) !important;
-  -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
-  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .7), 0 24px 60px -20px rgba(0, 0, 0, .35) !important;
-  transform: translate(-50%, -50%); animation: hudIn .6s var(--ios-spring) both, hudOut .3s var(--ios-ease) 1.9s forwards !important;
-}
-html body .scan-burst::before, html body .scan-burst::after { content: none !important; display: none !important; }
+
+
 @keyframes hudIn { from { opacity: 0; transform: translate(-50%, -50%) scale(1.14); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes hudOut { to { opacity: 0; transform: translate(-50%, -50%) scale(.96); visibility: hidden; } }
-html body .scan-burst .scan-burst-core { position: relative; width: 92px; height: 92px; margin: 0 0 8px !important; display: grid; place-items: center; animation: none !important; background: none !important; box-shadow: none !important; transform: none !important; }
-html body .scan-burst .sb-spin, html body .scan-burst .sb-wave, html body .scan-burst .sb-fill { display: none !important; }
-html body .scan-burst .sb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); animation: none !important; }
-html body .scan-burst .sb-stroke { fill: none !important; stroke: var(--blue) !important; stroke-width: 6 !important; stroke-linecap: round; stroke-dasharray: 340 !important; stroke-dashoffset: 340; animation: hudRing .55s var(--ios-ease) .12s forwards !important; opacity: 1 !important; }
+
+
+
+
 @keyframes hudRing { to { stroke-dashoffset: 0; } }
-html body .scan-burst .sb-check { width: 50px; height: 50px; fill: none !important; stroke: var(--blue) !important; stroke-width: 5.5 !important; stroke-linecap: round; stroke-linejoin: round; animation: none !important; transform: none !important; opacity: 1 !important; }
-html body .scan-burst .sb-check path { stroke-dasharray: 48 !important; stroke-dashoffset: 48; animation: hudCheck .32s var(--ios-ease) .55s forwards !important; }
+
+
 @keyframes hudCheck { to { stroke-dashoffset: 0; } }
-html body .scan-burst .sb-bag { width: 46px; height: 46px; fill: none !important; stroke: var(--blue) !important; stroke-width: 1.7 !important; stroke-linecap: round; stroke-linejoin: round; animation: hudIcon .5s var(--ios-spring) .15s both !important; }
+
 @keyframes hudIcon { from { opacity: 0; transform: scale(.7); } }
-html body .scan-burst .sb-badge { position: absolute; right: 2px; bottom: 2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--blue) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ios-card) 90%, transparent) !important; animation: hudIcon .45s var(--ios-spring) .5s both !important; }
-html body .scan-burst .sb-badge svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
-html body .scan-burst p { margin: 0 !important; font-size: 16px !important; font-weight: 600 !important; line-height: 1.3; color: var(--ink) !important; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; animation: none !important; }
-html body .scan-burst small { font-size: 13px !important; color: var(--ios-label2) !important; animation: none !important; }
+
+
+
+
 /* "시작해요" shows a play symbol instead of a check */
-html body .scan-burst.is-start .sb-check path { d: path('M20 15 L38 26 L20 37 Z'); stroke-linejoin: round; }
+
 
 /* Login: the same HUD, with your photo and a blue check badge */
-html body .login-welcome { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: var(--ink) !important; pointer-events: none;
-  animation: welcome-in .01s both, welcome-out .3s var(--ios-ease) 1.7s forwards !important; }
-html body .login-welcome-card { width: 232px; padding: 26px 18px 20px !important; border-radius: 30px !important; display: grid; justify-items: center; gap: 4px;
-  background: color-mix(in srgb, var(--ios-card) 74%, transparent) !important; -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
-  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .7), 0 24px 60px -20px rgba(0, 0, 0, .35) !important; animation: hudCard .6s var(--ios-spring) both !important; }
+
+
 @keyframes hudCard { from { opacity: 0; transform: scale(1.14); } }
-html body .login-welcome .lw-stage { position: relative; width: 88px; height: 88px; margin-bottom: 10px; animation: none !important; }
-html body .login-welcome .lw-ring { display: none !important; }
-html body .login-welcome .lw-photo { width: 88px !important; height: 88px !important; border-radius: 50%; overflow: hidden; animation: none !important; transform: none !important; opacity: 1 !important; background: var(--blue-soft); color: var(--blue); display: grid; place-items: center; font-size: 34px; font-weight: 700; }
-html body .login-welcome .lw-photo img { width: 100%; height: 100%; object-fit: cover; }
-html body .login-welcome .lw-check { position: absolute; right: -2px; bottom: -2px; z-index: 2; width: 32px !important; height: 32px !important; padding: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ios-card) 90%, transparent); fill: none !important; stroke: #fff !important; stroke-width: 6 !important; stroke-linecap: round; stroke-linejoin: round; opacity: 1 !important; transform: none !important; animation: hudIcon .45s var(--ios-spring) .35s both !important; }
-html body .login-welcome .lw-check path { stroke-dasharray: 48; stroke-dashoffset: 48; animation: hudCheck .3s var(--ios-ease) .55s forwards !important; }
-html body .login-welcome h1 { font-size: 17px !important; font-weight: 600 !important; margin: 0 !important; color: var(--ink) !important; animation: none !important; }
-html body .login-welcome p { font-size: 13px !important; margin: 0 !important; color: var(--ios-label2) !important; animation: none !important; }
-@media (prefers-reduced-motion: reduce) { html body .scan-burst, html body .login-welcome-card { animation-duration: .01s !important; } }
-html body .scan-burst .sb-check path { fill: none !important; stroke: var(--blue) !important; stroke-width: 5.5 !important; opacity: 1 !important; }
+
+
+
+
+
+
+
+
+
+
 
 /* 이번 주 정리 + 공부 잔디 */
 .recap-top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

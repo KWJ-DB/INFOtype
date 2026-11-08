@@ -216,10 +216,9 @@ export function Shell({ children }: { children: ReactNode }) {
           aria-label="하단 메뉴"
           link={RouterLink}
           value={currentTab}
-          onValueChange={(v) => { if (v === '__search') setPalette(true); else if (v === '__more') setMore(true); }}
+          onValueChange={(v) => { if (v === '__more') setMore(true); }}
           items={[
             ...tabs.map((t) => ({ value: t.to, label: t.label.split('·')[0], icon: t.icon, href: t.to })),
-            { value: '__search', label: '검색', icon: <Search /> },
             { value: '__more', label: '전체', icon: <MenuIcon /> },
           ]}
         />

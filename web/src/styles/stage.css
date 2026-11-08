@@ -192,14 +192,10 @@ html body .mobile-top {
   -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
   border-bottom: 0 !important; box-shadow: 0 1px 0 var(--line) !important;
 }
-html body .tabbar {
-  background: color-mix(in srgb, var(--surface) 86%, transparent) !important;
-  -webkit-backdrop-filter: saturate(1.4) blur(16px); backdrop-filter: saturate(1.4) blur(16px);
-  border-top: 0 !important; box-shadow: 0 -1px 0 var(--line) !important;
-}
-html body .tabbar .tab { color: var(--muted) !important; background: transparent !important; box-shadow: none !important; border: 0 !important; }
-html body .tabbar .tab[aria-current='page'] { color: var(--accent) !important; background: transparent !important; }
-html body .tabbar .tab[aria-current='page'] svg { color: var(--accent) !important; }
+
+
+
+
 
 /* ---- Rows and lists ---- */
 html body .task-row, html body .mat-row, html body .tp-row { border-color: var(--line) !important; }
@@ -226,7 +222,7 @@ html body .skeleton { background: linear-gradient(90deg, var(--sunken), color-mi
 }
 
 /* Tab bar and drawer: earlier layers mark the current page with a blue side bar; here it is the icon colour only. */
-html body .tabbar .tab[aria-current='page'], html body .tabbar .tab.active { box-shadow: none !important; border: 0 !important; background: transparent !important; color: var(--accent) !important; }
+
 html body .nav-link.active, html body .sidebar .nav-link[aria-current='page'] { border: 0 !important; }
 
 /* ---- Home ---- */
