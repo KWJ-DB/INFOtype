@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -13,6 +13,8 @@ import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
 import { PageIcon } from './PageIcon';
 import { PullToRefresh } from './PullToRefresh';
+import { TabBar } from 'glisse';
+import 'glisse/styles.css';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
 
@@ -137,6 +139,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [location.pathname, order]);
   const initials = (me.name || 'IT').slice(0, me.name && /[가-힣]/.test(me.name) ? 1 : 2);
   const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2]], [nav]);
+  const currentTab = tabs.find((t) => (t.end ? location.pathname === t.to : location.pathname.startsWith(t.to)))?.to ?? null;
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
@@ -195,21 +198,18 @@ export function Shell({ children }: { children: ReactNode }) {
       <PullToRefresh />
       <main className="main" id="main" data-dir={dir}>{children}</main>
 
-      <nav className="tabbar" aria-label="하단 메뉴">
-        {tabs.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end} className="tab">
-            {t.icon}
-            <span>{t.label.split('·')[0]}</span>
-          </NavLink>
-        ))}
-        <button className="tab" onClick={() => setPalette(true)} aria-label="통합 검색" aria-haspopup="dialog">
-          <Search />
-          <span>검색</span>
-        </button>
-        <button className="tab" onClick={() => setMore(true)} aria-haspopup="dialog">
-          <MenuIcon />
-          <span>전체</span>
-        </button>
+      <nav className="tabbar tabbar--glass" aria-label="하단 메뉴">
+        <TabBar
+          aria-label="하단 메뉴"
+          link={RouterLink}
+          value={currentTab}
+          onValueChange={(v) => { if (v === '__search') setPalette(true); else if (v === '__more') setMore(true); }}
+          items={[
+            ...tabs.map((t) => ({ value: t.to, label: t.label.split('·')[0], icon: t.icon, href: t.to })),
+            { value: '__search', label: '검색', icon: <Search /> },
+            { value: '__more', label: '전체', icon: <MenuIcon /> },
+          ]}
+        />
       </nav>
 
       {more && (
@@ -246,3 +246,8 @@ export function Shell({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+/** glisse renders tab links through this, so they navigate inside the app instead of reloading the page. */
+const RouterLink = forwardRef<HTMLAnchorElement, { href: string } & React.AnchorHTMLAttributes<HTMLAnchorElement>>(function RouterLink({ href, ...rest }, ref) {
+  return <Link ref={ref} to={href} {...rest} />;
+});
