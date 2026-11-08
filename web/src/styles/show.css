@@ -2198,3 +2198,5 @@ html body .scan-big, html body .scan-result > .btn-primary, .scan-actions { anim
 html body .scan-big .mat-progress i { animation: barFill .9s var(--ios-ease) .45s both; transform-origin: left; }
 @keyframes barFill { from { transform: scaleX(0); } }
 html body .scan-result-check { animation: popIn .45s var(--ios-spring) .1s both; }
+html body .focus-mode .focus-clock { font-size: clamp(96px, 30vw, 300px) !important; font-weight: 700; letter-spacing: -.045em; line-height: .95; }
+@media (orientation: landscape) and (min-width: 700px) { html body .focus-mode .focus-clock { font-size: clamp(120px, 24vw, 340px) !important; } }

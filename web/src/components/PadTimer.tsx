@@ -101,9 +101,6 @@ type HwT = { title: string; due_date: string; material_page_from?: number | null
 export function homeworkLine(hw: { registered?: HwT | null; current?: HwT | null; open?: HwT[] } | undefined | null) {
   const t = hw ? hw.registered ?? hw.current ?? hw.open?.[0] ?? null : null;
   if (!t) return '';
-  const today = new Date(Date.now() - 4 * 3600e3 + 9 * 3600e3).toISOString().slice(0, 10);
-  const tm = new Date(Date.parse(today) + 86400e3).toISOString().slice(0, 10);
-  const due = t.due_date === today ? '오늘까지' : t.due_date === tm ? '내일까지' : `${Number(t.due_date.slice(5, 7))}/${Number(t.due_date.slice(8, 10))}까지`;
   const range = t.material_page_from != null || t.material_page_to != null ? `${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}쪽` : t.title.replace(/^.*?숙제 · /, '');
-  return `숙제 ${range} · ${due}`;
+  return `숙제 ${range}`;
 }
