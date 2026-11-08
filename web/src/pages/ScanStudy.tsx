@@ -656,8 +656,11 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   return (
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
       
-      <b>{hw.academy_name && !hw.academy_started && hw.academy_date ? `${hw.academy_name} · 연결된 반복 숙제 범위를 입력해요` : fill ? '연결된 반복 숙제 범위를 입력해요' : isSeries ? '다음 숙제를 적어요' : '받은 숙제를 적어요'}</b>
-      {hw.series?.last_title && <small>지난번 · {hw.series.last_title}</small>}
+      <div className="hw-head">
+        <b>{fill || isSeries ? '오늘 받은 숙제' : '받은 숙제'}</b>
+        {hw.academy_name && <span className="hw-head__academy">{hw.academy_name}</span>}
+      </div>
+      {hw.series?.last_title && <small className="hw-last">지난번 · {hw.series.last_title}</small>}
       {isBook && (
         <div className="hw-range">
           <label><span>시작 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
@@ -665,8 +668,17 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
           <label><span>끝 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder={roundMode ? '회차' : '쪽'} autoFocus={isSeries && !window.matchMedia?.('(pointer: coarse)').matches} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
         </div>
       )}
+      {isBook && !roundMode && (
+        <div className="quick-chips hw-quick" role="group" aria-label="분량 빠르게 고르기">
+          {[3, 5, 10, 15].map((n) => {
+            const s0 = from.trim() ? Number(from) : start;
+            const end = String(s0 + n - 1);
+            return <button type="button" key={n} className={to === end ? 'on' : ''} aria-pressed={to === end} onClick={() => setTo(end)}>{n}쪽</button>;
+          })}
+        </div>
+      )}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모 (예: 오답 정리)' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
-      <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim())}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 기입</MorphLabel></button>
+      <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim())}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 저장</MorphLabel></button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
         if (h) {

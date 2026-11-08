@@ -1956,3 +1956,10 @@ html body .auth-form-inner .muted { text-align: center; }
 html body .auth-form-inner .tiny.faint { text-align: center; margin-top: 4px; }
 html body .passkey-btn { min-height: 52px !important; font-size: 16px !important; }
 @media (min-width: 1025px) { html body .auth-form { width: 420px; } }
+.hw-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hw-head b { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.hw-head__academy { font-size: 12.5px; font-weight: 600; color: var(--blue); background: var(--blue-soft); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.hw-last { color: var(--ios-label2); }
+.hw-quick { margin-top: -2px; }
+html body .hw-card { border: 0 !important; background: var(--ios-card) !important; box-shadow: 0 8px 24px -18px rgba(0, 0, 0, .2) !important; border-radius: 22px !important; gap: 12px; }
+html body .hw-range input { background: rgba(120, 120, 128, .12) !important; border: 0 !important; border-radius: 12px !important; font-size: 20px; font-weight: 700; text-align: center; }
