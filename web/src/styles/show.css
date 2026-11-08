@@ -2172,3 +2172,29 @@ html body .dialog.is-closing { animation: dialogOut .2s var(--ios-ease) forwards
 @keyframes dialogIn2 { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.97); } }
 @media (max-width: 640px) { html body .dialog:not(.is-closing) { animation: sheetUp .5s var(--ios-spring) both !important; } }
 .scan-cam-idle { aspect-ratio: 1; width: 100%; border-radius: 24px; background: #0f131c; }
+
+/* Completion sheet, finer finish: a glossy disc with depth, a soft coloured glow, content arriving in sequence */
+.dg-done .dg-disc, .dg-submit .dg-disc { fill: url(#dgFill) !important; }
+.dg-shine { fill: url(#dgShine); stroke: none; transform-box: fill-box; transform-origin: center; animation: popIn .5s var(--ios-spring) .1s both; pointer-events: none; }
+.done-sheet__stage { position: relative; }
+.done-sheet__stage::before { content: ''; position: absolute; inset: 18px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--blue) 45%, transparent), transparent 70%); filter: blur(14px); opacity: 0; animation: glowIn .9s var(--ios-ease) .25s forwards; }
+@keyframes glowIn { 0% { opacity: 0; transform: scale(.6); } 60% { opacity: .9; } 100% { opacity: .55; transform: scale(1.1); } }
+.done-sheet__stage > .dg { position: relative; }
+.dg-start .dg-sweep { stroke: url(#dgFillS); }
+.dg-start .dg-play { fill: url(#dgFillS); stroke: none; }
+.done-sheet__label { animation: riseIn .45s var(--ios-ease) .45s both !important; }
+.done-sheet__title, .done-sheet__who { animation: riseIn .45s var(--ios-ease) .55s both !important; }
+@keyframes riseIn { from { opacity: 0; transform: translate3d(0, 8px, 0); filter: blur(4px); } }
+.done-sheet__card { background: linear-gradient(180deg, color-mix(in srgb, var(--ios-card) 96%, transparent), color-mix(in srgb, var(--ios-card) 88%, transparent)) !important; }
+
+/* After a scan: the cover slides in with a slight tilt, details follow, progress fills */
+html body .scan-result-hero > :first-child { animation: coverIn .6s var(--ios-spring) .05s both; transform-origin: 50% 100%; }
+@keyframes coverIn { from { opacity: 0; transform: perspective(600px) rotateY(-18deg) translate3d(-12px, 10px, 0) scale(.92); } }
+html body .scan-result-heading > * { animation: riseIn .45s var(--ios-ease) both; }
+html body .scan-result-heading > :nth-child(1) { animation-delay: .15s; }
+html body .scan-result-heading > :nth-child(2) { animation-delay: .2s; }
+html body .scan-result-heading > :nth-child(3) { animation-delay: .25s; }
+html body .scan-big, html body .scan-result > .btn-primary, .scan-actions { animation: riseIn .45s var(--ios-ease) .3s both; }
+html body .scan-big .mat-progress i { animation: barFill .9s var(--ios-ease) .45s both; transform-origin: left; }
+@keyframes barFill { from { transform: scaleX(0); } }
+html body .scan-result-check { animation: popIn .45s var(--ios-spring) .1s both; }

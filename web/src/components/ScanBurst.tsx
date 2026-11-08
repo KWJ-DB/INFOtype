@@ -209,7 +209,7 @@ const DONE_META: Record<AnimationKind, { label: string }> = {
 /** Each moment has its own symbol and motion, all drawn in the one blue. */
 export function DoneGlyph({ kind }: { kind: AnimationKind | 'login' }) {
   if (kind === 'start') return (
-    <svg className="dg dg-start" viewBox="0 0 96 96"><circle className="dg-track" cx="48" cy="48" r="40" /><circle className="dg-sweep" cx="48" cy="48" r="40" /><path className="dg-play" d="M41 34 L62 48 L41 62 Z" /></svg>
+    <svg className="dg dg-start" viewBox="0 0 96 96"><defs><linearGradient id="dgFillS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5b8cff" /><stop offset="1" stopColor="#2f5fe0" /></linearGradient><radialGradient id="dgShineS" cx=".35" cy=".25" r=".6"><stop offset="0" stopColor="#fff" stopOpacity=".45" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient></defs><circle className="dg-track" cx="48" cy="48" r="40" /><circle className="dg-sweep" cx="48" cy="48" r="40" /><path className="dg-play" d="M41 34 L62 48 L41 62 Z" /></svg>
   );
   if (kind === 'homework') return (
     <svg className="dg dg-homework" viewBox="0 0 96 96"><path className="dg-book" d="M16 26c10-4 22-4 32 3 10-7 22-7 32-3v44c-10-4-22-4-32 3-10-7-22-7-32-3Z" /><path className="dg-spine" d="M48 29v44" /><g className="dg-badge"><circle cx="70" cy="70" r="16" /><path d="M63 70l5 5 9-10" /></g></svg>
@@ -221,12 +221,12 @@ export function DoneGlyph({ kind }: { kind: AnimationKind | 'login' }) {
     <svg className="dg dg-pack" viewBox="0 0 96 96"><g className="dg-bag"><path d="M26 40a14 14 0 0 1 14-14h16a14 14 0 0 1 14 14v34a6 6 0 0 1-6 6H32a6 6 0 0 1-6-6Z" /><path d="M38 26v-4a6 6 0 0 1 6-6h8a6 6 0 0 1 6 6v4" /><path d="M36 54h24" /></g><g className="dg-badge"><circle cx="70" cy="70" r="16" /><path d="M63 70l5 5 9-10" /></g></svg>
   );
   if (kind === 'submit') return (
-    <svg className="dg dg-submit" viewBox="0 0 96 96"><circle className="dg-disc" cx="48" cy="48" r="40" /><g className="dg-plane"><path d="M28 50 70 30 58 70 48 54Z" /><path d="M48 54 70 30" /></g><path className="dg-sent" d="M30 50 66 33 56 66 47 54Z M47 54 66 33" /></svg>
+    <svg className="dg dg-submit" viewBox="0 0 96 96"><defs><linearGradient id="dgFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5b8cff" /><stop offset="1" stopColor="#2f5fe0" /></linearGradient><radialGradient id="dgShine" cx=".35" cy=".25" r=".6"><stop offset="0" stopColor="#fff" stopOpacity=".45" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient></defs><circle className="dg-disc" cx="48" cy="48" r="40" /><circle className="dg-shine" cx="48" cy="48" r="40" /><g className="dg-plane"><path d="M28 50 70 30 58 70 48 54Z" /><path d="M48 54 70 30" /></g><path className="dg-sent" d="M30 50 66 33 56 66 47 54Z M47 54 66 33" /></svg>
   );
   if (kind === 'login') return (
     <svg className="dg dg-login" viewBox="0 0 96 96"><g className="dg-face"><path d="M18 34V26a8 8 0 0 1 8-8h8M62 18h8a8 8 0 0 1 8 8v8M78 62v8a8 8 0 0 1-8 8h-8M34 78h-8a8 8 0 0 1-8-8v-8" /><path d="M36 38v6M60 38v6M48 40v12h-4M38 62c6 5 14 5 20 0" /></g><circle className="dg-ring" cx="48" cy="48" r="40" /><path className="dg-tick" d="M30 49l12 12 24-26" /></svg>
   );
   return (
-    <svg className="dg dg-done" viewBox="0 0 96 96"><circle className="dg-disc" cx="48" cy="48" r="40" /><path className="dg-tick" d="M30 49l12 12 24-26" /></svg>
+    <svg className="dg dg-done" viewBox="0 0 96 96"><defs><linearGradient id="dgFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5b8cff" /><stop offset="1" stopColor="#2f5fe0" /></linearGradient><radialGradient id="dgShine" cx=".35" cy=".25" r=".6"><stop offset="0" stopColor="#fff" stopOpacity=".45" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient></defs><circle className="dg-disc" cx="48" cy="48" r="40" /><circle className="dg-shine" cx="48" cy="48" r="40" /><path className="dg-tick" d="M30 49l12 12 24-26" /></svg>
   );
 }
