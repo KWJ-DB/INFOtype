@@ -2069,3 +2069,5 @@ html body .g-seg { max-width: none; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 0 0 .5px rgba(255, 255, 255, .6), 0 20px 60px -20px rgba(0, 0, 0, .35); }
 .done-sheet__dim { background: rgba(0, 0, 0, .18); }
 .dg-submit .dg-sent { stroke: #fff; stroke-width: 4.5; fill: rgba(255, 255, 255, .25); transform-box: fill-box; transform-origin: center; animation: popIn .45s var(--ios-spring) .9s both; }
+/* Scan page: fit the content column (it used the whole window width and ran under the sidebar on iPad/computer) */
+@media (min-width: 641px) { html body .scan-page { width: min(900px, 100%) !important; max-width: 100% !important; box-sizing: border-box; } }
