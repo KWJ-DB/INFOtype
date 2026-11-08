@@ -201,7 +201,23 @@ export function Field({ label, hint, children, className }: { label: string; hin
 
 /** iOS segmented control (glisse): the selection springs between options and follows a drag. */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
-  return <GSegmented className="g-seg" aria-label={label} value={value} onValueChange={(v) => onChange(v as T)} items={options} />;
+  // The options share the full width evenly (glisse sizes each segment from --lg-tab-width).
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    setW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const seg = w ? Math.max(56, Math.floor((w - 4) / options.length)) : 0;
+  return (
+    <div ref={ref} className="g-seg-wrap" style={seg ? ({ '--seg-w': `${seg}px` } as React.CSSProperties) : undefined}>
+      <GSegmented className="g-seg" aria-label={label} value={value} onValueChange={(v) => onChange(v as T)} items={options} />
+    </div>
+  );
 }
 
 /** iOS switch row: label on the left, switch on the right. */

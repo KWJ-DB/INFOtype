@@ -145,7 +145,6 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="주 메뉴">
-        <Glass className="chrome-glass" aria-hidden />
         <Link to="/" className="brand brand-link" aria-label="INFOtype 홈으로">
           <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
           <span className="brand-name">INFOtype</span>
