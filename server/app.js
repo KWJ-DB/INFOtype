@@ -57,7 +57,7 @@ export function createApp() {
           fontSrc: ["'self'", 'data:'],
           frameSrc: ["'self'", 'blob:', 'https://www.youtube-nocookie.com'],
           workerSrc: ["'self'", 'blob:'],
-          frameAncestors: ["'none'"],
+          frameAncestors: ["'self'"],
           upgradeInsecureRequests: config.isProd ? [] : null,
         },
       },

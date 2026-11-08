@@ -163,6 +163,11 @@ body{background:radial-gradient(60% 40% at 0% 0%,color-mix(in srgb,var(--accent)
 .tabs a:active{transform:scale(.94)}
 .tabs a.on{color:var(--accent);background:color-mix(in srgb,var(--card) 92%,transparent);box-shadow:0 1px 2px rgba(16,16,24,.08),0 6px 16px -8px rgba(16,16,24,.25),inset 0 1px 0 rgba(255,255,255,.9)}
 @media (prefers-color-scheme:dark){.tabs{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 18px 40px -16px rgba(0,0,0,.6)}.tabs a.on{background:rgba(255,255,255,.12);box-shadow:none}}
+
+.scan-pane{position:fixed;inset:0;z-index:9;background:var(--bg);opacity:0;transform:translateY(16px);transition:opacity .3s cubic-bezier(.32,.72,0,1),transform .38s cubic-bezier(.32,.72,0,1)}
+.scan-pane.in{opacity:1;transform:none}
+.scan-pane iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
+body.scanning{overflow:hidden}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(md(today))}</h1></div>
 <div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)} D-${dleft(d.date) || 'DAY'}</span>`).join('')}</div></header>
@@ -180,10 +185,19 @@ ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul c
 </div>
 <footer>${esc(kstTime())} 기준 · 다시 열면 새로 받아요</footer>
 </main>
+<div class="scan-pane" id="scanPane" hidden></div>
 <nav class="tabs" aria-label="아래 메뉴">
-<a class="on" href="" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>시간표</a>
-<a href="${esc(scanHref)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>스캔</a>
+<a class="on" href="" aria-current="page" data-tab="week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>시간표</a>
+<a href="${esc(scanHref)}" data-tab="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>스캔</a>
 </nav><script>
+(function(){var pane=document.getElementById('scanPane');var tabs=document.querySelectorAll('.tabs a[data-tab]');var scanUrl=document.querySelector('.tabs a[data-tab=scan]').href;
+function show(t){tabs.forEach(function(a){var on=a.dataset.tab===t;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+if(t==='scan'){pane.hidden=false;if(!pane.firstChild){var f=document.createElement('iframe');f.src=scanUrl+(scanUrl.indexOf('?')<0?'?':'&')+'embed=1';f.allow='camera; microphone; autoplay; clipboard-write';f.title='스캔';pane.appendChild(f);}requestAnimationFrame(function(){pane.classList.add('in');});document.body.classList.add('scanning');}
+else{pane.classList.remove('in');document.body.classList.remove('scanning');setTimeout(function(){if(!pane.classList.contains('in')){pane.hidden=true;pane.innerHTML='';}},320);}}
+tabs.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();show(a.dataset.tab);});});
+window.addEventListener('message',function(e){if(e.origin===location.origin&&e.data==='infotype:week')show('week');});
+})();
+</script><script>
 (function(){var box=document.getElementById('now');var B=[];try{B=JSON.parse(box.dataset.blocks||'[]')}catch(e){}
 var hm=function(m){m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 var $=function(id){return document.getElementById(id)};

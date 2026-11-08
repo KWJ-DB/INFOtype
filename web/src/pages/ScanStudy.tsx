@@ -11,6 +11,9 @@ import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type M
 import { BURST_MS, scanBurst } from '../components/ScanBurst';
 import { MorphLabel } from '../components/MorphButton';
 import { mockLimit } from '../lib/mockLimits';
+
+const EMBED = new URLSearchParams(window.location.search).get('embed') === '1';
+if (EMBED) document.documentElement.classList.add('is-embed');
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
@@ -311,7 +314,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     <div className="scan-page">
       <div className="scan-top">
         <h1>{linked ? '스캔' : '자료함 스캔'}</h1>
-        {linked ? <a href="/" className="btn btn-sm btn-ghost">사이트</a> : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
+        {linked ? (EMBED ? null : <a href="/" className="btn btn-sm btn-ghost">사이트</a>) : <Link to="/materials" className="btn btn-sm btn-ghost">자료함</Link>}
       </div>
       {night ? (
         <NightMove info={night.info} places={night.places} busy={moving}

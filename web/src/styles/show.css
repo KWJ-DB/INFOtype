@@ -2079,3 +2079,5 @@ html body .g-seg { max-width: none; }
 .focus-end__back { background: rgba(120, 120, 128, .12) !important; color: var(--ink) !important; }
 @media (min-width: 700px) { .focus-end { align-items: center; } }
 .focus-end__title { text-align: center; font-size: 17px; font-weight: 700; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.is-embed body .scan-page { padding-bottom: calc(110px + env(safe-area-inset-bottom)) !important; }
+html.is-embed body { background: var(--ios-bg); }
