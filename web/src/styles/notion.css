@@ -2999,7 +2999,7 @@ button.tp-row:hover { background: var(--surface-2); }
 @media (max-width: 760px) {
   .all-menu-overlay { align-items:end !important; justify-items:stretch !important; padding:0 !important; background:rgba(28,27,25,.34); }
   .all-menu-dialog { width:100% !important; max-width:none !important; max-height:min(82dvh,760px) !important; margin:0 !important; border-radius:24px 24px 0 0 !important; padding-bottom:env(safe-area-inset-bottom) !important; animation:all-menu-rise 280ms cubic-bezier(.2,.8,.2,1) both; }
-  .all-menu-dialog::before { content:""; display:block; width:38px; height:4px; margin:9px auto 0; border-radius:99px; background:#d7d3cb; }
+  .all-menu-dialog::before { content: none; }
   .all-menu-dialog .dialog-head { padding-top:12px; }
   .all-menu-dialog .dialog-body { max-height:calc(82dvh - 86px); overflow-y:auto; padding:8px 18px 22px; }
   .all-menu-content { display:grid; gap:18px !important; }

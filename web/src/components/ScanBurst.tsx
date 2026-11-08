@@ -210,7 +210,6 @@ function DoneSheet({ kind, title, onClose }: { kind: AnimationKind; title: strin
     <div className={`done-sheet is-${kind}`} role="status" aria-live="polite">
       <div ref={dim} className="done-sheet__dim" aria-hidden onClick={onClose} />
       <div ref={card} className="done-sheet__card">
-        <span className="done-sheet__grabber" aria-hidden />
         <div className="done-sheet__stage" aria-hidden><DoneGlyph kind={shown.kind} /></div>
         <b className="done-sheet__label">{meta.label}</b>
         {shown.title && <p className="done-sheet__title">{shown.title}</p>}

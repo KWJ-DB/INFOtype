@@ -31,6 +31,7 @@ type ScannedFolder = { id: string; code: string; name: string; subject: string; 
 type Client = {
   active: () => Promise<Active | null>;
   pause: (paused: boolean) => Promise<{ ok: boolean; active: Active | null }>;
+  limit: (minutes: number | null) => Promise<{ ok: boolean; active: Active | null }>;
   lookup: (code: string) => Promise<Material>;
   history: (id: string) => Promise<Sitting[]>;
   start: (id: string, useTimeLimit?: boolean) => Promise<unknown>;
@@ -52,11 +53,11 @@ type Client = {
   routines: () => Promise<{ id: string; title: string }[]>;
   linkRoutine: (id: string, routineId: string) => Promise<Homework>;
   noHomework: (id: string, promptKey?: string) => Promise<Homework>;
-  assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string }) => Promise<{ title: string; nth: number }>;
+  assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string; ranges?: { from: number | null; to: number }[] }) => Promise<{ title: string; nth: number }>;
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' | 'assign' }) => Promise<unknown>;
   resolve: (code: string, opts: { autostart?: boolean; skipSupply?: boolean }) => Promise<Resolved>;
 };
-type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null };
+type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null; material_range?: string | null };
 type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
@@ -66,6 +67,7 @@ function makeClient(token?: string): Client {
     return {
       active: () => get<Active | null>('/api/materials/active'),
       pause: (paused) => post('/api/materials/active/pause', { paused }),
+      limit: (minutes) => post('/api/materials/active/limit', { minutes }),
       lookup: (code) => get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`),
       history: (id) => get<Sitting[]>(`/api/materials/${id}/history`),
       start: (id, useTimeLimit = false) => post(`/api/materials/${id}/start`, { use_time_limit: useTimeLimit }),
@@ -100,6 +102,7 @@ function makeClient(token?: string): Client {
   return {
     active: () => call<Active | null>({ action: 'active' }),
     pause: (paused) => call({ action: 'pause', paused }),
+    limit: (minutes) => call({ action: 'limit', minutes }),
     lookup: (code) => call<Material>({ action: 'lookup', code }),
     history: (id) => call<Sitting[]>({ action: 'history', id }),
     start: (id, useTimeLimit = false) => call({ action: 'start', id, use_time_limit: useTimeLimit }),
@@ -491,6 +494,13 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       qc.setQueryData(['material-active'], prev ?? active);
     }
   }
+  async function setTimer(minutes: number | null) {
+    navigator.vibrate?.(10);
+    setLimitNotice(false);
+    qc.setQueryData(['material-active'], { ...active, time_limit_minutes: minutes });
+    const r = await client.limit(minutes).catch(() => null);
+    if (r?.active) qc.setQueryData(['material-active'], r.active);
+  }
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
   // Signed-in and token-based scanners both receive this server-authoritative clock.
@@ -560,8 +570,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
         </form>
       ) : (
         <div className="stack">
-          <button className="btn btn-primary btn-lg btn-block" disabled={finishing} onClick={() => void finish({ done: true })}>{finishing ? '저장 중…' : limit ? '제출하기' : '다 풀었어요'}</button>
-          {!limit && <button className="btn btn-block" disabled={finishing} onClick={() => void finish({})}>아직 남았어요 (끝내기)</button>}
+          <button className="btn btn-primary btn-lg btn-block" disabled={finishing} onClick={() => void finish({ done: true })}>{finishing ? '저장 중…' : exam && limit ? '제출하기' : '다 풀었어요'}</button>
+          {!(exam && limit) && <button className="btn btn-block" disabled={finishing} onClick={() => void finish({})}>아직 남았어요 (끝내기)</button>}
         </div>
       )
   );
@@ -579,7 +589,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       </div>
       {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}
-      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} />}
+      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} onTimer={exam ? undefined : (m) => void setTimer(m)} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {finishUI}
@@ -600,6 +610,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
+  const [extra, setExtra] = useState<{ from: number; to: number }[]>([]);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
@@ -620,7 +631,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       </div>
     );
   }
-  const rangeOf = (t: HwTask | null) => t && (t.material_page_from != null || t.material_page_to != null)
+  const rangeOf = (t: HwTask | null) => t?.material_range ? t.material_range : t && (t.material_page_from != null || t.material_page_to != null)
     ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
     : '';
   // Academy-linked book before its class starts: show what is registered (if any).
@@ -670,6 +681,15 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const isSeries = Boolean(hw.series || hw.routine || fill);
   const promptKey = hw.prompt_key ?? undefined;
   const roundMode = item.progress_unit === 'round';
+  const nextStart = extra.length ? extra[extra.length - 1].to + 1 : start;
+  const addRange = () => {
+    if (!to.trim()) return;
+    const f = from.trim() ? Number(from) : nextStart;
+    const t = Number(to);
+    if (t < f) return;
+    setExtra((xs) => [...xs, { from: f, to: t }]);
+    setFrom(''); setTo('');
+  };
   // Books without a linked routine or an actual homework task stay free of homework UI.
   if (isBook && !isSeries && !open) return null;
   if (!isSeries && !open) return (
@@ -683,10 +703,13 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   );
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const pf = from.trim() ? Number(from) : isBook && to.trim() ? start : null;
+    const pf = from.trim() ? Number(from) : isBook && to.trim() ? nextStart : null;
     const pt = to.trim() ? Number(to) : null;
+    const all = [...extra, ...(pt != null ? [{ from: pf ?? pt, to: pt }] : [])];
     setBusy(true);
-    const r = await run(() => client.assign(item.id, { page_from: pf, page_to: pt, note: note.trim() || undefined, prompt_key: promptKey }));
+    const r = await run(() => client.assign(item.id, all.length > 1
+      ? { ranges: all, note: note.trim() || undefined, prompt_key: promptKey }
+      : { page_from: all[0]?.from ?? pf, page_to: all[0]?.to ?? pt, note: note.trim() || undefined, prompt_key: promptKey }));
     setBusy(false);
     if (r) {
       navigator.vibrate?.([20, 40, 20, 40, 60]);
@@ -706,9 +729,19 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         {hw.academy_name && <span className="hw-head__academy">{hw.academy_name}</span>}
       </div>
       {hw.series?.last_title && <small className="hw-last">지난번 · {hw.series.last_title}</small>}
+      {isBook && extra.length > 0 && (
+        <div className="hw-ranges">
+          {extra.map((r, i) => (
+            <button type="button" key={`${r.from}-${r.to}-${i}`} className="hw-range-chip" aria-label={`${r.from}–${r.to} 지우기`} onClick={() => setExtra((xs) => xs.filter((_, j) => j !== i))}>
+              {r.from === r.to ? r.to : `${r.from}–${r.to}`}{roundMode ? '회차' : '쪽'}
+              <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            </button>
+          ))}
+        </div>
+      )}
       {isBook && (
         <div className="hw-range">
-          <label><span>시작 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(start)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
+          <label><span>시작 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(nextStart)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
           <i aria-hidden>–</i>
           <label><span>끝 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder={roundMode ? '회차' : '쪽'} autoFocus={isSeries && !window.matchMedia?.('(pointer: coarse)').matches} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
         </div>
@@ -716,14 +749,15 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       {isBook && !roundMode && (
         <div className="quick-chips hw-quick" role="group" aria-label="분량 빠르게 고르기">
           {[3, 5, 10, 15].map((n) => {
-            const s0 = from.trim() ? Number(from) : start;
+            const s0 = from.trim() ? Number(from) : nextStart;
             const end = String(s0 + n - 1);
             return <button type="button" key={n} className={to === end ? 'on' : ''} aria-pressed={to === end} onClick={() => setTo(end)}>{n}쪽</button>;
           })}
         </div>
       )}
+      {isBook && <button type="button" className="hw-add-range" disabled={!to.trim()} onClick={addRange}>범위 추가</button>}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
-      <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim())}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 저장</MorphLabel></button>
+      <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim() && !extra.length)}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 저장</MorphLabel></button>
       {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
         if (h) {

@@ -2000,13 +2000,12 @@ html body .g-seg { max-width: none; }
 .done-sheet__dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .28); pointer-events: auto; animation: dimIn .3s ease both, dimOut .35s ease 2.45s forwards; }
 @keyframes dimIn { from { opacity: 0; } }
 @keyframes dimOut { to { opacity: 0; } }
-.done-sheet__card { position: relative; width: min(420px, 100%); display: grid; justify-items: center; gap: 6px; padding: 10px 24px 34px; border-radius: 40px;
+.done-sheet__card { position: relative; width: min(420px, 100%); display: grid; justify-items: center; gap: 6px; padding: 30px 24px 34px; border-radius: 40px;
   background: var(--ios-card); color: var(--ink); box-shadow: 0 -10px 40px -20px rgba(0, 0, 0, .3);
   animation: sheetUp .55s var(--ios-spring) both, sheetDown .38s var(--ios-ease) 2.4s forwards; }
 @keyframes sheetUp { from { transform: translate3d(0, 115%, 0); } }
 @keyframes sheetDown { to { transform: translate3d(0, 115%, 0); } }
 @media (min-width: 641px) { .done-sheet { padding-bottom: calc(24px + env(safe-area-inset-bottom)); } }
-.done-sheet__grabber { width: 36px; height: 5px; border-radius: 3px; background: rgba(120, 120, 128, .3); margin-bottom: 18px; }
 .done-sheet__stage { width: 104px; height: 104px; display: grid; place-items: center; margin-bottom: 10px; }
 .done-sheet__label { font-size: 22px; font-weight: 700; letter-spacing: -.02em; text-align: center; }
 .done-sheet__title { margin: 0; max-width: 100%; font-size: 15px; color: var(--ios-label2); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2074,7 +2073,6 @@ html body .g-seg { max-width: none; }
 /* Pad focus: "끝내기" brings up a small sheet with the finish form, over the timer */
 .focus-end { position: fixed; inset: 0; z-index: 2; display: grid; align-items: end; justify-items: center; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); background: rgba(0, 0, 0, .35); animation: dimIn .25s ease both; }
 .focus-end__card { width: min(440px, 100%); max-height: 86vh; overflow: auto; display: grid; gap: 12px; padding: 10px 20px 20px; border-radius: 38px; background: var(--ios-card); color: var(--ink); text-align: left; box-shadow: 0 -10px 40px -20px rgba(0, 0, 0, .4); animation: sheetUp .5s var(--ios-spring) both; }
-.focus-end__grabber { justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: rgba(120, 120, 128, .3); margin-bottom: 4px; }
 .focus-end__card .run-page { margin: 0; }
 .focus-end__back { background: rgba(120, 120, 128, .12) !important; color: var(--ink) !important; }
 @media (min-width: 700px) { .focus-end { align-items: center; } }
@@ -2095,9 +2093,9 @@ html.is-embed body { background: var(--ios-bg); }
 .dg-submit .dg-sent { fill: none; stroke-dasharray: 140; stroke-dashoffset: 140; animation: drawIn .6s var(--ios-ease) .4s forwards; transform: none; }
 .dg-badge { animation: stamp .5s var(--ios-spring) .85s both; }
 @keyframes stamp { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
-.sheet-grabber { display: block; width: 36px; height: 5px; margin: 8px auto 4px; border-radius: 3px; background: rgba(120, 120, 128, .3); flex: none; }
-html body .dialog > .sheet-grabber { margin-top: 2px; }
-.quick-sheet__card > .sheet-grabber { margin: 0 auto 6px; }
+/* One grabber per sheet, pinned 5px from the top edge so it never pushes content */
+.sheet-grabber, .focus-end__grabber { position: absolute !important; top: 5px; left: 50%; width: 36px; height: 5px; margin: 0 0 0 -18px !important; border-radius: 3px; background: rgba(120, 120, 128, .32); pointer-events: none; z-index: 2; }
+html body .dialog, .quick-sheet__card, .focus-end__card { position: relative; }
 .done-sheet__card, .quick-sheet__card, .focus-end__card, html body .dialog { will-change: transform; }
 @media (max-width: 640px) { html body .dialog { background: var(--ios-card) !important; -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .focus-hw { order: -1; margin: 0 0 6px; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .8); font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
@@ -2200,3 +2198,15 @@ html body .scan-big .mat-progress i { animation: barFill .9s var(--ios-ease) .45
 html body .scan-result-check { animation: popIn .45s var(--ios-spring) .1s both; }
 html body .focus-mode .focus-clock { font-size: clamp(96px, 30vw, 300px) !important; font-weight: 700; letter-spacing: -.045em; line-height: .95; }
 @media (orientation: landscape) and (min-width: 700px) { html body .focus-mode .focus-clock { font-size: clamp(120px, 24vw, 340px) !important; } }
+
+/* Several homework ranges in one book */
+.hw-ranges { display: flex; flex-wrap: wrap; gap: 6px; }
+.hw-range-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px !important; padding: 0 10px 0 12px; border: 0; border-radius: 15px; background: var(--blue-soft, rgba(53, 99, 233, .12)); color: var(--blue, #3563e9); font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hw-range-chip svg { opacity: .6; }
+.hw-add-range { justify-self: start; min-height: 32px !important; padding: 0 12px; border: 0; border-radius: 16px; background: rgba(120, 120, 128, .12); color: var(--blue, #3563e9); font: inherit; font-size: 14px; font-weight: 600; }
+.hw-add-range:disabled { color: var(--ios-label2); opacity: .6; }
+/* Focus timer: pick minutes, counts down on every device */
+.focus-timer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; max-width: 420px; animation: dimIn .2s ease both; }
+.focus-timer button { min-height: 38px !important; padding: 0 16px; border: 0; border-radius: 19px; background: rgba(255, 255, 255, .14); color: inherit; font: inherit; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; transition: transform .2s var(--ios-ease), background .2s; }
+.focus-timer button:active { transform: scale(.94); background: rgba(255, 255, 255, .24); }
+.focus-timer button.off { color: #ff8a80; }

@@ -251,8 +251,15 @@ export function taskEnd(/** @type {string} */ title) {
   const t = String(title || '');
   const range = /(?:p\.?\s*)?(\d{1,4})\s*[–~\-]\s*(\d{1,4})\s*(쪽|회|p)?/i.exec(t);
   if (range && (/p\./i.test(t) || range[3])) return Number(range[2]);
-  const one = /p\.?\s*(\d{1,4})\b/i.exec(t) || /(\d{1,4})\s*(쪽|회)/.exec(t);
+  const one = /(?<![a-z])p\.?\s*(\d{1,4})\b/i.exec(t) || /(\d{1,4})\s*(쪽|회)/.exec(t);
   return one ? Number(one[1]) : null;
+}
+
+/** Last page a task asks for. A repeating-homework slot without a written range has none (its title is just the book name). */
+export function targetEnd(/** @type {any} */ t) {
+  if (t.material_page_to != null) return Number(t.material_page_to);
+  if (t.routine_id) return null;
+  return taskEnd(String(t.title ?? ''));
 }
 
 /**
@@ -276,7 +283,7 @@ export async function linkExistingTasks(/** @type {string} */ userId, /** @type 
 /** A finished task for a book: its last page becomes the page reached (never backwards). */
 export async function progressFromTask(/** @type {string} */ userId, /** @type {any} */ task) {
   // Explicitly assigned page range wins; the title parser remains as a backward-compatible fallback.
-  const end = task.material_page_to == null ? taskEnd(task.title) : Number(task.material_page_to);
+  const end = targetEnd(task);
   if (end == null) return;
   const m = await one('SELECT id, kind, pages_total, pages_done, range_end FROM materials WHERE id=$1 AND user_id=$2', [task.material_id, userId]);
   if (!m || (m.pages_done ?? 0) >= end) return;
@@ -289,20 +296,21 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
   if (pageTo == null) return [];
   const open = await many(
-    `SELECT id, title, description, material_page_from, material_page_to, routine_id
+    `SELECT id, title, description, material_page_from, material_page_to, routine_id, material_range
        FROM tasks
       WHERE user_id=$1 AND NOT completed
+        AND (routine_id IS NULL OR due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date + 1)
         AND (material_id=$2 OR $2 = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
     [userId, materialId],
   );
   const completed = [];
   for (const t of open) {
-    const end = t.material_page_to == null ? taskEnd(t.title) : Number(t.material_page_to);
+    const end = targetEnd(t);
     if (end != null && end <= pageTo
       && !String(t.description ?? '').startsWith('자료함 오늘 분량')
       && !String(t.title ?? '').endsWith(' 숙제 없음')) {
       const from = t.material_page_from == null ? null : Number(t.material_page_from);
-      const range = from == null ? `${end}쪽` : `${from}–${end}쪽`;
+      const range = t.material_range || (from == null ? `${end}쪽` : `${from}–${end}쪽`);
       const baseTitle = String(t.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*쪽?$/, '').trim();
       const title = t.routine_id ? (baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`) : t.title;
       const row = await one('UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1 AND NOT completed RETURNING id,title,description,material_page_to', [t.id, title]);
@@ -441,6 +449,15 @@ export const scanActions = {
       ? await one(`UPDATE material_sessions SET paused_at=now() WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NULL RETURNING id`, [userId])
       : await one(`UPDATE material_sessions SET paused_seconds=paused_seconds + GREATEST(0, EXTRACT(EPOCH FROM now()-paused_at))::int, paused_at=NULL WHERE user_id=$1 AND ended_at IS NULL AND paused_at IS NOT NULL RETURNING id`, [userId]);
     if (row) await one(`INSERT INTO animation_events(event_key,user_id,title,kind) VALUES ($1,$2,$3,'pause') ON CONFLICT DO NOTHING RETURNING id`, [uuid(), userId, on ? '일시정지' : '다시 시작']).catch(() => null);
+    const active = await scanActions.active(userId);
+    if (row) emit(userId, { type: 'active', active });
+    return { ok: Boolean(row), active };
+  },
+  /** Timer for the sitting in progress: minutes counted from its start (pauses excluded). null turns it off. */
+  async limit(/** @type {string} */ userId, /** @type {unknown} */ minutes) {
+    const m = minutes == null ? null : Math.round(Number(minutes));
+    if (m != null && !(m >= 1 && m <= 600)) throw badRequest('타이머는 1–600분으로 정해 주세요.');
+    const row = await one('UPDATE material_sessions SET time_limit_minutes=$2 WHERE user_id=$1 AND ended_at IS NULL RETURNING id', [userId, m]);
     const active = await scanActions.active(userId);
     if (row) emit(userId, { type: 'active', active });
     return { ok: Boolean(row), active };
@@ -641,11 +658,13 @@ export const scanActions = {
     // Include both direct book links and multi-book links. A recurring task can
     // be associated through material_ids even when material_id is empty.
     const bookTasks = await many(
-      `SELECT id,title,description,material_page_from,material_page_to,routine_id
+      `SELECT id,title,description,material_page_from,material_page_to,routine_id,material_range
          FROM tasks
         WHERE user_id=$1
           AND NOT completed
           AND routine_id IS NOT NULL
+          AND material_page_to IS NOT NULL
+          AND due_date <= (now() AT TIME ZONE 'Asia/Seoul')::date + 1
           AND (material_id=$2 OR $2 = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))`,
       [userId, s.material_id],
     );
@@ -654,7 +673,7 @@ export const scanActions = {
     const doneHw = pageTo == null ? [] : bookTasks.filter((t) => {
       const title = String(t.title ?? '');
       const description = String(t.description ?? '');
-      const endPage = t.material_page_to == null ? taskEnd(title) : Number(t.material_page_to);
+      const endPage = targetEnd(t);
       return !description.startsWith('자료함 오늘 분량')
         && !title.endsWith(' 숙제 없음')
         && endPage != null && endPage <= Number(pageTo);
@@ -662,7 +681,7 @@ export const scanActions = {
     for (const task of doneHw) {
       const from = task.material_page_from == null ? null : Number(task.material_page_from);
       const to = task.material_page_to == null ? Number(pageTo) : Number(task.material_page_to);
-      const range = from == null ? `${to}쪽` : `${from}–${to}쪽`;
+      const range = task.material_range || (from == null ? `${to}쪽` : `${from}–${to}쪽`);
       const baseTitle = String(task.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*쪽?$/, '').trim();
       const title = baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`;
       // Complete the generated instance of the linked repeating homework.
@@ -732,7 +751,7 @@ export const scanActions = {
     // The routine defines the cadence; generated due dates are internal only.
     const open = classRow?.routine_id
       ? await many(
-          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
+          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id, material_range
              FROM tasks
             WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
               AND NOT completed AND ${HOMEWORK}
@@ -741,7 +760,7 @@ export const scanActions = {
           [userId, id, classRow.routine_id, classRow.academy_date],
         )
       : await many(
-          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id
+          `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, routine_id, material_range
              FROM tasks
             WHERE user_id=$1 AND material_id=$2 AND routine_id IS NULL
               AND NOT completed AND ${HOMEWORK}
@@ -753,7 +772,7 @@ export const scanActions = {
     const fill = current ? null : open.find((t) => t.material_page_to == null) ?? null;
     // The range already registered for this book around this occurrence's class, for display.
     const registeredRange = classRow?.routine_id && classRow?.academy_date ? await one(
-      `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id
+      `SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id, material_range
          FROM tasks
         WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
           AND due_date >= ($4::date - 6)
@@ -788,15 +807,26 @@ export const scanActions = {
       due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       note: z.string().trim().max(120).optional(),
       prompt_key: z.string().trim().min(1).max(180).optional(),
+      ranges: z.array(z.object({
+        from: z.number().int().min(0).max(5000).nullable().optional(),
+        to: z.number().int().min(0).max(5000),
+      })).max(8).optional(),
     }), body ?? {});
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const m = await one(`SELECT ${COLS} FROM materials WHERE id=$1 AND user_id=$2`, [id, userId]);
     if (!m) throw notFound('자료를 찾을 수 없어요.');
-    const from = b.page_from ?? null;
-    const to = b.page_to ?? null;
+    const unit = m.progress_unit === 'round' ? '회차' : '쪽';
+    // Several ranges in one book (e.g. 12–15, 20–22쪽): one task, done when the last page is reached.
+    const parts = (b.ranges ?? []).map((r) => ({ from: r.from ?? r.to, to: r.to }));
+    if (parts.some((r) => r.to < r.from)) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
+    parts.sort((a, c) => a.from - c.from);
+    const multi = parts.length > 1;
+    const from = multi ? parts[0].from : parts.length ? parts[0].from : (b.page_from ?? null);
+    const to = multi ? Math.max(...parts.map((r) => r.to)) : parts.length ? parts[0].to : (b.page_to ?? null);
     if (to != null && from != null && to < from) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
     if (to == null && !b.note) throw badRequest('어디까지인지(쪽) 또는 숙제 내용을 적어 주세요.');
-    const range = to != null ? (from != null && from !== to ? `${from}–${to}${m.progress_unit === 'round' ? '회차' : '쪽'}` : `${to}${m.progress_unit === 'round' ? '회차까지' : '쪽까지'}`) : '';
+    const multiText = multi ? `${parts.map((r) => (r.from === r.to ? `${r.to}` : `${r.from}–${r.to}`)).join(', ')}${unit}` : '';
+    const range = multi ? multiText : to != null ? (from != null && from !== to ? `${from}–${to}${unit}` : `${to}${m.progress_unit === 'round' ? '회차까지' : '쪽까지'}`) : '';
     // Resolve the exact academy routine from the occurrence key; never fill another academy's task.
     const academyEventId = b.prompt_key?.match(/^academy:([0-9a-f-]{36}):\d{4}-\d{2}-\d{2}$/i)?.[1] ?? null;
     const linkedRoutine = academyEventId ? await one(
@@ -811,6 +841,16 @@ export const scanActions = {
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
         AND ($4::date IS NULL OR t.due_date BETWEEN ($4::date - 6) AND $4::date)
       ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]) : null;
+    // A slot that was ticked without any range written (old title-parsing bug) is still this
+    // class's slot: reopen it instead of spilling into the next class's day.
+    if (!fill && linkedRoutine?.routine_id) {
+      fill = await one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
+        WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND t.completed AND t.material_page_to IS NULL
+          AND t.title NOT LIKE '% 숙제 없음'
+          AND ($4::date IS NULL OR t.due_date BETWEEN ($4::date - 6) AND $4::date)
+        ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]);
+      if (fill) await exec('UPDATE tasks SET completed=false, updated_at=now() WHERE id=$1', [fill.id]);
+    }
     // If the current class's linked homework is already completed, write into
     // the next generated repeating item before the next academy occurrence.
     if (!fill && linkedRoutine?.routine_id && occurrenceDate) fill = await one(
@@ -823,7 +863,7 @@ export const scanActions = {
     );
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
-      await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to]);
+      await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, material_range=$5, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to, multiText]);
       const srow = await saveHomeworkSeries(userId, m.id, null, 0, ftitle);
       if (b.prompt_key) await exec(
         `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
@@ -835,9 +875,9 @@ export const scanActions = {
     if (!occurrenceDate && !b.due_date) throw badRequest('연결된 학원 반복 숙제 회차를 찾을 수 없어요. 학원과 반복 숙제 연결을 확인해 주세요.');
     const tid = uuid();
     await exec(
-      `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,routine_id,material_page_from,material_page_to,all_day,created_at,updated_at)
-       VALUES($1,$2,$3,'반복 숙제',$4,NULL,30,$5,'normal',$6,ARRAY[$6]::uuid[],$7,$8,$9,true,now(),now())`,
-      [tid, userId, title, occurrenceDate ?? b.due_date, m.subject || '숙제', m.id, linkedRoutine?.routine_id ?? null, to != null ? (from ?? to) : null, to],
+      `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,routine_id,material_page_from,material_page_to,material_range,all_day,created_at,updated_at)
+       VALUES($1,$2,$3,'반복 숙제',$4,NULL,30,$5,'normal',$6,ARRAY[$6]::uuid[],$7,$8,$9,$10,true,now(),now())`,
+      [tid, userId, title, occurrenceDate ?? b.due_date, m.subject || '숙제', m.id, linkedRoutine?.routine_id ?? null, to != null ? (from ?? to) : null, to, multiText],
     );
     const row = await saveHomeworkSeries(userId, m.id, null, 0, title);
     if (b.prompt_key) await exec(
@@ -1128,6 +1168,7 @@ router.post('/shelf', async (req, res) => { res.json(await scanActions.shelf(req
 router.get('/where/:code', async (req, res) => { res.json(await scanActions.where(req.session.userId, req.params.code)); });
 router.get('/places', async (req, res) => { res.json(await scanActions.places(req.session.userId)); });
 router.post('/move', async (req, res) => { res.json(await scanActions.move(req.session.userId, String(req.body?.code || ''), req.body?.location)); });
+router.post('/active/limit', async (req, res) => { res.json(await scanActions.limit(req.session.userId, req.body?.minutes ?? null)); });
 router.post('/active/pause', async (req, res) => { res.json(await scanActions.pause(req.session.userId, req.body?.paused !== false)); });
 router.post('/resolve', async (req, res) => { res.json(await scanActions.resolve(req.session.userId, String(req.body?.code || ''), { autostart: req.body?.autostart === true, skipSupply: req.body?.skip_supply === true })); });
 router.get('/lookup/:code', async (req, res) => { res.json(await scanActions.lookup(req.session.userId, req.params.code)); });

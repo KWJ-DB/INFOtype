@@ -238,3 +238,13 @@ test('토요휴업일 in any spelling is recognised', async () => {
   for (const t of ['토요휴업일', '토요 휴업일', ' 토요휴업일 ', '토요휴업']) assert.equal(isSaturdayOff(t), true, t);
   assert.equal(isSaturdayOff('개교기념일'), false);
 });
+
+import { taskEnd, targetEnd } from '../server/routes/materials.js';
+test('repeating-homework slot without a range never reads a page from the book title', () => {
+  assert.equal(taskEnd('아키 숙제 · Grammar Up 3'), null);
+  assert.equal(taskEnd('수학 p.12-15'), 15);
+  assert.equal(taskEnd('국어 20쪽'), 20);
+  assert.equal(targetEnd({ title: '아키 숙제 · 쎈 3회', routine_id: 'r', material_page_to: null }), null);
+  assert.equal(targetEnd({ title: '아키 숙제 · 쎈 · 12–15쪽', routine_id: 'r', material_page_to: 15 }), 15);
+  assert.equal(targetEnd({ title: '쎈 3회', routine_id: null, material_page_to: null }), 3);
+});

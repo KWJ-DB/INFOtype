@@ -496,6 +496,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     }
     case 'active': return res.json(await scanActions.active(user.id));
     case 'pause': return res.json(await scanActions.pause(user.id, b.paused !== false));
+    case 'limit': return res.json(await scanActions.limit(user.id, b.minutes ?? null));
     case 'resolve': return res.json(await scanActions.resolve(user.id, String(b.code || ''), { autostart: b.autostart === true, skipSupply: b.skip_supply === true }));
     case 'lookup': return res.json(await scanActions.lookup(user.id, String(b.code || '')));
     case 'folder-lookup': return res.json(await scanActions.folderLookup(user.id, String(b.code || '')));
@@ -514,7 +515,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'routines': return res.json(await scanActions.routines(user.id));
     case 'routine-link': return res.json(await scanActions.linkRoutine(user.id, String(b.routine_id || ''), String(b.id || '')));
     case 'homework': return res.json(await scanActions.homework(user.id, String(b.id || '')));
-    case 'assign': return res.status(201).json(await scanActions.assign(user.id, String(b.id || ''), { page_from: b.page_from, page_to: b.page_to, due_date: b.due_date, note: b.note, prompt_key: b.prompt_key }));
+    case 'assign': return res.status(201).json(await scanActions.assign(user.id, String(b.id || ''), { page_from: b.page_from, page_to: b.page_to, due_date: b.due_date, note: b.note, prompt_key: b.prompt_key, ranges: b.ranges }));
     case 'places': return res.json(await scanActions.places(user.id));
     case 'move': return res.json(await scanActions.move(user.id, String(b.code || ''), b.location));
     case 'supply': { const { supplyForCode } = await import('./daily.js'); return res.json(await supplyForCode(user.id, String(b.code || ''))); }

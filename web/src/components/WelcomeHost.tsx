@@ -31,7 +31,6 @@ export function WelcomeHost() {
     <div className="done-sheet is-login" key={w.n} role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setW(null); }}>
       <div className="done-sheet__dim" aria-hidden />
       <div className="done-sheet__card">
-        <span className="done-sheet__grabber" aria-hidden />
         <div className="done-sheet__stage" aria-hidden><DoneGlyph kind="login" /></div>
         <b className="done-sheet__label">{w.name ? `${w.name}님, 어서 와요` : '어서 와요'}</b>
         <div className="done-sheet__who">
