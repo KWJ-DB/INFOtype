@@ -23,6 +23,10 @@ export default function Tasks() {
   const invalidate = useInvalidateTime();
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['tasks', 'all'], queryFn: () => get<Task[]>('/api/tasks') });
 
+  // ?new=1 (단축키 N, 다른 화면의 "할 일 추가") opens the new-task sheet right away.
+  useEffect(() => {
+    if (params.get('new') === '1') { setCreating(true); setParams({}, { replace: true }); }
+  }, [params, setParams]);
   useEffect(() => {
     const focus = params.get('focus');
     if (focus && data) {

@@ -2045,3 +2045,24 @@ html body .scan-burst .sb-check path { fill: none !important; stroke: var(--blue
 .heat-cell.is-today { box-shadow: 0 0 0 1.5px var(--ink); }
 .heat-legend { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 11.5px; color: var(--ios-label2); justify-content: flex-end; }
 .heat-legend span { margin: 0 4px; }
+
+/* 학원 숙제: 줄 왼쪽 동그라미로 바로 끝내기 */
+.hw-list > li { display: flex; align-items: center; transition: opacity .3s var(--ios-ease), transform .3s var(--ios-ease); }
+.hw-list > li > .hw-row { flex: 1; min-width: 0; padding-left: 4px; }
+.hw-row__check { flex: none; width: 44px; height: 44px; margin-left: 8px; border: 0; background: none; display: grid; place-items: center; color: var(--ios-label2); cursor: pointer; }
+.hw-row__check svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hw-row__check path { stroke-dasharray: 16; stroke-dashoffset: 16; }
+.hw-row__check:hover { color: var(--blue); }
+.hw-list > li.is-done .hw-row__check { color: var(--blue); }
+.hw-list > li.is-done .hw-row__check circle { fill: var(--blue); }
+.hw-list > li.is-done .hw-row__check path { stroke: #fff; stroke-width: 2.6; animation: hudCheck .28s var(--ios-ease) forwards; }
+.hw-list > li.is-done .hw-row { opacity: .45; }
+.hw-list > li.is-done .hw-row__book { text-decoration: line-through; }
+
+/* 단축키 목록 */
+.keys-help { display: grid; gap: 2px; margin: 0; }
+.keys-help > div { display: flex; align-items: center; gap: 14px; padding: 9px 2px; border-bottom: .5px solid var(--ios-sep); }
+.keys-help > div:last-child { border-bottom: 0; }
+.keys-help dt { width: 70px; margin: 0; }
+.keys-help dd { margin: 0; font-size: 15px; }
+.keys-help kbd { display: inline-block; min-width: 28px; padding: 3px 8px; border-radius: 8px; background: rgba(120, 120, 128, .12); font: 600 13px/1.4 inherit; text-align: center; }

@@ -1,20 +1,21 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
 import { CalendarClock, CalendarDays, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, NotebookPen } from 'lucide-react';
-import { get, post } from '../lib/api';
+import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
-import { Empty, LoadError, Progress, Skeleton, useAction } from '../components/ui';
+import { Empty, LoadError, Progress, Skeleton, useAction, useToast } from '../components/ui';
 import { CountUp } from '../components/CountUp';
 import { ProgressRing, useAllDoneCelebration } from '../components/Confetti';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { AdjustDialog, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
+import { publishAnimation } from '../lib/animations';
 
 function subjectIcon(title: string, kind: string) {
   const value = title.toLowerCase();
@@ -395,6 +396,22 @@ type HomeworkItem = { id: string; title: string; due_date: string; material_titl
 /** 학원 숙제 한눈에: what each academy gave that is not done yet — range, deadline, pages left. */
 function AcademyHomework({ today }: { today: string }) {
   const { data } = useQuery({ queryKey: ['homework-overview'], queryFn: () => get<HomeworkItem[]>('/api/materials/homework-overview'), staleTime: 0, refetchOnMount: 'always' });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [doneIds, setDoneIds] = useState<string[]>([]);
+  // 숙제 끝: one tap on the row's circle, without opening the task list.
+  async function finish(h: HomeworkItem) {
+    setDoneIds((d) => [...d, h.id]);
+    try {
+      await patch(`/api/tasks/${h.id}`, { completed: true });
+      publishAnimation(h.material_title, 'homework');
+      toast('숙제를 끝냈어요.', 'ok', { label: '되돌리기', run: async () => { await patch(`/api/tasks/${h.id}`, { completed: false }); setDoneIds((d) => d.filter((x) => x !== h.id)); for (const k of ['homework-overview', 'tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); } });
+      setTimeout(() => { for (const k of ['homework-overview', 'tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }, 450);
+    } catch (e) {
+      setDoneIds((d) => d.filter((x) => x !== h.id));
+      toast((e as Error).message, 'error');
+    }
+  }
   if (!data?.length) return null;
   const unit = (h: HomeworkItem) => (h.progress_unit === 'round' ? '회차' : '쪽');
   const due = (d: string) => {
@@ -412,7 +429,10 @@ function AcademyHomework({ today }: { today: string }) {
           const d = due(h.due_date);
           const from = h.material_page_from ?? h.material_page_to;
           return (
-            <li key={h.id}>
+            <li key={h.id} className={doneIds.includes(h.id) ? 'is-done' : ''}>
+              <button type="button" className="hw-row__check" aria-label={`${h.material_title} 숙제 끝`} onClick={() => void finish(h)}>
+                <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6.5" /></svg>
+              </button>
               <Link to="/tasks" className="hw-row">
                 <span className="hw-row__top">
                   {h.academy && <span className="hw-row__academy">{h.academy}</span>}

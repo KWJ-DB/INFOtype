@@ -85,6 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { me } = useSession();
   const nav = useNav();
   const [palette, setPalette] = useState(false);
+  const [keysHelp, setKeysHelp] = useState(false);
   const [more, setMore] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -118,7 +119,18 @@ export function Shell({ children }: { children: ReactNode }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPalette((v) => !v);
+        return;
       }
+      // Keyboard shortcuts (computer, iPad keyboard): never while typing or with a sheet open.
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .search-palette, .quick-sheet'))) return;
+      const go: Record<string, string> = { '1': '/', '2': '/schedule', '3': '/tasks', '4': '/materials', '5': '/study' };
+      if (e.key === '/') { e.preventDefault(); setPalette(true); }
+      else if (e.key.toLowerCase() === 'n') { e.preventDefault(); navigate('/tasks?new=1'); }
+      else if (e.key.toLowerCase() === 's') { e.preventDefault(); navigate('/scan'); }
+      else if (go[e.key]) { e.preventDefault(); navigate(go[e.key]); }
+      else if (e.key === '?') { e.preventDefault(); setKeysHelp(true); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -213,6 +225,15 @@ export function Shell({ children }: { children: ReactNode }) {
         />
       </nav>
 
+      {keysHelp && (
+        <Dialog title="단축키" onClose={() => setKeysHelp(false)}>
+          <dl className="keys-help">
+            {[['N', '새 할 일'], ['/', '검색'], ['S', '자료 스캔'], ['1', '오늘'], ['2', '일정'], ['3', '할 일'], ['4', '자료함'], ['5', '공부 기록'], [isMac ? '⌘ K' : 'Ctrl K', '검색 열고 닫기'], ['?', '이 목록']].map(([k, v]) => (
+              <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>
+            ))}
+          </dl>
+        </Dialog>
+      )}
       {more && (
         <Dialog
           title="전체 메뉴"
