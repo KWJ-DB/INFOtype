@@ -2418,3 +2418,18 @@ html body .pl-sheet input.pl-task__catin:focus { background: rgba(53, 99, 233, .
 .pl-tt__cell.done::after { left: 8%; right: 8%; height: .5cqw; border-radius: .25cqw; bottom: 4%; }
 .pl-tt__label { padding-left: 1.1cqw; font-size: 2.05cqw; }
 .pl-tt__cell.on.is-auto::before { background: color-mix(in srgb, var(--c) 58%, transparent); }
+/* Planner toolbar: comfortable targets, no double-tap zoom, clear groups */
+.pl-rail button, .pl-labels button, .pl-mark, .pl-stars button, .pl-pop button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pl-rail { gap: 2px; padding: 5px; }
+.pl-rail button { width: 40px; height: 40px; min-height: 40px !important; border-radius: 13px; }
+.pl-rail button:not(.on):hover { background: rgba(120, 120, 128, .1); }
+.pl-size { color: var(--ios-label, #1c1c1e) !important; }
+.pl-swatch i { width: 20px; height: 20px; }
+@media (pointer: coarse) and (min-width: 700px) { .pl-rail button { width: 44px; height: 44px; min-height: 44px !important; } }
+@media (max-width: 699px) {
+  .pl-rail { flex-wrap: wrap; justify-content: center; row-gap: 4px; overflow: visible; width: max-content; max-width: calc(100vw - 24px); }
+  .pl-rail button { width: 36px; height: 36px; min-height: 36px !important; }
+  .pl-labels { bottom: calc(env(safe-area-inset-bottom) + 178px); }
+  .pl-book { padding-bottom: 120px; }
+}
+@media (max-width: 699px) { .pl-rail__group + .pl-rail__group { border-left: 0; padding-left: 0; margin-left: 0; } }

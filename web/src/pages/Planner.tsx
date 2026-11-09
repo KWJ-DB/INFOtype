@@ -216,7 +216,7 @@ export default function Planner() {
               <i style={{ background: c }} />
             </button>
           ))}
-          {tool === 'pen' && SIZES.map((s) => <button type="button" key={s} aria-label={s === SIZES[0] ? '가는 펜' : '굵은 펜'} aria-pressed={size === s} className={`pl-size${size === s ? ' on' : ''}`} onClick={() => setSize(s)}><i style={{ width: s * 2.4, height: s * 2.4 }} /></button>)}
+          {tool === 'pen' && <button type="button" aria-label={size === SIZES[0] ? '굵게 쓰기' : '가늘게 쓰기'} className="pl-size" onClick={() => setSize(size === SIZES[0] ? SIZES[1] : SIZES[0])}><i style={{ width: size * 2.6, height: size * 2.6 }} /></button>}
           <button type="button" aria-label="형광펜" aria-pressed={tool === 'marker'} className={tool === 'marker' ? 'on' : ''} onClick={() => setTool('marker')}><Highlighter /></button>
           {tool === 'marker' && markers.map((c, i) => (
             <button type="button" key={`m${i}`} aria-label={mslot === i ? '이 형광펜 색 바꾸기' : '형광펜 색'} aria-pressed={mslot === i} className={`pl-swatch is-marker${mslot === i ? ' on' : ''}`}
@@ -398,21 +398,38 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   const penRef = useRef(pen); penRef.current = pen;
   const strokesRef = useRef(strokes); strokesRef.current = strokes;
 
+  // Finished strokes are drawn once into a cached layer; while the pen moves only the live stroke is added on top,
+  // so writing stays smooth however full the page gets.
+  const cache = useRef<{ canvas: HTMLCanvasElement; key: unknown; w: number; h: number } | null>(null);
+  const paint = (ctx: CanvasRenderingContext2D, list: Stroke[], scale: number) => {
+    ctx.globalCompositeOperation = 'multiply';
+    for (const s of list) if (isMarker(s.c)) { const path = strokePath(s.p, s.w, scale, true); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
+    ctx.globalCompositeOperation = 'source-over';
+    for (const s of list) if (!isMarker(s.c)) { const path = strokePath(s.p, s.w, scale); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
+  };
   const draw = useCallback(() => {
     const el = wrap.current; const cv = canvas.current;
     if (!el || !cv) return;
     const w = el.clientWidth; const h = el.clientHeight;
     const dpr = Math.min(3, window.devicePixelRatio || 1);
-    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const W = Math.round(w * dpr); const H = Math.round(h * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const ctx = cv.getContext('2d'); if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
     const scale = w / 1000;
-    const all = [...(erasing.current ?? strokesRef.current), ...(live.current ? [live.current] : [])];
-    ctx.globalCompositeOperation = 'multiply';
-    for (const s of all) if (isMarker(s.c)) { const path = strokePath(s.p, s.w, scale, true); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
-    ctx.globalCompositeOperation = 'source-over';
-    for (const s of all) if (!isMarker(s.c)) { const path = strokePath(s.p, s.w, scale); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
+    const base = erasing.current ?? strokesRef.current;
+    let c = cache.current;
+    if (!c || c.key !== base || c.w !== W || c.h !== H) {
+      const off = c?.canvas ?? document.createElement('canvas');
+      off.width = W; off.height = H;
+      const octx = off.getContext('2d');
+      if (octx) { octx.setTransform(dpr, 0, 0, dpr, 0, 0); octx.clearRect(0, 0, w, h); paint(octx, base, scale); }
+      c = cache.current = { canvas: off, key: base, w: W, h: H };
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(c.canvas, 0, 0);
+    if (live.current) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paint(ctx, [live.current], scale); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useLayoutEffect(() => { draw(); }, [strokes, draw]);
   useEffect(() => {
@@ -421,7 +438,8 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     // Apple Pencil must never scroll the page; fingers still do.
     const stopStylus = (e: TouchEvent) => {
       const t = e.touches[0] as Touch & { touchType?: string };
-      if (t?.touchType === 'stylus' && !(e.target as HTMLElement).closest('input, textarea, button')) e.preventDefault();
+      // While the Pencil is writing, a resting palm must not scroll the page either.
+      if ((t?.touchType === 'stylus' && !(e.target as HTMLElement).closest('input, textarea, button')) || live.current || erasing.current) e.preventDefault();
     };
     el.addEventListener('touchstart', stopStylus, { passive: false });
     el.addEventListener('touchmove', stopStylus, { passive: false });
