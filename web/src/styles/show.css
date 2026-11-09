@@ -2263,7 +2263,6 @@ input.pl-comment-line { background: rgba(53, 99, 233, .04); }
 .pl-tt__cell:first-child { border-left: 0; }
 .pl-tt__cell.on::before { content: ''; position: absolute; inset: 14% -1px; background: color-mix(in srgb, var(--c) 78%, transparent); }
 .pl-tt__cell.done::after { content: ''; position: absolute; left: 0; right: 0; bottom: 6%; height: .45cqw; background: var(--r); opacity: .9; }
-.pl-tt__cell.is-now { box-shadow: inset .4cqw 0 0 #d64545; }
 .pl-bottom { display: grid; grid-template-columns: 1fr auto; column-gap: 3cqw; align-items: end; margin-top: 2.4cqw; }
 .pl-memo { display: grid; gap: .6cqw; }
 .pl-memo__text { height: 9cqw; font-size: 2.9cqw; line-height: 4.5cqw; white-space: pre-wrap; overflow: hidden; background-image: repeating-linear-gradient(transparent 0 calc(4.5cqw - 1px), rgba(43, 43, 46, .14) calc(4.5cqw - 1px) 4.5cqw); border: 0; resize: none; padding: 0; color: inherit; outline: none; width: 100%; }
