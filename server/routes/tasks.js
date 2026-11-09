@@ -243,6 +243,29 @@ export async function autoPlaceTasks(userId, body) {
   const params = /** @type {unknown[]} */ ([userId, from, to]);
   let extra = '';
   if (body.ids?.length) extra = ` AND id = ANY($${params.push(body.ids)}::uuid[])`;
+  // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
+  // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
+  if (!body.ids?.length) {
+    const parts = await many(
+      `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, category, project_id, assessment_id, created_at
+         FROM tasks WHERE user_id=$1 AND completed=false AND routine_id IS NULL AND title ~ '\\s\\(\\d+/\\d+\\)$'
+          AND due_date >= $2::date - 14 ORDER BY created_at`, [userId, from]);
+    /** @type {Map<string, any[]>} */
+    const groups = new Map();
+    for (const t of parts) {
+      const base = String(t.title).replace(/\s*\(\d+\/\d+\)$/, '');
+      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? ''].join('|');
+      groups.set(k, [...(groups.get(k) ?? []), { ...t, base }]);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const [first, ...rest] = list;
+      const minutes = list.reduce((a, t) => a + Number(t.duration_minutes || 0), 0);
+      const due = list.map((t) => t.due_date).sort()[0];
+      await exec('UPDATE tasks SET title=$2, duration_minutes=$3, start_time=NULL, due_date=$4, updated_at=now() WHERE id=$1 AND user_id=$5', [first.id, first.base, minutes, due, userId]);
+      await exec('DELETE FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, rest.map((t) => t.id)]);
+    }
+  }
   // Untimed tasks in the window, plus overdue ones from the last two weeks (those go in as soon as possible).
   const tasks = await many(
     `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text, CASE WHEN routine_id IS NOT NULL THEN due_date::text END AS only_on

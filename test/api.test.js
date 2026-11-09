@@ -2288,3 +2288,18 @@ test('학원 숙제: 적은 범위를 고치고, 숙제 없음을 되돌려 다�
   assert.equal(t.material_page_to, 110);
   assert.match(t.title, /91–100, 103–110쪽/);
 });
+
+test('가능한 시간에 넣기: 전에 나눠진 (1/2) (2/2) 할 일은 하나로 합쳐서 다시 넣는다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = addDays(todayKST(), 2);
+  await c.post('/api/tasks', { title: '독서 감상문 (1/2)', due_date: day, start_time: '10:00', duration_minutes: 30, category: '국어' });
+  await c.post('/api/tasks', { title: '독서 감상문 (2/2)', due_date: day, start_time: '14:00', duration_minutes: 30, category: '국어' });
+  const r = await c.post('/api/tasks/auto-place', { from: addDays(todayKST(), 1), to: addDays(todayKST(), 3) });
+  assert.equal(r.status, 200);
+  const mine = (await c.get('/api/tasks')).data.filter((t) => t.title.startsWith('독서 감상문'));
+  assert.equal(mine.length, 1, 'the two pieces are one task again');
+  assert.equal(mine[0].title, '독서 감상문');
+  assert.equal(mine[0].duration_minutes, 60);
+  assert.ok(mine[0].start_time, 'and it is placed in one sitting');
+});
