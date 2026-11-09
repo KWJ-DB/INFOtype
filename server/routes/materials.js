@@ -266,6 +266,58 @@ async function assertOpenOccurrence(userId, materialId, key) {
   if (!hw.academy_started) throw badRequest('수업이 시작한 뒤에 숙제를 적어요.');
 }
 
+/**
+ * What to offer so linking is one tap: the book's repeating homework, the same academy's other
+ * weekday rows that are not linked yet, and (when nothing is linked) the academies to pick from.
+ * @param {string} userId @param {string} materialId
+ */
+async function academyLinkHelp(userId, materialId) {
+  const routine = await one(
+    `SELECT id, title FROM task_routines WHERE user_id=$1 AND (material_id=$2::uuid OR $2::uuid = ANY(COALESCE(material_ids, ARRAY[]::uuid[])))
+      ORDER BY created_at LIMIT 1`, [userId, materialId]);
+  if (!routine) return null;
+  const linked = await many(
+    `SELECT DISTINCT e.title FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
+      WHERE l.user_id=$1 AND l.routine_id=$2`, [userId, routine.id]);
+  const unlinked = linked.length ? await many(
+    `SELECT e.id, e.title, e.weekday, e.start_time::text AS start_time FROM recurring_events e
+      WHERE e.user_id=$1 AND e.category='학원' AND e.title = ANY($2::text[])
+        AND NOT EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.user_id=e.user_id AND l.academy_event_id=e.id)
+        AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
+      ORDER BY e.weekday, e.start_time`, [userId, linked.map((r) => r.title)]) : [];
+  const academies = linked.length ? [] : await many(
+    `SELECT e.title, array_agg(DISTINCT e.weekday ORDER BY e.weekday) AS weekdays FROM recurring_events e
+      WHERE e.user_id=$1 AND e.category='학원'
+        AND (e.valid_until IS NULL OR e.valid_until >= (now() AT TIME ZONE 'Asia/Seoul')::date)
+      GROUP BY e.title ORDER BY e.title`, [userId]);
+  if (!unlinked.length && !academies.length) return null;
+  // An unlinked row of this academy whose class already started today: worth asking before studying.
+  const nowRow = await one(`SELECT EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int AS dow, (now() AT TIME ZONE 'Asia/Seoul')::time::text AS t`);
+  const urgent = unlinked.some((u) => u.weekday === nowRow.dow && String(u.start_time).slice(0, 8) <= String(nowRow.t).slice(0, 8));
+  return { routine, unlinked, academies, urgent };
+}
+
+/**
+ * Link every weekly row of one academy (by name) to a repeating homework.
+ * @param {string} userId @param {string} title @param {string} routineId
+ */
+export async function linkAcademyByTitle(userId, title, routineId) {
+  if (!routineId) {
+    await exec(`DELETE FROM academy_homework_links l USING recurring_events e
+      WHERE l.user_id=$1 AND e.id=l.academy_event_id AND e.user_id=l.user_id AND e.category='학원' AND e.title=$2`, [userId, title]);
+    emit(userId, { type: 'changed' });
+    return { ok: true, linked: 0, routine_id: null, routine_title: null };
+  }
+  const routine = await one('SELECT id,title FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, userId]);
+  if (!routine) throw notFound('반복 숙제를 찾을 수 없어요.');
+  const rows = await many(`SELECT id FROM recurring_events WHERE user_id=$1 AND category='학원' AND title=$2`, [userId, title]);
+  if (!rows.length) throw notFound('학원 일정을 찾을 수 없어요.');
+  for (const r of rows) await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at)
+    VALUES($1,$2,$3,now()) ON CONFLICT(user_id,academy_event_id) DO UPDATE SET routine_id=EXCLUDED.routine_id,updated_at=now()`, [userId, r.id, routine.id]);
+  emit(userId, { type: 'changed' });
+  return { ok: true, linked: rows.length, routine_id: routine.id, routine_title: routine.title };
+}
+
 /** Last page a task asks for. A repeating-homework slot without a written range has none (its title is just the book name). */
 export function targetEnd(/** @type {any} */ t) {
   if (t.material_page_to != null) return Number(t.material_page_to);
@@ -449,7 +501,7 @@ export const scanActions = {
     if (folder) return { folder };
     if (!material) return { material: null };
     const homework = await scanActions.homework(userId, material.id).catch(() => null);
-    if (opts.autostart && !running && !homework?.ask && !material.time_limit_minutes) {
+    if (opts.autostart && !running && !homework?.ask && !homework?.link_help?.urgent && !material.time_limit_minutes) {
       const started = await scanActions.start(userId, material.id, {});
       return { material, homework, started };
     }
@@ -719,8 +771,7 @@ export const scanActions = {
                 (now() AT TIME ZONE 'Asia/Seoul') AS nowts,
                 EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int AS dow
        ), links AS (
-         -- Academies whose homework routine covers this book. Every weekly slot with the same academy
-         -- name counts (Mon/Wed/Sat rows of one academy), and so do one-off classes (보강) named after it.
+         -- Academy classes linked to a homework routine that covers this book (only the linked rows).
          SELECT l.academy_event_id AS link_id, l.routine_id, le.title, (l.created_at AT TIME ZONE 'Asia/Seoul')::date AS linked_on
            FROM academy_homework_links l
            JOIN recurring_events le ON le.id=l.academy_event_id AND le.user_id=l.user_id
@@ -728,24 +779,16 @@ export const scanActions = {
              AND (r.material_id=$2::uuid OR $2::uuid = ANY(COALESCE(r.material_ids, ARRAY[]::uuid[])))
           WHERE l.user_id=$1
        ), weekly AS (
-         SELECT DISTINCT ON (e.id) e.*, k.link_id, k.routine_id, k.linked_on, c.today, c.nowt,
+         SELECT e.*, k.link_id, k.routine_id, k.linked_on, c.today, c.nowt,
                 (c.today - ((c.dow - e.weekday + 7) % 7))::date AS d
-           FROM recurring_events e JOIN links k ON k.title=e.title CROSS JOIN clock c
+           FROM recurring_events e JOIN links k ON k.link_id=e.id CROSS JOIN clock c
           WHERE e.user_id=$1 AND e.category='학원'
-          ORDER BY e.id, (k.link_id=e.id) DESC, k.link_id
        ), occ AS (
          SELECT link_id, routine_id, title, start_time, end_time, valid_from, valid_until, linked_on, user_id,
                 CASE WHEN d=today AND start_time::time > nowt THEN d - 7 ELSE d END AS class_date, true AS started FROM weekly
          UNION ALL
          SELECT link_id, routine_id, title, start_time, end_time, valid_from, valid_until, linked_on, user_id,
                 CASE WHEN d=today AND start_time::time > nowt THEN d ELSE d + 7 END AS class_date, false AS started FROM weekly
-         UNION ALL
-         (SELECT DISTINCT ON (w.id) k.link_id, k.routine_id, k.title, w.start_time, w.end_time, NULL::date, NULL::date, k.linked_on, w.user_id,
-                w.date, (w.date + w.start_time::time) <= c.nowts
-           FROM weekly_schedule_entries w JOIN links k ON w.title LIKE k.title || '%' CROSS JOIN clock c
-          WHERE w.user_id=$1 AND w.category IN ('학원', '보강') AND w.start_time ~ '^[0-9]{1,2}:[0-9]{2}'
-            AND w.date BETWEEN c.today - 7 AND c.today + 7
-          ORDER BY w.id, k.link_id)
        ), ok AS (
          SELECT o.*, 'academy:' || o.link_id::text || ':' || o.class_date::text AS key FROM occ o
           WHERE (o.valid_from IS NULL OR o.valid_from <= o.class_date)
@@ -823,7 +866,9 @@ export const scanActions = {
     const visibleRegistered = promptDone
       ? (promptDone.task_id ? await one(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id, material_range FROM tasks WHERE id=$1 AND user_id=$2`, [promptDone.task_id, userId]) : null)
       : registeredRange;
+    const linkHelp = await academyLinkHelp(userId, id);
     return {
+      link_help: linkHelp,
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
       series: classRow?.routine_id ? (series ?? null) : null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
@@ -984,10 +1029,11 @@ router.get('/academy-links/:eventId', async (req, res) => {
   const row = await one(`SELECT l.routine_id, r.title AS routine_title
     FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
     JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
-    JOIN recurring_events me ON me.id=$2 AND me.user_id=l.user_id AND me.title=e.title
-    WHERE l.user_id=$1 AND e.category='학원'
-    ORDER BY (l.academy_event_id=me.id) DESC LIMIT 1`, [req.session.userId, req.params.eventId]);
+    WHERE l.user_id=$1 AND l.academy_event_id=$2 AND e.category='학원'`, [req.session.userId, req.params.eventId]);
   res.json(row ?? null);
+});
+router.post('/academy-links/by-title', async (req, res) => {
+  res.json(await linkAcademyByTitle(req.session.userId, String(req.body?.title || ''), String(req.body?.routine_id || '')));
 });
 router.put('/academy-links/:eventId', async (req, res) => {
   const event = await one("SELECT id FROM recurring_events WHERE id=$1 AND user_id=$2 AND category='학원'", [req.params.eventId, req.session.userId]);

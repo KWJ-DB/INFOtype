@@ -431,7 +431,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
   if (!user) return res.status(404).json({ error: 'Not found' });
   res.setHeader('Cache-Control', 'no-store');
   const b = req.body ?? {};
-  const { scanActions } = await import('./materials.js');
+  const { scanActions, linkAcademyByTitle } = await import('./materials.js');
   // In-app cover photos sit behind sign-in; on this page they come through the link instead.
   const token = m[1];
   /** @param {any} v */
@@ -512,6 +512,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'where': return res.json(await scanActions.where(user.id, String(b.code || '')));
     case 'homework-none': return res.json(await scanActions.noHomework(user.id, String(b.id || ''), typeof b.prompt_key === 'string' ? b.prompt_key : undefined));
     case 'routines': return res.json(await scanActions.routines(user.id));
+    case 'academy-link': return res.json(await linkAcademyByTitle(user.id, String(b.title || ''), String(b.routine_id || '')));
     case 'routine-link': return res.json(await scanActions.linkRoutine(user.id, String(b.routine_id || ''), String(b.id || '')));
     case 'homework': return res.json(await scanActions.homework(user.id, String(b.id || '')));
     case 'assign': return res.status(201).json(await scanActions.assign(user.id, String(b.id || ''), { page_from: b.page_from, page_to: b.page_to, due_date: b.due_date, note: b.note, prompt_key: b.prompt_key, ranges: b.ranges }));

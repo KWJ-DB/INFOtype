@@ -52,13 +52,16 @@ type Client = {
   homework: (id: string) => Promise<Homework>;
   routines: () => Promise<{ id: string; title: string }[]>;
   linkRoutine: (id: string, routineId: string) => Promise<Homework>;
+  linkAcademy: (title: string, routineId: string) => Promise<{ ok: boolean; linked: number }>;
   noHomework: (id: string, promptKey?: string) => Promise<Homework>;
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string; ranges?: { from: number | null; to: number }[] }) => Promise<{ title: string; nth: number }>;
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' | 'assign' }) => Promise<unknown>;
   resolve: (code: string, opts: { autostart?: boolean; skipSupply?: boolean }) => Promise<Resolved>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null; material_range?: string | null; completed?: boolean };
-type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean; no_homework?: boolean };
+type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean; no_homework?: boolean; link_help?: LinkHelp | null };
+type LinkHelp = { routine: { id: string; title: string }; unlinked: { id: string; title: string; weekday: number }[]; academies: { title: string; weekdays: number[] }[]; urgent?: boolean };
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -86,6 +89,7 @@ function makeClient(token?: string): Client {
       homework: (id) => get<Homework>(`/api/materials/${id}/homework`),
       routines: () => get<{ id: string; title: string }[]>('/api/materials/routines-for-scan'),
       linkRoutine: (id, routineId) => post<Homework>(`/api/materials/${id}/homework/routine`, { routine_id: routineId }),
+      linkAcademy: (title, routineId) => post('/api/materials/academy-links/by-title', { title, routine_id: routineId }),
       noHomework: (id, promptKey) => post<Homework>(`/api/materials/${id}/homework/none`, { prompt_key: promptKey }),
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
       animation: (event) => post('/api/animations', event),
@@ -120,6 +124,7 @@ function makeClient(token?: string): Client {
     homework: (id) => call<Homework>({ action: 'homework', id }),
     routines: () => call<{ id: string; title: string }[]>({ action: 'routines' }),
     linkRoutine: (id, routineId) => call<Homework>({ action: 'routine-link', id, routine_id: routineId }),
+    linkAcademy: (title, routineId) => call({ action: 'academy-link', title, routine_id: routineId }),
     noHomework: (id, promptKey) => call<Homework>({ action: 'homework-none', id, prompt_key: promptKey }),
     assign: (id, body) => call({ action: 'assign', id, ...body }),
     animation: (event) => call({ action: 'animation', ...event }),
@@ -608,6 +613,39 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // The academy name (not the timetable row ID or study duration) identifies the class.
   // Keep pending homework visible during study even after today's prompt was handled.
   if (!enabled || isLoading || !hw) return null;
+  const help = hw.link_help;
+  const linkCard = help ? (
+    <div className="hw-card is-open hw-link">
+      {help.unlinked.length ? (
+        <>
+          <span className="hw-card__tag">{help.unlinked[0].title}</span>
+          <b>{[...new Set(help.unlinked.map((u) => WD[u.weekday]))].join('·')}요일 수업은 숙제 연결이 안 돼 있어요</b>
+          <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={async () => {
+            setBusy(true);
+            const r = await run(() => client.linkAcademy(help.unlinked[0].title, help.routine.id));
+            setBusy(false);
+            if (r) { navigator.vibrate?.(10); await refetch(); }
+          }}>모든 요일 연결</button>
+        </>
+      ) : (
+        <>
+          <span className="hw-card__tag">{help.routine.title}</span>
+          <b>어느 학원 숙제예요?</b>
+          <div className="chips">
+            {help.academies.map((a) => (
+              <button type="button" key={a.title} className="chip" disabled={busy} onClick={async () => {
+                setBusy(true);
+                const r = await run(() => client.linkAcademy(a.title, help.routine.id));
+                setBusy(false);
+                if (r) { navigator.vibrate?.(10); await refetch(); }
+              }}>{a.title} <small>{a.weekdays.map((w) => WD[w]).join('·')}</small></button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  ) : null;
+  if (linkCard && !hw.ask) return linkCard;
   // 숙제 입력은 실제 연결된 반복 숙제/회차/학원 일정 또는 미완료 숙제가 있을 때만 노출.
   // 단순히 스캔한 책에는 숙제 지정 UI를 만들지 않는다.
   if (!hw.current && !hw.routine && !hw.series && !hw.fill) return null;
