@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Clock, Eraser, Hand, Highlighter, Keyboard, PenLine, Redo2, Undo2, X } from 'lucide-react';
 import { get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
-import { addDays, dday, nowMinutesKST, todayKST, weekdayOf } from '../lib/format';
+import { addDays, dday, todayKST, weekdayOf } from '../lib/format';
 import { subjectColor } from '../lib/colors';
 import { Skeleton, useAction } from '../components/ui';
 
@@ -104,6 +104,12 @@ function toBlocks(cells: Map<number, string>): Block[] {
 
 /* Page ----------------------------------------------------------------------------------- */
 
+/** Writing shrinks as it gets longer so it always fits its box (one line, then two smaller lines). */
+const fitSize = (text: string, cat = false) => {
+  const n = [...text].length;
+  if (cat) return n <= 3 ? '2.4cqw' : n <= 5 ? '2.05cqw' : '1.75cqw';
+  return n <= 12 ? '3cqw' : n <= 18 ? '2.6cqw' : n <= 28 ? '2.2cqw' : '1.95cqw';
+};
 const hm = (m: number) => ({ h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
 const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const DEFAULT_HL: Hl[] = [
@@ -577,9 +583,6 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     }
     return m;
   }, [d.sessions, resetHour]);
-  const [now, setNow] = useState(() => nowMinutesKST());
-  useEffect(() => { const t = window.setInterval(() => setNow(nowMinutesKST()), 60_000); return () => window.clearInterval(t); }, []);
-  const nowM = date === today ? now : null;
   const cellAt = (x: number, y: number) => { const v = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-m]')?.dataset.m; return v == null ? null : Number(v); };
   const paint = (m: number) => {
     if (!hl || !drag.current || drag.current.last === m) return;
@@ -653,33 +656,46 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
         <div className="pl-tasks">
           <span className="pl-cap">TASKS</span>
           <ul>
-            {d.tasks.map((t) => {
-              const c = colorOf(t.category);
-              return (
-                <li key={t.id} className={`is-${taskMark(t) || 'none'}${t.title.length > 15 ? ' is-long' : ''}`}>
-                  <span className="pl-task__cat">{t.category && t.category !== '할 일' ? t.category : ''}</span>
-                  <span className="pl-task__text"><mark style={{ '--hc': c } as React.CSSProperties}>{t.title}</mark></span>
-                  <MarkBox mark={taskMark(t)} onTap={() => void stepTask(t)} />
-                </li>
-              );
-            })}
-            {lines.map((l, i) => (
-              <li key={`f${i}`} className={`is-${l.mark || 'none'}${l.text.length > 15 ? ' is-long' : ''}`}>
-                <span className="pl-task__cat">{l.cat}</span>
-                {typing ? (
-                  <textarea className="pl-task__input" rows={2} value={l.text} maxLength={60} aria-label={`할 일 ${i + 1}`}
-                    onChange={(e) => { setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x))); }}
-                    onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                      e.preventDefault();
-                      const nx = e.currentTarget.closest('li')?.nextElementSibling?.querySelector('textarea');
-                      if (nx) (nx as HTMLTextAreaElement).focus(); else e.currentTarget.blur();
-                    }} />
-                ) : <span className="pl-task__text">{l.text && l.cat ? <mark style={{ '--hc': colorOf(l.cat) } as React.CSSProperties}>{l.text}</mark> : l.text}</span>}
-                <MarkBox mark={l.mark} onTap={() => stepLine(i)} />
-              </li>
-            ))}
+            {(() => {
+              // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
+              // lines with the same subject, and those lines share its highlighter colour.
+              const rows = [
+                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: t.category && t.category !== '할 일' ? t.category : '', text: t.title, mark: taskMark(t), t, i: -1 })),
+                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim(), text: l.text, mark: l.mark, t: null as PTask | null, i })),
+              ];
+              return rows.map((r, n) => {
+                const prev = rows[n - 1];
+                const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
+                const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
+                const c = r.cat ? colorOf(r.cat) : null;
+                const size = fitSize(r.text);
+                return (
+                  <li key={r.key} className={`is-${r.mark || 'none'}${sameAsPrev ? ' is-cont' : ''}`} style={{ '--fs': size } as React.CSSProperties}>
+                    {typing && r.kind === 'line' ? (
+                      <input className="pl-task__catin" value={lines[r.i].cat ?? ''} maxLength={12} aria-label={`할 일 ${r.i + 1} 과목`}
+                        style={{ '--fs': fitSize(lines[r.i].cat ?? '', true) } as React.CSSProperties}
+                        onChange={(e) => setLines(lines.map((x, j) => (j === r.i ? { ...x, cat: e.target.value } : x)))}
+                        onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.parentElement?.querySelector('textarea') as HTMLTextAreaElement | null)?.focus(); } }} />
+                    ) : <span className="pl-task__cat">{showCat ? r.cat : ''}</span>}
+                    {typing && r.kind === 'line' ? (
+                      <textarea className="pl-task__input" rows={2} value={lines[r.i].text} maxLength={60} aria-label={`할 일 ${r.i + 1}`}
+                        onChange={(e) => { setLines(lines.map((x, j) => (j === r.i ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x))); }}
+                        onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                          e.preventDefault();
+                          const nx = e.currentTarget.closest('li')?.nextElementSibling?.querySelector('input, textarea');
+                          if (nx) (nx as HTMLElement).focus(); else e.currentTarget.blur();
+                        }} />
+                    ) : (
+                      <span className="pl-task__text">{r.text && c ? <mark style={{ '--hc': c } as React.CSSProperties}>{r.text}</mark> : r.text}</span>
+                    )}
+                    {r.kind === 'task' ? <MarkBox mark={r.mark} onTap={() => void stepTask(r.t!)} /> : <MarkBox mark={r.mark} onTap={() => stepLine(r.i)} />}
+                  </li>
+                );
+              });
+            })()}
           </ul>
         </div>
         <div className="pl-time">
@@ -696,7 +712,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     let run = 0;
                     if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${a ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${nowM != null && m <= nowM && nowM < m + STEP ? ' is-now' : ''}`}
+                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${p && (i === 0 || cells.get(m - STEP) !== p) ? ' p-s' : ''}${p && (i === 5 || cells.get(m + STEP) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? colorOf(e.title) : undefined } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
