@@ -112,10 +112,6 @@ const fitSize = (text: string, cat = false) => {
 };
 const hm = (m: number) => ({ h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
 const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-const DEFAULT_HL: Hl[] = [
-  { name: '공부', color: '#8fd3c7' }, { name: '수학', color: '#b9a7f0' }, { name: '영어', color: '#f3b58f' },
-  { name: '국어', color: '#9fc3f2' }, { name: '학원', color: '#f2d27a' }, { name: '휴식', color: '#e8a7bd' },
-];
 
 /* Planner: one day per page; in landscape yesterday and today lie open side by side --------- */
 export default function Planner() {
@@ -132,7 +128,7 @@ export default function Planner() {
   const [markers, setMarkers] = useState<string[]>(() => readPref('pl.markers', MARKERS));
   const [mslot, setMslot] = useState(0);
   const redo = useRef<{ date: string; strokes: Stroke[] }[]>([]);
-  const [hls, setHls] = useState<Hl[]>(() => readPref('pl.hl', DEFAULT_HL));
+  const [hls, setHls] = useState<Hl[]>(() => readPref('pl.hl2', []));
   const [hl, setHl] = useState(0);
   const [typing, setTyping] = useState(false);
   const [fingerDraw, setFingerDraw] = useState(false);
@@ -183,8 +179,8 @@ export default function Planner() {
     return () => { window.removeEventListener('touchstart', start); window.removeEventListener('touchmove', move); window.removeEventListener('touchend', end); };
   }, [doUndo, doRedo]);
   const pushUndo = useCallback((d: string, prev: Stroke[]) => { undo.current.push({ date: d, strokes: prev }); if (undo.current.length > 80) undo.current.shift(); redo.current = []; bump((n) => n + 1); }, []);
-  const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl', next); };
-  // Subjects written on today's page join the highlighters, in the same colour their lines are highlighted with.
+  const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl2', next); };
+  // Highlighters start empty and come from the subjects written beside the tasks, in the colour of their lines.
   const dayQ = useQuery({ queryKey: ['planner', date], queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 0 });
   const brushes = useMemo<Hl[]>(() => {
     const names = new Set(hls.map((h) => h.name));
@@ -192,7 +188,6 @@ export default function Planner() {
     const add = (n?: string | null) => { const v = (n ?? '').trim(); if (v && v !== '할 일' && !names.has(v)) { names.add(v); extra.push({ name: v, color: subjectColor(settings.subjects, v) }); } };
     for (const t of dayQ.data?.tasks ?? []) add(t.category);
     for (const l of dayQ.data?.lines ?? []) add(l.cat);
-    for (const sn of dayQ.data?.sessions ?? []) add(sn.subject);
     return [...hls, ...extra];
   }, [hls, dayQ.data, settings.subjects]);
   // Editing a subject brush saves it as one of your highlighters.
@@ -690,7 +685,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     {typing && r.kind === 'line' ? (
                       <input className="pl-task__catin" value={lines[r.i].cat ?? ''} maxLength={12} aria-label={`할 일 ${r.i + 1} 과목`}
                         style={{ '--fs': fitSize(lines[r.i].cat ?? '', true) } as React.CSSProperties}
-                        onChange={(e) => setLines(lines.map((x, j) => (j === r.i ? { ...x, cat: e.target.value } : x)))}
+                        onChange={(e) => { const next = lines.map((x, j) => (j === r.i ? { ...x, cat: e.target.value } : x)); setLines(next); qc.setQueryData<Day>(['planner', date], (o) => (o ? { ...o, lines: next } : o)); }}
                         onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.parentElement?.querySelector('textarea') as HTMLTextAreaElement | null)?.focus(); } }} />
                     ) : <span className="pl-task__cat">{showCat ? r.cat : ''}</span>}
