@@ -2046,9 +2046,10 @@ test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당
   assert.equal(hw.academy_name, '오늘 영어학원');
   assert.equal(hw.ask, true);
   assert.equal(hw.fill?.id, slot.id, 'scanner finds the slot made the day before the class');
-  const assigned = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 20, prompt_key: hw.prompt_key });
+  const assigned = await c.post(`/api/materials/${book.id}/homework`, { ranges: [{ from: 30, to: 32 }, { from: 1, to: 5 }, { from: 12, to: 20 }], prompt_key: hw.prompt_key });
   assert.equal(assigned.status, 201);
   assert.equal(assigned.data.id, slot.id, 'assignment fills that slot instead of creating a duplicate');
+  assert.match(assigned.data.title, /1–5, 12–20, 30–32쪽/, 'three ranges in one book, in page order');
   const again = await c.post(`/api/materials/${book.id}/homework`, { page_from: 21, page_to: 30, prompt_key: hw.prompt_key });
   assert.equal(again.status, 400, 'one entry per class');
   const after = (await c.get(`/api/materials/${book.id}/homework`)).data;
