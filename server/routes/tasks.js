@@ -258,7 +258,13 @@ export async function autoPlaceTasks(userId, body) {
       groups.set(k, [...(groups.get(k) ?? []), { ...t, base }]);
     }
     for (const list of groups.values()) {
-      if (list.length < 2) continue;
+      if (list.length < 2) {
+        // A piece left on its own (its sibling deleted) is simply the task again.
+        const t = list[0];
+        const done = await one(`SELECT 1 FROM tasks WHERE user_id=$1 AND completed AND regexp_replace(title, '\\s*\\(\\d+/\\d+\\)$', '')=$2 LIMIT 1`, [userId, t.base]);
+        if (!done) await exec('UPDATE tasks SET title=$2, updated_at=now() WHERE id=$1 AND user_id=$3', [t.id, t.base, userId]);
+        continue;
+      }
       const [first, ...rest] = list;
       const minutes = list.reduce((a, t) => a + Number(t.duration_minutes || 0), 0);
       const due = list.map((t) => t.due_date).sort()[0];
