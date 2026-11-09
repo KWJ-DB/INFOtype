@@ -438,7 +438,7 @@ export const scanActions = {
     if (folder) return { folder };
     if (!material) return { material: null };
     const homework = await scanActions.homework(userId, material.id).catch(() => null);
-    if (opts.autostart && !running && !homework?.prompt_key && !material.time_limit_minutes) {
+    if (opts.autostart && !running && !homework?.ask && !material.time_limit_minutes) {
       const started = await scanActions.start(userId, material.id, {});
       return { material, homework, started };
     }

@@ -2181,10 +2181,15 @@ test('학원 숙제: 수업이 시작된 회차는 이전 숙제가 남아 있�
   assert.equal(hw.academy_date, yday, "yesterday's class is the one to enter");
   assert.equal(hw.ask, true, 'the form shows even though previous homework is unfinished');
   assert.ok(hw.current, 'the previous homework is still reported');
+  const first = (await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data;
+  assert.equal(first.started, undefined, 'the first scan after class asks for homework instead of starting');
   const saved = await c.post(`/api/materials/${book.id}/homework`, { page_from: 6, page_to: 12, prompt_key: hw.prompt_key });
   assert.equal(saved.status, 201);
   const after = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(after.ask, false);
   assert.notEqual(after.prompt_key, hw.prompt_key, 'once handled, the next class is shown');
   assert.equal(after.academy_started, false, 'the next class is not open for entry yet');
+  // After this class's homework is in, the next scan goes straight to studying.
+  const res = (await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data;
+  assert.ok(res.started, 'a scan after the homework is entered starts the sitting at once');
 });
