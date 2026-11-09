@@ -2195,3 +2195,31 @@ test('학원 숙제: 오늘 수업이 이미 끝났어도 그 수업 숙제를 �
   const next = (await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data;
   assert.ok(next.started, 'the next scan starts studying');
 });
+
+test('학원 숙제: 같은 학원의 다른 요일 수업과 보강도 그 수업 숙제를 묻는다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  // The link was made on another weekday's row of the same academy.
+  const other = (await c.post('/api/recurring-events', { title: '아르키매스', category: '학원', weekday: weekdayOf(addDays(today, 2)), start_time: '18:00', end_time: '20:00' })).data;
+  await c.post('/api/recurring-events', { title: '아르키매스', category: '학원', weekday: weekdayOf(today), start_time: '00:00', end_time: '00:01' });
+  const book = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학', pages_total: 300 })).data;
+  const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [weekdayOf(addDays(today, 2))], material_id: book.id });
+  assert.equal((await c.put(`/api/materials/academy-links/${other.id}`, { routine_id: r.data.id })).status, 200);
+  const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(hw.academy_date, today, "today's row of the same academy counts");
+  assert.equal(hw.ask, true);
+  const res = (await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data;
+  assert.equal(res.started, undefined, 'asks for homework instead of starting');
+
+  // A one-off 보강 named after a linked academy also counts.
+  const book2 = (await c.post('/api/materials', { kind: 'book', title: '쎈 보조', pages_total: 100 })).data;
+  const ev2 = (await c.post('/api/recurring-events', { title: '수학학원', category: '학원', weekday: weekdayOf(addDays(today, 3)), start_time: '18:00', end_time: '20:00' })).data;
+  const r2 = await c.post('/api/tasks/routines', { title: '수학', weekdays: [weekdayOf(addDays(today, 3))], material_id: book2.id });
+  assert.equal((await c.put(`/api/materials/academy-links/${ev2.id}`, { routine_id: r2.data.id })).status, 200);
+  await pool.query(`INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time) SELECT gen_random_uuid(), user_id, $2, '수학학원 보강', '보강', '00:00', '00:01' FROM recurring_events WHERE id=$1`, [ev2.id, today]);
+  const hw2 = (await c.get(`/api/materials/${book2.id}/homework`)).data;
+  assert.equal(hw2.academy_date, today);
+  assert.equal(hw2.ask, true, 'the 보강 asks for its homework');
+  assert.equal((await c.post(`/api/materials/${book2.id}/homework/none`, { prompt_key: hw2.prompt_key })).status, 200);
+});

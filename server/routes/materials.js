@@ -260,17 +260,10 @@ export function taskEnd(/** @type {string} */ title) {
  * @param {string} userId @param {string} materialId @param {string} key
  */
 async function assertOpenOccurrence(userId, materialId, key) {
-  const mm = /^academy:([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/i.exec(key);
-  if (!mm) throw badRequest('수업 정보를 다시 불러와 주세요.');
-  const row = await one(
-    `SELECT ($2::date + e.start_time::time) <= (now() AT TIME ZONE 'Asia/Seoul') AS started
-       FROM recurring_events e WHERE e.id=$1 AND e.user_id=$3`,
-    [mm[1], mm[2], userId],
-  );
-  if (!row) throw badRequest('수업 정보를 다시 불러와 주세요.');
-  if (!row.started) throw badRequest('수업이 시작한 뒤에 숙제를 적어요.');
-  const done = await one('SELECT 1 FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3', [userId, materialId, key]);
-  if (done) throw badRequest('이번 수업 숙제는 이미 적었어요.');
+  const hw = await scanActions.homework(userId, materialId);
+  if (hw.prompt_key !== key) throw badRequest('수업 정보가 바뀌었어요. 다시 찍어 주세요.');
+  if (hw.prompt_done) throw badRequest('이번 수업 숙제는 이미 적었어요.');
+  if (!hw.academy_started) throw badRequest('수업이 시작한 뒤에 숙제를 적어요.');
 }
 
 /** Last page a task asks for. A repeating-homework slot without a written range has none (its title is just the book name). */
@@ -723,43 +716,58 @@ export const scanActions = {
       `WITH clock AS (
          SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today,
                 (now() AT TIME ZONE 'Asia/Seoul')::time AS nowt,
+                (now() AT TIME ZONE 'Asia/Seoul') AS nowts,
                 EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int AS dow
-       ), base AS (
-         SELECT e.*, l.routine_id, c.today, c.nowt, (l.created_at AT TIME ZONE 'Asia/Seoul')::date AS linked_on,
-                (c.today - ((c.dow - e.weekday + 7) % 7))::date AS d
-           FROM recurring_events e
-           JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
-           JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
+       ), links AS (
+         -- Academies whose homework routine covers this book. Every weekly slot with the same academy
+         -- name counts (Mon/Wed/Sat rows of one academy), and so do one-off classes (보강) named after it.
+         SELECT l.academy_event_id AS link_id, l.routine_id, le.title, (l.created_at AT TIME ZONE 'Asia/Seoul')::date AS linked_on
+           FROM academy_homework_links l
+           JOIN recurring_events le ON le.id=l.academy_event_id AND le.user_id=l.user_id
+           JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
              AND (r.material_id=$2::uuid OR $2::uuid = ANY(COALESCE(r.material_ids, ARRAY[]::uuid[])))
-           CROSS JOIN clock c
+          WHERE l.user_id=$1
+       ), weekly AS (
+         SELECT DISTINCT ON (e.id) e.*, k.link_id, k.routine_id, k.linked_on, c.today, c.nowt,
+                (c.today - ((c.dow - e.weekday + 7) % 7))::date AS d
+           FROM recurring_events e JOIN links k ON k.title=e.title CROSS JOIN clock c
           WHERE e.user_id=$1 AND e.category='학원'
+          ORDER BY e.id, (k.link_id=e.id) DESC, k.link_id
        ), occ AS (
-         SELECT * FROM (SELECT b.*, CASE WHEN b.d=b.today AND b.start_time::time > b.nowt THEN b.d - 7 ELSE b.d END AS class_date, true AS started FROM base b) s
-          WHERE s.class_date >= s.linked_on
+         SELECT link_id, routine_id, title, start_time, end_time, valid_from, valid_until, linked_on, user_id,
+                CASE WHEN d=today AND start_time::time > nowt THEN d - 7 ELSE d END AS class_date, true AS started FROM weekly
          UNION ALL
-         SELECT b.*, CASE WHEN b.d=b.today AND b.start_time::time > b.nowt THEN b.d ELSE b.d + 7 END AS class_date, false AS started FROM base b
-       ), keyed AS (
-         SELECT o.*, 'academy:' || o.id::text || ':' || o.class_date::text AS key FROM occ o
+         SELECT link_id, routine_id, title, start_time, end_time, valid_from, valid_until, linked_on, user_id,
+                CASE WHEN d=today AND start_time::time > nowt THEN d ELSE d + 7 END AS class_date, false AS started FROM weekly
+         UNION ALL
+         (SELECT DISTINCT ON (w.id) k.link_id, k.routine_id, k.title, w.start_time, w.end_time, NULL::date, NULL::date, k.linked_on, w.user_id,
+                w.date, (w.date + w.start_time::time) <= c.nowts
+           FROM weekly_schedule_entries w JOIN links k ON w.title LIKE k.title || '%' CROSS JOIN clock c
+          WHERE w.user_id=$1 AND w.category IN ('학원', '보강') AND w.start_time ~ '^[0-9]{1,2}:[0-9]{2}'
+            AND w.date BETWEEN c.today - 7 AND c.today + 7
+          ORDER BY w.id, k.link_id)
+       ), ok AS (
+         SELECT o.*, 'academy:' || o.link_id::text || ':' || o.class_date::text AS key FROM occ o
           WHERE (o.valid_from IS NULL OR o.valid_from <= o.class_date)
             AND (o.valid_until IS NULL OR o.valid_until >= o.class_date)
+            AND (NOT o.started OR o.class_date >= o.linked_on)
             AND NOT EXISTS (
               SELECT 1 FROM weekly_schedule_entries w
                WHERE w.user_id=o.user_id AND w.date=o.class_date AND w.category='휴강'
                  AND w.start_time::time < o.end_time::time
                  AND w.end_time::time > o.start_time::time
             )
-       ), ranked AS (
-         SELECT k.*, EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.user_id=$1 AND p.material_id=$2 AND p.prompt_key=k.key) AS handled
-           FROM keyed k
+       ), pick AS (
+         (SELECT ok.*, 0 AS pri FROM ok WHERE started ORDER BY class_date DESC, start_time::time DESC LIMIT 1)
+         UNION ALL
+         (SELECT ok.*, 1 AS pri FROM ok WHERE NOT started ORDER BY class_date, start_time::time LIMIT 1)
        )
-       SELECT key AS prompt_key, title AS academy_name, start_time::text AS academy_start_time,
-              class_date::text AS academy_date, started AS academy_started, routine_id
-         FROM ranked
-        WHERE NOT (started AND handled AND class_date <> today)
-        ORDER BY CASE WHEN started AND NOT handled THEN 0 WHEN started THEN 1 ELSE 2 END,
-                 CASE WHEN started THEN class_date END DESC,
-                 CASE WHEN NOT started THEN class_date END ASC,
-                 start_time::time
+       SELECT p.key AS prompt_key, p.title AS academy_name, p.start_time::text AS academy_start_time,
+              p.class_date::text AS academy_date, p.started AS academy_started, p.routine_id
+         FROM pick p CROSS JOIN clock c
+        WHERE NOT (p.started AND p.class_date <> c.today
+                   AND EXISTS (SELECT 1 FROM material_homework_prompts h WHERE h.user_id=$1 AND h.material_id=$2 AND h.prompt_key=p.key))
+        ORDER BY p.pri
         LIMIT 1`,
       [userId, id],
     );
