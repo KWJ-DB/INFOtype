@@ -412,7 +412,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         continue;
       }
       const [s, e] = late(interval(t.start_time, null, t.duration_minutes));
-      blocks.push({ kind: 'task', id: t.id, title: t.title, start: s, end: e, completed: t.completed, priority: t.priority });
+      blocks.push({ kind: 'task', id: t.id, title: t.title, category: t.category, start: s, end: e, completed: t.completed, priority: t.priority });
     }
     // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);

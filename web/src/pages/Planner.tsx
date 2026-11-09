@@ -16,7 +16,7 @@ type Line = { cat?: string; text: string; mark: Mark };
 type Stroke = { c: string; w: number; p: number[][] };
 type Ink = { left?: Stroke[]; right?: Stroke[] };
 type Hl = { name: string; color: string };
-type PTask = { id: string; title: string; category: string; completed: boolean; routine_id: string | null; material_page_to: number | null };
+type PTask = { id: string; title: string; category: string; subject?: string | null; completed: boolean; routine_id: string | null; material_page_to: number | null };
 type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string };
 type Day = {
   date: string; goal: string; plan: Block[]; marks: Record<string, 'half' | 'no'>; ink: Ink; lines: Line[];
@@ -186,7 +186,7 @@ export default function Planner() {
     const names = new Set(hls.map((h) => h.name));
     const extra: Hl[] = [];
     const add = (n?: string | null) => { const v = (n ?? '').trim(); if (v && v !== '할 일' && !names.has(v)) { names.add(v); extra.push({ name: v, color: subjectColor(settings.subjects, v) }); } };
-    for (const t of dayQ.data?.tasks ?? []) add(t.category);
+    for (const t of dayQ.data?.tasks ?? []) add(t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category === '숙제' ? '' : t.category);
     for (const l of dayQ.data?.lines ?? []) add(l.cat);
     return [...hls, ...extra];
   }, [hls, dayQ.data, settings.subjects]);
@@ -526,18 +526,36 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
   const key = useMemo(() => ['planner', date], [date]);
   const q = useQuery({ queryKey: key, queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 0, refetchOnWindowFocus: true });
   const d = q.data;
+  // Everything on the page is saved as you go: changes are gathered for a moment and sent together,
+  // and anything still waiting is sent when the page is hidden or left.
+  const pending = useRef<Record<string, unknown>>({});
+  const timer = useRef<number | undefined>(undefined);
+  const flush = useCallback(async () => {
+    window.clearTimeout(timer.current);
+    const body = pending.current; pending.current = {};
+    if (Object.keys(body).length) await run(() => put(`/api/planner/${date}`, body));
+  }, [run, date]);
+  const queue = useCallback((body: Record<string, unknown>) => {
+    Object.assign(pending.current, body);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { void flush(); }, 300);
+  }, [flush]);
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === 'hidden') void flush(); };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', hide);
+    return () => { document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', hide); void flush(); };
+  }, [flush]);
   const save = useCallback(async (body: Partial<Pick<Day, 'goal' | 'plan' | 'marks' | 'lines' | 'mood' | 'reflection'>>) => {
     qc.setQueryData<Day>(key, (old) => (old ? { ...old, ...body } : old));
-    await run(() => put(`/api/planner/${date}`, body));
-  }, [qc, key, run, date]);
-  const inkTimer = useRef<number | undefined>(undefined);
+    queue(body);
+  }, [qc, key, queue]);
   const setInk = useCallback((strokes: Stroke[], record = true) => {
     const prev = qc.getQueryData<Day>(key)?.ink?.left ?? [];
     if (record) pushUndo(date, prev);
     qc.setQueryData<Day>(key, (old) => (old ? { ...old, ink: { ...old.ink, left: strokes } } : old));
-    window.clearTimeout(inkTimer.current);
-    inkTimer.current = window.setTimeout(() => { void run(() => put(`/api/planner/${date}`, { ink: { left: strokes } })); }, 900);
-  }, [qc, key, run, date, pushUndo]);
+    queue({ ink: { left: strokes } });
+  }, [qc, key, date, pushUndo, queue]);
   useEffect(() => { registerInk({ set: setInk, get: () => qc.getQueryData<Day>(key)?.ink?.left ?? [] }); }, [registerInk, setInk, qc, key]);
   const sched = useQuery({ queryKey: ['week', date, 1, true], queryFn: () => get<{ days: { blocks: SBlock[] }[] }>(`/api/schedule/week?from=${date}&days=1&external=1`), staleTime: 60_000 });
   const blocks = sched.data?.days?.[0]?.blocks ?? [];
@@ -562,9 +580,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const [lines, setLines] = useState<Line[]>(() => Array.from({ length: Math.max(free, d.lines.length) }, (_, i) => d.lines[i] ?? { text: '', mark: '' }));
   const [cells, setCells] = useState(() => toCells(d.plan));
   const drag = useRef<{ erase: boolean; last: number | null } | null>(null);
-  const planTimer = useRef<number | undefined>(undefined);
   const grid = useRef<HTMLDivElement>(null);
-  useEffect(() => () => window.clearTimeout(planTimer.current), []);
   const colorOf = (name: string) => hls.find((h) => h.name === name)?.color ?? subjectColor(subjects, name);
   const refresh = () => { for (const k of ['planner', 'tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); };
 
@@ -632,19 +648,19 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const onUp = () => {
     if (!drag.current) return;
     drag.current = null;
-    setCells((cur) => { window.clearTimeout(planTimer.current); planTimer.current = window.setTimeout(() => void save({ plan: toBlocks(cur) }), 400); return cur; });
+    setCells((cur) => { void save({ plan: toBlocks(cur) }); return cur; });
   };
   // The day's schedule fills its 10-minute boxes along each hour row, the way it is coloured in on paper.
   const sched = useMemo(() => {
-    const m = new Map<number, { title: string; meal: boolean; id: string }>();
+    const m = new Map<number, { title: string; tone: string; meal: boolean; id: string }>();
     for (const b of blocks) {
-      if (b.start == null || b.end == null || b.kind === 'task' || b.cancelled) continue;
+      if (b.start == null || b.end == null || b.cancelled) continue;
       let s0 = b.start < resetHour * 60 ? b.start + 1440 : b.start;
       let e0 = b.end < resetHour * 60 ? b.end + 1440 : b.end;
       if (e0 <= s0) e0 += 1440;
       s0 = Math.max(START, s0); e0 = Math.min(END, e0);
       for (let c = Math.floor(s0 / STEP) * STEP; c < e0; c += STEP) {
-        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
+        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, tone: b.kind === 'task' ? (b.category || b.title) : b.title, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
       }
     }
     return m;
@@ -672,7 +688,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
         <div className="pl-block">
           <span className="pl-cap">COMMENT</span>
           {typing
-            ? <textarea className={`pl-comment-line${goal.length > 20 ? ' is-long' : ''}`} rows={2} value={goal} maxLength={60} aria-label="코멘트" onChange={(e) => { setGoal(e.target.value.replace(/\n/g, ' ')); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }} onBlur={() => { if (goal.trim() !== d.goal) void save({ goal: goal.trim() }); }} />
+            ? <textarea className={`pl-comment-line${goal.length > 20 ? ' is-long' : ''}`} rows={2} value={goal} maxLength={60} aria-label="코멘트" onChange={(e) => { const v = e.target.value.replace(/\n/g, ' '); setGoal(v); void save({ goal: v }); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }} onBlur={() => { if (goal.trim() !== d.goal) void save({ goal: goal.trim() }); }} />
             : <div className={`pl-comment-line${d.goal.length > 20 ? ' is-long' : ''}`}>{d.goal}</div>}
         </div>
         <div className="pl-block">
@@ -689,7 +705,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
               // lines with the same subject, and those lines share its highlighter colour.
               const rows = [
-                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: t.category && t.category !== '할 일' ? t.category : '', text: t.title, mark: taskMark(t), t, i: -1 })),
+                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: t.title, mark: taskMark(t), t, i: -1 })),
                 ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               return rows.map((r, n) => {
@@ -703,13 +719,13 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     {typing && r.kind === 'line' ? (
                       <input className="pl-task__catin" value={lines[r.i].cat ?? ''} maxLength={12} aria-label={`할 일 ${r.i + 1} 과목`}
                         style={{ '--fs': fitSize(lines[r.i].cat ?? '', true) } as React.CSSProperties}
-                        onChange={(e) => { const next = lines.map((x, j) => (j === r.i ? { ...x, cat: e.target.value } : x)); setLines(next); qc.setQueryData<Day>(['planner', date], (o) => (o ? { ...o, lines: next } : o)); }}
+                        onChange={(e) => { const next = lines.map((x, j) => (j === r.i ? { ...x, cat: e.target.value } : x)); setLines(next); void save({ lines: next }); }}
                         onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.parentElement?.querySelector('textarea') as HTMLTextAreaElement | null)?.focus(); } }} />
                     ) : <span className="pl-task__cat">{showCat ? r.cat : ''}</span>}
                     {typing && r.kind === 'line' ? (
                       <textarea className="pl-task__input" rows={2} value={lines[r.i].text} maxLength={60} aria-label={`할 일 ${r.i + 1}`}
-                        onChange={(e) => { setLines(lines.map((x, j) => (j === r.i ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x))); }}
+                        onChange={(e) => { const next = lines.map((x, j) => (j === r.i ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x)); setLines(next); void save({ lines: next }); }}
                         onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
                         onKeyDown={(e) => {
                           if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
@@ -742,7 +758,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a && !auto ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? colorOf(e.title) : undefined } as React.CSSProperties}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? colorOf(e.tone) : undefined } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
@@ -761,7 +777,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
         <div className="pl-memo">
           <span className="pl-cap">MEMO</span>
           {typing
-            ? <textarea className="pl-memo__text" value={memo} maxLength={5000} aria-label="메모" onChange={(e) => setMemo(e.target.value)} onBlur={() => { if (memo !== d.reflection) void save({ reflection: memo }); }} />
+            ? <textarea className="pl-memo__text" value={memo} maxLength={5000} aria-label="메모" onChange={(e) => { setMemo(e.target.value); void save({ reflection: e.target.value }); }} />
             : <div className="pl-memo__text">{d.reflection}</div>}
         </div>
         <div className="pl-stars" role="radiogroup" aria-label="오늘 만족도">
