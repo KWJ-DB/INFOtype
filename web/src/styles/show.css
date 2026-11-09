@@ -2451,3 +2451,8 @@ html body .pl-sheet input.pl-task__catin:focus { background: rgba(53, 99, 233, .
 .pl-labels button { min-height: 28px !important; padding: 0 10px; font-size: 13px; border-radius: 11px; }
 .pl-rail button.pl-rail__today { width: auto !important; min-width: 34px; padding: 0 7px !important; white-space: nowrap; font-size: 12.5px !important; }
 @media (orientation: landscape) and (min-width: 900px) { .pl-rail button.pl-rail__today { width: 34px !important; padding: 0 !important; font-size: 11.5px !important; letter-spacing: -.02em; } }
+/* Study island: the time never breaks onto a second line; the title gives way first */
+html body .sitting-clock { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+html body .sitting-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .sitting-bar .btn { flex: none; white-space: nowrap; }
+@media (max-width: 400px) { html body .sitting-bar { gap: 6px; padding-left: 12px; } html body .sitting-bar .btn { padding: 0 10px; } }
