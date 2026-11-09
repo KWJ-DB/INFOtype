@@ -126,6 +126,24 @@ function shortLabel(title: string, tone: string, cells: number) {
   if (noRange && [...noRange].length <= fit) return noRange;
   return [...(noRange || t)].slice(0, fit).join('');
 }
+/** The n-th item of a subject gets a neighbouring shade of that subject's colour: same family, not the same colour. */
+function shade(hex: string, n: number) {
+  if (!n || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  const r = parseInt(hex.slice(1, 3), 16) / 255; const g = parseInt(hex.slice(3, 5), 16) / 255; const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b); const min = Math.min(r, g, b); const l = (max + min) / 2;
+  let h = 0; let s = 0;
+  if (max !== min) {
+    const d = max - min; s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6;
+  }
+  const steps = [[0, 0], [-0.13, 14], [0.09, -14], [-0.2, 26], [0.14, -26], [-0.07, 36]];
+  const [dl, dh] = steps[n % steps.length];
+  const L = Math.min(0.9, Math.max(0.35, l + dl)); const H = ((h * 360 + dh + 360) % 360) / 360; const S = Math.min(1, s * (dl < 0 ? 1.1 : 0.95));
+  const f = (p: number, q: number, t: number) => { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; };
+  const q = L < 0.5 ? L * (1 + S) : L + S - L * S; const p = 2 * L - q;
+  const to = (x: number) => Math.round(x * 255).toString(16).padStart(2, '0');
+  return `#${to(f(p, q, H + 1 / 3))}${to(f(p, q, H))}${to(f(p, q, H - 1 / 3))}`;
+}
 const hm = (m: number) => ({ h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
 const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
@@ -668,15 +686,18 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   };
   // The day's schedule fills its 10-minute boxes along each hour row, the way it is coloured in on paper.
   const sched = useMemo(() => {
-    const m = new Map<number, { title: string; tone: string; meal: boolean; id: string }>();
+    const m = new Map<number, { title: string; tone: string; meal: boolean; id: string; nth: number }>();
+    const count = new Map<string, number>();
     for (const b of blocks) {
       if (b.start == null || b.end == null || b.cancelled) continue;
       let s0 = b.start < resetHour * 60 ? b.start + 1440 : b.start;
       let e0 = b.end < resetHour * 60 ? b.end + 1440 : b.end;
       if (e0 <= s0) e0 += 1440;
       s0 = Math.max(START, s0); e0 = Math.min(END, e0);
+      const tone = b.kind === 'task' ? (b.category || b.title) : b.title;
+      const nth = count.get(tone) ?? 0; count.set(tone, nth + 1);
       for (let c = Math.floor(s0 / STEP) * STEP; c < e0; c += STEP) {
-        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, tone: b.kind === 'task' ? (b.category || b.title) : b.title, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
+        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, tone, nth, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
       }
     }
     return m;
@@ -724,11 +745,14 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: t.title, mark: taskMark(t), t, i: -1 })),
                 ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
+              const seen = new Map<string, number>();
               return rows.map((r, n) => {
                 const prev = rows[n - 1];
+                const nth = r.cat ? (seen.get(r.cat) ?? 0) : 0;
+                if (r.cat) seen.set(r.cat, nth + 1);
                 const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
                 const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
-                const c = r.cat ? colorOf(r.cat) : null;
+                const c = r.cat ? shade(colorOf(r.cat), nth) : null;
                 const size = fitSize(r.text);
                 return (
                   <li key={r.key} className={`is-${r.mark || 'none'}${sameAsPrev ? ' is-cont' : ''}`} style={{ '--fs': size } as React.CSSProperties}>
@@ -774,7 +798,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a && !auto ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? colorOf(e.tone) : undefined } as React.CSSProperties}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
