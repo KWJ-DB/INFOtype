@@ -602,6 +602,21 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     drag.current = null;
     setCells((cur) => { window.clearTimeout(planTimer.current); planTimer.current = window.setTimeout(() => void save({ plan: toBlocks(cur) }), 400); return cur; });
   };
+  // The day's schedule fills its 10-minute boxes along each hour row, the way it is coloured in on paper.
+  const sched = useMemo(() => {
+    const m = new Map<number, { title: string; meal: boolean; id: string }>();
+    for (const b of blocks) {
+      if (b.start == null || b.end == null || b.kind === 'task' || b.cancelled) continue;
+      let s0 = b.start < resetHour * 60 ? b.start + 1440 : b.start;
+      let e0 = b.end < resetHour * 60 ? b.end + 1440 : b.end;
+      if (e0 <= s0) e0 += 1440;
+      s0 = Math.max(START, s0); e0 = Math.min(END, e0);
+      for (let c = Math.floor(s0 / STEP) * STEP; c < e0; c += STEP) {
+        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
+      }
+    }
+    return m;
+  }, [blocks, resetHour]);
   const hours: number[] = [];
   for (let h = START; h < END; h += 60) hours.push(h);
   const total = hm(d.study_minutes);
@@ -651,24 +666,11 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
             })}
             {lines.map((l, i) => (
               <li key={`f${i}`} className={`is-${l.mark || 'none'}`}>
-                {typing ? (
-                  <input className="pl-task__cat pl-task__catin" value={l.cat ?? ''} maxLength={20} aria-label={`할 일 ${i + 1} 과목`}
-                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cat: e.target.value } : x)))}
-                    onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
-                    onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget.nextElementSibling as HTMLInputElement | null)?.focus(); }} />
-                ) : <span className="pl-task__cat">{l.cat}</span>}
+                <span className="pl-task__cat">{l.cat}</span>
                 {typing ? (
                   <input className="pl-task__input" value={l.text} maxLength={120} aria-label={`할 일 ${i + 1}`}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                    onBlur={() => {
-                      // Typing "수학 쎈 20문제" files 수학 as the subject, the way it is written on paper.
-                      const l0 = lines[i];
-                      const known = [...new Set([...hls.map((h) => h.name), ...subjects])];
-                      const hit = !l0.cat ? known.find((k) => l0.text.startsWith(`${k} `)) : undefined;
-                      const next = hit ? lines.map((x, j) => (j === i ? { ...x, cat: hit, text: x.text.slice(hit.length + 1).trim() } : x)) : lines;
-                      if (hit) setLines(next);
-                      if (JSON.stringify(next) !== JSON.stringify(d.lines)) void save({ lines: next });
-                    }}
+                    onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
                     onKeyDown={(e) => { if (e.key !== 'Enter') return; const nx = e.currentTarget.closest('li')?.nextElementSibling?.querySelector('input'); if (nx) (nx as HTMLInputElement).focus(); else e.currentTarget.blur(); }} />
                 ) : <span className="pl-task__text">{l.text && l.cat ? <mark style={{ '--hc': colorOf(l.cat) } as React.CSSProperties}>{l.text}</mark> : l.text}</span>}
                 <MarkBox mark={l.mark} onTap={() => stepLine(i)} />
@@ -679,26 +681,24 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
         <div className="pl-time">
           <span className="pl-cap">TIMETABLE</span>
           <div ref={grid} className={`pl-tt${hl ? ' is-painting' : ''}`} data-hit={hl ? '' : undefined} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-            {blocks.filter((b) => b.start != null && b.end != null && b.kind !== 'task' && !b.cancelled).map((b) => {
-              const s0 = Math.max(START, b.start! < resetHour * 60 ? b.start! + 1440 : b.start!);
-              const e0 = Math.min(END, b.end! < resetHour * 60 ? b.end! + 1440 : b.end! <= b.start! ? b.end! + 1440 : b.end!);
-              if (e0 <= s0) return null;
-              const meal = b.kind === 'meal' || b.kind === 'lunch';
-              return (
-                <span key={`${b.kind}-${b.id}`} className={`pl-tt__ev${meal ? ' is-meal' : ''}`} style={{ top: `${((s0 - START) / (END - START)) * 100}%`, height: `${((e0 - s0) / (END - START)) * 100}%`, '--c': colorOf(b.title) } as React.CSSProperties} aria-label={`${b.title} 일정`}>
-                  {meal ? <><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></> : <b>{b.title}</b>}
-                </span>
-              );
-            })}
             {hours.map((h) => (
               <div key={h} className="pl-tt__row">
                 <span className="pl-tt__hour">{((Math.floor(h / 60) + 11) % 12) + 1}</span>
                 <span className="pl-tt__cells">
                   {[0, 1, 2, 3, 4, 5].map((i) => {
-                    const m = h + i * STEP; const p = cells.get(m); const a = actual.get(m);
+                    const m = h + i * STEP; const p = cells.get(m); const a = actual.get(m); const e = sched.get(m);
+                    // The name is written once, where the event starts, over its boxes in that row.
+                    const startsHere = e && sched.get(m - STEP)?.id !== e.id;
+                    let run = 0;
+                    if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${a ? ' done' : ''}${nowM != null && m <= nowM && nowM < m + STEP ? ' is-now' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined } as React.CSSProperties} title={[p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined} />
+                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${a ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${nowM != null && m <= nowM && nowM < m + STEP ? ' is-now' : ''}`}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? colorOf(e.title) : undefined } as React.CSSProperties}
+                        title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
+                        {startsHere && (e.meal
+                          ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
+                          : <span className="pl-tt__label" style={{ width: `${run * 100}%` }}>{e.title}</span>)}
+                      </span>
                     );
                   })}
                 </span>

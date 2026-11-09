@@ -97,6 +97,13 @@ router.post('/', async (req, res) => {
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,now(),now()) RETURNING *`,
     [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id, b.material_page_from, b.material_page_to, [...new Set([...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])])], b.material_range],
   );
+  // Undoing the deletion of a repeating-homework day puts it back as that day of the routine.
+  const rid = typeof req.body?.routine_id === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.routine_id) ? req.body.routine_id : null;
+  if (rid && row && await one('SELECT 1 FROM task_routines WHERE id=$1 AND user_id=$2', [rid, req.session.userId])) {
+    await exec('UPDATE tasks SET routine_id=$2 WHERE id=$1', [row.id, rid]);
+    await exec('DELETE FROM routine_task_skips WHERE routine_id=$1 AND due_date=$2 AND material_key=$3', [rid, b.due_date, b.material_id ?? '']);
+    row.routine_id = rid;
+  }
   res.status(201).json(row);
 });
 
