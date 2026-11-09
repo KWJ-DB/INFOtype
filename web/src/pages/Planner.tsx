@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStroke } from 'perfect-freehand';
-import { ChevronLeft, ChevronRight, Eraser, Hand, Highlighter, Image as ImageIcon, Keyboard, PenLine, Undo2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Eraser, Hand, Highlighter, Keyboard, PenLine, Undo2, X } from 'lucide-react';
 import { get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, nowMinutesKST, todayKST, weekdayOf } from '../lib/format';
@@ -78,14 +79,6 @@ function ColorPop({ value, at, onPick, onClose, name, onRename, onDelete }: { va
   );
 }
 
-const BACKGROUNDS = [
-  { id: 'plain', name: '기본' },
-  { id: 'desk', name: '책상' },
-  { id: 'cafe', name: '카페 테이블' },
-  { id: 'library', name: '도서관' },
-  { id: 'linen', name: '린넨' },
-] as const;
-type Bg = typeof BACKGROUNDS[number]['id'];
 
 
 function dayMinute(iso: string, resetHour: number) {
@@ -112,18 +105,12 @@ const DEFAULT_HL: Hl[] = [
   { name: '공부', color: '#8fd3c7' }, { name: '수학', color: '#b9a7f0' }, { name: '영어', color: '#f3b58f' },
   { name: '국어', color: '#9fc3f2' }, { name: '학원', color: '#f2d27a' }, { name: '휴식', color: '#e8a7bd' },
 ];
-const useLandscape = () => {
-  const q = '(orientation: landscape) and (min-width: 900px)';
-  const [on, setOn] = useState(() => window.matchMedia(q).matches);
-  useEffect(() => { const m = window.matchMedia(q); const f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
-  return on;
-};
 
 /* Planner: one day per page; in landscape yesterday and today lie open side by side --------- */
 export default function Planner() {
   const { settings } = useSession();
   const today = todayKST();
-  const wide = useLandscape();
+  const navigate = useNavigate();
   const [date, setDate] = useState(today);
   const [turn, setTurn] = useState<'next' | 'prev' | null>(null);
   const [tool, setTool] = useState<Tool>('pen');
@@ -137,12 +124,9 @@ export default function Planner() {
   const [fingerDraw, setFingerDraw] = useState(false);
   const [dateColor, setDateColor] = useState<string>(() => readPref('pl.dateColor', '#d64545'));
   const [pop, setPop] = useState<{ kind: 'pen' | 'date' | 'hl'; x: number; y: number } | null>(null);
-  const [bg, setBg] = useState<Bg>(() => readPref<Bg>('pl.bg', 'desk'));
-  const [bgOpen, setBgOpen] = useState<{ x: number; y: number } | null>(null);
   const undo = useRef<{ date: string; strokes: Stroke[] }[]>([]);
   const [, bump] = useState(0);
   const inkApi = useRef<Record<string, (s: Stroke[], record?: boolean) => void>>({});
-  useEffect(() => { document.documentElement.dataset.plbg = bg; return () => { delete document.documentElement.dataset.plbg; }; }, [bg]);
 
   const go = (to: string) => { if (to === date) return; setTurn(to > date ? 'next' : 'prev'); setDate(to); };
   useEffect(() => { if (!turn) return; const t = window.setTimeout(() => setTurn(null), 420); return () => window.clearTimeout(t); }, [turn, date]);
@@ -152,11 +136,14 @@ export default function Planner() {
   const pen = { tool, color, size, fingerDraw };
   const pushUndo = useCallback((d: string, prev: Stroke[]) => { undo.current.push({ date: d, strokes: prev }); if (undo.current.length > 80) undo.current.shift(); bump((n) => n + 1); }, []);
   const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl', next); };
-  const pages = wide ? [addDays(date, -1), date] : [date];
+  const pages = [date];
 
   return (
     <div className="pl">
       <aside className="pl-rail" aria-label="플래너 도구">
+        <div className="pl-rail__group">
+          <button type="button" aria-label="플래너 닫기" onClick={() => { if (window.history.length > 1) navigate(-1); else navigate('/'); }}><X /></button>
+        </div>
         <div className="pl-rail__group">
           <button type="button" aria-label="전날" onClick={() => go(addDays(date, -1))}><ChevronLeft /></button>
           <button type="button" className={`pl-rail__today${date === today ? ' on' : ''}`} onClick={() => go(today)}>오늘</button>
@@ -181,7 +168,6 @@ export default function Planner() {
           }}><Undo2 /></button>
           <button type="button" aria-label="키보드로 쓰기" aria-pressed={typing} className={typing ? 'on' : ''} onClick={() => setTyping(!typing)}><Keyboard /></button>
           <button type="button" aria-label="손가락으로 쓰기" aria-pressed={fingerDraw} className={fingerDraw ? 'on' : ''} onClick={() => setFingerDraw(!fingerDraw)}><Hand /></button>
-          <button type="button" aria-label="배경" aria-pressed={Boolean(bgOpen)} className={bgOpen ? 'on' : ''} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBgOpen(bgOpen ? null : { x: r.right + 10, y: r.top - 150 }); }}><ImageIcon /></button>
         </div>
       </aside>
       {tool === 'hl' && (
@@ -206,10 +192,9 @@ export default function Planner() {
             else saveHls(hls.map((h, i) => (i === hl ? { ...h, color: c } : h)));
           }} />
       )}
-      {bgOpen && <BgPop at={bgOpen} value={bg} onClose={() => setBgOpen(null)} onPick={(b) => { setBg(b); writePref('pl.bg', b); setBgOpen(null); }} />}
       <Zoom>
         <div
-          className={`pl-book${wide ? ' is-spread' : ''}${turn ? ` is-turn-${turn}` : ''}`}
+          className={`pl-book${turn ? ` is-turn-${turn}` : ''}`}
           onPointerDown={(e) => { if (e.pointerType === 'touch' && !fingerDraw && tool !== 'hl') swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId }; }}
           onPointerUp={(e) => {
             const s = swipe.current; swipe.current = null;
@@ -219,36 +204,15 @@ export default function Planner() {
           }}
           onPointerCancel={() => { swipe.current = null; }}
         >
-          {pages.map((d, i) => (
+          {pages.map((d) => (
             <DayPage key={d} date={d} today={today} pen={pen} typing={typing} subjects={settings.subjects} resetHour={settings.dayResetHour ?? 4}
               hls={hls} hl={tool === 'hl' ? hls[hl] ?? null : null} dateColor={dateColor}
-              className={pages.length > 1 ? (i === 0 ? 'is-left' : 'is-right') : ''}
+              className=""
               onDateColor={(x, y) => setPop({ kind: 'date', x, y })}
               registerInk={(fn) => { inkApi.current[d] = fn; }} pushUndo={pushUndo} />
           ))}
-          {wide && <span className="pl-spiral" aria-hidden />}
         </div>
       </Zoom>
-    </div>
-  );
-}
-
-function BgPop({ at, value, onPick, onClose }: { at: { x: number; y: number }; value: Bg; onPick: (b: Bg) => void; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('[aria-label="배경"]')) onClose(); };
-    window.addEventListener('pointerdown', off, true);
-    return () => window.removeEventListener('pointerdown', off, true);
-  }, [onClose]);
-  const left = Math.min(Math.max(12, at.x), window.innerWidth - 232);
-  const top = Math.min(Math.max(12, at.y), window.innerHeight - 330);
-  return (
-    <div ref={ref} className="pl-pop pl-bgpop" style={{ left, top }} role="radiogroup" aria-label="배경">
-      {BACKGROUNDS.map((b) => (
-        <button type="button" role="radio" aria-checked={value === b.id} key={b.id} className={value === b.id ? 'on' : ''} onClick={() => onPick(b.id)}>
-          <i className={`pl-bg-thumb is-${b.id}`} />{b.name}
-        </button>
-      ))}
     </div>
   );
 }
