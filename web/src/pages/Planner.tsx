@@ -4,7 +4,7 @@ import { getStroke } from 'perfect-freehand';
 import { ChevronLeft, ChevronRight, Eraser, Hand, Highlighter, Image as ImageIcon, Keyboard, PenLine, Undo2 } from 'lucide-react';
 import { get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
-import { addDays, dday, nowMinutesKST, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
+import { addDays, dday, nowMinutesKST, todayKST, weekdayOf } from '../lib/format';
 import { subjectColor } from '../lib/colors';
 import { Skeleton, useAction } from '../components/ui';
 
@@ -14,6 +14,7 @@ type Mark = '' | 'done' | 'half' | 'no' | 'later';
 type Line = { text: string; mark: Mark };
 type Stroke = { c: string; w: number; p: number[][] };
 type Ink = { left?: Stroke[]; right?: Stroke[] };
+type Hl = { name: string; color: string };
 type PTask = { id: string; title: string; category: string; completed: boolean; routine_id: string | null; material_page_to: number | null };
 type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string };
 type Day = {
@@ -22,12 +23,11 @@ type Day = {
   ddays: { id: string; title: string; date: string }[]; recent_subjects: string[]; study_minutes: number;
 };
 type Tool = 'pen' | 'eraser' | 'hl';
-type Side = 'left' | 'right';
 
 const START = 6 * 60;
-const END = 26 * 60;
+const END = 30 * 60;
 const STEP = 10;
-const LINES = 15;
+const LINES = 16;
 const PENS = ['#1c1c1e', '#3563e9', '#e5484d'];
 const SIZES = [2.2, 4];
 const PRESETS = [
@@ -42,7 +42,7 @@ function readPref<T>(k: string, fallback: T): T {
 function writePref(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage off */ } }
 
 /** GoodNotes-style colour picker: presets, your own colours, and a custom one. */
-function ColorPop({ value, at, onPick, onClose }: { value: string; at: { x: number; y: number }; onPick: (c: string) => void; onClose: () => void }) {
+function ColorPop({ value, at, onPick, onClose, name, onRename, onDelete }: { value: string; at: { x: number; y: number }; onPick: (c: string) => void; onClose: () => void; name?: string; onRename?: (n: string) => void; onDelete?: () => void }) {
   const [mine, setMine] = useState<string[]>(() => readPref('pl.myColors', []));
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,6 +54,12 @@ function ColorPop({ value, at, onPick, onClose }: { value: string; at: { x: numb
   const top = Math.min(Math.max(12, at.y), window.innerHeight - 300);
   return (
     <div ref={ref} className="pl-pop" style={{ left, top }} role="dialog" aria-label="색 고르기">
+      {onRename && (
+        <div className="pl-pop__name">
+          <input defaultValue={name} maxLength={12} aria-label="형광펜 이름" onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== name) onRename(v); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+          {onDelete && <button type="button" className="pl-pop__del" onClick={onDelete}>삭제</button>}
+        </div>
+      )}
       <div className="pl-pop__grid">
         {PRESETS.map((c) => <button type="button" key={c} aria-label={c} className={c === value ? 'on' : ''} style={{ background: c }} onClick={() => onPick(c)} />)}
       </div>
@@ -81,7 +87,6 @@ const BACKGROUNDS = [
 ] as const;
 type Bg = typeof BACKGROUNDS[number]['id'];
 
-const hmShort = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 
 function dayMinute(iso: string, resetHour: number) {
   const d = new Date(new Date(iso).getTime() + 9 * 3600_000);
@@ -100,61 +105,62 @@ function toBlocks(cells: Map<number, string>): Block[] {
 }
 
 /* Page ----------------------------------------------------------------------------------- */
+
+const hm = (m: number) => ({ h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
+const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const DEFAULT_HL: Hl[] = [
+  { name: '공부', color: '#8fd3c7' }, { name: '수학', color: '#b9a7f0' }, { name: '영어', color: '#f3b58f' },
+  { name: '국어', color: '#9fc3f2' }, { name: '학원', color: '#f2d27a' }, { name: '휴식', color: '#e8a7bd' },
+];
+const useLandscape = () => {
+  const q = '(orientation: landscape) and (min-width: 900px)';
+  const [on, setOn] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return on;
+};
+
+/* Planner: one day per page; in landscape yesterday and today lie open side by side --------- */
 export default function Planner() {
   const { settings } = useSession();
-  const run = useAction();
-  const qc = useQueryClient();
   const today = todayKST();
+  const wide = useLandscape();
   const [date, setDate] = useState(today);
+  const [turn, setTurn] = useState<'next' | 'prev' | null>(null);
   const [tool, setTool] = useState<Tool>('pen');
   const [pens, setPens] = useState<string[]>(() => readPref('pl.pens', PENS));
   const [slot, setSlot] = useState(0);
   const color = pens[slot] ?? PENS[0];
-  const [dateColor, setDateColor] = useState<string>(() => readPref('pl.dateColor', '#1c1c1e'));
-  const [pop, setPop] = useState<{ kind: 'pen' | 'date'; x: number; y: number } | null>(null);
-  const [bg, setBg] = useState<Bg>(() => readPref<Bg>('pl.bg', 'desk'));
-  const [bgOpen, setBgOpen] = useState<{ x: number; y: number } | null>(null);
-  useEffect(() => {
-    document.documentElement.dataset.plbg = bg;
-    return () => { delete document.documentElement.dataset.plbg; };
-  }, [bg]);
   const [size, setSize] = useState(SIZES[0]);
-  const [label, setLabel] = useState<string | null>(null);
+  const [hls, setHls] = useState<Hl[]>(() => readPref('pl.hl', DEFAULT_HL));
+  const [hl, setHl] = useState(0);
   const [typing, setTyping] = useState(false);
   const [fingerDraw, setFingerDraw] = useState(false);
-  const undo = useRef<{ side: Side; strokes: Stroke[] }[]>([]);
+  const [dateColor, setDateColor] = useState<string>(() => readPref('pl.dateColor', '#d64545'));
+  const [pop, setPop] = useState<{ kind: 'pen' | 'date' | 'hl'; x: number; y: number } | null>(null);
+  const [bg, setBg] = useState<Bg>(() => readPref<Bg>('pl.bg', 'desk'));
+  const [bgOpen, setBgOpen] = useState<{ x: number; y: number } | null>(null);
+  const undo = useRef<{ date: string; strokes: Stroke[] }[]>([]);
   const [, bump] = useState(0);
-  const key = useMemo(() => ['planner', date], [date]);
-  const q = useQuery({ queryKey: key, queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 15_000 });
-  const d = q.data;
+  const inkApi = useRef<Record<string, (s: Stroke[], record?: boolean) => void>>({});
+  useEffect(() => { document.documentElement.dataset.plbg = bg; return () => { delete document.documentElement.dataset.plbg; }; }, [bg]);
 
-  const save = useCallback(async (body: Partial<Pick<Day, 'goal' | 'plan' | 'marks' | 'lines' | 'mood' | 'reflection'>>) => {
-    qc.setQueryData<Day>(key, (old) => (old ? { ...old, ...body } : old));
-    await run(() => put(`/api/planner/${date}`, body));
-  }, [qc, key, run, date]);
-
-  // Handwriting is saved shortly after the pen lifts, per page.
-  const inkTimer = useRef<Record<Side, number | undefined>>({ left: undefined, right: undefined });
-  const setInk = useCallback((side: Side, strokes: Stroke[], record = true) => {
-    const prev = (qc.getQueryData<Day>(key)?.ink?.[side]) ?? [];
-    if (record) { undo.current.push({ side, strokes: prev }); if (undo.current.length > 60) undo.current.shift(); bump((n) => n + 1); }
-    qc.setQueryData<Day>(key, (old) => (old ? { ...old, ink: { ...old.ink, [side]: strokes } } : old));
-    window.clearTimeout(inkTimer.current[side]);
-    inkTimer.current[side] = window.setTimeout(() => { void run(() => put(`/api/planner/${date}`, { ink: { [side]: strokes } })); }, 900);
-  }, [qc, key, run, date]);
-  useEffect(() => { undo.current = []; bump((n) => n + 1); }, [date]);
-
-  const brushes = useMemo(() => [...new Set([...settings.subjects, ...(d?.recent_subjects ?? []), ...(d?.plan ?? []).map((b) => b.subject), '식사', '이동', '휴식'])].filter(Boolean).slice(0, 14), [settings.subjects, d]);
-  useEffect(() => { if (tool === 'hl' && !label && brushes.length) setLabel(brushes[0]); }, [tool, label, brushes]);
+  const go = (to: string) => { if (to === date) return; setTurn(to > date ? 'next' : 'prev'); setDate(to); };
+  useEffect(() => { if (!turn) return; const t = window.setTimeout(() => setTurn(null), 420); return () => window.clearTimeout(t); }, [turn, date]);
+  // A swipe across the paper with one finger turns the page.
+  const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
 
   const pen = { tool, color, size, fingerDraw };
+  const pushUndo = useCallback((d: string, prev: Stroke[]) => { undo.current.push({ date: d, strokes: prev }); if (undo.current.length > 80) undo.current.shift(); bump((n) => n + 1); }, []);
+  const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl', next); };
+  const pages = wide ? [addDays(date, -1), date] : [date];
+
   return (
     <div className="pl">
       <aside className="pl-rail" aria-label="플래너 도구">
         <div className="pl-rail__group">
-          <button type="button" aria-label="전날" onClick={() => setDate(addDays(date, -1))}><ChevronLeft /></button>
-          <button type="button" className={`pl-rail__today${date === today ? ' on' : ''}`} onClick={() => setDate(today)}>오늘</button>
-          <button type="button" aria-label="다음날" onClick={() => setDate(addDays(date, 1))}><ChevronRight /></button>
+          <button type="button" aria-label="전날" onClick={() => go(addDays(date, -1))}><ChevronLeft /></button>
+          <button type="button" className={`pl-rail__today${date === today ? ' on' : ''}`} onClick={() => go(today)}>오늘</button>
+          <button type="button" aria-label="다음날" onClick={() => go(addDays(date, 1))}><ChevronRight /></button>
         </div>
         <div className="pl-rail__group">
           <button type="button" aria-label="펜" aria-pressed={tool === 'pen'} className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')}><PenLine /></button>
@@ -171,7 +177,7 @@ export default function Planner() {
         <div className="pl-rail__group">
           <button type="button" aria-label="되돌리기" disabled={!undo.current.length} onClick={() => {
             const last = undo.current.pop(); bump((n) => n + 1);
-            if (last) setInk(last.side, last.strokes, false);
+            if (last) inkApi.current[last.date]?.(last.strokes, false);
           }}><Undo2 /></button>
           <button type="button" aria-label="키보드로 쓰기" aria-pressed={typing} className={typing ? 'on' : ''} onClick={() => setTyping(!typing)}><Keyboard /></button>
           <button type="button" aria-label="손가락으로 쓰기" aria-pressed={fingerDraw} className={fingerDraw ? 'on' : ''} onClick={() => setFingerDraw(!fingerDraw)}><Hand /></button>
@@ -180,37 +186,48 @@ export default function Planner() {
       </aside>
       {tool === 'hl' && (
         <div className="pl-labels" role="radiogroup" aria-label="형광펜">
-          {brushes.map((b) => (
-            <button type="button" role="radio" aria-checked={label === b} key={b} className={label === b ? 'on' : ''} style={{ '--sc': subjectColor(settings.subjects, b) } as React.CSSProperties} onClick={() => setLabel(b)}><i />{b}</button>
+          {hls.map((h, i) => (
+            <button type="button" role="radio" aria-checked={hl === i} key={`${h.name}-${i}`} className={hl === i ? 'on' : ''} style={{ '--sc': h.color } as React.CSSProperties}
+              onClick={(e) => { if (hl === i) { const r = e.currentTarget.getBoundingClientRect(); setPop({ kind: 'hl', x: r.left, y: r.top - 330 }); } else setHl(i); }}>
+              <i />{h.name}
+            </button>
           ))}
+          {hls.length < 12 && <button type="button" className="pl-labels__add" aria-label="형광펜 추가" onClick={() => { const n = [...hls, { name: `형광펜 ${hls.length + 1}`, color: PRESETS[(hls.length * 5) % PRESETS.length] }]; saveHls(n); setHl(n.length - 1); }}>+</button>}
         </div>
       )}
       {pop && (
-        <ColorPop value={pop.kind === 'pen' ? color : dateColor} at={pop} onClose={() => setPop(null)} onPick={(c) => {
-          if (pop.kind === 'pen') { const next = pens.map((x, i) => (i === slot ? c : x)); setPens(next); writePref('pl.pens', next); }
-          else { setDateColor(c); writePref('pl.dateColor', c); }
-          setPop(null);
-        }} />
+        <ColorPop value={pop.kind === 'pen' ? color : pop.kind === 'date' ? dateColor : hls[hl]?.color ?? '#8fd3c7'} at={pop} onClose={() => setPop(null)}
+          name={pop.kind === 'hl' ? hls[hl]?.name : undefined}
+          onRename={pop.kind === 'hl' ? (name) => saveHls(hls.map((h, i) => (i === hl ? { ...h, name } : h))) : undefined}
+          onDelete={pop.kind === 'hl' && hls.length > 1 ? () => { saveHls(hls.filter((_, i) => i !== hl)); setHl(0); setPop(null); } : undefined}
+          onPick={(c) => {
+            if (pop.kind === 'pen') { const next = pens.map((x, i) => (i === slot ? c : x)); setPens(next); writePref('pl.pens', next); setPop(null); }
+            else if (pop.kind === 'date') { setDateColor(c); writePref('pl.dateColor', c); setPop(null); }
+            else saveHls(hls.map((h, i) => (i === hl ? { ...h, color: c } : h)));
+          }} />
       )}
-      {bgOpen && (
-        <BgPop at={bgOpen} value={bg} onClose={() => setBgOpen(null)} onPick={(b) => { setBg(b); writePref('pl.bg', b); setBgOpen(null); }} />
-      )}
+      {bgOpen && <BgPop at={bgOpen} value={bg} onClose={() => setBgOpen(null)} onPick={(b) => { setBg(b); writePref('pl.bg', b); setBgOpen(null); }} />}
       <Zoom>
-      <div className="pl-book">
-        {!d ? (
-          <><div className="pl-page"><Skeleton h={600} /></div><div className="pl-page"><Skeleton h={600} /></div></>
-        ) : (
-          <>
-            <Paper side="left" strokes={d.ink.left ?? []} pen={pen} onInk={setInk}>
-              <LeftPage key={`l-${date}`} d={d} date={date} today={today} typing={typing} subjects={settings.subjects} save={save} dateColor={dateColor} onDateColor={(x, y) => setPop({ kind: 'date', x, y })} />
-            </Paper>
-            <span className="pl-spiral" aria-hidden />
-            <Paper side="right" strokes={d.ink.right ?? []} pen={pen} onInk={setInk}>
-              <RightPage key={`r-${date}`} d={d} date={date} today={today} typing={typing} subjects={settings.subjects} resetHour={settings.dayResetHour ?? 4} tool={tool} label={label} save={save} />
-            </Paper>
-          </>
-        )}
-      </div>
+        <div
+          className={`pl-book${wide ? ' is-spread' : ''}${turn ? ` is-turn-${turn}` : ''}`}
+          onPointerDown={(e) => { if (e.pointerType === 'touch' && !fingerDraw && tool !== 'hl') swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId }; }}
+          onPointerUp={(e) => {
+            const s = swipe.current; swipe.current = null;
+            if (!s || s.id !== e.pointerId) return;
+            const dx = e.clientX - s.x; const dy = e.clientY - s.y;
+            if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2) go(addDays(date, dx < 0 ? 1 : -1));
+          }}
+          onPointerCancel={() => { swipe.current = null; }}
+        >
+          {pages.map((d, i) => (
+            <DayPage key={d} date={d} today={today} pen={pen} typing={typing} subjects={settings.subjects} resetHour={settings.dayResetHour ?? 4}
+              hls={hls} hl={tool === 'hl' ? hls[hl] ?? null : null} dateColor={dateColor}
+              className={pages.length > 1 ? (i === 0 ? 'is-left' : 'is-right') : ''}
+              onDateColor={(x, y) => setPop({ kind: 'date', x, y })}
+              registerInk={(fn) => { inkApi.current[d] = fn; }} pushUndo={pushUndo} />
+          ))}
+          {wide && <span className="pl-spiral" aria-hidden />}
+        </div>
       </Zoom>
     </div>
   );
@@ -316,7 +333,7 @@ function strokePath(points: number[][], w: number, scale: number) {
   return path;
 }
 
-function Paper({ side, strokes, pen, onInk, children }: { side: Side; strokes: Stroke[]; pen: { tool: Tool; color: string; size: number; fingerDraw: boolean }; onInk: (side: Side, s: Stroke[]) => void; children: React.ReactNode }) {
+function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Stroke[]; pen: { tool: Tool; color: string; size: number; fingerDraw: boolean }; onInk: (s: Stroke[]) => void; className?: string; children: React.ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<Stroke | null>(null);
@@ -390,15 +407,15 @@ function Paper({ side, strokes, pen, onInk, children }: { side: Side; strokes: S
     if (live.current) {
       const s = live.current; live.current = null;
       if (s.p.length === 1) s.p.push([s.p[0][0] + 0.5, s.p[0][1] + 0.5, s.p[0][2]]);
-      onInk(side, [...strokesRef.current, s]);
+      onInk([...strokesRef.current, s]);
     } else if (erasing.current) {
       const next = erasing.current; erasing.current = null;
-      if (next.length !== strokesRef.current.length) onInk(side, next); else draw();
+      if (next.length !== strokesRef.current.length) onInk(next); else draw();
     }
   };
 
   return (
-    <div ref={wrap} className={`pl-page is-${side}${pen.fingerDraw && pen.tool !== 'hl' ? ' is-finger' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+    <div ref={wrap} className={`pl-page ${className}${pen.fingerDraw && pen.tool !== 'hl' ? ' is-finger' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
       {children}
       <canvas ref={canvas} className="pl-ink" aria-hidden />
     </div>
@@ -421,18 +438,73 @@ function MarkBox({ mark, onTap, auto }: { mark: Mark; onTap?: () => void; auto?:
 }
 
 /* Left page: date, D-day, goal, to-do lines ------------------------------------------------ */
-function LeftPage({ d, date, today, typing, subjects, save, dateColor, onDateColor }: { d: Day; date: string; today: string; typing: boolean; subjects: string[]; save: (b: Partial<Day>) => Promise<void>; dateColor: string; onDateColor: (x: number, y: number) => void }) {
+
+/* One day on one page ------------------------------------------------------------------------ */
+function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateColor, className, onDateColor, registerInk, pushUndo }: {
+  date: string; today: string; pen: { tool: Tool; color: string; size: number; fingerDraw: boolean }; typing: boolean; subjects: string[]; resetHour: number;
+  hls: Hl[]; hl: Hl | null; dateColor: string; className: string; onDateColor: (x: number, y: number) => void;
+  registerInk: (fn: (s: Stroke[], record?: boolean) => void) => void; pushUndo: (date: string, prev: Stroke[]) => void;
+}) {
+  const run = useAction();
+  const qc = useQueryClient();
+  const key = useMemo(() => ['planner', date], [date]);
+  const q = useQuery({ queryKey: key, queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 15_000 });
+  const d = q.data;
+  const save = useCallback(async (body: Partial<Pick<Day, 'goal' | 'plan' | 'marks' | 'lines' | 'mood' | 'reflection'>>) => {
+    qc.setQueryData<Day>(key, (old) => (old ? { ...old, ...body } : old));
+    await run(() => put(`/api/planner/${date}`, body));
+  }, [qc, key, run, date]);
+  const inkTimer = useRef<number | undefined>(undefined);
+  const setInk = useCallback((strokes: Stroke[], record = true) => {
+    const prev = qc.getQueryData<Day>(key)?.ink?.left ?? [];
+    if (record) pushUndo(date, prev);
+    qc.setQueryData<Day>(key, (old) => (old ? { ...old, ink: { ...old.ink, left: strokes } } : old));
+    window.clearTimeout(inkTimer.current);
+    inkTimer.current = window.setTimeout(() => { void run(() => put(`/api/planner/${date}`, { ink: { left: strokes } })); }, 900);
+  }, [qc, key, run, date, pushUndo]);
+  useEffect(() => { registerInk(setInk); }, [registerInk, setInk]);
+
+  if (!d) return <div className={`pl-page ${className}`}><div className="pl-sheet"><Skeleton h={500} /></div></div>;
+  return (
+    <Paper strokes={d.ink.left ?? []} pen={pen} onInk={setInk} className={className}>
+      <DaySheet key={date} d={d} date={date} today={today} typing={typing} subjects={subjects} resetHour={resetHour} hls={hls} hl={hl} dateColor={dateColor} onDateColor={onDateColor} save={save} />
+    </Paper>
+  );
+}
+
+function DaySheet({ d, date, today, typing, subjects, resetHour, hls, hl, dateColor, onDateColor, save }: {
+  d: Day; date: string; today: string; typing: boolean; subjects: string[]; resetHour: number; hls: Hl[]; hl: Hl | null;
+  dateColor: string; onDateColor: (x: number, y: number) => void; save: (b: Partial<Day>) => Promise<void>;
+}) {
   const run = useAction();
   const qc = useQueryClient();
   const [goal, setGoal] = useState(d.goal);
+  const [memo, setMemo] = useState(d.reflection);
   const free = Math.max(0, LINES - d.tasks.length);
   const [lines, setLines] = useState<Line[]>(() => Array.from({ length: Math.max(free, d.lines.length) }, (_, i) => d.lines[i] ?? { text: '', mark: '' }));
+  const [cells, setCells] = useState(() => toCells(d.plan));
+  const drag = useRef<{ erase: boolean; last: number | null } | null>(null);
+  const planTimer = useRef<number | undefined>(undefined);
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => () => window.clearTimeout(planTimer.current), []);
+  const colorOf = (name: string) => hls.find((h) => h.name === name)?.color ?? subjectColor(subjects, name);
   const refresh = () => { for (const k of ['planner', 'tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); };
+
+  /* Tasks: tap the box to step ○ → △ → × → → (carry to tomorrow) → empty */
   const taskMark = (t: PTask): Mark => (t.completed ? 'done' : d.marks[t.id] ?? '');
   async function stepTask(t: PTask) {
     const cur = taskMark(t);
-    const next: Mark = cur === '' ? 'done' : cur === 'done' ? 'half' : cur === 'half' ? 'no' : '';
+    const next: Mark = cur === '' ? 'done' : cur === 'done' ? 'half' : cur === 'half' ? 'no' : cur === 'no' ? 'later' : '';
     navigator.vibrate?.(8);
+    if (next === 'later') {
+      const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] }));
+      if (r) {
+        const marks = { ...d.marks }; delete marks[t.id];
+        const nextLines = [{ text: t.title, mark: 'later' as Mark }, ...lines.filter((l) => l.text || l.mark)].slice(0, 40);
+        setLines(nextLines); void save({ lines: nextLines, marks }); refresh();
+      }
+      return;
+    }
     const marks = { ...d.marks };
     if (next === 'half' || next === 'no') marks[t.id] = next; else delete marks[t.id];
     const completed = next === 'done';
@@ -444,80 +516,14 @@ function LeftPage({ d, date, today, typing, subjects, save, dateColor, onDateCol
     }
     void save({ marks });
   }
-  const saveLines = (next: Line[]) => { setLines(next); void save({ lines: next }); };
   const stepLine = (i: number) => {
     const order: Mark[] = ['', 'done', 'half', 'no', 'later'];
     navigator.vibrate?.(8);
-    saveLines(lines.map((l, j) => (j === i ? { ...l, mark: order[(order.indexOf(l.mark) + 1) % order.length] } : l)));
+    const next = lines.map((l, j) => (j === i ? { ...l, mark: order[(order.indexOf(l.mark) + 1) % order.length] } : l));
+    setLines(next); void save({ lines: next });
   };
-  const open = d.tasks.filter((t) => !t.completed && !(t.routine_id && t.material_page_to != null));
-  return (
-    <div className="pl-sheet">
-      <header className="pl-date">
-        <button type="button" data-hit className="pl-date__day" style={{ color: dateColor }} aria-label="날짜 색 바꾸기" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onDateColor(r.left, r.bottom + 8); }}>
-          <b>{date.slice(0, 4)}.{date.slice(5, 7)}.{date.slice(8, 10)}</b>
-          <span className={date === today ? 'is-today' : ''}>{WEEKDAYS[weekdayOf(date)]}</span>
-        </button>
-        <span className="pl-dday">{d.ddays.slice(0, 2).map((x) => <em key={x.id}>{x.title} {dday(x.date, date)}</em>)}</span>
-      </header>
-      <div className="pl-goal">
-        <small>GOAL</small>
-        {typing ? (
-          <input value={goal} maxLength={200} aria-label="오늘의 목표" onChange={(e) => setGoal(e.target.value)} onBlur={() => { if (goal.trim() !== d.goal) void save({ goal: goal.trim() }); }} />
-        ) : <span>{d.goal}</span>}
-      </div>
-      <div className="pl-sec">TO DO</div>
-      <ul className="pl-lines">
-        {d.tasks.map((t) => {
-          const auto = Boolean(t.routine_id && t.material_page_to != null);
-          return (
-            <li key={t.id} className={`is-${taskMark(t) || 'none'}`}>
-              {auto ? <MarkBox mark={taskMark(t)} auto /> : <MarkBox mark={taskMark(t)} onTap={() => void stepTask(t)} />}
-              <span className="pl-line__text"><i style={{ background: subjectColor(subjects, t.category) }} />{t.title}</span>
-            </li>
-          );
-        })}
-        {lines.map((l, i) => (
-          <li key={`f${i}`} className={`is-${l.mark || 'none'}`}>
-            <MarkBox mark={l.mark} onTap={() => stepLine(i)} />
-            {typing ? (
-              <input className="pl-line__input" value={l.text} maxLength={120} aria-label={`할 일 ${i + 1}`}
-                onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
-                  const nx = e.currentTarget.closest('li')?.nextElementSibling?.querySelector('input');
-                  if (nx) (nx as HTMLInputElement).focus(); else e.currentTarget.blur();
-                }} />
-            ) : <span className="pl-line__text">{l.text}</span>}
-          </li>
-        ))}
-      </ul>
-      {open.length > 0 && (
-        <button type="button" data-hit className="pl-carry" onClick={async () => {
-          const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: open.map((t) => t.id) }));
-          if (r) {
-            navigator.vibrate?.(10);
-            // Today's page keeps the moved ones with an arrow, the way it is drawn on paper.
-            const rest = lines.filter((l) => l.text || l.mark);
-            saveLines([...open.map((t) => ({ text: t.title, mark: 'later' as Mark })), ...rest].slice(0, 40));
-            refresh();
-          }
-        }}>남은 할 일 내일로</button>
-      )}
-    </div>
-  );
-}
 
-/* Right page: time boxes (PLAN painted, DONE from records), mood, comment ------------------- */
-function RightPage({ d, date, today, typing, subjects, resetHour, tool, label, save }: { d: Day; date: string; today: string; typing: boolean; subjects: string[]; resetHour: number; tool: Tool; label: string | null; save: (b: Partial<Day>) => Promise<void> }) {
-  const [cells, setCells] = useState(() => toCells(d.plan));
-  const [text, setText] = useState(d.reflection);
-  const drag = useRef<{ erase: boolean; last: number | null } | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const grid = useRef<HTMLDivElement>(null);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
+  /* Timetable: highlighter cells (10 minutes each) and, underneath, what the study records say */
   const actual = useMemo(() => {
     const m = new Map<number, string>();
     for (const s of d.sessions) {
@@ -531,25 +537,19 @@ function RightPage({ d, date, today, typing, subjects, resetHour, tool, label, s
   const [now, setNow] = useState(() => nowMinutesKST());
   useEffect(() => { const t = window.setInterval(() => setNow(nowMinutesKST()), 60_000); return () => window.clearInterval(t); }, []);
   const nowM = date === today ? now : null;
-
-  const painting = tool === 'hl' && Boolean(label);
-  const cellAt = (x: number, y: number) => {
-    const el = document.elementFromPoint(x, y) as HTMLElement | null;
-    const v = el?.closest<HTMLElement>('[data-m]')?.dataset.m;
-    return v == null ? null : Number(v);
-  };
+  const cellAt = (x: number, y: number) => { const v = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-m]')?.dataset.m; return v == null ? null : Number(v); };
   const paint = (m: number) => {
-    if (!label || !drag.current || drag.current.last === m) return;
+    if (!hl || !drag.current || drag.current.last === m) return;
     drag.current.last = m;
-    setCells((prev) => { const n = new Map(prev); if (drag.current?.erase) n.delete(m); else n.set(m, label); return n; });
+    setCells((prev) => { const n = new Map(prev); if (drag.current?.erase) n.delete(m); else n.set(m, hl.name); return n; });
   };
   const onDown = (e: React.PointerEvent) => {
-    if (!painting) return;
+    if (!hl) return;
     const m = cellAt(e.clientX, e.clientY);
     if (m == null) return;
     e.preventDefault(); e.stopPropagation();
     grid.current?.setPointerCapture(e.pointerId);
-    drag.current = { erase: cells.get(m) === label, last: null };
+    drag.current = { erase: cells.get(m) === hl.name, last: null };
     navigator.vibrate?.(6);
     paint(m);
   };
@@ -557,50 +557,105 @@ function RightPage({ d, date, today, typing, subjects, resetHour, tool, label, s
   const onUp = () => {
     if (!drag.current) return;
     drag.current = null;
-    setCells((cur) => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void save({ plan: toBlocks(cur) }), 400); return cur; });
+    setCells((cur) => { window.clearTimeout(planTimer.current); planTimer.current = window.setTimeout(() => void save({ plan: toBlocks(cur) }), 400); return cur; });
   };
-
   const hours: number[] = [];
   for (let h = START; h < END; h += 60) hours.push(h);
-  const planned = toBlocks(cells).reduce((a, b) => a + b.e - b.s, 0);
-  const labels = ['아쉬워요', '조금 아쉬워요', '보통', '좋아요', '아주 좋아요'];
+  const total = hm(d.study_minutes);
+  const dd = d.ddays.slice(0, 2);
+  const stars = ['아쉬워요', '조금 아쉬워요', '보통', '좋아요', '아주 좋아요'];
+
   return (
-    <div className="pl-sheet">
-      <header className="pl-time-head">
-        <span><small>순공시간</small><b>{hmShort(d.study_minutes)}</b></span>
-        <span><small>계획</small><b>{hmShort(planned)}</b></span>
-        <span className="pl-mood" role="radiogroup" aria-label="오늘 만족도">
+    <div className="pl-sheet pl-day">
+      <section className="pl-top">
+        <div className="pl-block">
+          <span className="pl-cap">DATE</span>
+          <button type="button" data-hit className="pl-date__day" style={{ '--dc': dateColor } as React.CSSProperties} aria-label="날짜 색 바꾸기" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onDateColor(r.left, r.bottom + 8); }}>
+            <b>{date.slice(0, 4)}{date.slice(5, 7)}{date.slice(8, 10)}</b>
+            <span className={date === today ? 'is-today' : ''}>{WD_EN[weekdayOf(date)]}</span>
+          </button>
+        </div>
+        <div className="pl-block">
+          <span className="pl-cap">D-DAY</span>
+          <div className="pl-ddays">{dd.length ? dd.map((x) => <span key={x.id}>{x.title} <em style={{ color: dateColor }}>{dday(x.date, date)}</em></span>) : null}</div>
+        </div>
+        <div className="pl-block">
+          <span className="pl-cap">COMMENT</span>
+          {typing
+            ? <input className="pl-comment-line" value={goal} maxLength={200} aria-label="코멘트" onChange={(e) => setGoal(e.target.value)} onBlur={() => { if (goal.trim() !== d.goal) void save({ goal: goal.trim() }); }} />
+            : <div className="pl-comment-line">{d.goal}</div>}
+        </div>
+        <div className="pl-block">
+          <span className="pl-cap">순공시간</span>
+          <div className="pl-total" style={{ color: dateColor }}>{total.h}<small>H</small>{total.m}<small>M</small></div>
+        </div>
+      </section>
+
+      <section className="pl-mid">
+        <div className="pl-tasks">
+          <span className="pl-cap">TASKS</span>
+          <ul>
+            {d.tasks.map((t) => {
+              const auto = Boolean(t.routine_id && t.material_page_to != null);
+              const c = colorOf(t.category);
+              return (
+                <li key={t.id} className={`is-${taskMark(t) || 'none'}`}>
+                  <span className="pl-task__cat">{t.category && t.category !== '할 일' ? t.category : ''}</span>
+                  <span className="pl-task__text"><mark style={{ '--hc': c } as React.CSSProperties}>{t.title}</mark></span>
+                  {auto ? <MarkBox mark={taskMark(t)} auto /> : <MarkBox mark={taskMark(t)} onTap={() => void stepTask(t)} />}
+                </li>
+              );
+            })}
+            {lines.map((l, i) => (
+              <li key={`f${i}`} className={`is-${l.mark || 'none'}`}>
+                <span className="pl-task__cat" />
+                {typing ? (
+                  <input className="pl-task__input" value={l.text} maxLength={120} aria-label={`할 일 ${i + 1}`}
+                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
+                    onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
+                    onKeyDown={(e) => { if (e.key !== 'Enter') return; const nx = e.currentTarget.closest('li')?.nextElementSibling?.querySelector('input'); if (nx) (nx as HTMLInputElement).focus(); else e.currentTarget.blur(); }} />
+                ) : <span className="pl-task__text">{l.text}</span>}
+                <MarkBox mark={l.mark} onTap={() => stepLine(i)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="pl-time">
+          <span className="pl-cap">TIMETABLE</span>
+          <div ref={grid} className={`pl-tt${hl ? ' is-painting' : ''}`} data-hit={hl ? '' : undefined} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+            {hours.map((h) => (
+              <div key={h} className="pl-tt__row">
+                <span className="pl-tt__hour">{((Math.floor(h / 60) + 11) % 12) + 1}</span>
+                <span className="pl-tt__cells">
+                  {[0, 1, 2, 3, 4, 5].map((i) => {
+                    const m = h + i * STEP; const p = cells.get(m); const a = actual.get(m);
+                    return (
+                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${a ? ' done' : ''}${nowM != null && m <= nowM && nowM < m + STEP ? ' is-now' : ''}`}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined } as React.CSSProperties} title={[p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined} />
+                    );
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="pl-bottom">
+        <div className="pl-memo">
+          <span className="pl-cap">MEMO</span>
+          {typing
+            ? <textarea className="pl-memo__text" value={memo} maxLength={5000} aria-label="메모" onChange={(e) => setMemo(e.target.value)} onBlur={() => { if (memo !== d.reflection) void save({ reflection: memo }); }} />
+            : <div className="pl-memo__text">{d.reflection}</div>}
+        </div>
+        <div className="pl-stars" role="radiogroup" aria-label="오늘 만족도">
           {[1, 2, 3, 4, 5].map((n) => (
-            <button type="button" data-hit role="radio" aria-checked={d.mood === n} aria-label={labels[n - 1]} key={n} className={d.mood != null && n <= d.mood ? 'on' : ''} onClick={() => { navigator.vibrate?.(6); void save({ mood: d.mood === n ? null : n }); }}>
+            <button type="button" data-hit role="radio" aria-checked={d.mood === n} aria-label={stars[n - 1]} key={n} className={d.mood != null && n <= d.mood ? 'on' : ''} style={{ '--sc': dateColor } as React.CSSProperties} onClick={() => { navigator.vibrate?.(6); void save({ mood: d.mood === n ? null : n }); }}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
             </button>
           ))}
-        </span>
-      </header>
-      <div ref={grid} className={`pl-grid${painting ? ' is-painting' : ''}`} data-hit={painting ? '' : undefined} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-        <div className="pl-row is-head" aria-hidden><span /><span>PLAN</span><span>DONE</span></div>
-        {hours.map((h) => (
-          <div key={h} className="pl-row">
-            <span className="pl-hour">{String(Math.floor(h / 60) % 24).padStart(2, '0')}</span>
-            <span className="pl-half">
-              {[0, 1, 2, 3, 4, 5].map((i) => {
-                const m = h + i * STEP; const p = cells.get(m);
-                return <span key={m} data-m={m} className={`pl-cell${p ? ' on' : ''}`} style={p ? ({ '--c': subjectColor(subjects, p) } as React.CSSProperties) : undefined} title={p} />;
-              })}
-            </span>
-            <span className="pl-half is-done">
-              {[0, 1, 2, 3, 4, 5].map((i) => {
-                const m = h + i * STEP; const a = actual.get(m);
-                return <span key={m} className={`pl-cell${a ? ' on' : ''}${nowM != null && m <= nowM && nowM < m + STEP ? ' is-now' : ''}`} style={a ? ({ '--c': subjectColor(subjects, a) } as React.CSSProperties) : undefined} title={a} />;
-              })}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="pl-sec">COMMENT</div>
-      {typing ? (
-        <textarea className="pl-comment is-typing" value={text} maxLength={5000} aria-label="하루 돌아보기" onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== d.reflection) void save({ reflection: text }); }} />
-      ) : <div className="pl-comment">{d.reflection}</div>}
+        </div>
+      </section>
     </div>
   );
 }
