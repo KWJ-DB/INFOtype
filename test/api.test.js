@@ -2177,3 +2177,21 @@ test('학원 숙제: 수업이 시작된 회차는 이전 숙제가 남아 있�
   const res = (await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data;
   assert.ok(res.started, 'a scan after the homework is entered starts the sitting at once');
 });
+
+test('학원 숙제: 오늘 수업이 이미 끝났어도 그 수업 숙제를 입력하고, 넣은 뒤에는 바로 공부한다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const academy = (await c.post('/api/recurring-events', { title: '아르키매스', category: '학원', weekday: weekdayOf(today), start_time: '00:00', end_time: '00:01' })).data;
+  const book = (await c.post('/api/materials', { kind: 'book', title: '아키 교재 A', pages_total: 300 })).data;
+  const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [weekdayOf(today)], material_id: book.id });
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.data.id })).status, 200);
+  const first = (await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data;
+  assert.equal(first.started, undefined);
+  assert.equal(first.homework.ask, true, 'the ended class asks for its homework');
+  assert.equal(first.homework.academy_date, today);
+  const saved = await c.post(`/api/materials/${book.id}/homework`, { ranges: [{ from: 3, to: 5 }, { from: 8, to: 9 }, { from: 14, to: 20 }], prompt_key: first.homework.prompt_key });
+  assert.equal(saved.status, 201);
+  const next = (await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data;
+  assert.ok(next.started, 'the next scan starts studying');
+});
