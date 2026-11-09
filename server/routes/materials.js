@@ -976,6 +976,36 @@ export const scanActions = {
     );
     return { id: tid, title, due_date: b.due_date, nth: Number(row?.count ?? 0) + 1 };
   },
+  /** Change the range of a homework entry already written (typo, or the teacher changed it). */
+  async editHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {
+    const b = parse(z.object({
+      task_id: z.string().uuid(),
+      ranges: z.array(z.object({ from: z.number().int().min(0).max(5000).nullable().optional(), to: z.number().int().min(0).max(5000) })).min(1).max(8),
+    }), body ?? {});
+    const t = await one(`SELECT t.id, t.title, r.title AS rtitle, m.title AS mtitle, m.progress_unit FROM tasks t
+      JOIN materials m ON m.id=t.material_id LEFT JOIN task_routines r ON r.id=t.routine_id
+      WHERE t.id=$1 AND t.user_id=$2 AND t.material_id=$3`, [b.task_id, userId, id]);
+    if (!t) throw notFound('숙제를 찾을 수 없어요.');
+    const unit = t.progress_unit === 'round' ? '회차' : '쪽';
+    const parts = b.ranges.map((r) => ({ from: r.from ?? r.to, to: r.to })).sort((a, c) => a.from - c.from);
+    if (parts.some((r) => r.to < r.from)) throw badRequest('끝 쪽은 시작 쪽보다 커야 해요.');
+    const multi = parts.length > 1;
+    const text = multi ? `${parts.map((r) => (r.from === r.to ? `${r.to}` : `${r.from}–${r.to}`)).join(', ')}${unit}` : (parts[0].from === parts[0].to ? `${parts[0].to}${unit}까지` : `${parts[0].from}–${parts[0].to}${unit}`);
+    const title = `${t.rtitle ? `${t.rtitle} · ` : ''}${t.mtitle} ${text}`.slice(0, 200);
+    await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, material_range=$5, completed=false, updated_at=now() WHERE id=$1',
+      [t.id, title, parts[0].from, Math.max(...parts.map((r) => r.to)), multi ? text : '']);
+    return this.homework(userId, id);
+  },
+  /** Undo 숙제 없음 for a class, so its homework can be written after all. */
+  async reopenHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string | undefined} */ promptKey) {
+    if (!isId(id) || !promptKey) throw badRequest('수업 정보를 다시 불러와 주세요.');
+    const p = await one('DELETE FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3 RETURNING task_id, no_homework', [userId, id, promptKey]);
+    if (p?.task_id && p.no_homework) {
+      await exec(`UPDATE tasks t SET completed=false, title = CASE WHEN m.title IS NULL THEN r.title ELSE r.title || ' · ' || m.title END, updated_at=now()
+        FROM task_routines r, materials m WHERE t.id=$1 AND t.user_id=$2 AND r.id=t.routine_id AND m.id=t.material_id`, [p.task_id, userId]);
+    }
+    return this.homework(userId, id);
+  },
   /** 숙제 없음: this book's next 반복 숙제 day has nothing to do — it is closed without counting. */
   async noHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string | undefined} */ promptKey) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
@@ -1030,7 +1060,7 @@ export const scanActions = {
     return row;
   },
 };
-for (const k of /** @type {const} */ (['start', 'finish', 'pause', 'assign', 'noHomework', 'status', 'linkRoutine', 'move'])) {
+for (const k of /** @type {const} */ (['start', 'finish', 'pause', 'assign', 'noHomework', 'editHomework', 'reopenHomework', 'status', 'linkRoutine', 'move'])) {
   const f = /** @type {any} */ (scanActions)[k];
   /** @type {any} */ (scanActions)[k] = async (/** @type {string} */ userId, /** @type {any[]} */ ...rest) => {
     const r = await f.call(scanActions, userId, ...rest);
@@ -1094,6 +1124,8 @@ router.get('/homework-overview', async (req, res) => {
 });
 router.get('/routines-for-scan', async (req, res) => { res.json(await scanActions.routines(req.session.userId)); });
 router.post('/:id/homework/routine', async (req, res) => { res.json(await scanActions.linkRoutine(req.session.userId, String(req.body?.routine_id || ''), req.params.id)); });
+router.post('/:id/homework/edit', async (req, res) => { res.json(await scanActions.editHomework(req.session.userId, req.params.id, req.body)); });
+router.post('/:id/homework/reopen', async (req, res) => { res.json(await scanActions.reopenHomework(req.session.userId, req.params.id, req.body?.prompt_key)); });
 router.post('/:id/homework/none', async (req, res) => { res.json(await scanActions.noHomework(req.session.userId, req.params.id, req.body?.prompt_key)); });
 router.get('/:id/homework', async (req, res) => { res.json(await scanActions.homework(req.session.userId, req.params.id)); });
 router.post('/:id/homework', async (req, res) => { res.status(201).json(await scanActions.assign(req.session.userId, req.params.id, req.body)); });

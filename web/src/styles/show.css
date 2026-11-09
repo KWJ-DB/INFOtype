@@ -2386,3 +2386,15 @@ html body .pl-sheet textarea.pl-task__input, html body .pl-sheet textarea.pl-com
   border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; outline: none !important; min-height: 0; margin: 0; }
 html body .pl-sheet textarea.pl-task__input:focus, html body .pl-sheet textarea.pl-comment-line:focus, html body .pl-sheet textarea.pl-memo__text:focus { background: rgba(53, 99, 233, .05) !important; }
 html body .pl-sheet textarea.pl-comment-line { border-bottom: 1px solid #2b2b2e !important; padding: 1cqw 0 !important; }
+/* Planner rows keep their height: long writing gets smaller and takes two lines inside the row */
+.pl-tasks ul > li { height: 5.15cqw; min-height: 0; padding: 0; }
+.pl-task__text { line-height: 1.12; font-size: 3cqw; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; overflow: hidden !important; }
+.pl-tasks li.is-long .pl-task__text { font-size: 2.15cqw; }
+html body .pl-sheet textarea.pl-task__input { height: 100% !important; min-height: 0 !important; padding: .3cqw 0 !important; line-height: 1.15; overflow: hidden; }
+.pl-tasks li.is-long textarea.pl-task__input { font-size: max(16px, 2.15cqw) !important; }
+div.pl-comment-line, textarea.pl-comment-line { height: 7cqw !important; min-height: 0 !important; overflow: hidden; line-height: 1.2; display: grid; place-items: center; }
+.pl-comment-line.is-long { font-size: 2.45cqw; }
+html body .pl-sheet textarea.pl-comment-line { display: block; padding: 1.2cqw 0 0 !important; }
+html body .pl-sheet textarea.pl-comment-line.is-long { font-size: max(16px, 2.45cqw) !important; }
+.hw-fix { justify-self: start; min-height: 32px !important; margin-top: 4px; padding: 0 12px; border: 0; border-radius: 16px; background: rgba(53, 99, 233, .1); color: var(--blue); font: inherit; font-size: 14px; font-weight: 600; }
+.hw-fix:active { transform: scale(.96); }

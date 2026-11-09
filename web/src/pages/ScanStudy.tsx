@@ -54,6 +54,8 @@ type Client = {
   linkRoutine: (id: string, routineId: string) => Promise<Homework>;
   linkAcademy: (title: string, routineId: string) => Promise<{ ok: boolean; linked: number }>;
   noHomework: (id: string, promptKey?: string) => Promise<Homework>;
+  editHomework: (id: string, taskId: string, ranges: { from: number | null; to: number }[]) => Promise<Homework>;
+  reopenHomework: (id: string, promptKey?: string) => Promise<Homework>;
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string; ranges?: { from: number | null; to: number }[] }) => Promise<{ title: string; nth: number }>;
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' | 'assign' }) => Promise<unknown>;
   resolve: (code: string, opts: { autostart?: boolean; skipSupply?: boolean }) => Promise<Resolved>;
@@ -89,6 +91,8 @@ function makeClient(token?: string): Client {
       linkRoutine: (id, routineId) => post<Homework>(`/api/materials/${id}/homework/routine`, { routine_id: routineId }),
       linkAcademy: (title, routineId) => post('/api/materials/academy-links/by-title', { title, routine_id: routineId }),
       noHomework: (id, promptKey) => post<Homework>(`/api/materials/${id}/homework/none`, { prompt_key: promptKey }),
+      editHomework: (id, taskId, ranges) => post<Homework>(`/api/materials/${id}/homework/edit`, { task_id: taskId, ranges }),
+      reopenHomework: (id, promptKey) => post<Homework>(`/api/materials/${id}/homework/reopen`, { prompt_key: promptKey }),
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
       animation: (event) => post('/api/animations', event),
       resolve: (code, o) => post<Resolved>('/api/materials/resolve', { code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
@@ -124,6 +128,8 @@ function makeClient(token?: string): Client {
     linkRoutine: (id, routineId) => call<Homework>({ action: 'routine-link', id, routine_id: routineId }),
     linkAcademy: (title, routineId) => call({ action: 'academy-link', title, routine_id: routineId }),
     noHomework: (id, promptKey) => call<Homework>({ action: 'homework-none', id, prompt_key: promptKey }),
+    editHomework: (id, taskId, ranges) => call<Homework>({ action: 'homework-edit', id, task_id: taskId, ranges }),
+    reopenHomework: (id, promptKey) => call<Homework>({ action: 'homework-reopen', id, prompt_key: promptKey }),
     assign: (id, body) => call({ action: 'assign', id, ...body }),
     animation: (event) => call({ action: 'animation', ...event }),
     resolve: (code, o) => call<Resolved>({ action: 'resolve', code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
@@ -602,6 +608,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const [note, setNote] = useState('');
   const [extra, setExtra] = useState<{ from: number; to: number }[]>([]);
   const [saved, setSaved] = useState(false);
+  const [editTask, setEditTask] = useState<HwTask | null>(null);
   const [busy, setBusy] = useState(false);
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   // The academy name (not the timetable row ID or study duration) identifies the class.
@@ -614,6 +621,9 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const rangeOf = (t: HwTask | null) => t?.material_range ? t.material_range : t && (t.material_page_from != null || t.material_page_to != null)
     ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
     : '';
+  const fixBtn = (t: HwTask | null | undefined) => t && t.material_page_to != null
+    ? <button type="button" className="hw-fix" onClick={() => { setEditTask(t); setExtra([]); setFrom(String(t.material_page_from ?? '')); setTo(String(t.material_page_to ?? '')); setOpen(true); }}>범위 고치기</button>
+    : null;
   // Academy-linked book before its class starts: show what is registered (if any).
   // Homework is only entered after the class starts — never show the form early.
   if (hw.academy_name && !hw.academy_started && !open) {
@@ -625,6 +635,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <b>{task?.title ?? hw.routine?.title ?? '연결된 숙제'}</b>
         {range && <small>숙제 범위 · {range}</small>}
         <small>수업 전{hw.academy_start_time ? ` · ${hw.academy_start_time.slice(0, 5)} 시작` : ''} · 시작 후 입력해요</small>
+        {fixBtn(task)}
       </div>
     );
   }
@@ -637,6 +648,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <b>{hw.current.title}</b>
         {range && <small>해야 할 범위 · {range}</small>}
         <small>등록된 범위를 이어서 진행해 주세요.</small>
+        {fixBtn(hw.current)}
       </div>
     );
   }
@@ -646,6 +658,10 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       <div className="hw-card is-open">
         <span className="hw-card__tag">{hw.academy_name ?? '숙제'}</span>
         <b>이번 수업은 숙제 없음</b>
+        <button type="button" className="hw-fix" disabled={busy} onClick={async () => {
+          setBusy(true); const h = await run(() => client.reopenHomework(item.id, hw.prompt_key ?? undefined)); setBusy(false);
+          if (h) { qc.setQueryData(['material-homework', item.id], h); setSaved(false); }
+        }}>숙제 있었어요</button>
       </div>
     );
     if (hw.registered) {
@@ -655,6 +671,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
           <span className="hw-card__tag">{hw.registered.completed ? '숙제 완료' : '이번 숙제'}{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
           <b>{hw.registered.title}</b>
           {range && <small>{hw.registered.completed ? '마친 범위' : '해야 할 범위'} · {range}</small>}
+          {fixBtn(hw.registered)}
         </div>
       );
     }
@@ -663,7 +680,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // The previous unfinished task must remain visible even when there is no
   // academy prompt key (for example, before today's class begins).
   // A prompt key is only required for entering/closing the next class homework.
-  if (!hw.prompt_key || (hw.prompt_done && !hw.current)) return null;
+  if (!editTask && (!hw.prompt_key || (hw.prompt_done && !hw.current))) return null;
   const isSeries = Boolean(hw.series || hw.routine || fill);
   const promptKey = hw.prompt_key ?? undefined;
   const roundMode = item.progress_unit === 'round';
@@ -693,6 +710,17 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     const pt = to.trim() ? Number(to) : null;
     const all = [...extra, ...(pt != null ? [{ from: pf ?? pt, to: pt }] : [])];
     setBusy(true);
+    if (editTask) {
+      const h = all.length ? await run(() => client.editHomework(item.id, editTask.id, all)) : undefined;
+      setBusy(false);
+      if (h) {
+        navigator.vibrate?.(12);
+        qc.setQueryData(['material-homework', item.id], h);
+        setEditTask(null); setOpen(false); setExtra([]); setFrom(''); setTo('');
+        for (const k of ['tasks', 'dashboard', 'material-tasks', 'planner', 'homework-overview']) void qc.invalidateQueries({ queryKey: [k] });
+      }
+      return;
+    }
     const r = await run(() => client.assign(item.id, all.length > 1
       ? { ranges: all, note: note.trim() || undefined, prompt_key: promptKey }
       : { page_from: all[0]?.from ?? pf, page_to: all[0]?.to ?? pt, note: note.trim() || undefined, prompt_key: promptKey }));
@@ -711,10 +739,10 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
       
       <div className="hw-head">
-        <b>{hw.academy_date && hw.academy_date !== localToday() ? `${Number(hw.academy_date.slice(5, 7))}월 ${Number(hw.academy_date.slice(8, 10))}일 받은 숙제` : fill || isSeries ? '오늘 받은 숙제' : '받은 숙제'}</b>
+        <b>{editTask ? '숙제 범위 고치기' : hw.academy_date && hw.academy_date !== localToday() ? `${Number(hw.academy_date.slice(5, 7))}월 ${Number(hw.academy_date.slice(8, 10))}일 받은 숙제` : fill || isSeries ? '오늘 받은 숙제' : '받은 숙제'}</b>
         {hw.academy_name && <span className="hw-head__academy">{hw.academy_name}</span>}
       </div>
-      {hw.current && !saved ? (
+      {!editTask && hw.current && !saved ? (
         <div className="hw-prev">
           <span><small>이전 숙제</small><b>{rangeOf(hw.current) || hw.current.title}</b></span>
         </div>
@@ -738,8 +766,9 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       )}
       {isBook && <button type="button" className="hw-add-range" disabled={!to.trim()} onClick={addRange}>범위 추가</button>}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
-      <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim() && !extra.length)}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 저장</MorphLabel></button>
-      {hw.prompt_key && hw.ask && !saved && <button type="button" className="btn btn-ghost btn-block" disabled={busy} onClick={async () => {
+      <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim() && !extra.length)}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>{editTask ? '고친 범위 저장' : '숙제 저장'}</MorphLabel></button>
+      {editTask && <button type="button" className="btn btn-ghost btn-block" onClick={() => { setEditTask(null); setOpen(false); setExtra([]); setFrom(''); setTo(''); }}>취소</button>}
+      {!editTask && hw.prompt_key && hw.ask && !saved && <button type="button" className="btn btn-ghost btn-block" disabled={busy} onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
         if (h) {
           navigator.vibrate?.(20); qc.setQueryData(['material-homework', item.id], h); for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });

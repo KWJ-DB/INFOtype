@@ -510,6 +510,8 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'match': return res.json(await scanActions.match(user.id, b.text, b.sig));
     case 'shelf': return res.json(await scanActions.shelf(user.id, b.texts));
     case 'where': return res.json(await scanActions.where(user.id, String(b.code || '')));
+    case 'homework-edit': return res.json(await scanActions.editHomework(user.id, String(b.id || ''), b));
+    case 'homework-reopen': return res.json(await scanActions.reopenHomework(user.id, String(b.id || ''), typeof b.prompt_key === 'string' ? b.prompt_key : undefined));
     case 'homework-none': return res.json(await scanActions.noHomework(user.id, String(b.id || ''), typeof b.prompt_key === 'string' ? b.prompt_key : undefined));
     case 'routines': return res.json(await scanActions.routines(user.id));
     case 'academy-link': return res.json(await linkAcademyByTitle(user.id, String(b.title || ''), String(b.routine_id || '')));

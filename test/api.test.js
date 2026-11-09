@@ -2268,3 +2268,23 @@ test('스터디 플래너: 목표·계획 블록·회고를 날짜별로 저장�
   assert.equal(p.ink.right.length, 1);
   assert.equal(p.lines[1].mark, 'done');
 });
+
+test('학원 숙제: 적은 범위를 고치고, 숙제 없음을 되돌려 다시 적을 수 있다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const ev = (await c.post('/api/recurring-events', { title: '고치기 학원', category: '학원', weekday: weekdayOf(today), start_time: '00:00', end_time: '00:01' })).data;
+  const book = (await c.post('/api/materials', { kind: 'book', title: '고치기 교재', pages_total: 300 })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '고치기', weekdays: [weekdayOf(addDays(today, 2))], material_id: book.id })).data;
+  await c.put(`/api/materials/academy-links/${ev.id}`, { routine_id: r.id });
+  let hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal((await c.post(`/api/materials/${book.id}/homework/none`, { prompt_key: hw.prompt_key })).status, 200);
+  hw = (await c.post(`/api/materials/${book.id}/homework/reopen`, { prompt_key: hw.prompt_key })).data;
+  assert.equal(hw.ask, true, 'after undoing 숙제 없음 the form asks again');
+  const saved = await c.post(`/api/materials/${book.id}/homework`, { page_from: 91, page_to: 104, prompt_key: hw.prompt_key });
+  assert.equal(saved.status, 201);
+  hw = (await c.post(`/api/materials/${book.id}/homework/edit`, { task_id: saved.data.id, ranges: [{ from: 91, to: 100 }, { from: 103, to: 110 }] })).data;
+  const t = (await c.get('/api/tasks')).data.find((x) => x.id === saved.data.id);
+  assert.equal(t.material_page_to, 110);
+  assert.match(t.title, /91–100, 103–110쪽/);
+});

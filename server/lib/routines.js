@@ -21,6 +21,11 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
     const routines = await many('SELECT * FROM task_routines WHERE user_id=$1', [userId]);
     if (!routines.length) return 0;
     const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
+    // A book's homework day that passed with no range written was never homework: clear the empty slot
+    // so it does not hang around as an unfinished task.
+    await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND material_id IS NOT NULL
+      AND material_page_to IS NULL AND NOT completed AND due_date < $2
+      AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, today]);
     /** @type {string[]} */
     const made = [];
     for (let i = 0; i < ROUTINE_DAYS; i++) {

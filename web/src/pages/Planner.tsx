@@ -104,8 +104,6 @@ function toBlocks(cells: Map<number, string>): Block[] {
 
 /* Page ----------------------------------------------------------------------------------- */
 
-/** A one-line box that grows downward when the text wraps. */
-const fitHeight = (el: HTMLTextAreaElement | null) => { if (!el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; };
 const hm = (m: number) => ({ h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
 const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const DEFAULT_HL: Hl[] = [
@@ -642,8 +640,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
         <div className="pl-block">
           <span className="pl-cap">COMMENT</span>
           {typing
-            ? <textarea className="pl-comment-line" rows={1} ref={fitHeight} value={goal} maxLength={200} aria-label="코멘트" onChange={(e) => { fitHeight(e.currentTarget); setGoal(e.target.value.replace(/\n/g, ' ')); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }} onBlur={() => { if (goal.trim() !== d.goal) void save({ goal: goal.trim() }); }} />
-            : <div className="pl-comment-line">{d.goal}</div>}
+            ? <textarea className={`pl-comment-line${goal.length > 20 ? ' is-long' : ''}`} rows={2} value={goal} maxLength={60} aria-label="코멘트" onChange={(e) => { setGoal(e.target.value.replace(/\n/g, ' ')); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }} onBlur={() => { if (goal.trim() !== d.goal) void save({ goal: goal.trim() }); }} />
+            : <div className={`pl-comment-line${d.goal.length > 20 ? ' is-long' : ''}`}>{d.goal}</div>}
         </div>
         <div className="pl-block">
           <span className="pl-cap">순공시간</span>
@@ -656,22 +654,21 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
           <span className="pl-cap">TASKS</span>
           <ul>
             {d.tasks.map((t) => {
-              const auto = Boolean(t.routine_id && t.material_page_to != null);
               const c = colorOf(t.category);
               return (
                 <li key={t.id} className={`is-${taskMark(t) || 'none'}${t.title.length > 15 ? ' is-long' : ''}`}>
                   <span className="pl-task__cat">{t.category && t.category !== '할 일' ? t.category : ''}</span>
                   <span className="pl-task__text"><mark style={{ '--hc': c } as React.CSSProperties}>{t.title}</mark></span>
-                  {auto ? <MarkBox mark={taskMark(t)} auto /> : <MarkBox mark={taskMark(t)} onTap={() => void stepTask(t)} />}
+                  <MarkBox mark={taskMark(t)} onTap={() => void stepTask(t)} />
                 </li>
               );
             })}
             {lines.map((l, i) => (
-              <li key={`f${i}`} className={`is-${l.mark || 'none'}`}>
+              <li key={`f${i}`} className={`is-${l.mark || 'none'}${l.text.length > 15 ? ' is-long' : ''}`}>
                 <span className="pl-task__cat">{l.cat}</span>
                 {typing ? (
-                  <textarea className="pl-task__input" rows={1} value={l.text} maxLength={120} aria-label={`할 일 ${i + 1}`} ref={fitHeight}
-                    onChange={(e) => { fitHeight(e.currentTarget); setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x))); }}
+                  <textarea className="pl-task__input" rows={2} value={l.text} maxLength={60} aria-label={`할 일 ${i + 1}`}
+                    onChange={(e) => { setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x))); }}
                     onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
                     onKeyDown={(e) => {
                       if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
