@@ -110,6 +110,22 @@ const fitSize = (text: string, cat = false) => {
   if (cat) return n <= 3 ? '2.4cqw' : n <= 5 ? '2.05cqw' : '1.75cqw';
   return n <= 12 ? '3cqw' : n <= 18 ? '2.6cqw' : n <= 28 ? '2.2cqw' : '1.95cqw';
 };
+/**
+ * A timetable box is small, so only the important part of a name is written there:
+ * the book or content and its range, without the academy or repeating-homework name and without the subject
+ * (its colour already says that), cut to what fits in the boxes it spans.
+ */
+function shortLabel(title: string, tone: string, cells: number) {
+  let parts = title.split(/\s*[·|]\s*/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length > 1) parts = parts.slice(1);
+  let t = parts.join(' ').replace(/(쪽|회차)(까지)?$/u, '').replace(/\s+/g, ' ').trim();
+  if (tone && t.startsWith(`${tone} `)) t = t.slice(tone.length + 1);
+  const fit = Math.max(2, Math.round(cells * 2.3));
+  if ([...t].length <= fit) return t;
+  const noRange = t.replace(/\s*\d[\d\s,–~-]*$/u, '').trim();
+  if (noRange && [...noRange].length <= fit) return noRange;
+  return [...(noRange || t)].slice(0, fit).join('');
+}
 const hm = (m: number) => ({ h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
 const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
@@ -762,7 +778,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className="pl-tt__label" style={{ width: `${run * 100}%` }}>{e.title}</span>)}
+                          : <span className="pl-tt__label" style={{ width: `${run * 100}%` }} title={e.title}>{shortLabel(e.title, e.tone, run)}</span>)}
                       </span>
                     );
                   })}
