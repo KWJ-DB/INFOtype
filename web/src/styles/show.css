@@ -2418,3 +2418,4 @@ html body .pl-sheet input.pl-task__catin:focus { background: rgba(53, 99, 233, .
 .pl-tt__cell.is-ev.e-e::before { right: 4%; border-top-right-radius: 1cqw; border-bottom-right-radius: 1cqw; }
 .pl-tt__cell.done::after { left: 8%; right: 8%; height: .5cqw; border-radius: .25cqw; bottom: 4%; }
 .pl-tt__label { padding-left: 1.1cqw; font-size: 2.05cqw; }
+.pl-tt__cell.on.is-auto::before { background: color-mix(in srgb, var(--c) 58%, transparent); }

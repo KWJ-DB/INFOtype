@@ -184,6 +184,22 @@ export default function Planner() {
   }, [doUndo, doRedo]);
   const pushUndo = useCallback((d: string, prev: Stroke[]) => { undo.current.push({ date: d, strokes: prev }); if (undo.current.length > 80) undo.current.shift(); redo.current = []; bump((n) => n + 1); }, []);
   const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl', next); };
+  // Subjects written on today's page join the highlighters, in the same colour their lines are highlighted with.
+  const dayQ = useQuery({ queryKey: ['planner', date], queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 0 });
+  const brushes = useMemo<Hl[]>(() => {
+    const names = new Set(hls.map((h) => h.name));
+    const extra: Hl[] = [];
+    const add = (n?: string | null) => { const v = (n ?? '').trim(); if (v && v !== '할 일' && !names.has(v)) { names.add(v); extra.push({ name: v, color: subjectColor(settings.subjects, v) }); } };
+    for (const t of dayQ.data?.tasks ?? []) add(t.category);
+    for (const l of dayQ.data?.lines ?? []) add(l.cat);
+    for (const sn of dayQ.data?.sessions ?? []) add(sn.subject);
+    return [...hls, ...extra];
+  }, [hls, dayQ.data, settings.subjects]);
+  // Editing a subject brush saves it as one of your highlighters.
+  const saveBrush = (i: number, patchH: Partial<Hl>) => {
+    if (i < hls.length) saveHls(hls.map((h, j) => (j === i ? { ...h, ...patchH } : h)));
+    else saveHls([...hls, { ...brushes[i], ...patchH }]);
+  };
   const pages = [date];
 
   return (
@@ -225,25 +241,25 @@ export default function Planner() {
       </aside>
       {tool === 'hl' && (
         <div className="pl-labels" role="radiogroup" aria-label="형광펜">
-          {hls.map((h, i) => (
+          {brushes.map((h, i) => (
             <button type="button" role="radio" aria-checked={hl === i} key={`${h.name}-${i}`} className={hl === i ? 'on' : ''} style={{ '--sc': h.color } as React.CSSProperties}
               onClick={(e) => { if (hl === i) { const r = e.currentTarget.getBoundingClientRect(); setPop({ kind: 'hl', x: r.left, y: r.top - 330 }); } else setHl(i); }}>
               <i />{h.name}
             </button>
           ))}
-          {hls.length < 12 && <button type="button" className="pl-labels__add" aria-label="형광펜 추가" onClick={() => { const n = [...hls, { name: `형광펜 ${hls.length + 1}`, color: PRESETS[(hls.length * 5) % PRESETS.length] }]; saveHls(n); setHl(n.length - 1); }}>+</button>}
+          {brushes.length < 16 && hls.length < 12 && <button type="button" className="pl-labels__add" aria-label="형광펜 추가" onClick={() => { const n = [...hls, { name: `형광펜 ${hls.length + 1}`, color: PRESETS[(hls.length * 5) % PRESETS.length] }]; saveHls(n); setHl(n.length - 1); }}>+</button>}
         </div>
       )}
       {pop && (
-        <ColorPop value={pop.kind === 'pen' ? color : pop.kind === 'marker' ? markers[mslot] : pop.kind === 'date' ? dateColor : hls[hl]?.color ?? '#8fd3c7'} at={pop} onClose={() => setPop(null)}
-          name={pop.kind === 'hl' ? hls[hl]?.name : undefined}
-          onRename={pop.kind === 'hl' ? (name) => saveHls(hls.map((h, i) => (i === hl ? { ...h, name } : h))) : undefined}
-          onDelete={pop.kind === 'hl' && hls.length > 1 ? () => { saveHls(hls.filter((_, i) => i !== hl)); setHl(0); setPop(null); } : undefined}
+        <ColorPop value={pop.kind === 'pen' ? color : pop.kind === 'marker' ? markers[mslot] : pop.kind === 'date' ? dateColor : brushes[hl]?.color ?? '#8fd3c7'} at={pop} onClose={() => setPop(null)}
+          name={pop.kind === 'hl' ? brushes[hl]?.name : undefined}
+          onRename={pop.kind === 'hl' ? (name) => saveBrush(hl, { name }) : undefined}
+          onDelete={pop.kind === 'hl' && hl < hls.length && hls.length > 1 ? () => { saveHls(hls.filter((_, i) => i !== hl)); setHl(0); setPop(null); } : undefined}
           onPick={(c) => {
             if (pop.kind === 'pen') { const next = pens.map((x, i) => (i === slot ? c : x)); setPens(next); writePref('pl.pens', next); setPop(null); }
             else if (pop.kind === 'marker') { const next = markers.map((x, i) => (i === mslot ? c : x)); setMarkers(next); writePref('pl.markers', next); setPop(null); }
             else if (pop.kind === 'date') { setDateColor(c); writePref('pl.dateColor', c); setPop(null); }
-            else saveHls(hls.map((h, i) => (i === hl ? { ...h, color: c } : h)));
+            else saveBrush(hl, { color: c });
           }} />
       )}
       <Zoom>
@@ -260,7 +276,7 @@ export default function Planner() {
         >
           {pages.map((d) => (
             <DayPage key={d} date={d} today={today} pen={pen} typing={typing} subjects={settings.subjects} resetHour={settings.dayResetHour ?? 4}
-              hls={hls} hl={tool === 'hl' ? hls[hl] ?? null : null} dateColor={dateColor}
+              hls={brushes} hl={tool === 'hl' ? brushes[hl] ?? null : null} dateColor={dateColor}
               className=""
               onDateColor={(x, y) => setPop({ kind: 'date', x, y })}
               registerInk={(api) => { inkApi.current[d] = api; }} pushUndo={pushUndo} />
@@ -661,7 +677,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // lines with the same subject, and those lines share its highlighter colour.
               const rows = [
                 ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: t.category && t.category !== '할 일' ? t.category : '', text: t.title, mark: taskMark(t), t, i: -1 })),
-                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim(), text: l.text, mark: l.mark, t: null as PTask | null, i })),
+                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               return rows.map((r, n) => {
                 const prev = rows[n - 1];
@@ -706,13 +722,13 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 <span className="pl-tt__hour">{((Math.floor(h / 60) + 11) % 12) + 1}</span>
                 <span className="pl-tt__cells">
                   {[0, 1, 2, 3, 4, 5].map((i) => {
-                    const m = h + i * STEP; const p = cells.get(m); const a = actual.get(m); const e = sched.get(m);
+                    const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
                     // The name is written once, where the event starts, over its boxes in that row.
                     const startsHere = e && sched.get(m - STEP)?.id !== e.id;
                     let run = 0;
                     if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${p && (i === 0 || cells.get(m - STEP) !== p) ? ' p-s' : ''}${p && (i === 5 || cells.get(m + STEP) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
+                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a && !auto ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? colorOf(e.title) : undefined } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
