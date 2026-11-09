@@ -2161,3 +2161,30 @@ test('학원 숙제 한눈에: 입력한 학원 숙제만, 학원 이름·범위
   assert.equal((await c.get('/api/materials/homework-overview')).data.length, 1, 'ordinary tasks are not academy homework');
 });
 
+
+test('학원 숙제: 수업이 시작된 회차는 이전 숙제가 남아 있어도 입력창이 뜨고, 다음 수업 전까지 열려 있다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const yday = new Date(Date.parse(`${today}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  const weekday = new Date(`${yday}T12:00:00Z`).getUTCDay();
+  const academy = (await c.post('/api/recurring-events', { title: '어제 학원', category: '학원', weekday, start_time: '18:00', end_time: '20:00' })).data;
+  const book = (await c.post('/api/materials', { kind: 'book', title: '어제 교재', pages_total: 300 })).data;
+  const r = await c.post('/api/tasks/routines', { title: '어제반', weekdays: [weekday], material_id: book.id });
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.data.id })).status, 200);
+  await pool.query(`UPDATE academy_homework_links SET created_at = now() - interval '30 days' WHERE academy_event_id=$1`, [academy.id]);
+  // The class before that one left unfinished homework with a range.
+  const prev = new Date(Date.parse(`${yday}T12:00:00Z`) - 7 * 86400000).toISOString().slice(0, 10);
+  await pool.query(`INSERT INTO tasks(id,user_id,title,due_date,material_id,material_ids,routine_id,material_page_from,material_page_to,all_day,created_at,updated_at)
+    SELECT gen_random_uuid(), user_id, '어제반 · 어제 교재 1–5쪽', $2, id, ARRAY[id], $3, 1, 5, true, now(), now() FROM materials WHERE id=$1`, [book.id, prev, r.data.id]);
+  const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(hw.academy_date, yday, "yesterday's class is the one to enter");
+  assert.equal(hw.ask, true, 'the form shows even though previous homework is unfinished');
+  assert.ok(hw.current, 'the previous homework is still reported');
+  const saved = await c.post(`/api/materials/${book.id}/homework`, { page_from: 6, page_to: 12, prompt_key: hw.prompt_key });
+  assert.equal(saved.status, 201);
+  const after = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(after.ask, false);
+  assert.notEqual(after.prompt_key, hw.prompt_key, 'once handled, the next class is shown');
+  assert.equal(after.academy_started, false, 'the next class is not open for entry yet');
+});

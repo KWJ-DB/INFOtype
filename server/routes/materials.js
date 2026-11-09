@@ -698,37 +698,50 @@ export const scanActions = {
   async homework(/** @type {string} */ userId, /** @type {string} */ id) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
     const series = await one('SELECT page_to, count, last_title FROM homework_series WHERE user_id=$1 AND material_id=$2 ORDER BY created_at LIMIT 1', [userId, id]);
-    // Find the nearest linked academy occurrence, not only today's weekday.
-    // This lets the student enter next Tuesday's homework in advance when scanning today.
+    // Which class this scan belongs to: the latest class that has already started and whose homework
+    // is not entered yet (so it stays open after the class ends, even past midnight, until the next
+    // class starts); otherwise today's class once handled; otherwise the next class (shown, not entered).
     const classRow = await one(
-      `WITH candidates AS (
-         SELECT e.*, l.routine_id,
-                ((now() AT TIME ZONE 'Asia/Seoul')::date
-                  + ((e.weekday - EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int + 7) % 7))::date AS class_date
+      `WITH clock AS (
+         SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today,
+                (now() AT TIME ZONE 'Asia/Seoul')::time AS nowt,
+                EXTRACT(DOW FROM (now() AT TIME ZONE 'Asia/Seoul'))::int AS dow
+       ), base AS (
+         SELECT e.*, l.routine_id, c.today, c.nowt, (l.created_at AT TIME ZONE 'Asia/Seoul')::date AS linked_on,
+                (c.today - ((c.dow - e.weekday + 7) % 7))::date AS d
            FROM recurring_events e
            JOIN academy_homework_links l ON l.academy_event_id=e.id AND l.user_id=e.user_id
            JOIN task_routines r ON r.id=l.routine_id AND r.user_id=e.user_id
              AND (r.material_id=$2::uuid OR $2::uuid = ANY(COALESCE(r.material_ids, ARRAY[]::uuid[])))
+           CROSS JOIN clock c
           WHERE e.user_id=$1 AND e.category='학원'
+       ), occ AS (
+         SELECT * FROM (SELECT b.*, CASE WHEN b.d=b.today AND b.start_time::time > b.nowt THEN b.d - 7 ELSE b.d END AS class_date, true AS started FROM base b) s
+          WHERE s.class_date >= s.linked_on
+         UNION ALL
+         SELECT b.*, CASE WHEN b.d=b.today AND b.start_time::time > b.nowt THEN b.d ELSE b.d + 7 END AS class_date, false AS started FROM base b
+       ), keyed AS (
+         SELECT o.*, 'academy:' || o.id::text || ':' || o.class_date::text AS key FROM occ o
+          WHERE (o.valid_from IS NULL OR o.valid_from <= o.class_date)
+            AND (o.valid_until IS NULL OR o.valid_until >= o.class_date)
+            AND NOT EXISTS (
+              SELECT 1 FROM weekly_schedule_entries w
+               WHERE w.user_id=o.user_id AND w.date=o.class_date AND w.category='휴강'
+                 AND w.start_time::time < o.end_time::time
+                 AND w.end_time::time > o.start_time::time
+            )
+       ), ranked AS (
+         SELECT k.*, EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.user_id=$1 AND p.material_id=$2 AND p.prompt_key=k.key) AS handled
+           FROM keyed k
        )
-       SELECT
-          'academy:' || e.id::text || ':' || e.class_date::text AS prompt_key,
-          e.title AS academy_name,
-          e.start_time::text AS academy_start_time,
-          e.class_date::text AS academy_date,
-          (e.class_date=(now() AT TIME ZONE 'Asia/Seoul')::date
-             AND e.start_time::time <= (now() AT TIME ZONE 'Asia/Seoul')::time) AS academy_started,
-          e.routine_id
-         FROM candidates e
-        WHERE (e.valid_from IS NULL OR e.valid_from <= e.class_date)
-          AND (e.valid_until IS NULL OR e.valid_until >= e.class_date)
-          AND NOT EXISTS (
-            SELECT 1 FROM weekly_schedule_entries w
-             WHERE w.user_id=e.user_id AND w.date=e.class_date AND w.category='휴강'
-               AND w.start_time::time < e.end_time::time
-               AND w.end_time::time > e.start_time::time
-          )
-        ORDER BY e.class_date, e.start_time::time
+       SELECT key AS prompt_key, title AS academy_name, start_time::text AS academy_start_time,
+              class_date::text AS academy_date, started AS academy_started, routine_id
+         FROM ranked
+        WHERE NOT (started AND handled AND class_date <> today)
+        ORDER BY CASE WHEN started AND NOT handled THEN 0 WHEN started THEN 1 ELSE 2 END,
+                 CASE WHEN started THEN class_date END DESC,
+                 CASE WHEN NOT started THEN class_date END ASC,
+                 start_time::time
         LIMIT 1`,
       [userId, id],
     );

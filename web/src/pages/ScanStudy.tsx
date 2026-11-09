@@ -25,6 +25,7 @@ if (EMBED) {
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 import { elapsedSec, pausedLocally } from './materials-common';
 import { homeworkLine } from '../components/PadTimer';
+const localToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
 type ScannedFolder = { id: string; code: string; name: string; subject: string; color: string; location: string; note: string };
 
@@ -596,7 +597,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const isBook = item.kind === 'book';
   const start = (hw?.series?.page_to ?? item.pages_done ?? 0) + 1;
   const [open, setOpen] = useState(false);
-  const [keepPrevious, setKeepPrevious] = useState(false);
+  const [prevDone, setPrevDone] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
@@ -611,16 +612,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   // 단순히 스캔한 책에는 숙제 지정 UI를 만들지 않는다.
   if (!hw.current && !hw.routine && !hw.series && !hw.fill) return null;
   const fill = hw.fill ?? null;
-  if (hw.current && hw.ask && !open && !keepPrevious && !saved) {
-    const t = hw.current;
-    return (
-      <div className="hw-card is-open"><span className="hw-card__tag">이전 숙제 확인</span><b>{t.title}</b><small>{hw.series ? `${hw.series.count + 1}번째 반복 숙제` : '연결된 반복 숙제'}</small>
-        <small>학원 시작 시간이 지났어요. 이전 숙제를 완료했나요?</small>
-        <button type="button" className="btn btn-primary btn-block" onClick={async () => { const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true })); if (r) { await refetch(); setOpen(true); } }}>완료했어요 · 다음 숙제 입력</button>
-        <button type="button" className="btn btn-ghost btn-block" onClick={() => { setKeepPrevious(true); }}>아직 안 했어요 · 기존 숙제 유지</button>
-      </div>
-    );
-  }
   const rangeOf = (t: HwTask | null) => t?.material_range ? t.material_range : t && (t.material_page_from != null || t.material_page_to != null)
     ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
     : '';
@@ -639,7 +630,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     );
   }
   // This class's homework has been entered (or kept): show it, continue it — never re-ask.
-  if (hw.current && !open && (hw.prompt_done || keepPrevious || !hw.ask)) {
+  if (hw.current && !open && (hw.prompt_done || !hw.ask)) {
     const range = rangeOf(hw.current);
     return (
       <div className="hw-card is-open">
@@ -715,10 +706,21 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     <form className={`hw-card is-next${saved ? ' is-saved' : ''}`} onSubmit={save}>
       
       <div className="hw-head">
-        <b>{fill || isSeries ? '오늘 받은 숙제' : '받은 숙제'}</b>
+        <b>{hw.academy_date && hw.academy_date !== localToday() ? `${Number(hw.academy_date.slice(5, 7))}월 ${Number(hw.academy_date.slice(8, 10))}일 받은 숙제` : fill || isSeries ? '오늘 받은 숙제' : '받은 숙제'}</b>
         {hw.academy_name && <span className="hw-head__academy">{hw.academy_name}</span>}
       </div>
-      {hw.series?.last_title && <small className="hw-last">지난번 · {hw.series.last_title}</small>}
+      {hw.current && !saved ? (
+        <div className={`hw-prev${prevDone ? ' is-done' : ''}`}>
+          <button type="button" className="hw-prev__check" aria-label="이전 숙제 끝" disabled={prevDone} onClick={async () => {
+            const t = hw.current!; setPrevDone(true); navigator.vibrate?.(10);
+            const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true }));
+            if (!r) setPrevDone(false); else for (const k of ['tasks', 'dashboard', 'homework-overview']) void qc.invalidateQueries({ queryKey: [k] });
+          }}>
+            <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6.5" /></svg>
+          </button>
+          <span><small>이전 숙제</small><b>{rangeOf(hw.current) || hw.current.title}</b></span>
+        </div>
+      ) : hw.series?.last_title && <small className="hw-last">지난번 · {hw.series.last_title}</small>}
       {isBook && extra.length > 0 && (
         <div className="hw-ranges">
           {extra.map((r, i) => (
