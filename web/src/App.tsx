@@ -27,6 +27,7 @@ import NativeStepUp from './pages/NativeStepUp';
 import SharedProject from './pages/SharedProject';
 
 const Today = lazyPage(() => import('./pages/Today'));
+const Planner = lazyPage(() => import('./pages/Planner'));
 const QrApprove = lazyPage(() => import('./pages/QrApprove'));
 const Supplies = lazyPage(() => import('./pages/Supplies'));
 const Habits = lazyPage(() => import('./pages/Habits'));
@@ -236,6 +237,7 @@ export function App() {
             <Route path="/materials" element={<Materials />} />
             <Route path="/scan" element={<ScanStudy />} />
             <Route path="/tasks" element={<Tasks />} />
+            <Route path="/planner" element={<Planner />} />
             <Route path="/mock-exams" element={<MockExams />} />
             <Route path="/study" element={<Study />} />
             <Route path="/lectures" element={<Lectures />} />

@@ -221,6 +221,78 @@ router.put('/daily/:date', async (req, res) => {
   );
 });
 
+/* Daily study planner ---------------------------------------------------------------- */
+/** One day on a page: goal, planned blocks, the day's tasks, what was actually studied, D-day, review. */
+router.get('/planner/:date', async (req, res) => {
+  if (!isValidDate(req.params.date)) throw badRequest('날짜를 확인해 주세요.');
+  const userId = req.session.userId;
+  const date = req.params.date;
+  const [note, tasks, sessions, ddays, subjects] = await Promise.all([
+    one('SELECT goal, plan, big3, marks, ink, lines, mood, reflection FROM daily_notes WHERE user_id=$1 AND date=$2', [userId, date]),
+    many(`SELECT id, title, category, completed, start_time, routine_id, material_id, material_page_from, material_page_to, material_range
+            FROM tasks WHERE user_id=$1 AND due_date=$2
+           ORDER BY completed, start_time NULLS LAST, created_at`, [userId, date]),
+    many(`SELECT id, subject, minutes, started_at, ended_at FROM study_sessions WHERE user_id=$1 AND date=$2 ORDER BY started_at`, [userId, date]),
+    many('SELECT id, title, date::text AS date, pinned FROM ddays WHERE user_id=$1 AND date >= $2 ORDER BY pinned DESC, date LIMIT 3', [userId, date]),
+    many(`SELECT s FROM (
+            SELECT nullif(subject,'') AS s, max(started_at) AS at FROM study_sessions WHERE user_id=$1 AND date >= $2::date - 30 GROUP BY 1
+          ) x WHERE s IS NOT NULL ORDER BY at DESC LIMIT 12`, [userId, date]),
+  ]);
+  res.json({
+    date,
+    goal: note?.goal ?? '',
+    plan: Array.isArray(note?.plan) ? note.plan : [],
+    big3: Array.isArray(note?.big3) ? note.big3 : [],
+    marks: note?.marks && typeof note.marks === 'object' ? note.marks : {},
+    ink: note?.ink && typeof note.ink === 'object' ? note.ink : {},
+    lines: Array.isArray(note?.lines) ? note.lines : [],
+    mood: note?.mood ?? null,
+    reflection: note?.reflection ?? '',
+    tasks,
+    sessions,
+    ddays,
+    recent_subjects: subjects.map((r) => r.s),
+    study_minutes: sessions.reduce((a, s) => a + Number(s.minutes || 0), 0),
+  });
+});
+
+const planBlock = z.object({ s: zInt(0, 1800), e: zInt(10, 1800), subject: zText(40) }).refine((b) => b.e > b.s, '끝은 시작보다 늦어야 해요.');
+router.put('/planner/:date', async (req, res) => {
+  if (!isValidDate(req.params.date)) throw badRequest('날짜를 확인해 주세요.');
+  const b = parse(z.object({
+    goal: zText(200).optional(),
+    plan: z.array(planBlock).max(200).optional(),
+    big3: z.array(z.object({ text: zText(120), done: z.boolean() })).max(3).optional(),
+    marks: z.record(z.string().uuid(), z.enum(['half', 'no'])).optional(),
+    ink: z.object({
+      left: z.array(z.object({ c: z.string().max(16), w: z.number().min(0.5).max(40), p: z.array(z.array(z.number()).max(3)).max(4000) })).max(1500).optional(),
+      right: z.array(z.object({ c: z.string().max(16), w: z.number().min(0.5).max(40), p: z.array(z.array(z.number()).max(3)).max(4000) })).max(1500).optional(),
+    }).optional(),
+    lines: z.array(z.object({ text: zText(120), mark: z.enum(['', 'done', 'half', 'no', 'later']) })).max(40).optional(),
+    mood: z.union([z.null(), zInt(1, 5)]).optional(),
+    reflection: zText(5000).optional(),
+  }), req.body);
+  const row = await one(
+    `INSERT INTO daily_notes(user_id,date,goal,plan,big3,marks,ink,lines,mood,reflection,updated_at)
+       VALUES($1,$2,COALESCE($3,''),COALESCE($4::jsonb,'[]'::jsonb),COALESCE($8::jsonb,'[]'::jsonb),COALESCE($9::jsonb,'{}'::jsonb),COALESCE($10::jsonb,'{}'::jsonb),COALESCE($11::jsonb,'[]'::jsonb),$5,COALESCE($6,''),now())
+     ON CONFLICT(user_id,date) DO UPDATE SET
+       goal=COALESCE($3, daily_notes.goal),
+       plan=COALESCE($4::jsonb, daily_notes.plan),
+       big3=COALESCE($8::jsonb, daily_notes.big3),
+       ink=CASE WHEN $10::jsonb IS NULL THEN daily_notes.ink ELSE daily_notes.ink || $10::jsonb END,
+       lines=COALESCE($11::jsonb, daily_notes.lines),
+       marks=COALESCE($9::jsonb, daily_notes.marks),
+       mood=CASE WHEN $7 THEN $5 ELSE daily_notes.mood END,
+       reflection=COALESCE($6, daily_notes.reflection),
+       updated_at=now()
+     RETURNING goal, plan, big3, marks, lines, mood, reflection`,
+    [req.session.userId, req.params.date, b.goal ?? null, b.plan ? JSON.stringify(b.plan) : null, b.mood ?? null, b.reflection ?? null, b.mood !== undefined,
+      b.big3 ? JSON.stringify(b.big3) : null, b.marks ? JSON.stringify(b.marks) : null,
+      b.ink ? JSON.stringify(b.ink) : null, b.lines ? JSON.stringify(b.lines) : null],
+  );
+  res.json(row);
+});
+
 /** Move unfinished tasks (due on or before a date) to another day. */
 router.post('/daily/:date/carry-over', async (req, res) => {
   if (!isValidDate(req.params.date)) throw badRequest('날짜를 확인해 주세요.');

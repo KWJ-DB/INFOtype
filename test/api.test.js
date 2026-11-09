@@ -2236,3 +2236,35 @@ test('반복 숙제만 있고 학원 연결이 없어도, 그 반복 숙제 날�
   assert.equal(t.routine_id, r.id);
   assert.equal((await c.get(`/api/materials/${book.id}/homework`)).data.ask, false);
 });
+
+test('스터디 플래너: 목표·계획 블록·회고를 날짜별로 저장하고, 그날 할 일과 실제 공부 기록을 함께 준다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = '2026-03-03';
+  let p = (await c.get(`/api/planner/${day}`)).data;
+  assert.equal(p.goal, '');
+  assert.deepEqual(p.plan, []);
+  await c.post('/api/tasks', { title: '수학 쎈 20문제', due_date: day, category: '수학' });
+  assert.equal((await c.put(`/api/planner/${day}`, { goal: '수학 오답 끝내기' })).status, 200);
+  assert.equal((await c.put(`/api/planner/${day}`, { plan: [{ s: 1140, e: 1200, subject: '수학' }] })).status, 200);
+  assert.equal((await c.put(`/api/planner/${day}`, { mood: 4, reflection: '집중 잘 됨' })).status, 200);
+  assert.equal((await c.put(`/api/planner/${day}`, { big3: [{ text: '오답', done: true }] })).status, 200);
+  const tid = (await c.get('/api/tasks')).data.find((t) => t.title === '수학 쎈 20문제').id;
+  assert.equal((await c.put(`/api/planner/${day}`, { marks: { [tid]: 'half' } })).status, 200);
+  p = (await c.get(`/api/planner/${day}`)).data;
+  assert.equal(p.goal, '수학 오답 끝내기', 'a later partial save keeps the goal');
+  assert.deepEqual(p.plan, [{ s: 1140, e: 1200, subject: '수학' }]);
+  assert.equal(p.mood, 4);
+  assert.deepEqual(p.big3, [{ text: '오답', done: true }]);
+  assert.equal(p.marks[tid], 'half');
+  assert.ok(p.tasks.some((t) => t.title === '수학 쎈 20문제'));
+  assert.equal((await c.put(`/api/planner/${day}`, { plan: [{ s: 1200, e: 1140, subject: 'x' }] })).status, 400);
+  // Handwriting per page: saving one page keeps the other.
+  assert.equal((await c.put(`/api/planner/${day}`, { ink: { left: [{ c: '#111', w: 3, p: [[10, 10, 50], [20, 22, 60]] }] } })).status, 200);
+  assert.equal((await c.put(`/api/planner/${day}`, { ink: { right: [{ c: '#2f6', w: 3, p: [[5, 5, 50]] }] } })).status, 200);
+  assert.equal((await c.put(`/api/planner/${day}`, { lines: [{ text: '', mark: 'half' }, { text: '단어 50개', mark: 'done' }] })).status, 200);
+  p = (await c.get(`/api/planner/${day}`)).data;
+  assert.equal(p.ink.left.length, 1);
+  assert.equal(p.ink.right.length, 1);
+  assert.equal(p.lines[1].mark, 'done');
+});

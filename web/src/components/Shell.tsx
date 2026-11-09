@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Flame, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
-  PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck,
+  PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
 } from 'lucide-react';
 import { api, get } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -27,6 +27,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/', label: '오늘', icon: <Home />, end: true },
         { to: '/schedule', label: '일정·시간표', icon: <CalendarRange /> },
         { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
+        { to: '/planner', label: '플래너', icon: <NotebookPen /> },
       ],
     },
     {
@@ -130,7 +131,7 @@ export function Shell({ children }: { children: ReactNode }) {
       const t = e.target as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .search-palette, .quick-sheet'))) return;
-      const go: Record<string, string> = { '1': '/', '2': '/schedule', '3': '/tasks', '4': '/materials', '5': '/study' };
+      const go: Record<string, string> = { '1': '/', '2': '/schedule', '3': '/tasks', '4': '/materials', '5': '/study', '6': '/planner' };
       if (e.key === '/') { e.preventDefault(); setPalette(true); }
       else if (e.key.toLowerCase() === 'n') { e.preventDefault(); navigate('/tasks?new=1'); }
       else if (e.key.toLowerCase() === 's') { e.preventDefault(); navigate('/scan'); }
@@ -155,12 +156,12 @@ export function Shell({ children }: { children: ReactNode }) {
     if (i >= 0) { setDir(i >= lastIdx.current ? 'next' : 'prev'); lastIdx.current = i; }
   }, [location.pathname, order]);
   const initials = (me.name || 'IT').slice(0, me.name && /[가-힣]/.test(me.name) ? 1 : 2);
-  const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2]], [nav]);
+  const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2], nav[0].items[3]], [nav]);
   const currentTab = tabs.find((t) => (t.end ? location.pathname === t.to : location.pathname.startsWith(t.to)))?.to ?? null;
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   return (
-    <div className="shell">
+    <div className={`shell${location.pathname.startsWith('/planner') ? ' is-planner' : ''}`}>
       <aside className="sidebar" aria-label="주 메뉴">
         <Link to="/" className="brand brand-link" aria-label="INFOtype 홈으로">
           <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
@@ -232,7 +233,7 @@ export function Shell({ children }: { children: ReactNode }) {
       {keysHelp && (
         <Dialog title="단축키" onClose={() => setKeysHelp(false)}>
           <dl className="keys-help">
-            {[['N', '새 할 일'], ['/', '검색'], ['S', '자료 스캔'], ['1', '오늘'], ['2', '일정'], ['3', '할 일'], ['4', '자료함'], ['5', '공부 기록'], [isMac ? '⌘ K' : 'Ctrl K', '검색 열고 닫기'], ['?', '이 목록']].map(([k, v]) => (
+            {[['N', '새 할 일'], ['/', '검색'], ['S', '자료 스캔'], ['1', '오늘'], ['2', '일정'], ['3', '할 일'], ['4', '자료함'], ['5', '공부 기록'], ['6', '플래너'], [isMac ? '⌘ K' : 'Ctrl K', '검색 열고 닫기'], ['?', '이 목록']].map(([k, v]) => (
               <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>
             ))}
           </dl>
