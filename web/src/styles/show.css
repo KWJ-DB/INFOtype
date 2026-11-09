@@ -2433,3 +2433,21 @@ html body .pl-sheet input.pl-task__catin:focus { background: rgba(53, 99, 233, .
   .pl-book { padding-bottom: 120px; }
 }
 @media (max-width: 699px) { .pl-rail__group + .pl-rail__group { border-left: 0; padding-left: 0; margin-left: 0; } }
+/* Planner toolbar, lighter: smaller buttons, quieter glass, the page stays the focus */
+.pl-rail { padding: 4px; gap: 1px; border-radius: 18px; box-shadow: 0 4px 18px rgba(15, 23, 42, .12), inset 0 0 0 .5px rgba(255, 255, 255, .5); }
+.pl-rail button { width: 34px !important; height: 34px !important; min-height: 34px !important; border-radius: 10px; }
+.pl-rail button svg { width: 18px; height: 18px; stroke-width: 1.9; }
+.pl-rail .pl-swatch i { width: 16px; height: 16px; }
+.pl-rail .pl-swatch.is-marker i { width: 17px; height: 10px; }
+.pl-rail__today { width: auto !important; padding: 0 8px !important; font-size: 13px !important; }
+.pl-rail__group + .pl-rail__group { margin-left: 3px; padding-left: 3px; }
+@media (pointer: coarse) and (min-width: 700px) { .pl-rail button { width: 38px !important; height: 38px !important; min-height: 38px !important; } }
+@media (orientation: landscape) and (min-width: 900px) {
+  .pl { grid-template-columns: 46px 1fr; }
+  .pl-rail__group + .pl-rail__group { margin: 3px 0 0; padding: 3px 0 0; }
+}
+@media (max-width: 699px) { .pl-rail button { width: 32px !important; height: 32px !important; min-height: 32px !important; } .pl-rail__group + .pl-rail__group { margin-left: 0; padding-left: 0; } }
+.pl-labels { padding: 4px; gap: 4px; border-radius: 15px; }
+.pl-labels button { min-height: 28px !important; padding: 0 10px; font-size: 13px; border-radius: 11px; }
+.pl-rail button.pl-rail__today { width: auto !important; min-width: 34px; padding: 0 7px !important; white-space: nowrap; font-size: 12.5px !important; }
+@media (orientation: landscape) and (min-width: 900px) { .pl-rail button.pl-rail__today { width: 34px !important; padding: 0 !important; font-size: 11.5px !important; letter-spacing: -.02em; } }
