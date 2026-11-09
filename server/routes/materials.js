@@ -984,7 +984,9 @@ router.get('/academy-links/:eventId', async (req, res) => {
   const row = await one(`SELECT l.routine_id, r.title AS routine_title
     FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
     JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
-    WHERE l.user_id=$1 AND l.academy_event_id=$2 AND e.category='학원'`, [req.session.userId, req.params.eventId]);
+    JOIN recurring_events me ON me.id=$2 AND me.user_id=l.user_id AND me.title=e.title
+    WHERE l.user_id=$1 AND e.category='학원'
+    ORDER BY (l.academy_event_id=me.id) DESC LIMIT 1`, [req.session.userId, req.params.eventId]);
   res.json(row ?? null);
 });
 router.put('/academy-links/:eventId', async (req, res) => {
