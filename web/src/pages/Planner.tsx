@@ -12,7 +12,7 @@ import { Skeleton, useAction } from '../components/ui';
 /* Types ---------------------------------------------------------------------------------- */
 type Block = { s: number; e: number; subject: string };
 type Mark = '' | 'done' | 'half' | 'no' | 'later';
-type Line = { text: string; mark: Mark };
+type Line = { cat?: string; text: string; mark: Mark };
 type Stroke = { c: string; w: number; p: number[][] };
 type Ink = { left?: Stroke[]; right?: Stroke[] };
 type Hl = { name: string; color: string };
@@ -624,13 +624,18 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
             })}
             {lines.map((l, i) => (
               <li key={`f${i}`} className={`is-${l.mark || 'none'}`}>
-                <span className="pl-task__cat" />
+                {typing ? (
+                  <input className="pl-task__cat pl-task__catin" value={l.cat ?? ''} maxLength={20} placeholder="과목" aria-label={`할 일 ${i + 1} 과목`}
+                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cat: e.target.value } : x)))}
+                    onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget.nextElementSibling as HTMLInputElement | null)?.focus(); }} />
+                ) : <span className="pl-task__cat">{l.cat}</span>}
                 {typing ? (
                   <input className="pl-task__input" value={l.text} maxLength={120} aria-label={`할 일 ${i + 1}`}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
                     onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
                     onKeyDown={(e) => { if (e.key !== 'Enter') return; const nx = e.currentTarget.closest('li')?.nextElementSibling?.querySelector('input'); if (nx) (nx as HTMLInputElement).focus(); else e.currentTarget.blur(); }} />
-                ) : <span className="pl-task__text">{l.text}</span>}
+                ) : <span className="pl-task__text">{l.text && l.cat ? <mark style={{ '--hc': colorOf(l.cat) } as React.CSSProperties}>{l.text}</mark> : l.text}</span>}
                 <MarkBox mark={l.mark} onTap={() => stepLine(i)} />
               </li>
             ))}
