@@ -255,6 +255,24 @@ export function taskEnd(/** @type {string} */ title) {
   return one ? Number(one[1]) : null;
 }
 
+/**
+ * A class's homework is entered once, and only after that class has started.
+ * @param {string} userId @param {string} materialId @param {string} key
+ */
+async function assertOpenOccurrence(userId, materialId, key) {
+  const mm = /^academy:([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/i.exec(key);
+  if (!mm) throw badRequest('수업 정보를 다시 불러와 주세요.');
+  const row = await one(
+    `SELECT ($2::date + e.start_time::time) <= (now() AT TIME ZONE 'Asia/Seoul') AS started
+       FROM recurring_events e WHERE e.id=$1 AND e.user_id=$3`,
+    [mm[1], mm[2], userId],
+  );
+  if (!row) throw badRequest('수업 정보를 다시 불러와 주세요.');
+  if (!row.started) throw badRequest('수업이 시작한 뒤에 숙제를 적어요.');
+  const done = await one('SELECT 1 FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3', [userId, materialId, key]);
+  if (done) throw badRequest('이번 수업 숙제는 이미 적었어요.');
+}
+
 /** Last page a task asks for. A repeating-homework slot without a written range has none (its title is just the book name). */
 export function targetEnd(/** @type {any} */ t) {
   if (t.material_page_to != null) return Number(t.material_page_to);
@@ -746,7 +764,7 @@ export const scanActions = {
       [userId, id],
     );
     const promptDone = classRow ? await one(
-      'SELECT 1 FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3',
+      'SELECT task_id, no_homework FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3',
       [userId, id, classRow.prompt_key],
     ) : null;
     const promptKey = classRow?.prompt_key ?? null;
@@ -793,13 +811,16 @@ export const scanActions = {
     // future class's homework in advance (see the user's rule: 입력은 수업 시작 이후).
     const promptCompleted = Boolean(promptDone);
     const visibleFill = fill;
-    const visibleRegistered = registeredRange;
+    // For a handled class, show exactly what was entered for it (nothing for 숙제 없음).
+    const visibleRegistered = promptDone
+      ? (promptDone.task_id ? await one(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id, material_range FROM tasks WHERE id=$1 AND user_id=$2`, [promptDone.task_id, userId]) : null)
+      : registeredRange;
     return {
       // Never leak a generic material-linked routine into an academy scan.
       // The routine shown must be the exact routine resolved for today's academy occurrence.
       series: classRow?.routine_id ? (series ?? null) : null, routine: classRow?.routine_id ? (await one('SELECT id,title,weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [classRow.routine_id,userId])) ?? null : null, open: current ? [current] : [],
       current, fill: visibleFill, registered: visibleRegistered ?? null, academy_name: classRow?.academy_name ?? null, academy_start_time: classRow?.academy_start_time ?? null, academy_date: classRow?.academy_date ?? null,
-      academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted,
+      academy_started: Boolean(classRow?.academy_started), prompt_key: promptKey, prompt_done: promptCompleted, no_homework: Boolean(promptDone?.no_homework),
       can_enter_next: Boolean(promptKey && !promptCompleted), ask: Boolean(promptKey && classRow?.academy_started && !promptCompleted),
     };
   },
@@ -838,6 +859,7 @@ export const scanActions = {
       [userId, academyEventId],
     ) : null;
     const occurrenceDate = b.prompt_key?.match(/^academy:[0-9a-f-]{36}:(\d{4}-\d{2}-\d{2})$/i)?.[1] ?? b.due_date ?? null;
+    if (b.prompt_key) await assertOpenOccurrence(userId, m.id, b.prompt_key);
     // The repeating-homework weekday can differ from the academy weekday (e.g. homework is
     // generated Monday for a Tuesday class). Fill the next unassigned task in the window
     // leading up to that class; do not require its due_date to equal the academy date.
@@ -855,23 +877,13 @@ export const scanActions = {
         ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, m.id, linkedRoutine.routine_id, occurrenceDate]);
       if (fill) await exec('UPDATE tasks SET completed=false, updated_at=now() WHERE id=$1', [fill.id]);
     }
-    // If the current class's linked homework is already completed, write into
-    // the next generated repeating item before the next academy occurrence.
-    if (!fill && linkedRoutine?.routine_id && occurrenceDate) fill = await one(
-      `SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
-        WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed
-          AND t.material_page_to IS NULL AND t.due_date > $4::date
-          AND t.due_date <= ($4::date + 6)
-        ORDER BY t.due_date, t.created_at LIMIT 1`,
-      [userId, m.id, linkedRoutine.routine_id, occurrenceDate],
-    );
     if (fill) {
       const ftitle = `${fill.rtitle} · ${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
       await exec('UPDATE tasks SET title=$2, material_page_from=$3, material_page_to=$4, material_range=$5, updated_at=now() WHERE id=$1', [fill.id, ftitle, to != null ? (from ?? to) : null, to, multiText]);
       const srow = await saveHomeworkSeries(userId, m.id, null, 0, ftitle);
       if (b.prompt_key) await exec(
-        `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
-        [userId, m.id, b.prompt_key],
+        `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+        [userId, m.id, b.prompt_key, fill.id],
       );
       return { id: fill.id, title: ftitle, due_date: fill.due_date, nth: Number(srow?.count ?? 0) + 1 };
     }
@@ -885,8 +897,8 @@ export const scanActions = {
     );
     const row = await saveHomeworkSeries(userId, m.id, null, 0, title);
     if (b.prompt_key) await exec(
-      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
-      [userId, m.id, b.prompt_key],
+      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+      [userId, m.id, b.prompt_key, tid],
     );
     return { id: tid, title, due_date: b.due_date, nth: Number(row?.count ?? 0) + 1 };
   },
@@ -899,24 +911,18 @@ export const scanActions = {
       [userId, academyEventId],
     ) : null;
     const occurrenceDate = promptKey?.match(/^academy:[0-9a-f-]{36}:(\d{4}-\d{2}-\d{2})$/i)?.[1] ?? null;
-    let t = linkedRoutine?.routine_id ? await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
+    if (!promptKey || !linkedRoutine?.routine_id) throw badRequest('이 책에 연결된 학원 수업이 없어요.');
+    await assertOpenOccurrence(userId, id, promptKey);
+    // Close this class's blank slot if the schedule made one; with no slot, the class is still marked handled.
+    const t = await one(`SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
       WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3
-        AND ($4::date IS NULL OR t.due_date BETWEEN ($4::date - 6) AND $4::date)
+        AND t.due_date BETWEEN ($4::date - 6) AND $4::date
         AND NOT t.completed AND t.material_page_to IS NULL
-      ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, id, linkedRoutine.routine_id, occurrenceDate]) : null;
-    if (!t && linkedRoutine?.routine_id && occurrenceDate) t = await one(
-      `SELECT t.id, r.title AS rtitle, m.title AS mtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id JOIN materials m ON m.id=t.material_id
-        WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3
-          AND t.due_date > $4::date AND t.due_date <= ($4::date + 6)
-          AND NOT t.completed AND t.material_page_to IS NULL
-        ORDER BY t.due_date, t.created_at LIMIT 1`,
-      [userId, id, linkedRoutine.routine_id, occurrenceDate],
-    );
-    if (!t) throw badRequest('적을 반복 숙제가 없어요.');
-    await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
-    if (promptKey) await exec(
-      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
-      [userId, id, promptKey],
+      ORDER BY t.due_date DESC, t.created_at DESC LIMIT 1`, [userId, id, linkedRoutine.routine_id, occurrenceDate]);
+    if (t) await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
+    await exec(
+      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id,no_homework) VALUES($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,
+      [userId, id, promptKey, t?.id ?? null],
     );
     return this.homework(userId, id);
   },

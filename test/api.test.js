@@ -2030,64 +2030,47 @@ test('학원 숙제는 한 회차에 한 번만 입력하고, 완료해도 같�
 
 test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', async () => {
   const c = new Client(base);
-  const userId = await c.login();
+  await c.login();
   const today = todayKST();
-  const todayWeekday = weekdayOf(today); // timezone-independent KST weekday
-  const daysToTuesday = (2 - todayWeekday + 7) % 7 || 7;
-  const classDate = addDays(today, daysToTuesday);
+  const yday = addDays(today, -1);
   const academy = (await c.post('/api/recurring-events', {
-    title: '화요일 영어학원', category: '학원', weekday: 2, start_time: '17:00', end_time: '19:00',
+    title: '오늘 영어학원', category: '학원', weekday: weekdayOf(today), start_time: '00:00', end_time: '23:59',
   })).data;
   const book = (await c.post('/api/materials', { kind: 'book', title: '전국연합 영어', pages_total: 300 })).data;
-  const routine = (await c.post('/api/tasks/routines', {
-    title: '영어 반복 숙제', weekdays: [1], material_id: book.id,
-  })).data;
+  const routine = (await c.post('/api/tasks/routines', { title: '영어 반복 숙제', weekdays: [weekdayOf(yday)], material_id: book.id })).data;
   assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: routine.id })).status, 200);
-  const monday = addDays(classDate, -1);
-  const mondayTask = (await c.get('/api/tasks')).data.find((task) =>
-    task.routine_id === routine.id && task.material_id === book.id && task.due_date.slice(0, 10) === monday
-  );
-  assert.ok(mondayTask, 'Monday repeating task exists before Tuesday academy class');
+  // The slot the schedule made the day before the class.
+  const slot = (await pool.query(`INSERT INTO tasks(id,user_id,title,due_date,material_id,material_ids,routine_id,all_day,created_at,updated_at)
+    SELECT gen_random_uuid(), user_id, '영어 반복 숙제 · 전국연합 영어', $2, id, ARRAY[id], $3, true, now(), now() FROM materials WHERE id=$1 RETURNING id`, [book.id, yday, routine.id])).rows[0];
   const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
-  assert.equal(hw.academy_name, '화요일 영어학원');
-  assert.equal(hw.fill?.id, mondayTask.id, 'scanner finds Monday task linked to Tuesday academy');
-  assert.equal(hw.can_enter_next, true);
-  const assigned = await c.post(`/api/materials/${book.id}/homework`, {
-    page_from: 1, page_to: 20, prompt_key: hw.prompt_key,
-  });
+  assert.equal(hw.academy_name, '오늘 영어학원');
+  assert.equal(hw.ask, true);
+  assert.equal(hw.fill?.id, slot.id, 'scanner finds the slot made the day before the class');
+  const assigned = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 20, prompt_key: hw.prompt_key });
   assert.equal(assigned.status, 201);
-  assert.equal(assigned.data.id, mondayTask.id, 'assignment fills the Monday task instead of creating a Tuesday duplicate');
-  const task = (await c.get('/api/tasks')).data.find((item) => item.id === mondayTask.id);
-  assert.equal(task.material_page_to, 20);
-  assert.equal(task.due_date.slice(0, 10), monday, 'the repeating task keeps its own scheduled weekday');
+  assert.equal(assigned.data.id, slot.id, 'assignment fills that slot instead of creating a duplicate');
+  const again = await c.post(`/api/materials/${book.id}/homework`, { page_from: 21, page_to: 30, prompt_key: hw.prompt_key });
+  assert.equal(again.status, 400, 'one entry per class');
+  const after = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(after.prompt_done, true);
+  assert.equal(after.registered?.id, slot.id, 'the entered homework is shown for this class');
 
-  // Even when the range is already checked off, a scan before Tuesday's class
-  // must still show the linked homework title/range instead of a blank card.
-  assert.equal((await c.patch(`/api/tasks/${mondayTask.id}`, { completed: true })).status, 200);
-  const beforeClass = (await c.get(`/api/materials/${book.id}/homework`)).data;
-  assert.equal(beforeClass.academy_started, false);
-  assert.equal(beforeClass.prompt_done, true);
-  assert.equal(beforeClass.registered?.id, mondayTask.id);
-  assert.equal(beforeClass.registered?.material_page_to, 20);
-
-  // "숙제 없음" must close the linked Monday task even when it is still
-  // in the future relative to today but precedes Tuesday's academy class.
-  const academy2 = (await c.post('/api/recurring-events', {
-    title: '화요일 영어학원 2', category: '학원', weekday: 2, start_time: '20:00', end_time: '21:00',
-  })).data;
+  // 숙제 없음 closes the class even when the schedule made no slot, and the scan then starts studying.
+  const academy2 = (await c.post('/api/recurring-events', { title: '오늘 영어학원 2', category: '학원', weekday: weekdayOf(today), start_time: '00:00', end_time: '23:59' })).data;
   const book2 = (await c.post('/api/materials', { kind: 'book', title: '영어 보조 교재', pages_total: 100 })).data;
-  const routine2 = (await c.post('/api/tasks/routines', {
-    title: '영어 보조 반복 숙제', weekdays: [1], material_id: book2.id,
-  })).data;
+  const routine2 = (await c.post('/api/tasks/routines', { title: '영어 보조 반복 숙제', weekdays: [weekdayOf(addDays(today, 3))], material_id: book2.id })).data;
   assert.equal((await c.put(`/api/materials/academy-links/${academy2.id}`, { routine_id: routine2.id })).status, 200);
   const hw2 = (await c.get(`/api/materials/${book2.id}/homework`)).data;
-  const mondayTask2 = hw2.fill;
-  assert.ok(mondayTask2);
+  assert.equal(hw2.ask, true);
   const none = await c.post(`/api/materials/${book2.id}/homework/none`, { prompt_key: hw2.prompt_key });
-  assert.equal(none.status, 200, 'future Monday routine item can be closed for Tuesday academy');
-  const closed2 = (await c.get('/api/tasks')).data.find((item) => item.id === mondayTask2.id);
-  assert.equal(closed2.completed, true);
-  assert.match(closed2.title, /숙제 없음$/);
+  assert.equal(none.status, 200);
+  assert.equal(none.data.prompt_done, true);
+  assert.equal(none.data.no_homework, true);
+  assert.equal(none.data.ask, false);
+  const future = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === routine2.id);
+  assert.ok(future.every((t) => !t.completed), "the next class's slot is not touched");
+  const res = (await c.post('/api/materials/resolve', { code: book2.code, autostart: true })).data;
+  assert.ok(res.started, 'after 숙제 없음 the next scan starts studying');
 });
 
 test('반복 숙제 with several books: one task per book each day, each filled in by scanning its own book', async () => {

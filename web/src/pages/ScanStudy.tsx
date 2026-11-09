@@ -57,8 +57,8 @@ type Client = {
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' | 'assign' }) => Promise<unknown>;
   resolve: (code: string, opts: { autostart?: boolean; skipSupply?: boolean }) => Promise<Resolved>;
 };
-type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null; material_range?: string | null };
-type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean };
+type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null; material_range?: string | null; completed?: boolean };
+type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean; no_homework?: boolean };
 type DueSupply = { id: string; title: string; subject: string; day: string; kind: 'material' | 'folder'; location?: string; supply?: string; total?: number; done?: number };
 
 /** Signed in: the normal API. With the secret link: one POST per action to /calendar/feed/<token>.scan, no sign-in. */
@@ -643,13 +643,19 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   }
   // This class's homework is done (or nothing to do): a quiet status, never a new form.
   if (hw.prompt_done && !open) {
+    if (hw.no_homework) return (
+      <div className="hw-card is-open">
+        <span className="hw-card__tag">{hw.academy_name ?? '숙제'}</span>
+        <b>이번 수업은 숙제 없음</b>
+      </div>
+    );
     if (hw.registered) {
       const range = rangeOf(hw.registered);
       return (
         <div className="hw-card is-open">
-          <span className="hw-card__tag">숙제 완료{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
+          <span className="hw-card__tag">{hw.registered.completed ? '숙제 완료' : '이번 숙제'}{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
           <b>{hw.registered.title}</b>
-          {range && <small>마친 범위 · {range}</small>}
+          {range && <small>{hw.registered.completed ? '마친 범위' : '해야 할 범위'} · {range}</small>}
         </div>
       );
     }
@@ -750,7 +756,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       {isBook && <button type="button" className="hw-add-range" disabled={!to.trim()} onClick={addRange}>범위 추가</button>}
       <input className="input" value={note} maxLength={120} placeholder={isBook ? '메모' : '숙제 내용'} onChange={(e) => setNote(e.target.value)} />
       <button className="btn btn-primary btn-block" disabled={busy || saved || (!to.trim() && !note.trim() && !extra.length)}><MorphLabel state={busy ? 'loading' : saved ? 'done' : 'idle'}>숙제 저장</MorphLabel></button>
-      {fill && !saved && <button type="button" className="btn btn-ghost btn-block" onClick={async () => {
+      {hw.prompt_key && hw.ask && !saved && <button type="button" className="btn btn-ghost btn-block" disabled={busy} onClick={async () => {
         const h = await run(() => client.noHomework(item.id, hw.prompt_key ?? undefined));
         if (h) {
           navigator.vibrate?.(20); qc.setQueryData(['material-homework', item.id], h); for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
