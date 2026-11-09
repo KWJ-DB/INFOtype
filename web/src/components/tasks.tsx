@@ -16,7 +16,7 @@ export function useInvalidateTime() {
   const qc = useQueryClient();
   // Refreshing the lists happens in the background: a save closes its dialog right away instead of waiting for the big week view to reload.
   return () => {
-    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'materials', 'materials-today', 'material-tasks', 'homework-overview'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'materials', 'materials-today', 'material-tasks', 'homework-overview', 'planner'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
     return Promise.resolve();
   };
 }

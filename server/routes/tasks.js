@@ -1,5 +1,6 @@
 // @ts-check
 import { Router } from 'express';
+import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, todayKST } from '../lib/dates.js';
@@ -68,6 +69,12 @@ router.get('/', async (req, res) => {
   if (req.query.open === '1') where += ' AND completed=false';
   if (typeof req.query.project === 'string') where += ` AND project_id = $${params.push(req.query.project)}`;
   res.json(await many(`SELECT * FROM tasks WHERE ${where} ORDER BY abs(due_date - (now() AT TIME ZONE 'Asia/Seoul')::date), due_date, start_time NULLS LAST, created_at LIMIT 1000`, params));
+});
+
+// Other open devices (planner, pad, phone) refresh as soon as something here changes.
+router.use((req, res, next) => {
+  if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400 && req.session?.userId) emit(req.session.userId, { type: 'changed' }); });
+  next();
 });
 
 router.post('/', async (req, res) => {

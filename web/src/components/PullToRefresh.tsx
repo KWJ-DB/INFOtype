@@ -24,7 +24,7 @@ export function PullToRefresh() {
     const blocked = (t: EventTarget | null) => {
       const el = t as HTMLElement | null;
       if (inScroller(el)) return true;
-      return !!el?.closest?.('.dialog, .search-palette, input, textarea, select, video, canvas, [data-no-ptr], .week-scroll, .task.is-swiping')
+      return !!el?.closest?.('.dialog, .search-palette, input, textarea, select, video, canvas, [data-no-ptr], .pl, .week-scroll, .task.is-swiping')
         || !!document.querySelector('.dialog, .scan-camera, .omr-cam');
     };
     const set = (v: number) => { pullRef.current = v; setPull(v); };

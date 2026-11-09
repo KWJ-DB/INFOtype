@@ -127,7 +127,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
     let wait = FAST;
     // Live push: the server sends every change the moment it happens (one long request instead of polling).
     let es: EventSource | null = null;
-    const refreshAll = () => { for (const k of ['material-active', 'material-homework', 'homework-overview', 'tasks', 'dashboard', 'study', 'materials-today']) void qc.invalidateQueries({ queryKey: [k] }); };
+    const refreshAll = () => { for (const k of ['material-active', 'material-homework', 'homework-overview', 'tasks', 'dashboard', 'study', 'materials-today', 'planner']) void qc.invalidateQueries({ queryKey: [k] }); };
     const openLive = () => {
       if (es || typeof EventSource === 'undefined' || document.hidden) return;
       es = new EventSource(token ? `/calendar/feed/${token}.events` : '/api/animations/stream', { withCredentials: !token });
@@ -169,7 +169,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
         wait = FAST;
         // Something happened on the other device (iPad ↔ phone): a sitting started or ended, homework was
         // written down or finished. Refresh exactly what that changes, right away.
-        for (const k of ['material-active', 'material-homework', 'homework-overview', 'tasks', 'dashboard', 'study', 'materials-today']) void qc.invalidateQueries({ queryKey: [k] });
+        for (const k of ['material-active', 'material-homework', 'homework-overview', 'tasks', 'dashboard', 'study', 'materials-today', 'planner']) void qc.invalidateQueries({ queryKey: [k] });
       } else wait = Math.min(SLOW, Math.round(wait * 1.5));
       for (const event of data.events ?? []) {
         // The event listener owns deduplication; the same event is not replayed locally.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStroke } from 'perfect-freehand';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Eraser, Hand, Highlighter, Keyboard, PenLine, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Eraser, Hand, Highlighter, Keyboard, PenLine, Redo2, Undo2, X } from 'lucide-react';
 import { get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, nowMinutesKST, todayKST, weekdayOf } from '../lib/format';
@@ -23,7 +23,9 @@ type Day = {
   mood: number | null; reflection: string; tasks: PTask[]; sessions: Session[];
   ddays: { id: string; title: string; date: string }[]; recent_subjects: string[]; study_minutes: number;
 };
-type Tool = 'pen' | 'eraser' | 'hl';
+type Tool = 'pen' | 'marker' | 'eraser' | 'hl';
+type InkApi = { set: (s: Stroke[], record?: boolean) => void; get: () => Stroke[] };
+type SBlock = { kind: string; id: string; title: string; start: number | null; end: number | null; category?: string; cancelled?: boolean };
 
 const START = 6 * 60;
 const END = 30 * 60;
@@ -31,6 +33,9 @@ const STEP = 10;
 const LINES = 16;
 const PENS = ['#1c1c1e', '#3563e9', '#e5484d'];
 const SIZES = [2.2, 4];
+const MARKERS = ['#ffd43b', '#8ce99a', '#74c0fc'];
+/** Highlighter ink is stored as an 8-digit colour (with alpha); it lies flat and under the pen. */
+const isMarker = (c: string) => c.length === 9;
 const PRESETS = [
   '#1c1c1e', '#48484a', '#8e8e93', '#c7c7cc', '#ffffff', '#5b3a29',
   '#1d3a8a', '#3563e9', '#4f9cf9', '#7cc4f8', '#0f766e', '#34a37a',
@@ -118,23 +123,60 @@ export default function Planner() {
   const [slot, setSlot] = useState(0);
   const color = pens[slot] ?? PENS[0];
   const [size, setSize] = useState(SIZES[0]);
+  const [markers, setMarkers] = useState<string[]>(() => readPref('pl.markers', MARKERS));
+  const [mslot, setMslot] = useState(0);
+  const redo = useRef<{ date: string; strokes: Stroke[] }[]>([]);
   const [hls, setHls] = useState<Hl[]>(() => readPref('pl.hl', DEFAULT_HL));
   const [hl, setHl] = useState(0);
   const [typing, setTyping] = useState(false);
   const [fingerDraw, setFingerDraw] = useState(false);
   const [dateColor, setDateColor] = useState<string>(() => readPref('pl.dateColor', '#d64545'));
-  const [pop, setPop] = useState<{ kind: 'pen' | 'date' | 'hl'; x: number; y: number } | null>(null);
+  const [pop, setPop] = useState<{ kind: 'pen' | 'marker' | 'date' | 'hl'; x: number; y: number } | null>(null);
   const undo = useRef<{ date: string; strokes: Stroke[] }[]>([]);
   const [, bump] = useState(0);
-  const inkApi = useRef<Record<string, (s: Stroke[], record?: boolean) => void>>({});
+  const inkApi = useRef<Record<string, InkApi>>({});
 
   const go = (to: string) => { if (to === date) return; setTurn(to > date ? 'next' : 'prev'); setDate(to); };
   useEffect(() => { if (!turn) return; const t = window.setTimeout(() => setTurn(null), 420); return () => window.clearTimeout(t); }, [turn, date]);
   // A swipe across the paper with one finger turns the page.
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
 
-  const pen = { tool, color, size, fingerDraw };
-  const pushUndo = useCallback((d: string, prev: Stroke[]) => { undo.current.push({ date: d, strokes: prev }); if (undo.current.length > 80) undo.current.shift(); bump((n) => n + 1); }, []);
+  const pen = tool === 'marker' ? { tool, color: `${markers[mslot] ?? MARKERS[0]}66`, size: 9, fingerDraw } : { tool, color, size, fingerDraw };
+  const doUndo = useCallback(() => {
+    const last = undo.current.pop();
+    if (!last) return;
+    const api = inkApi.current[last.date];
+    if (api) { redo.current.push({ date: last.date, strokes: api.get() }); api.set(last.strokes, false); }
+    bump((n) => n + 1);
+  }, []);
+  const doRedo = useCallback(() => {
+    const next = redo.current.pop();
+    if (!next) return;
+    const api = inkApi.current[next.date];
+    if (api) { undo.current.push({ date: next.date, strokes: api.get() }); api.set(next.strokes, false); }
+    bump((n) => n + 1);
+  }, []);
+  // Two fingers tapped together undo, three redo, the way note apps do it (web pages cannot hear the Pencil's own double-tap or squeeze).
+  useEffect(() => {
+    let tap: { n: number; at: number; x: number; y: number; moved: boolean } | null = null;
+    const fingers = (e: TouchEvent) => [...e.touches].filter((t) => (t as Touch & { touchType?: string }).touchType !== 'stylus');
+    const start = (e: TouchEvent) => {
+      const f = fingers(e);
+      if (f.length >= 2) tap = { n: Math.max(tap?.n ?? 0, f.length), at: tap?.at ?? Date.now(), x: f[0].clientX, y: f[0].clientY, moved: false };
+    };
+    const move = (e: TouchEvent) => { const f = fingers(e); if (tap && f[0] && Math.hypot(f[0].clientX - tap.x, f[0].clientY - tap.y) > 12) tap.moved = true; };
+    const end = (e: TouchEvent) => {
+      if (!tap || fingers(e).length) return;
+      const t = tap; tap = null;
+      if (t.moved || Date.now() - t.at > 350) return;
+      if (t.n === 2) doUndo(); else if (t.n >= 3) doRedo();
+    };
+    window.addEventListener('touchstart', start, { passive: true });
+    window.addEventListener('touchmove', move, { passive: true });
+    window.addEventListener('touchend', end);
+    return () => { window.removeEventListener('touchstart', start); window.removeEventListener('touchmove', move); window.removeEventListener('touchend', end); };
+  }, [doUndo, doRedo]);
+  const pushUndo = useCallback((d: string, prev: Stroke[]) => { undo.current.push({ date: d, strokes: prev }); if (undo.current.length > 80) undo.current.shift(); redo.current = []; bump((n) => n + 1); }, []);
   const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl', next); };
   const pages = [date];
 
@@ -158,14 +200,19 @@ export default function Planner() {
             </button>
           ))}
           {tool === 'pen' && SIZES.map((s) => <button type="button" key={s} aria-label={s === SIZES[0] ? '가는 펜' : '굵은 펜'} aria-pressed={size === s} className={`pl-size${size === s ? ' on' : ''}`} onClick={() => setSize(s)}><i style={{ width: s * 2.4, height: s * 2.4 }} /></button>)}
+          <button type="button" aria-label="형광펜" aria-pressed={tool === 'marker'} className={tool === 'marker' ? 'on' : ''} onClick={() => setTool('marker')}><Highlighter /></button>
+          {tool === 'marker' && markers.map((c, i) => (
+            <button type="button" key={`m${i}`} aria-label={mslot === i ? '이 형광펜 색 바꾸기' : '형광펜 색'} aria-pressed={mslot === i} className={`pl-swatch is-marker${mslot === i ? ' on' : ''}`}
+              onClick={(e) => { if (mslot === i) { const r = e.currentTarget.getBoundingClientRect(); setPop({ kind: 'marker', x: r.right + 10, y: r.top - 20 }); } else setMslot(i); }}>
+              <i style={{ background: c }} />
+            </button>
+          ))}
           <button type="button" aria-label="지우개" aria-pressed={tool === 'eraser'} className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')}><Eraser /></button>
-          <button type="button" aria-label="형광펜으로 시간 칠하기" aria-pressed={tool === 'hl'} className={tool === 'hl' ? 'on' : ''} onClick={() => setTool('hl')}><Highlighter /></button>
+          <button type="button" aria-label="시간 칠하기" aria-pressed={tool === 'hl'} className={tool === 'hl' ? 'on' : ''} onClick={() => setTool('hl')}><Clock /></button>
         </div>
         <div className="pl-rail__group">
-          <button type="button" aria-label="되돌리기" disabled={!undo.current.length} onClick={() => {
-            const last = undo.current.pop(); bump((n) => n + 1);
-            if (last) inkApi.current[last.date]?.(last.strokes, false);
-          }}><Undo2 /></button>
+          <button type="button" aria-label="되돌리기" disabled={!undo.current.length} onClick={doUndo}><Undo2 /></button>
+          <button type="button" aria-label="다시 하기" disabled={!redo.current.length} onClick={doRedo}><Redo2 /></button>
           <button type="button" aria-label="키보드로 쓰기" aria-pressed={typing} className={typing ? 'on' : ''} onClick={() => setTyping(!typing)}><Keyboard /></button>
           <button type="button" aria-label="손가락으로 쓰기" aria-pressed={fingerDraw} className={fingerDraw ? 'on' : ''} onClick={() => setFingerDraw(!fingerDraw)}><Hand /></button>
         </div>
@@ -182,12 +229,13 @@ export default function Planner() {
         </div>
       )}
       {pop && (
-        <ColorPop value={pop.kind === 'pen' ? color : pop.kind === 'date' ? dateColor : hls[hl]?.color ?? '#8fd3c7'} at={pop} onClose={() => setPop(null)}
+        <ColorPop value={pop.kind === 'pen' ? color : pop.kind === 'marker' ? markers[mslot] : pop.kind === 'date' ? dateColor : hls[hl]?.color ?? '#8fd3c7'} at={pop} onClose={() => setPop(null)}
           name={pop.kind === 'hl' ? hls[hl]?.name : undefined}
           onRename={pop.kind === 'hl' ? (name) => saveHls(hls.map((h, i) => (i === hl ? { ...h, name } : h))) : undefined}
           onDelete={pop.kind === 'hl' && hls.length > 1 ? () => { saveHls(hls.filter((_, i) => i !== hl)); setHl(0); setPop(null); } : undefined}
           onPick={(c) => {
             if (pop.kind === 'pen') { const next = pens.map((x, i) => (i === slot ? c : x)); setPens(next); writePref('pl.pens', next); setPop(null); }
+            else if (pop.kind === 'marker') { const next = markers.map((x, i) => (i === mslot ? c : x)); setMarkers(next); writePref('pl.markers', next); setPop(null); }
             else if (pop.kind === 'date') { setDateColor(c); writePref('pl.dateColor', c); setPop(null); }
             else saveHls(hls.map((h, i) => (i === hl ? { ...h, color: c } : h)));
           }} />
@@ -209,7 +257,7 @@ export default function Planner() {
               hls={hls} hl={tool === 'hl' ? hls[hl] ?? null : null} dateColor={dateColor}
               className=""
               onDateColor={(x, y) => setPop({ kind: 'date', x, y })}
-              registerInk={(fn) => { inkApi.current[d] = fn; }} pushUndo={pushUndo} />
+              registerInk={(api) => { inkApi.current[d] = api; }} pushUndo={pushUndo} />
           ))}
         </div>
       </Zoom>
@@ -281,11 +329,12 @@ function Zoom({ children }: { children: React.ReactNode }) {
 }
 
 /* Paper with an ink layer ---------------------------------------------------------------- */
-function strokePath(points: number[][], w: number, scale: number) {
-  const outline = getStroke(points.map(([x, y, p]) => [x * scale, y * scale, (p ?? 50) / 100]), {
-    size: w * scale * 2.2, thinning: 0.55, smoothing: 0.6, streamline: 0.45,
-    simulatePressure: points.every((p) => p[2] == null || p[2] === 50),
-  });
+function strokePath(points: number[][], w: number, scale: number, flat = false) {
+  const real = points.some((p) => p[2] != null && p[2] !== 50);
+  const outline = getStroke(points.map(([x, y, p]) => [x * scale, y * scale, (p ?? 50) / 100]), flat
+    ? { size: w * scale * 2.2, thinning: 0, smoothing: 0.5, streamline: 0.55, simulatePressure: false, start: { cap: false }, end: { cap: false } }
+    // Apple Pencil pressure drives the width: a light touch draws thin, pressing harder draws thick.
+    : { size: w * scale * 2.6, thinning: real ? 0.72 : 0.5, smoothing: 0.62, streamline: 0.42, easing: (t: number) => Math.sin((t * Math.PI) / 2), simulatePressure: !real });
   if (!outline.length) return null;
   const path = new Path2D();
   path.moveTo(outline[0][0], outline[0][1]);
@@ -315,10 +364,11 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const scale = w / 1000;
-    for (const s of [...(erasing.current ?? strokesRef.current), ...(live.current ? [live.current] : [])]) {
-      const path = strokePath(s.p, s.w, scale);
-      if (path) { ctx.fillStyle = s.c; ctx.fill(path); }
-    }
+    const all = [...(erasing.current ?? strokesRef.current), ...(live.current ? [live.current] : [])];
+    ctx.globalCompositeOperation = 'multiply';
+    for (const s of all) if (isMarker(s.c)) { const path = strokePath(s.p, s.w, scale, true); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
+    ctx.globalCompositeOperation = 'source-over';
+    for (const s of all) if (!isMarker(s.c)) { const path = strokePath(s.p, s.w, scale); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
   }, []);
   useLayoutEffect(() => { draw(); }, [strokes, draw]);
   useEffect(() => {
@@ -407,12 +457,12 @@ function MarkBox({ mark, onTap, auto }: { mark: Mark; onTap?: () => void; auto?:
 function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateColor, className, onDateColor, registerInk, pushUndo }: {
   date: string; today: string; pen: { tool: Tool; color: string; size: number; fingerDraw: boolean }; typing: boolean; subjects: string[]; resetHour: number;
   hls: Hl[]; hl: Hl | null; dateColor: string; className: string; onDateColor: (x: number, y: number) => void;
-  registerInk: (fn: (s: Stroke[], record?: boolean) => void) => void; pushUndo: (date: string, prev: Stroke[]) => void;
+  registerInk: (api: InkApi) => void; pushUndo: (date: string, prev: Stroke[]) => void;
 }) {
   const run = useAction();
   const qc = useQueryClient();
   const key = useMemo(() => ['planner', date], [date]);
-  const q = useQuery({ queryKey: key, queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 15_000 });
+  const q = useQuery({ queryKey: key, queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 0, refetchOnWindowFocus: true });
   const d = q.data;
   const save = useCallback(async (body: Partial<Pick<Day, 'goal' | 'plan' | 'marks' | 'lines' | 'mood' | 'reflection'>>) => {
     qc.setQueryData<Day>(key, (old) => (old ? { ...old, ...body } : old));
@@ -426,18 +476,20 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
     window.clearTimeout(inkTimer.current);
     inkTimer.current = window.setTimeout(() => { void run(() => put(`/api/planner/${date}`, { ink: { left: strokes } })); }, 900);
   }, [qc, key, run, date, pushUndo]);
-  useEffect(() => { registerInk(setInk); }, [registerInk, setInk]);
+  useEffect(() => { registerInk({ set: setInk, get: () => qc.getQueryData<Day>(key)?.ink?.left ?? [] }); }, [registerInk, setInk, qc, key]);
+  const sched = useQuery({ queryKey: ['week', date, 1, true], queryFn: () => get<{ days: { blocks: SBlock[] }[] }>(`/api/schedule/week?from=${date}&days=1&external=1`), staleTime: 60_000 });
+  const blocks = sched.data?.days?.[0]?.blocks ?? [];
 
   if (!d) return <div className={`pl-page ${className}`}><div className="pl-sheet"><Skeleton h={500} /></div></div>;
   return (
     <Paper strokes={d.ink.left ?? []} pen={pen} onInk={setInk} className={className}>
-      <DaySheet key={date} d={d} date={date} today={today} typing={typing} subjects={subjects} resetHour={resetHour} hls={hls} hl={hl} dateColor={dateColor} onDateColor={onDateColor} save={save} />
+      <DaySheet key={date} d={d} blocks={blocks} date={date} today={today} typing={typing} subjects={subjects} resetHour={resetHour} hls={hls} hl={hl} dateColor={dateColor} onDateColor={onDateColor} save={save} />
     </Paper>
   );
 }
 
-function DaySheet({ d, date, today, typing, subjects, resetHour, hls, hl, dateColor, onDateColor, save }: {
-  d: Day; date: string; today: string; typing: boolean; subjects: string[]; resetHour: number; hls: Hl[]; hl: Hl | null;
+function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl, dateColor, onDateColor, save }: {
+  d: Day; blocks: SBlock[]; date: string; today: string; typing: boolean; subjects: string[]; resetHour: number; hls: Hl[]; hl: Hl | null;
   dateColor: string; onDateColor: (x: number, y: number) => void; save: (b: Partial<Day>) => Promise<void>;
 }) {
   const run = useAction();
@@ -563,7 +615,7 @@ function DaySheet({ d, date, today, typing, subjects, resetHour, hls, hl, dateCo
               const auto = Boolean(t.routine_id && t.material_page_to != null);
               const c = colorOf(t.category);
               return (
-                <li key={t.id} className={`is-${taskMark(t) || 'none'}`}>
+                <li key={t.id} className={`is-${taskMark(t) || 'none'}${t.title.length > 15 ? ' is-long' : ''}`}>
                   <span className="pl-task__cat">{t.category && t.category !== '할 일' ? t.category : ''}</span>
                   <span className="pl-task__text"><mark style={{ '--hc': c } as React.CSSProperties}>{t.title}</mark></span>
                   {auto ? <MarkBox mark={taskMark(t)} auto /> : <MarkBox mark={taskMark(t)} onTap={() => void stepTask(t)} />}
@@ -587,6 +639,17 @@ function DaySheet({ d, date, today, typing, subjects, resetHour, hls, hl, dateCo
         <div className="pl-time">
           <span className="pl-cap">TIMETABLE</span>
           <div ref={grid} className={`pl-tt${hl ? ' is-painting' : ''}`} data-hit={hl ? '' : undefined} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+            {blocks.filter((b) => b.start != null && b.end != null && b.kind !== 'task' && !b.cancelled).map((b) => {
+              const s0 = Math.max(START, b.start! < resetHour * 60 ? b.start! + 1440 : b.start!);
+              const e0 = Math.min(END, b.end! < resetHour * 60 ? b.end! + 1440 : b.end! <= b.start! ? b.end! + 1440 : b.end!);
+              if (e0 <= s0) return null;
+              const meal = b.kind === 'meal' || b.kind === 'lunch';
+              return (
+                <span key={`${b.kind}-${b.id}`} className={`pl-tt__ev${meal ? ' is-meal' : ''}`} style={{ top: `${((s0 - START) / (END - START)) * 100}%`, height: `${((e0 - s0) / (END - START)) * 100}%`, '--c': colorOf(b.title) } as React.CSSProperties} aria-label={`${b.title} 일정`}>
+                  {meal ? <><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></> : <b>{b.title}</b>}
+                </span>
+              );
+            })}
             {hours.map((h) => (
               <div key={h} className="pl-tt__row">
                 <span className="pl-tt__hour">{((Math.floor(h / 60) + 11) % 12) + 1}</span>
