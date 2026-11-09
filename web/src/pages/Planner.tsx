@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStroke } from 'perfect-freehand';
-import { ChevronLeft, ChevronRight, Eraser, Hand, Highlighter, Keyboard, PenLine, Undo2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eraser, Hand, Highlighter, Image as ImageIcon, Keyboard, PenLine, Undo2 } from 'lucide-react';
 import { get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, nowMinutesKST, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
@@ -30,6 +30,57 @@ const STEP = 10;
 const LINES = 15;
 const PENS = ['#1c1c1e', '#3563e9', '#e5484d'];
 const SIZES = [2.2, 4];
+const PRESETS = [
+  '#1c1c1e', '#48484a', '#8e8e93', '#c7c7cc', '#ffffff', '#5b3a29',
+  '#1d3a8a', '#3563e9', '#4f9cf9', '#7cc4f8', '#0f766e', '#34a37a',
+  '#7dc67a', '#c7d94a', '#f5c13b', '#f08c2e', '#e5484d', '#d6336c',
+  '#f28bb1', '#9b5de5', '#6c4ab6', '#b197fc', '#a47148', '#d4a373',
+];
+function readPref<T>(k: string, fallback: T): T {
+  try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; }
+}
+function writePref(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage off */ } }
+
+/** GoodNotes-style colour picker: presets, your own colours, and a custom one. */
+function ColorPop({ value, at, onPick, onClose }: { value: string; at: { x: number; y: number }; onPick: (c: string) => void; onClose: () => void }) {
+  const [mine, setMine] = useState<string[]>(() => readPref('pl.myColors', []));
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    window.addEventListener('pointerdown', off, true);
+    return () => window.removeEventListener('pointerdown', off, true);
+  }, [onClose]);
+  const left = Math.min(Math.max(12, at.x), window.innerWidth - 292);
+  const top = Math.min(Math.max(12, at.y), window.innerHeight - 300);
+  return (
+    <div ref={ref} className="pl-pop" style={{ left, top }} role="dialog" aria-label="색 고르기">
+      <div className="pl-pop__grid">
+        {PRESETS.map((c) => <button type="button" key={c} aria-label={c} className={c === value ? 'on' : ''} style={{ background: c }} onClick={() => onPick(c)} />)}
+      </div>
+      <div className="pl-pop__mine">
+        {mine.map((c) => <button type="button" key={c} aria-label={c} className={c === value ? 'on' : ''} style={{ background: c }} onClick={() => onPick(c)} />)}
+        <label className="pl-pop__add" aria-label="내 색 추가">
+          <input type="color" defaultValue={value} onChange={(e) => {
+            const c = e.target.value;
+            const next = [c, ...mine.filter((x) => x !== c)].slice(0, 11);
+            setMine(next); writePref('pl.myColors', next); onPick(c);
+          }} />
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M12 6v12M6 12h12" /></svg>
+        </label>
+      </div>
+    </div>
+  );
+}
+
+const BACKGROUNDS = [
+  { id: 'plain', name: '기본' },
+  { id: 'desk', name: '책상' },
+  { id: 'cafe', name: '카페 테이블' },
+  { id: 'library', name: '도서관' },
+  { id: 'linen', name: '린넨' },
+] as const;
+type Bg = typeof BACKGROUNDS[number]['id'];
+
 const hmShort = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 
 function dayMinute(iso: string, resetHour: number) {
@@ -56,7 +107,17 @@ export default function Planner() {
   const today = todayKST();
   const [date, setDate] = useState(today);
   const [tool, setTool] = useState<Tool>('pen');
-  const [color, setColor] = useState(PENS[0]);
+  const [pens, setPens] = useState<string[]>(() => readPref('pl.pens', PENS));
+  const [slot, setSlot] = useState(0);
+  const color = pens[slot] ?? PENS[0];
+  const [dateColor, setDateColor] = useState<string>(() => readPref('pl.dateColor', '#1c1c1e'));
+  const [pop, setPop] = useState<{ kind: 'pen' | 'date'; x: number; y: number } | null>(null);
+  const [bg, setBg] = useState<Bg>(() => readPref<Bg>('pl.bg', 'desk'));
+  const [bgOpen, setBgOpen] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    document.documentElement.dataset.plbg = bg;
+    return () => { delete document.documentElement.dataset.plbg; };
+  }, [bg]);
   const [size, setSize] = useState(SIZES[0]);
   const [label, setLabel] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
@@ -97,7 +158,12 @@ export default function Planner() {
         </div>
         <div className="pl-rail__group">
           <button type="button" aria-label="펜" aria-pressed={tool === 'pen'} className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')}><PenLine /></button>
-          {tool === 'pen' && PENS.map((c) => <button type="button" key={c} aria-label="펜 색" aria-pressed={color === c} className={`pl-swatch${color === c ? ' on' : ''}`} onClick={() => setColor(c)}><i style={{ background: c }} /></button>)}
+          {tool === 'pen' && pens.map((c, i) => (
+            <button type="button" key={i} aria-label={slot === i ? '이 펜 색 바꾸기' : '펜 색'} aria-pressed={slot === i} className={`pl-swatch${slot === i ? ' on' : ''}`}
+              onClick={(e) => { if (slot === i) { const r = e.currentTarget.getBoundingClientRect(); setPop({ kind: 'pen', x: r.right + 10, y: r.top - 20 }); } else setSlot(i); }}>
+              <i style={{ background: c }} />
+            </button>
+          ))}
           {tool === 'pen' && SIZES.map((s) => <button type="button" key={s} aria-label={s === SIZES[0] ? '가는 펜' : '굵은 펜'} aria-pressed={size === s} className={`pl-size${size === s ? ' on' : ''}`} onClick={() => setSize(s)}><i style={{ width: s * 2.4, height: s * 2.4 }} /></button>)}
           <button type="button" aria-label="지우개" aria-pressed={tool === 'eraser'} className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')}><Eraser /></button>
           <button type="button" aria-label="형광펜으로 시간 칠하기" aria-pressed={tool === 'hl'} className={tool === 'hl' ? 'on' : ''} onClick={() => setTool('hl')}><Highlighter /></button>
@@ -109,6 +175,7 @@ export default function Planner() {
           }}><Undo2 /></button>
           <button type="button" aria-label="키보드로 쓰기" aria-pressed={typing} className={typing ? 'on' : ''} onClick={() => setTyping(!typing)}><Keyboard /></button>
           <button type="button" aria-label="손가락으로 쓰기" aria-pressed={fingerDraw} className={fingerDraw ? 'on' : ''} onClick={() => setFingerDraw(!fingerDraw)}><Hand /></button>
+          <button type="button" aria-label="배경" aria-pressed={Boolean(bgOpen)} className={bgOpen ? 'on' : ''} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBgOpen(bgOpen ? null : { x: r.right + 10, y: r.top - 150 }); }}><ImageIcon /></button>
         </div>
       </aside>
       {tool === 'hl' && (
@@ -118,20 +185,116 @@ export default function Planner() {
           ))}
         </div>
       )}
+      {pop && (
+        <ColorPop value={pop.kind === 'pen' ? color : dateColor} at={pop} onClose={() => setPop(null)} onPick={(c) => {
+          if (pop.kind === 'pen') { const next = pens.map((x, i) => (i === slot ? c : x)); setPens(next); writePref('pl.pens', next); }
+          else { setDateColor(c); writePref('pl.dateColor', c); }
+          setPop(null);
+        }} />
+      )}
+      {bgOpen && (
+        <BgPop at={bgOpen} value={bg} onClose={() => setBgOpen(null)} onPick={(b) => { setBg(b); writePref('pl.bg', b); setBgOpen(null); }} />
+      )}
+      <Zoom>
       <div className="pl-book">
         {!d ? (
           <><div className="pl-page"><Skeleton h={600} /></div><div className="pl-page"><Skeleton h={600} /></div></>
         ) : (
           <>
             <Paper side="left" strokes={d.ink.left ?? []} pen={pen} onInk={setInk}>
-              <LeftPage key={`l-${date}`} d={d} date={date} today={today} typing={typing} subjects={settings.subjects} save={save} />
+              <LeftPage key={`l-${date}`} d={d} date={date} today={today} typing={typing} subjects={settings.subjects} save={save} dateColor={dateColor} onDateColor={(x, y) => setPop({ kind: 'date', x, y })} />
             </Paper>
+            <span className="pl-spiral" aria-hidden />
             <Paper side="right" strokes={d.ink.right ?? []} pen={pen} onInk={setInk}>
               <RightPage key={`r-${date}`} d={d} date={date} today={today} typing={typing} subjects={settings.subjects} resetHour={settings.dayResetHour ?? 4} tool={tool} label={label} save={save} />
             </Paper>
           </>
         )}
       </div>
+      </Zoom>
+    </div>
+  );
+}
+
+function BgPop({ at, value, onPick, onClose }: { at: { x: number; y: number }; value: Bg; onPick: (b: Bg) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('[aria-label="배경"]')) onClose(); };
+    window.addEventListener('pointerdown', off, true);
+    return () => window.removeEventListener('pointerdown', off, true);
+  }, [onClose]);
+  const left = Math.min(Math.max(12, at.x), window.innerWidth - 232);
+  const top = Math.min(Math.max(12, at.y), window.innerHeight - 330);
+  return (
+    <div ref={ref} className="pl-pop pl-bgpop" style={{ left, top }} role="radiogroup" aria-label="배경">
+      {BACKGROUNDS.map((b) => (
+        <button type="button" role="radio" aria-checked={value === b.id} key={b.id} className={value === b.id ? 'on' : ''} onClick={() => onPick(b.id)}>
+          <i className={`pl-bg-thumb is-${b.id}`} />{b.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Two fingers pinch the notebook in and out (only this page zooms); Ctrl + wheel on a computer. */
+function Zoom({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const [base, setBase] = useState<{ w: number; h: number } | null>(null);
+  const scaleRef = useRef(1); scaleRef.current = scale;
+  useLayoutEffect(() => {
+    const el = box.current; const content = inner.current?.firstElementChild as HTMLElement | null;
+    if (!el || !content) return;
+    const measure = () => setBase({ w: el.clientWidth, h: content.offsetHeight });
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(content);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    let start: { dist: number; scale: number; cx: number; cy: number; sl: number; st: number } | null = null;
+    const fingers = (e: TouchEvent) => [...e.touches].filter((t) => (t as Touch & { touchType?: string }).touchType !== 'stylus');
+    const onStart = (e: TouchEvent) => {
+      const f = fingers(e);
+      if (f.length !== 2) return;
+      const r = el.getBoundingClientRect();
+      start = { dist: Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY), scale: scaleRef.current, cx: (f[0].clientX + f[1].clientX) / 2 - r.left, cy: (f[0].clientY + f[1].clientY) / 2 - r.top, sl: el.scrollLeft, st: el.scrollTop };
+    };
+    const onMove = (e: TouchEvent) => {
+      const f = fingers(e);
+      if (!start || f.length !== 2) return;
+      e.preventDefault();
+      const dist = Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY);
+      const next = Math.min(3, Math.max(1, start.scale * (dist / start.dist)));
+      const k = next / start.scale;
+      setScale(next);
+      requestAnimationFrame(() => { el.scrollLeft = (start ? (start.sl + start.cx) * k - start.cx : el.scrollLeft); el.scrollTop = (start ? (start.st + start.cy) * k - start.cy : el.scrollTop); });
+    };
+    const onEnd = (e: TouchEvent) => { if (fingers(e).length < 2) start = null; };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setScale((s) => Math.min(3, Math.max(1, s * Math.exp(-e.deltaY / 200))));
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    // Safari's own page zoom stays off here; this notebook zooms by itself.
+    const noGesture = (e: Event) => e.preventDefault();
+    el.addEventListener('gesturestart', noGesture);
+    el.addEventListener('gesturechange', noGesture);
+    return () => { el.removeEventListener('gesturestart', noGesture); el.removeEventListener('gesturechange', noGesture); el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); el.removeEventListener('touchend', onEnd); el.removeEventListener('touchcancel', onEnd); el.removeEventListener('wheel', onWheel); };
+  }, []);
+  const zoomed = scale > 1.01 && base;
+  return (
+    <div ref={box} className={`pl-zoom${zoomed ? ' is-zoomed' : ''}`} onDoubleClick={(e) => { if (zoomed && (e.target as HTMLElement).closest('.pl-zoom')) setScale(1); }}>
+      <div ref={inner} className="pl-zoom__inner" style={zoomed ? { width: base.w * scale, height: base.h * scale } : undefined}>
+        <div style={zoomed ? { width: base.w, transform: `scale(${scale})`, transformOrigin: '0 0' } : undefined}>{children}</div>
+      </div>
+      {zoomed && <button type="button" className="pl-zoom__reset" onClick={() => setScale(1)}>{Math.round(scale * 100)}%</button>}
     </div>
   );
 }
@@ -258,7 +421,7 @@ function MarkBox({ mark, onTap, auto }: { mark: Mark; onTap?: () => void; auto?:
 }
 
 /* Left page: date, D-day, goal, to-do lines ------------------------------------------------ */
-function LeftPage({ d, date, today, typing, subjects, save }: { d: Day; date: string; today: string; typing: boolean; subjects: string[]; save: (b: Partial<Day>) => Promise<void> }) {
+function LeftPage({ d, date, today, typing, subjects, save, dateColor, onDateColor }: { d: Day; date: string; today: string; typing: boolean; subjects: string[]; save: (b: Partial<Day>) => Promise<void>; dateColor: string; onDateColor: (x: number, y: number) => void }) {
   const run = useAction();
   const qc = useQueryClient();
   const [goal, setGoal] = useState(d.goal);
@@ -291,8 +454,10 @@ function LeftPage({ d, date, today, typing, subjects, save }: { d: Day; date: st
   return (
     <div className="pl-sheet">
       <header className="pl-date">
-        <b>{Number(date.slice(5, 7))}.{date.slice(8, 10)}</b>
-        <span className={date === today ? 'is-today' : ''}>{WEEKDAYS[weekdayOf(date)]}</span>
+        <button type="button" data-hit className="pl-date__day" style={{ color: dateColor }} aria-label="날짜 색 바꾸기" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onDateColor(r.left, r.bottom + 8); }}>
+          <b>{date.slice(0, 4)}.{date.slice(5, 7)}.{date.slice(8, 10)}</b>
+          <span className={date === today ? 'is-today' : ''}>{WEEKDAYS[weekdayOf(date)]}</span>
+        </button>
         <span className="pl-dday">{d.ddays.slice(0, 2).map((x) => <em key={x.id}>{x.title} {dday(x.date, date)}</em>)}</span>
       </header>
       <div className="pl-goal">
@@ -402,7 +567,7 @@ function RightPage({ d, date, today, typing, subjects, resetHour, tool, label, s
   return (
     <div className="pl-sheet">
       <header className="pl-time-head">
-        <span><small>공부</small><b>{hmShort(d.study_minutes)}</b></span>
+        <span><small>순공시간</small><b>{hmShort(d.study_minutes)}</b></span>
         <span><small>계획</small><b>{hmShort(planned)}</b></span>
         <span className="pl-mood" role="radiogroup" aria-label="오늘 만족도">
           {[1, 2, 3, 4, 5].map((n) => (
