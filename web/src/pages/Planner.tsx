@@ -265,65 +265,92 @@ export default function Planner() {
   );
 }
 
-/** Two fingers pinch the notebook in and out (only this page zooms); Ctrl + wheel on a computer. */
+/**
+ * Two fingers pinch the notebook in and out and move it, like a photo (only this page zooms; Ctrl + wheel on a computer).
+ * The notebook always scrolls inside its own box, so zooming never makes the page jump.
+ */
 function Zoom({ children }: { children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-  const [base, setBase] = useState<{ w: number; h: number } | null>(null);
+  const [base, setBase] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [height, setHeight] = useState<number | null>(null);
   const scaleRef = useRef(1); scaleRef.current = scale;
   useLayoutEffect(() => {
-    const el = box.current; const content = inner.current?.firstElementChild as HTMLElement | null;
-    if (!el || !content) return;
-    const measure = () => setBase({ w: el.clientWidth, h: content.offsetHeight });
+    const el = box.current; const c = content.current;
+    if (!el || !c) return;
+    const measure = () => {
+      if (scaleRef.current === 1) setBase({ w: el.clientWidth, h: c.offsetHeight });
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const bar = window.matchMedia('(max-width: 1024px)').matches ? 92 : 12;
+      setHeight(Math.max(320, window.innerHeight - top - bar));
+    };
     measure();
-    const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(content);
-    return () => ro.disconnect();
+    const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(c);
+    window.addEventListener('resize', measure);
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure); };
   }, []);
   useEffect(() => {
     const el = box.current; if (!el) return;
-    let start: { dist: number; scale: number; cx: number; cy: number; sl: number; st: number } | null = null;
+    let g: { dist: number; scale: number; px: number; py: number } | null = null;
     const fingers = (e: TouchEvent) => [...e.touches].filter((t) => (t as Touch & { touchType?: string }).touchType !== 'stylus');
+    const mid = (f: Touch[]) => { const r = el.getBoundingClientRect(); return { x: (f[0].clientX + f[1].clientX) / 2 - r.left, y: (f[0].clientY + f[1].clientY) / 2 - r.top }; };
     const onStart = (e: TouchEvent) => {
       const f = fingers(e);
-      if (f.length !== 2) return;
-      const r = el.getBoundingClientRect();
-      start = { dist: Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY), scale: scaleRef.current, cx: (f[0].clientX + f[1].clientX) / 2 - r.left, cy: (f[0].clientY + f[1].clientY) / 2 - r.top, sl: el.scrollLeft, st: el.scrollTop };
+      if (f.length !== 2) { g = null; return; }
+      const m = mid(f);
+      // The point of the paper under the fingers, in unzoomed paper units.
+      g = { dist: Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY), scale: scaleRef.current, px: (el.scrollLeft + m.x) / scaleRef.current, py: (el.scrollTop + m.y) / scaleRef.current };
     };
     const onMove = (e: TouchEvent) => {
       const f = fingers(e);
-      if (!start || f.length !== 2) return;
+      if (!g || f.length !== 2) return;
       e.preventDefault();
       const dist = Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY);
-      const next = Math.min(3, Math.max(1, start.scale * (dist / start.dist)));
-      const k = next / start.scale;
+      const next = Math.min(3, Math.max(1, g.scale * (dist / g.dist)));
+      const m = mid(f);
+      scaleRef.current = next;
       setScale(next);
-      requestAnimationFrame(() => { el.scrollLeft = (start ? (start.sl + start.cx) * k - start.cx : el.scrollLeft); el.scrollTop = (start ? (start.st + start.cy) * k - start.cy : el.scrollTop); });
+      // Keep that same point of the paper under the fingers while they move and spread.
+      const gx = g.px; const gy = g.py;
+      requestAnimationFrame(() => { el.scrollLeft = gx * next - m.x; el.scrollTop = gy * next - m.y; });
     };
-    const onEnd = (e: TouchEvent) => { if (fingers(e).length < 2) start = null; };
+    const onEnd = (e: TouchEvent) => {
+      if (fingers(e).length >= 2) return;
+      g = null;
+      if (scaleRef.current < 1.06 && scaleRef.current !== 1) { scaleRef.current = 1; setScale(1); }
+    };
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      setScale((s) => Math.min(3, Math.max(1, s * Math.exp(-e.deltaY / 200))));
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left; const my = e.clientY - r.top;
+      const px = (el.scrollLeft + mx) / scaleRef.current; const py = (el.scrollTop + my) / scaleRef.current;
+      const next = Math.min(3, Math.max(1, scaleRef.current * Math.exp(-e.deltaY / 200)));
+      scaleRef.current = next; setScale(next);
+      requestAnimationFrame(() => { el.scrollLeft = px * next - mx; el.scrollTop = py * next - my; });
     };
+    const noGesture = (e: Event) => e.preventDefault();
     el.addEventListener('touchstart', onStart, { passive: true });
     el.addEventListener('touchmove', onMove, { passive: false });
     el.addEventListener('touchend', onEnd);
     el.addEventListener('touchcancel', onEnd);
     el.addEventListener('wheel', onWheel, { passive: false });
-    // Safari's own page zoom stays off here; this notebook zooms by itself.
-    const noGesture = (e: Event) => e.preventDefault();
     el.addEventListener('gesturestart', noGesture);
     el.addEventListener('gesturechange', noGesture);
-    return () => { el.removeEventListener('gesturestart', noGesture); el.removeEventListener('gesturechange', noGesture); el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); el.removeEventListener('touchend', onEnd); el.removeEventListener('touchcancel', onEnd); el.removeEventListener('wheel', onWheel); };
+    return () => {
+      el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd); el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', noGesture); el.removeEventListener('gesturechange', noGesture);
+    };
   }, []);
-  const zoomed = scale > 1.01 && base;
+  const zoomed = scale > 1.001 && base.w > 0;
   return (
-    <div ref={box} className={`pl-zoom${zoomed ? ' is-zoomed' : ''}`} onDoubleClick={(e) => { if (zoomed && (e.target as HTMLElement).closest('.pl-zoom')) setScale(1); }}>
-      <div ref={inner} className="pl-zoom__inner" style={zoomed ? { width: base.w * scale, height: base.h * scale } : undefined}>
-        <div style={zoomed ? { width: base.w, transform: `scale(${scale})`, transformOrigin: '0 0' } : undefined}>{children}</div>
+    <div ref={box} className={`pl-zoom${zoomed ? ' is-zoomed' : ''}`} style={height ? { height } : undefined}>
+      <div className="pl-zoom__inner" style={zoomed ? { width: base.w * scale, height: base.h * scale } : undefined}>
+        <div ref={content} style={zoomed ? { width: base.w, transform: `scale(${scale})`, transformOrigin: '0 0' } : undefined}>{children}</div>
       </div>
-      {zoomed && <button type="button" className="pl-zoom__reset" onClick={() => setScale(1)}>{Math.round(scale * 100)}%</button>}
+      {zoomed && <button type="button" className="pl-zoom__reset" onClick={() => { scaleRef.current = 1; setScale(1); }}>{Math.round(scale * 100)}%</button>}
     </div>
   );
 }
@@ -625,7 +652,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
             {lines.map((l, i) => (
               <li key={`f${i}`} className={`is-${l.mark || 'none'}`}>
                 {typing ? (
-                  <input className="pl-task__cat pl-task__catin" value={l.cat ?? ''} maxLength={20} placeholder="과목" aria-label={`할 일 ${i + 1} 과목`}
+                  <input className="pl-task__cat pl-task__catin" value={l.cat ?? ''} maxLength={20} aria-label={`할 일 ${i + 1} 과목`}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cat: e.target.value } : x)))}
                     onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget.nextElementSibling as HTMLInputElement | null)?.focus(); }} />
@@ -633,7 +660,15 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 {typing ? (
                   <input className="pl-task__input" value={l.text} maxLength={120} aria-label={`할 일 ${i + 1}`}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                    onBlur={() => { if (JSON.stringify(lines) !== JSON.stringify(d.lines)) void save({ lines }); }}
+                    onBlur={() => {
+                      // Typing "수학 쎈 20문제" files 수학 as the subject, the way it is written on paper.
+                      const l0 = lines[i];
+                      const known = [...new Set([...hls.map((h) => h.name), ...subjects])];
+                      const hit = !l0.cat ? known.find((k) => l0.text.startsWith(`${k} `)) : undefined;
+                      const next = hit ? lines.map((x, j) => (j === i ? { ...x, cat: hit, text: x.text.slice(hit.length + 1).trim() } : x)) : lines;
+                      if (hit) setLines(next);
+                      if (JSON.stringify(next) !== JSON.stringify(d.lines)) void save({ lines: next });
+                    }}
                     onKeyDown={(e) => { if (e.key !== 'Enter') return; const nx = e.currentTarget.closest('li')?.nextElementSibling?.querySelector('input'); if (nx) (nx as HTMLInputElement).focus(); else e.currentTarget.blur(); }} />
                 ) : <span className="pl-task__text">{l.text && l.cat ? <mark style={{ '--hc': colorOf(l.cat) } as React.CSSProperties}>{l.text}</mark> : l.text}</span>}
                 <MarkBox mark={l.mark} onTap={() => stepLine(i)} />

@@ -2214,7 +2214,9 @@ html body .focus-mode .focus-clock { font-size: clamp(96px, 30vw, 300px) !import
 .scan-again { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 18px; padding: 0 16px; border: 0; border-radius: 14px; background: rgba(120, 120, 128, .1); color: var(--blue, #3563e9); font: inherit; font-size: 16px; font-weight: 600; }
 .scan-again:active { background: rgba(120, 120, 128, .18); }
 /* Study planner: a paper spread written with Apple Pencil ----------------------------------- */
-.pl { --paper: #ffffff; --rule: rgba(53, 99, 233, .13); --ink2: #6b7280; position: relative; display: grid; gap: 12px; padding-bottom: 96px; container-type: inline-size; }
+.pl { --paper: #ffffff; --rule: rgba(53, 99, 233, .13); --ink2: #6b7280; position: relative; display: grid; gap: 12px; container-type: inline-size; }
+.pl-book { padding-bottom: 76px; }
+@media (orientation: landscape) and (min-width: 900px) { .pl-book { padding-bottom: 12px; } }
 .pl-book { display: grid; gap: 14px; justify-items: center; }
 .pl-page { position: relative; width: min(100%, 720px); aspect-ratio: 1000 / 1400; container-type: inline-size; background: var(--paper); color: #1c1c1e; border-radius: 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 10px 30px rgba(15, 23, 42, .08); overflow: hidden; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .pl-page.is-finger { touch-action: none; }
@@ -2322,7 +2324,6 @@ html body .shell.is-planner > .main { max-width: none; padding-left: 16px; paddi
 @font-face { font-family: 'PlannerHand'; src: url('/fonts/planner-hand.woff2') format('woff2'); font-display: swap; }
 .pl-zoom { position: relative; overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain; scrollbar-width: none; }
 .pl-zoom::-webkit-scrollbar { display: none; }
-.pl-zoom.is-zoomed { max-height: calc(100dvh - 90px); }
 .pl-page { touch-action: pan-x pan-y; }
 .pl-page.is-finger { touch-action: none; }
 .pl-zoom__reset { position: sticky; left: calc(100% - 76px); bottom: 12px; float: right; z-index: 5; min-height: 32px !important; padding: 0 12px; border: 0; border-radius: 16px; background: rgba(28, 28, 30, .72); color: #fff; font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -2356,3 +2357,12 @@ html body .shell.is-planner > .main { max-width: none; padding-left: 16px; paddi
 .pl-task__catin { min-width: 0; width: 100%; height: 100%; border: 0; border-right: 1px dotted rgba(43, 43, 46, .3); border-radius: 0; background: transparent; padding: 0 1.2cqw 0 0; text-align: right; font-family: 'PlannerHand', var(--font, system-ui), sans-serif !important; font-size: 2.3cqw; color: #55555a; caret-color: #3563e9; outline: none; }
 .pl-task__catin::placeholder { color: rgba(43, 43, 46, .25); }
 .pl-task__catin:focus { background: rgba(53, 99, 233, .05); }
+/* Typing on the planner: at least 16px so iOS never zooms in, and big enough to read */
+.pl-task__input, input.pl-comment-line, textarea.pl-memo__text { font-size: max(16px, 3.3cqw) !important; }
+.pl-task__catin { font-size: max(16px, 2.6cqw) !important; }
+.pl-memo__text { line-height: max(22px, 4.5cqw); }
+
+/* The notebook scrolls inside its box (no page bounce, no pull-to-refresh, steady while zooming) */
+.pl-zoom { overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border-radius: 12px; }
+.pl-zoom__reset { position: sticky; bottom: 12px; margin: -44px 12px 12px auto; display: block; }
+html body .shell.is-planner > .main { padding-bottom: 0 !important; }

@@ -1971,7 +1971,7 @@ test('homework: a 반복 숙제 tied to a book — scan fills its range, reachin
   assert.ok(hw.fill);
   const filled = await c.post(`/api/materials/${book.id}/homework`, { page_from: 1, page_to: 10, prompt_key: hw.prompt_key });
   assert.equal(filled.status, 201);
-  assert.equal(filled.data.id, hw.fill.id);
+  assert.equal(filled.data.due_date, addDays(todayKST(), 1), "homework given today goes on the repeating homework's next day");
   assert.match(filled.data.title, /^아키 · 아키 교재 1–10쪽/);
   hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
   assert.equal(hw.current.id, filled.data.id);
@@ -2120,7 +2120,7 @@ test('숙제 없음: a 반복 숙제 day with no homework is closed from the sca
   const r = (await c.post('/api/tasks/routines', { title: '영어학원', weekdays: [0, 1, 2, 3, 4, 5, 6], material_ids: [book.id] })).data;
   assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.id })).status, 200);
   const hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
-  const first = hw.fill;
+  const first = (await c.get('/api/tasks')).data.find((t) => t.routine_id === r.id && t.due_date.slice(0, 10) === addDays(todayKST(), 1));
   const after = await c.post(`/api/materials/${book.id}/homework/none`, { prompt_key: hw.prompt_key });
   assert.equal(after.status, 200);
   assert.equal(after.data.fill, null, 'the next scheduled homework is not exposed before its due day');

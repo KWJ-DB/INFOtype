@@ -295,14 +295,14 @@ async function keyOccasion(userId, key) {
   const a = key && /^academy:([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/i.exec(key);
   if (a) {
     const l = await one('SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2', [userId, a[1]]);
-    return { routine_id: l?.routine_id ?? null, date: a[2] };
+    return { routine_id: l?.routine_id ?? null, date: a[2], after: true };
   }
   const r = key && /^routine:([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/i.exec(key);
   if (r) {
     const t = await one('SELECT id FROM task_routines WHERE id=$1 AND user_id=$2', [r[1], userId]);
-    return { routine_id: t?.id ?? null, date: r[2] };
+    return { routine_id: t?.id ?? null, date: r[2], after: false };
   }
-  return { routine_id: null, date: null };
+  return { routine_id: null, date: null, after: false };
 }
 
 /**
@@ -310,25 +310,27 @@ async function keyOccasion(userId, key) {
  * the class day (within a week), else the latest blank one in the week before it.
  * @param {string} userId @param {string} materialId @param {string} routineId @param {string} date
  */
-async function homeworkSlot(userId, materialId, routineId, date) {
+async function homeworkSlot(userId, materialId, routineId, date, after = true) {
+  // Homework given at a class is done on the repeating homework's next day after that class
+  // (e.g. given Monday, written on Wednesday); a plain repeating day keeps its own day.
   return one(`SELECT t.id, t.due_date::text AS due_date, r.title AS rtitle FROM tasks t JOIN task_routines r ON r.id=t.routine_id
     WHERE t.user_id=$1 AND t.material_id=$2 AND t.routine_id=$3 AND NOT t.completed AND t.material_page_to IS NULL
       AND t.due_date BETWEEN ($4::date - 6) AND ($4::date + 7)
-    ORDER BY (t.due_date >= $4::date) DESC,
-             CASE WHEN t.due_date >= $4::date THEN t.due_date END ASC,
+    ORDER BY (CASE WHEN $5 THEN t.due_date > $4::date ELSE t.due_date >= $4::date END) DESC,
+             CASE WHEN (CASE WHEN $5 THEN t.due_date > $4::date ELSE t.due_date >= $4::date END) THEN t.due_date END ASC,
              t.due_date DESC, t.created_at
-    LIMIT 1`, [userId, materialId, routineId, date]);
+    LIMIT 1`, [userId, materialId, routineId, date, after]);
 }
 
 /**
- * The repeating homework's first scheduled day on or after a date (the date itself when it has no days).
- * @param {string} userId @param {string} routineId @param {string} date
+ * The repeating homework's first scheduled day after a class (or on/after a plain day).
+ * @param {string} userId @param {string} routineId @param {string} date @param {boolean} after
  */
-async function nextRoutineDay(userId, routineId, date) {
+async function nextRoutineDay(userId, routineId, date, after = true) {
   const r = await one('SELECT weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, userId]);
   const days = (r?.weekdays ?? []).map(Number);
   if (!days.length) return date;
-  for (let i = 0; i < 7; i += 1) {
+  for (let i = after ? 1 : 0; i < 8; i += 1) {
     const d = new Date(Date.parse(`${date}T12:00:00Z`) + i * 86400000);
     if (days.includes(d.getUTCDay())) return d.toISOString().slice(0, 10);
   }
@@ -856,7 +858,7 @@ export const scanActions = {
              FROM tasks
             WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
               AND NOT completed AND ${HOMEWORK}
-              AND due_date <= $4::date
+              AND (due_date <= $4::date OR (material_page_to IS NOT NULL AND due_date <= $4::date + 7))
             ORDER BY due_date DESC, created_at DESC LIMIT 10`,
           [userId, id, classRow.routine_id, classRow.academy_date],
         )
@@ -889,7 +891,7 @@ export const scanActions = {
     // own key and asks again only after its own start time — there is no entering a
     // future class's homework in advance (see the user's rule: 입력은 수업 시작 이후).
     const promptCompleted = Boolean(promptDone);
-    const visibleFill = fill;
+    const visibleFill = promptDone ? null : fill;
     // For a handled class, show exactly what was entered for it (nothing for 숙제 없음).
     const visibleRegistered = promptDone
       ? (promptDone.task_id ? await one(`SELECT id, title, due_date::text AS due_date, material_page_from, material_page_to, completed, routine_id, material_range FROM tasks WHERE id=$1 AND user_id=$2`, [promptDone.task_id, userId]) : null)
@@ -938,7 +940,7 @@ export const scanActions = {
     if (b.prompt_key) await assertOpenOccurrence(userId, m.id, b.prompt_key);
     // The homework goes on the day the repeating homework is scheduled: its next blank day from this
     // class on (the class day itself when they match); only the pages are added to it.
-    let fill = linkedRoutine?.routine_id && occurrenceDate ? await homeworkSlot(userId, m.id, linkedRoutine.routine_id, occurrenceDate) : null;
+    let fill = linkedRoutine?.routine_id && occurrenceDate ? await homeworkSlot(userId, m.id, linkedRoutine.routine_id, occurrenceDate, occ.after) : null;
     // A slot that was ticked without any range written (old title-parsing bug) is still this
     // class's slot: reopen it instead of spilling into the next class's day.
     if (!fill && linkedRoutine?.routine_id) {
@@ -965,7 +967,7 @@ export const scanActions = {
     await exec(
       `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,material_id,material_ids,routine_id,material_page_from,material_page_to,material_range,all_day,created_at,updated_at)
        VALUES($1,$2,$3,'반복 숙제',$4,NULL,30,$5,'normal',$6,ARRAY[$6]::uuid[],$7,$8,$9,$10,true,now(),now())`,
-      [tid, userId, title, linkedRoutine?.routine_id && occurrenceDate ? await nextRoutineDay(userId, linkedRoutine.routine_id, occurrenceDate) : (occurrenceDate ?? b.due_date), m.subject || '숙제', m.id, linkedRoutine?.routine_id ?? null, to != null ? (from ?? to) : null, to, multiText],
+      [tid, userId, title, linkedRoutine?.routine_id && occurrenceDate ? await nextRoutineDay(userId, linkedRoutine.routine_id, occurrenceDate, occ.after) : (occurrenceDate ?? b.due_date), m.subject || '숙제', m.id, linkedRoutine?.routine_id ?? null, to != null ? (from ?? to) : null, to, multiText],
     );
     const row = await saveHomeworkSeries(userId, m.id, null, 0, title);
     if (b.prompt_key) await exec(
@@ -983,7 +985,7 @@ export const scanActions = {
     if (!promptKey || !linkedRoutine?.routine_id) throw badRequest('이 책에 연결된 반복 숙제가 없어요.');
     await assertOpenOccurrence(userId, id, promptKey);
     // Close this class's blank slot if the schedule made one; with no slot, the class is still marked handled.
-    const slot = await homeworkSlot(userId, id, linkedRoutine.routine_id, occurrenceDate);
+    const slot = await homeworkSlot(userId, id, linkedRoutine.routine_id, occurrenceDate, occ.after);
     const t = slot ? { id: slot.id, rtitle: slot.rtitle, mtitle: (await one('SELECT title FROM materials WHERE id=$1', [id]))?.title ?? '' } : null;
     if (t) await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
     await exec(
