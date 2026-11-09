@@ -428,7 +428,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
   );
 }
 
-function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material; viaCamera: boolean; onStart: (useTimeLimit: boolean) => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void }) {
+function Ready({ item, viaCamera, onStart, onBack }: { item: Material; viaCamera: boolean; onStart: (useTimeLimit: boolean) => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void }) {
   const client = useContext(ClientContext);
   const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => client.history(item.id) });
   const isBook = item.kind === 'book';
@@ -462,10 +462,7 @@ function Ready({ item, viaCamera, onStart, onBack, onStatus }: { item: Material;
       {viaCamera
         ? item.time_limit_minutes && item.kind === 'book' ? <div className="stack"><small className="muted">이 책의 기본 제한시간 · {item.time_limit_minutes}분</small><button className="btn btn-primary btn-lg btn-block" onClick={() => onStart(true)}>제한시간 {item.time_limit_minutes}분으로 시작</button><button className="btn btn-block" onClick={() => onStart(false)}>시간 제한 없이 시작</button></div> : <button className="btn btn-primary btn-lg btn-block" onClick={() => onStart(false)}>{isBook ? startLabel(item) : item.kind === 'print' ? '프린트 학습 시작' : '자료 학습 시작'}</button>
         : <button className="btn btn-primary btn-lg btn-block" onClick={onBack}><ScanLine /> 카메라로 찍고 시작</button>}
-      <div className="scan-actions">
-        {item.status !== 'done' && item.status !== 'filed' && <button type="button" onClick={() => onStatus('done')}><Check size={18} />완료로 표시</button>}
-        <button type="button" onClick={onBack}><ScanLine size={18} />다시 찍기</button>
-      </div>
+      <button type="button" className="scan-again" onClick={onBack}><ScanLine size={18} />다시 찍기</button>
     </div>
   );
 }
@@ -602,7 +599,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const isBook = item.kind === 'book';
   const start = (hw?.series?.page_to ?? item.pages_done ?? 0) + 1;
   const [open, setOpen] = useState(false);
-  const [prevDone, setPrevDone] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
@@ -754,14 +750,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         {hw.academy_name && <span className="hw-head__academy">{hw.academy_name}</span>}
       </div>
       {hw.current && !saved ? (
-        <div className={`hw-prev${prevDone ? ' is-done' : ''}`}>
-          <button type="button" className="hw-prev__check" aria-label="이전 숙제 끝" disabled={prevDone} onClick={async () => {
-            const t = hw.current!; setPrevDone(true); navigator.vibrate?.(10);
-            const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true }));
-            if (!r) setPrevDone(false); else for (const k of ['tasks', 'dashboard', 'homework-overview']) void qc.invalidateQueries({ queryKey: [k] });
-          }}>
-            <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6.5" /></svg>
-          </button>
+        <div className="hw-prev">
           <span><small>이전 숙제</small><b>{rangeOf(hw.current) || hw.current.title}</b></span>
         </div>
       ) : hw.series?.last_title && <small className="hw-last">지난번 · {hw.series.last_title}</small>}
@@ -780,15 +769,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
           <label><span>시작 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={from} placeholder={String(nextStart)} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} /></label>
           <i aria-hidden>–</i>
           <label><span>끝 {roundMode ? '회차' : '쪽'}</span><input inputMode="numeric" pattern="[0-9]*" value={to} placeholder={roundMode ? '회차' : '쪽'} autoFocus={isSeries && !window.matchMedia?.('(pointer: coarse)').matches} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label>
-        </div>
-      )}
-      {isBook && !roundMode && (
-        <div className="quick-chips hw-quick" role="group" aria-label="분량 빠르게 고르기">
-          {[3, 5, 10, 15].map((n) => {
-            const s0 = from.trim() ? Number(from) : nextStart;
-            const end = String(s0 + n - 1);
-            return <button type="button" key={n} className={to === end ? 'on' : ''} aria-pressed={to === end} onClick={() => setTo(end)}>{n}쪽</button>;
-          })}
         </div>
       )}
       {isBook && <button type="button" className="hw-add-range" disabled={!to.trim()} onClick={addRange}>범위 추가</button>}

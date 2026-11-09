@@ -2206,7 +2206,8 @@ test('학원 숙제: 연결한 수업만 묻고, 같은 학원의 안 연결된 
   const r = await c.post('/api/tasks/routines', { title: '아키', weekdays: [weekdayOf(addDays(today, 2))], material_id: book.id });
   assert.equal((await c.put(`/api/materials/academy-links/${other.id}`, { routine_id: r.data.id })).status, 200);
   let hw = (await c.get(`/api/materials/${book.id}/homework`)).data;
-  assert.equal(hw.ask, false, "an unlinked row is not asked");
+  assert.equal(hw.academy_date, addDays(today, -5), "only the linked row's last class is asked, even though it was linked just now");
+  assert.equal(hw.ask, true);
   assert.ok(hw.link_help.unlinked.some((x) => x.id === mine.id), 'the unlinked row is offered for linking');
   assert.equal(hw.link_help.urgent, true, "today's unlinked class already started");
   assert.equal((await c.post('/api/materials/resolve', { code: book.code, autostart: true })).data.started, undefined, 'asks to link instead of starting');

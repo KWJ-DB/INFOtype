@@ -793,7 +793,6 @@ export const scanActions = {
          SELECT o.*, 'academy:' || o.link_id::text || ':' || o.class_date::text AS key FROM occ o
           WHERE (o.valid_from IS NULL OR o.valid_from <= o.class_date)
             AND (o.valid_until IS NULL OR o.valid_until >= o.class_date)
-            AND (NOT o.started OR o.class_date >= o.linked_on)
             AND NOT EXISTS (
               SELECT 1 FROM weekly_schedule_entries w
                WHERE w.user_id=o.user_id AND w.date=o.class_date AND w.category='휴강'
