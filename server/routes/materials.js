@@ -857,7 +857,7 @@ export const scanActions = {
     ) : null;
     // Repair stale prompt markers left by an interrupted/older registration.
     // A marker is valid only when its task still exists and has a saved range.
-    if (promptDone && !promptDone.no_homework) {
+    if (promptDone && !promptDone.no_homework && classRow) {
       const savedTask = promptDone.task_id ? await one(
         'SELECT id FROM tasks WHERE id=$1 AND user_id=$2 AND material_id=$3 AND material_page_to IS NOT NULL',
         [promptDone.task_id, userId, id],
