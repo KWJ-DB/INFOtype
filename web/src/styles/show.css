@@ -2504,14 +2504,13 @@ html body .sitting-bar .btn { flex: none; white-space: nowrap; }
 
 /* Timetable event labels may wrap onto a second line within the same scheduled block. */
 .pl-tt__label {
-  display: flex !important;
-  flex-wrap: wrap;
-  align-content: center;
-  align-items: center;
+  display: block !important;
   white-space: normal !important;
-  overflow: visible !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
   overflow-wrap: anywhere;
-  word-break: normal;
+  word-break: keep-all;
   line-height: 1.08;
+  max-height: 2.16em;
   z-index: 4;
 }
