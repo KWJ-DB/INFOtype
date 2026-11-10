@@ -71,7 +71,7 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
  */
 async function putDay(/** @type {any} */ client, /** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ minutes) {
   await client.query(`DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`, [userId, date, GREENLAMP_SUBJECT]);
-  const given = await client.query(`SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2 AND mode='stopwatch'`, [userId, date]);
+  const given = await client.query(`SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2`, [userId, date]);
   const m = Math.min(720, Math.round(minutes)) - Number(given.rows[0]?.m ?? 0);
   if (m < 1) return;
   const started = new Date(`${date}T09:00:00+09:00`);
@@ -143,7 +143,7 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
     if (info.lastUsed && info.lastUsed < today) await putDay(client, userId, today, 0);
     else if (info.periodStart && info.periodStart <= today) {
       const r = await client.query(
-        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND ((subject=$2 AND mode='manual') OR mode='stopwatch') AND date BETWEEN $3 AND $4`,
+        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date BETWEEN $3 AND $4`,
         [userId, GREENLAMP_SUBJECT, info.periodStart, yesterday],
       );
       await putDay(client, userId, today, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0)));
