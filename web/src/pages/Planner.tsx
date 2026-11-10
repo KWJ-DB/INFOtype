@@ -108,8 +108,18 @@ function toBlocks(cells: Map<number, string>): Block[] {
 const fitSize = (text: string, cat = false) => {
   const n = [...text].length;
   if (cat) return n <= 3 ? '2.4cqw' : n <= 5 ? '2.05cqw' : '1.75cqw';
-  return n <= 12 ? '3cqw' : n <= 18 ? '2.6cqw' : n <= 28 ? '2.2cqw' : '1.95cqw';
+  return n <= 12 ? '2.8cqw' : n <= 20 ? '2.25cqw' : n <= 32 ? '1.8cqw' : '1.45cqw';
 };
+function compactTaskTitle(title: string, category: string) {
+  let value = title.trim().replace(/^(?:숙제|할 일)\\s*[:·|：-]\\s*/u, '');
+  const cat = category.trim();
+  if (cat) {
+    for (const prefix of [cat + ' · ', cat + ' | ', cat + ': ', cat + ' ']) {
+      if (value.startsWith(prefix)) { value = value.slice(prefix.length); break; }
+    }
+  }
+  return value.replace(/\\s+/g, ' ').trim();
+}
 /**
  * A timetable box is small, so only the important part of a name is written there:
  * the book or content and its range, without the academy or repeating-homework name and without the subject
@@ -120,11 +130,8 @@ function shortLabel(title: string, tone: string, cells: number) {
   if (parts.length > 1) parts = parts.slice(1);
   let t = parts.join(' ').replace(/(쪽|회차)(까지)?$/u, '').replace(/\s+/g, ' ').trim();
   if (tone && t.startsWith(`${tone} `)) t = t.slice(tone.length + 1);
-  const fit = Math.max(2, Math.round(cells * 2.3));
-  if ([...t].length <= fit) return t;
-  const noRange = t.replace(/\s*\d[\d\s,–~-]*$/u, '').trim();
-  if (noRange && [...noRange].length <= fit) return noRange;
-  return [...(noRange || t)].slice(0, fit).join('');
+  // Keep useful book and page-range text intact; CSS wraps it within the event block.
+  return t;
 }
 /** The n-th item of a subject gets a neighbouring shade of that subject's colour: same family, not the same colour. */
 function shade(hex: string, n: number) {
@@ -744,7 +751,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
               // lines with the same subject, and those lines share its highlighter colour.
               const rows = [
-                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: t.title, mark: taskMark(t), t, i: -1 })),
+                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: compactTaskTitle(t.title, t.category), mark: taskMark(t), t, i: -1 })),
                 ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               return rows.map((r, n) => {
