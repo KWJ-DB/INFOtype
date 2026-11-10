@@ -233,7 +233,7 @@ router.post('/postpone', async (req, res) => {
 /**
  * Put untimed open tasks into free time. Routine tasks (반복 숙제) only ever go on their own day.
  * @param {string} userId
- * @param {{ from?: string, to?: string, ids?: string[] }} body
+ * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean }} body
  */
 export async function autoPlaceTasks(userId, body) {
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
