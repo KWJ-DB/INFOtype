@@ -793,7 +793,14 @@ export const scanActions = {
            FROM academy_homework_links l
            JOIN recurring_events le ON le.id=l.academy_event_id AND le.user_id=l.user_id
            JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
-             AND (r.material_id=$2::uuid OR $2::uuid = ANY(COALESCE(r.material_ids, ARRAY[]::uuid[])))
+             AND (
+              r.material_id=$2::uuid
+              OR $2::uuid = ANY(COALESCE(r.material_ids, ARRAY[]::uuid[]))
+              OR EXISTS (
+                SELECT 1 FROM tasks rt
+                 WHERE rt.user_id=l.user_id AND rt.routine_id=r.id AND rt.material_id=$2::uuid
+              )
+            )
           WHERE l.user_id=$1
        ), weekly AS (
          SELECT e.*, k.link_id, k.routine_id, k.linked_on, c.today, c.nowt,
@@ -844,10 +851,25 @@ export const scanActions = {
       );
       if (slot) classRow = { prompt_key: `routine:${slot.routine_id}:${slot.due_date}`, academy_name: slot.title, academy_start_time: null, academy_date: slot.due_date, academy_started: true, routine_id: slot.routine_id };
     }
-    const promptDone = classRow ? await one(
+    let promptDone = classRow ? await one(
       'SELECT task_id, no_homework FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3',
       [userId, id, classRow.prompt_key],
     ) : null;
+    // Repair stale prompt markers left by an interrupted/older registration.
+    // A marker is valid only when its task still exists and has a saved range.
+    if (promptDone && !promptDone.no_homework) {
+      const savedTask = promptDone.task_id ? await one(
+        'SELECT id FROM tasks WHERE id=$1 AND user_id=$2 AND material_id=$3 AND material_page_to IS NOT NULL',
+        [promptDone.task_id, userId, id],
+      ) : null;
+      if (!savedTask) {
+        await exec(
+          'DELETE FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3',
+          [userId, id, classRow.prompt_key],
+        );
+        promptDone = null;
+      }
+    }
     const promptKey = classRow?.prompt_key ?? null;
     // A scan is scoped to the exact book + exact routine linked to its academy.
     // Never let an unrelated/manual task (routine_id NULL) leak into an academy's homework.
