@@ -110,7 +110,9 @@ router.get('/study/recap', async (req, res) => {
     week.push({ date: d, minutes: d <= today ? (byDate.get(d) ?? 0) : null, done: doneBy.get(d) ?? 0 });
   }
   const past = week.filter((w) => w.minutes != null);
-  const best = past.reduce((b, w) => (w.minutes > (b?.minutes ?? 0) ? w : b), null);
+  /** @type {(typeof past)[number] | null} */
+  let best = null;
+  for (const w of past) if (!best || w.minutes > (best.minutes ?? 0)) best = w;
   const lastWeek = (() => { let m = 0; for (let i = 7; i < 14; i++) m += byDate.get(addDays(monday, i - 14)) ?? 0; return m; })();
   res.json({
     today, monday, heat, week,
