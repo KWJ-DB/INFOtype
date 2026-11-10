@@ -111,14 +111,14 @@ const fitSize = (text: string, cat = false) => {
   return n <= 12 ? '2.8cqw' : n <= 20 ? '2.25cqw' : n <= 32 ? '1.8cqw' : '1.45cqw';
 };
 function compactTaskTitle(title: string, category: string) {
-  let value = title.trim().replace(/^(?:숙제|할 일)\\s*[:·|：-]\\s*/u, '');
+  let value = title.trim().replace(/^(?:숙제|할 일)\s*[:·|：-]\s*/u, '');
   const cat = category.trim();
   if (cat) {
     for (const prefix of [cat + ' · ', cat + ' | ', cat + ': ', cat + ' ']) {
       if (value.startsWith(prefix)) { value = value.slice(prefix.length); break; }
     }
   }
-  return value.replace(/\\s+/g, ' ').trim();
+  return value.replace(/\s+/g, ' ').trim();
 }
 /**
  * A timetable box is small, so only the important part of a name is written there:
