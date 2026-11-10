@@ -511,7 +511,8 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   const onDown = (e: React.PointerEvent) => {
     const p = penRef.current;
     if (p.tool === 'hl') return;
-    if ((e.target as HTMLElement).closest('[data-hit], input, textarea, button')) return;
+    const target = (e.target as HTMLElement).closest('[data-mark-target]');
+    if ((e.target as HTMLElement).closest('[data-hit], input, textarea, button') && !(target && (e.pointerType === 'pen' || p.fingerDraw))) return;
     if (e.pointerType !== 'pen' && !(p.fingerDraw || e.pointerType === 'mouse')) return;
     e.preventDefault();
     wrap.current?.setPointerCapture(e.pointerId);
