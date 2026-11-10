@@ -328,6 +328,18 @@ router.post('/daily/:date/carry-over', async (req, res) => {
   res.json({ moved });
 });
 
+/** Undo a Planner postpone from its original day. deadline remains untouched. */
+router.post('/daily/:date/carry-over/undo', async (req, res) => {
+  if (!isValidDate(req.params.date)) throw badRequest('날짜를 확인해 주세요.');
+  const { ids } = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(20) }), req.body);
+  const restored = await exec(
+    `UPDATE tasks SET due_date=$1::date, start_time=NULL, updated_at=now()
+     WHERE user_id=$2 AND id=ANY($3::uuid[]) AND completed=false AND due_date>$1::date`,
+    [req.params.date, req.session.userId, ids],
+  );
+  res.json({ restored });
+});
+
 /* Quick links ------------------------------------------------------------------------- */
 const linkSchema = z.object({
   title: zTitle(40, '이름'),
