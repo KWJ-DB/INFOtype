@@ -12,7 +12,7 @@ import { Skeleton, useAction } from '../components/ui';
 /* Types ---------------------------------------------------------------------------------- */
 type Block = { s: number; e: number; subject: string };
 type Mark = '' | 'done' | 'half' | 'no' | 'later';
-type Line = { cat?: string; text: string; mark: Mark };
+type Line = { cat?: string; text: string; mark: Mark; taskId?: string };
 type Stroke = { c: string; w: number; p: number[][] };
 type Ink = { left?: Stroke[]; right?: Stroke[] };
 type Hl = { name: string; color: string };
@@ -534,7 +534,26 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     if (live.current) {
       const s = live.current; live.current = null;
       if (s.p.length === 1) s.p.push([s.p[0][0] + 0.5, s.p[0][1] + 0.5, s.p[0][2]]);
-      onInk([...strokesRef.current, s]);
+      const points = s.p;
+      const xs = points.map((v) => v[0]), ys = points.map((v) => v[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const width = maxX - minX, height = maxY - minY;
+      // A handwritten tick is a compact two-part stroke: down to a low point, then up to the right.
+      let lowAt = 0;
+      for (let i = 1; i < ys.length; i += 1) if (ys[i] > ys[lowAt]) lowAt = i;
+      const tickShape = points.length >= 4 && width >= 9 && height >= 7 && width < 105 && height < 90
+        && lowAt >= 1 && lowAt < ys.length - 1
+        && xs[lowAt] > minX + width * .12 && xs[lowAt] < minX + width * .72
+        && ys[ys.length - 1] < ys[lowAt] - height * .28
+        && xs[xs.length - 1] > xs[lowAt];
+      const target = tickShape ? [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[data-mark-target]') ?? [])]
+        .map((el) => { const r = el.getBoundingClientRect(); const box = wrap.current!.getBoundingClientRect(); const cx = ((r.left + r.right) / 2 - box.left) * 1000 / box.width; const cy = ((r.top + r.bottom) / 2 - box.top) * 1000 / box.width; return { el, d: Math.hypot(cx - (minX + maxX) / 2, cy - (minY + maxY) / 2) }; })
+        .filter((x) => x.d < 65).sort((a, b) => a.d - b.d)[0]?.el : undefined;
+      if (target) {
+        target.dispatchEvent(new CustomEvent('planner:handwritten-check'));
+        // The recognized pen mark is replaced by the clean digital check.
+        onInk(strokesRef.current);
+      } else onInk([...strokesRef.current, s]);
     } else if (erasing.current) {
       const next = erasing.current; erasing.current = null;
       if (next.length !== strokesRef.current.length) onInk(next); else draw();
@@ -550,7 +569,14 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
 }
 
 /* Marks: circle, triangle, cross, arrow ---------------------------------------------------- */
-function MarkBox({ mark, onTap, auto }: { mark: Mark; onTap?: () => void; auto?: boolean }) {
+function MarkBox({ mark, onTap, onHandwritten, auto }: { mark: Mark; onTap?: () => void; onHandwritten?: () => void; auto?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el || !onHandwritten) return;
+    const handle = () => onHandwritten();
+    el.addEventListener('planner:handwritten-check', handle);
+    return () => el.removeEventListener('planner:handwritten-check', handle);
+  }, [onHandwritten]);
   const icon = (
     <svg viewBox="0 0 24 24" aria-hidden>
       {mark === 'done' && <circle cx="12" cy="12" r="7.5" />}
@@ -561,7 +587,7 @@ function MarkBox({ mark, onTap, auto }: { mark: Mark; onTap?: () => void; auto?:
   );
   const label = { '': '표시 안 함', done: '했어요', half: '반만 했어요', no: '못 했어요', later: '미뤘어요' }[mark];
   if (!onTap) return <span className={`pl-mark is-${mark || 'none'}${auto ? ' is-auto' : ''}`} aria-label={label}>{icon}</span>;
-  return <button type="button" data-hit className={`pl-mark is-${mark || 'none'}`} aria-label={label} onClick={onTap}>{icon}</button>;
+  return <button ref={ref} type="button" data-hit data-mark-target className={`pl-mark is-${mark || 'none'}`} aria-label={label} onClick={onTap}>{icon}</button>;
 }
 
 /* Left page: date, D-day, goal, to-do lines ------------------------------------------------ */
@@ -645,7 +671,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] }));
       if (r) {
         const marks = { ...d.marks }; delete marks[t.id];
-        const nextLines = [{ text: t.title, mark: 'later' as Mark }, ...lines.filter((l) => l.text || l.mark)].slice(0, 40);
+        const nextLines = [{ text: t.title, mark: 'later' as Mark, taskId: t.id }, ...lines.filter((l) => l.text || l.mark)].slice(0, 40);
         setLines(nextLines); void save({ lines: nextLines, marks }); refresh();
       }
       return;
@@ -661,6 +687,24 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     }
     void save({ marks });
   }
+  const completeTaskFromInk = async (t: PTask) => {
+    if (t.completed) return;
+    const marks = { ...d.marks }; delete marks[t.id];
+    qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks, tasks: old.tasks.map((x) => x.id === t.id ? { ...x, completed: true } : x) } : old);
+    const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true }));
+    if (!r) { refresh(); return; }
+    void save({ marks }); refresh();
+  };
+  const completeLineFromInk = (i: number) => {
+    const next = lines.map((l, j) => (j === i ? { ...l, mark: 'done' as Mark } : l));
+    setLines(next); void save({ lines: next });
+  };
+  const undoPostpone = async (taskId: string, lineIndex: number) => {
+    const r = await run(() => post(`/api/daily/${date}/carry-over/undo`, { ids: [taskId] }));
+    if (!r) return;
+    const next = lines.filter((l, i) => !(i === lineIndex && l.taskId === taskId));
+    setLines(next); void save({ lines: next }); refresh();
+  };
   const stepLine = (i: number) => {
     const order: Mark[] = ['', 'done', 'half', 'no', 'later'];
     navigator.vibrate?.(8);
@@ -792,7 +836,12 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     ) : (
                       <span className="pl-task__text">{r.text && c ? <mark style={{ '--hc': c } as React.CSSProperties}>{r.text}</mark> : r.text}</span>
                     )}
-                    {r.kind === 'task' ? <MarkBox mark={r.mark} onTap={() => void stepTask(r.t!)} /> : <MarkBox mark={r.mark} onTap={() => stepLine(r.i)} />}
+                    {r.kind === 'task'
+                      ? <MarkBox mark={r.mark} onTap={() => void stepTask(r.t!)} onHandwritten={() => void completeTaskFromInk(r.t!)} />
+                      : <span className="pl-mark-wrap">
+                          <MarkBox mark={r.mark} onTap={() => stepLine(r.i)} onHandwritten={() => completeLineFromInk(r.i)} />
+                          {r.mark === 'later' && r.taskId && <button type="button" className="pl-undo-postpone" onClick={() => void undoPostpone(r.taskId!, r.i)}>미루기 취소</button>}
+                        </span>}
                   </li>
                 );
               });
