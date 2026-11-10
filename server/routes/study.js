@@ -8,6 +8,7 @@ import { addDays, isValidDate, studyDate, todayKST } from '../lib/dates.js';
 import { withDefaults } from './me.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { splitAmount } from '../lib/study.js';
+import { carveFromDay, GREENLAMP_SUBJECT } from '../lib/greenlamp.js';
 import { parse, z, zBool, zDate, zInt, zText, zTitle, zUuidOrNull } from '../lib/validate.js';
 
 const router = Router();
@@ -38,10 +39,17 @@ router.post('/study/sessions', async (req, res) => {
   if (minutes < 1) throw badRequest('1분 이상 공부해야 기록돼요.');
   if (minutes > 720) throw badRequest('한 번에 12시간까지만 기록할 수 있어요.');
   if (b.task_id && !(await one('SELECT 1 FROM tasks WHERE id=$1 AND user_id=$2', [b.task_id, req.session.userId]))) throw badRequest('연결할 할 일을 찾을 수 없어요.');
+  const date = studyDate(new Date(b.started_at), await resetHourOf(req.session.userId));
   const row = await one(
     `INSERT INTO study_sessions(id,user_id,subject,task_id,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-    [uuid(), req.session.userId, b.subject, b.task_id, b.started_at, b.ended_at, minutes, studyDate(new Date(b.started_at), await resetHourOf(req.session.userId)), b.mode],
+    [uuid(), req.session.userId, b.subject, b.task_id, b.started_at, b.ended_at, minutes, date, b.mode],
   );
+  // Green Lamp's daily total already includes these subject sessions. Keep the café remainder
+  // in its own row from the moment a session is saved, rather than waiting up to 30 minutes
+  // for the next external sync (which temporarily double-counted today's study time).
+  if (b.subject.trim() && b.subject.trim() !== GREENLAMP_SUBJECT) {
+    await carveFromDay(req.session.userId, date, minutes);
+  }
   res.status(201).json(row);
 });
 
