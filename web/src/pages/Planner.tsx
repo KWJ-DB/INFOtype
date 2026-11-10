@@ -483,6 +483,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<Stroke | null>(null);
+  const statusTarget = useRef<HTMLButtonElement | null>(null);
   const erasing = useRef<Stroke[] | null>(null);
   const penRef = useRef(pen); penRef.current = pen;
   const strokesRef = useRef(strokes); strokesRef.current = strokes;
@@ -549,8 +550,11 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   const onDown = (e: React.PointerEvent) => {
     const p = penRef.current;
     if (p.tool === 'hl') return;
-    const target = (e.target as HTMLElement).closest('[data-mark-target]');
-    if ((e.target as HTMLElement).closest('[data-hit], input, textarea, button') && !(target && (e.pointerType === 'pen' || p.fingerDraw))) return;
+    const target = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-mark-target]');
+    // Apple Pencil never activates a status control: it must draw a symbol inside that exact box.
+    if (target && e.pointerType === 'pen') {
+      e.preventDefault(); e.stopPropagation(); statusTarget.current = target;
+    } else if ((e.target as HTMLElement).closest('[data-hit], input, textarea, button')) return;
     if (e.pointerType !== 'pen' && !(p.fingerDraw || e.pointerType === 'mouse')) return;
     e.preventDefault();
     wrap.current?.setPointerCapture(e.pointerId);
@@ -586,9 +590,8 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
         && ys[ys.length - 1] < ys[lowAt] - height * .28
         && xs[xs.length - 1] > xs[lowAt];
       const recognized = tickShape ? 'done' as Mark : recognizePlannerShape(points, width, height);
-      const target = recognized ? [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[data-mark-target]') ?? [])]
-        .map((el) => { const r = el.getBoundingClientRect(); const box = wrap.current!.getBoundingClientRect(); const cx = ((r.left + r.right) / 2 - box.left) * 1000 / box.width; const cy = ((r.top + r.bottom) / 2 - box.top) * 1000 / box.width; return { el, d: Math.hypot(cx - (minX + maxX) / 2, cy - (minY + maxY) / 2) }; })
-        .filter((x) => x.d < 65).sort((a, b) => a.d - b.d)[0]?.el : undefined;
+      const target = statusTarget.current;
+      statusTarget.current = null;
       if (target && recognized) {
         target.dispatchEvent(new CustomEvent('planner:handwritten-mark', { detail: { mark: recognized } }));
         // Consume the handwritten symbol; the crisp digital status icon remains.
@@ -601,7 +604,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   };
 
   return (
-    <div ref={wrap} className={`pl-page ${className}${pen.fingerDraw && pen.tool !== 'hl' ? ' is-finger' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+    <div ref={wrap} className={`pl-page ${className}${pen.fingerDraw && pen.tool !== 'hl' ? ' is-finger' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={(e) => { const native = e.nativeEvent as PointerEvent; if (native.pointerType === 'pen') { e.preventDefault(); e.stopPropagation(); } }}>
       {children}
       <canvas ref={canvas} className="pl-ink" aria-hidden />
     </div>
@@ -711,7 +714,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] }));
       if (r) {
         const marks = { ...d.marks }; delete marks[t.id];
-        const nextLines = [{ text: t.title, mark: 'later' as Mark, taskId: t.id }, ...lines.filter((l) => l.text || l.mark)].slice(0, 40);
+        const nextLines = [{ text: t.title, mark: 'later' as Mark, taskId: t.id }, ...lines.filter((l) => (l.text || l.mark) && l.taskId !== t.id)].slice(0, 40);
         setLines(nextLines); void save({ lines: nextLines, marks }); refresh();
       }
       return;
@@ -877,9 +880,9 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                       <span className="pl-task__text">{r.text && c ? <mark style={{ '--hc': c } as React.CSSProperties}>{r.text}</mark> : r.text}</span>
                     )}
                     {r.kind === 'task'
-                      ? <MarkBox mark={r.mark} onTap={() => void stepTask(r.t!)} onHandwritten={(mark) => void stepTask(r.t!, mark)} />
+                      ? <MarkBox mark={r.mark} onTap={r.mark === 'later' ? () => void undoPostpone(r.t!.id, r.i) : undefined} onHandwritten={(mark) => void stepTask(r.t!, mark)} />
                       : <span className="pl-mark-wrap">
-                          <MarkBox mark={r.mark} onTap={() => stepLine(r.i)} onHandwritten={(mark) => { if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />
+                          <MarkBox mark={r.mark} onTap={r.mark === 'later' ? () => { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark: '' as Mark } : x); setLines(next); void save({ lines: next }); } } : undefined} onHandwritten={(mark) => { if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />
                           {r.mark === 'later' && r.taskId && <button type="button" className="pl-undo-postpone" onClick={() => void undoPostpone(r.taskId!, r.i)}>미루기 취소</button>}
                         </span>}
                   </li>
