@@ -99,9 +99,10 @@ export function PadTimerHost() {
 }
 
 type HwT = { title: string; due_date: string; material_page_from?: number | null; material_page_to?: number | null };
-export function homeworkLine(hw: { registered?: HwT | null; current?: HwT | null; open?: HwT[] } | undefined | null) {
-  const t = hw ? hw.registered ?? hw.current ?? hw.open?.[0] ?? null : null;
-  if (!t) return '';
+export function homeworkLine(hw: { registered?: HwT | null; current?: HwT | null; open?: HwT[]; no_homework?: boolean } | undefined | null) {
+  if (!hw) return '';
+  const t = hw.registered ?? hw.current ?? hw.open?.[0] ?? null;
+  if (!t) return '숙제없음';
   const range = t.material_page_from != null || t.material_page_to != null ? `${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}쪽` : t.title.replace(/^.*?숙제 · /, '');
   return `숙제 ${range}`;
 }
