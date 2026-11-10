@@ -797,7 +797,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     let run = 0;
                     if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a && !auto ? ' done' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
+                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal

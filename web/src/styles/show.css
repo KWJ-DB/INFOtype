@@ -2456,3 +2456,7 @@ html body .sitting-clock { flex: none; white-space: nowrap; font-variant-numeric
 html body .sitting-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html body .sitting-bar .btn { flex: none; white-space: nowrap; }
 @media (max-width: 400px) { html body .sitting-bar { gap: 6px; padding-left: 12px; } html body .sitting-bar .btn { padding: 0 10px; } }
+/* Real study time: a bold underline in the same subject colour, darker, under the boxes it covers */
+.pl-tt__cell.done::after { left: 0; right: 0; bottom: 6%; height: .8cqw; border-radius: 0; background: color-mix(in srgb, var(--r) 62%, #1c1c1e 38%); opacity: 1; }
+.pl-tt__cell.done.d-s::after { left: 6%; border-top-left-radius: .4cqw; border-bottom-left-radius: .4cqw; }
+.pl-tt__cell.done.d-e::after { right: 6%; border-top-right-radius: .4cqw; border-bottom-right-radius: .4cqw; }
