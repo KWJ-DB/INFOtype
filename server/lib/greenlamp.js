@@ -66,8 +66,8 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
 
 /**
  * One study session per day for the study café, replacing what was recorded for that day before.
- * Time already handed to a subject that day (자료 sittings) stays inside the day's total, so only
- * the remainder is kept as 그린램프.
+ * Time already recorded under any subject or study mode stays inside the day's total, so only
+ * the remaining membership time is kept as 그린램프.
  */
 async function putDay(/** @type {any} */ client, /** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ minutes) {
   await client.query(`DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`, [userId, date, GREENLAMP_SUBJECT]);
@@ -81,7 +81,7 @@ async function putDay(/** @type {any} */ client, /** @type {string} */ userId, /
   );
 }
 
-/** A sitting on a subject is part of that day's café time, not extra: take its minutes out of the 그린램프 row. */
+/** A subject study session is already part of that day's café time, not extra: take its minutes out of the 그린램프 row. */
 export async function carveFromDay(/** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ minutes) {
   const row = await one(`SELECT id, minutes FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`, [userId, date, GREENLAMP_SUBJECT]);
   if (!row) return;
@@ -143,8 +143,8 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
     if (info.lastUsed && info.lastUsed < today) await putDay(client, userId, today, 0);
     else if (info.periodStart && info.periodStart <= today) {
       const r = await client.query(
-        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date BETWEEN $3 AND $4`,
-        [userId, GREENLAMP_SUBJECT, info.periodStart, yesterday],
+        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3`,
+        [userId, info.periodStart, yesterday],
       );
       await putDay(client, userId, today, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0)));
     }
