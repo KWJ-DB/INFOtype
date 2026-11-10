@@ -877,9 +877,13 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                       <span className="pl-task__text">{r.text && c ? <mark style={{ '--hc': c } as React.CSSProperties}>{r.text}</mark> : r.text}</span>
                     )}
                     {r.kind === 'task'
-                      ? <MarkBox mark={r.mark} onTap={r.mark === 'later' ? () => void undoPostpone(r.t!.id, r.i) : undefined} onHandwritten={(mark) => void stepTask(r.t!, mark)} />
+                      ? <MarkBox mark={r.mark}
+                        onTap={r.mark === 'later' ? () => void undoPostpone(r.t!.id, r.i) : () => void stepTask(r.t!)}
+                        onHandwritten={(mark) => { if (mark === 'done') void completeTaskFromInk(r.t!); else void stepTask(r.t!, mark); }} />
                       : <span className="pl-mark-wrap">
-                          <MarkBox mark={r.mark} onTap={r.mark === 'later' ? () => { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark: '' as Mark } : x); setLines(next); void save({ lines: next }); } } : undefined} onHandwritten={(mark) => { if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />
+                          <MarkBox mark={r.mark}
+                            onTap={r.mark === 'later' ? () => { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark: '' as Mark } : x); setLines(next); void save({ lines: next }); } } : () => stepLine(r.i)}
+                            onHandwritten={(mark) => { if (mark === 'done') completeLineFromInk(r.i); else if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />
                           {r.mark === 'later' && r.taskId && <button type="button" className="pl-undo-postpone" onClick={() => void undoPostpone(r.taskId!, r.i)}>미루기 취소</button>}
                         </span>}
                   </li>
