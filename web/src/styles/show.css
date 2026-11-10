@@ -2730,3 +2730,43 @@ html body .schedule-page .tt-cell .plus {
   html body .schedule-page .week-col .tl-free { left: 2px; right: 2px; padding: 0 3px; font-size: 9px; }
   html body .schedule-page .tt { grid-template-columns: 52px repeat(5, minmax(82px, 1fr)); }
 }
+
+
+/* Planner finishing touches: one-line timetable labels + discreet postpone undo */
+.pl-tt__label {
+  display: flex !important;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding-left: .55cqw;
+  padding-right: .35cqw;
+  font-size: 2.75cqw !important;
+  line-height: 1 !important;
+  font-weight: 650;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  overflow-wrap: normal !important;
+  word-break: keep-all !important;
+  text-overflow: ellipsis !important;
+  max-height: none !important;
+}
+.pl-mark-wrap {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: .35cqw;
+  min-width: 0;
+}
+.pl-undo-postpone {
+  border: 0;
+  border-radius: 4px;
+  background: rgba(53, 99, 233, .09);
+  color: #3563e9;
+  padding: .25cqw .55cqw;
+  font-family: var(--font, system-ui), sans-serif;
+  font-size: 1.55cqw;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.pl-undo-postpone:active { background: rgba(53, 99, 233, .16); }
