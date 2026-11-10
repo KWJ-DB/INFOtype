@@ -752,7 +752,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 if (r.cat) seen.set(r.cat, nth + 1);
                 const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
                 const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
-                const c = r.cat ? shade(colorOf(r.cat), nth) : null;
+                const c = r.cat ? colorOf(r.cat) : null;
                 const size = fitSize(r.text);
                 return (
                   <li key={r.key} className={`is-${r.mark || 'none'}${sameAsPrev ? ' is-cont' : ''}`} style={{ '--fs': size } as React.CSSProperties}>
