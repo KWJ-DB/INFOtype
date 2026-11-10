@@ -2481,3 +2481,23 @@ html body .sitting-bar .btn { flex: none; white-space: nowrap; }
 .pl-tt__cell.is-ev.e-e::before {
   border-radius: 0 !important;
 }
+
+/* Planner labels: preserve the useful text instead of clipping it with ellipses. */
+.pl-tt__label {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  line-height: 1.08;
+  font-size: clamp(8px, 1.75cqw, 14px) !important;
+  padding: 0 .45cqw !important;
+}
+.pl-tasks li .pl-task__text {
+  white-space: normal !important;
+  overflow: hidden !important;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  line-height: 1.08;
+  -webkit-line-clamp: 2 !important;
+}
