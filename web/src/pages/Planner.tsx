@@ -942,7 +942,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
             {hours.map((h) => (
               <div key={h} className="pl-tt__row">
                 <span className="pl-tt__hour">{((Math.floor(h / 60) + 11) % 12) + 1}</span>
-                <span className="pl-tt__cells">
+                <span className="pl-tt__cells" style={{ overflow: 'hidden' }}>
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
                     // The name is written once, where the event starts, over its boxes in that row.
@@ -951,11 +951,11 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined } as React.CSSProperties}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible' } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
-                          ? <span className="pl-tt__meal" style={{ width: `${run * 600}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className="pl-tt__label" style={{ width: `${run * 600}%` }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
+                          ? <span className="pl-tt__meal" style={{ width: `${run * 100}%`, position: 'absolute', left: 0, top: 0, height: '100%' }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
+                          : <span className="pl-tt__label" style={{ width: `${run * 100}%`, position: 'absolute', left: 0, top: 0, height: '100%', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', zIndex: 3 }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
                       </span>
                     );
                   })}
