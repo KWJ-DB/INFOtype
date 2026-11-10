@@ -745,11 +745,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: t.title, mark: taskMark(t), t, i: -1 })),
                 ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
-              const seen = new Map<string, number>();
               return rows.map((r, n) => {
                 const prev = rows[n - 1];
-                const nth = r.cat ? (seen.get(r.cat) ?? 0) : 0;
-                if (r.cat) seen.set(r.cat, nth + 1);
                 const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
                 const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
                 const c = r.cat ? colorOf(r.cat) : null;
