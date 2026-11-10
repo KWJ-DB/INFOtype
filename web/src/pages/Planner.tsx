@@ -807,7 +807,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // lines with the same subject, and those lines share its highlighter colour.
               const rows = [
                 ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), mark: taskMark(t), t, i: -1 })),
-                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
+                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               return rows.map((r, n) => {
                 const prev = rows[n - 1];
