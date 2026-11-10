@@ -955,7 +955,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%`, position: 'absolute', left: 0, top: 0, height: '100%' }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className="pl-tt__label" style={{ display: 'block', position: 'absolute', left: 0, top: 0, width: 'max-content', minWidth: '100%', maxWidth: 'none', height: '100%', whiteSpace: 'nowrap', overflow: 'visible', textOverflow: 'clip', zIndex: 30, fontSize: 'clamp(9px, 2.2vw, 14px)', lineHeight: 1.15, textShadow: '0 1px 2px rgba(255,255,255,.9)', pointerEvents: 'none' }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
+                          : <span className="pl-tt__label" style={{ display: 'block', position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', width: 'max-content', minWidth: '100%', maxWidth: 'none', height: 'auto', whiteSpace: 'nowrap', overflow: 'visible', textOverflow: 'clip', zIndex: 30, fontSize: 'clamp(9px, 2.2vw, 14px)', lineHeight: 1.15, textShadow: '0 1px 2px rgba(255,255,255,.9)', pointerEvents: 'none' }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
                       </span>
                     );
                   })}
