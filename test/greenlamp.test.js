@@ -38,5 +38,6 @@ test('apple events are sorted into 학교 / 학원 / 집 / 대회', () => {
 test('today gets the part of the total not on earlier days', () => {
   // 36:35 total, 35:17 recorded for 10/10–10/18 → 1:18 today.
   assert.equal(todayMinutes(2195, 2117), 78);
+  assert.equal(todayMinutes(743, 720), 23, 'today keeps only the 23 minutes beyond earlier recorded time');
   assert.equal(todayMinutes(100, 150), 0);
 });
