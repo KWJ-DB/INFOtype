@@ -2460,3 +2460,24 @@ html body .sitting-bar .btn { flex: none; white-space: nowrap; }
 .pl-tt__cell.done::after { left: 0; right: 0; bottom: 6%; height: .8cqw; border-radius: 0; background: color-mix(in srgb, var(--r) 62%, #1c1c1e 38%); opacity: 1; }
 .pl-tt__cell.done.d-s::after { left: 6%; border-top-left-radius: .4cqw; border-bottom-left-radius: .4cqw; }
 .pl-tt__cell.done.d-e::after { right: 6%; border-top-right-radius: .4cqw; border-bottom-right-radius: .4cqw; }
+
+/* Planner: task and timetable highlights share the exact subject colour.
+   Timetable fills each 10-minute cell edge-to-edge with square corners. */
+.pl-task__text mark {
+  background: linear-gradient(transparent 38%, color-mix(in srgb, var(--hc) 72%, transparent) 38% 92%, transparent 92%);
+}
+.pl-tt__cell.on::before,
+.pl-tt__cell.on.is-ev::before,
+.pl-tt__cell.is-ev::before {
+  inset: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.pl-tt__cell.on.p-s::before,
+.pl-tt__cell.on.p-e::before,
+.pl-tt__cell.is-ev.e-s::before,
+.pl-tt__cell.is-ev.e-e::before {
+  border-radius: 0 !important;
+}
