@@ -2514,3 +2514,219 @@ html body .sitting-bar .btn { flex: none; white-space: nowrap; }
   max-height: 2.16em;
   z-index: 4;
 }
+
+
+/* ---- Schedule: calm pastel calendar, clear hierarchy -------------------- */
+html body .schedule-page .week-scroll {
+  overflow: auto;
+  border-radius: 22px !important;
+  background: var(--surface) !important;
+}
+html body .schedule-page .week {
+  background: var(--surface);
+  isolation: isolate;
+}
+html body .schedule-page .week-head {
+  min-height: 76px;
+  padding: 12px 4px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--surface) 94%, #e9effa);
+}
+html body .schedule-page .week-head:first-child {
+  background: var(--surface);
+}
+html body .schedule-page .week-head span {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  color: var(--muted);
+}
+html body .schedule-page .week-head b {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 1;
+}
+html body .schedule-page .week-head.is-today {
+  background: color-mix(in srgb, #dce9ff 44%, var(--surface));
+}
+html body .schedule-page .week-head.is-today b {
+  color: #fff;
+  background: #668fd2;
+  box-shadow: 0 3px 8px rgba(75, 115, 180, .2);
+}
+html body .schedule-page .week-head small {
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 450;
+  color: var(--muted);
+}
+html body .schedule-page .week-col {
+  border-left: 1px solid color-mix(in srgb, var(--ink) 6%, transparent);
+  background-color: var(--surface);
+}
+html body .schedule-page .week-col.is-today {
+  background: color-mix(in srgb, #eaf1ff 42%, var(--surface));
+}
+html body .schedule-page .week-col .hour-line {
+  border-top-color: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+html body .schedule-page .week-col .tl-block {
+  left: 4px;
+  right: 4px;
+  padding: 5px 7px;
+  border: 0;
+  border-left: 3px solid var(--gc, #b8c8df);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gc, #b8c8df) 22%, #fff);
+  color: #303642;
+  box-shadow: 0 1px 3px rgba(35, 48, 68, .07);
+  line-height: 1.22;
+  gap: 3px;
+  transition: box-shadow 140ms ease, filter 140ms ease;
+}
+html body .schedule-page .week-col .tl-block:active {
+  filter: brightness(.98);
+  box-shadow: 0 2px 7px rgba(35, 48, 68, .12);
+}
+html body .schedule-page .week-col .tl-block strong,
+html body .schedule-page .week-col .tl-block strong.ellipsis {
+  display: block;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  color: #293345;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -.025em;
+}
+html body .schedule-page .week-col .tl-block small {
+  display: block;
+  overflow: hidden;
+  color: #687487;
+  font-size: 10px;
+  line-height: 1.15;
+  font-weight: 450;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html body .schedule-page .week-col .tl-block .tl-time {
+  color: #687487;
+  font-size: 9px;
+  font-weight: 500;
+}
+html body .schedule-page .week-col .tl-block.is-task {
+  background: color-mix(in srgb, #dce7f7 45%, #fff);
+  border-left-color: #91a9ce;
+  box-shadow: inset 0 0 0 1px rgba(110, 133, 169, .16);
+}
+html body .schedule-page .week-col .tl-block.is-done {
+  opacity: .42;
+}
+html body .schedule-page .week-col .tl-free {
+  border: 1px dashed color-mix(in srgb, #8fb5a3 65%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, #e3f1e9 52%, transparent);
+  color: #648a76;
+  font-size: 10px;
+  font-weight: 550;
+}
+html body .schedule-page .week-allday {
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+html body .schedule-page .chip-event {
+  border-radius: 8px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+html body .schedule-page .legend {
+  gap: 10px 14px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+html body .schedule-page .legend .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+}
+html body .schedule-page .tt {
+  border: 0;
+  border-radius: 18px;
+  gap: 1px;
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  padding: 1px;
+}
+html body .schedule-page .tt > div {
+  border: 0;
+  background: var(--surface);
+}
+html body .schedule-page .tt .tt-h {
+  min-height: 44px;
+  background: #f4f6fa;
+  color: #697487;
+  font-size: 11px;
+  font-weight: 550;
+}
+html body .schedule-page .tt .tt-p {
+  background: #f7f8fb;
+  color: #778196;
+  font-size: 10px;
+}
+html body .schedule-page .tt .tt-p b {
+  color: #39465a;
+  font-size: 13px;
+  font-weight: 700;
+}
+html body .schedule-page .tt-cell {
+  min-height: 70px;
+  padding: 8px 7px;
+  gap: 4px;
+  border-radius: 7px;
+}
+html body .schedule-page .tt-cell.filled {
+  background: color-mix(in srgb, var(--gc, #dce8f7) 24%, #fff);
+  box-shadow: inset 3px 0 0 var(--gc, #c5d6eb);
+}
+html body .schedule-page .tt-cell strong {
+  color: #30394a;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+html body .schedule-page .tt-cell small {
+  color: #7a8495;
+  font-size: 10px;
+  font-weight: 450;
+}
+html body .schedule-page .tt-cell .plus {
+  color: #c0c7d2;
+  font-weight: 400;
+}
+@media (max-width: 640px) {
+  html body .schedule-page .week-head { min-height: 68px; padding: 9px 2px; }
+  html body .schedule-page .week-head b { width: 29px; height: 29px; font-size: 15px; }
+  html body .schedule-page .week-col .tl-block { left: 2px; right: 2px; padding: 4px 4px; border-radius: 8px; }
+  html body .schedule-page .week-col .tl-block strong { font-size: 10px; }
+  html body .schedule-page .week-col .tl-block small { font-size: 9px; }
+  html body .schedule-page .week-col .tl-free { left: 2px; right: 2px; padding: 0 3px; font-size: 9px; }
+  html body .schedule-page .tt { grid-template-columns: 52px repeat(5, minmax(82px, 1fr)); }
+}
