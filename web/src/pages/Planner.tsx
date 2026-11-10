@@ -655,6 +655,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const actual = useMemo(() => {
     const m = new Map<number, string>();
     for (const s of d.sessions) {
+      // Green Lamp counts toward net study time, but is intentionally hidden only on the timetable.
+      if ((s.subject || '').trim().toLocaleLowerCase() === '그린램프') continue;
       const a = dayMinute(s.started_at, resetHour);
       let b = dayMinute(s.ended_at, resetHour);
       if (b < a) b += 1440;
