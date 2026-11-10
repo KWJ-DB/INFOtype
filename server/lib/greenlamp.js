@@ -134,20 +134,15 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   const info = await fetchGreenlamp(saved.id, saved.pw);
   const yesterday = addDays(todayKST(), -1);
   const days = planDays(saved, info, yesterday);
-  const today = todayKST();
   await tx(async (client) => {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
-    // Today so far: whatever part of the membership total is not on an earlier day yet.
-    // Not at the café today (최근이용일 is an earlier day): nothing for today, even if the total
-    // and the earlier days differ by a few rounded minutes.
-    if (info.lastUsed && info.lastUsed < today) await putDay(client, userId, today, 0);
-    else if (info.periodStart && info.periodStart <= today) {
-      const r = await client.query(
-        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3`,
-        [userId, info.periodStart, yesterday],
-      );
-      await putDay(client, userId, today, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0)));
-    }
+    // Green Lamp exposes yesterday's exact duration, but not today's duration.
+    // Never infer today's time from a cumulative membership total: gaps in local records
+    // can otherwise be misclassified as a full 12-hour session for today.
+    await client.query(
+      `DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`,
+      [userId, todayKST(), GREENLAMP_SUBJECT],
+    );
   });
   await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, syncedAt: new Date().toISOString() });
   return { ...info, days: days.length };
