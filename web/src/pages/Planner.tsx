@@ -458,6 +458,33 @@ function recognizePlannerShape(points: number[][], width: number, height: number
   return null;
 }
 
+
+/** Recognize a handwritten X made with two separate Pencil strokes inside one status box. */
+function recognizeCross(strokes: Stroke[]): boolean {
+  if (strokes.length !== 2) return false;
+  const segments = strokes.map((s) => {
+    const p = s.p;
+    if (p.length < 2) return null;
+    const a = p[0], b = p[p.length - 1];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const slope = Math.abs(dy / (dx || 0.001));
+    if (Math.abs(dx) < 8 || Math.abs(dy) < 8 || slope < .35 || slope > 2.8) return null;
+    return { a, b, dx, dy };
+  });
+  if (!segments[0] || !segments[1]) return false;
+  const [a, b] = segments as [{ a: number[]; b: number[]; dx: number; dy: number }, { a: number[]; b: number[]; dx: number; dy: number }];
+  const den = a.dx * b.dy - a.dy * b.dx;
+  if (Math.abs(den) < 1) return false;
+  const qx = b.a[0] - a.a[0], qy = b.a[1] - a.a[1];
+  const t = (qx * b.dy - qy * b.dx) / den;
+  const u = (qx * a.dy - qy * a.dx) / den;
+  if (t < .12 || t > .88 || u < .12 || u > .88) return false;
+  const all = strokes.flatMap((s) => s.p);
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  return w >= 14 && h >= 14 && w <= 130 && h <= 110;
+}
+
 /* Paper with an ink layer ---------------------------------------------------------------- */
 function strokePath(points: number[][], w: number, scale: number, flat = false) {
   const real = points.some((p) => p[2] != null && p[2] !== 50);
@@ -581,18 +608,35 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
       // A handwritten tick is a compact two-part stroke: down to a low point, then up to the right.
       let lowAt = 0;
       for (let i = 1; i < ys.length; i += 1) if (ys[i] > ys[lowAt]) lowAt = i;
-      const tickShape = points.length >= 4 && width >= 9 && height >= 7 && width < 105 && height < 90
+      const tickShape = points.length >= 4 && width >= 7 && height >= 6 && width < 115 && height < 100
         && lowAt >= 1 && lowAt < ys.length - 1
-        && xs[lowAt] > minX + width * .12 && xs[lowAt] < minX + width * .72
-        && ys[ys.length - 1] < ys[lowAt] - height * .28
+        && xs[lowAt] > minX + width * .08 && xs[lowAt] < minX + width * .82
+        && ys[ys.length - 1] < ys[lowAt] - height * .2
         && xs[xs.length - 1] > xs[lowAt];
-      const recognized = tickShape ? 'done' as Mark : recognizePlannerShape(points, width, height);
       const target = statusTarget.current;
       statusTarget.current = null;
+      let recognized = tickShape ? 'done' as Mark : recognizePlannerShape(points, width, height);
+      let consumed = new Set<Stroke>();
+      if (target && !recognized) {
+        const page = wrap.current?.getBoundingClientRect();
+        const box = target.getBoundingClientRect();
+        if (page && page.width > 0) {
+          const k = 1000 / page.width;
+          const left = (box.left - page.left) * k - 10, right = (box.right - page.left) * k + 10;
+          const top = (box.top - page.top) * k - 10, bottom = (box.bottom - page.top) * k + 10;
+          const inside = (stroke: Stroke) => stroke.p.every(([x, y]) => x >= left && x <= right && y >= top && y <= bottom);
+          const prior = strokesRef.current.filter(inside);
+          const previous = prior[prior.length - 1];
+          if (previous && recognizeCross([previous, s])) {
+            recognized = 'no';
+            consumed.add(previous);
+          }
+        }
+      }
       if (target && recognized) {
         target.dispatchEvent(new CustomEvent('planner:handwritten-mark', { detail: { mark: recognized } }));
-        // Consume the handwritten symbol; the crisp digital status icon remains.
-        onInk(strokesRef.current);
+        // Consume only the recognized symbol strokes; keep every other note on the page.
+        onInk(strokesRef.current.filter((stroke) => !consumed.has(stroke)));
       } else onInk([...strokesRef.current, s]);
     } else if (erasing.current) {
       const next = erasing.current; erasing.current = null;
