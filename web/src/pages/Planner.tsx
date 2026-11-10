@@ -104,11 +104,11 @@ function toBlocks(cells: Map<number, string>): Block[] {
 
 /* Page ----------------------------------------------------------------------------------- */
 
-/** Writing shrinks as it gets longer so it always fits its box (one line, then two smaller lines). */
+/** Every task is written at one size (long ones take two lines); only a long subject name is written smaller. */
 const fitSize = (text: string, cat = false) => {
   const n = [...text].length;
-  if (cat) return n <= 3 ? '2.4cqw' : n <= 5 ? '2.05cqw' : '1.75cqw';
-  return n <= 12 ? '2.8cqw' : n <= 20 ? '2.25cqw' : n <= 32 ? '1.8cqw' : '1.45cqw';
+  if (cat) return n <= 5 ? '2.05cqw' : '1.7cqw';
+  return n >= 0 ? '2.25cqw' : '2.25cqw';
 };
 function compactTaskTitle(title: string, category: string, pageFrom?: number | null, pageTo?: number | null, materialRange?: string | null) {
   let value = title.trim().replace(/^(?:숙제|할 일)\s*[:·|：-]\s*/u, '');
@@ -131,15 +131,53 @@ function compactTaskTitle(title: string, category: string, pageFrom?: number | n
   return value.replace(/\s+/g, ' ').trim();
 }
 /**
- * A timetable box is small, so only the important part of a name is written there:
- * the book or content and its range, without the academy or repeating-homework name and without the subject
- * (its colour already says that); the complete useful label wraps inside the boxes it spans.
+ * A name as it is written on the planner: only the book or content and its range.
+ * The academy or repeating-homework name in front, bracketed notes such as "(2026년도 고2 적용)",
+ * filler words and the subject already shown beside it are left out.
  */
-function shortLabel(title: string, _tone: string) {
-  // Never abbreviate a schedule name. Let the complete title use the whole time block;
-  // the event CSS scales its font to fit the available duration/width.
-  return title.replace(/\s+/g, ' ').trim();
+function shortTitle(title: string, subject = '') {
+  let parts = title.split(/\s*[·|]\s*/).map((x) => x.trim()).filter(Boolean);
+  // A page range added after the name stays; the academy or homework name in front goes.
+  const tail = parts.length > 1 && /^\d[\d\s,–~-]*(쪽|회차)?(까지)?$/u.test(parts[parts.length - 1]) ? parts.pop()! : '';
+  if (parts.length > 1) parts = parts.slice(1);
+  if (tail) parts.push(tail);
+  let t = parts.join(' ').replace(/\s*[([（][^)\]）]*[)\]）]/gu, ' ').replace(/(^|\s)(고등|중등|고등학교|중학교)(?=\s)/gu, ' ')
+    .replace(/\s*\(\d+\/\d+\)\s*$/u, '').replace(/\s+/g, ' ').trim();
+  if (subject && t.startsWith(`${subject} `)) t = t.slice(subject.length + 1).trim();
+  return t || title.trim();
 }
+/**
+ * A timetable box is small, so the name is shortened until all of it fits the boxes it spans:
+ * whole short name, then book + range, then the book alone, and smaller two-line writing before anything is cut.
+ */
+function shortLabel(title: string, tone: string, cells: number): { text: string; small: boolean } {
+  const t = shortTitle(title, tone).replace(/(쪽|회차)(까지)?$/u, '').trim();
+  const range = t.match(/\d[\d\s,–~-]*$/u)?.[0].trim() ?? '';
+  const name = range ? t.slice(0, t.length - range.length).trim() : t;
+  const first = name.split(' ')[0] ?? name;
+  // Hangul is about one em wide, digits and signs about half.
+  const len = (x: string) => [...x].reduce((n, ch) => n + (/[\d\s,–~\-+.]/u.test(ch) ? 0.55 : 1), 0);
+  const big = cells * 3 - 0.7; const small = (cells * 4 - 1) * 2;
+  const tries = [t, range ? `${first} ${range}` : '', name, first].filter(Boolean);
+  for (const x of tries) {
+    if (len(x) <= big) return { text: x, small: false };
+    if (len(x) <= small) return { text: x, small: true };
+  }
+  let out = ''; for (const ch of first) { if (len(out + ch) > small) break; out += ch; }
+  return { text: out, small: true };
+}
+/** Subjects that belong together share one colour family: 대수, 공통수학1 and 수학 are all 수학. */
+const FAMILIES: [string, RegExp][] = [
+  ['수학', /수학|대수|미적|기하|확률|통계|수[1-2ⅠⅡ]|쎈|개념\+유형/u],
+  ['국어', /국어|문학|독서|화법|작문|언어|매체|비문학|문법/u],
+  ['영어', /영어|영단어|영문|독해|english/iu],
+  ['역사', /역사|한국사|세계사|동아시아/u],
+  ['사회', /사회|지리|윤리|정치|경제|법과|도덕/u],
+  ['과학', /과학|물리|화학|생명|지구|생물/u],
+  ['정보', /정보|코딩|프로그래밍|인공지능/u],
+];
+const family = (name: string) => FAMILIES.find(([, re]) => re.test(name))?.[0] ?? name;
+const taskCat = (t: PTask) => (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '';
 /** The n-th item of a subject gets a neighbouring shade of that subject's colour: same family, not the same colour. */
 function shade(hex: string, n: number) {
   if (!n || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
@@ -233,7 +271,7 @@ export default function Planner() {
   const brushes = useMemo<Hl[]>(() => {
     const names = new Set(hls.map((h) => h.name));
     const extra: Hl[] = [];
-    const add = (n?: string | null) => { const v = (n ?? '').trim(); if (v && v !== '할 일' && !names.has(v)) { names.add(v); extra.push({ name: v, color: subjectColor(settings.subjects, v) }); } };
+    const add = (n?: string | null) => { const v = (n ?? '').trim(); if (v && v !== '할 일' && !names.has(v)) { names.add(v); extra.push({ name: v, color: hls.find((h) => family(h.name) === family(v))?.color ?? subjectColor(settings.subjects, family(v)) }); } };
     for (const t of dayQ.data?.tasks ?? []) add(t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category === '숙제' ? '' : t.category);
     for (const l of dayQ.data?.lines ?? []) add(l.cat);
     return [...hls, ...extra];
@@ -742,7 +780,10 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const [cells, setCells] = useState(() => toCells(d.plan));
   const drag = useRef<{ erase: boolean; last: number | null } | null>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const colorOf = (name: string) => hls.find((h) => h.name === name)?.color ?? subjectColor(subjects, name);
+  const colorOf = (name: string) => {
+    const f = family(name);
+    return hls.find((h) => h.name === name)?.color ?? hls.find((h) => h.name === f)?.color ?? hls.find((h) => family(h.name) === f)?.color ?? subjectColor(subjects, f);
+  };
   const refresh = () => { for (const k of ['planner', 'tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); };
 
   /* Tasks: tap the box to step ○ → △ → × → → (carry to tomorrow) → empty */
@@ -831,24 +872,52 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     drag.current = null;
     setCells((cur) => { void save({ plan: toBlocks(cur) }); return cur; });
   };
+  // Shades inside one colour family: school and calendar names first, then each task row gets the next shade.
+  const shades = useMemo(() => {
+    const names = new Map<string, string[]>(); const rows = new Map<string, number>();
+    for (const b of blocks) {
+      if (b.kind === 'task' || b.start == null || b.cancelled) continue;
+      const f = family(b.title); const l = names.get(f) ?? []; if (!l.includes(b.title)) { l.push(b.title); names.set(f, l); }
+    }
+    const used = new Map<string, number>();
+    const next = (key: string, cat: string) => { if (!cat) return; const f = family(cat); const n = used.get(f) ?? names.get(f)?.length ?? 0; rows.set(key, n); used.set(f, n + 1); };
+    for (const t of d.tasks) next(t.id, taskCat(t));
+    lines.forEach((l, i) => next(`f${i}`, (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || ''));
+    return { names, rows };
+  }, [blocks, d.tasks, lines, hls]);
   // The day's schedule fills its 10-minute boxes along each hour row, the way it is coloured in on paper.
   const sched = useMemo(() => {
     const m = new Map<number, { title: string; tone: string; meal: boolean; id: string; nth: number }>();
-    const count = new Map<string, number>();
     for (const b of blocks) {
       if (b.start == null || b.end == null || b.cancelled) continue;
       let s0 = b.start < resetHour * 60 ? b.start + 1440 : b.start;
       let e0 = b.end < resetHour * 60 ? b.end + 1440 : b.end;
       if (e0 <= s0) e0 += 1440;
       s0 = Math.max(START, s0); e0 = Math.min(END, e0);
-      const tone = b.kind === 'task' ? (b.category || b.title) : b.title;
-      const nth = count.get(tone) ?? 0; count.set(tone, nth + 1);
+      const mine = b.kind === 'task' ? d.tasks.find((t) => t.id === b.id) : undefined;
+      const tone = b.kind === 'task' ? ((mine ? taskCat(mine) : '') || (b.category && !['할 일', '숙제'].includes(b.category) ? b.category : '') || family(b.title)) : b.title;
+      const nth = b.kind === 'task' ? shades.rows.get(b.id) ?? 0 : Math.max(0, shades.names.get(family(tone))?.indexOf(tone) ?? 0);
       for (let c = Math.floor(s0 / STEP) * STEP; c < e0; c += STEP) {
         if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, tone, nth, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
       }
     }
     return m;
-  }, [blocks, resetHour]);
+  }, [blocks, resetHour, d.tasks, shades]);
+  // Each name is written once, on the hour row where the event has the most boxes, so it has room to be read.
+  const labelAt = useMemo(() => {
+    const best = new Map<string, { m: number; run: number }>();
+    let cur: { id: string; m: number; run: number } | null = null;
+    const flush = () => { if (cur) { const b = best.get(cur.id); if (!b || cur.run > b.run) best.set(cur.id, { m: cur.m, run: cur.run }); } cur = null; };
+    for (let m = START; m < END; m += STEP) {
+      const e = sched.get(m);
+      if (cur && (!e || e.id !== cur.id || m % 60 === 0)) flush();
+      if (e) { if (cur) cur.run += 1; else cur = { id: e.id, m, run: 1 }; }
+    }
+    flush();
+    const out = new Map<number, number>();
+    for (const b of best.values()) out.set(b.m, b.run);
+    return out;
+  }, [sched]);
   const hours: number[] = [];
   for (let h = START; h < END; h += 60) hours.push(h);
   const total = hm(d.study_minutes);
@@ -889,14 +958,15 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
               // lines with the same subject, and those lines share its highlighter colour.
               const rows = [
-                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), mark: taskMark(t), t, i: -1 })),
-                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
+                ...d.tasks.map((t) => { const cat = taskCat(t); return { kind: 'task' as const, key: t.id, cat, text: shortTitle(compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), cat), full: t.title, mark: taskMark(t), t, i: -1 }; }),
+                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               return rows.map((r, n) => {
                 const prev = rows[n - 1];
+                const nth = shades.rows.get(r.key) ?? 0;
                 const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
                 const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
-                const c = r.cat ? colorOf(r.cat) : null;
+                const c = r.cat ? shade(colorOf(r.cat), nth) : null;
                 const size = fitSize(r.text);
                 return (
                   <li key={r.key} className={`is-${r.mark || 'none'}${sameAsPrev ? ' is-cont' : ''}`} style={{ '--fs': size } as React.CSSProperties}>
@@ -918,7 +988,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                           if (nx) (nx as HTMLElement).focus(); else e.currentTarget.blur();
                         }} />
                     ) : (
-                      <span className="pl-task__text">{r.text && c ? <mark style={{ '--hc': c } as React.CSSProperties}>{r.text}</mark> : r.text}</span>
+                      <span className="pl-task__text" title={r.kind === 'task' ? r.full : undefined}>{r.text && c ? <mark style={{ '--hc': c } as React.CSSProperties}>{r.text}</mark> : r.text}</span>
                     )}
                     {r.kind === 'task'
                       ? <MarkBox mark={r.mark}
@@ -945,17 +1015,15 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 <span className="pl-tt__cells" style={{ overflow: 'visible' }}>
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
-                    // The name is written once, where the event starts, over its boxes in that row.
-                    const startsHere = e && sched.get(m - STEP)?.id !== e.id;
-                    let run = 0;
-                    if (startsHere) while (i + run < 6 && sched.get(m + run * STEP)?.id === e.id) run += 1;
+                    const run = e ? labelAt.get(m) ?? 0 : 0; const startsHere = Boolean(e) && run > 0;
+                    const lab = startsHere && e && !e.meal ? shortLabel(e.title, e.tone, run) : null;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
-                        {startsHere && (e.meal
-                          ? <span className="pl-tt__meal" style={{ width: `${run * 100}%`, position: 'absolute', left: 0, top: 0, height: '100%' }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className="pl-tt__label" style={{ display: 'block', position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', width: 'max-content', minWidth: '100%', maxWidth: 'none', height: 'auto', whiteSpace: 'nowrap', overflow: 'visible', textOverflow: 'clip', zIndex: 30, fontSize: 'clamp(9px, 2.2vw, 14px)', lineHeight: 1.15, textShadow: '0 1px 2px rgba(255,255,255,.9)', pointerEvents: 'none' }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
+                        {startsHere && e && (e.meal
+                          ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
+                          : <span className={`pl-tt__label${lab?.small ? ' is-small' : ''}`} style={{ width: `${run * 100}%` }} title={e.title}>{lab?.text}</span>)}
                       </span>
                     );
                   })}
