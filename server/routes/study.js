@@ -243,10 +243,10 @@ router.get('/planner/:date', async (req, res) => {
             FROM tasks t LEFT JOIN materials m ON m.id=t.material_id
            WHERE t.user_id=$1 AND t.due_date=$2
            ORDER BY t.completed, t.start_time NULLS LAST, t.created_at`, [userId, date]),
-    many(`SELECT id, subject, minutes, started_at, ended_at FROM study_sessions WHERE user_id=$1 AND date=$2 AND lower(trim(coalesce(subject,''))) <> '그린램프' ORDER BY started_at`, [userId, date]),
+    many('SELECT id, subject, minutes, started_at, ended_at FROM study_sessions WHERE user_id=$1 AND date=$2 ORDER BY started_at', [userId, date]),
     many('SELECT id, title, date::text AS date, pinned FROM ddays WHERE user_id=$1 AND date >= $2 ORDER BY pinned DESC, date LIMIT 3', [userId, date]),
     many(`SELECT s FROM (
-            SELECT nullif(subject,'') AS s, max(started_at) AS at FROM study_sessions WHERE user_id=$1 AND date >= $2::date - 30 AND lower(trim(coalesce(subject,''))) <> '그린램프' GROUP BY 1
+            SELECT nullif(subject,'') AS s, max(started_at) AS at FROM study_sessions WHERE user_id=$1 AND date >= $2::date - 30 GROUP BY 1
           ) x WHERE s IS NOT NULL ORDER BY at DESC LIMIT 12`, [userId, date]),
   ]);
   res.json({
