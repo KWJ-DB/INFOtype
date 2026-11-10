@@ -2303,3 +2303,32 @@ test('가능한 시간에 넣기: 전에 나눠진 (1/2) (2/2) 할 일은 하나
   assert.equal(mine[0].duration_minutes, 60);
   assert.ok(mine[0].start_time, 'and it is placed in one sitting');
 });
+
+test('학원 숙제: 이전에 끊긴 등록 표식은 책 QR 재스캔 시 입력창을 다시 연다', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const today = todayKST();
+  const wd = weekdayOf(today);
+  const academy = (await c.post('/api/recurring-events', { title: '손샘', category: '학원', weekday: wd, start_time: '00:00', end_time: '00:01' })).data;
+  const book = (await c.post('/api/materials', { kind: 'book', title: '손샘 숙제 교재', pages_total: 300 })).data;
+  const routine = (await c.post('/api/tasks/routines', { title: '손샘 숙제', weekdays: [wd], material_id: book.id })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: routine.id })).status, 200);
+  const first = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(first.ask, true);
+  // Simulate an old/interrupted client that wrote a prompt marker but never saved a task.
+  await pool.query(
+    'INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id,no_homework) VALUES($1,$2,$3,NULL,false)',
+    [userId, book.id, first.prompt_key],
+  );
+  const repaired = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(repaired.ask, true, 'a stale marker must not block homework registration');
+  const saved = await c.post(`/api/materials/${book.id}/homework`, { page_from: 92, page_to: 104, prompt_key: repaired.prompt_key });
+  assert.equal(saved.status, 201);
+  const after = (await c.get(`/api/materials/${book.id}/homework`)).data;
+  assert.equal(after.ask, false);
+  assert.equal(after.registered.material_page_to, 104);
+  const linked = await pool.query('SELECT routine_id, material_page_from, material_page_to FROM tasks WHERE id=$1', [saved.data.id]);
+  assert.equal(linked.rows[0].routine_id, routine.id, 'the entry stays on the linked repeating homework');
+  assert.equal(Number(linked.rows[0].material_page_from), 92);
+  assert.equal(Number(linked.rows[0].material_page_to), 104);
+});
