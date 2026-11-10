@@ -135,13 +135,10 @@ function compactTaskTitle(title: string, category: string, pageFrom?: number | n
  * the book or content and its range, without the academy or repeating-homework name and without the subject
  * (its colour already says that); the complete useful label wraps inside the boxes it spans.
  */
-function shortLabel(title: string, tone: string) {
-  let parts = title.split(/\s*[·|]\s*/).map((x) => x.trim()).filter(Boolean);
-  if (parts.length > 1) parts = parts.slice(1);
-  let t = parts.join(' ').replace(/(쪽|회차)(까지)?$/u, '').replace(/\s+/g, ' ').trim();
-  if (tone && t.startsWith(`${tone} `)) t = t.slice(tone.length + 1);
-  // Keep useful book and page-range text intact; CSS wraps it within the event block.
-  return t;
+function shortLabel(title: string, _tone: string) {
+  // Never abbreviate a schedule name. Let the complete title use the whole time block;
+  // the event CSS scales its font to fit the available duration/width.
+  return title.replace(/\s+/g, ' ').trim();
 }
 /** The n-th item of a subject gets a neighbouring shade of that subject's colour: same family, not the same colour. */
 function shade(hex: string, n: number) {
