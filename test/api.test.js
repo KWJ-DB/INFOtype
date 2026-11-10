@@ -2244,8 +2244,8 @@ test('스터디 플래너: 목표·계획 블록·회고를 날짜별로 저장�
   await c.post('/api/study/sessions', { subject: '그린램프', started_at: `${day}T08:00:00+09:00`, ended_at: `${day}T20:00:00+09:00` });
   await c.post('/api/study/sessions', { subject: '수학', started_at: `${day}T20:00:00+09:00`, ended_at: `${day}T20:23:00+09:00` });
   let p = (await c.get(`/api/planner/${day}`)).data;
-  assert.equal(p.study_minutes, 23, 'planner totals exclude Green Lamp time');
-  assert.deepEqual(p.sessions.map((s) => s.subject), ['수학']);
+  assert.equal(p.study_minutes, 743, 'planner net study total includes Green Lamp time');
+  assert.deepEqual(p.sessions.map((s) => s.subject), ['그린램프', '수학']);
   assert.equal(p.goal, '');
   assert.deepEqual(p.plan, []);
   await c.post('/api/tasks', { title: '수학 쎈 20문제', due_date: day, category: '수학' });
