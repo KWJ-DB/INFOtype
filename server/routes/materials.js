@@ -1013,6 +1013,7 @@ export const scanActions = {
     const linkedRoutine = occ.routine_id ? { routine_id: occ.routine_id } : null;
     const occurrenceDate = occ.date;
     if (!promptKey || !linkedRoutine?.routine_id) throw badRequest('이 책에 연결된 반복 숙제가 없어요.');
+    if (!occurrenceDate) throw badRequest('학원 회차 날짜를 찾을 수 없어요. 학원 일정을 확인해 주세요.');
     await assertOpenOccurrence(userId, id, promptKey);
     // Close this class's blank slot if the schedule made one; with no slot, the class is still marked handled.
     const slot = await homeworkSlot(userId, id, linkedRoutine.routine_id, occurrenceDate, occ.after);
