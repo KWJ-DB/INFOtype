@@ -10,16 +10,16 @@ import { TimeInput } from './DateTimeInput';
 
 /** Muted property colours in a Notion-like palette; imported calendar colours remain source-owned. */
 export const CATEGORY_COLORS: Record<string, string> = {
-  학교: '#86acd7',
-  학사일정: '#a99be8',
-  국가시험: '#e5a04d',
-  지필고사: '#e5a04d',
-  수행평가: '#c5a0dc',
-  학원: '#d7b77c',
-  집: '#8bbca3',
-  개인: '#aaa5bc',
-  대회: '#d9a099',
-  수업: '#86acd7',
+  학교: '#cfe2f8',
+  학사일정: '#dce8fb',
+  국가시험: '#f8e7ad',
+  지필고사: '#f8e7ad',
+  수행평가: '#f6e5a8',
+  학원: '#f3d7e5',
+  집: '#dcebdd',
+  개인: '#e8e5f2',
+  대회: '#f4dfd5',
+  수업: '#d8e7f7',
 };
 /** Same words the server uses to recognise a 학원 item from its name. */
 const ACADEMY_WORDS = /학원|샘|쌤|선생님|과외|강의|인강|ET\b|틀잡|지대연|김채원|손샘|릴라|클리닉|특강/;
