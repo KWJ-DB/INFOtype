@@ -423,6 +423,44 @@ function Zoom({ children }: { children: React.ReactNode }) {
   );
 }
 
+
+// Reduce a freehand outline to its geometric corners for circle/triangle/square recognition.
+function simplifyShape(points: number[][], tolerance = 5): number[][] {
+  if (points.length < 3) return points;
+  const first = points[0], last = points[points.length - 1];
+  let best = 0, index = 0;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const dx = last[0] - first[0], dy = last[1] - first[1];
+    const den = Math.hypot(dx, dy) || 1;
+    const distance = Math.abs(dy * points[i][0] - dx * points[i][1] + last[0] * first[1] - last[1] * first[0]) / den;
+    if (distance > best) { best = distance; index = i; }
+  }
+  if (best <= tolerance) return [first, last];
+  const left = simplifyShape(points.slice(0, index + 1), tolerance);
+  const right = simplifyShape(points.slice(index), tolerance);
+  return [...left.slice(0, -1), ...right];
+}
+function recognizePlannerShape(points: number[][], width: number, height: number): Mark | null {
+  if (points.length < 5 || width < 10 || height < 10 || width > 130 || height > 110) return null;
+  const first = points[0], last = points[points.length - 1];
+  const diag = Math.hypot(width, height);
+  const closed = Math.hypot(last[0] - first[0], last[1] - first[1]) < diag * .34;
+  if (closed) {
+    const outline = [...points, first];
+    const corners = simplifyShape(outline, Math.max(3, diag * .09));
+    const count = corners.length - 1;
+    if (count === 3) return 'half'; // △
+    if (count === 4) return 'no';   // □
+    if (count >= 5 && count <= 9) return 'done'; // ○
+  }
+  // A right-facing arrow (shaft followed by two short arrowhead strokes) means postpone.
+  const tail = points.slice(-Math.max(4, Math.floor(points.length * .28)));
+  const tx = tail[tail.length - 1][0], ty = tail[tail.length - 1][1];
+  const px = tail[0][0], py = tail[0][1];
+  if (tx > px && Math.abs(ty - py) < height * .65 && width > height * .75) return 'later';
+  return null;
+}
+
 /* Paper with an ink layer ---------------------------------------------------------------- */
 function strokePath(points: number[][], w: number, scale: number, flat = false) {
   const real = points.some((p) => p[2] != null && p[2] !== 50);
@@ -547,12 +585,13 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
         && xs[lowAt] > minX + width * .12 && xs[lowAt] < minX + width * .72
         && ys[ys.length - 1] < ys[lowAt] - height * .28
         && xs[xs.length - 1] > xs[lowAt];
-      const target = tickShape ? [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[data-mark-target]') ?? [])]
+      const recognized = tickShape ? 'done' as Mark : recognizePlannerShape(points, width, height);
+      const target = recognized ? [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[data-mark-target]') ?? [])]
         .map((el) => { const r = el.getBoundingClientRect(); const box = wrap.current!.getBoundingClientRect(); const cx = ((r.left + r.right) / 2 - box.left) * 1000 / box.width; const cy = ((r.top + r.bottom) / 2 - box.top) * 1000 / box.width; return { el, d: Math.hypot(cx - (minX + maxX) / 2, cy - (minY + maxY) / 2) }; })
         .filter((x) => x.d < 65).sort((a, b) => a.d - b.d)[0]?.el : undefined;
-      if (target) {
-        target.dispatchEvent(new CustomEvent('planner:handwritten-check'));
-        // The recognized pen mark is replaced by the clean digital check.
+      if (target && recognized) {
+        target.dispatchEvent(new CustomEvent('planner:handwritten-mark', { detail: { mark: recognized } }));
+        // Consume the handwritten symbol; the crisp digital status icon remains.
         onInk(strokesRef.current);
       } else onInk([...strokesRef.current, s]);
     } else if (erasing.current) {
@@ -570,13 +609,13 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
 }
 
 /* Marks: circle, triangle, cross, arrow ---------------------------------------------------- */
-function MarkBox({ mark, onTap, onHandwritten, auto }: { mark: Mark; onTap?: () => void; onHandwritten?: () => void; auto?: boolean }) {
+function MarkBox({ mark, onTap, onHandwritten, auto }: { mark: Mark; onTap?: () => void; onHandwritten?: (mark: Mark) => void; auto?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = ref.current; if (!el || !onHandwritten) return;
-    const handle = () => onHandwritten();
-    el.addEventListener('planner:handwritten-check', handle);
-    return () => el.removeEventListener('planner:handwritten-check', handle);
+    const handle = (event: Event) => onHandwritten((event as CustomEvent<{ mark: Mark }>).detail?.mark ?? 'done');
+    el.addEventListener('planner:handwritten-mark', handle);
+    return () => el.removeEventListener('planner:handwritten-mark', handle);
   }, [onHandwritten]);
   const icon = (
     <svg viewBox="0 0 24 24" aria-hidden>
@@ -664,9 +703,9 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
 
   /* Tasks: tap the box to step ○ → △ → × → → (carry to tomorrow) → empty */
   const taskMark = (t: PTask): Mark => (t.completed ? 'done' : d.marks[t.id] ?? '');
-  async function stepTask(t: PTask) {
+  async function stepTask(t: PTask, forced?: Mark) {
     const cur = taskMark(t);
-    const next: Mark = cur === '' ? 'done' : cur === 'done' ? 'half' : cur === 'half' ? 'no' : cur === 'no' ? 'later' : '';
+    const next: Mark = forced ?? (cur === '' ? 'done' : cur === 'done' ? 'half' : cur === 'half' ? 'no' : cur === 'no' ? 'later' : '');
     navigator.vibrate?.(8);
     if (next === 'later') {
       const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] }));
@@ -838,9 +877,9 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                       <span className="pl-task__text">{r.text && c ? <mark style={{ '--hc': c } as React.CSSProperties}>{r.text}</mark> : r.text}</span>
                     )}
                     {r.kind === 'task'
-                      ? <MarkBox mark={r.mark} onTap={() => void stepTask(r.t!)} onHandwritten={() => void completeTaskFromInk(r.t!)} />
+                      ? <MarkBox mark={r.mark} onTap={() => void stepTask(r.t!)} onHandwritten={(mark) => void stepTask(r.t!, mark)} />
                       : <span className="pl-mark-wrap">
-                          <MarkBox mark={r.mark} onTap={() => stepLine(r.i)} onHandwritten={() => completeLineFromInk(r.i)} />
+                          <MarkBox mark={r.mark} onTap={() => stepLine(r.i)} onHandwritten={(mark) => { if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />
                           {r.mark === 'later' && r.taskId && <button type="button" className="pl-undo-postpone" onClick={() => void undoPostpone(r.taskId!, r.i)}>미루기 취소</button>}
                         </span>}
                   </li>
