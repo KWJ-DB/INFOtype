@@ -942,7 +942,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
             {hours.map((h) => (
               <div key={h} className="pl-tt__row">
                 <span className="pl-tt__hour">{((Math.floor(h / 60) + 11) % 12) + 1}</span>
-                <span className="pl-tt__cells" style={{ overflow: 'hidden' }}>
+                <span className="pl-tt__cells" style={{ overflow: 'visible' }}>
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
                     // The name is written once, where the event starts, over its boxes in that row.
@@ -955,7 +955,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%`, position: 'absolute', left: 0, top: 0, height: '100%' }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className="pl-tt__label" style={{ width: `${run * 100}%`, position: 'absolute', left: 0, top: 0, height: '100%', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', zIndex: 3 }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
+                          : <span className="pl-tt__label" style={{ width: 'max-content', minWidth: '100%', maxWidth: 'min(70vw, 520px)', position: 'absolute', left: 0, top: 0, height: '100%', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', whiteSpace: 'nowrap', overflow: 'visible', textOverflow: 'clip', zIndex: 5, fontSize: 'clamp(8px, 1.8vw, 12px)', textShadow: '0 1px 2px rgba(255,255,255,.9)' }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
                       </span>
                     );
                   })}
