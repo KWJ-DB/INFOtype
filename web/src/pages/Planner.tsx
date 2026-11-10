@@ -125,7 +125,7 @@ function compactTaskTitle(title: string, category: string) {
  * the book or content and its range, without the academy or repeating-homework name and without the subject
  * (its colour already says that); the complete useful label wraps inside the boxes it spans.
  */
-function shortLabel(title: string, tone: string, cells: number) {
+function shortLabel(title: string, tone: string) {
   let parts = title.split(/\s*[·|]\s*/).map((x) => x.trim()).filter(Boolean);
   if (parts.length > 1) parts = parts.slice(1);
   let t = parts.join(' ').replace(/(쪽|회차)(까지)?$/u, '').replace(/\s+/g, ' ').trim();
@@ -808,7 +808,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className="pl-tt__label" style={{ width: `${run * 100}%` }} title={e.title}>{shortLabel(e.title, e.tone, run)}</span>)}
+                          : <span className="pl-tt__label" style={{ width: `${run * 100}%` }} title={e.title}>{shortLabel(e.title, e.tone)}</span>)}
                       </span>
                     );
                   })}
