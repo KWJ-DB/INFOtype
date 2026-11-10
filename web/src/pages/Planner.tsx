@@ -16,7 +16,7 @@ type Line = { cat?: string; text: string; mark: Mark };
 type Stroke = { c: string; w: number; p: number[][] };
 type Ink = { left?: Stroke[]; right?: Stroke[] };
 type Hl = { name: string; color: string };
-type PTask = { id: string; title: string; category: string; subject?: string | null; completed: boolean; routine_id: string | null; material_page_to: number | null };
+type PTask = { id: string; title: string; category: string; subject?: string | null; completed: boolean; routine_id: string | null; material_page_from?: number | null; material_page_to: number | null; material_range?: string | null };
 type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string };
 type Day = {
   date: string; goal: string; plan: Block[]; marks: Record<string, 'half' | 'no'>; ink: Ink; lines: Line[];
@@ -110,13 +110,23 @@ const fitSize = (text: string, cat = false) => {
   if (cat) return n <= 3 ? '2.4cqw' : n <= 5 ? '2.05cqw' : '1.75cqw';
   return n <= 12 ? '2.8cqw' : n <= 20 ? '2.25cqw' : n <= 32 ? '1.8cqw' : '1.45cqw';
 };
-function compactTaskTitle(title: string, category: string) {
+function compactTaskTitle(title: string, category: string, pageFrom?: number | null, pageTo?: number | null, materialRange?: string | null) {
   let value = title.trim().replace(/^(?:숙제|할 일)\s*[:·|：-]\s*/u, '');
   const cat = category.trim();
   if (cat) {
     for (const prefix of [cat + ' · ', cat + ' | ', cat + ': ', cat + ' ']) {
       if (value.startsWith(prefix)) { value = value.slice(prefix.length); break; }
     }
+  }
+  const range = (materialRange ?? '').trim() || (pageTo != null
+    ? (pageFrom != null && pageFrom !== pageTo ? `${pageFrom}–${pageTo}쪽` : `${pageTo}쪽`)
+    : '');
+  const hasRange = pageTo != null && (pageFrom != null && pageFrom !== pageTo
+    ? new RegExp(`${pageFrom}\\s*[–~-]\\s*${pageTo}`).test(value)
+    : new RegExp(`${pageTo}\\s*(?:쪽|p)?`, 'i').test(value));
+  if (range && !hasRange && !value.includes(range)) {
+    const part = value.match(/\s*\(\d+\/\d+\)$/u)?.[0] ?? '';
+    value = `${value.slice(0, value.length - part.length).trim()} · ${range}${part}`;
   }
   return value.replace(/\s+/g, ' ').trim();
 }
@@ -751,7 +761,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
               // lines with the same subject, and those lines share its highlighter colour.
               const rows = [
-                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: compactTaskTitle(t.title, t.category), mark: taskMark(t), t, i: -1 })),
+                ...d.tasks.map((t) => ({ kind: 'task' as const, key: t.id, cat: (t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category && !['할 일', '숙제'].includes(t.category) ? t.category : t.subject) || '', text: compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), mark: taskMark(t), t, i: -1 })),
                 ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               return rows.map((r, n) => {
