@@ -123,7 +123,7 @@ function compactTaskTitle(title: string, category: string) {
 /**
  * A timetable box is small, so only the important part of a name is written there:
  * the book or content and its range, without the academy or repeating-homework name and without the subject
- * (its colour already says that), cut to what fits in the boxes it spans.
+ * (its colour already says that); the complete useful label wraps inside the boxes it spans.
  */
 function shortLabel(title: string, tone: string, cells: number) {
   let parts = title.split(/\s*[·|]\s*/).map((x) => x.trim()).filter(Boolean);
