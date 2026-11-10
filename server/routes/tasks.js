@@ -311,9 +311,10 @@ export async function autoPlaceTasks(userId, body) {
       } else {
         // Further sittings are their own tasks, linked to the same project or 수행평가, due by the same day.
         await exec(
-          `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,created_at,updated_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,'[]',now(),now())`,
-          [uuid(), userId, title, t.description ?? '', p.date, p.start_time, p.minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.due_date],
+          `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,routine_id,material_id,material_ids,material_page_from,material_page_to,material_range,created_at,updated_at)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,'[]',$13,$14::uuid,COALESCE($15::uuid[],'{}'::uuid[]),$16,$17,$18,now(),now())`,
+          [uuid(), userId, title, t.description ?? '', p.date, p.start_time, p.minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.due_date,
+            t.routine_id ?? null, t.material_id ?? null, t.material_ids ?? [], t.material_page_from ?? null, t.material_page_to ?? null, t.material_range ?? ''],
           client,
         );
       }
