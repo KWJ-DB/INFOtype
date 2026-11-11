@@ -92,6 +92,7 @@ export function Dialog({
   closeRef.current = onClose;
   const dismissRef = useRef(dismissable);
   dismissRef.current = dismissable;
+  const softClose = useRef(() => {});
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = ref.current;
@@ -102,7 +103,7 @@ export function Dialog({
     if (touch && node) { if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1'); node.focus({ preventScroll: true }); }
     else first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissRef.current) closeRef.current();
+      if (e.key === 'Escape' && dismissRef.current) softClose.current();
       if (e.key === 'Tab' && node) {
         const items = [...node.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hasAttribute('disabled'));
         if (!items.length) return;
@@ -128,6 +129,7 @@ export function Dialog({
   const overlayRef = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
   const close = () => { if (closing) return; setClosing(true); setTimeout(() => closeRef.current(), 200); };
+  softClose.current = close;
   const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
   useSheetDrag(ref, onClose, { enabled: dismissable && isPhone, dim: overlayRef });
   return createPortal(

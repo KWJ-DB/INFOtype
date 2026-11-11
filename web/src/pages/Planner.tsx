@@ -658,6 +658,12 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     const next = src.filter((s) => !s.p.some(([px, py]) => (px - x) ** 2 + (py - y) ** 2 < r * r));
     if (next.length !== src.length) { erasing.current = next; draw(); }
   };
+  const rubbed = useRef(new Set<Element>());
+  const eraseMark = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y)?.closest('[data-mark-target][data-mark]');
+    if (!el || rubbed.current.has(el)) return;
+    rubbed.current.add(el); el.dispatchEvent(new CustomEvent('planner:erase-mark'));
+  };
   const onDown = (e: React.PointerEvent) => {
     const p = penRef.current;
     if (p.tool === 'hl') return;
@@ -670,7 +676,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     e.preventDefault();
     wrap.current?.setPointerCapture(e.pointerId);
     const pt = point(e);
-    if (p.tool === 'eraser') { erasing.current = strokesRef.current; eraseAt(pt[0], pt[1]); return; }
+    if (p.tool === 'eraser') { erasing.current = strokesRef.current; rubbed.current = new Set(); eraseAt(pt[0], pt[1]); eraseMark(e.clientX, e.clientY); return; }
     live.current = { c: p.color, w: p.size, p: [pt] };
     draw();
   };
@@ -679,7 +685,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     const events = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
     for (const ev of events.length ? events : [e.nativeEvent]) {
       const pt = point(ev);
-      if (erasing.current) eraseAt(pt[0], pt[1]);
+      if (erasing.current) { eraseAt(pt[0], pt[1]); eraseMark(ev.clientX, ev.clientY); }
       else if (live.current) {
         if (snapped.current) live.current.p[live.current.p.length - 1] = [pt[0], pt[1], 0.5];
         else live.current.p.push(pt);
@@ -757,7 +763,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
 }
 
 /* Marks: circle, triangle, cross, arrow ---------------------------------------------------- */
-function MarkBox({ mark, onTap, onHandwritten, auto }: { mark: Mark; onTap?: () => void; onHandwritten?: (mark: Mark) => void; auto?: boolean }) {
+function MarkBox({ mark, onTap, onHandwritten, onErase, auto }: { mark: Mark; onTap?: () => void; onHandwritten?: (mark: Mark) => void; onErase?: () => void; auto?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = ref.current; if (!el || !onHandwritten) return;
@@ -765,6 +771,12 @@ function MarkBox({ mark, onTap, onHandwritten, auto }: { mark: Mark; onTap?: () 
     el.addEventListener('planner:handwritten-mark', handle);
     return () => el.removeEventListener('planner:handwritten-mark', handle);
   }, [onHandwritten]);
+  // Rubbing a mark out with the eraser takes it back (an arrow brings the task back to this day).
+  useEffect(() => {
+    const el = ref.current; if (!el || !onErase || !mark) return;
+    el.addEventListener('planner:erase-mark', onErase);
+    return () => el.removeEventListener('planner:erase-mark', onErase);
+  }, [onErase, mark]);
   const icon = (
     <svg viewBox="0 0 24 24" aria-hidden>
       {mark === 'done' && <circle cx="12" cy="12" r="7.5" pathLength={1} transform="rotate(-90 12 12)" />}
@@ -775,7 +787,7 @@ function MarkBox({ mark, onTap, onHandwritten, auto }: { mark: Mark; onTap?: () 
   );
   const label = { '': '표시 안 함', done: '했어요', half: '반만 했어요', no: '못 했어요', later: '미뤘어요' }[mark];
   if (!onTap) return <span className={`pl-mark is-${mark || 'none'}${auto ? ' is-auto' : ''}`} aria-label={label}>{icon}</span>;
-  return <button ref={ref} type="button" data-hit data-mark-target className={`pl-mark is-${mark || 'none'}`} aria-label={label} onClick={onTap}>{icon}</button>;
+  return <button ref={ref} type="button" data-hit data-mark-target data-mark={mark || undefined} className={`pl-mark is-${mark || 'none'}`} aria-label={label} onClick={onTap}>{icon}</button>;
 }
 
 /* Left page: date, D-day, goal, to-do lines ------------------------------------------------ */
@@ -1045,8 +1057,10 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // lines with the same subject, and those lines share its highlighter colour.
               const rows = [
                 ...d.tasks.map((t) => { const cat = taskCat(t); return { kind: 'task' as const, key: t.id, cat, text: shortTitle(compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), cat), full: t.title, mark: taskMark(t), t, i: -1 }; }),
-                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
+                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.taskId ? shortTitle(l.text) : l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
+              // Taking a mark off a free line; a postponed task comes back to this day.
+              const clearLine = (i: number) => () => { const l = lines[i]; if (!l) return; if (l.mark === 'later' && l.taskId) void undoPostpone(l.taskId, i); else { const next = lines.map((x, j) => j === i ? { ...x, mark: '' as Mark } : x); setLines(next); void save({ lines: next }); } };
               return rows.map((r, n) => {
                 const prev = rows[n - 1];
                 const nth = shades.rows.get(r.key) ?? 0;
@@ -1079,13 +1093,12 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     {r.kind === 'task'
                       ? <MarkBox mark={r.mark}
                         onTap={r.mark === 'later' ? () => void undoPostpone(r.t!.id, r.i) : () => void stepTask(r.t!)}
+                        onErase={() => void stepTask(r.t!, '')}
                         onHandwritten={(mark) => { if (mark === 'done') void completeTaskFromInk(r.t!); else void stepTask(r.t!, mark); }} />
-                      : <span className="pl-mark-wrap">
-                          <MarkBox mark={r.mark}
-                            onTap={r.mark === 'later' ? () => { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark: '' as Mark } : x); setLines(next); void save({ lines: next }); } } : () => stepLine(r.i)}
-                            onHandwritten={(mark) => { if (mark === 'done') completeLineFromInk(r.i); else if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />
-                          {r.mark === 'later' && r.taskId && <button type="button" className="pl-undo-postpone" onClick={() => void undoPostpone(r.taskId!, r.i)}>미루기 취소</button>}
-                        </span>}
+                      : <MarkBox mark={r.mark}
+                          onTap={r.mark === 'later' ? clearLine(r.i) : () => stepLine(r.i)}
+                          onErase={clearLine(r.i)}
+                            onHandwritten={(mark) => { if (mark === 'done') completeLineFromInk(r.i); else if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />}
                   </li>
                 );
               });
