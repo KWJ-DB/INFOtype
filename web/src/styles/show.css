@@ -1783,10 +1783,10 @@ html body .lg-input input, html body .lg-input input:focus { background: transpa
 /* ================= Apple-app feel everywhere (phone, iPad, computer) ================= */
 /* System font first (SF Pro on Apple devices), Pretendard elsewhere */
 html body { letter-spacing: -0.01em; }
-/* Apple devices (WebKit): the system font, as in Apple's own apps. Everywhere else stays on Pretendard. */
-@supports (font: -apple-system-body) {
-  html body, html body button, html body input, html body select, html body textarea { font-family: -apple-system, 'Apple SD Gothic Neo', 'Pretendard Variable', Pretendard, sans-serif !important; }
-}
+/* One typeface on every device: Pretendard, with the system font only as a fallback while it loads. */
+html body { font-synthesis: none; text-rendering: optimizeLegibility; font-optical-sizing: auto; font-kerning: normal; }
+html body h1, html body h2, html body h3 { text-wrap: balance; }
+html body time, html body .num, html body [class*="time"], html body [class*="clock"], html body [class*="count"] { font-variant-numeric: tabular-nums; }
 /* iOS grouped background */
 :root { --ios-bg: #f2f2f7; --ios-card: #ffffff; --ios-sep: rgba(60, 60, 67, .12); --ios-label2: rgba(60, 60, 67, .6); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --ios-bg: #000; --ios-card: #1c1c1e; --ios-sep: rgba(84, 84, 88, .55); --ios-label2: rgba(235, 235, 245, .6); } }
@@ -2817,3 +2817,6 @@ html body .schedule-page .legend .dot, .legend .dot { filter: saturate(1.9) brig
 .pl-stars button { transition: color .2s ease, transform .25s var(--ios-spring, ease); }
 .pl-stars button:active { transform: scale(.85); }
 .pl-stars button.on svg { animation: popIn .3s var(--ios-spring, ease) both; }
+
+/* Everything that names the site font gets the same one. */
+:root, html body { --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
