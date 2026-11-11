@@ -2798,3 +2798,22 @@ html body .schedule-page .tt-cell .plus {
 @keyframes plInk { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .pl-tasks li .pl-task__text, .pl-tasks li .pl-task__text mark { transition: opacity .25s ease, color .25s ease, background-color .25s ease; }
 
+
+/* Legend dots stay readable against the pale block colours. */
+html body .schedule-page .legend .dot, .legend .dot { filter: saturate(1.9) brightness(.86); }
+
+/* Planner finish: quieter rules and labels so the handwriting is what stands out. */
+.pl-page { border-radius: 14px; box-shadow: 0 0 0 .5px rgba(15, 23, 42, .06), 0 2px 4px rgba(15, 23, 42, .04), 0 18px 44px -12px rgba(15, 23, 42, .16); }
+.pl-cap { font-weight: 600; letter-spacing: .09em; color: #8d8d93; }
+.pl-cap::after { opacity: .55; }
+.pl-tasks li, .pl-tasks li.is-cont { border-bottom: 1px solid rgba(43, 43, 46, .09); }
+.pl-mark { border: 1.2px solid rgba(43, 43, 46, .2); border-radius: 1cqw; transition: border-color .2s ease, background-color .2s ease, transform .2s var(--ios-spring, ease); }
+.pl-mark:not(.is-none) { border-color: transparent; }
+.pl-mark:active { transform: scale(.9); }
+.pl-tt__row { border-bottom-color: rgba(43, 43, 46, .09); }
+.pl-tt__hour { font-weight: 600; color: #77777d; border-right: 1px solid rgba(43, 43, 46, .22); }
+.pl-tt__cell { border-left: 1px dotted rgba(43, 43, 46, .12); }
+.pl-tt__cells > .pl-tt__cell:nth-child(4) { border-left: 1px solid rgba(43, 43, 46, .14); }
+.pl-stars button { transition: color .2s ease, transform .25s var(--ios-spring, ease); }
+.pl-stars button:active { transform: scale(.85); }
+.pl-stars button.on svg { animation: popIn .3s var(--ios-spring, ease) both; }
