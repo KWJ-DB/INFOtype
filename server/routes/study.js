@@ -288,7 +288,7 @@ router.put('/planner/:date', async (req, res) => {
       left: z.array(z.object({ c: z.string().max(16), w: z.number().min(0.5).max(40), p: z.array(z.array(z.number()).max(3)).max(4000) })).max(1500).optional(),
       right: z.array(z.object({ c: z.string().max(16), w: z.number().min(0.5).max(40), p: z.array(z.array(z.number()).max(3)).max(4000) })).max(1500).optional(),
     }).optional(),
-    lines: z.array(z.object({ cat: zText(20).optional(), text: zText(120), mark: z.enum(['', 'done', 'half', 'no', 'later']) })).max(40).optional(),
+    lines: z.array(z.object({ cat: zText(20).optional(), taskId: z.string().uuid().optional(), text: zText(120), mark: z.enum(['', 'done', 'half', 'no', 'later']) })).max(40).optional(),
     mood: z.union([z.null(), zInt(1, 5)]).optional(),
     reflection: zText(5000).optional(),
   }), req.body);
