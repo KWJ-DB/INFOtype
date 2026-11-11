@@ -2798,19 +2798,3 @@ html body .schedule-page .tt-cell .plus {
 @keyframes plInk { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .pl-tasks li .pl-task__text, .pl-tasks li .pl-task__text mark { transition: opacity .25s ease, color .25s ease, background-color .25s ease; }
 
-/* This week: one row per day, a bar for study time. */
-.pl-week { width: 280px; padding: 14px 12px 10px; display: block; }
-.pl-week__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 6px 8px; }
-.pl-week__head b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
-.pl-week__head span { font-size: 12px; font-weight: 600; color: var(--ios-secondary, #6b6b70); }
-.pl-week__head span.is-up { color: #3563e9; }
-.pl-week ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.pl-pop.pl-week li button { display: grid; grid-template-columns: 22px 1fr 62px 30px; align-items: center; gap: 8px; width: 100%; height: 34px; min-height: 34px !important; padding: 0 6px; border-radius: 10px; box-shadow: none; background: none; justify-self: stretch; font-size: 13px; color: inherit; text-align: left; transition: background-color .15s ease; }
-.pl-pop.pl-week li button.is-on { background: rgba(53, 99, 233, .1); }
-.pl-pop.pl-week li button:active { background: rgba(53, 99, 233, .16); transform: none; }
-.pl-week li span { font-weight: 600; color: var(--ios-secondary, #6b6b70); }
-.pl-week li .is-today span { color: #3563e9; }
-.pl-week li i { height: 8px; border-radius: 4px; background: rgba(60, 60, 67, .1); overflow: hidden; }
-.pl-week li em { display: block; height: 100%; border-radius: 4px; background: #3563e9; transform-origin: left; animation: barFill .5s var(--ios-ease, ease) both; }
-.pl-week li b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.pl-week li small { font-size: 11px; color: var(--ios-secondary, #6b6b70); text-align: right; white-space: nowrap; }

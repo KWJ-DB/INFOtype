@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStroke } from 'perfect-freehand';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, ChevronLeft, ChevronRight, Clock, Eraser, Hand, Highlighter, Keyboard, PenLine, Redo2, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Eraser, Hand, Highlighter, Keyboard, PenLine, Redo2, Undo2, X } from 'lucide-react';
 import { get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
-import { addDays, dday, durationLabel, todayKST, weekdayOf } from '../lib/format';
+import { addDays, dday, todayKST, weekdayOf } from '../lib/format';
 import { subjectColor } from '../lib/colors';
 import { Skeleton, useAction } from '../components/ui';
 
@@ -48,38 +48,6 @@ function readPref<T>(k: string, fallback: T): T {
 function writePref(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage off */ } }
 
 /** GoodNotes-style colour picker: presets, your own colours, and a custom one. */
-type Recap = { today: string; week: { date: string; minutes: number | null; done: number }[]; weekMinutes: number; lastWeekMinutes: number; tasksDone: number };
-/** This week at a glance: study time and finished tasks per day. Tapping a day opens its page. */
-function WeekPop({ at, date, onGo, onClose }: { at: { x: number; y: number }; date: string; onGo: (d: string) => void; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const q = useQuery({ queryKey: ['planner', 'recap'], queryFn: () => get<Recap>('/api/study/recap') });
-  useEffect(() => {
-    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    window.addEventListener('pointerdown', off, true);
-    return () => window.removeEventListener('pointerdown', off, true);
-  }, [onClose]);
-  const left = Math.min(Math.max(12, at.x), window.innerWidth - 292);
-  const top = Math.min(Math.max(12, at.y), window.innerHeight - 330);
-  const r = q.data; const max = Math.max(60, ...(r?.week ?? []).map((w) => w.minutes ?? 0));
-  const diff = r ? r.weekMinutes - r.lastWeekMinutes : 0;
-  return (
-    <div ref={ref} className="pl-pop pl-week" style={{ left, top }} role="dialog" aria-label="이번 주">
-      <div className="pl-week__head"><b>{r ? durationLabel(r.weekMinutes) : ''}</b>{r && r.lastWeekMinutes > 0 && diff !== 0 && <span className={diff > 0 ? 'is-up' : 'is-down'}>지난주 {diff > 0 ? '+' : '−'}{durationLabel(Math.abs(diff))}</span>}</div>
-      <ul>
-        {(r?.week ?? []).map((w, i) => (
-          <li key={w.date}>
-            <button type="button" className={`${w.date === date ? 'is-on' : ''}${w.date === r?.today ? ' is-today' : ''}`} onClick={() => { onGo(w.date); onClose(); }}>
-              <span>{'일월화수목금토'[weekdayOf(w.date)]}</span>
-              <i><em style={{ width: `${Math.round(((w.minutes ?? 0) / max) * 100)}%`, animationDelay: `${i * 35}ms` }} /></i>
-              <b>{w.minutes ? durationLabel(w.minutes) : ''}</b>
-              <small>{w.done ? `${w.done}개` : ''}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 function ColorPop({ value, at, onPick, onClose, name, onRename, onDelete }: { value: string; at: { x: number; y: number }; onPick: (c: string) => void; onClose: () => void; name?: string; onRename?: (n: string) => void; onDelete?: () => void }) {
   const [mine, setMine] = useState<string[]>(() => readPref('pl.myColors', []));
   const ref = useRef<HTMLDivElement>(null);
@@ -264,7 +232,6 @@ export default function Planner() {
   const [, bump] = useState(0);
   const inkApi = useRef<Record<string, InkApi>>({});
 
-  const [week, setWeek] = useState<{ x: number; y: number } | null>(null);
   const go = (to: string) => { if (to === date) return; setTurn(to > date ? 'next' : 'prev'); setDate(to); };
   useEffect(() => { if (!turn) return; const t = window.setTimeout(() => setTurn(null), 420); return () => window.clearTimeout(t); }, [turn, date]);
   // A swipe across the paper with one finger turns the page.
@@ -336,9 +303,6 @@ export default function Planner() {
           <button type="button" aria-label="다음날" onClick={() => go(addDays(date, 1))}><ChevronRight /></button>
         </div>
         <div className="pl-rail__group">
-          <button type="button" aria-label="이번 주" className={week ? 'is-on' : ''} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setWeek(week ? null : r.top > window.innerHeight * .6 ? { x: r.left - 120, y: r.top - 318 } : { x: r.right + 10, y: r.top - 40 }); }}><BarChart3 /></button>
-        </div>
-        <div className="pl-rail__group">
           <button type="button" aria-label="펜" aria-pressed={tool === 'pen'} className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')}><PenLine /></button>
           {tool === 'pen' && pens.map((c, i) => (
             <button type="button" key={i} aria-label={slot === i ? '이 펜 색 바꾸기' : '펜 색'} aria-pressed={slot === i} className={`pl-swatch${slot === i ? ' on' : ''}`}
@@ -375,7 +339,6 @@ export default function Planner() {
           {brushes.length < 16 && hls.length < 12 && <button type="button" className="pl-labels__add" aria-label="형광펜 추가" onClick={() => { const n = [...hls, { name: `형광펜 ${hls.length + 1}`, color: PRESETS[(hls.length * 5) % PRESETS.length] }]; saveHls(n); setHl(n.length - 1); }}>+</button>}
         </div>
       )}
-      {week && <WeekPop at={week} date={date} onGo={go} onClose={() => setWeek(null)} />}
       {pop && (
         <ColorPop value={pop.kind === 'pen' ? color : pop.kind === 'marker' ? markers[mslot] : pop.kind === 'date' ? dateColor : brushes[hl]?.color ?? '#8fd3c7'} at={pop} onClose={() => setPop(null)}
           name={pop.kind === 'hl' ? brushes[hl]?.name : undefined}
