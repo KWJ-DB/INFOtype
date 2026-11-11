@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
-import { CalendarClock, CalendarDays, ClipboardList, Moon, Sparkles, Sun, Utensils, BookOpen, Calculator, Languages, FlaskConical, Globe2, Dumbbell, Music2, Palette, Laptop, GraduationCap, NotebookPen } from 'lucide-react';
+import { BookOpen, Calculator, CalendarClock, CalendarDays, ClipboardList, Dumbbell, FlaskConical, Globe2, GraduationCap, Languages, Laptop, Moon, Music2, NotebookPen, Palette, Sun, Utensils } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useSession } from '../lib/session';
-import { addDays, dday, diffDays, durationLabel, fromMinutes, greeting, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
+import { addDays, dday, diffDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, LoadError, Progress, Skeleton, useAction } from '../components/ui';
@@ -132,8 +132,7 @@ export default function Today() {
             </button>
           </div>
           <h1>
-            {greeting()}
-            {me.name ? `, ${me.name}님` : ''}
+            {me.name ? `${me.name}의 오늘` : '오늘'}
           </h1>
         </div>
         <div className="stats">
@@ -230,7 +229,7 @@ export default function Today() {
               <h2>할 일</h2>
               <div className="row">
                 <button className="btn btn-sm" onClick={autoPlace} title="시간이 정해지지 않은 오늘 할 일을 빈 시간에 넣어요">
-                  <Sparkles /> 빈 시간에 배치
+                  <CalendarClock /> 빈 시간에 배치
                 </button>
                 <button className="btn btn-sm" onClick={() => setWrapUp(true)} title="못 끝낸 일을 내일로 옮기고 하루를 돌아봐요"><Moon /> 마무리</button>
               </div>

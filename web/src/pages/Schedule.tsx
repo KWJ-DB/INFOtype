@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repeat, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repeat, Trash2 } from 'lucide-react';
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, viewWeekOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -137,7 +137,7 @@ function WeekView() {
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--blue)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
           <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 일정표 출력</button>
-          <button className="btn btn-sm btn-primary" onClick={autoPlace}><Sparkles /> 할 일 자동 배치</button>
+          <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 할 일 자동 배치</button>
         </div>
       </div>
       <div className="between week-legend" style={{ flexWrap: 'wrap' }}>

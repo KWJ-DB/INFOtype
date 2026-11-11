@@ -82,9 +82,3 @@ export function relativeTime(iso: string) {
   return longDate(dateFmt.format(new Date(iso)), false);
 }
 
-export function greeting() {
-  const m = nowMinutesKST();
-  if (m < 11 * 60) return '좋은 아침이에요';
-  if (m < 17 * 60) return '오후도 힘내요';
-  return '오늘 하루 수고했어요';
-}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckSquare, Plus, Repeat, Sparkles, Trash2, Hand } from 'lucide-react';
+import { BookOpen, CalendarClock, CheckSquare, Hand, Plus, Repeat, Trash2 } from 'lucide-react';
 import { SplitDialog } from '../components/study';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, longDate, todayKST } from '../lib/format';
@@ -82,7 +82,7 @@ export default function Tasks() {
         <div className="page-actions">
           <button className="btn" onClick={() => setRoutinesOpen(true)}><Repeat /> 반복 숙제</button>
           <button className="btn" onClick={() => setSplitting(true)}><BookOpen /> 분량 나누기</button>
-          <button className="btn" onClick={autoPlace} disabled={!unscheduled}><Sparkles /> 빈 시간에 배치</button>
+          <button className="btn" onClick={autoPlace} disabled={!unscheduled}><CalendarClock /> 빈 시간에 배치</button>
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 할 일</button>
         </div>
       </div>

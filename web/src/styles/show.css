@@ -2820,3 +2820,6 @@ html body .schedule-page .legend .dot, .legend .dot { filter: saturate(1.9) brig
 
 /* Everything that names the site font gets the same one. */
 :root, html body { --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+
+/* Primary buttons sit flat: no coloured glow under them. */
+html body .btn-primary, html body .btn-primary:hover:not(:disabled) { box-shadow: 0 1px 2px rgba(15, 23, 42, .12) !important; }

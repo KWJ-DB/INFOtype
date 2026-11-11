@@ -219,7 +219,7 @@ ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul c
 <section class="box"><h2>마감</h2>${due.length ? `<ul class="list">${due.slice(0, 5).map((a) => `<li${dleft(a.deadline) <= 3 ? ' class="soon"' : ''}><span>${esc(a.title)}</span><small>D-${dleft(a.deadline) || 'DAY'}</small></li>`).join('')}</ul>` : '<p class="empty">3주 안에 없어요</p>'}</section>
 <section class="box wide"><h2>내일 · ${esc(md(tomorrow))}</h2>${tFirst ? `<p class="empty" style="margin-bottom:6px">첫 수업 ${hm(tFirst.start)} ${esc(tFirst.title)}</p>` : ''}${planRows(plans(tomorrowDay))}${bring.length ? `<p class="empty" style="margin-top:8px">준비물 · ${bring.map((x) => esc(`${x.title}${x.packed ? ' (챙김)' : ''}`)).join(', ')}</p>` : ''}</section>
 </div>
-<footer>${esc(kstTime())} 기준 · 다시 열면 새로 받아요</footer>
+<footer>${esc(kstTime())} 기준</footer>
 </main>
 <div class="scan-pane" id="scanPane" hidden></div>
 <nav class="tabs" aria-label="아래 메뉴" data-on="week"><i class="lens" aria-hidden="true"></i>
