@@ -622,7 +622,13 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
     : '';
   const fixBtn = (t: HwTask | null | undefined) => t && t.material_page_to != null
-    ? <button type="button" className="hw-fix" onClick={() => { setEditTask(t); setExtra([]); setFrom(String(t.material_page_from ?? '')); setTo(String(t.material_page_to ?? '')); setOpen(true); }}>범위 고치기</button>
+    ? <button type="button" className="hw-fix" onClick={() => {
+        const parts = [...(t.material_range ?? '').matchAll(/(\d+)(?:\s*[–~-]\s*(\d+))?/g)].map((m) => ({ from: Number(m[1]), to: Number(m[2] ?? m[1]) }));
+        const many = parts.length > 1;
+        const last = many ? parts.pop()! : { from: t.material_page_from ?? t.material_page_to ?? 0, to: t.material_page_to ?? 0 };
+        setEditTask(t); setSaved(false); setExtra(many ? parts : []);
+        setFrom(String(last.from || '')); setTo(String(last.to || '')); setOpen(true);
+      }}>범위 고치기</button>
     : null;
   // Academy-linked book before its class starts: show what is registered (if any).
   // Homework is only entered after the class starts — never show the form early.
@@ -634,7 +640,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <span className="hw-card__tag">{hw.academy_name}</span>
         <b>{task?.title ?? hw.routine?.title ?? '연결된 숙제'}</b>
         {range && <small>숙제 범위 · {range}</small>}
-        <small>수업 전{hw.academy_start_time ? ` · ${hw.academy_start_time.slice(0, 5)} 시작` : ''} · 시작 후 입력해요</small>
+        <small>수업 전{hw.academy_start_time ? ` · ${hw.academy_start_time.slice(0, 5)} 시작` : ''}</small>
         {fixBtn(task)}
       </div>
     );
@@ -647,7 +653,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
         <b>{hw.current.title}</b>
         {range && <small>해야 할 범위 · {range}</small>}
-        <small>등록된 범위를 이어서 진행해 주세요.</small>
         {fixBtn(hw.current)}
       </div>
     );
@@ -699,7 +704,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
     <div className="hw-card is-next">
       <span className="hw-card__tag">숙제</span>
       <b>등록된 숙제가 없어요</b>
-      {!!routines?.length && <><small>반복 숙제에 이 책을 넣으면, 찍을 때마다 그날 숙제 범위를 적어요.</small>
+      {!!routines?.length && <>
         <div className="chips">{routines.map((r) => <button type="button" key={r.id} className="chip" onClick={async () => { const h = await run(() => client.linkRoutine(item.id, r.id)); if (h) { qc.setQueryData(['material-homework', item.id], h); void qc.invalidateQueries({ queryKey: ['tasks'] }); } }}>{r.title}에 넣기</button>)}</div></>}
       <button type="button" className="btn btn-sm hw-add" onClick={() => setOpen(true)}>숙제 입력하기</button>
     </div>
@@ -746,7 +751,7 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <div className="hw-prev">
           <span><small>이전 숙제</small><b>{rangeOf(hw.current) || hw.current.title}</b></span>
         </div>
-      ) : hw.series?.last_title && <small className="hw-last">지난번 · {hw.series.last_title}</small>}
+      ) : !editTask && hw.series?.last_title && <small className="hw-last">지난번 · {hw.series.last_title}</small>}
       {isBook && extra.length > 0 && (
         <div className="hw-ranges">
           {extra.map((r, i) => (

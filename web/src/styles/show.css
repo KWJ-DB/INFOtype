@@ -2782,3 +2782,13 @@ html body .schedule-page .tt-cell .plus {
 .pl-tt__cell.done::after, .pl-tt__cell.done.d-s::after, .pl-tt__cell.done.d-e::after { left: 0; right: 0; bottom: 0; border-radius: 0; }
 /* Every task is written at one size. */
 .pl-tasks li .pl-task__text, .pl-tasks li.is-long .pl-task__text { font-size: var(--fs, 2.25cqw) !important; }
+
+/* A name that runs down into the rows below: written from the top of its box, wrapping as it goes. */
+.pl-tt__label.is-tall { align-items: flex-start !important; bottom: auto !important; padding-top: .7cqw !important; white-space: normal !important; overflow-wrap: anywhere !important; word-break: keep-all !important; line-height: 1.5 !important; }
+.pl-tt__label.is-tall.is-small { line-height: 1.12 !important; padding-top: .45cqw !important; }
+
+/* Done count beside TASKS, written like the rest of the page. */
+.pl-cap::after { order: 1; }
+.pl-cap__n { order: 2; font-family: 'PlannerHand', var(--font, system-ui), sans-serif; font-size: 2.5cqw; font-weight: 400; letter-spacing: 0; color: #2b2b2e; animation: popIn .35s var(--ios-spring, ease) both; }
+.pl-cap__n.is-all { color: #3563e9; }
+@media (prefers-reduced-motion: reduce) { .pl-cap__n { animation: none; } }

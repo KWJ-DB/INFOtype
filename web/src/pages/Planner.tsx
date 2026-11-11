@@ -108,7 +108,7 @@ function toBlocks(cells: Map<number, string>): Block[] {
 const fitSize = (text: string, cat = false) => {
   const n = [...text].length;
   if (cat) return n <= 5 ? '2.05cqw' : '1.7cqw';
-  return n >= 0 ? '2.25cqw' : '2.25cqw';
+  return '2.25cqw';
 };
 function compactTaskTitle(title: string, category: string, pageFrom?: number | null, pageTo?: number | null, materialRange?: string | null) {
   let value = title.trim().replace(/^(?:숙제|할 일)\s*[:·|：-]\s*/u, '');
@@ -150,20 +150,28 @@ function shortTitle(title: string, subject = '') {
  * A timetable box is small, so the name is shortened until all of it fits the boxes it spans:
  * whole short name, then book + range, then the book alone, and smaller two-line writing before anything is cut.
  */
-function shortLabel(title: string, tone: string, cells: number): { text: string; small: boolean } {
+const labelLen = (x: string) => [...x].reduce((n, ch) => n + (/[\d\s,–~\-+.]/u.test(ch) ? 0.55 : 1), 0);
+/** How much writing a box of `cells` × `rows` holds: at the normal size, and at the small two-lines-per-row size. */
+const labelRoom = (cells: number, rows: number) => ({
+  big: (cells * 3 - 0.7) * (rows > 1 ? rows * 0.85 : 1),
+  small: (cells * 4 - 1) * 2 * rows * (rows > 1 ? 0.9 : 1),
+});
+function labelTries(title: string, tone: string) {
   const t = shortTitle(title, tone).replace(/(쪽|회차)(까지)?$/u, '').trim();
   const range = t.match(/\d[\d\s,–~-]*$/u)?.[0].trim() ?? '';
   const name = range ? t.slice(0, t.length - range.length).trim() : t;
   const first = name.split(' ')[0] ?? name;
-  // Hangul is about one em wide, digits and signs about half.
-  const len = (x: string) => [...x].reduce((n, ch) => n + (/[\d\s,–~\-+.]/u.test(ch) ? 0.55 : 1), 0);
-  const big = cells * 3 - 0.7; const small = (cells * 4 - 1) * 2;
-  const tries = [t, range ? `${first} ${range}` : '', name, first].filter(Boolean);
+  return [...new Set([t, range ? `${first} ${range}` : '', name, first].filter(Boolean))];
+}
+function shortLabel(title: string, tone: string, cells: number, rows = 1): { text: string; small: boolean } {
+  const { big, small } = labelRoom(cells, rows);
+  const tries = labelTries(title, tone);
   for (const x of tries) {
-    if (len(x) <= big) return { text: x, small: false };
-    if (len(x) <= small) return { text: x, small: true };
+    if (labelLen(x) <= big) return { text: x, small: false };
+    if (labelLen(x) <= small) return { text: x, small: true };
   }
-  let out = ''; for (const ch of first) { if (len(out + ch) > small) break; out += ch; }
+  const first = tries[tries.length - 1];
+  let out = ''; for (const ch of first) { if (labelLen(out + ch) > small) break; out += ch; }
   return { text: out, small: true };
 }
 /** Subjects that belong together share one colour family: 대수, 공통수학1 and 수학 are all 수학. */
@@ -542,6 +550,7 @@ function strokePath(points: number[][], w: number, scale: number, flat = false) 
 }
 
 function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Stroke[]; pen: { tool: Tool; color: string; size: number; fingerDraw: boolean }; onInk: (s: Stroke[]) => void; className?: string; children: React.ReactNode }) {
+  const holdTimer = useRef(0); const anchor = useRef<[number, number] | null>(null); const snapped = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<Stroke | null>(null);
@@ -631,11 +640,27 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     for (const ev of events.length ? events : [e.nativeEvent]) {
       const pt = point(ev);
       if (erasing.current) eraseAt(pt[0], pt[1]);
-      else if (live.current) live.current.p.push(pt);
+      else if (live.current) {
+        if (snapped.current) live.current.p[live.current.p.length - 1] = [pt[0], pt[1], 0.5];
+        else live.current.p.push(pt);
+        // Holding the pen still at the end of a line straightens it, as in note apps; keep holding to aim the end.
+        const a = anchor.current;
+        if (!a || Math.hypot(pt[0] - a[0], pt[1] - a[1]) > 5) {
+          anchor.current = [pt[0], pt[1]];
+          window.clearTimeout(holdTimer.current);
+          if (!snapped.current) holdTimer.current = window.setTimeout(() => {
+            const l = live.current; if (!l || l.p.length < 6) return;
+            const f = l.p[0]; const e2 = l.p[l.p.length - 1];
+            if (Math.hypot(e2[0] - f[0], e2[1] - f[1]) < 45) return;
+            l.p = [[f[0], f[1], 0.5], [e2[0], e2[1], 0.5]]; snapped.current = true; navigator.vibrate?.(8); draw();
+          }, 520);
+        }
+      }
     }
     if (live.current) draw();
   };
   const onUp = () => {
+    window.clearTimeout(holdTimer.current); anchor.current = null; snapped.current = false;
     if (live.current) {
       const s = live.current; live.current = null;
       if (s.p.length === 1) s.p.push([s.p[0][0] + 0.5, s.p[0][1] + 0.5, s.p[0][2]]);
@@ -903,19 +928,35 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     }
     return m;
   }, [blocks, resetHour, d.tasks, shades]);
-  // Each name is written once, on the hour row where the event has the most boxes, so it has room to be read.
+  // Each name is written once. It takes the event's first row when the whole name fits there;
+  // otherwise it runs down into the rows below that the event also covers, in the widest box it can get.
   const labelAt = useMemo(() => {
-    const best = new Map<string, { m: number; run: number }>();
-    let cur: { id: string; m: number; run: number } | null = null;
-    const flush = () => { if (cur) { const b = best.get(cur.id); if (!b || cur.run > b.run) best.set(cur.id, { m: cur.m, run: cur.run }); } cur = null; };
+    const segs = new Map<string, { title: string; tone: string; rows: { h: number; c0: number; c1: number }[] }>();
     for (let m = START; m < END; m += STEP) {
-      const e = sched.get(m);
-      if (cur && (!e || e.id !== cur.id || m % 60 === 0)) flush();
-      if (e) { if (cur) cur.run += 1; else cur = { id: e.id, m, run: 1 }; }
+      const e = sched.get(m); if (!e) continue;
+      const h = Math.floor(m / 60); const c = (m % 60) / STEP;
+      const g = segs.get(e.id) ?? { title: e.title, tone: e.tone, rows: [] }; segs.set(e.id, g);
+      const last = g.rows[g.rows.length - 1];
+      if (last && last.h === h && last.c1 === c - 1) last.c1 = c; else g.rows.push({ h, c0: c, c1: c });
     }
-    flush();
-    const out = new Map<number, number>();
-    for (const b of best.values()) out.set(b.m, b.run);
+    const out = new Map<number, { run: number; rows: number }>();
+    for (const g of segs.values()) {
+      const full = labelLen(labelTries(g.title, g.tone)[0]);
+      let pick: { h: number; c0: number; run: number; rows: number; score: number } | null = null;
+      for (let i = 0; i < g.rows.length; i += 1) {
+        let c0 = g.rows[i].c0; let c1 = g.rows[i].c1;
+        for (let k = 1; i + k - 1 < g.rows.length; k += 1) {
+          const r = g.rows[i + k - 1];
+          if (k > 1) { if (r.h !== g.rows[i + k - 2].h + 1) break; c0 = Math.max(c0, r.c0); c1 = Math.min(c1, r.c1); }
+          if (c1 < c0) break;
+          const run = c1 - c0 + 1; const room = labelRoom(run, k);
+          // Whole name at normal size is best, then whole name small, then simply the most room; earlier and fewer rows win ties.
+          const score = (room.big >= full ? 3e6 : room.small >= full ? 2e6 : room.small * 100) - i * 10 - k;
+          if (!pick || score > pick.score) pick = { h: g.rows[i].h, c0, run, rows: k, score };
+        }
+      }
+      if (pick) out.set(pick.h * 60 + pick.c0 * STEP, { run: pick.run, rows: pick.rows });
+    }
     return out;
   }, [sched]);
   const hours: number[] = [];
@@ -952,7 +993,11 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
 
       <section className="pl-mid">
         <div className="pl-tasks">
-          <span className="pl-cap">TASKS</span>
+          <span className="pl-cap">TASKS{(() => {
+            const all = d.tasks.length + lines.filter((l) => l.text.trim()).length;
+            const done = d.tasks.filter((t) => t.completed).length + lines.filter((l) => l.text.trim() && l.mark === 'done').length;
+            return all > 0 ? <b key={done} className={`pl-cap__n${done === all ? ' is-all' : ''}`}>{done}/{all}</b> : null;
+          })()}</span>
           <ul>
             {(() => {
               // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
@@ -1015,15 +1060,15 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 <span className="pl-tt__cells" style={{ overflow: 'visible' }}>
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
-                    const run = e ? labelAt.get(m) ?? 0 : 0; const startsHere = Boolean(e) && run > 0;
-                    const lab = startsHere && e && !e.meal ? shortLabel(e.title, e.tone, run) : null;
+                    const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = Boolean(e) && run > 0;
+                    const lab = startsHere && e && !e.meal ? shortLabel(e.title, e.tone, run, at?.rows ?? 1) : null;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className={`pl-tt__label${lab?.small ? ' is-small' : ''}`} style={{ width: `${run * 100}%` }} title={e.title}>{lab?.text}</span>)}
+                          : <span className={`pl-tt__label${lab?.small ? ' is-small' : ''}${(at?.rows ?? 1) > 1 ? ' is-tall' : ''}`} style={{ width: `${run * 100}%`, height: `calc(${(at?.rows ?? 1) * 100}% + ${(at?.rows ?? 1) - 1}px)` }} title={e.title}>{lab?.text}</span>)}
                       </span>
                     );
                   })}
