@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
 import { BookOpen, Calculator, CalendarClock, CalendarDays, ClipboardList, Dumbbell, FlaskConical, Globe2, GraduationCap, Languages, Laptop, Moon, Music2, NotebookPen, Palette, Sun, Utensils } from 'lucide-react';
 import { get, post } from '../lib/api';
-import { useSession } from '../lib/session';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
@@ -34,7 +33,7 @@ function subjectIcon(title: string, kind: string) {
 }
 
 export default function Today() {
-  const { me } = useSession();
+
   const today = todayKST();
   const navigate = useNavigate();
   const run = useAction();
@@ -121,7 +120,6 @@ export default function Today() {
       <header className="hello">
         <div>
           <div className="date row">
-            {longDate(today)}
             {nowChip && (
               <span className="now-chip" title="지금 하는 일과 남은 시간">
                 <i aria-hidden /> 지금 <b>{nowChip.label}</b> · {nowChip.left}
@@ -132,7 +130,7 @@ export default function Today() {
             </button>
           </div>
           <h1>
-            {me.name ? `${me.name}의 오늘` : '오늘'}
+            {`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일 ${WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()]}요일`}
           </h1>
         </div>
         <div className="stats">

@@ -273,8 +273,9 @@ export async function autoPlaceTasks(userId, body) {
     }
   }
   // Untimed tasks in the window, plus overdue ones from the last two weeks (those go in as soon as possible).
+  // A day's share of a split (분량 나누기) stays on its own day, like repeating homework: only its time is chosen.
   const tasks = await many(
-    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text, CASE WHEN routine_id IS NOT NULL THEN due_date::text END AS only_on
+    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text, CASE WHEN routine_id IS NOT NULL OR (kind='split' AND due_date >= $2::date) THEN due_date::text END AS only_on
      FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND NOT all_day AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
     params,
   );

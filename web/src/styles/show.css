@@ -2844,3 +2844,9 @@ html body .mat-list.is-grid .mat-side { position: absolute; top: 6px; right: 6px
 html body .mat-list.is-grid .mat-row { position: relative; }
 html body .mat-list.is-grid .mat-side .s-done { display: none; }
 @media (max-width: 480px) { html body .mat-list.is-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; padding: 12px; } }
+
+/* 분반 이름: one small box per lesson of the week. */
+html body .names-grid { display: grid; gap: 6px; align-items: center; }
+html body .names-grid b { text-align: center; font-size: 13px; font-weight: 600; color: var(--ios-secondary, #6b6b70); }
+html body .names-grid span { text-align: center; font-size: 13px; color: var(--ios-secondary, #6b6b70); }
+html body .names-grid .input { min-width: 0; height: 38px; padding: 0 6px; text-align: center; font-size: 14px; }
