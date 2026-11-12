@@ -54,8 +54,11 @@ const SIZES = [2.2, 4];
 const MARKERS = ['#ffd43b', '#8ce99a', '#74c0fc'];
 /** Highlighter ink is stored as an 8-digit colour (with alpha); it lies flat and under the pen. */
 const isMarker = (c: string) => c.length === 9;
-/** Highlighter colours for lines with no subject. */
-const FREE_HL = ['#4f9cf9', '#7cc4f8', '#34a37a', '#7dc67a', '#c7d94a', '#f5c13b', '#f08c2e', '#f28bb1', '#b197fc', '#d4a373'];
+/** One colour per task: twelve hues far apart, then lighter and darker turns of them. */
+const TASK_HL = ['#ffd43b', '#74c0fc', '#8ce99a', '#ffa8a8', '#b197fc', '#ffc078', '#63e6be', '#f783ac', '#a9e34b', '#91a7ff', '#e599f7', '#66d9e8'];
+/** The same task (a repeating homework, or a title without its page range) keeps one colour. */
+const taskKey = (t: { routine_id?: string | null; title: string }) => t.routine_id ? `r:${t.routine_id}` : `t:${lineKey(t.title)}`;
+const lineKey = (text: string) => text.replace(/\s·\s.*$/u, '').replace(/[0-9]+(\s*[–~-]\s*[0-9]+)?\s*(p|쪽|페이지)?/giu, '').replace(/\s+/g, ' ').trim();
 const PRESETS = [
   '#1c1c1e', '#48484a', '#8e8e93', '#c7c7cc', '#ffffff', '#5b3a29',
   '#1d3a8a', '#3563e9', '#4f9cf9', '#7cc4f8', '#0f766e', '#34a37a',
@@ -1009,9 +1012,23 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     lines.forEach((l, i) => next(`f${i}`, (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || ''));
     return { names, rows };
   }, [blocks, d.tasks, lines, hls]);
+  // Every task gets its own colour, in the order the rows are written; the same task keeps the same colour.
+  const tones = useMemo(() => {
+    const byKey = new Map<string, string>(); const byRow = new Map<string, string>();
+    const pick = (k: string) => { let c = byKey.get(k); if (!c) { const n = byKey.size; c = n < TASK_HL.length ? TASK_HL[n] : shade(TASK_HL[n % TASK_HL.length], 1 + Math.floor(n / TASK_HL.length)); byKey.set(k, c); } return c; };
+    const keyOf = (row: string) => {
+      const t = d.tasks.find((x) => x.id === row); if (t) return taskKey(t);
+      const l = row.startsWith('f') ? lines[Number(row.slice(1))] : undefined; if (!l || !l.text.trim()) return '';
+      const from = l.taskId ? d.tasks.find((x) => x.id === l.taskId) : undefined;
+      return from ? taskKey(from) : `t:${lineKey(l.text)}`;
+    };
+    const rows = [...order, ...d.tasks.map((t) => t.id), ...lines.map((_, i) => `f${i}`)];
+    for (const r of rows) { if (byRow.has(r)) continue; const k = keyOf(r); if (k) byRow.set(r, pick(k)); }
+    return byRow;
+  }, [d.tasks, lines, order]);
   // The day's schedule fills its 10-minute boxes along each hour row, the way it is coloured in on paper.
   const sched = useMemo(() => {
-    const m = new Map<number, { title: string; tone: string; meal: boolean; id: string; nth: number }>();
+    const m = new Map<number, { title: string; tone: string; meal: boolean; id: string; nth: number; col?: string }>();
     for (const b of blocks) {
       if (b.start == null || b.end == null || b.cancelled) continue;
       let s0 = b.start < resetHour * 60 ? b.start + 1440 : b.start;
@@ -1022,11 +1039,11 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const tone = b.kind === 'task' ? ((mine ? taskCat(mine) : '') || (b.category && !['할 일', '숙제'].includes(b.category) ? b.category : '') || family(b.title)) : b.title;
       const nth = b.kind === 'task' ? shades.rows.get(b.id) ?? 0 : Math.max(0, shades.names.get(family(tone))?.indexOf(tone) ?? 0);
       for (let c = Math.floor(s0 / STEP) * STEP; c < e0; c += STEP) {
-        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, tone, nth, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
+        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, tone, nth, col: b.kind === 'task' ? tones.get(b.id) : undefined, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
       }
     }
     return m;
-  }, [blocks, resetHour, d.tasks, shades]);
+  }, [blocks, resetHour, d.tasks, shades, tones]);
   // Each name is written once. It takes the event's first row when the whole name fits there;
   // otherwise it runs down into the rows below that the event also covers, in the widest box it can get.
   const placeLabels = (src: Map<number, { id: string; title: string; tone: string }>) => {
@@ -1151,11 +1168,9 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               const clearLine = (i: number) => () => { const l = lines[i]; if (!l) return; if (l.mark === 'later' && l.taskId) void undoPostpone(l.taskId, i); else { const next = lines.map((x, j) => j === i ? { ...x, mark: '' as Mark } : x); setLines(next); void save({ lines: next }); } };
               return rows.map((r, n) => {
                 const prev = rows[n - 1];
-                const nth = shades.rows.get(r.key) ?? 0;
                 const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
                 const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
-                // No subject beside it: the writing is still highlighted, in a colour picked by its text (the same line keeps its colour).
-                const c = r.cat ? shade(colorOf(r.cat), nth) : r.text.trim() ? FREE_HL[[...r.text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % FREE_HL.length] : null;
+                const c = r.text.trim() ? tones.get(r.key) ?? null : null;
                 const size = fitSize(r.text);
                 return (
                   <li key={r.key} className={`is-${r.mark || 'none'}${sameAsPrev ? ' is-cont' : ''}`} style={{ '--fs': size } as React.CSSProperties}>
@@ -1209,7 +1224,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     const boxed = (seg: { run: number; fs: number }) => ({ width: `${seg.run * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>

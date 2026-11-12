@@ -231,6 +231,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     academicEvents(userId, from, to).catch(() => []),
     many('SELECT id, date::text AS date, periods, label FROM timetable_overrides WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
   ]);
+  // The class timetable taken from the school's own timetable (컴시간), newest first.
+  const classNames = await many("SELECT date::text AS date, period, subject FROM class_names WHERE user_id=$1 AND date BETWEEN $2::date - 200 AND $3 ORDER BY date DESC", [userId, from, to]).catch(() => []);
   // 점심·저녁·귀가 moved by hand for one day.
   const adjustRows = await many('SELECT date::text AS date, key, start_minute FROM day_adjustments WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]).catch(() => []);
   /** @type {Map<string, number>} */
@@ -331,6 +333,24 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       }
     } else {
       dayLessons = fixedDay.map((l) => ({ ...l, changed: false, was: '' }));
+    }
+    // The school's own timetable: the subject entered for this very date stands; on later weeks the latest entry for the
+    // same weekday and period is used while the subject there is still the same one. Section letters (영어A) are left off.
+    {
+      const plain = (/** @type {string} */ x) => x.replace(/[A-Za-z]$/, '').replace(/실$/, '').trim();
+      const exact = classNames.filter((/** @type {any} */ c) => c.date === date);
+      for (const c of exact) {
+        const l = dayLessons.find((x) => x.period === c.period);
+        if (l) l.subject = plain(c.subject);
+        else dayLessons.push({ id: `named-${date}-${c.period}`, period: c.period, subject: plain(c.subject), start_time: null, end_time: null, room: '', color: '', grade_level: null, class_name: '', changed: false, was: '' });
+      }
+      if (!exact.length) {
+        for (const l of dayLessons) {
+          const c = classNames.find((/** @type {any} */ x) => x.date < date && x.period === l.period && weekdayOf(x.date) === wd && (baseSubject(x.subject) === baseSubject(l.subject) || sameSubject(l.subject, x.subject)));
+          if (c) l.subject = plain(c.subject);
+        }
+      }
+      dayLessons.sort((a, b) => a.period - b.period);
     }
     // Days the timetable is replaced by a label (기말고사, 동아리 …): the lessons of those periods take the label, neighbours join into one block.
     const dayOverrides = overrides.filter((/** @type {any} */ o) => o.date === date);
