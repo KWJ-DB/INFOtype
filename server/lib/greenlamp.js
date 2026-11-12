@@ -119,6 +119,25 @@ export function planDays(/** @type {any} */ saved, /** @type {{ yesterday: numbe
   return out;
 }
 
+/**
+ * Today's café time, from a known starting point only. greenlamp.kr gives the membership total and yesterday's
+ * exact time, never today's, so today is the total minus what the total was when today began:
+ *  - seen before today's first visit (최근이용일 is an earlier day): the total itself is that starting point;
+ *  - or yesterday's starting point plus yesterday's exact time.
+ * With neither, today's time is not known and nothing is written (guessing it from old records once showed
+ * 12 hours on a day with no study).
+ * @returns {{ minutes: number, base: { day: string, total: number } | null }}
+ */
+export function todayFromBase(/** @type {any} */ saved, /** @type {{ total: number, yesterday: number, periodStart: string | null, lastUsed: string | null }} */ info, /** @type {string} */ today, /** @type {string} */ yesterday, elapsed = (() => { const n = new Date(Date.now() + 9 * 3600e3); return n.getUTCHours() * 60 + n.getUTCMinutes(); })()) {
+  const prev = saved?.periodStart === info.periodStart ? saved?.base : null;
+  if (info.lastUsed !== today) return { minutes: 0, base: { day: today, total: info.total } };
+  const base = prev?.day === today ? prev
+    : prev?.day === yesterday ? { day: today, total: Number(prev.total) + info.yesterday }
+      : null;
+  if (!base) return { minutes: 0, base: null };
+  return { minutes: Math.max(0, Math.min(720, elapsed, info.total - Number(base.total))), base };
+}
+
 /** Today's time so far: the membership total minus what is already recorded on earlier days. */
 export const todayMinutes = (/** @type {number} */ total, /** @type {number} */ before) => Math.max(0, Math.min(720, total - before));
 
@@ -135,26 +154,12 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   const yesterday = addDays(todayKST(), -1);
   const days = planDays(saved, info, yesterday);
   const today = todayKST();
+  const now = todayFromBase(saved, info, today, yesterday);
   await tx(async (client) => {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
-    // Estimate today's time from the membership cumulative total, subtracting every
-    // already-recorded study session before today. If the latest visit was earlier,
-    // today's estimated Green Lamp time is zero.
-    // Today only gets time when the café itself says the last visit was today; an unknown last visit counts as none,
-    // otherwise any earlier day that was never recorded would pile up on today (it showed 12 hours with no study at all).
-    if (info.lastUsed !== today) await putDay(client, userId, today, 0);
-    else if (info.periodStart && info.periodStart <= today) {
-      const r = await client.query(
-        `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3`,
-        [userId, info.periodStart, yesterday],
-      );
-      // No more than the time that has actually passed today.
-      const now = new Date(Date.now() + 9 * 3600e3);
-      const elapsed = now.getUTCHours() * 60 + now.getUTCMinutes();
-      await putDay(client, userId, today, Math.min(elapsed, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0))));
-    }
+    await putDay(client, userId, today, now.minutes);
   });
-  await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, syncedAt: new Date().toISOString() });
+  await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: new Date().toISOString() });
   return { ...info, days: days.length };
 }
 
