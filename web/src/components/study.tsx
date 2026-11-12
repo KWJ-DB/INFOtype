@@ -85,7 +85,18 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
     return d;
   }, [f.start, f.end, f.from, f.weekdays, perDay]);
   useEffect(() => { if (autoTo !== f.to) setF((x) => ({ ...x, to: autoTo })); }, [autoTo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const body = { ...f, assessment_id: initial?.assessment_id ?? null, material_id: materialId || null };
+  // Splits already made can be changed: pick one and what is left of it is re-divided.
+  type OpenSplit = { key: string; title: string; unit: string; subject: string; material_id: string | null; duration_minutes: number; start: number; end: number; from: string; to: string; count: number; weekdays: number[]; per_day: number };
+  const splitsQ = useQuery({ queryKey: ['study-splits'], queryFn: () => get<OpenSplit[]>('/api/study/splits'), staleTime: 0, refetchOnMount: 'always' });
+  const [replace, setReplace] = useState('');
+  const pickSplit = (g: OpenSplit | undefined) => {
+    setReplace(g?.key ?? '');
+    if (!g) return;
+    setMaterialId(g.material_id ?? '');
+    setPerDay(g.per_day);
+    setF((x) => ({ ...x, title: g.title, unit: g.unit, subject: settings.subjects.includes(g.subject) ? g.subject : x.subject, start: g.start, end: g.end, from: g.from < todayKST() ? todayKST() : g.from, weekdays: g.weekdays.length ? g.weekdays : x.weekdays, duration_minutes: g.duration_minutes || x.duration_minutes }));
+  };
+  const body = { ...f, assessment_id: initial?.assessment_id ?? null, material_id: materialId || null, ...(replace ? { replace } : {}) };
   const pickMaterial = (m: SplitMaterial | undefined) => {
     setMaterialId(m?.id ?? '');
     if (!m) return;
@@ -115,8 +126,19 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
     }
   }
   return (
-    <Dialog title="분량 나누기" size="wide" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="split-form" disabled={!preview?.length}>{preview?.length ? `할 일 ${preview.length}개 만들기` : '만들기'}</button></>}>
+    <Dialog title="분량 나누기" size="wide" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="split-form" disabled={!preview?.length}>{preview?.length ? (replace ? `${preview.length}일로 다시 나누기` : `할 일 ${preview.length}개 만들기`) : '만들기'}</button></>}>
       <form id="split-form" className="stack" onSubmit={create}>
+        {!!splitsQ.data?.length && (
+          <Field label="나눠 둔 분량 고치기">
+            <div className="row" style={{ gap: 8 }}>
+              <select className="select grow" value={replace} onChange={(e) => pickSplit(splitsQ.data?.find((g) => g.key === e.target.value))}>
+                <option value="">새로 나누기</option>
+                {splitsQ.data.map((g) => <option key={g.key} value={g.key}>{g.title} · 남은 {g.start}–{g.end}{g.unit} · {g.count}일</option>)}
+              </select>
+              {replace && <button type="button" className="btn btn-danger" onClick={async () => { if (await run(() => del(`/api/study/splits?key=${encodeURIComponent(replace)}`), '남은 분량을 지웠어요.')) { await invalidate(); onClose(); } }}>남은 것 지우기</button>}
+            </div>
+          </Field>
+        )}
         {!!mats?.some((m) => m.kind === 'book' && m.status !== 'filed') && (
           <Field label="자료함 책">
             <select className="select" value={materialId} onChange={(e) => pickMaterial(mats?.find((m) => m.id === e.target.value))}>

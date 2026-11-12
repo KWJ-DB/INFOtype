@@ -153,11 +153,11 @@ function compactTaskTitle(title: string, category: string, pageFrom?: number | n
  * The academy or repeating-homework name in front, bracketed notes such as "(2026년도 고2 적용)",
  * filler words and the subject already shown beside it are left out.
  */
-function shortTitle(title: string, subject = '') {
+function shortTitle(title: string, subject = '', keepFront = false) {
   let parts = title.split(/\s*[·|]\s*/).map((x) => x.trim()).filter(Boolean);
   // A page range added after the name stays; the academy or homework name in front goes.
   const tail = parts.length > 1 && /^\d[\d\s,–~-]*(쪽|회차)?(까지)?$/u.test(parts[parts.length - 1]) ? parts.pop()! : '';
-  if (parts.length > 1) parts = parts.slice(1);
+  if (parts.length > 1 && !keepFront) parts = parts.slice(1);
   if (tail) parts.push(tail);
   let t = parts.join(' ').replace(/\s*[([（][^)\]）]*[)\]）]/gu, ' ').replace(/(^|\s)(고등|중등|고등학교|중학교)(?=\s)/gu, ' ')
     .replace(/\s*\(\d+\/\d+\)\s*$/u, '').replace(/\s+/g, ' ').trim();
@@ -175,7 +175,8 @@ const labelRoom = (cells: number, rows: number) => ({
   small: (cells * 4 - 1) * 2 * rows * (rows > 1 ? 0.9 : 1),
 });
 function labelTries(title: string, tone: string) {
-  const t = shortTitle(title, tone).replace(/(쪽|회차)(까지)?$/u, '').trim();
+  // On the timetable the academy or homework name in front stays, so it is clear whose work the box is.
+  const t = shortTitle(title, tone, true).replace(/(쪽|회차)(까지)?$/u, '').trim();
   const range = t.match(/\d[\d\s,–~-]*$/u)?.[0].trim() ?? '';
   const name = range ? t.slice(0, t.length - range.length).trim() : t;
   const first = name.split(' ')[0] ?? name;

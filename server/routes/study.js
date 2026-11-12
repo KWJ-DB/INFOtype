@@ -194,14 +194,57 @@ router.post('/study/split/preview', async (req, res) => {
   res.json(splitAmount({ ...b, from: b.from < todayKST() ? todayKST() : b.from }).map((p) => ({ ...p, title: splitTitle(b, p) })));
 });
 
+/** A split task's name back into its parts: "쎈 B p.11–20" → base, unit and range. */
+function readSplitTitle(/** @type {string} */ title) {
+  const page = title.match(/^(.*) p\.(\d+)(?:–(\d+))?$/u);
+  if (page) return { base: page[1], unit: '쪽', from: Number(page[2]), to: Number(page[3] ?? page[2]) };
+  const other = title.match(/^(.*) (\d+)(?:–(\d+))?(문제|강|단원|회)$/u);
+  if (other) return { base: other[1], unit: other[4], from: Number(other[2]), to: Number(other[3] ?? other[2]) };
+  return null;
+}
+async function openSplits(/** @type {string} */ userId) {
+  const rows = await many(`SELECT id, title, due_date::text AS due_date, duration_minutes, category, assessment_id, material_id FROM tasks WHERE user_id=$1 AND kind='split' AND completed=false ORDER BY due_date, created_at`, [userId]);
+  /** @type {Map<string, any>} */
+  const groups = new Map();
+  for (const r of rows) {
+    const t = readSplitTitle(r.title);
+    if (!t) continue;
+    const key = `${t.base}|${t.unit}|${r.material_id ?? ''}`;
+    const g = groups.get(key) ?? { key, title: t.base, unit: t.unit, subject: r.category, material_id: r.material_id, assessment_id: r.assessment_id, duration_minutes: r.duration_minutes, start: t.from, end: t.to, from: r.due_date, to: r.due_date, count: 0, weekdays: [], ids: [] };
+    g.start = Math.min(g.start, t.from); g.end = Math.max(g.end, t.to);
+    if (r.due_date < g.from) g.from = r.due_date;
+    if (r.due_date > g.to) g.to = r.due_date;
+    const wd = new Date(`${r.due_date}T00:00:00Z`).getUTCDay();
+    if (!g.weekdays.includes(wd)) g.weekdays.push(wd);
+    g.count += 1; g.ids.push(r.id);
+    groups.set(key, g);
+  }
+  return [...groups.values()];
+}
+/** What is still left of each split, so it can be changed: the amount per day, the days, the last day. */
+router.get('/study/splits', async (req, res) => {
+  res.json((await openSplits(req.session.userId)).map(({ ids, ...g }) => ({ ...g, per_day: Math.max(1, Math.ceil((g.end - g.start + 1) / g.count)) })));
+});
+router.delete('/study/splits', async (req, res) => {
+  const key = String(req.query.key || '');
+  const g = (await openSplits(req.session.userId)).find((x) => x.key === key);
+  if (!g) throw badRequest('나눈 분량을 찾지 못했어요.');
+  await exec('DELETE FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[]) AND completed=false', [req.session.userId, g.ids]);
+  res.json({ ok: true, removed: g.ids.length });
+});
+
 router.post('/study/split', async (req, res) => {
   const b = parse(splitSchema, req.body);
+  // Changing a split: what is left of the old one is taken away and the new days are made in its place.
+  const replaceKey = typeof req.body?.replace === 'string' ? String(req.body.replace).slice(0, 300) : '';
+  const replacing = replaceKey ? (await openSplits(req.session.userId)).find((x) => x.key === replaceKey) : null;
   const parts = splitAmount({ ...b, from: b.from < todayKST() ? todayKST() : b.from });
   if (!parts.length) throw badRequest('고른 기간에 공부할 날이 없어요.');
   if (parts.length > 366) throw badRequest('기간이 너무 길어요.');
   if (b.assessment_id && !(await one('SELECT 1 FROM assessments WHERE id=$1 AND user_id=$2', [b.assessment_id, req.session.userId]))) throw badRequest('연결할 평가를 찾을 수 없어요.');
   if (b.material_id && !(await one('SELECT 1 FROM materials WHERE id=$1 AND user_id=$2', [b.material_id, req.session.userId]))) throw badRequest('연결할 자료를 찾을 수 없어요.');
   await tx(async (client) => {
+    if (replacing) await exec('DELETE FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[]) AND completed=false', [req.session.userId, replacing.ids], client);
     for (const p of parts) {
       await exec(
         `INSERT INTO tasks(id,user_id,title,due_date,duration_minutes,category,assessment_id,material_id,kind,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'split',now(),now())`,

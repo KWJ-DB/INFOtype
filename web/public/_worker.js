@@ -100,10 +100,29 @@ async function feed(request, env, ctx, incoming) {
   }
 }
 
+// 컴시간 turns away the API server, so its pages are fetched here, at the Cloudflare location nearest the student.
+// Only 컴시간's own start page and data routes can be asked for.
+async function comci(request, incoming) {
+  const rest = incoming.pathname.slice('/api/comci/'.length);
+  if (request.method !== 'GET' || !/^(st|\d{3,8})$/.test(rest)) return json({ error: '지원하지 않는 요청이에요.' }, 400);
+  try {
+    const res = await fetch(`http://comci.net:4082/${rest}${incoming.search}`, {
+      headers: {
+        'User-Agent': request.headers.get('user-agent') || 'Mozilla/5.0',
+        Accept: '*/*', 'Accept-Language': 'ko-KR,ko;q=0.9', Referer: 'http://comci.net:4082/st',
+      },
+    });
+    return new Response(res.body, { status: res.status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+  } catch (error) {
+    return json({ error: `컴시간 서버에 접속하지 못했어요 (${String(error && error.message ? error.message : error).slice(0, 80)})` }, 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const incoming = new URL(request.url);
     const p = incoming.pathname;
+    if (p.startsWith('/api/comci/')) return comci(request, incoming);
     if (p === '/api' || p.startsWith('/api/')) return proxyApi(request, env, incoming);
     if (p.startsWith('/calendar/feed/')) return feed(request, env, ctx, incoming);
     const res = await env.ASSETS.fetch(request);

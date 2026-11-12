@@ -1,16 +1,28 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { syncComcigan, syncComciganIfStale } from '../lib/comcigan';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Info, Shuffle } from 'lucide-react';
-import { get, post } from '../lib/api';
+import { get } from '../lib/api';
 import { useAction } from './ui';
 import { useInvalidateTime } from './tasks';
 import { changeText, type TimetableChange } from '../lib/types';
 import { shortDate, WEEKDAYS } from '../lib/format';
 
-export type SchoolStatus = { configured: boolean; comcigan: boolean; comciganLoaded?: boolean; hasKey: boolean; grade: string; class: string; schoolName: string };
+export type SchoolStatus = { configured: boolean; comcigan: boolean; comciganLoaded?: boolean; comciganCode?: string; schoolOffice?: string; hasKey: boolean; grade: string; class: string; schoolName: string };
 
 export function useSchoolStatus() {
   return useQuery({ queryKey: ['school-status'], queryFn: () => get<SchoolStatus>('/api/school/status'), staleTime: 5 * 60_000 });
+}
+
+/** Keeps the 컴시간 timetable fresh in the background once the school and class are set. */
+export function useComciganSync() {
+  const { data, refetch } = useSchoolStatus();
+  const invalidate = useInvalidateTime();
+  useEffect(() => {
+    if (!data?.configured || !data.class) return;
+    void syncComciganIfStale(data, data.comciganLoaded ? 3 * 3600e3 : 20 * 60e3).then(async (done) => { if (done) { await refetch(); await invalidate(); } });
+  }, [data?.configured, data?.class, data?.comciganLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Explains what is missing for the NEIS class timetable to load, with a link to fix it. */
@@ -24,7 +36,7 @@ export function NeisNotice() {
       <div className="notice notice-warn">
         <Info />
         <span style={{ flex: 1 }}>컴시간에서 시간표를 불러오면 영어A·기가B 같은 분반과 바뀐 시간표까지 그대로 들어와요.</span>
-        <button className="btn btn-sm" onClick={async () => { if (await run(() => post('/api/school/comcigan/link'), '컴시간 시간표를 연결했어요.')) { await refetch(); await invalidate(); } }}>컴시간에서 불러오기</button>
+        <button className="btn btn-sm" onClick={async () => { if (await run(async () => { await syncComcigan(data); return true; }, '컴시간 시간표를 연결했어요.')) { await refetch(); await invalidate(); } }}>컴시간에서 불러오기</button>
       </div>
     );
   }
@@ -33,7 +45,7 @@ export function NeisNotice() {
       <div className="notice notice-warn">
         <Info />
         <span style={{ flex: 1 }}>컴시간에서 이번 주 시간표를 받지 못했어요.</span>
-        <button className="btn btn-sm" onClick={async () => { if (await run(() => post('/api/school/comcigan/link'), '컴시간 시간표를 다시 연결했어요.')) { await refetch(); await invalidate(); } }}>다시 연결</button>
+        <button className="btn btn-sm" onClick={async () => { if (await run(async () => { await syncComcigan(data); return true; }, '컴시간 시간표를 다시 받아왔어요.')) { await refetch(); await invalidate(); } }}>다시 연결</button>
       </div>
     );
   }

@@ -140,13 +140,18 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
     // Estimate today's time from the membership cumulative total, subtracting every
     // already-recorded study session before today. If the latest visit was earlier,
     // today's estimated Green Lamp time is zero.
-    if (info.lastUsed && info.lastUsed < today) await putDay(client, userId, today, 0);
+    // Today only gets time when the café itself says the last visit was today; an unknown last visit counts as none,
+    // otherwise any earlier day that was never recorded would pile up on today (it showed 12 hours with no study at all).
+    if (info.lastUsed !== today) await putDay(client, userId, today, 0);
     else if (info.periodStart && info.periodStart <= today) {
       const r = await client.query(
         `SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3`,
         [userId, info.periodStart, yesterday],
       );
-      await putDay(client, userId, today, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0)));
+      // No more than the time that has actually passed today.
+      const now = new Date(Date.now() + 9 * 3600e3);
+      const elapsed = now.getUTCHours() * 60 + now.getUTCMinutes();
+      await putDay(client, userId, today, Math.min(elapsed, todayMinutes(info.total, Number(r.rows[0]?.m ?? 0))));
     }
   });
   await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, syncedAt: new Date().toISOString() });
