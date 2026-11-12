@@ -265,10 +265,10 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       .filter((c) => c.category === '휴강' && c.start_time && c.end_time)
       .map((c) => ({ id: c.id, iv: interval(c.start_time, c.end_time) }));
 
-    // 나이스 decides which lessons there are, for every week it has (my fixed A/B timetable included);
-    // 컴시간 only supplies the names (영어A, 기가B …) and the teacher, and is the source only when 나이스 has nothing.
-    const fromNeis = neisWeeks.has(mondayOf(date));
-    const fromComci = !fromNeis && Boolean(comci?.weeks.has(mondayOf(date)));
+    // 컴시간알리미 is the timetable for the weeks it publishes (this week and next): it names my section
+    // (영어A, 기가B …) and marks changed lessons. 나이스 fills the weeks 컴시간 does not have.
+    const fromComci = Boolean(comci?.weeks.has(mondayOf(date)));
+    const fromNeis = !fromComci && neisWeeks.has(mondayOf(date));
     // Schools whose 컴시간 names carry the section (국어A) need nothing more; where it is just "국어", the teacher tells the classes apart.
     /** @param {string} subject @param {string | undefined} teacher @param {string} room */
     const withTeacher = (subject, teacher, room) => (room || (!teacher || /[A-Za-zⅠⅡⅢ]$/.test(subject) ? room : `${teacher} 선생님`));
