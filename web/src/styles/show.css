@@ -2850,3 +2850,23 @@ html body .names-grid { display: grid; gap: 6px; align-items: center; }
 html body .names-grid b { text-align: center; font-size: 13px; font-weight: 600; color: var(--ios-secondary, #6b6b70); }
 html body .names-grid span { text-align: center; font-size: 13px; color: var(--ios-secondary, #6b6b70); }
 html body .names-grid .input { min-width: 0; height: 38px; padding: 0 6px; text-align: center; font-size: 14px; }
+
+/* Home: three plain facts in one line instead of stat tiles. */
+html body .hello .stats.stats--line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 14px; padding: 12px 0 2px; border-top: 1px solid var(--line, rgba(60, 60, 67, .12)); background: none; box-shadow: none; }
+html body .hello .stats.stats--line .stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0 12px; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }
+html body .hello .stats.stats--line .stat + .stat { border-left: 1px solid var(--line, rgba(60, 60, 67, .12)); }
+html body .hello .stats.stats--line .stat:first-child { padding-left: 2px; }
+html body .hello .stats.stats--line .stat span { order: 0; font-size: 12.5px; font-weight: 500; color: var(--ios-secondary, #6b6b70); }
+html body .hello .stats.stats--line .stat b { order: 1; font-size: 19px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+html body .hello .stats.stats--line .stat b small { margin-left: 2px; font-size: 12.5px; font-weight: 500; color: var(--ios-secondary, #6b6b70); }
+/* Quick add: just the box until something is being typed; date and length appear then. */
+html body .quick-add:not(.has-text):not(:focus-within) > *:not(input.grow) { display: none !important; }
+html body .quick-add:not(.has-text):not(:focus-within) { display: block; }
+html body .quick-add:not(.has-text):not(:focus-within) > input.grow { width: 100%; }
+/* 메뉴 설정 */
+html body .menu-prefs { display: grid; gap: 6px; }
+
+html body .hello .stats.stats--line .stat, html body .hello .stats.stats--line .stat:hover { background: none !important; box-shadow: none !important; border-radius: 0 !important; transform: none !important; }
+html body .hello .stats.stats--line .stat::before, html body .hello .stats.stats--line .stat::after { display: none !important; }
+html body .hello .stats.stats--line .stat b { font-size: clamp(15px, 4.4vw, 19px); overflow: visible; text-overflow: clip; }
+@media (max-width: 480px) { html body .hello .stats.stats--line .stat { padding: 0 8px; } html body .hello .stats.stats--line .stat b small { display: none; } }

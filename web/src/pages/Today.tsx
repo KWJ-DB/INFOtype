@@ -8,8 +8,7 @@ import { addDays, dday, diffDays, durationLabel, fromMinutes, longDate, mondayOf
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
 import { Empty, LoadError, Progress, Skeleton, useAction } from '../components/ui';
-import { CountUp } from '../components/CountUp';
-import { ProgressRing, useAllDoneCelebration } from '../components/Confetti';
+import { useAllDoneCelebration } from '../components/Confetti';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { AdjustDialog, useNowMinutes } from '../components/timeline';
 import { MemoThumb } from '../components/drawing';
@@ -133,23 +132,18 @@ export default function Today() {
             {`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일 ${WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()]}요일`}
           </h1>
         </div>
-        <div className="stats">
-          <div className="stat stat--ring">
-            <b>{d ? <CountUp value={todayOpen ?? 0} /> : '–'}</b>
-            <span>{d && todayTotal > 0 && todayOpen === 0 ? '오늘 할 일 끝' : '남은 할 일'}</span>
-            {d && todayTotal > 0 && <ProgressRing done={todayTotal - (todayOpen ?? 0)} total={todayTotal} />}
+        <div className="stats stats--line">
+          <div className="stat">
+            <span>{d && todayTotal > 0 && todayOpen === 0 ? '할 일 끝' : '남은 할 일'}</span>
+            <b>{d ? <>{todayOpen ?? 0}<small>/{todayTotal}</small></> : '–'}</b>
           </div>
           <Link to="/study" className="stat">
-            <b>{study.data ? `${durationLabel(study.data.todayMinutes).replace(' ', '')}` : '–'}</b>
-            <span>오늘 공부 {study.data ? `/ 목표 ${durationLabel(study.data.goalMinutes).replace(' ', '')}` : ''}</span>
+            <span>오늘 공부</span>
+            <b>{study.data ? <>{durationLabel(study.data.todayMinutes)}<small>/{durationLabel(study.data.goalMinutes)}</small></> : '–'}</b>
           </Link>
           <div className="stat">
-            <b>{d ? <><CountUp value={d.counts.week_done} />/{d.counts.week_done + d.counts.week_open}</> : '–'}</b>
-            <span>이번 주 완료</span>
-          </div>
-          <div className="stat">
-            <b>{day ? durationLabel(freeLeft).replace(' ', '') : '–'}</b>
-            <span>남은 빈 시간</span>
+            <span>빈 시간</span>
+            <b>{day ? durationLabel(freeLeft) : '–'}</b>
           </div>
         </div>
       </header>

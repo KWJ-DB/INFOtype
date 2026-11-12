@@ -521,7 +521,7 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
   const toast = useToast();
   return (
     <form
-      className="quick-add"
+      className={`quick-add${title.trim() ? ' has-text' : ''}`}
       onSubmit={async (e) => {
         e.preventDefault();
         const t = title.trim();

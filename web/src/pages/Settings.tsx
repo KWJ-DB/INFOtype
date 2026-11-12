@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useNav } from '../components/Shell';
+import { setHiddenNav, useHiddenNav } from '../lib/navPrefs';
 import { isTouch } from '../lib/device';
 import { Link, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -37,7 +39,7 @@ export default function SettingsPage() {
         <div className="stack-lg">
           <Routes>
             <Route index element={<Profile />} />
-            <Route path="preferences" element={<Preferences />} />
+            <Route path="preferences" element={<><Preferences /><MenuPrefs /></>} />
             <Route path="connections" element={<Connections />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
@@ -680,5 +682,32 @@ function Devices() {
         ))}
       </div>
     </Section>
+  );
+}
+
+/** Turn off menu entries that are not used; the page stays reachable by search. */
+function MenuPrefs() {
+  const nav = useNav();
+  const hidden = useHiddenNav();
+  return (
+    <section className="panel panel-pad stack" style={{ marginTop: 16 }}>
+      <h2>메뉴</h2>
+      {nav.map((g) => (
+        <div key={g.group} className="menu-prefs">
+          <span className="small muted">{g.group}</span>
+          <div className="row-wrap">
+            {g.items.map((i) => {
+              const on = !hidden.includes(i.to);
+              return (
+                <button key={i.to} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={i.to === '/'}
+                  onClick={() => setHiddenNav(on ? [...hidden, i.to] : hidden.filter((x) => x !== i.to))}>
+                  {i.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }

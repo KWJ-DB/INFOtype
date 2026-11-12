@@ -1,4 +1,5 @@
 import { forwardRef, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useHiddenNav } from '../lib/navPrefs';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -66,6 +67,13 @@ export function useNav(): { group: string; items: NavItem[] }[] {
   ];
 }
 
+/** The menu as shown: entries turned off in settings are left out (the page itself still opens by search or link). */
+export function useVisibleNav() {
+  const nav = useNav();
+  const hidden = useHiddenNav();
+  return nav.map((g) => ({ ...g, items: g.items.filter((i) => i.to === '/' || !hidden.includes(i.to)) })).filter((g) => g.items.length);
+}
+
 /** The projects as pages under "프로젝트", like a page tree: one tap to any of them. */
 function ProjectTree() {
   const { data } = useQuery({ queryKey: ['projects'], queryFn: () => get<Project[]>('/api/projects'), staleTime: 30_000 });
@@ -85,7 +93,7 @@ function ProjectTree() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { me } = useSession();
-  const nav = useNav();
+  const nav = useVisibleNav();
   const [palette, setPalette] = useState(false);
   const [keysHelp, setKeysHelp] = useState(false);
   const [more, setMore] = useState(false);
@@ -156,7 +164,7 @@ export function Shell({ children }: { children: ReactNode }) {
     if (i >= 0) { setDir(i >= lastIdx.current ? 'next' : 'prev'); lastIdx.current = i; }
   }, [location.pathname, order]);
   const initials = (me.name || 'IT').slice(0, me.name && /[가-힣]/.test(me.name) ? 1 : 2);
-  const tabs = useMemo(() => [nav[0].items[0], nav[0].items[1], nav[0].items[2], nav[0].items[3]], [nav]);
+  const tabs = useMemo(() => nav.flatMap((g) => g.items).slice(0, 4), [nav]);
   const currentTab = tabs.find((t) => (t.end ? location.pathname === t.to : location.pathname.startsWith(t.to)))?.to ?? null;
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
