@@ -149,8 +149,8 @@ function compactTaskTitle(title: string, category: string, pageFrom?: number | n
   return value.replace(/\s+/g, ' ').trim();
 }
 /**
- * A name as it is written on the planner: only the book or content and its range.
- * The academy or repeating-homework name in front, bracketed notes such as "(2026년도 고2 적용)",
+ * A name as it is written on the planner. In the task list the academy or homework name in front stays
+ * (keepFront); on the timetable only the book and its range are written. Bracketed notes such as "(2026년도 고2 적용)",
  * filler words and the subject already shown beside it are left out.
  */
 function shortTitle(title: string, subject = '', keepFront = false) {
@@ -175,8 +175,7 @@ const labelRoom = (cells: number, rows: number) => ({
   small: (cells * 4 - 1) * 2 * rows * (rows > 1 ? 0.9 : 1),
 });
 function labelTries(title: string, tone: string) {
-  // On the timetable the academy or homework name in front stays, so it is clear whose work the box is.
-  const t = shortTitle(title, tone, true).replace(/(쪽|회차)(까지)?$/u, '').trim();
+  const t = shortTitle(title, tone).replace(/(쪽|회차)(까지)?$/u, '').trim();
   const range = t.match(/\d[\d\s,–~-]*$/u)?.[0].trim() ?? '';
   const name = range ? t.slice(0, t.length - range.length).trim() : t;
   const first = name.split(' ')[0] ?? name;
@@ -1103,8 +1102,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
               // No subject written beside it: a highlighter named in the text, or else the subject family the text belongs to.
               const guessCat = (text: string) => { if (!text.trim()) return ''; const t = shortTitle(text); return [...hls].sort((a, b) => b.name.length - a.name.length).find((h) => t.includes(h.name))?.name ?? (family(t) !== t ? family(t) : ''); };
               const unordered = [
-                ...d.tasks.map((t) => { const cat = taskCat(t); return { kind: 'task' as const, key: t.id, cat, text: shortTitle(compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), cat), full: t.title, mark: taskMark(t), t, i: -1 }; }),
-                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || guessCat(l.text), text: fromTask(l) ? shortTitle(l.text) : l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
+                ...d.tasks.map((t) => { const cat = taskCat(t); return { kind: 'task' as const, key: t.id, cat, text: shortTitle(compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), cat, true), full: t.title, mark: taskMark(t), t, i: -1 }; }),
+                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || guessCat(l.text), text: fromTask(l) ? shortTitle(l.text, '', true) : l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               // Rows stay where they were first written: the saved order decides, anything new goes after it.
               const byKey = new Map(unordered.map((r) => [r.key, r]));

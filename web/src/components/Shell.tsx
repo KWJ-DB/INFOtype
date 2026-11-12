@@ -1,5 +1,4 @@
 import { forwardRef, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useComciganSync } from './neis';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -85,7 +84,6 @@ function ProjectTree() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  useComciganSync();
   const { me } = useSession();
   const nav = useNav();
   const [palette, setPalette] = useState(false);

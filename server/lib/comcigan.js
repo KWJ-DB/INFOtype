@@ -7,8 +7,6 @@ import { logger } from './logger.js';
  * search prefix, schools are searched with an EUC-KR query, and a week's data is a JSON blob
  * requested with a base64 token. Section names such as 영어A or 기가B are part of its subject names.
  */
-import { exec, many } from '../db/pool.js';
-
 export let BASE = 'http://comci.net:4082';
 const TIMEOUT_MS = 10_000;
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', Accept: '*/*', 'Accept-Language': 'ko-KR,ko;q=0.9' };
@@ -185,13 +183,8 @@ export async function comciganWeeks(settings) {
   /** @type {Awaited<ReturnType<typeof parseWeek>>[]} */
   let weeks = [];
   try {
-    // What the site relayed from the student's network comes first; the API asks 컴시간 itself only when that is missing or old.
-    const stored = await many("SELECT data FROM comcigan_blobs WHERE code=$1 AND fetched_at > now() - interval '8 days' ORDER BY r", [code]).catch(() => []);
-    weeks = stored.map((row) => parseWeek(row.data, grade, klass)).filter(Boolean);
-    if (!weeks.length) {
-      const blobs = await Promise.all([fetchWeek(code, 1), fetchWeek(code, 2)].map((p) => p.catch(() => null)));
-      weeks = blobs.map((b) => (b ? parseWeek(b, grade, klass) : null)).filter(Boolean);
-    }
+    const blobs = await Promise.all([fetchWeek(code, 1), fetchWeek(code, 2)].map((p) => p.catch(() => null)));
+    weeks = blobs.map((b) => (b ? parseWeek(b, grade, klass) : null)).filter(Boolean);
   } catch (error) {
     logger.warn({ err: String(error) }, 'comcigan');
   }
@@ -204,16 +197,3 @@ export function clearComciganCache() {
   weekCache.clear();
 }
 
-/** Keep week data the site fetched on the student's side. Returns how many weeks could be read for this class. */
-export async function storeRelayed(/** @type {string} */ code, /** @type {string[]} */ texts, /** @type {string} */ grade, /** @type {string} */ klass) {
-  let ok = 0;
-  for (let i = 0; i < texts.length && i < 2; i++) {
-    let data;
-    try { data = parseBlob(texts[i]); } catch { continue; }
-    if (!parseWeek(data, grade, klass)) continue;
-    await exec('INSERT INTO comcigan_blobs(code, r, data, fetched_at) VALUES($1,$2,$3::jsonb,now()) ON CONFLICT(code, r) DO UPDATE SET data=excluded.data, fetched_at=now()', [code, i + 1, JSON.stringify(data)]);
-    ok += 1;
-  }
-  if (ok) weekCache.clear();
-  return ok;
-}

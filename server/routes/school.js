@@ -4,7 +4,7 @@ import { logger } from '../lib/logger.js';
 import { exec } from '../db/pool.js';
 import { getUser, saveIntegration, saveSettings, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
-import { clearComciganCache, comciganWeeks, searchSchools, storeRelayed } from '../lib/comcigan.js';
+import { clearComciganCache, searchSchools } from '../lib/comcigan.js';
 import { classTimetable, cleanNumber, clearTimetableCache, compact, expand, neis, neisKey } from '../lib/neis.js';
 import { withDefaults } from './me.js';
 import { addDays, isValidDate, mondayOf, todayKST, weekdayOf } from '../lib/dates.js';
@@ -50,20 +50,6 @@ async function linkComcigan(/** @type {string} */ userId) {
   return { name: best.name, region: best.region };
 }
 
-/** Week data the site fetched from 컴시간 on the student's side (the API server itself is refused there). */
-router.post('/comcigan/push', async (req, res) => {
-  const b = parse(z.object({ code: z.string().regex(/^\d{1,10}$/), name: zText(80), weeks: z.array(z.string().max(900_000)).min(1).max(2) }), req.body);
-  const s = withDefaults(userSettings(await getUser(req.session.userId)));
-  const grade = String(s.schoolGrade || s.defaultSchoolYear || '').replace(/\D/g, '');
-  const klass = String(s.schoolClass || '').replace(/\D/g, '');
-  if (!grade || !klass) throw badRequest('학년과 반을 먼저 정해 주세요.');
-  const read = await storeRelayed(b.code, b.weeks, grade, klass);
-  if (!read) throw badRequest('컴시간 자료에서 우리 반 시간표를 읽지 못했어요.');
-  if (s.comciganCode !== b.code) await saveSettings(req.session.userId, { ...userSettings(await getUser(req.session.userId)), comciganCode: b.code, comciganName: b.name });
-  clearTimetableCache(req.session.userId);
-  res.json({ ok: true, weeks: read });
-});
-
 router.post('/comcigan/link', async (req, res) => {
   const linked = await linkComcigan(req.session.userId).catch((error) => {
     logger.warn({ err: String(error) }, 'comcigan link');
@@ -107,7 +93,6 @@ router.get('/status', async (req, res) => {
     comciganCode: String(s.comciganCode || ''),
     schoolOffice: String(s.schoolOfficeName || ''),
     comcigan: Boolean(s.comciganCode),
-    comciganLoaded: Boolean(s.comciganCode) && Boolean(await comciganWeeks(s).catch(() => null)),
     hasKey: Boolean(await neisKey(req.session.userId)),
     grade: String(s.schoolGrade || s.defaultSchoolYear || ''),
     class: String(s.schoolClass || ''),
