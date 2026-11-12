@@ -2823,3 +2823,24 @@ html body .schedule-page .legend .dot, .legend .dot { filter: saturate(1.9) brig
 
 /* Primary buttons sit flat: no coloured glow under them. */
 html body .btn-primary, html body .btn-primary:hover:not(:disabled) { box-shadow: 0 1px 2px rgba(15, 23, 42, .12) !important; }
+
+/* The whole planner page is written in the handwriting face, labels and numbers included. */
+html body .pl-sheet, html body .pl-sheet *:not(svg):not(path) { font-family: 'PlannerHand', 'Pretendard Variable', sans-serif !important; }
+html body .pl-cap { font-size: 2.2cqw; letter-spacing: .04em; font-weight: 400; }
+html body .pl-tt__hour { font-size: 2.3cqw; font-weight: 400; }
+
+/* 자료함 as a shelf: covers first, a card per book or handout. */
+html body .mat-list.is-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px 12px; padding: 14px; }
+html body .mat-list.is-grid .mat-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 0; border: 0; border-radius: 12px; background: none; text-align: left; min-width: 0; }
+html body .mat-list.is-grid .mat-row:hover { background: none; }
+html body .mat-list.is-grid .mat-row > .mat-cover, html body .mat-list.is-grid .mat-row > .mat-icon, html body .mat-list.is-grid .mat-row > :first-child { width: 100% !important; height: auto !important; aspect-ratio: 3 / 4; border-radius: 10px; object-fit: cover; box-shadow: 0 1px 2px rgba(15, 23, 42, .1), 0 8px 18px -12px rgba(15, 23, 42, .3); transition: transform .2s var(--ios-ease, ease); }
+html body .mat-list.is-grid .mat-row > .mat-icon svg { width: 30px; height: 30px; }
+html body .mat-list.is-grid .mat-row:active > :first-child { transform: scale(.97); }
+html body .mat-list.is-grid .mat-main { gap: 3px; padding: 0 2px; }
+html body .mat-list.is-grid .mat-main > b { font-size: 13.5px; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+html body .mat-list.is-grid .mat-main > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .mat-list.is-grid .mat-plan-line, html body .mat-list.is-grid .mat-folder-memberships, html body .mat-list.is-grid .mat-side code { display: none; }
+html body .mat-list.is-grid .mat-side { position: absolute; top: 6px; right: 6px; }
+html body .mat-list.is-grid .mat-row { position: relative; }
+html body .mat-list.is-grid .mat-side .s-done { display: none; }
+@media (max-width: 480px) { html body .mat-list.is-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; padding: 12px; } }

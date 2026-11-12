@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, useMemo } from 'react';
 import { isTouch } from '../lib/device';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Angry, ExternalLink, Frown, Laugh, Meh, Pencil, Pin, Plus, Smile, Trash2 } from 'lucide-react';
@@ -74,13 +74,25 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
     duration_minutes: 60,
   });
   const [preview, setPreview] = useState<SplitPart[] | null>(null);
+  // The last day is worked out, not asked: enough study days from the start to cover the amount at this much a day.
+  const [perDay, setPerDay] = useState(10);
+  const studyDays = (from: string, to: string, weekdays: number[]) => { let n = 0; for (let d = from, i = 0; d <= to && i < 800; d = addDays(d, 1), i += 1) if (weekdays.includes(new Date(`${d}T00:00:00Z`).getUTCDay())) n += 1; return n; };
+  const autoTo = useMemo(() => {
+    const need = Math.max(1, Math.ceil((f.end - f.start + 1) / Math.max(1, perDay)));
+    if (!f.weekdays.length) return f.from;
+    let d = f.from; let n = 0;
+    for (let i = 0; i < 800; i += 1) { if (f.weekdays.includes(new Date(`${d}T00:00:00Z`).getUTCDay())) { n += 1; if (n >= need) break; } d = addDays(d, 1); }
+    return d;
+  }, [f.start, f.end, f.from, f.weekdays, perDay]);
+  useEffect(() => { if (autoTo !== f.to) setF((x) => ({ ...x, to: autoTo })); }, [autoTo]); // eslint-disable-line react-hooks/exhaustive-deps
   const body = { ...f, assessment_id: initial?.assessment_id ?? null, material_id: materialId || null };
   const pickMaterial = (m: SplitMaterial | undefined) => {
     setMaterialId(m?.id ?? '');
     if (!m) return;
     const end = m.range_end || m.pages_total || f.end;
     const due = m.exam_date ? addDays(m.exam_date, -1) : m.target_date;
-    setF((x) => ({ ...x, title: m.title, subject: m.subject && settings.subjects.includes(m.subject) ? m.subject : x.subject, unit: m.progress_unit === 'round' ? '회' : '쪽', start: (m.pages_done ?? 0) + 1, end: Math.max(end, (m.pages_done ?? 0) + 1), ...(due ? { to: due } : {}) }));
+    if (due && due >= f.from) { const days = Math.max(1, studyDays(f.from, due, f.weekdays)); setPerDay(Math.max(1, Math.ceil((Math.max(end, (m.pages_done ?? 0) + 1) - (m.pages_done ?? 0)) / days))); }
+    setF((x) => ({ ...x, title: m.title, subject: m.subject && settings.subjects.includes(m.subject) ? m.subject : x.subject, unit: m.progress_unit === 'round' ? '회' : '쪽', start: (m.pages_done ?? 0) + 1, end: Math.max(end, (m.pages_done ?? 0) + 1) }));
   };
   useEffect(() => { if (initial?.material) pickMaterial(initial.material); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -123,16 +135,17 @@ export function SplitDialog({ onClose, initial }: { onClose: () => void; initial
           <Field label="끝 번호"><input className="input num" type="number" min={0} value={f.end} onChange={(e) => setF({ ...f, end: Number(e.target.value) })} /></Field>
           <Field label="하루 걸리는 시간"><select className="select" value={f.duration_minutes} onChange={(e) => setF({ ...f, duration_minutes: Number(e.target.value) })}>{[30, 45, 60, 90, 120, 180].map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}</select></Field>
         </div>
-        <div className="grid-2">
+        <div className="grid-3">
           <Field label="시작일"><DateInput className="input" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-          <Field label="끝내는 날"><DateInput className="input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+          <Field label={`하루 분량 (${f.unit})`}><input className="input num" type="number" min={1} value={perDay} onChange={(e) => setPerDay(Math.max(1, Number(e.target.value) || 1))} /></Field>
+          <Field label="끝나는 날"><output className="input" style={{ display: 'flex', alignItems: 'center', background: 'var(--sunken)' }}>{shortDate(f.to)} ({'일월화수목금토'[new Date(`${f.to}T00:00:00Z`).getUTCDay()]})</output></Field>
         </div>
         <Field label="공부하는 요일">
           <div className="row-wrap">{[1, 2, 3, 4, 5, 6, 0].map((d) => <button type="button" key={d} className={`badge ${f.weekdays.includes(d) ? 'g1' : 'badge-outline'}`} style={{ border: 0, cursor: 'pointer', height: 30, width: 38, justifyContent: 'center' }} aria-pressed={f.weekdays.includes(d)} onClick={() => toggleDay(d)}>{WEEKDAYS[d]}</button>)}</div>
         </Field>
         {preview && (
           <div className="panel panel-pad stack-sm" style={{ background: 'var(--surface-2)' }}>
-            <span className="small strong">{preview.length}일 · 하루 약 {Math.ceil((f.end - f.start + 1) / Math.max(1, preview.length))}{f.unit}</span>
+            <span className="small strong">{shortDate(f.to)}에 끝 · {preview.length}일 · 하루 약 {Math.ceil((f.end - f.start + 1) / Math.max(1, preview.length))}{f.unit}</span>
             <div className="row-wrap small">{preview.slice(0, 8).map((p) => <span key={p.date} className="badge badge-outline">{shortDate(p.date)} {p.title.replace(f.title, '').trim()}</span>)}{preview.length > 8 && <span className="muted">…</span>}</div>
           </div>
         )}

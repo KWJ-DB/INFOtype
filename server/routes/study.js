@@ -245,14 +245,19 @@ router.get('/planner/:date', async (req, res) => {
   const userId = req.session.userId;
   const date = req.params.date;
   const [note, tasks, sessions, ddays, subjects] = await Promise.all([
-    one('SELECT goal, plan, big3, marks, ink, lines, mood, reflection FROM daily_notes WHERE user_id=$1 AND date=$2', [userId, date]),
+    one('SELECT goal, plan, big3, marks, ink, lines, row_order, mood, reflection FROM daily_notes WHERE user_id=$1 AND date=$2', [userId, date]),
     many(`SELECT t.id, t.title, t.category, t.completed, t.start_time, t.routine_id, t.material_id, t.material_page_from, t.material_page_to, t.material_range,
                  NULLIF(m.subject, '') AS subject
             FROM tasks t LEFT JOIN materials m ON m.id=t.material_id
            WHERE t.user_id=$1 AND t.due_date=$2
              AND t.title NOT LIKE '% 숙제 없음'
            ORDER BY t.created_at, t.id`, [userId, date]),
-    many("SELECT id, subject, minutes, started_at, ended_at FROM study_sessions WHERE user_id=$1 AND date=$2 ORDER BY started_at", [userId, date]),
+    many(`SELECT s.id, s.subject, s.minutes, s.started_at, s.ended_at, COALESCE(m.title, t.title, '') AS title
+            FROM study_sessions s
+            LEFT JOIN material_sessions ms ON ms.id = s.material_session_id
+            LEFT JOIN materials m ON m.id = ms.material_id
+            LEFT JOIN tasks t ON t.id = s.task_id
+           WHERE s.user_id=$1 AND s.date=$2 ORDER BY s.started_at`, [userId, date]),
     many('SELECT id, title, date::text AS date, pinned FROM ddays WHERE user_id=$1 AND date >= $2 ORDER BY pinned DESC, date LIMIT 3', [userId, date]),
     many(`SELECT s FROM (
             SELECT nullif(subject,'') AS s, max(started_at) AS at FROM study_sessions WHERE user_id=$1 AND date >= $2::date - 30 GROUP BY 1
@@ -266,6 +271,7 @@ router.get('/planner/:date', async (req, res) => {
     marks: note?.marks && typeof note.marks === 'object' ? note.marks : {},
     ink: note?.ink && typeof note.ink === 'object' ? note.ink : {},
     lines: Array.isArray(note?.lines) ? note.lines : [],
+    row_order: Array.isArray(note?.row_order) ? note.row_order : [],
     mood: note?.mood ?? null,
     reflection: note?.reflection ?? '',
     tasks,
@@ -289,18 +295,20 @@ router.put('/planner/:date', async (req, res) => {
       right: z.array(z.object({ c: z.string().max(16), w: z.number().min(0.5).max(40), p: z.array(z.array(z.number()).max(3)).max(4000) })).max(1500).optional(),
     }).optional(),
     lines: z.array(z.object({ cat: zText(20).optional(), taskId: z.string().uuid().optional(), text: zText(120), mark: z.enum(['', 'done', 'half', 'no', 'later']) })).max(40).optional(),
+    row_order: z.array(z.string().max(40)).max(80).optional(),
     mood: z.union([z.null(), zInt(1, 5)]).optional(),
     reflection: zText(5000).optional(),
   }), req.body);
   const row = await one(
-    `INSERT INTO daily_notes(user_id,date,goal,plan,big3,marks,ink,lines,mood,reflection,updated_at)
-       VALUES($1,$2,COALESCE($3,''),COALESCE($4::jsonb,'[]'::jsonb),COALESCE($8::jsonb,'[]'::jsonb),COALESCE($9::jsonb,'{}'::jsonb),COALESCE($10::jsonb,'{}'::jsonb),COALESCE($11::jsonb,'[]'::jsonb),$5,COALESCE($6,''),now())
+    `INSERT INTO daily_notes(user_id,date,goal,plan,big3,marks,ink,lines,mood,reflection,row_order,updated_at)
+       VALUES($1,$2,COALESCE($3,''),COALESCE($4::jsonb,'[]'::jsonb),COALESCE($8::jsonb,'[]'::jsonb),COALESCE($9::jsonb,'{}'::jsonb),COALESCE($10::jsonb,'{}'::jsonb),COALESCE($11::jsonb,'[]'::jsonb),$5,COALESCE($6,''),COALESCE($12::jsonb,'[]'::jsonb),now())
      ON CONFLICT(user_id,date) DO UPDATE SET
        goal=COALESCE($3, daily_notes.goal),
        plan=COALESCE($4::jsonb, daily_notes.plan),
        big3=COALESCE($8::jsonb, daily_notes.big3),
        ink=CASE WHEN $10::jsonb IS NULL THEN daily_notes.ink ELSE daily_notes.ink || $10::jsonb END,
        lines=COALESCE($11::jsonb, daily_notes.lines),
+       row_order=COALESCE($12::jsonb, daily_notes.row_order),
        marks=COALESCE($9::jsonb, daily_notes.marks),
        mood=CASE WHEN $7 THEN $5 ELSE daily_notes.mood END,
        reflection=COALESCE($6, daily_notes.reflection),
@@ -308,7 +316,7 @@ router.put('/planner/:date', async (req, res) => {
      RETURNING goal, plan, big3, marks, lines, mood, reflection`,
     [req.session.userId, req.params.date, b.goal ?? null, b.plan ? JSON.stringify(b.plan) : null, b.mood ?? null, b.reflection ?? null, b.mood !== undefined,
       b.big3 ? JSON.stringify(b.big3) : null, b.marks ? JSON.stringify(b.marks) : null,
-      b.ink ? JSON.stringify(b.ink) : null, b.lines ? JSON.stringify(b.lines) : null],
+      b.ink ? JSON.stringify(b.ink) : null, b.lines ? JSON.stringify(b.lines) : null, b.row_order ? JSON.stringify(b.row_order) : null],
   );
   res.json(row);
 });

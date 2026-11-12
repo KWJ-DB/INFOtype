@@ -17,9 +17,27 @@ type Stroke = { c: string; w: number; p: number[][] };
 type Ink = { left?: Stroke[]; right?: Stroke[] };
 type Hl = { name: string; color: string };
 type PTask = { id: string; title: string; category: string; subject?: string | null; completed: boolean; routine_id: string | null; material_page_from?: number | null; material_page_to: number | null; material_range?: string | null };
-type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string };
+/**
+ * A page reloads often (another device, a finished task, coming back to the tab). A reload must never
+ * undo what was just written, so every field changed here is remembered until its save has landed,
+ * and a reload that started before that keeps the local value.
+ */
+const localEdits = new Map<string, Map<string, number>>();
+const inFlight = new Map<string, Set<string>>();
+const touch = (date: string, fields: string[]) => { const m = localEdits.get(date) ?? new Map<string, number>(); localEdits.set(date, m); for (const f of fields) m.set(f, Date.now()); };
+async function fetchDay(qc: ReturnType<typeof useQueryClient>, date: string): Promise<Day> {
+  const t0 = Date.now();
+  const fresh = await get<Day>(`/api/planner/${date}`);
+  const cur = qc.getQueryData<Day>(['planner', date]);
+  if (!cur) return fresh;
+  const out = { ...fresh } as Record<string, unknown>;
+  const busy = inFlight.get(date);
+  for (const [f, at] of localEdits.get(date) ?? []) if (at >= t0 - 50 || busy?.has(f)) out[f] = (cur as unknown as Record<string, unknown>)[f];
+  return out as unknown as Day;
+}
+type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string; title?: string };
 type Day = {
-  date: string; goal: string; plan: Block[]; marks: Record<string, 'half' | 'no'>; ink: Ink; lines: Line[];
+  date: string; goal: string; plan: Block[]; marks: Record<string, 'half' | 'no'>; ink: Ink; lines: Line[]; row_order?: string[];
   mood: number | null; reflection: string; tasks: PTask[]; sessions: Session[];
   ddays: { id: string; title: string; date: string }[]; recent_subjects: string[]; study_minutes: number;
 };
@@ -163,16 +181,12 @@ function labelTries(title: string, tone: string) {
   const first = name.split(' ')[0] ?? name;
   return [...new Set([t, range ? `${first} ${range}` : '', name, first].filter(Boolean))];
 }
-function shortLabel(title: string, tone: string, cells: number, rows = 1): { text: string; small: boolean } {
+function shortLabel(title: string, tone: string, cells: number, rows = 1): { text: string; small: boolean; need: number } {
   const { big, small } = labelRoom(cells, rows);
-  const tries = labelTries(title, tone);
-  for (const x of tries) {
-    if (labelLen(x) <= big) return { text: x, small: false };
-    if (labelLen(x) <= small) return { text: x, small: true };
-  }
-  const first = tries[tries.length - 1];
-  let out = ''; for (const ch of first) { if (labelLen(out + ch) > small) break; out += ch; }
-  return { text: out, small: true };
+  const t = labelTries(title, tone)[0];
+  const n = labelLen(t);
+  // The name is never cut: when its boxes are too few it is written small and may run over the next ones.
+  return { text: t, small: n > big, need: n <= small ? cells : Math.ceil((n / (2 * rows) + 1) / 4) };
 }
 /** Subjects that belong together share one colour family: 대수, 공통수학1 and 수학 are all 수학. */
 const FAMILIES: [string, RegExp][] = [
@@ -275,7 +289,8 @@ export default function Planner() {
   const pushUndo = useCallback((d: string, prev: Stroke[]) => { undo.current.push({ date: d, strokes: prev }); if (undo.current.length > 80) undo.current.shift(); redo.current = []; bump((n) => n + 1); }, []);
   const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl2', next); };
   // Highlighters start empty and come from the subjects written beside the tasks, in the colour of their lines.
-  const dayQ = useQuery({ queryKey: ['planner', date], queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 0 });
+  const qcTop = useQueryClient();
+  const dayQ = useQuery({ queryKey: ['planner', date], queryFn: () => fetchDay(qcTop, date), staleTime: 0 });
   const brushes = useMemo<Hl[]>(() => {
     const names = new Set(hls.map((h) => h.name));
     const extra: Hl[] = [];
@@ -537,10 +552,11 @@ function recognizeCross(strokes: Stroke[]): boolean {
 /* Paper with an ink layer ---------------------------------------------------------------- */
 function strokePath(points: number[][], w: number, scale: number, flat = false) {
   const real = points.some((p) => p[2] != null && p[2] !== 50);
-  const outline = getStroke(points.map(([x, y, p]) => [x * scale, y * scale, (p ?? 50) / 100]), flat
+  // Pencil pressure only nudges the width (about ±25%), so small letters stay even and readable.
+  const press = (p: number | undefined) => 0.5 + (Math.min(100, Math.max(0, p ?? 50)) - 50) / 100 * 0.5;
+  const outline = getStroke(points.map(([x, y, p]) => [x * scale, y * scale, press(p)]), flat
     ? { size: w * scale * 2.2, thinning: 0, smoothing: 0.5, streamline: 0.55, simulatePressure: false, start: { cap: false }, end: { cap: false } }
-    // Apple Pencil pressure drives the width: a light touch draws thin, pressing harder draws thick.
-    : { size: w * scale * 2.6, thinning: real ? 0.72 : 0.5, smoothing: 0.62, streamline: 0.42, easing: (t: number) => Math.sin((t * Math.PI) / 2), simulatePressure: !real });
+    : { size: w * scale * 2.3, thinning: real ? 0.32 : 0.3, smoothing: 0.6, streamline: 0.4, simulatePressure: !real, start: { taper: 0, cap: true }, end: { taper: 0, cap: true } });
   if (!outline.length) return null;
   const path = new Path2D();
   path.moveTo(outline[0][0], outline[0][1]);
@@ -552,7 +568,7 @@ function strokePath(points: number[][], w: number, scale: number, flat = false) 
   return path;
 }
 
-function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Stroke[]; pen: { tool: Tool; color: string; size: number; fingerDraw: boolean }; onInk: (s: Stroke[]) => void; className?: string; children: React.ReactNode }) {
+function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Stroke[]; pen: { tool: Tool; color: string; size: number; fingerDraw: boolean; typing?: boolean }; onInk: (s: Stroke[]) => void; className?: string; children: React.ReactNode }) {
   const holdTimer = useRef(0); const anchor = useRef<[number, number] | null>(null); const snapped = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -629,6 +645,8 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   };
   const onDown = (e: React.PointerEvent) => {
     const p = penRef.current;
+    // Keyboard mode and pen mode never mix: while typing, the Pencil only taps.
+    if (p.typing) return;
     if (p.tool === 'hl') return;
     const target = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-mark-target]');
     // Apple Pencil never activates a status control: it must draw a symbol inside that exact box.
@@ -650,7 +668,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
       const pt = point(ev);
       if (erasing.current) { eraseAt(pt[0], pt[1]); eraseMark(ev.clientX, ev.clientY); }
       else if (live.current) {
-        if (snapped.current) live.current.p[live.current.p.length - 1] = [pt[0], pt[1], 0.5];
+        if (snapped.current) live.current.p[live.current.p.length - 1] = [pt[0], pt[1], 50];
         else live.current.p.push(pt);
         // Holding the pen still at the end of a line straightens it, as in note apps; keep holding to aim the end.
         const a = anchor.current;
@@ -661,7 +679,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
             const l = live.current; if (!l || l.p.length < 6) return;
             const f = l.p[0]; const e2 = l.p[l.p.length - 1];
             if (Math.hypot(e2[0] - f[0], e2[1] - f[1]) < 45) return;
-            l.p = [[f[0], f[1], 0.5], [e2[0], e2[1], 0.5]]; snapped.current = true; navigator.vibrate?.(8); draw();
+            l.p = [[f[0], f[1], 50], [e2[0], e2[1], 50]]; snapped.current = true; navigator.vibrate?.(8); draw();
           }, 520);
         }
       }
@@ -764,7 +782,7 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
   const run = useAction();
   const qc = useQueryClient();
   const key = useMemo(() => ['planner', date], [date]);
-  const q = useQuery({ queryKey: key, queryFn: () => get<Day>(`/api/planner/${date}`), staleTime: 0, refetchOnWindowFocus: true });
+  const q = useQuery({ queryKey: key, queryFn: () => fetchDay(qc, date), staleTime: 0, refetchOnWindowFocus: true });
   const d = q.data;
   // Everything on the page is saved as you go: changes are gathered for a moment and sent together,
   // and anything still waiting is sent when the page is hidden or left.
@@ -773,20 +791,28 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
     const body = pending.current; pending.current = {};
-    if (Object.keys(body).length) await run(() => put(`/api/planner/${date}`, body));
+    const fields = Object.keys(body);
+    if (!fields.length) return;
+    const busy = inFlight.get(date) ?? new Set<string>(); inFlight.set(date, busy);
+    for (const f of fields) busy.add(f);
+    try { await run(() => put(`/api/planner/${date}`, body)); }
+    finally { for (const f of fields) if (!(f in pending.current)) busy.delete(f); touch(date, fields); }
   }, [run, date]);
   const queue = useCallback((body: Record<string, unknown>) => {
     Object.assign(pending.current, body);
+    touch(date, Object.keys(body));
+    const busy = inFlight.get(date) ?? new Set<string>(); inFlight.set(date, busy);
+    for (const f of Object.keys(body)) busy.add(f);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => { void flush(); }, 300);
-  }, [flush]);
+  }, [flush, date]);
   useEffect(() => {
     const hide = () => { if (document.visibilityState === 'hidden') void flush(); };
     document.addEventListener('visibilitychange', hide);
     window.addEventListener('pagehide', hide);
     return () => { document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', hide); void flush(); };
   }, [flush]);
-  const save = useCallback(async (body: Partial<Pick<Day, 'goal' | 'plan' | 'marks' | 'lines' | 'mood' | 'reflection'>>) => {
+  const save = useCallback(async (body: Partial<Pick<Day, 'goal' | 'plan' | 'marks' | 'lines' | 'row_order' | 'mood' | 'reflection'>>) => {
     qc.setQueryData<Day>(key, (old) => (old ? { ...old, ...body } : old));
     queue(body);
   }, [qc, key, queue]);
@@ -802,7 +828,7 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
 
   if (!d) return <div className={`pl-page ${className}`}><div className="pl-sheet"><Skeleton h={500} /></div></div>;
   return (
-    <Paper strokes={d.ink.left ?? []} pen={pen} onInk={setInk} className={className}>
+    <Paper strokes={d.ink.left ?? []} pen={typing ? { ...pen, typing: true } : pen} onInk={setInk} className={className}>
       <DaySheet key={date} d={d} blocks={blocks} date={date} today={today} typing={typing} subjects={subjects} resetHour={resetHour} hls={hls} hl={hl} dateColor={dateColor} onDateColor={onDateColor} save={save} />
     </Paper>
   );
@@ -819,6 +845,41 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const free = Math.max(0, LINES - d.tasks.length);
   const [lines, setLines] = useState<Line[]>(() => Array.from({ length: Math.max(free, d.lines.length) }, (_, i) => d.lines[i] ?? { text: '', mark: '' }));
   const [cells, setCells] = useState(() => toCells(d.plan));
+  // Which row each task and free line sits on. Ink is drawn on the paper, not on a row, so rows must not move:
+  // a task that leaves gives its row to a spare blank line, and a new task takes the first blank row with no ink on it.
+  const [order, setOrder] = useState<string[]>(() => d.row_order ?? []);
+  const listRef = useRef<HTMLUListElement>(null);
+  const taskIds = d.tasks.map((t) => t.id).join(',');
+  useEffect(() => {
+    const ids = taskIds ? taskIds.split(',') : [];
+    const lineKeys = lines.map((_, i) => `f${i}`);
+    const now = new Set([...ids, ...lineKeys]);
+    const start = order.length ? order : [...ids, ...lineKeys];
+    const next = [...start];
+    const blank = (k: string) => { if (!k.startsWith('f')) return false; const l = lines[Number(k.slice(1))]; return Boolean(l) && !l.text.trim() && !l.mark && !(l.cat ?? '').trim() && !l.taskId; };
+    const inked = (pos: number) => {
+      const li = listRef.current?.children[pos] as HTMLElement | undefined; const page = li?.closest('.pl-page') as HTMLElement | null;
+      if (!li || !page) return false;
+      const pr = page.getBoundingClientRect(); const r = li.getBoundingClientRect(); const k = 1000 / pr.width;
+      const x0 = (r.left - pr.left) * k, x1 = (r.right - pr.left) * k, y0 = (r.top - pr.top) * k, y1 = (r.bottom - pr.top) * k;
+      return (d.ink.left ?? []).some((st) => st.p.some((pt) => pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1));
+    };
+    // Rows whose task has gone: a spare blank line from the bottom moves up into the gap.
+    for (let i = 0; i < next.length; i += 1) {
+      if (now.has(next[i])) continue;
+      let spare = -1;
+      for (let j = next.length - 1; j > i; j -= 1) if (now.has(next[j]) && blank(next[j]) && !inked(j)) { spare = j; break; }
+      if (spare > i) { next[i] = next[spare]; next.splice(spare, 1); } else { next.splice(i, 1); i -= 1; }
+    }
+    for (const k of lineKeys) if (!next.includes(k)) next.push(k);
+    for (const id of ids) {
+      if (next.includes(id)) continue;
+      const pos = next.findIndex((k, j) => blank(k) && !inked(j));
+      if (pos >= 0) { const line = next[pos]; next[pos] = id; next.push(line); } else next.push(id);
+    }
+    if (next.join() !== order.join()) { setOrder(next); if (next.join() !== (d.row_order ?? []).join()) void save({ row_order: next }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskIds, lines.length]);
   const drag = useRef<{ erase: boolean; last: number | null } | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const colorOf = (name: string) => {
@@ -879,17 +940,17 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   };
 
   /* Timetable: highlighter cells (10 minutes each) and, underneath, what the study records say */
-  const actual = useMemo(() => {
-    const m = new Map<number, string>();
+  const { actual, actualInfo } = useMemo(() => {
+    const m = new Map<number, string>(); const info = new Map<number, { id: string; title: string; tone: string }>();
     for (const s of d.sessions) {
       // Green Lamp counts toward net study time, but is intentionally hidden only on the timetable.
       if ((s.subject || '').trim().toLocaleLowerCase() === '그린램프') continue;
       const a = dayMinute(s.started_at, resetHour);
       let b = dayMinute(s.ended_at, resetHour);
       if (b < a) b += 1440;
-      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) if (Math.min(b, c + STEP) - Math.max(a, c) >= 5) m.set(c, s.subject || '공부');
+      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) if (Math.min(b, c + STEP) - Math.max(a, c) >= 5) { m.set(c, s.subject || '공부'); info.set(c, { id: `${s.title || s.subject || s.id}`, title: s.title || '', tone: s.subject || '' }); }
     }
-    return m;
+    return { actual: m, actualInfo: info };
   }, [d.sessions, resetHour]);
   const cellAt = (x: number, y: number) => { const v = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-m]')?.dataset.m; return v == null ? null : Number(v); };
   const paint = (m: number) => {
@@ -946,10 +1007,10 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   }, [blocks, resetHour, d.tasks, shades]);
   // Each name is written once. It takes the event's first row when the whole name fits there;
   // otherwise it runs down into the rows below that the event also covers, in the widest box it can get.
-  const labelAt = useMemo(() => {
+  const placeLabels = (src: Map<number, { id: string; title: string; tone: string }>) => {
     const segs = new Map<string, { title: string; tone: string; rows: { h: number; c0: number; c1: number }[] }>();
     for (let m = START; m < END; m += STEP) {
-      const e = sched.get(m); if (!e) continue;
+      const e = src.get(m); if (!e) continue;
       const h = Math.floor(m / 60); const c = (m % 60) / STEP;
       const g = segs.get(e.id) ?? { title: e.title, tone: e.tone, rows: [] }; segs.set(e.id, g);
       const last = g.rows[g.rows.length - 1];
@@ -974,7 +1035,15 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       if (pick) out.set(pick.h * 60 + pick.c0 * STEP, { run: pick.run, rows: pick.rows });
     }
     return out;
-  }, [sched]);
+  };
+  const labelAt = useMemo(() => placeLabels(sched), [sched]);
+  // A study record with no planned box under it still says which book it was.
+  const studied = useMemo(() => {
+    const m = new Map<number, { id: string; title: string; tone: string }>();
+    for (const [k, v] of actualInfo) if (!sched.has(k) && v.title) m.set(k, v);
+    return m;
+  }, [actualInfo, sched]);
+  const studiedAt = useMemo(() => placeLabels(studied), [studied]);
   const hours: number[] = [];
   for (let h = START; h < END; h += 60) hours.push(h);
   const total = hm(d.study_minutes);
@@ -1014,14 +1083,17 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
             const done = d.tasks.filter((t) => t.completed).length + lines.filter((l) => l.text.trim() && l.mark === 'done').length;
             return all > 0 ? <b key={done} className={`pl-cap__n${done === all ? ' is-all' : ''}`}>{done}/{all}</b> : null;
           })()}</span>
-          <ul>
+          <ul ref={listRef}>
             {(() => {
               // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
               // lines with the same subject, and those lines share its highlighter colour.
-              const rows = [
+              const unordered = [
                 ...d.tasks.map((t) => { const cat = taskCat(t); return { kind: 'task' as const, key: t.id, cat, text: shortTitle(compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), cat), full: t.title, mark: taskMark(t), t, i: -1 }; }),
                 ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.taskId ? shortTitle(l.text) : l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
+              // Rows stay where they were first written: the saved order decides, anything new goes after it.
+              const byKey = new Map(unordered.map((r) => [r.key, r]));
+              const rows = [...order.filter((k) => byKey.has(k)).map((k) => byKey.get(k)!), ...unordered.filter((r) => !order.includes(r.key))];
               // Taking a mark off a free line; a postponed task comes back to this day.
               const clearLine = (i: number) => () => { const l = lines[i]; if (!l) return; if (l.mark === 'later' && l.taskId) void undoPostpone(l.taskId, i); else { const next = lines.map((x, j) => j === i ? { ...x, mark: '' as Mark } : x); setLines(next); void save({ lines: next }); } };
               return rows.map((r, n) => {
@@ -1079,13 +1151,17 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
                     const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = Boolean(e) && run > 0;
                     const lab = startsHere && e && !e.meal ? shortLabel(e.title, e.tone, run, at?.rows ?? 1) : null;
+                    const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
+                    const sLab = st && sInfo ? shortLabel(sInfo.title, sInfo.tone, st.run, st.rows) : null;
+                    const wide = (need: number, r: number) => `${Math.max(r, Math.min(6 - i, need)) * 100}%`;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere ? 20 : 1 } as React.CSSProperties}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || sLab ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className={`pl-tt__label${lab?.small ? ' is-small' : ''}${(at?.rows ?? 1) > 1 ? ' is-tall' : ''}`} style={{ width: `${run * 100}%`, height: `calc(${(at?.rows ?? 1) * 100}% + ${(at?.rows ?? 1) - 1}px)` }} title={e.title}>{lab?.text}</span>)}
+                          : <span className={`pl-tt__label${lab?.small ? ' is-small' : ''}${(at?.rows ?? 1) > 1 ? ' is-tall' : ''}`} style={{ width: wide(lab?.need ?? run, run), height: `calc(${(at?.rows ?? 1) * 100}% + ${(at?.rows ?? 1) - 1}px)` }} title={e.title}>{lab?.text}</span>)}
+                        {sLab && st && <span className={`pl-tt__label${sLab.small ? ' is-small' : ''}${st.rows > 1 ? ' is-tall' : ''}`} style={{ width: wide(sLab.need, st.run), height: `calc(${st.rows * 100}% + ${st.rows - 1}px)` }} title={sInfo?.title}>{sLab.text}</span>}
                       </span>
                     );
                   })}

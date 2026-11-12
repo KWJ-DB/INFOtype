@@ -3,7 +3,7 @@ import { SearchField } from 'glisse';
 import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Camera, Check, ChevronRight, FileText, FolderOpen, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Camera, Check, ChevronRight, FileText, FolderOpen, LayoutGrid, List, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { SplitDialog } from '../components/study';
@@ -450,6 +450,7 @@ export default function Materials() {
   const [activeTab, setActiveTab] = useState<'all' | 'print' | 'book' | 'folders'>('all');
   const [status, setStatus] = useState<'all' | Done>('all');
   const [q, setQ] = useState('');
+  const [grid, setGrid] = useState(() => { try { return localStorage.getItem('mat.grid') !== '0'; } catch { return true; } });
   const [editing, setEditing] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
   const [labels, setLabels] = useState<Material[] | null>(null);
@@ -607,6 +608,7 @@ export default function Materials() {
       {activeTab === 'folders' ? <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} printIds={folderPrintIds} onClose={() => { setActiveTab('all'); setInitialFolderId(''); setFolderPrintIds([]); }} /> : <>
       <div className="row-wrap" style={{ margin: '10px 0' }}>
         <SearchField className="g-search grow" value={q} onValueChange={setQ} placeholder="이름, 과목, 코드, 위치, 첫 장 글자로 찾기" aria-label="자료 찾기" />
+        <button type="button" className="icon-btn" aria-label={grid ? '목록으로 보기' : '표지로 보기'} onClick={() => { const v = !grid; setGrid(v); try { localStorage.setItem('mat.grid', v ? '1' : '0'); } catch { /* private mode */ } }}>{grid ? <List /> : <LayoutGrid />}</button>
       </div>
       <div className="mat-chips">
         <button className={status === 'all' ? 'on' : ''} onClick={() => setStatus('all')}>전부</button>
@@ -620,7 +622,7 @@ export default function Materials() {
             {data?.length ? '검색어나 상태를 바꿔 보세요.' : '프린트나 책을 추가하면 바코드 라벨이 만들어져요. 라벨을 인쇄해 붙여 두세요.'}
           </Empty>
         ) : (
-          <div className="mat-list">
+          <div className={`mat-list${grid ? ' is-grid' : ''}`}>
             {list.map((m) => (
               <button key={m.id} className="mat-row" onClick={() => setEditing(m)}>
                 <MatThumb m={m} />
