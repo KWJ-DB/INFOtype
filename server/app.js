@@ -188,7 +188,10 @@ function errorHandler(err, req, res, next) {
     message = '요청이 너무 큽니다.';
   } else if (err.code === '22P02') {
     status = 400;
-    message = '잘못된 항목 형식입니다.';
+    // Say which value was wrong and where, so the cause can be found from the message alone.
+    const what = String(err.message || '').match(/type (\w+(?: \w+)?): "([^"]{0,40})/);
+    logger.warn({ path: req.path, method: req.method, err: err.message, where: err.where }, 'invalid input');
+    message = `잘못된 항목 형식입니다. (${req.method} ${req.path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id')}${what ? ` · ${what[1]} "${what[2]}"` : ''})`;
   } else if (err.code === '23503') {
     // Tell the logs which table/constraint rejected the row, so a bad link is easy to find.
     logger.warn({ path: req.path, table: err.table, constraint: err.constraint, detail: err.detail }, 'foreign key violation');
