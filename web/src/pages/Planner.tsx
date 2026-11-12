@@ -169,11 +169,6 @@ function shortTitle(title: string, subject = '', keepFront = false) {
  * whole short name, then book + range, then the book alone, and smaller two-line writing before anything is cut.
  */
 const labelLen = (x: string) => [...x].reduce((n, ch) => n + (/[\d\s,–~\-+.]/u.test(ch) ? 0.55 : 1), 0);
-/** How much writing a box of `cells` × `rows` holds: at the normal size, and at the small two-lines-per-row size. */
-const labelRoom = (cells: number, rows: number) => ({
-  big: (cells * 3 - 0.7) * (rows > 1 ? rows * 0.85 : 1),
-  small: (cells * 4 - 1) * 2 * rows * (rows > 1 ? 0.9 : 1),
-});
 /** Schedule entries (classes, academies, calendar) keep their whole name; only task names are shortened. */
 const isRawLabel = (id: string) => /^(lesson|recurring|event|external|calendar|academy|school|meal|lunch)-/.test(id) || (/^[a-z]+-/.test(id) && !id.startsWith('task-'));
 function labelTries(title: string, tone: string, raw = false) {
@@ -183,13 +178,6 @@ function labelTries(title: string, tone: string, raw = false) {
   const name = range ? t.slice(0, t.length - range.length).trim() : t;
   const first = name.split(' ')[0] ?? name;
   return [...new Set([t, range ? `${first} ${range}` : '', name, first].filter(Boolean))];
-}
-function shortLabel(title: string, tone: string, cells: number, rows = 1, raw = false): { text: string; small: boolean; need: number } {
-  const { big, small } = labelRoom(cells, rows);
-  const t = labelTries(title, tone, raw)[0];
-  const n = labelLen(t);
-  // The name is never cut: when its boxes are too few it is written small and may run over the next ones.
-  return { text: t, small: n > big, need: n <= small ? cells : Math.ceil((n / (2 * rows) + 1) / 4) };
 }
 /** Subjects that belong together share one colour family: 대수, 공통수학1 and 수학 are all 수학. */
 const FAMILIES: [string, RegExp][] = [
@@ -1046,23 +1034,37 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const last = g.rows[g.rows.length - 1];
       if (last && last.h === h && last.c1 === c - 1) last.c1 = c; else g.rows.push({ h, c0: c, c1: c });
     }
-    const out = new Map<number, { run: number; rows: number }>();
+    // A name is written along its boxes like a line of writing: across the row, and when the row ends it goes on
+    // from the first box of the event on the next row. Small writing is used only when normal size cannot hold it.
+    const out = new Map<number, { run: number; text: string; small: boolean; last: boolean }>();
     for (const g of segs.values()) {
-      const full = labelLen(labelTries(g.title, g.tone, g.raw)[0]);
-      let pick: { h: number; c0: number; run: number; rows: number; score: number } | null = null;
-      for (let i = 0; i < g.rows.length; i += 1) {
-        let c0 = g.rows[i].c0; let c1 = g.rows[i].c1;
-        for (let k = 1; i + k - 1 < g.rows.length; k += 1) {
-          const r = g.rows[i + k - 1];
-          if (k > 1) { if (r.h !== g.rows[i + k - 2].h + 1) break; c0 = Math.max(c0, r.c0); c1 = Math.min(c1, r.c1); }
-          if (c1 < c0) break;
-          const run = c1 - c0 + 1; const room = labelRoom(run, k);
-          // Whole name at normal size is best, then whole name small, then simply the most room; earlier and fewer rows win ties.
-          const score = (room.big >= full ? 3e6 : room.small >= full ? 2e6 : room.small * 100) - i * 10 - k;
-          if (!pick || score > pick.score) pick = { h: g.rows[i].h, c0, run, rows: k, score };
+      const text = labelTries(g.title, g.tone, g.raw)[0];
+      const fits = (per: number) => g.rows.reduce((n, r) => n + Math.max(0, (r.c1 - r.c0 + 1) * per - 0.7), 0) >= labelLen(text);
+      const small = !fits(3);
+      const per = small ? 4 : 3;
+      let rest = [...text];
+      g.rows.forEach((r, idx) => {
+        if (!rest.length) return;
+        const run = r.c1 - r.c0 + 1; const lastRow = idx === g.rows.length - 1;
+        const room = run * per - 0.7;
+        let take = '';
+        if (lastRow) take = rest.join('');
+        else {
+          // A lone box at the end of a row is too little to start in; begin on the next row instead.
+          if ((room < 2 || run === 1) && rest.length === [...text].length) return;
+          let used = 0; let n = 0;
+          while (n < rest.length) { const w = labelLen(rest[n]); if (used + w > room) break; used += w; n += 1; }
+          // Break at a space when one is close, so words stay whole.
+          const cut = rest.slice(0, n).lastIndexOf(' ');
+          if (n < rest.length && cut >= Math.max(1, n - 4)) n = cut + 1;
+          take = rest.slice(0, n).join('');
+          rest = rest.slice(n);
+          take = take.replace(/[\s·|]+$/u, '');
+          while (rest[0] === ' ' || rest[0] === '·' || rest[0] === '|') rest.shift();
         }
-      }
-      if (pick) out.set(pick.h * 60 + pick.c0 * STEP, { run: pick.run, rows: pick.rows });
+        if (lastRow) rest = [];
+        if (take.trim()) out.set(r.h * 60 + r.c0 * STEP, { run, text: take.trim(), small, last: lastRow });
+      });
     }
     return out;
   };
@@ -1183,19 +1185,18 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 <span className="pl-tt__cells" style={{ overflow: 'visible' }}>
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
-                    const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = Boolean(e) && run > 0;
-                    const lab = startsHere && e && !e.meal ? shortLabel(e.title, e.tone, run, at?.rows ?? 1, isRawLabel(e.id)) : null;
+                    const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = !!e && (run > 0 || (!!e.meal && sched.get(m - STEP)?.id !== e.id));
                     const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
-                    const sLab = st && sInfo ? shortLabel(sInfo.title, sInfo.tone, st.run, st.rows) : null;
-                    const wide = (need: number, r: number) => `${Math.max(r, Math.min(6 - i, need)) * 100}%`;
+                    // The last piece may run past its boxes (to the end of the row) rather than be cut.
+                    const wide = (seg: { run: number; text: string; small: boolean; last: boolean }) => `${Math.max(seg.run, seg.last ? Math.min(6 - i, Math.ceil((labelLen(seg.text) + 0.7) / (seg.small ? 4 : 3))) : seg.run) * 100}%`;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || sLab ? 20 : 1 } as React.CSSProperties}
+                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : <span className={`pl-tt__label${lab?.small ? ' is-small' : ''}${(at?.rows ?? 1) > 1 ? ' is-tall' : ''}`} style={{ width: wide(lab?.need ?? run, run), height: `calc(${(at?.rows ?? 1) * 100}% + ${(at?.rows ?? 1) - 1}px)` }} title={e.title}>{lab?.text}</span>)}
-                        {sLab && st && <span className={`pl-tt__label${sLab.small ? ' is-small' : ''}${st.rows > 1 ? ' is-tall' : ''}`} style={{ width: wide(sLab.need, st.run), height: `calc(${st.rows * 100}% + ${st.rows - 1}px)` }} title={sInfo?.title}>{sLab.text}</span>}
+                          : at && <span className={`pl-tt__label${at.small ? ' is-small' : ''}`} style={{ width: wide(at) }} title={e.title}>{at.text}</span>)}
+                        {st && <span className={`pl-tt__label${st.small ? ' is-small' : ''}`} style={{ width: wide(st) }} title={sInfo?.title}>{st.text}</span>}
                       </span>
                     );
                   })}

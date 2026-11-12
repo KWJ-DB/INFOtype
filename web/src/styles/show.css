@@ -2870,3 +2870,6 @@ html body .hello .stats.stats--line .stat, html body .hello .stats.stats--line .
 html body .hello .stats.stats--line .stat::before, html body .hello .stats.stats--line .stat::after { display: none !important; }
 html body .hello .stats.stats--line .stat b { font-size: clamp(15px, 4.4vw, 19px); overflow: visible; text-overflow: clip; }
 @media (max-width: 480px) { html body .hello .stats.stats--line .stat { padding: 0 8px; } html body .hello .stats.stats--line .stat b small { display: none; } }
+
+/* Timetable names run along the boxes on one line per row; a long name continues on the next row. */
+.pl-tt__label.is-small { white-space: nowrap !important; line-height: 1 !important; font-size: 1.55cqw !important; }
