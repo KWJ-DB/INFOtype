@@ -50,18 +50,6 @@ async function linkComcigan(/** @type {string} */ userId) {
   return { name: best.name, region: best.region };
 }
 
-/** Section names for my class, typed in from the school's timetable: one week at a time. */
-router.put('/class-names', async (req, res) => {
-  const b = parse(z.object({ entries: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), period: z.number().int().min(1).max(12), subject: zText(30) })).max(80) }), req.body);
-  for (const e of b.entries) {
-    if (!isValidDate(e.date)) continue;
-    if (e.subject.trim()) await exec('INSERT INTO class_names(user_id,date,period,subject) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,date,period) DO UPDATE SET subject=excluded.subject', [req.session.userId, e.date, e.period, e.subject.trim()]);
-    else await exec('DELETE FROM class_names WHERE user_id=$1 AND date=$2 AND period=$3', [req.session.userId, e.date, e.period]);
-  }
-  clearTimetableCache(req.session.userId);
-  res.json({ ok: true });
-});
-
 router.post('/comcigan/link', async (req, res) => {
   const linked = await linkComcigan(req.session.userId).catch((error) => {
     logger.warn({ err: String(error) }, 'comcigan link');

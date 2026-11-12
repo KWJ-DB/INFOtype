@@ -233,7 +233,7 @@ router.post('/postpone', async (req, res) => {
 /**
  * Put untimed open tasks into free time. Routine tasks (반복 숙제) only ever go on their own day.
  * @param {string} userId
- * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean }} body
+ * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean }} body
  */
 export async function autoPlaceTasks(userId, body) {
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
@@ -243,6 +243,17 @@ export async function autoPlaceTasks(userId, body) {
   const params = /** @type {unknown[]} */ ([userId, from, to]);
   let extra = '';
   if (body.ids?.length) extra = ` AND id = ANY($${params.push(body.ids)}::uuid[])`;
+  // 다시 배치: times already given to open tasks in the window are taken back first, so everything is laid out afresh.
+  // What is happening right now or already past today keeps its time.
+  if (body.replan && !body.ids?.length) {
+    const now = new Date(Date.now() + 9 * 3600e3);
+    const hm = `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`;
+    await exec(
+      `UPDATE tasks SET start_time=NULL, updated_at=now()
+        WHERE user_id=$1 AND completed=false AND NOT all_day AND start_time IS NOT NULL
+          AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5)`,
+      [userId, from, to, todayKST(), hm]);
+  }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
   if (!body.ids?.length) {
@@ -367,7 +378,7 @@ export async function autoPlaceTasks(userId, body) {
 }
 
 router.post('/auto-place', async (req, res) => {
-  const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional() }), req.body);
+  const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional(), replan: z.boolean().optional() }), req.body);
   res.json(await autoPlaceTasks(req.session.userId, body));
 });
 

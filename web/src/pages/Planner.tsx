@@ -54,6 +54,8 @@ const SIZES = [2.2, 4];
 const MARKERS = ['#ffd43b', '#8ce99a', '#74c0fc'];
 /** Highlighter ink is stored as an 8-digit colour (with alpha); it lies flat and under the pen. */
 const isMarker = (c: string) => c.length === 9;
+/** Highlighter colours for lines with no subject. */
+const FREE_HL = ['#4f9cf9', '#7cc4f8', '#34a37a', '#7dc67a', '#c7d94a', '#f5c13b', '#f08c2e', '#f28bb1', '#b197fc', '#d4a373'];
 const PRESETS = [
   '#1c1c1e', '#48484a', '#8e8e93', '#c7c7cc', '#ffffff', '#5b3a29',
   '#1d3a8a', '#3563e9', '#4f9cf9', '#7cc4f8', '#0f766e', '#34a37a',
@@ -1152,8 +1154,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 const nth = shades.rows.get(r.key) ?? 0;
                 const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
                 const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
-                // No subject beside it: the writing is still highlighted, in a plain yellow.
-                const c = r.cat ? shade(colorOf(r.cat), nth) : r.text.trim() ? '#f2d675' : null;
+                // No subject beside it: the writing is still highlighted, in a colour picked by its text (the same line keeps its colour).
+                const c = r.cat ? shade(colorOf(r.cat), nth) : r.text.trim() ? FREE_HL[[...r.text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % FREE_HL.length] : null;
                 const size = fitSize(r.text);
                 return (
                   <li key={r.key} className={`is-${r.mark || 'none'}${sameAsPrev ? ' is-cont' : ''}`} style={{ '--fs': size } as React.CSSProperties}>

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repeat, Trash2 } from 'lucide-react';
@@ -71,7 +71,6 @@ function WeekView() {
   const changes = useQuery({ queryKey: ['changes', from], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
 
   const days = week.data?.days ?? [];
-  const [namesOpen, setNamesOpen] = useState(false);
   const showWeekend = days.slice(5).some((d) => d.blocks.length || topRow(d.allDay).length);
   const visible = showWeekend ? days : days.slice(0, 5);
   const range = rangeFor(visible, settings);
@@ -115,7 +114,7 @@ function WeekView() {
   }
 
   async function autoPlace() {
-    const r = await run(() => post<{ message: string; placed: unknown[] }>('/api/tasks/auto-place', { from, to }));
+    const r = await run(() => post<{ message: string; placed: unknown[] }>('/api/tasks/auto-place', { from, to, replan: true }));
     if (r) {
       await invalidate();
       run(async () => r, r.message);
@@ -126,7 +125,6 @@ function WeekView() {
   return (
     <div className="stack">
       <NeisNotice />
-      {namesOpen && <ClassNamesDialog days={days} onClose={() => setNamesOpen(false)} onSaved={() => { void week.refetch(); }} />}
       <TimetableChanges />
       <div className="between week-toolbar" style={{ flexWrap: 'wrap' }}>
         <div className="row">
@@ -138,7 +136,6 @@ function WeekView() {
         <div className="row-wrap week-tools">
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--blue)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
-          <button className="btn btn-sm" onClick={() => setNamesOpen(true)} disabled={!week.data}>분반 이름</button>
           <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 일정표 출력</button>
           <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 할 일 자동 배치</button>
         </div>
@@ -896,32 +893,3 @@ function OverridesList() {
   );
 }
 
-/** Type the section names (영어A, 기가B …) for the week shown, as the school's timetable has them. */
-function ClassNamesDialog({ days, onClose, onSaved }: { days: Day[]; onClose: () => void; onSaved: () => void }) {
-  const run = useAction();
-  const school = days.filter((d) => d.weekday >= 1 && d.weekday <= 5);
-  const lessonOf = (d: Day, p: number) => d.blocks.find((b) => b.kind === 'lesson' && b.period === p);
-  const periods = Math.max(7, ...school.flatMap((d) => d.blocks.filter((b) => b.kind === 'lesson').map((b) => b.period ?? 0)));
-  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(school.flatMap((d) => Array.from({ length: periods }, (_, i) => [`${d.date}|${i + 1}`, lessonOf(d, i + 1)?.title ?? '']))));
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const entries = Object.entries(v).map(([k, subject]) => { const [date, period] = k.split('|'); return { date, period: Number(period), subject: subject.trim() }; })
-      .filter((x) => x.subject !== (lessonOf(school.find((d) => d.date === x.date)!, x.period)?.title ?? ''));
-    if (!entries.length) return onClose();
-    if (await run(() => put('/api/school/class-names', { entries }), '시간표에 반영했어요.')) { onSaved(); onClose(); }
-  }
-  return (
-    <Dialog title="분반 이름" size="wide" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="names-form">저장</button></>}>
-      <form id="names-form" onSubmit={save} className="names-grid" style={{ gridTemplateColumns: `28px repeat(${school.length}, minmax(0, 1fr))` }}>
-        <span />
-        {school.map((d) => <b key={d.date}>{WEEKDAYS[d.weekday]} {Number(d.date.slice(8))}</b>)}
-        {Array.from({ length: periods }, (_, i) => (
-          <Fragment key={i}>
-            <span className="num">{i + 1}</span>
-            {school.map((d) => <input key={d.date} className="input" value={v[`${d.date}|${i + 1}`] ?? ''} maxLength={30} onChange={(e) => setV({ ...v, [`${d.date}|${i + 1}`]: e.target.value })} aria-label={`${WEEKDAYS[d.weekday]} ${i + 1}교시`} />)}
-          </Fragment>
-        ))}
-      </form>
-    </Dialog>
-  );
-}
