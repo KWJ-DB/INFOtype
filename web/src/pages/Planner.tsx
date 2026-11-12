@@ -898,8 +898,16 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] }));
       if (r) {
         const marks = { ...d.marks }; delete marks[t.id];
-        const nextLines = [{ text: t.title, mark: 'later' as Mark, taskId: t.id }, ...lines.filter((l) => (l.text || l.mark) && l.taskId !== t.id)].slice(0, 40);
-        setLines(nextLines); void save({ lines: nextLines, marks }); refresh();
+        // The postponed task stays on its own row: a spare blank line takes over that row and carries the arrow.
+        const isBlank = (l: Line | undefined) => Boolean(l) && !l!.text.trim() && !l!.mark && !(l!.cat ?? '').trim() && !l!.taskId;
+        let k = -1;
+        for (let j = order.length - 1; j >= 0; j -= 1) { const key = order[j]; if (key.startsWith('f') && isBlank(lines[Number(key.slice(1))])) { k = Number(key.slice(1)); break; } }
+        if (k < 0) k = lines.findIndex((l) => isBlank(l));
+        if (k < 0) k = lines.length;
+        const nextLines = [...lines]; nextLines[k] = { text: t.title, mark: 'later' as Mark, taskId: t.id, cat: taskCat(t) };
+        const rest = order.filter((x) => x !== `f${k}`);
+        const nextOrder = rest.includes(t.id) ? rest.map((x) => (x === t.id ? `f${k}` : x)) : [...rest, `f${k}`];
+        setLines(nextLines); setOrder(nextOrder); void save({ lines: nextLines, marks, row_order: nextOrder }); refresh();
       }
       return;
     }
@@ -929,8 +937,10 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const undoPostpone = async (taskId: string, lineIndex: number) => {
     const r = await run(() => post(`/api/daily/${date}/carry-over/undo`, { ids: [taskId] }));
     if (!r) return;
-    const next = lines.filter((l, i) => !(i === lineIndex && l.taskId === taskId));
-    setLines(next); void save({ lines: next }); refresh();
+    // The task comes back onto the row its arrow was on; the line it used goes back to being a spare blank one.
+    const next = lines.map((l, i) => (i === lineIndex && l.taskId === taskId ? { text: '', mark: '' as Mark } : l));
+    const nextOrder = [...order.filter((x) => x !== taskId).map((x) => (x === `f${lineIndex}` ? taskId : x)), `f${lineIndex}`];
+    setLines(next); setOrder(nextOrder); void save({ lines: next, row_order: nextOrder }); refresh();
   };
   const stepLine = (i: number) => {
     const order: Mark[] = ['', 'done', 'half', 'no', 'later'];
@@ -1087,9 +1097,13 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
             {(() => {
               // One list on paper: the day's tasks, then the free lines. A subject is written once for a run of
               // lines with the same subject, and those lines share its highlighter colour.
+              // A line that holds a task's name (postponed here, or left by an older version) is written short like a task.
+              const fromTask = (l: Line) => Boolean(l.taskId) || /\s·\s/.test(l.text);
+              // No subject written beside it: a highlighter named in the text, or else the subject family the text belongs to.
+              const guessCat = (text: string) => { if (!text.trim()) return ''; const t = shortTitle(text); return [...hls].sort((a, b) => b.name.length - a.name.length).find((h) => t.includes(h.name))?.name ?? (family(t) !== t ? family(t) : ''); };
               const unordered = [
                 ...d.tasks.map((t) => { const cat = taskCat(t); return { kind: 'task' as const, key: t.id, cat, text: shortTitle(compactTaskTitle(t.title, t.category, t.material_page_from, t.material_page_to, t.material_range), cat), full: t.title, mark: taskMark(t), t, i: -1 }; }),
-                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || '', text: l.taskId ? shortTitle(l.text) : l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
+                ...lines.map((l, i) => ({ kind: 'line' as const, key: `f${i}`, taskId: l.taskId, cat: (l.cat ?? '').trim() || hls.find((h) => l.text.startsWith(h.name))?.name || guessCat(l.text), text: fromTask(l) ? shortTitle(l.text) : l.text, full: l.text, mark: l.mark, t: null as PTask | null, i })),
               ];
               // Rows stay where they were first written: the saved order decides, anything new goes after it.
               const byKey = new Map(unordered.map((r) => [r.key, r]));
