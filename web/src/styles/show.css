@@ -2873,3 +2873,6 @@ html body .hello .stats.stats--line .stat b { font-size: clamp(15px, 4.4vw, 19px
 
 /* Timetable names run along the boxes on one line per row; a long name continues on the next row. */
 .pl-tt__label.is-small { white-space: nowrap !important; line-height: 1 !important; font-size: 1.55cqw !important; }
+
+/* A name too long for its boxes wraps inside them (smaller writing), instead of running out over the next boxes. */
+.pl-tt__label.is-wrap, .pl-tt__label.is-wrap.is-small { white-space: normal !important; overflow-wrap: anywhere !important; word-break: keep-all !important; line-height: 1.1 !important; align-items: center; overflow: visible !important; font-size: var(--fs, 1.55cqw) !important; }

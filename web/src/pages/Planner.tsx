@@ -172,12 +172,14 @@ const labelLen = (x: string) => [...x].reduce((n, ch) => n + (/[\d\s,–~\-+.]/u
 /** Schedule entries (classes, academies, calendar) keep their whole name; only task names are shortened. */
 const isRawLabel = (id: string) => /^(lesson|recurring|event|external|calendar|academy|school|meal|lunch)-/.test(id) || (/^[a-z]+-/.test(id) && !id.startsWith('task-'));
 function labelTries(title: string, tone: string, raw = false) {
-  if (raw) return [title.replace(/\s+/g, ' ').trim()];
+  if (raw) { const whole = title.replace(/\s+/g, ' ').trim(); const head = whole.split(/\s*[·|([]\s*|\s+/u)[0]; return [...new Set([whole, head].filter(Boolean))]; }
+  // From the whole short name down to the shortest thing that still says what it is: book and pages, then the book.
   const t = shortTitle(title, tone).replace(/(쪽|회차)(까지)?$/u, '').trim();
-  const range = t.match(/\d[\d\s,–~-]*$/u)?.[0].trim() ?? '';
-  const name = range ? t.slice(0, t.length - range.length).trim() : t;
+  const m = t.match(/\d+(?:\s*[–~-]\s*\d+)?(?:\s*,\s*\d+(?:\s*[–~-]\s*\d+)?)*/u);
+  const range = m && (m.index ?? 0) > 0 ? m[0].trim() : '';
+  const name = range ? t.slice(0, m!.index).trim() : t;
   const first = name.split(' ')[0] ?? name;
-  return [...new Set([t, range ? `${first} ${range}` : '', name, first].filter(Boolean))];
+  return [...new Set([t, range ? `${name} ${range}` : '', range ? `${first} ${range}` : '', name, first].filter(Boolean))];
 }
 /** Subjects that belong together share one colour family: 대수, 공통수학1 and 수학 are all 수학. */
 const FAMILIES: [string, RegExp][] = [
@@ -1036,11 +1038,17 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     }
     // A name is written along its boxes like a line of writing: across the row, and when the row ends it goes on
     // from the first box of the event on the next row. Small writing is used only when normal size cannot hold it.
-    const out = new Map<number, { run: number; text: string; small: boolean; last: boolean }>();
+    const out = new Map<number, { run: number; text: string; small: boolean; last: boolean; fs: number }>();
     for (const g of segs.values()) {
-      const text = labelTries(g.title, g.tone, g.raw)[0];
-      const fits = (per: number) => g.rows.reduce((n, r) => n + Math.max(0, (r.c1 - r.c0 + 1) * per - 0.7), 0) >= labelLen(text);
-      const small = !fits(3);
+      // The whole name if its boxes can hold it (normal size, else small on up to two lines); otherwise a shorter form
+      // of it (book and range, then the book alone) rather than tiny writing.
+      const tries = labelTries(g.title, g.tone, g.raw);
+      const room = (per: number, lines: number) => g.rows.reduce((n, r, idx) => n + Math.max(0, (r.c1 - r.c0 + 1) * per - 0.7) * (idx === g.rows.length - 1 ? lines * (lines > 1 ? 0.9 : 1) : 1), 0);
+      let text = tries[tries.length - 1]; let small = true;
+      for (const t of tries) {
+        if (room(3, 1) >= labelLen(t)) { text = t; small = false; break; }
+        if (room(4, 2) >= labelLen(t)) { text = t; small = true; break; }
+      }
       const per = small ? 4 : 3;
       let rest = [...text];
       g.rows.forEach((r, idx) => {
@@ -1063,7 +1071,14 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
           while (rest[0] === ' ' || rest[0] === '·' || rest[0] === '|') rest.shift();
         }
         if (lastRow) rest = [];
-        if (take.trim()) out.set(r.h * 60 + r.c0 * STEP, { run, text: take.trim(), small, last: lastRow });
+        // What is left for the last row stays inside its boxes: it wraps onto more lines there, in smaller writing if needed.
+        let fs = 0;
+        if (lastRow && labelLen(take.trim()) > room) {
+          const need = labelLen(take.trim());
+          const tier = ([[1.55, 4, 2], [1.25, 5, 3], [1.05, 6, 4]] as const).find(([, perCell, lines]) => run * perCell * lines * 0.9 >= need) ?? [0.95, 6.6, 4] as const;
+          fs = tier[0];
+        }
+        if (take.trim()) out.set(r.h * 60 + r.c0 * STEP, { run, text: take.trim(), small, last: lastRow, fs });
       });
     }
     return out;
@@ -1188,15 +1203,15 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = !!e && (run > 0 || (!!e.meal && sched.get(m - STEP)?.id !== e.id));
                     const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
                     // The last piece may run past its boxes (to the end of the row) rather than be cut.
-                    const wide = (seg: { run: number; text: string; small: boolean; last: boolean }) => `${Math.max(seg.run, seg.last ? Math.min(6 - i, Math.ceil((labelLen(seg.text) + 0.7) / (seg.small ? 4 : 3))) : seg.run) * 100}%`;
+                    const boxed = (seg: { run: number; fs: number }) => ({ width: `${seg.run * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : at && <span className={`pl-tt__label${at.small ? ' is-small' : ''}`} style={{ width: wide(at) }} title={e.title}>{at.text}</span>)}
-                        {st && <span className={`pl-tt__label${st.small ? ' is-small' : ''}`} style={{ width: wide(st) }} title={sInfo?.title}>{st.text}</span>}
+                          : at && <span className={`pl-tt__label${at.small ? ' is-small' : ''}${at.fs ? ' is-wrap' : ''}`} style={boxed(at)} title={e.title}>{at.text}</span>)}
+                        {st && <span className={`pl-tt__label${st.small ? ' is-small' : ''}${st.fs ? ' is-wrap' : ''}`} style={boxed(st)} title={sInfo?.title}>{st.text}</span>}
                       </span>
                     );
                   })}
