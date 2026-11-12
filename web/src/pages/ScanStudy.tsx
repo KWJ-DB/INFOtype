@@ -614,7 +614,9 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const { data: routines } = useQuery({ queryKey: ['scan-routines'], queryFn: () => client.routines(), staleTime: 60_000 });
   // The academy name (not the timetable row ID or study duration) identifies the class.
   // Keep pending homework visible during study even after today's prompt was handled.
-  if (!enabled || isLoading || !hw) return null;
+  if (isLoading || !hw) return null;
+  // Looked up by code (not scanned): nothing to enter, but a class marked "숙제 없음" can still be put back.
+  if (!enabled && !(hw.prompt_done && hw.no_homework)) return null;
   // 숙제 입력은 실제 연결된 반복 숙제/회차/학원 일정 또는 미완료 숙제가 있을 때만 노출.
   // 단순히 스캔한 책에는 숙제 지정 UI를 만들지 않는다.
   if (!hw.current && !hw.routine && !hw.series && !hw.fill) return null;
