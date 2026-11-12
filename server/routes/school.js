@@ -51,8 +51,9 @@ async function linkComcigan(/** @type {string} */ userId) {
 }
 
 router.post('/comcigan/link', async (req, res) => {
-  const linked = await linkComcigan(req.session.userId).catch(() => {
-    throw upstream('컴시간에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  const linked = await linkComcigan(req.session.userId).catch((error) => {
+    logger.warn({ err: String(error) }, 'comcigan link');
+    throw upstream(error?.comci ? `${error.message}.` : '컴시간에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
   });
   if (!linked) throw badRequest('컴시간에서 우리 학교를 찾지 못했어요. 학교 이름을 확인해 주세요.');
   res.json({ ok: true, ...linked });

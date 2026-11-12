@@ -7,13 +7,19 @@ import { logger } from './logger.js';
  * search prefix, schools are searched with an EUC-KR query, and a week's data is a JSON blob
  * requested with a base64 token. Section names such as 영어A or 기가B are part of its subject names.
  */
-export const BASE = 'http://comci.net:4082';
+export let BASE = 'http://comci.net:4082';
 const TIMEOUT_MS = 10_000;
+const HEADERS = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', Accept: '*/*', 'Accept-Language': 'ko-KR,ko;q=0.9' };
 
 /** @param {string} url */
 async function getText(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { ...HEADERS, Referer: `${BASE}/st` } });
+  } catch (error) {
+    throw Object.assign(new Error(`컴시간 서버에 접속하지 못했어요 (${String(/** @type {any} */ (error)?.cause?.code || /** @type {any} */ (error)?.name || error)})`), { comci: 'network' });
+  }
+  if (!res.ok) throw Object.assign(new Error(`컴시간 서버가 응답하지 않아요 (HTTP ${res.status})`), { comci: 'network' });
   return new TextDecoder('utf-8').decode(await res.arrayBuffer());
 }
 
@@ -53,10 +59,32 @@ let endpointCache = null;
 /** Route and prefixes change now and then, so read them from the start page. */
 async function endpoint(force = false) {
   if (!force && endpointCache && Date.now() - endpointCache.at < 6 * 3600_000) return endpointCache;
-  const page = await getText(`${BASE}/st`);
-  const url = page.match(/url\s*:\s*'\.?\/?(\d+)\?(\w+)'/);
-  const sc = page.match(/sc_data\('(\d+_)'/);
-  if (!url || !sc) throw new Error('컴시간 페이지 형식이 바뀐 것 같아요.');
+  let page;
+  try {
+    page = await getText(`${BASE}/st`);
+  } catch (error) {
+    // The address itself moves now and then; the public student page (컴시간학생.kr) always frames the current one.
+    const home = await getText('http://xn--s39aj90b0nb2xw6xh.kr').catch(() => '');
+    const found = home.match(/(https?:\/\/[\w.-]+(?::\d+)?)\/st\b/i)?.[1];
+    if (!found || found === BASE) throw error;
+    BASE = found;
+    page = await getText(`${BASE}/st`);
+  }
+  // The route and prefix live in the page's script (or in a script file it loads).
+  const read = (/** @type {string} */ text) => ({
+    url: text.match(/url\s*:\s*['"]\.?\/?(\d+)\?(\w+)['"]/),
+    sc: text.match(/sc_data\(\s*['"](\d+_)['"]/),
+  });
+  let { url, sc } = read(page);
+  if (!url || !sc) {
+    for (const src of [...page.matchAll(/<script[^>]+src=['"]([^'"]+)['"]/gi)].map((m) => m[1]).slice(0, 6)) {
+      const text = await getText(new URL(src, `${BASE}/st`).href).catch(() => '');
+      const more = read(text);
+      url = url || more.url; sc = sc || more.sc;
+      if (url && sc) break;
+    }
+  }
+  if (!url || !sc) throw Object.assign(new Error('컴시간 페이지 형식이 바뀌어서 읽지 못했어요'), { comci: 'format' });
   endpointCache = { route: url[1], search: url[2], prefix: sc[1], at: Date.now() };
   return endpointCache;
 }
