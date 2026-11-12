@@ -174,16 +174,19 @@ const labelRoom = (cells: number, rows: number) => ({
   big: (cells * 3 - 0.7) * (rows > 1 ? rows * 0.85 : 1),
   small: (cells * 4 - 1) * 2 * rows * (rows > 1 ? 0.9 : 1),
 });
-function labelTries(title: string, tone: string) {
+/** Schedule entries (classes, academies, calendar) keep their whole name; only task names are shortened. */
+const isRawLabel = (id: string) => /^(lesson|recurring|event|external|calendar|academy|school|meal|lunch)-/.test(id) || (/^[a-z]+-/.test(id) && !id.startsWith('task-'));
+function labelTries(title: string, tone: string, raw = false) {
+  if (raw) return [title.replace(/\s+/g, ' ').trim()];
   const t = shortTitle(title, tone).replace(/(쪽|회차)(까지)?$/u, '').trim();
   const range = t.match(/\d[\d\s,–~-]*$/u)?.[0].trim() ?? '';
   const name = range ? t.slice(0, t.length - range.length).trim() : t;
   const first = name.split(' ')[0] ?? name;
   return [...new Set([t, range ? `${first} ${range}` : '', name, first].filter(Boolean))];
 }
-function shortLabel(title: string, tone: string, cells: number, rows = 1): { text: string; small: boolean; need: number } {
+function shortLabel(title: string, tone: string, cells: number, rows = 1, raw = false): { text: string; small: boolean; need: number } {
   const { big, small } = labelRoom(cells, rows);
-  const t = labelTries(title, tone)[0];
+  const t = labelTries(title, tone, raw)[0];
   const n = labelLen(t);
   // The name is never cut: when its boxes are too few it is written small and may run over the next ones.
   return { text: t, small: n > big, need: n <= small ? cells : Math.ceil((n / (2 * rows) + 1) / 4) };
@@ -1035,17 +1038,17 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   // Each name is written once. It takes the event's first row when the whole name fits there;
   // otherwise it runs down into the rows below that the event also covers, in the widest box it can get.
   const placeLabels = (src: Map<number, { id: string; title: string; tone: string }>) => {
-    const segs = new Map<string, { title: string; tone: string; rows: { h: number; c0: number; c1: number }[] }>();
+    const segs = new Map<string, { title: string; tone: string; raw: boolean; rows: { h: number; c0: number; c1: number }[] }>();
     for (let m = START; m < END; m += STEP) {
       const e = src.get(m); if (!e) continue;
       const h = Math.floor(m / 60); const c = (m % 60) / STEP;
-      const g = segs.get(e.id) ?? { title: e.title, tone: e.tone, rows: [] }; segs.set(e.id, g);
+      const g = segs.get(e.id) ?? { title: e.title, tone: e.tone, raw: isRawLabel(e.id), rows: [] }; segs.set(e.id, g);
       const last = g.rows[g.rows.length - 1];
       if (last && last.h === h && last.c1 === c - 1) last.c1 = c; else g.rows.push({ h, c0: c, c1: c });
     }
     const out = new Map<number, { run: number; rows: number }>();
     for (const g of segs.values()) {
-      const full = labelLen(labelTries(g.title, g.tone)[0]);
+      const full = labelLen(labelTries(g.title, g.tone, g.raw)[0]);
       let pick: { h: number; c0: number; run: number; rows: number; score: number } | null = null;
       for (let i = 0; i < g.rows.length; i += 1) {
         let c0 = g.rows[i].c0; let c1 = g.rows[i].c1;
@@ -1181,7 +1184,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
                     const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = Boolean(e) && run > 0;
-                    const lab = startsHere && e && !e.meal ? shortLabel(e.title, e.tone, run, at?.rows ?? 1) : null;
+                    const lab = startsHere && e && !e.meal ? shortLabel(e.title, e.tone, run, at?.rows ?? 1, isRawLabel(e.id)) : null;
                     const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
                     const sLab = st && sInfo ? shortLabel(sInfo.title, sInfo.tone, st.run, st.rows) : null;
                     const wide = (need: number, r: number) => `${Math.max(r, Math.min(6 - i, need)) * 100}%`;
