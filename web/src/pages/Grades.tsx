@@ -100,36 +100,69 @@ export default function Grades() {
   );
 }
 
+const RATIOS = ['6:4', '7:3', '2:2:3:3', '3:3:4'];
+/** "2:2:3:3" → items that add up to 100: the first parts are written exams, the rest performance tasks. */
+function ratioItems(text: string) {
+  const parts = text.split(/[:\s,/]+/).map((x) => Number(x)).filter((x) => Number.isFinite(x) && x > 0).slice(0, 8);
+  if (parts.length < 2) return [];
+  const sum = parts.reduce((a, b) => a + b, 0);
+  const weights = parts.map((p) => Math.round((p / sum) * 1000) / 10);
+  weights[weights.length - 1] = Math.round((100 - weights.slice(0, -1).reduce((a, b) => a + b, 0)) * 10) / 10;
+  const written = parts.length <= 2 ? 1 : 2;
+  const perf = parts.length - written;
+  return weights.map((weight, i) => (i < written
+    ? { name: written === 1 ? '지필평가' : `${i + 1}차 지필`, kind: 'written' as const, weight }
+    : { name: perf === 1 ? '수행평가' : `수행평가 ${i - written + 1}`, kind: 'performance' as const, weight }));
+}
+
 function NewGradebook({ onClose }: { onClose: () => void }) {
   const { settings } = useSession();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const run = useAction();
-  const [f, setF] = useState({ title: '', subject: '', class_label: '', school_year: settings.defaultSchoolYear, semester: settings.defaultSemester, scale: 'A-E' as Scale, preset: 'written-performance' });
+  const [f, setF] = useState({ subject: '', school_year: settings.defaultSchoolYear, semester: settings.defaultSemester, scale: 'A-E' as Scale });
+  const [ratio, setRatio] = useState('6:4');
+  const [custom, setCustom] = useState(false);
+  const items = ratioItems(ratio);
   async function save(e: FormEvent) {
     e.preventDefault();
-    const r = await run(() => post<GradebookFull>('/api/gradebooks', { ...f, title: f.title || f.subject }), '성적표를 만들었어요.');
+    if (!items.length) return;
+    const r = await run(() => post<GradebookFull>('/api/gradebooks', { ...f, title: f.subject, class_label: '', preset: 'blank', items }), '성적표를 만들었어요.');
     if (r) {
       qc.invalidateQueries({ queryKey: ['gradebooks'] });
       navigate(`/grades/${r.book.id}`);
     }
   }
   return (
-    <Dialog title="성적표 만들기" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="book-form">만들기</button></>}>
+    <Dialog title="성적표 만들기" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" form="book-form" disabled={!items.length}>만들기</button></>}>
       <form id="book-form" className="stack" onSubmit={save}>
         <div className="grid-2">
-          <Field label="과목"><input className="input" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} placeholder="정보" /></Field>
-          <Field label={`${f.school_year}학년 학기`}><select className="select" value={f.semester} onChange={(e) => setF({ ...f, semester: Number(e.target.value) })}><option value={1}>1학기</option><option value={2}>2학기</option></select></Field>
+          <Field label="과목">
+            <input className="input" list="grade-subjects" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} required maxLength={80} autoFocus />
+            <datalist id="grade-subjects">{settings.subjects.map((s) => <option key={s} value={s} />)}</datalist>
+          </Field>
+          <Field label={`${f.school_year}학년`}>
+            <div className="row-wrap" role="radiogroup" aria-label="학기">
+              {[1, 2].map((n) => <button type="button" key={n} role="radio" aria-checked={f.semester === n} className={`chip${f.semester === n ? ' on' : ''}`} onClick={() => setF({ ...f, semester: n })}>{n}학기</button>)}
+            </div>
+          </Field>
         </div>
-        <Field label="성적표 이름" hint="비우면 과목 이름을 써요."><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={120} placeholder={f.subject || '2학기 정보'} /></Field>
-        <div className="grid-2">
-          <Field label="성취도"><select className="select" value={f.scale} onChange={(e) => setF({ ...f, scale: e.target.value as Scale })}><option value="A-E">A–E (5단계)</option><option value="A-C">A–C (3단계)</option><option value="P/F">P/F</option></select></Field>
-        </div>
-        <Field label="시작 항목">
-          <select className="select" value={f.preset} onChange={(e) => setF({ ...f, preset: e.target.value })}>
-            <option value="written-performance">지필 60% + 수행 40%</option>
-            <option value="blank">비어 있는 성적표</option>
-          </select>
+        <Field label="반영 비율">
+          <div className="row-wrap">
+            {RATIOS.map((r) => <button type="button" key={r} className={`chip${!custom && ratio === r ? ' on' : ''}`} aria-pressed={!custom && ratio === r} onClick={() => { setCustom(false); setRatio(r); }}>{r}</button>)}
+            <button type="button" className={`chip${custom ? ' on' : ''}`} aria-pressed={custom} onClick={() => setCustom(true)}>직접</button>
+          </div>
+          {custom && <input className="input num" style={{ marginTop: 8 }} value={ratio} onChange={(e) => setRatio(e.target.value)} inputMode="numeric" placeholder="25:25:20:30" aria-label="비율 직접 넣기" autoFocus />}
+        </Field>
+        {!!items.length && (
+          <ul className="ratio-items" aria-label="만들어질 항목">
+            {items.map((it, i) => <li key={i} className={it.kind}><span>{it.name}</span><b>{it.weight}%</b></li>)}
+          </ul>
+        )}
+        <Field label="성취도">
+          <div className="row-wrap" role="radiogroup" aria-label="성취도">
+            {(['A-E', 'A-C', 'P/F'] as Scale[]).map((sc) => <button type="button" key={sc} role="radio" aria-checked={f.scale === sc} className={`chip${f.scale === sc ? ' on' : ''}`} onClick={() => setF({ ...f, scale: sc })}>{sc.replace('-', '–')}</button>)}
+          </div>
         </Field>
       </form>
     </Dialog>

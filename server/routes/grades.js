@@ -68,7 +68,7 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const b = parse(bookSchema.extend({ preset: z.enum(['written-performance', 'blank']).default('written-performance') }), req.body);
+  const b = parse(bookSchema.extend({ preset: z.enum(['written-performance', 'blank']).default('written-performance'), items: z.array(z.object({ name: zText(40), kind: z.enum(['written', 'performance']), weight: z.number().min(0).max(100) })).max(10).optional() }), req.body);
   const cutoffs = b.cutoffs ? safeCutoffs(b.scale, b.cutoffs) : defaultCutoffs(b.scale);
   const id = await tx(async (client) => {
     const id = uuid();
@@ -77,7 +77,12 @@ router.post('/', async (req, res) => {
       [id, req.session.userId, b.title, b.subject, b.school_year, b.semester, b.class_label, b.scale, JSON.stringify(cutoffs), b.round_digits],
       client,
     );
-    if (b.preset === 'written-performance') {
+    if (b.items?.length) {
+      // The ratio chosen when making the book (6:4, 2:2:3:3, or my own): one item per part.
+      for (const [i, item] of b.items.entries()) {
+        await exec('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,sort) VALUES($1,$2,$3,$4,$5,$6,100,$7)', [uuid(), id, req.session.userId, item.name, item.kind, item.weight, i], client);
+      }
+    } else if (b.preset === 'written-performance') {
       for (const [i, item] of [['지필평가', 'written', 60], ['수행평가', 'performance', 40]].entries()) {
         await exec('INSERT INTO grade_items(id,gradebook_id,user_id,name,kind,weight,max_score,sort) VALUES($1,$2,$3,$4,$5,$6,100,$7)', [uuid(), id, req.session.userId, item[0], item[1], item[2], i], client);
       }

@@ -2876,3 +2876,10 @@ html body .hello .stats.stats--line .stat b { font-size: clamp(15px, 4.4vw, 19px
 
 /* A name too long for its boxes wraps inside them (smaller writing), instead of running out over the next boxes. */
 .pl-tt__label.is-wrap, .pl-tt__label.is-wrap.is-small { white-space: normal !important; overflow-wrap: anywhere !important; word-break: keep-all !important; line-height: 1.1 !important; align-items: center; overflow: visible !important; font-size: var(--fs, 1.55cqw) !important; }
+
+/* 성적표 만들기: the items the chosen ratio makes. */
+html body .ratio-items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+html body .ratio-items li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--sunken, rgba(118, 118, 128, .08)); }
+html body .ratio-items li span { font-size: 12.5px; color: var(--ios-secondary, #6b6b70); }
+html body .ratio-items li b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+html body .ratio-items li.performance { background: rgba(53, 99, 233, .08); }
