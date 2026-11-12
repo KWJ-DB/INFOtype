@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStroke } from 'perfect-freehand';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Clock, Eraser, Hand, Highlighter, Keyboard, PenLine, Redo2, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Eraser, Hand, Highlighter, PenLine, Redo2, Type, Undo2, X } from 'lucide-react';
 import { get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, dday, todayKST, weekdayOf } from '../lib/format';
@@ -339,7 +339,7 @@ export default function Planner() {
         <div className="pl-rail__group">
           <button type="button" aria-label="되돌리기" disabled={!undo.current.length} onClick={doUndo}><Undo2 /></button>
           <button type="button" aria-label="다시 하기" disabled={!redo.current.length} onClick={doRedo}><Redo2 /></button>
-          <button type="button" aria-label="키보드로 쓰기" aria-pressed={typing} className={typing ? 'on' : ''} onClick={() => setTyping(!typing)}><Keyboard /></button>
+          <button type="button" aria-label="글자로 쓰기" aria-pressed={typing} className={typing ? 'on' : ''} onClick={() => setTyping(!typing)}><Type /></button>
           <button type="button" aria-label="손가락으로 쓰기" aria-pressed={fingerDraw} className={fingerDraw ? 'on' : ''} onClick={() => setFingerDraw(!fingerDraw)}><Hand /></button>
         </div>
       </aside>
@@ -617,6 +617,8 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     const ro = new ResizeObserver(() => draw()); ro.observe(el);
     // Apple Pencil must never scroll the page; fingers still do.
     const stopStylus = (e: TouchEvent) => {
+      // Text mode: the Pencil writes into the fields and iPadOS turns the handwriting into text, so nothing is held back.
+      if (penRef.current.typing) return;
       const t = e.touches[0] as Touch & { touchType?: string };
       // While the Pencil is writing, a resting palm must not scroll the page either.
       if ((t?.touchType === 'stylus' && !(e.target as HTMLElement).closest('input, textarea, button')) || live.current || erasing.current) e.preventDefault();
@@ -639,7 +641,10 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   };
   const rubbed = useRef(new Set<Element>());
   const eraseMark = (x: number, y: number) => {
-    const el = document.elementFromPoint(x, y)?.closest('[data-mark-target][data-mark]');
+    const hit = document.elementFromPoint(x, y);
+    const cell = hit?.closest('[data-m].on');
+    if (cell && !rubbed.current.has(cell)) { rubbed.current.add(cell); cell.dispatchEvent(new CustomEvent('planner:erase-cell', { bubbles: true })); }
+    const el = hit?.closest('[data-mark-target][data-mark]');
     if (!el || rubbed.current.has(el)) return;
     rubbed.current.add(el); el.dispatchEvent(new CustomEvent('planner:erase-mark'));
   };
@@ -984,6 +989,18 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     drag.current = null;
     setCells((cur) => { void save({ plan: toBlocks(cur) }); return cur; });
   };
+  // The eraser also rubs out boxes I coloured on the timetable (not the schedule or study records).
+  useEffect(() => {
+    const el = grid.current; if (!el) return;
+    let timer = 0;
+    const rub = (e: Event) => {
+      const m = Number((e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m);
+      if (!Number.isFinite(m)) return;
+      setCells((prev) => { if (!prev.has(m)) return prev; const n = new Map(prev); n.delete(m); window.clearTimeout(timer); timer = window.setTimeout(() => void save({ plan: toBlocks(n) }), 250); return n; });
+    };
+    el.addEventListener('planner:erase-cell', rub);
+    return () => { el.removeEventListener('planner:erase-cell', rub); };
+  }, [save]);
   // Shades inside one colour family: school and calendar names first, then each task row gets the next shade.
   const shades = useMemo(() => {
     const names = new Map<string, string[]>(); const rows = new Map<string, number>();

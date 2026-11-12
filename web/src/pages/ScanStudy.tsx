@@ -294,7 +294,8 @@ function ScanFlow({ linked }: { linked: boolean }) {
     if (studyLock.current || visibleActive) { setScanKey((k) => k + 1); return; }
     if (!skipSupply && isMoveNight() && await askNight(code)) return;
     // One request answers everything (준비물, L자파일, 자료, 숙제) and, when nothing needs asking, starts at once.
-    const autostart = linked && viaCamera;
+    // A scan with the camera goes straight into studying once the homework for the class is entered.
+    const autostart = viaCamera;
     let r: Resolved | null = known ?? null;
     if (!r) {
       studyLock.current = true;
@@ -621,15 +622,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
   const rangeOf = (t: HwTask | null) => t?.material_range ? t.material_range : t && (t.material_page_from != null || t.material_page_to != null)
     ? `${item.progress_unit === 'round' ? '회차' : '쪽'} ${t.material_page_from ?? t.material_page_to}–${t.material_page_to ?? t.material_page_from}`
     : '';
-  const fixBtn = (t: HwTask | null | undefined) => t && t.material_page_to != null
-    ? <button type="button" className="hw-fix" onClick={() => {
-        const parts = [...(t.material_range ?? '').matchAll(/(\d+)(?:\s*[–~-]\s*(\d+))?/g)].map((m) => ({ from: Number(m[1]), to: Number(m[2] ?? m[1]) }));
-        const many = parts.length > 1;
-        const last = many ? parts.pop()! : { from: t.material_page_from ?? t.material_page_to ?? 0, to: t.material_page_to ?? 0 };
-        setEditTask(t); setSaved(false); setExtra(many ? parts : []);
-        setFrom(String(last.from || '')); setTo(String(last.to || '')); setOpen(true);
-      }}>범위 고치기</button>
-    : null;
   // Academy-linked book before its class starts: show what is registered (if any).
   // Homework is only entered after the class starts — never show the form early.
   if (hw.academy_name && !hw.academy_started && !open) {
@@ -641,7 +633,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <b>{task?.title ?? hw.routine?.title ?? '연결된 숙제'}</b>
         {range && <small>숙제 범위 · {range}</small>}
         <small>수업 전{hw.academy_start_time ? ` · ${hw.academy_start_time.slice(0, 5)} 시작` : ''}</small>
-        {fixBtn(task)}
       </div>
     );
   }
@@ -653,7 +644,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
         <span className="hw-card__tag">미완료 숙제{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
         <b>{hw.current.title}</b>
         {range && <small>해야 할 범위 · {range}</small>}
-        {fixBtn(hw.current)}
       </div>
     );
   }
@@ -676,7 +666,6 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
           <span className="hw-card__tag">{hw.registered.completed ? '숙제 완료' : '이번 숙제'}{hw.academy_name ? ` · ${hw.academy_name}` : ''}</span>
           <b>{hw.registered.title}</b>
           {range && <small>{hw.registered.completed ? '마친 범위' : '해야 할 범위'} · {range}</small>}
-          {fixBtn(hw.registered)}
         </div>
       );
     }

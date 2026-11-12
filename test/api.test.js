@@ -2072,8 +2072,9 @@ test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당
   assert.equal(none.data.no_homework, true);
   assert.equal(none.data.ask, false);
   const days = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === routine2.id).sort((x, y) => x.due_date.localeCompare(y.due_date));
-  assert.match(days[0].title, /숙제 없음$/, "the repeating homework's own day for this class is closed");
-  assert.ok(days.slice(1).every((t) => !t.completed), 'later days are not touched');
+  const firstDay = addDays(today, 3);
+  assert.ok(!days.some((t) => t.due_date === firstDay), "the repeating homework's own day for this class is taken off the list");
+  assert.ok(days.every((t) => !t.completed && !/숙제 없음/.test(t.title)), 'later days are not touched');
   const res = (await c.post('/api/materials/resolve', { code: book2.code, autostart: true })).data;
   assert.ok(res.started, 'after 숙제 없음 the next scan starts studying');
 });
@@ -2124,10 +2125,13 @@ test('숙제 없음: a 반복 숙제 day with no homework is closed from the sca
   const after = await c.post(`/api/materials/${book.id}/homework/none`, { prompt_key: hw.prompt_key });
   assert.equal(after.status, 200);
   assert.equal(after.data.fill, null, 'the next scheduled homework is not exposed before its due day');
-  const closed = (await c.get('/api/tasks')).data.find((t) => t.id === first.id);
-  assert.equal(closed.completed, true);
-  assert.match(closed.title, /숙제 없음$/);
-  assert.doesNotMatch(closed.title, /[\u{1F300}-\u{1FAFF}]/u);
+  const all = (await c.get('/api/tasks')).data;
+  assert.equal(all.find((t) => t.id === first.id), undefined, 'that day is simply taken off the repeating homework');
+  assert.ok(!all.some((t) => /숙제 없음/.test(t.title)), 'no placeholder task is left behind');
+  // 숙제 있었어요 puts the day back.
+  const back = await c.post(`/api/materials/${book.id}/homework/reopen`, { prompt_key: hw.prompt_key });
+  assert.equal(back.status, 200);
+  assert.ok((await c.get('/api/tasks')).data.some((t) => t.routine_id === first.routine_id && t.due_date === first.due_date && !t.completed), 'the day comes back when there was homework after all');
 });
 
 test('학원 숙제 한눈에: 입력한 학원 숙제만, 학원 이름·범위·남은 쪽수와 함께', async () => {

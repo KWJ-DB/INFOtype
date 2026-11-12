@@ -1022,9 +1022,21 @@ export const scanActions = {
   async reopenHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string | undefined} */ promptKey) {
     if (!isId(id) || !promptKey) throw badRequest('수업 정보를 다시 불러와 주세요.');
     const p = await one('DELETE FROM material_homework_prompts WHERE user_id=$1 AND material_id=$2 AND prompt_key=$3 RETURNING task_id, no_homework', [userId, id, promptKey]);
-    if (p?.task_id && p.no_homework) {
-      await exec(`UPDATE tasks t SET completed=false, title = CASE WHEN m.title IS NULL THEN r.title ELSE r.title || ' · ' || m.title END, updated_at=now()
-        FROM task_routines r, materials m WHERE t.id=$1 AND t.user_id=$2 AND r.id=t.routine_id AND m.id=t.material_id`, [p.task_id, userId]);
+    if (p?.no_homework) {
+      if (p.task_id) {
+        // Written by an older version: the line was kept and ticked, so it is opened again.
+        await exec(`UPDATE tasks t SET completed=false, title = CASE WHEN m.title IS NULL THEN r.title ELSE r.title || ' · ' || m.title END, updated_at=now()
+          FROM task_routines r, materials m WHERE t.id=$1 AND t.user_id=$2 AND r.id=t.routine_id AND m.id=t.material_id`, [p.task_id, userId]);
+      } else {
+        // The line was taken off: let the repeating homework make it again.
+        const occ = await keyOccasion(userId, promptKey);
+        if (occ.routine_id && occ.date) {
+          const day = await nextRoutineDay(userId, occ.routine_id, occ.date, occ.after);
+          await exec('DELETE FROM routine_task_skips WHERE routine_id=$1 AND material_key=$2 AND due_date BETWEEN $3::date AND $4::date', [occ.routine_id, id, occ.date, day]);
+          const { ensureRoutineTasks } = await import('../lib/routines.js');
+          await ensureRoutineTasks(userId);
+        }
+      }
     }
     return this.homework(userId, id);
   },
@@ -1037,13 +1049,14 @@ export const scanActions = {
     if (!promptKey || !linkedRoutine?.routine_id) throw badRequest('이 책에 연결된 반복 숙제가 없어요.');
     if (!occurrenceDate) throw badRequest('학원 회차 날짜를 찾을 수 없어요. 학원 일정을 확인해 주세요.');
     await assertOpenOccurrence(userId, id, promptKey);
-    // Close this class's blank slot if the schedule made one; with no slot, the class is still marked handled.
+    // No homework: that day's line for this book is simply taken off the repeating homework (and not made again).
     const slot = await homeworkSlot(userId, id, linkedRoutine.routine_id, occurrenceDate, occ.after);
-    const t = slot ? { id: slot.id, rtitle: slot.rtitle, mtitle: (await one('SELECT title FROM materials WHERE id=$1', [id]))?.title ?? '' } : null;
-    if (t) await exec(`UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1`, [t.id, `${t.rtitle} · ${t.mtitle} 숙제 없음`.slice(0, 200)]);
+    const day = slot?.due_date ?? await nextRoutineDay(userId, linkedRoutine.routine_id, occurrenceDate, occ.after);
+    await exec('INSERT INTO routine_task_skips(routine_id, due_date, material_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [linkedRoutine.routine_id, day, id]);
+    if (slot) await exec('DELETE FROM tasks WHERE id=$1 AND user_id=$2', [slot.id, userId]);
     await exec(
-      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id,no_homework) VALUES($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,
-      [userId, id, promptKey, t?.id ?? null],
+      `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id,no_homework) VALUES($1,$2,$3,NULL,true) ON CONFLICT DO NOTHING`,
+      [userId, id, promptKey],
     );
     return this.homework(userId, id);
   },
