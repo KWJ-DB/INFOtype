@@ -1152,7 +1152,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 const nth = shades.rows.get(r.key) ?? 0;
                 const showCat = Boolean(r.cat) && (!prev || prev.cat !== r.cat);
                 const sameAsPrev = Boolean(r.cat) && prev?.cat === r.cat;
-                const c = r.cat ? shade(colorOf(r.cat), nth) : null;
+                // No subject beside it: the writing is still highlighted, in a plain yellow.
+                const c = r.cat ? shade(colorOf(r.cat), nth) : r.text.trim() ? '#f2d675' : null;
                 const size = fitSize(r.text);
                 return (
                   <li key={r.key} className={`is-${r.mark || 'none'}${sameAsPrev ? ' is-cont' : ''}`} style={{ '--fs': size } as React.CSSProperties}>
