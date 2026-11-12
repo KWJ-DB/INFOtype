@@ -247,14 +247,15 @@ export async function autoPlaceTasks(userId, body) {
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
   if (!body.ids?.length) {
     const parts = await many(
-      `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, category, project_id, assessment_id, created_at
-         FROM tasks WHERE user_id=$1 AND completed=false AND routine_id IS NULL AND title ~ '\\s\\(\\d+/\\d+\\)$'
+      `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, category, project_id, assessment_id, routine_id, material_id, created_at
+         FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\(\\d+/\\d+\\)$'
           AND due_date >= $2::date - 14 ORDER BY created_at`, [userId, from]);
     /** @type {Map<string, any[]>} */
     const groups = new Map();
     for (const t of parts) {
       const base = String(t.title).replace(/\s*\(\d+\/\d+\)$/, '');
-      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? ''].join('|');
+      // Pieces of a repeating homework belong to one day of it, so they are only joined within that day.
+      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? '', t.routine_id ? `${t.routine_id}|${t.material_id ?? ''}|${t.due_date}` : ''].join('|');
       groups.set(k, [...(groups.get(k) ?? []), { ...t, base }]);
     }
     for (const list of groups.values()) {
@@ -293,6 +294,28 @@ export async function autoPlaceTasks(userId, body) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const notBefore = settings.autoPlaceNextDay === false ? undefined : addDays(today, 1);
   const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15, notBefore, afterByDate });
+  // Sittings of one task that ended up back to back on the same day are one sitting.
+  {
+    const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+    /** @type {Map<string, any[]>} */
+    const byTask = new Map();
+    for (const p of result.placed) byTask.set(p.id, [...(byTask.get(p.id) ?? []), p]);
+    /** @type {any[]} */
+    const merged = [];
+    for (const list of byTask.values()) {
+      list.sort((a, b) => a.part - b.part);
+      /** @type {any[]} */
+      const out = [];
+      for (const p of list) {
+        const last = out[out.length - 1];
+        if (last && last.date === p.date && toMin(last.start_time) + last.minutes === toMin(p.start_time)) last.minutes += p.minutes;
+        else out.push({ ...p });
+      }
+      out.forEach((p, i) => { p.part = i + 1; p.parts = out.length; });
+      merged.push(...out);
+    }
+    result.placed = merged;
+  }
   const byId = new Map(tasks.map((t) => [t.id, t]));
   await tx(async (client) => {
     for (const p of result.placed) {
