@@ -4,7 +4,7 @@ import { logger } from '../lib/logger.js';
 import { exec } from '../db/pool.js';
 import { getUser, saveIntegration, saveSettings, userSettings } from '../lib/accounts.js';
 import { uuid } from '../lib/crypto.js';
-import { clearComciganCache, searchSchools } from '../lib/comcigan.js';
+import { clearComciganCache, comciganWeeks, searchSchools } from '../lib/comcigan.js';
 import { classTimetable, cleanNumber, clearTimetableCache, compact, expand, neis, neisKey } from '../lib/neis.js';
 import { withDefaults } from './me.js';
 import { addDays, isValidDate, mondayOf, todayKST, weekdayOf } from '../lib/dates.js';
@@ -90,6 +90,7 @@ router.get('/status', async (req, res) => {
   res.json({
     configured: Boolean(s.schoolOfficeCode && s.schoolCode),
     comcigan: Boolean(s.comciganCode),
+    comciganLoaded: Boolean(s.comciganCode) && Boolean(await comciganWeeks(s).catch(() => null)),
     hasKey: Boolean(await neisKey(req.session.userId)),
     grade: String(s.schoolGrade || s.defaultSchoolYear || ''),
     class: String(s.schoolClass || ''),

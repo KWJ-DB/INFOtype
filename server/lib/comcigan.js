@@ -90,19 +90,29 @@ export async function fetchWeek(code, r) {
  */
 export function parseWeek(data, grade, klass) {
   const sep = Number(data?.['분리']) > 0 ? Number(data['분리']) : 1000;
+  // 컴시간 renames its 자료NNN fields from time to time, so they are recognised by shape, with the known names tried first.
+  const entries = Object.entries(data || {}).filter(([k, v]) => /^자료/.test(k) && Array.isArray(v));
+  const isTeacherList = (/** @type {any[]} */ v) => v.length > 3 && v.slice(1).filter((x) => typeof x === 'string' && /^[가-힣]{1,4}\*?$/.test(x)).length >= Math.max(3, (v.length - 1) * 0.6);
+  const strings = entries.filter(([, v]) => v.length > 3 && v.slice(1).filter((/** @type {any} */ x) => typeof x === 'string').length >= (v.length - 1) * 0.8);
+  // Teacher names ("김*", "이선") and subject names are both lists of strings; the subjects are the one that is not names of people.
+  const teachers = /** @type {string[]} */ (strings.find(([k, v]) => k !== '자료492' && isTeacherList(v))?.[1] || []);
   /** @type {string[]} */
-  const names = data?.['자료492'] || [];
-  const current = data?.['자료147'] ?? data?.['자료481'];
-  const regular = data?.['자료481'];
+  const names = Array.isArray(data?.['자료492']) ? data['자료492']
+    : /** @type {string[]} */ (strings.filter(([, v]) => v !== teachers).sort((a, b) => b[1].length - a[1].length)[0]?.[1] || []);
+  // Timetables are [grade][class][day][period]; the one for this week marks changed cells or simply differs from the regular one.
+  const tables = entries.filter(([, v]) => Array.isArray(v?.[Number(grade)]?.[Number(klass)]?.[1]) && v[Number(grade)][Number(klass)].slice(1, 6).every((/** @type {any} */ d) => !d || (Array.isArray(d) && d.every((x) => typeof x === 'number' || typeof x === 'string'))));
+  const marked = (/** @type {any} */ v) => JSON.stringify(v?.[Number(grade)]?.[Number(klass)] ?? '').includes('>');
+  const current = data?.['자료147'] ?? tables.find(([, v]) => marked(v))?.[1] ?? data?.['자료481'] ?? tables[tables.length - 1]?.[1];
+  const regular = data?.['자료481'] ?? tables.find(([, v]) => v !== current)?.[1] ?? current;
   const mine = current?.[Number(grade)]?.[Number(klass)];
   const start = String(data?.['시작일'] || '').match(/^\d{4}-\d{2}-\d{2}$/)?.[0];
   if (!Array.isArray(mine) || !start) return null;
   const regularMine = regular?.[Number(grade)]?.[Number(klass)];
-  const subjectOf = (/** @type {number} */ code) => (code > 0 ? String(names[Math.floor(code / sep)] || '') : '');
-  // Teacher names ("김*", "이선") sit in another 자료 list; the code's remainder points into it.
-  const teachers = /** @type {string[]} */ (Object.entries(data || {}).find(([k, v]) => k !== '자료492' && /^자료/.test(k) && Array.isArray(v) && v.length > 3
-    && v.slice(1).filter((x) => typeof x === 'string' && /^[가-힣]{1,4}\*?$/.test(x)).length >= Math.max(3, (v.length - 1) * 0.6))?.[1] || []);
-  const teacherOf = (/** @type {number} */ code) => (code > 0 ? String(teachers[code % sep] || '').replace(/\*$/, '') : '');
+  // A cell packs teacher and subject. With 분리 100 the teacher comes first; otherwise the subject does.
+  const subjectIndex = (/** @type {number} */ code) => (sep === 100 ? code % sep : Math.floor(code / sep));
+  const teacherIndex = (/** @type {number} */ code) => (sep === 100 ? Math.floor(code / sep) : code % sep);
+  const subjectOf = (/** @type {number} */ code) => (code > 0 ? String(names[subjectIndex(code)] || '') : '');
+  const teacherOf = (/** @type {number} */ code) => (code > 0 ? String(teachers[teacherIndex(code)] || '').replace(/\*$/, '') : '');
   const days = new Map();
   for (let d = 1; d <= 5; d++) {
     const day = mine[d];
