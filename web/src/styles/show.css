@@ -2959,3 +2959,9 @@ html body .adjust-time .btn { min-height: 46px; padding: 0 22px; }
   html body .dialog .dialog-foot .btn-primary { order: 9; flex: 1 1 100%; min-height: 48px; }
 }
 html body .overlay > .dialog { background: var(--surface) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* Phone: three buttons in a row keep their whole label. */
+@media (max-width: 640px) {
+  html body .page-head .page-actions > .btn:not(.btn-primary), html body .week-tools > .btn { min-width: 0; padding: 0 6px !important; gap: 4px; font-size: 12.5px; letter-spacing: -.03em; }
+  html body .page-head .page-actions > .btn:not(.btn-primary) svg, html body .week-tools > .btn svg { width: 15px; height: 15px; flex: none; }
+  html body .segmented > button { min-width: 0; padding-left: 4px; padding-right: 4px; font-size: 12.5px; letter-spacing: -.03em; white-space: nowrap; }
+}
