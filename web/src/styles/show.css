@@ -2883,3 +2883,36 @@ html body .ratio-items li { display: flex; flex-direction: column; gap: 2px; pad
 html body .ratio-items li span { font-size: 12.5px; color: var(--ios-secondary, #6b6b70); }
 html body .ratio-items li b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 html body .ratio-items li.performance { background: rgba(53, 99, 233, .08); }
+
+/* Home timetable: the school day as one row of periods, everything else as plain time rows. */
+html body .day-periods { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+html body .day-period { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 10px 10px 11px; border: 0; border-radius: 14px; background: var(--surface-2); color: inherit; text-align: left; overflow: hidden; cursor: pointer; transition: background .15s ease, transform .15s ease; }
+html body .day-period:active { transform: scale(.97); }
+html body .day-period > span { font-size: 11px; font-weight: 600; opacity: .5; font-variant-numeric: tabular-nums; }
+html body .day-period > b { max-width: 100%; font-size: 15px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .day-period > small { font-size: 11.5px; opacity: .6; font-variant-numeric: tabular-nums; white-space: nowrap; }
+html body .day-period.is-past { background: none; box-shadow: inset 0 0 0 1px var(--line, rgba(60, 60, 67, .12)); }
+html body .day-period.is-past > * { opacity: .38; }
+html body .day-period.is-now { background: var(--blue); color: #fff; }
+html body .day-period.is-now > span, html body .day-period.is-now > small { opacity: .85; }
+html body .day-period.is-now > i { position: absolute; left: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .7); border-radius: 0 2px 2px 0; }
+html body .day-period.is-changed > span::after { content: ''; display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: #f08c2e; vertical-align: middle; }
+html body .day-rows { display: flex; flex-direction: column; margin-top: 12px; }
+html body .day-row { display: grid; grid-template-columns: 52px 4px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 6px; border: 0; border-top: 1px solid var(--line, rgba(60, 60, 67, .1)); background: none; color: inherit; text-align: left; cursor: pointer; border-radius: 0; }
+html body .day-rows .day-row:first-child { border-top: 0; }
+html body .day-row__time { display: flex; flex-direction: column; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+html body .day-row__time small { font-size: 11.5px; font-weight: 500; opacity: .5; }
+html body .day-row__bar { align-self: stretch; min-height: 30px; border-radius: 2px; }
+html body .day-row > b { font-size: 15.5px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .day-row > em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--blue); white-space: nowrap; font-variant-numeric: tabular-nums; }
+html body .day-row.is-past > * { opacity: .38; }
+html body .day-row.is-now > b { color: var(--blue); }
+@media (max-width: 640px) {
+  html body .day-periods { grid-template-columns: repeat(var(--m, 4), minmax(0, 1fr)); }
+  html body .day-period { padding: 9px 8px 10px; }
+  html body .day-period > b { font-size: 14px; }
+}
+html body .day-period.is-next { background: var(--blue-soft); box-shadow: inset 0 0 0 1.5px var(--blue); }
+html body .day-period.is-next > small { color: var(--blue); opacity: 1; font-weight: 600; }
+html body .day-period.is-now > span, html body .day-period.is-now > b, html body .day-period.is-now > small { color: #fff !important; }
+html body .day-period.is-now { padding-bottom: 15px; }
