@@ -1,3 +1,4 @@
+import { parseQuick } from '../lib/quickparse';
 import { useRef, useState, type FormEvent, type PointerEvent as RPointerEvent } from 'react';
 import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
@@ -5,7 +6,7 @@ import { useSheetDrag } from '../lib/gestures';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
-import { addDays, dday, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
+import { addDays, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
 import { DateInput, TimeInput } from './DateTimeInput';
@@ -200,7 +201,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
         <span className="task-meta">
           <span className={`task-countdown ${!done && daysLeft < 0 ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>
           {taskProgress !== null && taskProgress > 0 && taskProgress < 100 && <span className="task-countdown-track"><i style={{ width: `${taskProgress}%` }} /></span>}
-          {showDate && <span className={overdue ? 'danger-text' : ''}>{shortDate(task.due_date)} {overdue ? `(${dday(task.due_date)})` : ''}</span>}
+          {showDate && !overdue && <span>{shortDate(task.due_date)}</span>}
           {task.start_time && (
             <span className="row" style={{ gap: 4 }}>
               <Clock size={12} />
@@ -524,7 +525,7 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
       className={`quick-add${title.trim() ? ' has-text' : ''}`}
       onSubmit={async (e) => {
         e.preventDefault();
-        const t = title.trim();
+        const t = parseQuick(title, todayKST()).title;
         if (!t || busy.current) return;
         if (!deadline) {
           setErr(minutes === 0 ? '하루 종일 할 날짜를 넣어 주세요.' : '마감일을 넣어 주세요. 그 전에 빈 시간에 넣어 드려요.');
@@ -552,7 +553,7 @@ export function QuickAdd({ date, extra, placeholder }: { date?: string; extra?: 
         invalidate();
       }}
     >
-      <input className="input grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={placeholder ?? '할 일을 입력하고 Enter'} aria-label="빠른 할 일 추가" maxLength={220} />
+      <input className="input grow" value={title} onChange={(e) => { setTitle(e.target.value); const p = parseQuick(e.target.value, todayKST()); if (p.date) { setDeadline(p.date); setErr(''); } if (p.minutes) setMinutes(p.minutes); }} placeholder={placeholder ?? '할 일을 입력하고 Enter'} aria-label="빠른 할 일 추가" maxLength={220} />
       <DateInput className={`input quick-date ${err ? 'is-invalid' : ''}`} value={deadline} min={todayKST()} onChange={(e) => { setDeadline(e.target.value); setErr(''); }} aria-label="마감일" title="마감일" />
       <select className="select quick-min" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="걸리는 시간">
         {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}

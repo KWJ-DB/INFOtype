@@ -2941,3 +2941,6 @@ html body .materials-page .materials-hero .materials-actions .materials-scan-but
   html body .materials-page .materials-hero .materials-actions .btn { width: 100% !important; justify-content: center; }
   html body .materials-page .materials-hero .materials-actions .materials-scan-button { order: -1; grid-column: 1 / -1; min-height: 46px; }
 }
+
+/* Phone: the schedule page opens on the timetable, not on a colour key. */
+@media (max-width: 640px) { html body .schedule-legend, html body .legend { display: none !important; } }

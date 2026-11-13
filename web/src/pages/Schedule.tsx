@@ -145,7 +145,7 @@ function WeekView() {
           {MAIN_CATEGORIES.map((c) => <span key={c}><i className="dot" style={{ background: CATEGORY_COLORS[c] }} />{c}</span>)}
           <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
           {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
-          <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간 (눌러서 할 일 넣기)</span>
+          <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간</span>
           <span className="faint">할 일·변동·식사·귀가는 끌어서 옮겨요 (폰은 꾹 누른 뒤)</span>
         </div>
         <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
