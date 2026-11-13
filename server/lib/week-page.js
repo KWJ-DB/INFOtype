@@ -210,7 +210,7 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .ring{display:none!important}
 .bar{display:block;height:4px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.26);overflow:hidden}.bar i{display:block;height:100%;border-radius:2px;background:#fff;transition:width .6s ease}.now:not(.is-live) .bar{display:none}
 .nexts{border-top:1px solid rgba(255,255,255,.22)}.nexts span{padding:9px 0 0;color:#fff;font-weight:600}.nexts span::before{display:none}.nexts span em{color:rgba(255,255,255,.7)}
-.grid{gap:0;margin-top:14px;border-radius:20px;padding:10px 10px 10px 4px}
+.grid{gap:0;margin-top:14px;border-radius:20px;padding:10px 10px 10px 6px;grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}
 .grid .h{padding:8px 0 6px}.grid .h b{line-height:1.4}
 .grid .h.today{border-radius:12px 12px 0 0;background:color-mix(in srgb,var(--accent) 10%,var(--card))}.grid .h.today b{min-width:0;padding:0;background:none;color:var(--accent)}
 .grid .p{border-top:1px solid var(--line)}
@@ -219,7 +219,7 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .cell.today,.cell.today.past{background:color-mix(in srgb,var(--accent) 10%,var(--card))}.cell.today b{font-weight:750}.cell.today.end{border-radius:0 0 12px 12px}
 .cell.empty{border-top:1px solid var(--line)}.cell.changed{box-shadow:none}
 .cell.past{background:none}.cell.past b{color:var(--muted);font-weight:500}
-.cell.live,.cell.today.live{background:#2f62ea;box-shadow:none;border-radius:10px;border-top-color:transparent}.cell.live b{color:#fff}.cell.live::after{display:none}
+.cell.live,.cell.today.live{box-shadow:none;background:color-mix(in srgb,var(--accent) 10%,var(--card))}.cell.live::before{content:'';position:absolute;inset:4px 3px;border-radius:9px;background:#2f62ea}.cell.live b{position:relative;color:#fff}.cell.live::after{display:none}
 .cards{grid-template-columns:1fr;gap:22px;margin-top:24px}
 .box,.box.wide{grid-column:auto;background:none;box-shadow:none;border-radius:0;padding:0}.box h2{padding:0 6px;margin-bottom:8px}
 .box>.rows,.box>.list,.box.meal>p{background:var(--card);box-shadow:0 0 0 1px var(--line);border-radius:16px;padding:4px 16px}.box.meal>p{padding:13px 16px}
