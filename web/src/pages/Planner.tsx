@@ -848,8 +848,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const free = Math.max(0, LINES - d.tasks.length);
   const [lines, setLines] = useState<Line[]>(() => Array.from({ length: Math.max(free, d.lines.length) }, (_, i) => d.lines[i] ?? { text: '', mark: '' }));
   const [cells, setCells] = useState(() => toCells(d.plan));
-  // Which row each task and free line sits on. Ink is drawn on the paper, not on a row, so rows must not move:
-  // a task that leaves gives its row to a spare blank line, and a new task takes the first blank row with no ink on it.
+  // Which row each task and free line sits on. Rows keep their order; a task that leaves closes its row,
+  // and a new task takes the first blank row with no ink on it.
   const [order, setOrder] = useState<string[]>(() => d.row_order ?? []);
   const listRef = useRef<HTMLUListElement>(null);
   const taskIds = d.tasks.map((t) => t.id).join(',');
@@ -867,13 +867,14 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const x0 = (r.left - pr.left) * k, x1 = (r.right - pr.left) * k, y0 = (r.top - pr.top) * k, y1 = (r.bottom - pr.top) * k;
       return (d.ink.left ?? []).some((st) => st.p.some((pt) => pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1));
     };
-    // Rows whose task has gone: a spare blank line from the bottom moves up into the gap.
-    for (let i = 0; i < next.length; i += 1) {
-      if (now.has(next[i])) continue;
-      let spare = -1;
-      for (let j = next.length - 1; j > i; j -= 1) if (now.has(next[j]) && blank(next[j]) && !inked(j)) { spare = j; break; }
-      if (spare > i) { next[i] = next[spare]; next.splice(spare, 1); } else { next.splice(i, 1); i -= 1; }
-    }
+    // Rows whose task has gone are taken out, and an empty row with nothing written or drawn on it does not stay
+    // between written rows: what is below moves up.
+    const gone = next.map((k) => !now.has(k));
+    const empty = next.map((k, j) => !gone[j] && blank(k) && !inked(j));
+    const lastUsed = next.reduce((m, _k, j) => (!gone[j] && !empty[j] ? j : m), -1);
+    const kept = next.filter((_, j) => !gone[j] && !(empty[j] && j < lastUsed));
+    const moved = next.filter((_, j) => empty[j] && j < lastUsed);
+    next.length = 0; next.push(...kept, ...moved);
     for (const k of lineKeys) if (!next.includes(k)) next.push(k);
     for (const id of ids) {
       if (next.includes(id)) continue;

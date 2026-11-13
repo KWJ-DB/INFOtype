@@ -82,11 +82,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       .flatMap((g) => g.items)
       .concat([{ to: '/settings', label: '설정', icon: <ArrowRight /> }])
       .filter((p) => !term || p.label.toLowerCase().includes(term))
-      .map((p) => ({ key: `page:${p.to}`, icon: p.icon, title: p.label, sub: '페이지로 이동', href: p.to })) : [];
+      .map((p) => ({ key: `page:${p.to}`, icon: p.icon, title: p.label, sub: '', href: p.to })) : [];
     const quick = !term && filter === 'all'
       ? [
-          { key: 'new:task', icon: <CheckSquare />, title: '새 할 일 추가', sub: '빠른 작업 · 할 일', href: '/tasks?new=1' },
-          { key: 'new:memo', icon: <Lightbulb />, title: '새 메모 쓰기', sub: '빠른 작업 · 메모', href: '/memos?new=1' },
+          { key: 'new:task', icon: <CheckSquare />, title: '새 할 일 추가', sub: '', href: '/tasks?new=1' },
+          { key: 'new:memo', icon: <Lightbulb />, title: '새 메모 쓰기', sub: '', href: '/memos?new=1' },
         ]
       : [];
     const found = results
@@ -116,7 +116,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           <input
             autoFocus={!isTouch}
             value={q}
-            placeholder="할 일, 평가, 프로젝트, 메모, 파일 검색"
+            placeholder="검색"
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') onClose();
@@ -134,8 +134,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             aria-expanded="true"
             aria-controls="palette-list"
           />
-          {q && <button className="icon-btn" onClick={() => setQ('')} aria-label="검색어 지우기"><X /></button>}
-          <button className="icon-btn" onClick={onClose} aria-label="검색 닫기"><X /></button>
+          <button className="icon-btn" onClick={() => (q ? setQ('') : onClose())} aria-label={q ? '검색어 지우기' : '검색 닫기'}><X /></button>
         </div>
         <div className="palette-filters" aria-label="검색 종류">
           {FILTERS.map((f) => (
@@ -144,21 +143,18 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <div className="palette-summary" aria-live="polite">
-          {!term ? '검색어를 입력하면 내 데이터와 페이지를 함께 찾아요.' : searching ? '검색 중…' : searchError ? '검색을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' : `검색 결과 ${items.filter((item) => !item.key.startsWith('page:')).length}개`}
-        </div>
         <div className="palette-list" id="palette-list" role="listbox">
-          {items.length === 0 && !searching && !searchError && <div className="empty small"><Search /><strong>{term ? '검색 결과가 없어요' : '빠르게 이동해 보세요'}</strong><p>{term ? '다른 단어로 검색하거나 위에서 종류를 바꿔 보세요.' : '페이지 이름을 누르거나 할 일·메모를 바로 만들 수 있어요.'}</p></div>}
-          {searchError && <div className="empty small"><strong>검색을 완료하지 못했어요</strong><p>인터넷 연결을 확인한 뒤 검색어를 다시 입력해 주세요.</p></div>}
+          {searching && items.length === 0 && <div className="empty small"><strong>검색 중</strong></div>}
+          {items.length === 0 && !searching && !searchError && <div className="empty small"><strong>결과가 없어요</strong></div>}
+          {searchError && <div className="empty small"><strong>검색하지 못했어요</strong></div>}
           {items.map((item, i) => (
             <button key={item.key} className="palette-item" role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => go(item.href)}>
               <span className="palette-item-icon">{item.icon}</span>
-              <span className="palette-item-text"><strong>{item.title}</strong><small>{item.sub}</small></span>
+              <span className="palette-item-text"><strong>{item.title}</strong>{item.sub && <small>{item.sub}</small>}</span>
               {i === active && <CornerDownLeft size={16} className="palette-item-enter" />}
             </button>
           ))}
         </div>
-        <div className="palette-footer"><span>결과를 누르면 바로 이동</span><span><kbd>↑</kbd> <kbd>↓</kbd> 이동 · <kbd>Enter</kbd> 열기 · <kbd>Esc</kbd> 닫기</span></div>
       </div>
     </div>,
     document.body,

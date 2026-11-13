@@ -119,9 +119,10 @@ ${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join(
   const gridCell = (/** @type {any} */ d, /** @type {{ period: number, start: string, end: string }} */ p) => {
     const s0 = toMin(p.start);
     const e0 = toMin(p.end);
+    const end = p === shownPeriods[shownPeriods.length - 1];
     const b = (d?.blocks ?? []).find((/** @type {any} */ x) => x.kind === 'lesson' && !x.cancelled && x.start < e0 && x.end > s0);
-    if (!b) return `<div class="cell empty${d.date === today ? ' today' : ''}"></div>`;
-    return `<div class="cell${b.changed ? ' changed' : ''}${d.date === today ? ' today' : ''}" style="--c:${colorOf(b)}" ${d.date === today ? `data-s="${s0}" data-e="${e0}"` : ''}><b>${esc(b.title)}</b>${b.changed ? '<i>변경</i>' : ''}</div>`;
+    if (!b) return `<div class="cell empty${d.date === today ? ' today' : ''}${end ? ' end' : ''}"></div>`;
+    return `<div class="cell${b.changed ? ' changed' : ''}${d.date === today ? ' today' : ''}${end ? ' end' : ''}" style="--c:${colorOf(b)}" ${d.date === today ? `data-s="${s0}" data-e="${e0}"` : ''}><b>${esc(b.title)}</b>${b.changed ? '<i>변경</i>' : ''}</div>`;
   };
   const tomorrowDay = byDate.get(tomorrow);
   const tFirst = firstLesson(tomorrowDay);
@@ -201,6 +202,30 @@ body.pane-overlay .scan-pane{z-index:11}
 body.pane-overlay .tabs{transform:translate(-50%,140%);opacity:0;pointer-events:none}
 .scan-pane iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
 body.scanning{overflow:hidden}
+header small{display:none}header{align-items:center;padding:4px 6px 16px}header h1 em{color:var(--muted)}
+.dd{background:none;box-shadow:none;padding:0;font-size:13px}
+.now{display:block;background:#2f62ea;box-shadow:none;border-radius:22px;padding:18px 20px 20px;color:#fff}
+.now .lbl{display:inline-block;background:rgba(255,255,255,.2);color:#fff}
+.now .t{font-size:30px;margin-top:10px}.now .sub{color:rgba(255,255,255,.76)}.now .sub b{color:#fff}
+.ring{display:none!important}
+.bar{display:block;height:4px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.26);overflow:hidden}.bar i{display:block;height:100%;border-radius:2px;background:#fff;transition:width .6s ease}.now:not(.is-live) .bar{display:none}
+.nexts{border-top:1px solid rgba(255,255,255,.22)}.nexts span{padding:9px 0 0;color:#fff;font-weight:600}.nexts span::before{display:none}.nexts span em{color:rgba(255,255,255,.7)}
+.grid{gap:0;margin-top:14px;border-radius:20px;padding:10px 10px 10px 4px}
+.grid .h{padding:8px 0 6px}.grid .h b{line-height:1.4}
+.grid .h.today{border-radius:12px 12px 0 0;background:color-mix(in srgb,var(--accent) 10%,var(--card))}.grid .h.today b{min-width:0;padding:0;background:none;color:var(--accent)}
+.grid .p{border-top:1px solid var(--line)}
+.cell{min-height:44px;border-radius:0;background:none;box-shadow:none;border-top:1px solid var(--line)}
+.cell b{color:var(--ink);font-weight:600}.cell i{position:absolute;top:5px;right:5px;width:5px;height:5px;margin:0;border-radius:50%;background:var(--warn);font-size:0}
+.cell.today,.cell.today.past{background:color-mix(in srgb,var(--accent) 10%,var(--card))}.cell.today b{font-weight:750}.cell.today.end{border-radius:0 0 12px 12px}
+.cell.empty{border-top:1px solid var(--line)}.cell.changed{box-shadow:none}
+.cell.past{background:none}.cell.past b{color:var(--muted);font-weight:500}
+.cell.live,.cell.today.live{background:#2f62ea;box-shadow:none;border-radius:10px;border-top-color:transparent}.cell.live b{color:#fff}.cell.live::after{display:none}
+.cards{grid-template-columns:1fr;gap:22px;margin-top:24px}
+.box,.box.wide{grid-column:auto;background:none;box-shadow:none;border-radius:0;padding:0}.box h2{padding:0 6px;margin-bottom:8px}
+.box>.rows,.box>.list,.box.meal>p{background:var(--card);box-shadow:0 0 0 1px var(--line);border-radius:16px;padding:4px 16px}.box.meal>p{padding:13px 16px}
+.box>.empty{padding:0 6px}
+.rows li{grid-template-columns:48px 1fr;padding:11px 0 11px 13px}.rows li::before{width:3px;height:22px;margin-top:-11px;border-radius:2px;box-shadow:none}.rows small{display:none}.rows time{font-size:14px;color:var(--ink)}
+.list li{padding:11px 0}.list li+li{border-top:1px solid var(--line)}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
