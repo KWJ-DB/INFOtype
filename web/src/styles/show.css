@@ -2929,3 +2929,15 @@ html body .search-palette .palette-item-icon { background: none !important; box-
 html body .search-palette .palette-item-icon svg { width: 19px; height: 19px; }
 html body .search-palette .palette-item-text strong { font-size: 15px; font-weight: 600; }
 html body .search-palette .palette-item-text small { font-size: 12.5px; opacity: .6; }
+
+/* 자료함 head: the same plain page head as every other page, actions in one row. */
+html body .materials-page .materials-hero { flex-direction: row !important; flex-wrap: wrap; align-items: center !important; justify-content: space-between; gap: 10px 14px; padding: 0 !important; background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; }
+html body .materials-page .materials-hero h1 { font-size: inherit; letter-spacing: inherit; line-height: inherit; }
+html body .materials-page .materials-hero .materials-actions { display: flex !important; flex-wrap: wrap; gap: 8px; width: auto; margin: 0; }
+html body .materials-page .materials-hero .materials-actions .btn { width: auto !important; flex: none; min-height: 40px; padding: 0 14px; font-size: 14px; }
+html body .materials-page .materials-hero .materials-actions .materials-scan-button { order: 9; }
+@media (max-width: 640px) {
+  html body .materials-page .materials-hero .materials-actions { display: grid !important; grid-template-columns: 1fr 1fr; width: 100%; }
+  html body .materials-page .materials-hero .materials-actions .btn { width: 100% !important; justify-content: center; }
+  html body .materials-page .materials-hero .materials-actions .materials-scan-button { order: -1; grid-column: 1 / -1; min-height: 46px; }
+}
