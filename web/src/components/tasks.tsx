@@ -444,7 +444,6 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         <div className="stack-sm">
           <div className="field">
             <span className="label">자료함 자료 연결</span>
-            <span className="hint">책뿐 아니라 프린트와 기타 자료도 여러 개 연결할 수 있어요.</span>
             {linkableMaterials.length ? (
               <div className="list" style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 12 }}>
                 {linkableMaterials.map((material) => (

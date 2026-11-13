@@ -44,7 +44,6 @@ export function DdayDialog({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </div>
-        <p className="tiny muted">핀을 꽂은 D-day가 오늘 화면 맨 위에 보여요.</p>
       </div>
     </Dialog>
   );

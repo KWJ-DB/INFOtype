@@ -2944,3 +2944,18 @@ html body .materials-page .materials-hero .materials-actions .materials-scan-but
 
 /* Phone: the schedule page opens on the timetable, not on a colour key. */
 @media (max-width: 640px) { html body .schedule-legend, html body .legend { display: none !important; } }
+
+/* Phone: every dialog is a sheet that sits on the bottom edge, over the tab bar. */
+@media (max-width: 640px) {
+  html body .overlay:not(.search-overlay) { place-items: end stretch !important; padding: 0 !important; }
+  html body .overlay:not(.search-overlay) > .dialog { width: 100% !important; max-width: none !important; margin: 0 !important; max-height: 92dvh; border-radius: 26px 26px 0 0 !important; padding-bottom: max(18px, env(safe-area-inset-bottom)) !important; }
+}
+html body .adjust-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+html body .adjust-quick .btn { width: 100%; padding: 0 6px; white-space: nowrap; }
+html body .adjust-time { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+html body .adjust-time .btn { min-height: 46px; padding: 0 22px; }
+@media (max-width: 640px) {
+  html body .dialog .dialog-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+  html body .dialog .dialog-foot .btn-primary { order: 9; flex: 1 1 100%; min-height: 48px; }
+}
+html body .overlay > .dialog { background: var(--surface) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Check } from 'lucide-react';
-import { durationLabel, fromMinutes, nowMinutesKST, shortDate, todayKST } from '../lib/format';
+import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
 import { put } from '../lib/api';
 import { Dialog, Field, useAction } from './ui';
 import { useInvalidateTime } from './tasks';
@@ -315,17 +315,16 @@ export function AdjustDialog({ block, date, onClose }: { block: Block; date: str
     return start >= 1440 && m < 720 ? m + 1440 : m;
   };
   return (
-    <Dialog title={`${block.title} 시간`} onClose={onClose}>
+    <Dialog title={`${block.title} 옮기기`} onClose={onClose}>
       <div className="stack">
-        <p className="muted small">{shortDate(date)} · 지금 {fromMinutes(start % 1440)}–{fromMinutes((block.end as number) % 1440)}. 일정에서 끌어서 옮길 수도 있어요.</p>
-        <div className="row-wrap">
+        <div className="adjust-quick">
           {[15, 30, 60].map((m) => (
             <button key={m} className="btn" onClick={() => save(Math.min(start + m, 2880 - 30), `${block.title}을(를) ${durationLabel(m)} 미뤘어요.`)}>{durationLabel(m)} 미루기</button>
           ))}
         </div>
-        <form className="row-wrap" onSubmit={(e) => { e.preventDefault(); void save(toMinutes(time), `${block.title} ${time}로 바꿨어요.`); }}>
-          <Field label="시작 시간"><TimeInput className="input" value={time} onChange={(e) => setTime(e.target.value)} style={{ maxWidth: 160 }} /></Field>
-          <button className="btn btn-primary" style={{ alignSelf: 'flex-end' }}>바꾸기</button>
+        <form className="adjust-time" onSubmit={(e) => { e.preventDefault(); void save(toMinutes(time), `${block.title} ${time}로 바꿨어요.`); }}>
+          <Field label="시작 시간"><TimeInput className="input" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+          <button className="btn btn-primary">바꾸기</button>
         </form>
         {block.adjusted && <button className="btn btn-ghost" onClick={() => save(null, '원래 시간으로 돌렸어요.')}>원래 시간으로</button>}
       </div>
