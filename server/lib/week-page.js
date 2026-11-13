@@ -108,8 +108,8 @@ ${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join(
   const plans = (/** @type {any} */ d) => (d?.blocks ?? [])
     .filter((/** @type {any} */ b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'lesson' && b.kind !== 'lunch' && b.kind !== 'external')
     .sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
-  const planRows = (/** @type {any[]} */ list) => list.length
-    ? `<ul class="rows">${list.map((b) => `<li style="--c:${colorOf(b)}" data-s="${b.start}" data-e="${b.end}"><time>${hm(b.start)}</time><span>${esc(brief(b.title))}</span><small>${esc(KIND[b.kind] ?? '')}</small></li>`).join('')}</ul>`
+  const planRows = (/** @type {any[]} */ list, live = false) => list.length
+    ? `<ul class="rows">${list.map((b) => `<li style="--c:${colorOf(b)}"${live ? ` data-s="${b.start}" data-e="${b.end}"` : ''}><time>${hm(b.start)}</time><span>${esc(brief(b.title))}</span><small>${esc(KIND[b.kind] ?? '')}</small></li>`).join('')}</ul>`
     : '<p class="empty">없어요</p>';
   const firstLesson = (/** @type {any} */ d) => (d?.blocks ?? []).filter((/** @type {any} */ b) => b.kind === 'lesson' && !b.cancelled).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start)[0];
   const nowBlocks = (todayDay?.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && !b.cancelled && !b.completed && b.kind !== 'external')
@@ -125,6 +125,9 @@ ${events.slice(0, 2).map((e) => `<p class="c-line c-event">${esc(e)}</p>`).join(
     return `<div class="cell${b.changed ? ' changed' : ''}${d.date === today ? ' today' : ''}${end ? ' end' : ''}" style="--c:${colorOf(b)}" ${d.date === today ? `data-s="${s0}" data-e="${e0}"` : ''}><b>${esc(b.title)}</b>${b.changed ? '<i>변경</i>' : ''}</div>`;
   };
   const tomorrowDay = byDate.get(tomorrow);
+  // A day in the grid can be tapped to see that day's plans; today is shown first.
+  const dayList = schoolDays.some((d) => d.date === today) || !todayDay ? schoolDays : [...schoolDays, todayDay];
+  const pick = dayList.some((d) => d.date === today) ? today : dayList[0]?.date;
   const tFirst = firstLesson(tomorrowDay);
   const title = '시간표';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
@@ -222,20 +225,24 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .cell.live,.cell.today.live{box-shadow:none;background:color-mix(in srgb,var(--accent) 10%,var(--card))}.cell.live::before{content:'';position:absolute;inset:4px 3px;border-radius:9px;background:#2f62ea}.cell.live b{position:relative;color:#fff}.cell.live::after{display:none}
 .cards{grid-template-columns:1fr;gap:22px;margin-top:24px}
 .box,.box.wide{grid-column:auto;background:none;box-shadow:none;border-radius:0;padding:0}.box h2{padding:0 6px;margin-bottom:8px}
-.box>.rows,.box>.list,.box.meal>p{background:var(--card);box-shadow:0 0 0 1px var(--line);border-radius:16px;padding:4px 16px}.box.meal>p{padding:13px 16px}
+.box .rows,.box>.list,.box.meal>p{background:var(--card);box-shadow:0 0 0 1px var(--line);border-radius:16px;padding:4px 16px}.box.meal>p{padding:13px 16px}
 .box>.empty{padding:0 6px}
 .rows li{grid-template-columns:48px 1fr;padding:11px 0 11px 13px}.rows li::before{width:3px;height:22px;margin-top:-11px;border-radius:2px;box-shadow:none}.rows small{display:none}.rows time{font-size:14px;color:var(--ink)}
 .list li{padding:11px 0}.list li+li{border-top:1px solid var(--line)}
+.grid button.h{appearance:none;border:0;background:none;font:inherit;color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.grid .h b{display:inline-block;min-width:30px;margin-top:2px;padding:1px 6px;border-radius:9px;transition:background .18s ease,color .18s ease}
+.grid .h.sel b{background:var(--ink);color:var(--card)}.grid .h.today.sel b{background:#2f62ea;color:#fff;padding:1px 6px}
+.grid .h b{display:block;width:max-content;margin-left:auto;margin-right:auto}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
-<section class="now" id="now" data-blocks="${esc(JSON.stringify(nowBlocks))}"><div class="lbl" id="n-lbl">오늘</div><div class="t" id="n-t">일정이 없어요</div><div class="sub"><b id="n-left"></b><span id="n-range"></span></div><div class="ring" aria-hidden="true"></div><div class="bar"><i id="n-bar"></i></div><div class="nexts" id="n-next"></div></section>
+<section class="now" id="now" data-blocks="${esc(JSON.stringify(nowBlocks))}" data-tom="${tFirst ? esc(JSON.stringify({ t: brief(tFirst.title), s: tFirst.start, e: tFirst.end })) : ''}"><div class="lbl" id="n-lbl">오늘</div><div class="t" id="n-t">일정이 없어요</div><div class="sub"><b id="n-left"></b><span id="n-range"></span></div><div class="ring" aria-hidden="true"></div><div class="bar"><i id="n-bar"></i></div><div class="nexts" id="n-next"></div></section>
 ${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).length ? `<div class="chips">${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).map((/** @type {any} */ b) => `<span class="chip">${esc(brief(b.title))}</span>`).join('')}</div>` : ''}
-${shownPeriods.length ? `<section class="grid" style="--n:${schoolDays.length}"><div></div>${schoolDays.map((d) => `<div class="h${d.date === today ? ' today' : ''}">${WD[d.weekday]}<b>${Number(d.date.slice(8))}</b></div>`).join('')}
+${shownPeriods.length ? `<section class="grid" style="--n:${schoolDays.length}"><div></div>${schoolDays.map((d) => `<button type="button" class="h${d.date === today ? ' today' : ''}${d.date === pick ? ' sel' : ''}" data-day="${d.date}">${WD[d.weekday]}<b>${Number(d.date.slice(8))}</b></button>`).join('')}
 ${shownPeriods.map((p) => `<div class="p">${p.period}<small>${esc(p.start)}</small></div>${schoolDays.map((d) => gridCell(d, p)).join('')}`).join('')}</section>` : ''}
 <div class="cards">
 ${lunch?.menu?.length ? `<section class="box meal wide"><h2>오늘 급식</h2><p>${esc(lunch.menu.join(' · '))}</p></section>` : ''}
-<section class="box wide"><h2>오늘 일정 <em>${plans(todayDay).length || ''}</em></h2>${planRows(plans(todayDay))}</section>
+<section class="box wide" id="dayBox">${dayList.map((d) => `<div data-day="${d.date}"${d.date === pick ? '' : ' hidden'}><h2>${d.date === today ? '오늘 일정' : `${esc(md(d.date))} 일정`} <em>${plans(d).length || ''}</em></h2>${planRows(plans(d), d.date === today)}</div>`).join('')}</section>
 ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul class="list">${mats.items.slice(0, 5).map((x) => `<li${x.plan.late ? ' class="soon"' : ''}><span>${esc(x.title)}</span><small>${x.plan.leftToday ? `${x.plan.leftToday}${esc(x.plan.unit)} 남음` : '오늘 분량 끝'} · ${x.plan.done}/${x.plan.total}</small></li>`).join('')}</ul></section>` : ''}
 <section class="box"><h2>할 일 <em>${tasks.length || ''}</em></h2>${tasks.length ? `<ul class="list">${tasks.slice(0, 6).map((t) => `<li${t.due_date < today ? ' class="soon"' : ''}><span>${esc(brief(t.title))}</span><small>${t.due_date < today ? '밀림' : t.start_time ? esc(String(t.start_time).slice(0, 5)) : ''}</small></li>`).join('')}</ul>` : '<p class="empty">다 했어요</p>'}</section>
 <section class="box"><h2>마감</h2>${due.length ? `<ul class="list">${due.slice(0, 5).map((a) => `<li${dleft(a.deadline) <= 3 ? ' class="soon"' : ''}><span>${esc(a.title)}</span><small>D-${dleft(a.deadline) || 'DAY'}</small></li>`).join('')}</ul>` : '<p class="empty">3주 안에 없어요</p>'}</section>
@@ -267,10 +274,11 @@ function tick(){var d=new Date(Date.now()+9*3600e3);var m=d.getUTCHours()*60+d.g
 var cur=B.find(function(b){return b.s<=m&&m<b.e});var next=B.filter(function(b){return b.s>m});box.classList.toggle('is-live',!!cur);
 if(cur){box.style.setProperty('--c',cur.c);$('n-lbl').textContent='지금';$('n-t').textContent=cur.t;$('n-range').textContent=hm(cur.s)+' – '+hm(cur.e);$('n-left').textContent=Math.ceil(cur.e-m)+'분 남음';$('n-bar').style.width=Math.round((m-cur.s)/(cur.e-cur.s)*100)+'%';box.style.setProperty('--p',Math.round((m-cur.s)/(cur.e-cur.s)*100));}
 else if(next.length){var n=next[0];box.style.setProperty('--c',n.c);$('n-lbl').textContent='다음';$('n-t').textContent=n.t;$('n-range').textContent=hm(n.s)+' – '+hm(n.e);var r=Math.ceil(n.s-m);$('n-left').textContent=(r>=60?Math.floor(r/60)+'시간 ':'')+(r%60)+'분 뒤';$('n-bar').style.width='0';}
-else{$('n-lbl').textContent='오늘';$('n-t').textContent='남은 일정이 없어요';$('n-range').textContent='';$('n-left').textContent='';}
+else{var T=null;try{T=JSON.parse(box.dataset.tom||'null')}catch(e){}if(T){$('n-lbl').textContent='내일 첫 수업';$('n-t').textContent=T.t;$('n-left').textContent=hm(T.s);$('n-range').textContent=' – '+hm(T.e);}else{$('n-lbl').textContent='오늘';$('n-t').textContent='남은 일정이 없어요';$('n-range').textContent='';$('n-left').textContent='';}}
 $('n-next').innerHTML=next.slice(cur?0:1,cur?3:4).map(function(b){return '<span><em>'+hm(b.s)+'</em>'+b.t.replace(/[<>&]/g,'')+'</span>'}).join('');
 document.querySelectorAll('[data-s][data-e]').forEach(function(el){if(el===box)return;var s=+el.dataset.s,e=+el.dataset.e;el.classList.toggle('live',s<=m&&m<e);el.classList.toggle('past',e<=m);});}
 tick();setInterval(tick,15000);
+document.querySelectorAll('.grid .h[data-day]').forEach(function(h){h.addEventListener('click',function(){var day=h.dataset.day;document.querySelectorAll('.grid .h').forEach(function(x){x.classList.toggle('sel',x===h)});document.querySelectorAll('#dayBox>[data-day]').forEach(function(x){x.hidden=x.dataset.day!==day});$('dayBox').scrollIntoView({block:'nearest',behavior:'smooth'});});});
 // 스캔을 누르기 전에 미리: 스캔 화면 파일을 받아 두고 서버도 깨워 둬요 (누르면 바로 열려요).
 var warm=function(){try{fetch('/scan-prefetch.json').then(function(r){return r.ok?r.json():[]}).then(function(l){l.forEach(function(u,i){setTimeout(function(){fetch(u).catch(function(){})},i*40)})}).catch(function(){});
 var sl=document.querySelector('.tabs a[href*="/s/"]');if(sl){var tk=sl.getAttribute('href').split('/s/')[1];fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"active"}'}).catch(function(){});}}catch(e){}};
