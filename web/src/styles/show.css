@@ -3076,3 +3076,4 @@ html body .omr-day { border-radius: 16px; }
 html body .omr-review li { border-radius: 14px; }
 @media (max-width: 380px) { html body .omr-sheet-rows button { width: 40px; height: 40px; } }
 @media (prefers-reduced-motion: reduce) { html body .omr-sheet-rows button { transition: none; } }
+html body .book-stats__select { width: 100%; min-height: 46px; font-size: 15px; font-weight: 600; }

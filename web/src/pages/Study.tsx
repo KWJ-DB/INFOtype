@@ -263,11 +263,9 @@ function BookStats() {
     <section className="panel book-stats">
       <div className="panel-head"><h2>문제집</h2></div>
       <div className="panel-body stack">
-        {books.length > 1 && (
-          <div className="book-stats__pick" role="tablist" aria-label="문제집">
-            {books.map((b) => <button key={b.id} role="tab" aria-selected={b.id === book.id} onClick={() => pick(b.id)}>{b.title}</button>)}
-          </div>
-        )}
+        <select className="input book-stats__select" value={book.id} onChange={(e) => pick(e.target.value)} aria-label="문제집">
+          {books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+        </select>
         <BookOmr key={book.id} readOnly api={{
           keys: () => get<AnswerData>(`/api/materials/${book.id}/answers`),
           mark: () => Promise.reject(new Error('')),

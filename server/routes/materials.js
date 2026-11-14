@@ -1263,15 +1263,15 @@ router.post('/:id/link-tasks', async (req, res) => {
   res.json({ linked: await linkExistingTasks(req.session.userId, req.params.id) });
 });
 
-/** Every book (and anything with an answer key): the most recently marked first, then those with a key (for 공부 기록). */
+/** Books with an answer key (OMR), the most recently marked first (for 공부 기록). */
 router.get('/answer-books', async (req, res) => {
   res.json(await many(
     `SELECT m.id, m.title, m.cover_url,
             (SELECT count(*)::int FROM material_answer_keys k WHERE k.material_id=m.id) AS keys,
             (SELECT max(created_at) FROM material_answer_marks x WHERE x.material_id=m.id) AS last_at
        FROM materials m
-      WHERE m.user_id=$1 AND (m.kind='book' OR EXISTS (SELECT 1 FROM material_answer_keys k WHERE k.material_id=m.id))
-      ORDER BY last_at DESC NULLS LAST, (SELECT count(*) FROM material_answer_keys k WHERE k.material_id=m.id) > 0 DESC, m.updated_at DESC, m.title`,
+      WHERE m.user_id=$1 AND (EXISTS (SELECT 1 FROM material_answer_keys k WHERE k.material_id=m.id) OR m.title ~ '매\\s*3\\s*비')
+      ORDER BY last_at DESC NULLS LAST, m.updated_at DESC, m.title`,
     [req.session.userId],
   ));
 });
