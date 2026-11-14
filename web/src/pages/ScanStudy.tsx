@@ -505,7 +505,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const exam = active.mock_exam ?? fetchedExam;
   // Face down runs the sitting, lifting it pauses (only after it was laid face down once, so a pad lying on the desk is left alone).
   // Leaving for another app pauses it, and coming back resumes what that pause stopped.
-  useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p));
+  useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p), () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at));
   const limit = exam ? ((exam as { duration_minutes?: number }).duration_minutes ?? mockLimit(exam.subject, exam)) : (active.time_limit_minutes ?? 0);
   const examElapsed = exam && 'started_at' in exam && exam.started_at ? Math.max(0, Math.floor((now - Date.parse(exam.started_at)) / 1000)) : sec;
   const left = Math.max(0, limit * 60 - (exam ? examElapsed : sec));
@@ -847,9 +847,11 @@ function roundsOf(a: { progress_unit?: string | null; page_from?: number | null 
   return to >= from && to - from < 40 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : undefined;
 }
 
-function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void) {
+function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, isPaused: () => boolean) {
   const set = useRef(setPaused);
   set.current = setPaused;
+  const paused = useRef(isPaused);
+  paused.current = isPaused;
   useEffect(() => {
     if (!enabled) return;
     let listening = false;
@@ -875,7 +877,8 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void) 
     const vis = () => {
       if (document.hidden) {
         // Face down the screen turns off by itself: that is studying, not leaving.
-        if (down) return;
+        // Only a running sitting is paused here, so coming back never starts one I had paused myself.
+        if (down || paused.current()) return;
         awayPaused = true;
         set.current(true);
       } else if (awayPaused) {

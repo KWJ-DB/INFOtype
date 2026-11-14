@@ -123,7 +123,16 @@ export const answerActions = {
     const marks = await many('SELECT id, key_id, answers, correct, total, seconds, created_at FROM material_answer_marks WHERE material_id=$1 AND user_id=$2 ORDER BY created_at', [materialId, userId]);
     /** @type {Map<string, any[]>} */
     const byKey = new Map();
-    for (const k of marks) byKey.set(k.key_id, [...(byKey.get(k.key_id) ?? []), k]);
+    // Scores are worked out again against the key as it is now, so fixing a wrong answer in the key fixes old sheets too.
+    const keyOf = new Map(rows.map((r) => [r.id, /** @type {number[]} */ (r.answers)]));
+    for (const k of marks) {
+      const right = keyOf.get(k.key_id);
+      if (right) {
+        k.correct = right.reduce((n, a, i) => n + (k.answers[i] && k.answers[i] === a ? 1 : 0), 0);
+        k.total = right.length;
+      }
+      byKey.set(k.key_id, [...(byKey.get(k.key_id) ?? []), k]);
+    }
     /** @type {any[]} */
     const items = rows.map((r) => {
       const list = byKey.get(r.id) ?? [];
