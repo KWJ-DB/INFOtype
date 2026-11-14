@@ -259,7 +259,10 @@ export let pauseQuietUntil = 0;
  */
 /** A poll that lands right after a tap keeps what the tap showed; the tap's own answer settles it. */
 export async function pollActive<T>(qc: QueryClient, fetcher: () => Promise<T>): Promise<T> {
-  const r = await fetcher();
+  // A failed check (the server waking up, a dropped connection) keeps what is on screen instead of flipping to the scanner.
+  const cached = qc.getQueryData(['material-active']) as T | undefined;
+  let r: T;
+  try { r = await fetcher(); } catch (e) { if (cached !== undefined) return cached; throw e; }
   return Date.now() < pauseQuietUntil ? ((qc.getQueryData(['material-active']) as T | undefined) ?? r) : r;
 }
 
