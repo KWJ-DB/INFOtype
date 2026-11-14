@@ -1,3 +1,4 @@
+import { BookOmr, type AnswerData } from '../components/BookOmr';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { SearchField } from 'glisse';
 import { isTouch } from '../lib/device';
@@ -880,6 +881,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         {saved && draft.code && <NfcTag code={draft.code} />}
         {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
         {saved && <MaterialLoanPanel material={{ ...(draft as Material), ...d } as Material} />}
+        {saved && isBook && <OmrButton id={draft.id!} title={d.title} block />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
@@ -1748,6 +1750,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
           <p className="notice notice-warn small">공부 시작은 바코드를 카메라로 찍어야 해요. 직접 입력한 코드로는 정보만 볼 수 있어요.</p>
         )}
         {!isDone(item.status) && <button className="btn btn-sm" onClick={() => quickStatus('done')}>완료로 표시</button>}
+        {item.kind === 'book' && <OmrButton id={item.id} title={item.title} />}
         <button className="btn btn-ghost btn-sm" onClick={onEdit}>정보 수정·라벨</button>
       </div>
     </Dialog>
@@ -1800,5 +1803,25 @@ function LocationPicker({ value, onChange, includeLFile = false }: { value: stri
       {options.map((o) => <option key={o} value={o}>{o}</option>)}
       <option value="__add">+ 새 위치 추가…</option>
     </select>
+  );
+}
+
+/** 정답·채점 for a book: the 회차 OMR, chapter stats and the answer key, in its own sheet. */
+function OmrButton({ id, title, block }: { id: string; title: string; block?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={`btn ${block ? 'btn-block' : 'btn-sm'}`} onClick={() => setOpen(true)}>정답·채점</button>
+      {open && (
+        <Dialog title={`${title} 채점`} onClose={() => setOpen(false)}>
+          <BookOmr api={{
+            keys: () => get<AnswerData>(`/api/materials/${id}/answers`),
+            mark: (key, answers, seconds) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds }),
+            save: (text) => put<AnswerData>(`/api/materials/${id}/answers`, { text }),
+            readPdf: (data) => post<{ text: string }>(`/api/materials/${id}/answers/pdf`, { data }),
+          }} />
+        </Dialog>
+      )}
+    </>
   );
 }

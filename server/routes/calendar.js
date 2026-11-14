@@ -518,6 +518,8 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'routine-link': return res.json(await scanActions.linkRoutine(user.id, String(b.routine_id || ''), String(b.id || '')));
     case 'homework': return res.json(await scanActions.homework(user.id, String(b.id || '')));
     case 'assign': return res.status(201).json(await scanActions.assign(user.id, String(b.id || ''), { page_from: b.page_from, page_to: b.page_to, due_date: b.due_date, note: b.note, prompt_key: b.prompt_key, ranges: b.ranges }));
+    case 'answers': { const { answerActions } = await import('../lib/answerKeys.js'); return res.json(await answerActions.keys(user.id, String(b.id || ''))); }
+    case 'answer-mark': { const { answerActions } = await import('../lib/answerKeys.js'); return res.status(201).json(await answerActions.mark(user.id, String(b.id || ''), String(b.key || ''), b.answers, b.seconds)); }
     case 'places': return res.json(await scanActions.places(user.id));
     case 'move': return res.json(await scanActions.move(user.id, String(b.code || ''), b.location));
     case 'supply': { const { supplyForCode } = await import('./daily.js'); return res.json(await supplyForCode(user.id, String(b.code || ''))); }

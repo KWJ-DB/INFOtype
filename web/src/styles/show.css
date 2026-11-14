@@ -2985,3 +2985,70 @@ html body .study-bar { width: max-content; }
 html body .study-bar__time { white-space: nowrap; flex: none; }
 html body .study-bar__name { flex: 0 1 auto; max-width: 46vw; }
 html body .study-bar button { flex: none; }
+
+/* Workbook OMR: 회차 list with chapter stats, the bubble sheet, the result. */
+html body .omr { display: flex; flex-direction: column; gap: 14px; }
+html body .omr-empty { margin: 8px 0; color: var(--muted); text-align: center; }
+html body .omr-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+html body .omr-summary > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+html body .omr-summary span { font-size: 12px; color: var(--muted); }
+html body .omr-summary b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+html body .omr-summary small, html body .omr-score small { font-size: .6em; font-weight: 600; color: var(--muted); }
+html body .omr-next { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 14px 16px; border: 0; border-radius: 16px; background: var(--blue); color: #fff; text-align: left; font: inherit; cursor: pointer; }
+html body .omr-next span { font-size: 12.5px; font-weight: 700; opacity: .8; }
+html body .omr-next b { font-size: 16px; font-weight: 700; }
+html body .omr-next small { font-size: 12.5px; opacity: .8; }
+html body .omr-chapter { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line, rgba(60, 60, 67, .12)); }
+html body .omr-chapter__head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+html body .omr-chapter__head b { font-size: 14.5px; font-weight: 700; }
+html body .omr-chapter__head span { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+html body .omr-chapter.is-weak .omr-chapter__head span { color: #e8590c; font-weight: 700; }
+html body .omr-bar { display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--blue) var(--p), var(--surface-2) var(--p)); }
+html body .omr-chapter.is-weak .omr-bar { background: linear-gradient(90deg, #f08c2e var(--p), var(--surface-2) var(--p)); }
+html body .omr-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+html body .omr-day { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; border: 0; border-radius: 12px; background: var(--surface-2); color: inherit; font: inherit; cursor: pointer; }
+html body .omr-day b { font-size: 13.5px; font-weight: 650; }
+html body .omr-day small { font-size: 11px; color: var(--muted); }
+html body .omr-day.is-good { background: color-mix(in srgb, #2f9e44 14%, var(--surface)); }
+html body .omr-day.is-ok { background: color-mix(in srgb, #f59f00 16%, var(--surface)); }
+html body .omr-day.is-low { background: color-mix(in srgb, #e03131 13%, var(--surface)); }
+html body .omr-day.is-next { box-shadow: inset 0 0 0 1.5px var(--blue); }
+html body .omr-edit { align-self: center; display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }
+html body .omr-head { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 8px; }
+html body .omr-head b { font-size: 16px; font-weight: 700; text-align: center; }
+html body .omr-head > span { min-width: 36px; text-align: right; font-size: 15px; font-weight: 600; color: var(--blue); font-variant-numeric: tabular-nums; }
+html body .omr-sheet-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+html body .omr-sheet-rows li { display: grid; grid-template-columns: 30px repeat(5, minmax(0, 1fr)); align-items: center; gap: 6px; padding: 5px 0; border-top: 1px solid var(--line, rgba(60, 60, 67, .08)); }
+html body .omr-sheet-rows li:nth-child(5n) { border-bottom: 1px solid var(--line, rgba(60, 60, 67, .18)); }
+html body .omr-sheet-rows li > span { font-size: 14px; font-weight: 700; color: var(--muted); text-align: center; }
+html body .omr-sheet-rows button { justify-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--blue) 35%, transparent); background: none; color: var(--blue); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background .12s ease, transform .12s ease; }
+html body .omr-sheet-rows button[aria-pressed=true] { background: var(--blue); border-color: var(--blue); color: #fff; }
+html body .omr-sheet-rows button:active { transform: scale(.9); }
+html body .omr-submit { position: sticky; bottom: 0; min-height: 50px; }
+html body .omr-score { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; }
+html body .omr-score b { font-size: 48px; font-weight: 750; letter-spacing: -.03em; line-height: 1; }
+html body .omr-score span { font-size: 13.5px; color: var(--muted); }
+html body .omr-review { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+html body .omr-review li { display: flex; align-items: baseline; justify-content: center; gap: 5px; padding: 8px 4px; border-radius: 10px; background: var(--surface-2); font-size: 14px; }
+html body .omr-review li span { font-size: 11.5px; color: var(--muted); }
+html body .omr-review li.no { background: color-mix(in srgb, #e03131 12%, var(--surface)); }
+html body .omr-review li.no b { color: #e03131; text-decoration: line-through; }
+html body .omr-review li em { font-style: normal; font-weight: 700; color: #2f9e44; }
+html body .omr-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+html body .omr-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.6; min-height: 240px; }
+html body .omr-err { margin: 0; color: #e03131; font-size: 13px; }
+html body .omr-insights { display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 16px; background: var(--surface-2); }
+html body .omr-insights h4 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+html body .omr-trend { display: flex; align-items: flex-end; gap: 2px; height: 56px; }
+html body .omr-trend i { flex: 1; min-width: 2px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--ink, #222) 12%, transparent); }
+html body .omr-trend i.is-good { background: #40c057; } html body .omr-trend i.is-ok { background: #fab005; } html body .omr-trend i.is-low { background: #fa5252; }
+html body .omr-bands { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+html body .omr-bands > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--surface); }
+html body .omr-bands span { font-size: 11.5px; color: var(--muted); } html body .omr-bands b { font-size: 16px; font-weight: 700; }
+html body .omr-facts { display: flex; flex-direction: column; gap: 6px; }
+html body .omr-facts > div { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; } html body .omr-facts span { color: var(--muted); } html body .omr-facts b { font-weight: 650; text-align: right; }
+html body .omr-redo { display: flex; flex-wrap: wrap; gap: 6px; }
+html body .omr-recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+html body .omr-recent li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; font-size: 13.5px; }
+html body .omr-recent small { color: var(--muted); font-size: 12px; }
+html body .omr-upload { width: 100%; }

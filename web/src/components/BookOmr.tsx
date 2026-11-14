@@ -1,0 +1,235 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, FileUp, PencilLine, RotateCcw } from 'lucide-react';
+
+export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string };
+export type AnswerItem = { id: string; ord: number; chapter: string; label: string; answers: number[]; first: AnswerMark | null; last: AnswerMark | null; tries: number };
+export type AnswerChapter = { chapter: string; count: number; done: number; correct: number; total: number; seconds: number };
+export type AnswerData = { title: string; preset: boolean; text: string; items: AnswerItem[]; chapters: AnswerChapter[] };
+export type AnswerApi = {
+  keys: () => Promise<AnswerData>;
+  mark: (keyId: string, answers: number[], seconds: number) => Promise<AnswerMark & { key: number[] }>;
+  save?: (text: string) => Promise<AnswerData>;
+  readPdf?: (base64: string) => Promise<{ text: string }>;
+};
+
+const CIRCLE = ['', '①', '②', '③', '④', '⑤'];
+const pct = (c: number, t: number) => (t ? Math.round((c / t) * 100) : 0);
+const perQ = (sec: number, n: number) => {
+  if (!n || !sec) return '';
+  const s = Math.round(sec / n);
+  return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`;
+};
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const dur = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}` : `${s}초`);
+const tone = (m: AnswerMark | null) => (!m ? '' : pct(m.correct, m.total) >= 90 ? ' is-good' : pct(m.correct, m.total) >= 70 ? ' is-ok' : ' is-low');
+
+/** A workbook's 회차 list, the OMR for one 회차, its result, and how each chapter is going. */
+export function BookOmr({ api, onChange }: { api: AnswerApi; onChange?: () => void }) {
+  const [data, setData] = useState<AnswerData | null>(null);
+  const [error, setError] = useState('');
+  const [view, setView] = useState<{ kind: 'list' } | { kind: 'sheet'; item: AnswerItem; only?: number[] } | { kind: 'result'; item: AnswerItem; mark: AnswerMark & { key: number[] } } | { kind: 'edit' }>({ kind: 'list' });
+  const load = () => api.keys().then(setData).catch((e: Error) => setError(e.message));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, []);
+
+  if (error) return <p className="omr-empty">{error}</p>;
+  if (!data) return <p className="omr-empty">불러오는 중</p>;
+  if (view.kind === 'edit' && api.save) return <KeyEditor text={data.text} readPdf={api.readPdf} onBack={() => setView({ kind: 'list' })} onSave={async (t) => { const d = await api.save!(t); setData(d); setView({ kind: 'list' }); }} />;
+  if (view.kind === 'sheet') {
+    return (
+      <Sheet item={view.item} only={view.only} onBack={() => setView({ kind: 'list' })} onSubmit={async (answers, seconds) => {
+        const mark = await api.mark(view.item.id, answers, seconds);
+        setView({ kind: 'result', item: view.item, mark });
+        onChange?.();
+        void load();
+      }} />
+    );
+  }
+  if (view.kind === 'result') {
+    const { item, mark } = view;
+    const wrong = mark.key.map((a, i) => (mark.answers[i] !== a ? i : -1)).filter((i) => i >= 0);
+    return (
+      <div className="omr">
+        <div className="omr-head"><button className="icon-btn sm" onClick={() => setView({ kind: 'list' })} aria-label="목록"><ChevronLeft /></button><b>{item.label}</b><span /></div>
+        <div className="omr-score">
+          <b className="num">{mark.correct}<small>/{mark.total}</small></b>
+          <span>{dur(mark.seconds)} · 문항당 {perQ(mark.seconds, mark.total) || '-'}</span>
+        </div>
+        <ol className="omr-review">
+          {mark.key.map((a, i) => (
+            <li key={i} className={mark.answers[i] === a ? 'ok' : 'no'}>
+              <span className="num">{i + 1}</span>
+              <b>{mark.answers[i] ? CIRCLE[mark.answers[i]] ?? mark.answers[i] : '-'}</b>
+              {mark.answers[i] !== a && <em>{CIRCLE[a] ?? a}</em>}
+            </li>
+          ))}
+        </ol>
+        <div className="omr-actions">
+          {wrong.length > 0 && <button className="btn" onClick={() => setView({ kind: 'sheet', item, only: wrong })}><RotateCcw size={16} /> 틀린 {wrong.length}문제 다시</button>}
+          <button className="btn btn-primary" onClick={() => setView({ kind: 'list' })}>목록</button>
+        </div>
+      </div>
+    );
+  }
+
+  const done = data.items.filter((i) => i.first);
+  const allC = done.reduce((n, i) => n + (i.first?.correct ?? 0), 0);
+  const allT = done.reduce((n, i) => n + (i.first?.total ?? 0), 0);
+  const allS = done.reduce((n, i) => n + (i.first?.seconds ?? 0), 0);
+  const next = data.items.find((i) => !i.first);
+  const graded = data.chapters.filter((c) => c.total);
+  const weak = graded.length > 1 ? graded.reduce((w, c) => (pct(c.correct, c.total) < pct(w.correct, w.total) ? c : w)) : null;
+
+  if (!data.items.length) {
+    return (
+      <div className="omr">
+        <p className="omr-empty">정답이 아직 없어요</p>
+        {api.save && <button className="btn btn-primary" onClick={() => setView({ kind: 'edit' })}><PencilLine size={16} /> 정답 넣기</button>}
+      </div>
+    );
+  }
+  return (
+    <div className="omr">
+      <div className="omr-summary">
+        <div><span>정답률</span><b className="num">{allT ? `${pct(allC, allT)}%` : '-'}</b></div>
+        <div><span>푼 회차</span><b className="num">{done.length}<small>/{data.items.length}</small></b></div>
+        <div><span>문항당</span><b className="num">{perQ(allS, allT) || '-'}</b></div>
+      </div>
+      {next && <button className="omr-next" onClick={() => setView({ kind: 'sheet', item: next })}><span>다음</span><b>{next.chapter ? `${next.chapter.split(' ')[0]} · ` : ''}{next.label}</b><small>{next.answers.length}문항</small></button>}
+      <Insights items={data.items} onOpen={(item, only) => setView({ kind: 'sheet', item, only })} />
+      {data.chapters.map((c) => (
+        <section key={c.chapter} className={`omr-chapter${weak && weak.chapter === c.chapter ? ' is-weak' : ''}`}>
+          <div className="omr-chapter__head">
+            <b>{c.chapter || '전체'}</b>
+            <span className="num">{c.total ? `${pct(c.correct, c.total)}%` : ''}{c.total ? ` · ${perQ(c.seconds, c.total)}` : ''}</span>
+          </div>
+          {c.total > 0 && <i className="omr-bar" style={{ '--p': `${pct(c.correct, c.total)}%` } as React.CSSProperties} />}
+          <div className="omr-days">
+            {data.items.filter((i) => i.chapter === c.chapter).map((i) => (
+              <button key={i.id} className={`omr-day${tone(i.last)}${next?.id === i.id ? ' is-next' : ''}`} onClick={() => setView({ kind: 'sheet', item: i })}>
+                <b>{i.label.replace(/째$/, '')}</b>
+                <small className="num">{i.last ? `${i.last.correct}/${i.last.total}` : `${i.answers.length}문항`}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      {api.save && <button className="link-btn omr-edit" onClick={() => setView({ kind: 'edit' })}><PencilLine size={14} /> 정답 고치기</button>}
+    </div>
+  );
+}
+
+function Sheet({ item, only, onBack, onSubmit }: { item: AnswerItem; only?: number[]; onBack: () => void; onSubmit: (answers: number[], seconds: number) => Promise<void> }) {
+  const n = item.answers.length;
+  const [marks, setMarks] = useState<number[]>(() => (only ? item.answers.map((a, i) => (only.includes(i) ? 0 : a)) : Array(n).fill(0)));
+  const started = useRef(Date.now());
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const shown = useMemo(() => (only ? only : item.answers.map((_, i) => i)), [only, item.answers]);
+  const filled = shown.filter((i) => marks[i]).length;
+  const sec = Math.round((now - started.current) / 1000);
+  const pick = (i: number, v: number) => { navigator.vibrate?.(8); setMarks((m) => m.map((x, j) => (j === i ? (x === v ? 0 : v) : x))); };
+  return (
+    <div className="omr">
+      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''}</b><span className="num">{mmss(sec)}</span></div>
+      <ol className="omr-sheet-rows">
+        {shown.map((i) => (
+          <li key={i}>
+            <span className="num">{i + 1}</span>
+            {[1, 2, 3, 4, 5].map((v) => (
+              <button key={v} type="button" aria-pressed={marks[i] === v} aria-label={`${i + 1}번 ${v}`} onClick={() => pick(i, v)}>{v}</button>
+            ))}
+          </li>
+        ))}
+      </ol>
+      <button className="btn btn-primary omr-submit" disabled={!filled || busy} onClick={async () => { setBusy(true); try { await onSubmit(marks, sec); } finally { setBusy(false); } }}>
+        채점{filled < shown.length ? ` · ${shown.length - filled}문항 비움` : ''}
+      </button>
+    </div>
+  );
+}
+
+function KeyEditor({ text, readPdf, onBack, onSave }: { text: string; readPdf?: AnswerApi['readPdf']; onBack: () => void; onSave: (t: string) => Promise<void> }) {
+  const [t, setT] = useState(text);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  async function upload(f: File) {
+    setErr('');
+    if (f.size > 8 * 1024 * 1024) { setErr('PDF는 8MB까지 올릴 수 있어요.'); return; }
+    setBusy(true);
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      const r = await readPdf!(btoa(bin));
+      setT(r.text);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); if (file.current) file.current.value = ''; }
+  }
+  return (
+    <div className="omr">
+      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>정답</b><span /></div>
+      {readPdf && (
+        <>
+          <input ref={file} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
+          <button type="button" className="btn omr-upload" disabled={busy} onClick={() => file.current?.click()}><FileUp size={16} /> 답지 PDF 올리기</button>
+        </>
+      )}
+      <textarea className="input omr-key" value={t} onChange={(e) => setT(e.target.value)} spellCheck={false} placeholder={'## 1단원\n1회: 53123\n2회: 41255'} rows={14} />
+      {err && <p className="omr-err">{err}</p>}
+      <button className="btn btn-primary" disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await onSave(t); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>저장</button>
+    </div>
+  );
+}
+
+/** What the sheets say beyond the totals: the run of 회차, where it is slow, what is left to redo, what changed on a redo. */
+function Insights({ items, onOpen }: { items: AnswerItem[]; onOpen: (item: AnswerItem, only?: number[]) => void }) {
+  const done = items.filter((i) => i.first);
+  if (!done.length) return null;
+  const wrongOf = (i: AnswerItem) => (i.last ? i.answers.map((a, j) => (i.last!.answers[j] !== a ? j : -1)).filter((j) => j >= 0) : []);
+  const redo = done.filter((i) => wrongOf(i).length);
+  const slow = [...done].filter((i) => i.first!.seconds).sort((a, b) => b.first!.seconds / b.first!.total - a.first!.seconds / a.first!.total)[0];
+  const retried = done.filter((i) => i.tries > 1);
+  const firstAcc = pct(retried.reduce((n, i) => n + i.first!.correct, 0), retried.reduce((n, i) => n + i.first!.total, 0));
+  const lastAcc = pct(retried.reduce((n, i) => n + i.last!.correct, 0), retried.reduce((n, i) => n + i.last!.total, 0));
+  // By where a question sits in the 회차: the later questions are usually the harder passages.
+  const bands = [[0, 4], [5, 9], [10, 99]].map(([a, b]) => {
+    let c = 0, t = 0;
+    for (const i of done) for (let j = a; j <= Math.min(b, i.answers.length - 1); j++) { t += 1; if (i.first!.answers[j] === i.answers[j]) c += 1; }
+    return { name: b === 99 ? `${a + 1}번~` : `${a + 1}~${b + 1}번`, c, t };
+  }).filter((x) => x.t);
+  const recent = [...done].sort((a, b) => Date.parse(b.last!.created_at) - Date.parse(a.last!.created_at)).slice(0, 4);
+  return (
+    <div className="omr-insights">
+      <section>
+        <h4>회차별 정답률</h4>
+        <div className="omr-trend" role="img" aria-label="회차별 첫 풀이 정답률">
+          {items.map((i) => <i key={i.id} title={`${i.label} ${i.first ? pct(i.first.correct, i.first.total) + '%' : ''}`} className={tone(i.first)} style={{ height: i.first ? `${Math.max(6, pct(i.first.correct, i.first.total))}%` : '3px' }} />)}
+        </div>
+      </section>
+      {bands.length > 1 && (
+        <section>
+          <h4>번호대별 정답률</h4>
+          <div className="omr-bands">{bands.map((b) => <div key={b.name}><span>{b.name}</span><b className="num">{pct(b.c, b.t)}%</b></div>)}</div>
+        </section>
+      )}
+      <div className="omr-facts">
+        {slow && <div><span>가장 오래 걸린 회차</span><b>{slow.label} · 문항당 {perQ(slow.first!.seconds, slow.first!.total)}</b></div>}
+        {retried.length > 0 && <div><span>다시 풀어서</span><b className="num">{firstAcc}% → {lastAcc}%</b></div>}
+      </div>
+      {redo.length > 0 && (
+        <section>
+          <h4>오답 남은 회차 {redo.length}</h4>
+          <div className="omr-redo">{redo.map((i) => <button key={i.id} className="btn btn-sm" onClick={() => onOpen(i, wrongOf(i))}>{i.label} · {wrongOf(i).length}</button>)}</div>
+        </section>
+      )}
+      <section>
+        <h4>최근 기록</h4>
+        <ul className="omr-recent">
+          {recent.map((i) => <li key={i.id}><span>{i.label}</span><b className="num">{i.last!.correct}/{i.last!.total}</b><small className="num">{dur(i.last!.seconds)} · {new Date(i.last!.created_at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' })}</small></li>)}
+        </ul>
+      </section>
+    </div>
+  );
+}

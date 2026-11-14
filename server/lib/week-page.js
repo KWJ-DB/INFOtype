@@ -234,14 +234,14 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .grid .h.sel b{background:var(--ink);color:var(--card)}.grid .h.today.sel b{background:#2f62ea;color:#fff;padding:1px 6px}
 .grid .h b{display:block;width:max-content;margin-left:auto;margin-right:auto}
 header{position:relative;padding-right:52px!important}.flip-open{position:absolute;top:0;right:2px;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--accent);-webkit-tap-highlight-color:transparent}.flip-open svg{width:20px;height:20px}.flip-open:active{transform:scale(.92)}
-.flip{position:fixed;inset:0;z-index:40;display:grid;place-items:end center;background:rgba(10,14,30,.35)}.flip[hidden]{display:none}
-.flip-in{width:100%;max-width:520px;padding:20px 20px calc(24px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;background:var(--card);display:flex;flex-direction:column;gap:18px;animation:flipup .32s cubic-bezier(.32,.72,0,1)}
+.flip{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:rgba(10,14,30,.35)}.flip[hidden]{display:none}
+.flip-in{box-sizing:border-box;width:100%;min-width:0;max-width:520px;padding:20px 20px calc(24px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;background:var(--card);display:flex;flex-direction:column;gap:18px;animation:flipup .32s cubic-bezier(.32,.72,0,1)}
 @keyframes flipup{from{transform:translateY(40px);opacity:0}}
 .flip-top{display:flex;align-items:center;justify-content:space-between}.flip-top span{font-size:14px;font-weight:700;color:var(--muted)}.flip.run .flip-top span{color:var(--accent)}
 .flip-top button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}.flip-top svg{width:16px;height:16px}
 .flip-time{font-size:64px;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
 .flip.run .flip-time{color:var(--accent)}
-.flip-book{margin:0;text-align:center;font-size:17px;font-weight:650;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.flip-book:empty{display:none}
+.flip-book{margin:0;text-align:center;font-size:16px;font-weight:650;letter-spacing:-.02em;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.flip-book:empty{display:none}
 .flip-end{min-height:52px;border:0;border-radius:16px;background:var(--accent);color:#fff;font:inherit;font-size:16px;font-weight:700}.flip-end:disabled{opacity:.35}
 @media (prefers-reduced-motion:reduce){.flip-in{animation:none}}
 </style></head><body><main>
@@ -313,9 +313,11 @@ function set(paused){if(!A||sent===paused)return;sent=paused;if(navigator.vibrat
  if(paused)A.paused_at=new Date().toISOString();else if(A.paused_at){A.paused_seconds=(A.paused_seconds||0)+Math.round((Date.now()-Date.parse(A.paused_at))/1000);A.paused_at=null;}paint();
  api({action:'pause',paused:paused}).then(function(r){if(r&&'active' in r){A=r.active;paint();}});}
 function orient(e){if(e.beta==null)return;var down=Math.abs(e.beta)>150&&Math.abs(e.gamma||0)<30;if(want===down)return;want=down;clearTimeout(wait);wait=setTimeout(function(){set(!down)},700);}
-var on=false;function listen(){if(on)return;on=true;window.addEventListener('deviceorientation',orient);}
+var on=false;function listen(){if(on)return;on=true;window.removeEventListener('deviceorientation',probe);window.addEventListener('deviceorientation',orient);}
+// If this site was allowed before, events already come without asking: then the question is never shown again.
+function probe(e){if(e.beta!=null)listen();}window.addEventListener('deviceorientation',probe);
 function open(){root.hidden=false;sent=null;want=null;load().then(function(){sent=A?!!A.paused_at:null;});timer=setInterval(paint,1000);
- var D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==='function'){D.requestPermission().then(function(r){if(r==='granted')listen();}).catch(function(){});}else if(D)listen();}
+ if(on)return;var D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==='function'){D.requestPermission().then(function(r){if(r==='granted')listen();}).catch(function(){});}else if(D)listen();}
 function close(){root.hidden=true;clearInterval(timer);}
 $('flipOpen').addEventListener('click',open);$('flipClose').addEventListener('click',close);root.addEventListener('click',function(e){if(e.target===root)close();});
 $('flipEnd').addEventListener('click',function(){close();var t=document.querySelector('.tabs a[data-tab=scan]');if(t)t.click();});

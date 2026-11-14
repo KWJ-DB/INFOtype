@@ -1,4 +1,5 @@
 // @ts-check
+import { answerActions } from '../lib/answerKeys.js';
 import { Router } from 'express';
 import { exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
@@ -1262,6 +1263,16 @@ router.post('/:id/link-tasks', async (req, res) => {
   res.json({ linked: await linkExistingTasks(req.session.userId, req.params.id) });
 });
 
+router.get('/:id/answers', async (req, res) => { res.json(await answerActions.keys(req.session.userId, req.params.id)); });
+router.put('/:id/answers', async (req, res) => { res.json(await answerActions.save(req.session.userId, req.params.id, req.body?.text)); });
+router.post('/:id/answers/pdf', async (req, res) => {
+  const b64 = String(req.body?.data || '');
+  if (!b64 || b64.length > 11_000_000) throw badRequest('PDF는 8MB까지 올릴 수 있어요.');
+  const { keyTextFromPdf } = await import('../lib/answerKeys.js');
+  res.json({ text: await keyTextFromPdf(new Uint8Array(Buffer.from(b64, 'base64'))) });
+});
+router.post('/:id/answers/:key/mark', async (req, res) => { res.status(201).json(await answerActions.mark(req.session.userId, req.params.id, req.params.key, req.body?.answers, req.body?.seconds)); });
+router.delete('/answer-marks/:mark', async (req, res) => { res.json(await answerActions.unmark(req.session.userId, req.params.mark)); });
 router.get('/:id/units', async (req, res) => { res.json(await scanActions.units(req.session.userId, req.params.id)); });
 router.get('/:id/insight', async (req, res) => { res.json(await scanActions.insight(req.session.userId, req.params.id)); });
 

@@ -1,3 +1,4 @@
+import { BookOmr, type AnswerData, type AnswerMark } from '../components/BookOmr';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchField } from 'glisse';
 import { Link } from 'react-router-dom';
@@ -6,7 +7,7 @@ import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
 import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
-import { Skeleton, useAction, useToast } from '../components/ui';
+import { Dialog, Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { BURST_MS, scanBurst } from '../components/ScanBurst';
 import { MorphLabel } from '../components/MorphButton';
@@ -59,6 +60,8 @@ type Client = {
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string; ranges?: { from: number | null; to: number }[] }) => Promise<{ title: string; nth: number }>;
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' | 'assign' }) => Promise<unknown>;
   resolve: (code: string, opts: { autostart?: boolean; skipSupply?: boolean }) => Promise<Resolved>;
+  answers: (id: string) => Promise<AnswerData>;
+  answerMark: (id: string, key: string, answers: number[], seconds: number) => Promise<AnswerMark & { key: number[] }>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null; material_range?: string | null; completed?: boolean };
 type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean; no_homework?: boolean };
@@ -96,6 +99,8 @@ function makeClient(token?: string): Client {
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
       animation: (event) => post('/api/animations', event),
       resolve: (code, o) => post<Resolved>('/api/materials/resolve', { code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
+      answers: (id) => get<AnswerData>(`/api/materials/${id}/answers`),
+      answerMark: (id, key, answers, seconds) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds }),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -133,6 +138,8 @@ function makeClient(token?: string): Client {
     assign: (id, body) => call({ action: 'assign', id, ...body }),
     animation: (event) => call({ action: 'animation', ...event }),
     resolve: (code, o) => call<Resolved>({ action: 'resolve', code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
+    answers: (id) => call<AnswerData>({ action: 'answers', id }),
+    answerMark: (id, key, answers, seconds) => call({ action: 'answer-mark', id, key, answers, seconds }),
   };
 }
 /** What one scanned code turned out to be, in a single answer from the server. */
@@ -509,6 +516,9 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const left = Math.max(0, limit * 60 - (exam ? examElapsed : sec));
   const fmt = (n: number) => `${Math.floor(n / 3600) ? `${Math.floor(n / 3600)}:` : ''}${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
+  const [omr, setOmr] = useState(false);
+  const { data: answerData } = useQuery({ queryKey: ['material-answers', active.material_id], queryFn: () => client.answers(active.material_id), enabled: active.kind === 'book', staleTime: 60_000 });
+  const hasKey = Boolean(answerData?.items.length);
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => client.units(active.material_id) });
   const [focus, setFocus] = useState(autoFocus);
   const [picked, setPicked] = useState<string[]>([]);
@@ -585,6 +595,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
         <div className="run-dial__in"><small>{limit ? '남은 시간' : '공부한 시간'}</small><b>{limit ? fmt(left) : clock}</b>{limit ? <small>제한 {limit}분</small> : null}</div>
       {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
       </div>
+      {hasKey && <button className="btn btn-block" onClick={() => setOmr(true)}>OMR 채점</button>}
+      {omr && <Dialog title={`${active.title} 채점`} onClose={() => setOmr(false)}><BookOmr api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} /></Dialog>}
       {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}
       {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} />}
