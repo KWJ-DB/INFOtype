@@ -3059,3 +3059,20 @@ html body .book-stats__pick { display: flex; gap: 6px; overflow-x: auto; scrollb
 html body .book-stats__pick::-webkit-scrollbar { display: none; }
 html body .book-stats__pick button { flex: none; max-width: 220px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--surface-2); color: inherit; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 html body .book-stats__pick button[aria-selected=true] { background: var(--blue); color: #fff; }
+html body .omr-day:disabled { cursor: default; opacity: .55; }
+
+/* OMR sheet, softer: each question a rounded row, big round bubbles, a filled row settles back. */
+html body .omr-sheet-rows { gap: 6px; }
+html body .omr-sheet-rows li, html body .omr-sheet-rows li:nth-child(5n) { grid-template-columns: 34px repeat(5, minmax(0, 1fr)); padding: 6px 8px; border: 0; border-radius: 22px; background: var(--surface-2); transition: background .2s ease; }
+html body .omr-sheet-rows li.is-done { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); }
+html body .omr-sheet-rows li:nth-child(5n) { margin-bottom: 6px; }
+html body .omr-sheet-rows li > span { font-size: 15px; color: var(--ink, #222); opacity: .55; }
+html body .omr-sheet-rows button { width: 46px; height: 46px; border: 0; background: var(--surface); color: color-mix(in srgb, var(--ink, #222) 60%, transparent); font-size: 16px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink, #222) 10%, transparent); transition: background .15s ease, color .15s ease, transform .15s cubic-bezier(.3, 1.6, .5, 1); }
+html body .omr-sheet-rows button[aria-pressed=true] { background: var(--blue); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--blue) 35%, transparent); transform: scale(1.06); }
+html body .omr-sheet-rows button:active { transform: scale(.88); }
+html body .omr-head b small { margin-left: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+html body .omr-submit { border-radius: 99px !important; min-height: 54px; box-shadow: 0 8px 22px color-mix(in srgb, var(--blue) 30%, transparent); }
+html body .omr-day { border-radius: 16px; }
+html body .omr-review li { border-radius: 14px; }
+@media (max-width: 380px) { html body .omr-sheet-rows button { width: 40px; height: 40px; } }
+@media (prefers-reduced-motion: reduce) { html body .omr-sheet-rows button { transition: none; } }

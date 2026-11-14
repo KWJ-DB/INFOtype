@@ -24,7 +24,10 @@ const dur = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s 
 const tone = (m: AnswerMark | null) => (!m ? '' : pct(m.correct, m.total) >= 90 ? ' is-good' : pct(m.correct, m.total) >= 70 ? ' is-ok' : ' is-low');
 
 /** A workbook's 회차 list, the OMR for one 회차, its result, and how each chapter is going. */
-export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi; onChange?: () => void; autoNext?: boolean; onFinish?: () => void }) {
+/** "첫날" is 1; otherwise the first number in the label ("12일째" → 12, "3회" → 3). */
+export const labelNum = (label: string) => (/^첫/.test(label) ? 1 : Number((/\d+/.exec(label) ?? ['0'])[0]));
+
+export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: { api: AnswerApi; onChange?: () => void; autoNext?: boolean; want?: number[]; onFinish?: () => void; readOnly?: boolean }) {
   const [data, setData] = useState<AnswerData | null>(null);
   const [error, setError] = useState('');
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'sheet'; item: AnswerItem; only?: number[] } | { kind: 'result'; item: AnswerItem; mark: AnswerMark & { key: number[] } } | { kind: 'edit' }>({ kind: 'list' });
@@ -36,9 +39,11 @@ export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi;
   useEffect(() => {
     if (!autoNext || opened.current || !data) return;
     opened.current = true;
-    const next = data.items.find((i) => !i.first);
-    if (next) setView({ kind: 'sheet', item: next });
+    // The 회차 this sitting covered, when the book counts by 회차; otherwise the first one not done yet.
+    const first = queueOf(data)[0] ?? data.items.find((i) => !i.first);
+    if (first) setView({ kind: 'sheet', item: first });
   }, [autoNext, data]);
+  const queueOf = (d: AnswerData) => (want?.length ? d.items.filter((i) => want.includes(labelNum(i.label))) : []);
 
   if (error) return <p className="omr-empty">{error}</p>;
   if (!data) return <p className="omr-empty">불러오는 중</p>;
@@ -73,7 +78,12 @@ export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi;
           ))}
         </ol>
         <div className="omr-actions">
-          {wrong.length > 0 && <button className="btn" onClick={() => setView({ kind: 'sheet', item, only: wrong })}><RotateCcw size={16} /> 틀린 {wrong.length}문제 다시</button>}
+          {wrong.length > 0 && !readOnly && <button className="btn" onClick={() => setView({ kind: 'sheet', item, only: wrong })}><RotateCcw size={16} /> 틀린 {wrong.length}문제 다시</button>}
+          {(() => {
+            const q = data ? queueOf(data) : [];
+            const after = q[q.findIndex((i) => i.id === item.id) + 1];
+            return after && !readOnly ? <button className="btn" onClick={() => setView({ kind: 'sheet', item: after })}>다음 {after.label}</button> : null;
+          })()}
           <button className="btn btn-primary" onClick={() => (onFinish ? onFinish() : setView({ kind: 'list' }))}>{onFinish ? '공부 끝내기' : '목록'}</button>
         </div>
       </div>
@@ -91,8 +101,8 @@ export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi;
   if (!data.items.length) {
     return (
       <div className="omr">
-        <p className="omr-empty">정답이 아직 없어요</p>
-        {api.save && <button className="btn btn-primary" onClick={() => setView({ kind: 'edit' })}><PencilLine size={16} /> 정답 넣기</button>}
+        <p className="omr-empty">{readOnly ? '채점 기록이 없어요' : '정답이 아직 없어요'}</p>
+        {api.save && !readOnly && <button className="btn btn-primary" onClick={() => setView({ kind: 'edit' })}><PencilLine size={16} /> 정답 넣기</button>}
       </div>
     );
   }
@@ -103,8 +113,8 @@ export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi;
         <div><span>푼 회차</span><b className="num">{done.length}<small>/{data.items.length}</small></b></div>
         <div><span>문항당</span><b className="num">{perQ(allS, allT) || '-'}</b></div>
       </div>
-      {next && <button className="omr-next" onClick={() => setView({ kind: 'sheet', item: next })}><span>다음</span><b>{next.chapter ? `${next.chapter.split(' ')[0]} · ` : ''}{next.label}</b><small>{next.answers.length}문항</small></button>}
-      <Insights items={data.items} onOpen={(item, only) => setView({ kind: 'sheet', item, only })} />
+      {next && !readOnly && <button className="omr-next" onClick={() => setView({ kind: 'sheet', item: next })}><span>다음</span><b>{next.chapter ? `${next.chapter.split(' ')[0]} · ` : ''}{next.label}</b><small>{next.answers.length}문항</small></button>}
+      <Insights items={data.items} readOnly={readOnly} onOpen={(item, only) => setView({ kind: 'sheet', item, only })} />
       {data.chapters.map((c) => (
         <section key={c.chapter} className={`omr-chapter${weak && weak.chapter === c.chapter ? ' is-weak' : ''}`}>
           <div className="omr-chapter__head">
@@ -114,7 +124,7 @@ export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi;
           {c.total > 0 && <i className="omr-bar" style={{ '--p': `${pct(c.correct, c.total)}%` } as React.CSSProperties} />}
           <div className="omr-days">
             {data.items.filter((i) => i.chapter === c.chapter).map((i) => (
-              <button key={i.id} className={`omr-day${tone(i.last)}${next?.id === i.id ? ' is-next' : ''}`} onClick={() => setView({ kind: 'sheet', item: i })}>
+              <button key={i.id} className={`omr-day${tone(i.last)}${next?.id === i.id && !readOnly ? ' is-next' : ''}`} disabled={readOnly && !i.last} onClick={() => (readOnly ? i.last && setView({ kind: 'result', item: i, mark: { ...i.last, key: i.answers } }) : setView({ kind: 'sheet', item: i }))}>
                 <b>{i.label.replace(/째$/, '')}</b>
                 <small className="num">{i.last ? `${i.last.correct}/${i.last.total}` : `${i.answers.length}문항`}</small>
               </button>
@@ -122,7 +132,7 @@ export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi;
           </div>
         </section>
       ))}
-      {api.save && <button className="link-btn omr-edit" onClick={() => setView({ kind: 'edit' })}><PencilLine size={14} /> 정답 고치기</button>}
+      {api.save && !readOnly && <button className="link-btn omr-edit" onClick={() => setView({ kind: 'edit' })}><PencilLine size={14} /> 정답 고치기</button>}
     </div>
   );
 }
@@ -137,13 +147,24 @@ function Sheet({ item, only, onBack, onSubmit }: { item: AnswerItem; only?: numb
   const shown = useMemo(() => (only ? only : item.answers.map((_, i) => i)), [only, item.answers]);
   const filled = shown.filter((i) => marks[i]).length;
   const sec = Math.round((now - started.current) / 1000);
-  const pick = (i: number, v: number) => { navigator.vibrate?.(8); setMarks((m) => m.map((x, j) => (j === i ? (x === v ? 0 : v) : x))); };
+  const rows = useRef<HTMLOListElement>(null);
+  const pick = (i: number, v: number) => {
+    navigator.vibrate?.(8);
+    const was = marks[i];
+    setMarks((m) => m.map((x, j) => (j === i ? (x === v ? 0 : v) : x)));
+    // Marking a blank question moves on to the next blank one.
+    if (!was) {
+      const k = shown.findIndex((q) => q === i);
+      const nextBlank = shown.slice(k + 1).find((q) => !marks[q]);
+      if (nextBlank != null) requestAnimationFrame(() => rows.current?.querySelector<HTMLElement>(`[data-q="${nextBlank}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    }
+  };
   return (
     <div className="omr">
-      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''}</b><span className="num">{mmss(sec)}</span></div>
-      <ol className="omr-sheet-rows">
+      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''} <small className="num">{filled}/{shown.length}</small></b><span className="num">{mmss(sec)}</span></div>
+      <ol className="omr-sheet-rows" ref={rows}>
         {shown.map((i) => (
-          <li key={i}>
+          <li key={i} data-q={i} className={marks[i] ? 'is-done' : ''}>
             <span className="num">{i + 1}</span>
             {[1, 2, 3, 4, 5].map((v) => (
               <button key={v} type="button" aria-pressed={marks[i] === v} aria-label={`${i + 1}번 ${v}`} onClick={() => pick(i, v)}>{v}</button>
@@ -192,7 +213,7 @@ function KeyEditor({ text, readPdf, onBack, onSave }: { text: string; readPdf?: 
 }
 
 /** What the sheets say beyond the totals: the run of 회차, where it is slow, what is left to redo, what changed on a redo. */
-function Insights({ items, onOpen }: { items: AnswerItem[]; onOpen: (item: AnswerItem, only?: number[]) => void }) {
+function Insights({ items, onOpen, readOnly }: { items: AnswerItem[]; onOpen: (item: AnswerItem, only?: number[]) => void; readOnly?: boolean }) {
   const done = items.filter((i) => i.first);
   if (!done.length) return null;
   const wrongOf = (i: AnswerItem) => (i.last ? i.answers.map((a, j) => (i.last!.answers[j] !== a ? j : -1)).filter((j) => j >= 0) : []);
@@ -226,7 +247,7 @@ function Insights({ items, onOpen }: { items: AnswerItem[]; onOpen: (item: Answe
         {slow && <div><span>가장 오래 걸린 회차</span><b>{slow.label} · 문항당 {perQ(slow.first!.seconds, slow.first!.total)}</b></div>}
         {retried.length > 0 && <div><span>다시 풀어서</span><b className="num">{firstAcc}% → {lastAcc}%</b></div>}
       </div>
-      {redo.length > 0 && (
+      {redo.length > 0 && !readOnly && (
         <section>
           <h4>오답 남은 회차 {redo.length}</h4>
           <div className="omr-redo">{redo.map((i) => <button key={i.id} className="btn btn-sm" onClick={() => onOpen(i, wrongOf(i))}>{i.label} · {wrongOf(i).length}</button>)}</div>

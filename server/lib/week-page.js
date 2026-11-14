@@ -233,19 +233,8 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .grid .h b{display:inline-block;min-width:30px;margin-top:2px;padding:1px 6px;border-radius:9px;transition:background .18s ease,color .18s ease}
 .grid .h.sel b{background:var(--ink);color:var(--card)}.grid .h.today.sel b{background:#2f62ea;color:#fff;padding:1px 6px}
 .grid .h b{display:block;width:max-content;margin-left:auto;margin-right:auto}
-header{position:relative;padding-right:52px!important}.flip-open{position:absolute;top:0;right:2px;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--accent);-webkit-tap-highlight-color:transparent}.flip-open svg{width:20px;height:20px}.flip-open:active{transform:scale(.92)}
-.flip{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:rgba(10,14,30,.35)}.flip[hidden]{display:none}
-.flip-in{box-sizing:border-box;width:100%;min-width:0;max-width:520px;padding:20px 20px calc(24px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;background:var(--card);display:flex;flex-direction:column;gap:18px;animation:flipup .32s cubic-bezier(.32,.72,0,1)}
-@keyframes flipup{from{transform:translateY(40px);opacity:0}}
-.flip-top{display:flex;align-items:center;justify-content:space-between}.flip-top span{font-size:14px;font-weight:700;color:var(--muted)}.flip.run .flip-top span{color:var(--accent)}
-.flip-top button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}.flip-top svg{width:16px;height:16px}
-.flip-time{font-size:64px;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
-.flip.run .flip-time{color:var(--accent)}
-.flip-book{margin:0;text-align:center;font-size:16px;font-weight:650;letter-spacing:-.02em;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.flip-book:empty{display:none}
-.flip-end{min-height:52px;border:0;border-radius:16px;background:var(--accent);color:#fff;font:inherit;font-size:16px;font-weight:700}.flip-end:disabled{opacity:.35}
-@media (prefers-reduced-motion:reduce){.flip-in{animation:none}}
 </style></head><body><main>
-<header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div><button type="button" class="flip-open" id="flipOpen" aria-label="뒤집어서 공부"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M3 8a9 9 0 0 1 3-4M21 16a9 9 0 0 1-3 4"/></svg></button>
+<header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
 <section class="now" id="now" data-blocks="${esc(JSON.stringify(nowBlocks))}" data-tom="${tFirst ? esc(JSON.stringify({ t: brief(tFirst.title), s: tFirst.start, e: tFirst.end })) : ''}"><div class="lbl" id="n-lbl">오늘</div><div class="t" id="n-t">일정이 없어요</div><div class="sub"><b id="n-left"></b><span id="n-range"></span></div><div class="ring" aria-hidden="true"></div><div class="bar"><i id="n-bar"></i></div><div class="nexts" id="n-next"></div></section>
 ${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).length ? `<div class="chips">${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).map((/** @type {any} */ b) => `<span class="chip">${esc(brief(b.title))}</span>`).join('')}</div>` : ''}
@@ -261,12 +250,6 @@ ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul c
 </div>
 <footer>${esc(kstTime())} 기준</footer>
 </main>
-<div class="flip" id="flip" hidden><div class="flip-in">
-<div class="flip-top"><span id="flipState">대기</span><button type="button" id="flipClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<p class="flip-book" id="flipBook"></p>
-<b class="flip-time" id="flipTime">0:00:00</b>
-<button type="button" class="flip-end" id="flipEnd">책 찍기</button>
-</div></div>
 <div class="scan-pane" id="scanPane" hidden></div>
 <nav class="tabs" aria-label="아래 메뉴" data-on="week"><i class="lens" aria-hidden="true"></i>
 <a class="on" href="" aria-current="page" data-tab="week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>시간표</a>
@@ -278,7 +261,7 @@ function make(){if(frame)return;frame=document.createElement('iframe');frame.src
 var bar=document.querySelector('.tabs');function show(t){if(bar.dataset.on!==t){bar.dataset.on=t;bar.classList.remove('moving');void bar.offsetWidth;bar.classList.add('moving');}tabs.forEach(function(a){var on=a.dataset.tab===t;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
 if(t==='scan'){make();want=true;pane.hidden=false;requestAnimationFrame(function(){pane.classList.add('in');});document.body.classList.add('scanning');cam(true);}
 else{want=false;cam(false);pane.classList.remove('in');document.body.classList.remove('scanning');document.body.classList.remove('pane-overlay');setTimeout(function(){if(!pane.classList.contains('in'))pane.hidden=true;},320);}}
-tabs.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();show(a.dataset.tab);});});
+tabs.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();if(a.dataset.tab==='scan'){var D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==='function'&&!window.__motionAsked){window.__motionAsked=true;D.requestPermission().catch(function(){});}}show(a.dataset.tab);});});
 window.addEventListener('message',function(e){if(e.origin!==location.origin)return;var d=e.data;if(d==='infotype:week')show('week');if(d&&d.type==='infotype:ready')cam(want);if(d&&d.type==='infotype:overlay')document.body.classList.toggle('pane-overlay',!!d.open&&want);});
 var idle=window.requestIdleCallback||function(f){return setTimeout(f,1200);};idle(function(){pane.hidden=true;make();});
 document.addEventListener('visibilitychange',function(){if(document.hidden)cam(false);else if(want)cam(true);});
@@ -300,28 +283,5 @@ document.querySelectorAll('.grid .h[data-day]').forEach(function(h){h.addEventLi
 var warm=function(){try{fetch('/scan-prefetch.json').then(function(r){return r.ok?r.json():[]}).then(function(l){l.forEach(function(u,i){setTimeout(function(){fetch(u).catch(function(){})},i*40)})}).catch(function(){});
 var sl=document.querySelector('.tabs a[href*="/s/"]');if(sl){var tk=sl.getAttribute('href').split('/s/')[1];fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"active"}'}).catch(function(){});}}catch(e){}};
 if(document.readyState==='complete')setTimeout(warm,300);else addEventListener('load',function(){setTimeout(warm,300)});var loaded=Date.now();document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-loaded>5*60e3)location.reload();});})();
-</script><script>
-(function(){var root=document.getElementById('flip');if(!root)return;var tk=location.pathname.split('/').pop().replace(/\.week$/,'');
-var A=null,timer=null,want=null,sent=null,wait=null;var $=function(i){return document.getElementById(i)};
-function api(body){return fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
-function secs(){if(!A)return 0;var now=Date.now(),p=(A.paused_seconds||0)*1000;if(A.paused_at)p+=now-Date.parse(A.paused_at);return Math.max(0,now-Date.parse(A.started_at)-p)}
-function fmt(ms){var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+':'+(m<10?'0':'')+m+':'+(s%60<10?'0':'')+s%60}
-function paint(){$('flipTime').textContent=fmt(secs());var run=A&&!A.paused_at;root.classList.toggle('run',!!run);$('flipBook').textContent=A?A.title:'';
- $('flipState').textContent=!A?'찍은 책 없음':run?'공부 중':'멈춤';$('flipEnd').textContent=A?'끝내기':'책 찍기';}
-function load(){return api({action:'active'}).then(function(r){A=r||null;paint();})}
-function set(paused){if(!A||sent===paused)return;sent=paused;if(navigator.vibrate)navigator.vibrate(paused?[20,60,20]:30);
- if(paused)A.paused_at=new Date().toISOString();else if(A.paused_at){A.paused_seconds=(A.paused_seconds||0)+Math.round((Date.now()-Date.parse(A.paused_at))/1000);A.paused_at=null;}paint();
- api({action:'pause',paused:paused}).then(function(r){if(r&&'active' in r){A=r.active;paint();}});}
-function orient(e){if(e.beta==null||root.hidden)return;var down=Math.abs(e.beta)>150&&Math.abs(e.gamma||0)<30;if(want===down)return;want=down;clearTimeout(wait);wait=setTimeout(function(){set(!down)},700);}
-var on=false;function listen(){if(on)return;on=true;window.removeEventListener('deviceorientation',probe);window.addEventListener('deviceorientation',orient);}
-// If this site was allowed before, events already come without asking: then the question is never shown again.
-function probe(e){if(e.beta!=null)listen();}window.addEventListener('deviceorientation',probe);
-function open(){root.hidden=false;sent=null;want=null;load().then(function(){sent=A?!!A.paused_at:null;});timer=setInterval(paint,1000);
- if(on)return;var D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==='function'){D.requestPermission().then(function(r){if(r==='granted')listen();}).catch(function(){});}else if(D)listen();}
-function close(){root.hidden=true;clearInterval(timer);}
-$('flipOpen').addEventListener('click',open);$('flipClose').addEventListener('click',close);root.addEventListener('click',function(e){if(e.target===root)close();});
-$('flipEnd').addEventListener('click',function(){close();var t=document.querySelector('.tabs a[data-tab=scan]');if(t)t.click();});
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&!root.hidden)load();});
-})();
 </script></body></html>`;
 }

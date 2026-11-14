@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
-import { togglePauseNow } from '../pages/materials-common';
+import { pollActive, togglePauseNow } from '../pages/materials-common';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
 import { BURST_MS, scanBurst } from './ScanBurst';
@@ -39,9 +39,9 @@ export function PadTimerHost() {
   useEffect(() => { const f = () => setOn(padTimerOn()); window.addEventListener('infotype:pad-timer', f); return () => window.removeEventListener('infotype:pad-timer', f); }, []);
   const { data: active } = useQuery({
     queryKey: ['material-active'],
-    queryFn: () => get<Active | null>('/api/materials/active'),
+    queryFn: () => pollActive(qc, () => get<Active | null>('/api/materials/active')),
     enabled: on,
-    refetchInterval: on ? 10000 : false,
+    refetchInterval: (q) => (!on ? false : q.state.data ? 3000 : 10000),
     refetchIntervalInBackground: false,
   });
   const { data: exams } = useQuery({ queryKey: ['mock-exams'], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[]; started_at?: string; duration_minutes?: number }[]>('/api/mock-exams'), enabled: on && Boolean(active), staleTime: 60_000 });

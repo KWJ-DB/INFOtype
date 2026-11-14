@@ -24,7 +24,7 @@ if (EMBED) {
   new MutationObserver(report).observe(document.body, { childList: true, subtree: true });
 }
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
-import { elapsedSec, setPauseNow, togglePauseNow } from './materials-common';
+import { elapsedSec, pollActive, setPauseNow, togglePauseNow } from './materials-common';
 import { homeworkLine } from '../components/PadTimer';
 const localToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
@@ -172,7 +172,7 @@ function PadView({ token }: { token?: string }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 10000, refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => client.active()), refetchInterval: (q) => (q.state.data ? 3000 : 10000), refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
   // A single stale/null poll must not unmount the timer or falsely announce completion.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   // A brief empty poll must never bring the camera back while a study session is running.
@@ -217,7 +217,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => client.active(), refetchInterval: 10000, refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => client.active()), refetchInterval: (q) => (q.state.data ? 3000 : 10000), refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
   // Keep the scanner/timer mounted through brief stale null responses from the API.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   const studyLock = useRef(false);
@@ -562,7 +562,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   }
   const submitOmr = handing && (
     <Dialog title={`${active.title} 채점`} onClose={() => { const b = handing; setHanding(null); void finish(b); }}>
-      <BookOmr autoNext api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} onFinish={() => { const b = handing; setHanding(null); void finish(b); }} />
+      <BookOmr autoNext want={roundsOf(active, handing.page_to)} api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} onFinish={() => { const b = handing; setHanding(null); void finish(b); }} />
     </Dialog>
   );
   const finishUI = (isBook ? (
@@ -827,6 +827,26 @@ function PickList({ title, items, onPick, onBack }: { title: string; items: Mate
   );
 }
 
+/**
+ * iOS lets a page read the phone's tilt only after asking, and only from a tap. Any tap on the scan screens asks once
+ * (the scan button, the camera, 시작), so when a sitting starts right after a scan the flip already works.
+ */
+let motionAsked = false;
+function askMotion() {
+  const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
+  if (motionAsked || !D?.requestPermission) return;
+  motionAsked = true;
+  D.requestPermission().catch(() => { motionAsked = false; });
+}
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', askMotion, { capture: true, passive: true });
+
+/** The 회차 a sitting covered, for a book counted by 회차 (from where it started to where it was handed in). */
+function roundsOf(a: { progress_unit?: string | null; page_from?: number | null }, to?: number) {
+  if (a.progress_unit !== 'round' || to == null) return undefined;
+  const from = (a.page_from ?? 0) + 1;
+  return to >= from && to - from < 40 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : undefined;
+}
+
 function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void) {
   const set = useRef(setPaused);
   set.current = setPaused;
@@ -852,12 +872,6 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void) 
     // Allowed before: events come without asking. Otherwise iOS asks on the first touch on this screen.
     const probe = (e: DeviceOrientationEvent) => { if (e.beta != null) { window.removeEventListener('deviceorientation', probe); listen(); } };
     window.addEventListener('deviceorientation', probe);
-    const ask = () => {
-      const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
-      if (listening || !D?.requestPermission) return;
-      D.requestPermission().then((r) => { if (r === 'granted') listen(); }).catch(() => undefined);
-    };
-    window.addEventListener('pointerdown', ask, { once: true });
     const vis = () => {
       if (document.hidden) {
         // Face down the screen turns off by itself: that is studying, not leaving.
@@ -874,7 +888,6 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void) 
       clearTimeout(wait);
       window.removeEventListener('deviceorientation', probe);
       window.removeEventListener('deviceorientation', orient);
-      window.removeEventListener('pointerdown', ask);
       document.removeEventListener('visibilitychange', vis);
     };
   }, [enabled]);

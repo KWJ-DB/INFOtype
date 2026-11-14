@@ -102,7 +102,7 @@ export type Active = Sitting & { paused_at?: string | null; paused_seconds?: num
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
   const onScanPage = useLocation().pathname === '/scan';
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 15000, refetchIntervalInBackground: false });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => get<Active | null>('/api/materials/active')), refetchInterval: (q) => (q.state.data ? 3000 : 15000), refetchIntervalInBackground: false });
   const [now, setNow] = useState(Date.now());
   const [finishing, setFinishing] = useState(false);
   const qc = useQueryClient();
@@ -159,7 +159,7 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
     const go = () => { const b = handing; setHanding(null); void finish(b); };
     return (
       <Dialog title={`${active.title} 채점`} onClose={go}>
-        <BookOmr autoNext onFinish={go} api={{ keys: () => get<AnswerData>(`/api/materials/${active.material_id}/answers`), mark: (key, answers, seconds) => post(`/api/materials/${active.material_id}/answers/${key}/mark`, { answers, seconds }) }} />
+        <BookOmr autoNext want={active.progress_unit === 'round' && handing.page_to != null && handing.page_to > (active.page_from ?? 0) ? Array.from({ length: Math.min(40, handing.page_to - (active.page_from ?? 0)) }, (_, i) => (active.page_from ?? 0) + 1 + i) : undefined} onFinish={go} api={{ keys: () => get<AnswerData>(`/api/materials/${active.material_id}/answers`), mark: (key, answers, seconds) => post(`/api/materials/${active.material_id}/answers/${key}/mark`, { answers, seconds }) }} />
       </Dialog>
     );
   }
@@ -257,6 +257,12 @@ export let pauseQuietUntil = 0;
  * Pause or resume at once: the screen flips on the tap, a poll already on its way cannot flip it back,
  * and with quick taps only the answer to the last one is applied.
  */
+/** A poll that lands right after a tap keeps what the tap showed; the tap's own answer settles it. */
+export async function pollActive<T>(qc: QueryClient, fetcher: () => Promise<T>): Promise<T> {
+  const r = await fetcher();
+  return Date.now() < pauseQuietUntil ? ((qc.getQueryData(['material-active']) as T | undefined) ?? r) : r;
+}
+
 export function togglePauseNow(qc: QueryClient, fallback: Active, send: (paused: boolean) => Promise<unknown>) {
   const cur = qc.getQueryData<Active | null>(['material-active']) ?? fallback;
   setPauseNow(qc, fallback, send, !cur.paused_at);

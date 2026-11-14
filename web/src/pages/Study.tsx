@@ -3,7 +3,7 @@ import { StartStudyDialog } from '../components/StudyTimer';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Play, Star, Trash2 } from 'lucide-react';
-import { del, get, post, put } from '../lib/api';
+import { del, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, diffDays, durationLabel, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import type { StudySession, StudyStats } from '../lib/types';
@@ -252,7 +252,7 @@ function StudyRecap() {
 }
 
 type AnswerBook = { id: string; title: string; keys: number; last_at: string | null };
-/** 문제집 채점 기록: pick a book, see its 회차 and chapter stats (and solve the next one). */
+/** 문제집 채점 기록: pick a book, see how its 회차 went (marking happens where the book is studied). */
 function BookStats() {
   const { data: books } = useQuery({ queryKey: ['answer-books'], queryFn: () => get<AnswerBook[]>('/api/materials/answer-books') });
   const [picked, setPicked] = useState<string>(() => { try { return localStorage.getItem('study.book') || ''; } catch { return ''; } });
@@ -268,11 +268,9 @@ function BookStats() {
             {books.map((b) => <button key={b.id} role="tab" aria-selected={b.id === book.id} onClick={() => pick(b.id)}>{b.title}</button>)}
           </div>
         )}
-        <BookOmr key={book.id} api={{
+        <BookOmr key={book.id} readOnly api={{
           keys: () => get<AnswerData>(`/api/materials/${book.id}/answers`),
-          mark: (key, answers, seconds) => post(`/api/materials/${book.id}/answers/${key}/mark`, { answers, seconds }),
-          save: (text) => put<AnswerData>(`/api/materials/${book.id}/answers`, { text }),
-          readPdf: (data) => post<{ text: string }>(`/api/materials/${book.id}/answers/pdf`, { data }),
+          mark: () => Promise.reject(new Error('')),
         }} />
       </div>
     </section>
