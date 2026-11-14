@@ -775,7 +775,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   };
 
   return (
-    <div ref={wrap} className={`pl-page ${className}${pen.fingerDraw && pen.tool !== 'hl' ? ' is-finger' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={(e) => { const native = e.nativeEvent as PointerEvent; if (native.pointerType === 'pen') { e.preventDefault(); e.stopPropagation(); } }}>
+    <div ref={wrap} className={`pl-page ${className}${pen.typing ? ' is-typing' : pen.fingerDraw && pen.tool !== 'hl' ? ' is-finger' : ''}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={(e) => { const native = e.nativeEvent as PointerEvent; if (native.pointerType === 'pen' && !penRef.current.typing) { e.preventDefault(); e.stopPropagation(); } }}>
       {children}
       <canvas ref={canvas} className="pl-ink" aria-hidden />
     </div>

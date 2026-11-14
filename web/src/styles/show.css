@@ -3104,3 +3104,7 @@ html body .pl-tt__cell.on.is-auto.is-linked::before { background: color-mix(in s
 html body .pl-tt__label, html body .pl-tt__label.is-small, html body .pl-tt__label.is-wrap { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; display: block !important; line-height: var(--row, 1) !important; align-content: center; padding: 0 .5cqw 0 .7cqw !important; letter-spacing: -.02em; }
 html body .pl-tt__label { display: flex !important; align-items: center !important; }
 html body .pl-tt__label.is-small { font-size: 1.45cqw !important; }
+/* Text mode: nothing on the page may hold the Pencil back, so iPadOS handwriting (Scribble) reaches every field. */
+html body .pl-page.is-typing, html body .pl-page.is-typing * { touch-action: manipulation !important; }
+html body .pl-page.is-typing textarea, html body .pl-page.is-typing input { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default; pointer-events: auto !important; }
+html body .pl-page.is-typing .pl-tasks li { cursor: text; }
