@@ -179,12 +179,18 @@ const isRawLabel = (id: string) => /^(lesson|recurring|event|external|calendar|a
 function labelTries(title: string, tone: string, raw = false) {
   if (raw) { const whole = title.replace(/\s+/g, ' ').trim(); const head = whole.split(/\s*[·|([]\s*|\s+/u)[0]; return [...new Set([whole, head].filter(Boolean))]; }
   // From the whole short name down to the shortest thing that still says what it is: book and pages, then the book.
-  const t = shortTitle(title, tone).replace(/(쪽|회차)(까지)?$/u, '').trim();
-  const m = t.match(/\d+(?:\s*[–~-]\s*\d+)?(?:\s*,\s*\d+(?:\s*[–~-]\s*\d+)?)*/u);
-  const range = m && (m.index ?? 0) > 0 ? m[0].trim() : '';
+  const t = shortTitle(title, tone).replace(/(쪽|회차)?까지$/u, '').trim();
+  // The range is a number standing on its own ("2회", "10-20"), the last one; digits inside a name ("매3비") are the name.
+  const all = [...t.matchAll(/(?:^|\s)(\d+(?:\s*[–~-]\s*\d+)?(?:\s*,\s*\d+(?:\s*[–~-]\s*\d+)?)*(?:회차|회|강|쪽|일째|차|단원)?)(?=\s|$)/gu)];
+  const m = all.length ? all[all.length - 1] : null;
+  const range = m && (m.index ?? 0) > 0 ? m[1].trim() : '';
   const name = range ? t.slice(0, m!.index).trim() : t;
+  // The book's own name is its first word ("매3비", "쎈"); the words after it ("매일 지문 3개씩 공부하는 …") describe it.
   const first = name.split(' ')[0] ?? name;
-  return [...new Set([t, range ? `${name} ${range}` : '', range ? `${first} ${range}` : '', name, first].filter(Boolean))];
+  // A short name keeps its second word ("쎈 수학"); a long description drops straight to the book's name.
+  const words = name.split(' ');
+  const two = words.length <= 3 ? words.slice(0, 2).join(' ') : '';
+  return [...new Set([t, two ? (range ? `${two} ${range}` : two) : '', range ? `${first} ${range}` : '', first].filter(Boolean))];
 }
 /** Subjects that belong together share one colour family: 대수, 공통수학1 and 수학 are all 수학. */
 const FAMILIES: [string, RegExp][] = [
@@ -1049,6 +1055,19 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     }
     return m;
   }, [blocks, resetHour, d.tasks, shades, tones]);
+  // Where something else was actually studied during a planned box, the box gives way: that time shows what was done.
+  const shown = useMemo(() => {
+    const m = new Map(sched);
+    for (const [k, e] of sched) {
+      if (e.meal) continue;
+      const info = actualInfo.get(k);
+      if (!info?.title) continue;
+      const tid = actualCol.get(k);
+      const same = tid ? tid === e.id : e.title.includes(info.title) || info.title.includes(e.title);
+      if (!same) m.delete(k);
+    }
+    return m;
+  }, [sched, actualInfo, actualCol]);
   // Each name is written once. It takes the event's first row when the whole name fits there;
   // otherwise it runs down into the rows below that the event also covers, in the widest box it can get.
   const placeLabels = (src: Map<number, { id: string; title: string; tone: string }>) => {
@@ -1107,13 +1126,13 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     }
     return out;
   };
-  const labelAt = useMemo(() => placeLabels(sched), [sched]);
+  const labelAt = useMemo(() => placeLabels(shown), [shown]);
   // A study record with no planned box under it still says which book it was.
   const studied = useMemo(() => {
     const m = new Map<number, { id: string; title: string; tone: string }>();
-    for (const [k, v] of actualInfo) if (!sched.has(k) && v.title) m.set(k, v);
+    for (const [k, v] of actualInfo) if (!shown.has(k) && v.title) m.set(k, v);
     return m;
-  }, [actualInfo, sched]);
+  }, [actualInfo, shown]);
   const studiedAt = useMemo(() => placeLabels(studied), [studied]);
   /** The colour of the task a studied cell belongs to (study on its book, by scan or by task), if any. */
   const linkedTone = (m: number) => { const id = actualCol.get(m); return id ? tones.get(id) : undefined; };
@@ -1224,13 +1243,13 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 <span className="pl-tt__hour">{((Math.floor(h / 60) + 11) % 12) + 1}</span>
                 <span className="pl-tt__cells" style={{ overflow: 'visible' }}>
                   {[0, 1, 2, 3, 4, 5].map((i) => {
-                    const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = sched.get(m);
-                    const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = !!e && (run > 0 || (!!e.meal && sched.get(m - STEP)?.id !== e.id));
+                    const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = shown.get(m);
+                    const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = !!e && (run > 0 || (!!e.meal && shown.get(m - STEP)?.id !== e.id));
                     const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
                     // The last piece may run past its boxes (to the end of the row) rather than be cut.
                     const boxed = (seg: { run: number; fs: number }) => ({ width: `${seg.run * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
+                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || shown.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || shown.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ '--c': p ? (auto && linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 82%, #1c2440)` : colorOf(p)) : undefined, '--r': a ? (linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 60%, #1c2440)` : colorOf(a)) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
