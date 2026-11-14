@@ -35,7 +35,7 @@ async function fetchDay(qc: ReturnType<typeof useQueryClient>, date: string): Pr
   for (const [f, at] of localEdits.get(date) ?? []) if (at >= t0 - 50 || busy?.has(f)) out[f] = (cur as unknown as Record<string, unknown>)[f];
   return out as unknown as Day;
 }
-type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string; title?: string; material_id?: string | null; task_id?: string | null };
+type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string; title?: string; material_id?: string | null; task_id?: string | null; page_from?: number | null; page_to?: number | null; progress_unit?: string | null };
 type Day = {
   date: string; goal: string; plan: Block[]; marks: Record<string, 'half' | 'no'>; ink: Ink; lines: Line[]; row_order?: string[];
   mood: number | null; reflection: string; tasks: PTask[]; sessions: Session[];
@@ -56,6 +56,23 @@ const MARKERS = ['#ffd43b', '#8ce99a', '#74c0fc'];
 const isMarker = (c: string) => c.length === 9;
 /** One colour per task: twelve hues far apart, then lighter and darker turns of them. */
 const TASK_HL = ['#ffd43b', '#74c0fc', '#8ce99a', '#ffa8a8', '#b197fc', '#ffc078', '#63e6be', '#f783ac', '#a9e34b', '#91a7ff', '#e599f7', '#66d9e8'];
+/** Highlighter shades per subject family: light to deep, all clearly one colour. */
+const SUBJECT_SHADES: Record<string, string[]> = {
+  국어: ['#a5d8ff', '#74c0fc', '#4dabf7', '#91a7ff', '#bac8ff'],
+  수학: ['#ffc9c9', '#ffa8a8', '#ff8787', '#fcc2d7', '#faa2c1'],
+  영어: ['#b2f2bb', '#8ce99a', '#69db7c', '#c0eb75', '#a9e34b'],
+  역사: ['#ffec99', '#ffe066', '#ffd43b', '#fcc419', '#fff3bf'],
+  사회: ['#ffd8a8', '#ffc078', '#ffa94d', '#ff922b', '#ffe8cc'],
+  과학: ['#d0bfff', '#b197fc', '#9775fa', '#e5dbff', '#cc5de8'],
+  정보: ['#99e9f2', '#66d9e8', '#3bc9db', '#96f2d7', '#63e6be'],
+};
+/** Anything outside those subjects: a family of its own, picked by its name. */
+const OTHER_SHADES: string[][] = [
+  ['#eebefa', '#e599f7', '#f3d9fa'],
+  ['#c3fae8', '#96f2d7', '#e6fcf5'],
+  ['#e9ecef', '#dee2e6', '#ced4da'],
+  ['#ffdeeb', '#fcc2d7', '#fff0f6'],
+];
 /** The same task (a repeating homework, or a title without its page range) keeps one colour. */
 const taskKey = (t: { routine_id?: string | null; material_id?: string | null; title: string }) => t.routine_id ? `r:${t.routine_id}` : t.material_id ? `m:${t.material_id}` : `t:${lineKey(t.title)}`;
 /** A repeating homework or a book keeps one colour on every day: its own slot in the palette, worked out from its id. */
@@ -193,7 +210,17 @@ function labelTries(title: string, tone: string, raw = false) {
   // A short name keeps its second word ("쎈 수학"); a long description drops straight to the book's name.
   const words = name.split(' ');
   const two = words.length <= 3 ? words.slice(0, 2).join(' ') : '';
-  return [...new Set([t, two ? (range ? `${two} ${range}` : two) : '', range ? `${first} ${range}` : '', first].filter(Boolean))];
+  // A book in parts keeps which part it is ("개념편", "유형편"): without it the name says nothing.
+  const part = words.slice(1).find((w) => /편$/u.test(w)) ?? '';
+  const withPart = part ? `${first} ${part}` : '';
+  return [...new Set([
+    t,
+    two && !part ? (range ? `${two} ${range}` : two) : '',
+    withPart && range ? `${withPart} ${range}` : '',
+    withPart && range ? `${part} ${range}` : '',
+    !part && range ? `${first} ${range}` : '',
+    withPart, part, first,
+  ].filter(Boolean))];
 }
 /** Subjects that belong together share one colour family: 대수, 공통수학1 and 수학 are all 수학. */
 const FAMILIES: [string, RegExp][] = [
@@ -962,6 +989,14 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     setLines(next); void save({ lines: next });
   };
 
+  /** A sitting's book with how far it went: "매3비 3회", "쎈 12-20쪽". */
+  const withRange = (x: Session) => {
+    const t = x.title || '';
+    if (!t || x.page_to == null) return t;
+    const from = x.page_from ?? null;
+    if (x.progress_unit === 'round') return `${t} ${from != null && x.page_to - from > 1 ? `${from + 1}-${x.page_to}` : x.page_to}회`;
+    return `${t} ${from != null && from < x.page_to ? `${from}-${x.page_to}` : x.page_to}쪽`;
+  };
   /* Timetable: highlighter cells (10 minutes each) and, underneath, what the study records say */
   const { actual, actualInfo, actualCol } = useMemo(() => {
     const m = new Map<number, string>(); const info = new Map<number, { id: string; title: string; tone: string }>();
@@ -975,7 +1010,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const a = dayMinute(s.started_at, resetHour);
       let b = dayMinute(s.ended_at, resetHour);
       if (b < a) b += 1440;
-      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) if (Math.min(b, c + STEP) - Math.max(a, c) >= 5) { if (tc) col.set(c, tc); m.set(c, s.subject || '공부'); info.set(c, { id: `${s.title || s.subject || s.id}`, title: s.title || '', tone: s.subject || '' }); }
+      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) if (Math.min(b, c + STEP) - Math.max(a, c) >= 5) { if (tc) col.set(c, tc); m.set(c, s.subject || '공부'); info.set(c, { id: `${s.title || s.subject || s.id}`, title: withRange(s) || '', tone: s.subject || '' }); }
     }
     return { actual: m, actualInfo: info, actualCol: col };
   }, [d.sessions, d.tasks, resetHour]);
@@ -1029,27 +1064,32 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   // Every task gets its own colour, in the order the rows are written; the same task keeps the same colour.
   const tones = useMemo(() => {
     const byKey = new Map<string, string>(); const byRow = new Map<string, string>();
-    const used = new Set<string>();
-    const pick = (k: string) => {
+    const used = new Map<string, Set<string>>();
+    // Each subject has its own colour family; inside it every task gets a different shade, so 국어 things are all blues
+    // and a 수학 thing is plainly something else.
+    const pick = (k: string, subject: string) => {
       let c = byKey.get(k);
       if (c) return c;
-      // Books and repeating homework go to their own slot (the next free one if another took it today); the rest take free colours in order.
+      const fam = family(subject || '');
+      const shades = SUBJECT_SHADES[fam] ?? OTHER_SHADES[homeSlot(`f:${fam}`) % OTHER_SHADES.length];
+      const taken = used.get(fam) ?? new Set<string>(); used.set(fam, taken);
+      // Books and repeating homework keep their own shade on every day (the next free one if another took it today).
       const fixed = k.startsWith('r:') || k.startsWith('m:');
-      const start = fixed ? homeSlot(k) : 0;
-      const free = Array.from({ length: TASK_HL.length }, (_, i) => TASK_HL[(start + i) % TASK_HL.length]).find((x) => !used.has(x));
-      c = free ?? shade(TASK_HL[byKey.size % TASK_HL.length], 1 + Math.floor(byKey.size / TASK_HL.length));
-      used.add(c); byKey.set(k, c);
+      const start = fixed ? homeSlot(k) % shades.length : 0;
+      const free = Array.from({ length: shades.length }, (_, n) => shades[(start + n) % shades.length]).find((x) => !taken.has(x));
+      c = free ?? shade(shades[taken.size % shades.length], 1 + Math.floor(taken.size / shades.length));
+      taken.add(c); byKey.set(k, c);
       return c;
     };
-    const keyOf = (row: string) => {
-      const t = d.tasks.find((x) => x.id === row); if (t) return taskKey(t);
-      const l = row.startsWith('f') ? lines[Number(row.slice(1))] : undefined; if (!l || !l.text.trim()) return '';
+    const info = (row: string): [string, string] | null => {
+      const t = d.tasks.find((x) => x.id === row); if (t) return [taskKey(t), taskCat(t) || family(t.title)];
+      const l = row.startsWith('f') ? lines[Number(row.slice(1))] : undefined; if (!l || !l.text.trim()) return null;
       const from = l.taskId ? d.tasks.find((x) => x.id === l.taskId) : undefined;
-      return from ? taskKey(from) : `t:${lineKey(l.text)}`;
+      return from ? [taskKey(from), taskCat(from) || family(from.title)] : [`t:${lineKey(l.text)}`, l.cat || family(l.text)];
     };
-    const rows = [...order, ...d.tasks.map((t) => t.id), ...lines.map((_, i) => `f${i}`)];
-    for (const t of d.tasks) { const k = taskKey(t); if (k.startsWith('r:') || k.startsWith('m:')) pick(k); }
-    for (const r of rows) { if (byRow.has(r)) continue; const k = keyOf(r); if (k) byRow.set(r, pick(k)); }
+    const rows = [...order, ...d.tasks.map((t) => t.id), ...lines.map((_, n) => `f${n}`)];
+    for (const t of d.tasks) { const k = taskKey(t); if (k.startsWith('r:') || k.startsWith('m:')) pick(k, taskCat(t) || family(t.title)); }
+    for (const r of rows) { if (byRow.has(r)) continue; const v = info(r); if (v) byRow.set(r, pick(v[0], v[1])); }
     return byRow;
   }, [d.tasks, lines, order]);
   // The day's schedule fills its 10-minute boxes along each hour row, the way it is coloured in on paper.
@@ -1078,7 +1118,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const info = actualInfo.get(k);
       if (!info?.title) continue;
       const tid = actualCol.get(k);
-      const same = tid ? tid === e.id : e.title.includes(info.title) || info.title.includes(e.title);
+      const head = (x: string) => (x.replace(/^.*?숙제\s+(?=\S)/u, '').trim().split(/\s+/)[0] ?? '');
+      const same = tid ? tid === e.id : head(e.title) === head(info.title);
       if (!same) m.delete(k);
     }
     return m;

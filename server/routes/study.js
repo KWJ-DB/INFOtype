@@ -302,7 +302,7 @@ router.get('/planner/:date', async (req, res) => {
            WHERE t.user_id=$1 AND t.due_date=$2
              AND t.title NOT LIKE '% 숙제 없음'
            ORDER BY t.created_at, t.id`, [userId, date]),
-    many(`SELECT s.id, s.subject, s.minutes, s.started_at, s.ended_at, COALESCE(m.title, t.title, '') AS title, ms.material_id, s.task_id
+    many(`SELECT s.id, s.subject, s.minutes, s.started_at, s.ended_at, COALESCE(m.title, t.title, '') AS title, ms.material_id, s.task_id, ms.page_from, ms.page_to, m.progress_unit
             FROM study_sessions s
             LEFT JOIN material_sessions ms ON ms.id = s.material_session_id
             LEFT JOIN materials m ON m.id = ms.material_id
