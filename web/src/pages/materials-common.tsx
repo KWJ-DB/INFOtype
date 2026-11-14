@@ -102,7 +102,7 @@ export type Active = Sitting & { paused_at?: string | null; paused_seconds?: num
 /** The sitting in progress, on every screen: a running clock and the button to finish it. */
 export function ActiveSittingBar() {
   const onScanPage = useLocation().pathname === '/scan';
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => get<Active | null>('/api/materials/active')), refetchInterval: (q) => (q.state.data ? 1500 : 15000), refetchIntervalInBackground: false });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => get<Active | null>('/api/materials/active')), refetchInterval: (q) => (q.state.data === null ? 15000 : 1500), refetchIntervalInBackground: false });
   const [now, setNow] = useState(Date.now());
   const [finishing, setFinishing] = useState(false);
   const qc = useQueryClient();
@@ -257,13 +257,33 @@ export let pauseQuietUntil = 0;
  * Pause or resume at once: the screen flips on the tap, a poll already on its way cannot flip it back,
  * and with quick taps only the answer to the last one is applied.
  */
-/** A poll that lands right after a tap keeps what the tap showed; the tap's own answer settles it. */
+/**
+ * Checking the running sitting, made steady: a failed or malformed answer keeps what is on screen, and "nothing running"
+ * is believed only when two checks in a row say so (one stray empty answer used to flash the scanner).
+ * A poll that lands right after a tap keeps what the tap showed; the tap's own answer settles it.
+ */
+let emptyStreak = 0;
 export async function pollActive<T>(qc: QueryClient, fetcher: () => Promise<T>): Promise<T> {
-  // A failed check (the server waking up, a dropped connection) keeps what is on screen instead of flipping to the scanner.
   const cached = qc.getQueryData(['material-active']) as T | undefined;
-  let r: T;
-  try { r = await fetcher(); } catch (e) { if (cached !== undefined) return cached; throw e; }
-  return Date.now() < pauseQuietUntil ? ((qc.getQueryData(['material-active']) as T | undefined) ?? r) : r;
+  const ask = async (): Promise<T | undefined> => {
+    try {
+      const r = await fetcher();
+      if (r !== null && (typeof r !== 'object' || !(r as { id?: unknown }).id)) return undefined;
+      return r;
+    } catch { return undefined; }
+  };
+  let r = await ask();
+  if (r === undefined) { if (cached !== undefined) return cached; throw new Error('확인하지 못했어요.'); }
+  if (r === null && cached) {
+    // Ask again right away; still empty in this check and the one before it means it really ended.
+    await new Promise((ok) => setTimeout(ok, 400));
+    const again = await ask();
+    if (again === undefined) return cached;
+    r = again;
+    if (r === null) { emptyStreak += 1; if (emptyStreak < 2) return cached; }
+  }
+  if (r) emptyStreak = 0;
+  return Date.now() < pauseQuietUntil ? (cached ?? r) : r;
 }
 
 export function togglePauseNow(qc: QueryClient, fallback: Active, send: (paused: boolean) => Promise<unknown>) {

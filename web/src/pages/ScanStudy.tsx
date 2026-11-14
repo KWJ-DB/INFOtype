@@ -172,7 +172,7 @@ function PadView({ token }: { token?: string }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   // Ask often: the phone may start a sitting at any moment.
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => client.active()), refetchInterval: (q) => (q.state.data ? 1500 : 10000), refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => client.active()), refetchInterval: (q) => (q.state.data === null ? 10000 : 1500), refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
   // A single stale/null poll must not unmount the timer or falsely announce completion.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   // A brief empty poll must never bring the camera back while a study session is running.
@@ -217,7 +217,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const run = useAction();
-  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => client.active()), refetchInterval: (q) => (q.state.data ? 1500 : 10000), refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
+  const { data: active } = useQuery({ queryKey: ['material-active'], queryFn: () => pollActive(qc, () => client.active()), refetchInterval: (q) => (q.state.data === null ? 10000 : 1500), refetchIntervalInBackground: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
   // Keep the scanner/timer mounted through brief stale null responses from the API.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   const studyLock = useRef(false);
