@@ -57,7 +57,9 @@ const isMarker = (c: string) => c.length === 9;
 /** One colour per task: twelve hues far apart, then lighter and darker turns of them. */
 const TASK_HL = ['#ffd43b', '#74c0fc', '#8ce99a', '#ffa8a8', '#b197fc', '#ffc078', '#63e6be', '#f783ac', '#a9e34b', '#91a7ff', '#e599f7', '#66d9e8'];
 /** The same task (a repeating homework, or a title without its page range) keeps one colour. */
-const taskKey = (t: { routine_id?: string | null; title: string }) => t.routine_id ? `r:${t.routine_id}` : `t:${lineKey(t.title)}`;
+const taskKey = (t: { routine_id?: string | null; material_id?: string | null; title: string }) => t.routine_id ? `r:${t.routine_id}` : t.material_id ? `m:${t.material_id}` : `t:${lineKey(t.title)}`;
+/** A repeating homework or a book keeps one colour on every day: its own slot in the palette, worked out from its id. */
+const homeSlot = (k: string) => [...k].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % TASK_HL.length;
 const lineKey = (text: string) => text.replace(/\s·\s.*$/u, '').replace(/[0-9]+(\s*[–~-]\s*[0-9]+)?\s*(p|쪽|페이지)?/giu, '').replace(/\s+/g, ' ').trim();
 const PRESETS = [
   '#1c1c1e', '#48484a', '#8e8e93', '#c7c7cc', '#ffffff', '#5b3a29',
@@ -179,7 +181,8 @@ const isRawLabel = (id: string) => /^(lesson|recurring|event|external|calendar|a
 function labelTries(title: string, tone: string, raw = false) {
   if (raw) { const whole = title.replace(/\s+/g, ' ').trim(); const head = whole.split(/\s*[·|([]\s*|\s+/u)[0]; return [...new Set([whole, head].filter(Boolean))]; }
   // From the whole short name down to the shortest thing that still says what it is: book and pages, then the book.
-  const t = shortTitle(title, tone).replace(/(쪽|회차)?까지$/u, '').trim();
+  // "이샘 한국사 숙제 기출픽 한국사": the homework is the book after "숙제"; who gave it comes first and can go.
+  const t = shortTitle(title, tone).replace(/(쪽|회차)?까지$/u, '').replace(/^.*?숙제\s+(?=\S)/u, '').trim();
   // The range is a number standing on its own ("2회", "10-20"), the last one; digits inside a name ("매3비") are the name.
   const all = [...t.matchAll(/(?:^|\s)(\d+(?:\s*[–~-]\s*\d+)?(?:\s*,\s*\d+(?:\s*[–~-]\s*\d+)?)*(?:회차|회|강|쪽|일째|차|단원)?)(?=\s|$)/gu)];
   const m = all.length ? all[all.length - 1] : null;
@@ -1026,7 +1029,18 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   // Every task gets its own colour, in the order the rows are written; the same task keeps the same colour.
   const tones = useMemo(() => {
     const byKey = new Map<string, string>(); const byRow = new Map<string, string>();
-    const pick = (k: string) => { let c = byKey.get(k); if (!c) { const n = byKey.size; c = n < TASK_HL.length ? TASK_HL[n] : shade(TASK_HL[n % TASK_HL.length], 1 + Math.floor(n / TASK_HL.length)); byKey.set(k, c); } return c; };
+    const used = new Set<string>();
+    const pick = (k: string) => {
+      let c = byKey.get(k);
+      if (c) return c;
+      // Books and repeating homework go to their own slot (the next free one if another took it today); the rest take free colours in order.
+      const fixed = k.startsWith('r:') || k.startsWith('m:');
+      const start = fixed ? homeSlot(k) : 0;
+      const free = Array.from({ length: TASK_HL.length }, (_, i) => TASK_HL[(start + i) % TASK_HL.length]).find((x) => !used.has(x));
+      c = free ?? shade(TASK_HL[byKey.size % TASK_HL.length], 1 + Math.floor(byKey.size / TASK_HL.length));
+      used.add(c); byKey.set(k, c);
+      return c;
+    };
     const keyOf = (row: string) => {
       const t = d.tasks.find((x) => x.id === row); if (t) return taskKey(t);
       const l = row.startsWith('f') ? lines[Number(row.slice(1))] : undefined; if (!l || !l.text.trim()) return '';
@@ -1034,6 +1048,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       return from ? taskKey(from) : `t:${lineKey(l.text)}`;
     };
     const rows = [...order, ...d.tasks.map((t) => t.id), ...lines.map((_, i) => `f${i}`)];
+    for (const t of d.tasks) { const k = taskKey(t); if (k.startsWith('r:') || k.startsWith('m:')) pick(k); }
     for (const r of rows) { if (byRow.has(r)) continue; const k = keyOf(r); if (k) byRow.set(r, pick(k)); }
     return byRow;
   }, [d.tasks, lines, order]);
@@ -1079,50 +1094,18 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const last = g.rows[g.rows.length - 1];
       if (last && last.h === h && last.c1 === c - 1) last.c1 = c; else g.rows.push({ h, c0: c, c1: c });
     }
-    // A name is written along its boxes like a line of writing: across the row, and when the row ends it goes on
-    // from the first box of the event on the next row. Small writing is used only when normal size cannot hold it.
+    // One short name per block, on one line, in the block's widest row: never spilling across rows or cut mid-word.
+    // The whole name only when it is short and fits; otherwise the book and its 회/range, then the book alone.
     const out = new Map<number, { run: number; text: string; small: boolean; last: boolean; fs: number }>();
     for (const g of segs.values()) {
-      // The whole name if its boxes can hold it (normal size, else small on up to two lines); otherwise a shorter form
-      // of it (book and range, then the book alone) rather than tiny writing.
-      const tries = labelTries(g.title, g.tone, g.raw);
-      const room = (per: number, lines: number) => g.rows.reduce((n, r, idx) => n + Math.max(0, (r.c1 - r.c0 + 1) * per - 0.7) * (idx === g.rows.length - 1 ? lines * (lines > 1 ? 0.9 : 1) : 1), 0);
-      let text = tries[tries.length - 1]; let small = true;
-      for (const t of tries) {
-        if (room(3, 1) >= labelLen(t)) { text = t; small = false; break; }
-        if (room(4, 2) >= labelLen(t)) { text = t; small = true; break; }
-      }
-      const per = small ? 4 : 3;
-      let rest = [...text];
-      g.rows.forEach((r, idx) => {
-        if (!rest.length) return;
-        const run = r.c1 - r.c0 + 1; const lastRow = idx === g.rows.length - 1;
-        const room = run * per - 0.7;
-        let take = '';
-        if (lastRow) take = rest.join('');
-        else {
-          // A lone box at the end of a row is too little to start in; begin on the next row instead.
-          if ((room < 2 || run === 1) && rest.length === [...text].length) return;
-          let used = 0; let n = 0;
-          while (n < rest.length) { const w = labelLen(rest[n]); if (used + w > room) break; used += w; n += 1; }
-          // Break at a space when one is close, so words stay whole.
-          const cut = rest.slice(0, n).lastIndexOf(' ');
-          if (n < rest.length && cut >= Math.max(1, n - 4)) n = cut + 1;
-          take = rest.slice(0, n).join('');
-          rest = rest.slice(n);
-          take = take.replace(/[\s·|]+$/u, '');
-          while (rest[0] === ' ' || rest[0] === '·' || rest[0] === '|') rest.shift();
-        }
-        if (lastRow) rest = [];
-        // What is left for the last row stays inside its boxes: it wraps onto more lines there, in smaller writing if needed.
-        let fs = 0;
-        if (lastRow && labelLen(take.trim()) > room) {
-          const need = labelLen(take.trim());
-          const tier = ([[1.55, 4, 2], [1.25, 5, 3], [1.05, 6, 4]] as const).find(([, perCell, lines]) => run * perCell * lines * 0.9 >= need) ?? [0.95, 6.6, 4] as const;
-          fs = tier[0];
-        }
-        if (take.trim()) out.set(r.h * 60 + r.c0 * STEP, { run, text: take.trim(), small, last: lastRow, fs });
-      });
+      const row = g.rows.reduce((b, r) => (r.c1 - r.c0 > b.c1 - b.c0 ? r : b), g.rows[0]);
+      const run = row.c1 - row.c0 + 1;
+      const all = labelTries(g.title, g.tone, g.raw);
+      const tries = g.raw ? all : all.filter((t, k) => k === all.length - 1 || labelLen(t) <= 10);
+      const fit = (per: number) => tries.find((t) => labelLen(t) <= run * per - 0.6);
+      const normal = fit(3);
+      const text = normal ?? fit(3.9) ?? tries[tries.length - 1];
+      out.set(row.h * 60 + row.c0 * STEP, { run, text, small: !normal, last: true, fs: 0 });
     }
     return out;
   };

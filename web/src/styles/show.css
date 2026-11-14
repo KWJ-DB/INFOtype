@@ -3099,3 +3099,8 @@ html body .date.row > .home-now { width: 100%; max-width: 100%; overflow: hidden
 html body .home-now > .home-now__row { width: 100%; }
 html body .home-now > i.home-now__bar { flex: none; width: 100%; height: 5px; border-radius: 3px; box-shadow: none; background: color-mix(in srgb, var(--blue) 14%, transparent); }
 html body .pl-tt__cell.on.is-auto.is-linked::before { background: color-mix(in srgb, var(--c) 92%, transparent); }
+
+/* Timetable names, tidy: one line inside the box, nothing spilling over neighbours, a dot of ellipsis if it must be cut. */
+html body .pl-tt__label, html body .pl-tt__label.is-small, html body .pl-tt__label.is-wrap { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; display: block !important; line-height: var(--row, 1) !important; align-content: center; padding: 0 .5cqw 0 .7cqw !important; letter-spacing: -.02em; }
+html body .pl-tt__label { display: flex !important; align-items: center !important; }
+html body .pl-tt__label.is-small { font-size: 1.45cqw !important; }
