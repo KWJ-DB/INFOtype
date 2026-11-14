@@ -33,9 +33,16 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
     let lock: ScreenLock | null = null;
     let requesting = false;
     let disposed = false;
+    // Face down the screen may sleep: the lock is let go, and taken again when the phone is lifted.
+    let faceDown = false;
+    const onFace = (e: Event) => {
+      faceDown = Boolean((e as CustomEvent<{ on: boolean }>).detail?.on);
+      if (faceDown) { void lock?.release().catch(() => undefined); lock = null; } else void keepAwake();
+    };
+    window.addEventListener('infotype:face-down', onFace);
 
     const keepAwake = async () => {
-      if (disposed || document.visibilityState !== 'visible' || !nav.wakeLock || lock || requesting) return;
+      if (disposed || faceDown || document.visibilityState !== 'visible' || !nav.wakeLock || lock || requesting) return;
       requesting = true;
       try {
         const next = await nav.wakeLock.request('screen');
@@ -70,6 +77,7 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
     document.addEventListener('keydown', onInteraction);
     return () => {
       disposed = true;
+      window.removeEventListener('infotype:face-down', onFace);
       document.removeEventListener('visibilitychange', onVis);
       document.removeEventListener('pointerdown', onInteraction);
       document.removeEventListener('touchstart', onInteraction);

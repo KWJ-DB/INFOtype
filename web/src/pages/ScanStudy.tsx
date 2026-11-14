@@ -847,6 +847,23 @@ function roundsOf(a: { progress_unit?: string | null; page_from?: number | null 
   return to >= from && to - from < 40 ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : undefined;
 }
 
+/**
+ * Face down nobody looks at the screen: it goes black at once (no light from an OLED screen), and the keep-awake lock
+ * is let go so the phone can turn its screen off and save battery. Lifting it brings everything back.
+ */
+function faceDown(on: boolean) {
+  let cover = document.getElementById('face-down-cover');
+  if (on && !cover) {
+    cover = document.createElement('div');
+    cover.id = 'face-down-cover';
+    cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;';
+    document.body.appendChild(cover);
+  } else if (!on && cover) cover.remove();
+  window.dispatchEvent(new CustomEvent('infotype:face-down', { detail: { on } }));
+  // Inside the timetable page the page around this frame goes black too.
+  if (window.parent !== window) window.parent.postMessage({ type: 'infotype:face-down', on }, window.location.origin);
+}
+
 function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, isPaused: () => boolean) {
   const set = useRef(setPaused);
   set.current = setPaused;
@@ -868,6 +885,7 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, 
       wait = setTimeout(() => {
         if (down) { flipped = true; navigator.vibrate?.(30); set.current(false); }
         else if (flipped) { navigator.vibrate?.([20, 60, 20]); set.current(true); }
+        faceDown(down);
       }, 700);
     };
     const listen = () => { if (listening) return; listening = true; window.addEventListener('deviceorientation', orient); };
@@ -889,6 +907,7 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, 
     document.addEventListener('visibilitychange', vis);
     return () => {
       clearTimeout(wait);
+      faceDown(false);
       window.removeEventListener('deviceorientation', probe);
       window.removeEventListener('deviceorientation', orient);
       document.removeEventListener('visibilitychange', vis);
