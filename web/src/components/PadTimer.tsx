@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
-import { pausedLocally } from '../pages/materials-common';
+import { togglePauseNow } from '../pages/materials-common';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
 import { BURST_MS, scanBurst } from './ScanBurst';
@@ -69,12 +69,7 @@ export function PadTimerHost() {
       subtitle={hwLine}
       pausedAt={exam ? null : active.paused_at ?? null}
       pausedSeconds={exam ? 0 : active.paused_seconds ?? 0}
-      onPause={exam ? undefined : () => {
-        const next = !active.paused_at;
-        navigator.vibrate?.(10);
-        qc.setQueryData(['material-active'], pausedLocally(active, next));
-        void post<{ active: typeof active | null }>('/api/materials/active/pause', { paused: next }).then((r) => { if (r?.active) qc.setQueryData(['material-active'], r.active); }).catch(() => qc.invalidateQueries({ queryKey: ['material-active'] }));
-      }}
+      onPause={exam ? undefined : () => togglePauseNow(qc, active as unknown as Active, (paused) => post('/api/materials/active/pause', { paused }))}
       timer={exam ? null : active.time_limit_minutes ?? null}
       onClose={() => setHidden(active.id)}
       limit={exam ? (exam.duration_minutes || mockLimit(exam.subject, exam)) : undefined}

@@ -24,7 +24,7 @@ if (EMBED) {
   new MutationObserver(report).observe(document.body, { childList: true, subtree: true });
 }
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
-import { elapsedSec, pausedLocally } from './materials-common';
+import { elapsedSec, togglePauseNow } from './materials-common';
 import { homeworkLine } from '../components/PadTimer';
 const localToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
@@ -494,18 +494,10 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const paused = Boolean(active.paused_at);
   const sec = elapsedSec(active, now);
   const pausing = false;
-  async function togglePause() {
-    const next = !paused;
-    navigator.vibrate?.(10);
-    const prev = qc.getQueryData<Active | null>(['material-active']);
-    qc.setQueryData(['material-active'], pausedLocally(active, next));
-    try {
-      const r = await client.pause(next);
-      if (r?.active) qc.setQueryData(['material-active'], r.active);
-    } catch {
-      qc.setQueryData(['material-active'], prev ?? active);
-    }
+  function togglePause() {
+    togglePauseNow(qc, active, (p) => client.pause(p));
   }
+
   const clock = `${Math.floor(sec / 3600) ? `${Math.floor(sec / 3600)}:` : ''}${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const isBook = active.kind === 'book';
   // Signed-in and token-based scanners both receive this server-authoritative clock.
@@ -559,8 +551,19 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const shownPage = pageText === '' ? start : Number(pageText);
   const bump = (n: number) => setPageText(String(Math.max(0, shownPage + n)));
   const ring = limit ? left / (limit * 60) : (sec % 3600) / 3600;
+  // A book with an answer key asks for its OMR when the sitting is handed in; closing it hands in without one.
+  const [handing, setHanding] = useState<{ page_to?: number; done?: boolean } | null>(null);
+  function handIn(body: { page_to?: number; done?: boolean }) {
+    if (hasKey && !exam) { setHanding(body); return; }
+    void finish(body);
+  }
+  const submitOmr = handing && (
+    <Dialog title={`${active.title} 채점`} onClose={() => { const b = handing; setHanding(null); void finish(b); }}>
+      <BookOmr autoNext api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} onFinish={() => { const b = handing; setHanding(null); void finish(b); }} />
+    </Dialog>
+  );
   const finishUI = (isBook ? (
-        <form className="run-page" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: shownPage }); }}>
+        <form className="run-page" onSubmit={(e) => { e.preventDefault(); handIn({ page_to: shownPage }); }}>
           <span className="run-page__q">{round ? '몇 회까지 했어요?' : '어디까지 했어요?'}</span>
           <div className="run-page__step">
             <button type="button" className="run-page__btn" aria-label="하나 빼기" onClick={() => bump(-1)}><Minus /></button>
@@ -578,8 +581,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
         </form>
       ) : (
         <div className="stack">
-          <button className="btn btn-primary btn-lg btn-block" disabled={finishing} onClick={() => void finish({ done: true })}>{finishing ? '저장 중…' : exam && limit ? '제출하기' : '다 풀었어요'}</button>
-          {!(exam && limit) && <button className="btn btn-block" disabled={finishing} onClick={() => void finish({})}>아직 남았어요 (끝내기)</button>}
+          <button className="btn btn-primary btn-lg btn-block" disabled={finishing} onClick={() => handIn({ done: true })}>{finishing ? '저장 중…' : exam && limit ? '제출하기' : '다 풀었어요'}</button>
+          {!(exam && limit) && <button className="btn btn-block" disabled={finishing} onClick={() => handIn({})}>아직 남았어요 (끝내기)</button>}
         </div>
       )
   );
@@ -596,6 +599,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       {limitNotice && <div className="notice notice-warn" role="status">설정한 제한시간이 끝났어요. 공부 기록은 유지돼요. 계속하거나 직접 끝내기를 눌러 주세요.</div>}
       </div>
       {hasKey && <button className="btn btn-block" onClick={() => setOmr(true)}>OMR 채점</button>}
+      {submitOmr}
       {omr && <Dialog title={`${active.title} 채점`} onClose={() => setOmr(false)}><BookOmr api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} /></Dialog>}
       {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}

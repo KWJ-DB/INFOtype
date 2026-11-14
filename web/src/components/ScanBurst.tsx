@@ -1,3 +1,4 @@
+import { pauseQuietUntil } from '../pages/materials-common';
 import { useEffect, useRef, useState } from 'react';
 import { useSheetDrag } from '../lib/gestures';
 import { useQueryClient } from '@tanstack/react-query';
@@ -136,7 +137,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
       es.onmessage = (m) => {
         let d: { type?: string; event?: { event_key: string; title: string; kind: AnimationKind; id?: number }; active?: unknown };
         try { d = JSON.parse(m.data); } catch { return; }
-        if (d.type === 'active') qc.setQueryData(['material-active'], d.active ?? null);
+        if (d.type === 'active' && Date.now() > pauseQuietUntil) qc.setQueryData(['material-active'], d.active ?? null);
         if (d.type === 'animation' && d.event) {
           if (d.event.id) cursor = Math.max(cursor, d.event.id);
           if ((d.event.kind as string) !== 'pause') window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: d.event.title, kind: d.event.kind === 'pack' ? 'submit' : d.event.kind, event_key: d.event.event_key } }));

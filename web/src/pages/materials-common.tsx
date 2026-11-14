@@ -1,7 +1,8 @@
+import { BookOmr, type AnswerData } from '../components/BookOmr';
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { scanBurst } from '../components/ScanBurst';
 import { get, post } from '../lib/api';
 import { Dialog, Field, useAction } from '../components/ui';
@@ -119,11 +120,7 @@ export function ActiveSittingBar() {
         <span className="sitting-dot" />
         <span className="sitting-title">{active.title}{(active.kind === 'book' || (active.kind === 'print' && (active.pages_total ?? 0) > 1)) && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
         <b className="sitting-clock">{remaining == null ? clock : remaining > 0 ? limitClock : '시간 종료'}</b>
-        {!active.mock_exam && <button className="btn btn-sm" onClick={() => {
-          const next = !active.paused_at;
-          qc.setQueryData(['material-active'], pausedLocally(active, next));
-          void post<{ active: Active | null }>('/api/materials/active/pause', { paused: next }).then((r) => { if (r?.active) qc.setQueryData(['material-active'], r.active); }).catch(() => qc.invalidateQueries({ queryKey: ['material-active'] }));
-        }}>{active.paused_at ? '다시 시작' : '일시정지'}</button>}
+        {!active.mock_exam && <button className="btn btn-sm" onClick={() => togglePauseNow(qc, active, (paused) => post('/api/materials/active/pause', { paused }))}>{active.paused_at ? '다시 시작' : '일시정지'}</button>}
         <Link className="btn btn-sm" to="/scan">집중</Link>
         <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
       </div>
@@ -141,6 +138,13 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => get<MatUnit[]>(`/api/materials/${active.material_id}/units`) });
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  // A book with an answer key asks for its OMR on this device before the sitting is saved; closing it saves without one.
+  const { data: answerData } = useQuery({ queryKey: ['material-answers', active.material_id], queryFn: () => get<AnswerData>(`/api/materials/${active.material_id}/answers`), enabled: isBook && !active.mock_exam, staleTime: 60_000 });
+  const [handing, setHanding] = useState<{ page_to?: number; done?: boolean } | null>(null);
+  function handIn(body: { page_to?: number; done?: boolean }) {
+    if (answerData?.items.length) { setHanding(body); return; }
+    void finish(body);
+  }
   async function finish(body: { page_to?: number; done?: boolean }) {
     const r = await run(() => post<{ minutes: number; done: boolean; homework?: { title: string; count: number } | null }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
     if (r) {
@@ -151,13 +155,21 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
       onClose();
     }
   }
+  if (handing) {
+    const go = () => { const b = handing; setHanding(null); void finish(b); };
+    return (
+      <Dialog title={`${active.title} 채점`} onClose={go}>
+        <BookOmr autoNext onFinish={go} api={{ keys: () => get<AnswerData>(`/api/materials/${active.material_id}/answers`), mark: (key, answers, seconds) => post(`/api/materials/${active.material_id}/answers/${key}/mark`, { answers, seconds }) }} />
+      </Dialog>
+    );
+  }
   return (
     <Dialog title={`${active.title} 끝내기`} onClose={onClose}>
       <div className="stack">
         <p className="muted small">{minutes}분 했어요. 공부 기록에도 들어가요.</p>
         <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
         {tracksPages ? (
-          <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish({ page_to: page }); }}>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); handIn({ page_to: page }); }}>
             <Field label={byRound(active) ? `몇 회까지 했어요? (${active.page_from ?? 0}회까지 했었어요)` : `어디까지 했어요? (p.${active.page_from ?? 0}에서 시작)`}>
               <input className="input" type="number" inputMode="numeric" min={0} max={5000} value={page} onChange={(e) => setPage(Number(e.target.value))} />
             </Field>
@@ -166,8 +178,8 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
           </form>
         ) : (
           <div className="row-wrap">
-            <button className="btn btn-primary" onClick={() => finish({ done: true })}>다 풀었어요</button>
-            <button className="btn" onClick={() => finish({})}>아직 남았어요</button>
+            <button className="btn btn-primary" onClick={() => handIn({ done: true })}>다 풀었어요</button>
+            <button className="btn" onClick={() => handIn({})}>아직 남았어요</button>
           </div>
         )}
       </div>
@@ -238,6 +250,26 @@ export function elapsedSec(a: { started_at: string; paused_at?: string | null; p
 }
 
 /** Pause / resume shown at once on this device, then saved (other devices follow within a moment). */
+let pauseSeq = 0;
+/** Live pushes of the sitting are ignored this long after a tap, so an echo of an earlier tap cannot flip it back. */
+export let pauseQuietUntil = 0;
+/**
+ * Pause or resume at once: the screen flips on the tap, a poll already on its way cannot flip it back,
+ * and with quick taps only the answer to the last one is applied.
+ */
+export function togglePauseNow(qc: QueryClient, fallback: Active, send: (paused: boolean) => Promise<unknown>) {
+  const cur = qc.getQueryData<Active | null>(['material-active']) ?? fallback;
+  const next = !cur.paused_at;
+  const mine = ++pauseSeq;
+  pauseQuietUntil = Date.now() + 2000;
+  void qc.cancelQueries({ queryKey: ['material-active'] });
+  qc.setQueryData(['material-active'], pausedLocally(cur, next));
+  navigator.vibrate?.(10);
+  send(next)
+    .then((r) => { const a = (r as { active?: Active | null } | undefined)?.active; if (mine === pauseSeq && a) qc.setQueryData(['material-active'], a); })
+    .catch(() => { if (mine === pauseSeq) void qc.invalidateQueries({ queryKey: ['material-active'] }); });
+}
+
 export function pausedLocally<T extends { paused_at?: string | null; paused_seconds?: number }>(a: T, pause: boolean, now = Date.now()): T {
   if (pause) return a.paused_at ? a : { ...a, paused_at: new Date(now).toISOString() };
   if (!a.paused_at) return a;

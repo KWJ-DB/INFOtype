@@ -24,13 +24,21 @@ const dur = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s 
 const tone = (m: AnswerMark | null) => (!m ? '' : pct(m.correct, m.total) >= 90 ? ' is-good' : pct(m.correct, m.total) >= 70 ? ' is-ok' : ' is-low');
 
 /** A workbook's 회차 list, the OMR for one 회차, its result, and how each chapter is going. */
-export function BookOmr({ api, onChange }: { api: AnswerApi; onChange?: () => void }) {
+export function BookOmr({ api, onChange, autoNext, onFinish }: { api: AnswerApi; onChange?: () => void; autoNext?: boolean; onFinish?: () => void }) {
   const [data, setData] = useState<AnswerData | null>(null);
   const [error, setError] = useState('');
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'sheet'; item: AnswerItem; only?: number[] } | { kind: 'result'; item: AnswerItem; mark: AnswerMark & { key: number[] } } | { kind: 'edit' }>({ kind: 'list' });
   const load = () => api.keys().then(setData).catch((e: Error) => setError(e.message));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, []);
+  // Opened when a sitting is handed in: go straight to the next 회차 not done yet.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!autoNext || opened.current || !data) return;
+    opened.current = true;
+    const next = data.items.find((i) => !i.first);
+    if (next) setView({ kind: 'sheet', item: next });
+  }, [autoNext, data]);
 
   if (error) return <p className="omr-empty">{error}</p>;
   if (!data) return <p className="omr-empty">불러오는 중</p>;
@@ -66,7 +74,7 @@ export function BookOmr({ api, onChange }: { api: AnswerApi; onChange?: () => vo
         </ol>
         <div className="omr-actions">
           {wrong.length > 0 && <button className="btn" onClick={() => setView({ kind: 'sheet', item, only: wrong })}><RotateCcw size={16} /> 틀린 {wrong.length}문제 다시</button>}
-          <button className="btn btn-primary" onClick={() => setView({ kind: 'list' })}>목록</button>
+          <button className="btn btn-primary" onClick={() => (onFinish ? onFinish() : setView({ kind: 'list' }))}>{onFinish ? '공부 끝내기' : '목록'}</button>
         </div>
       </div>
     );
