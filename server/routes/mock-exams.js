@@ -435,8 +435,49 @@ router.patch('/:id', async (req, res) => {
   }
   const row = await one(`UPDATE mock_exam_records SET ${sets.join(',')}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, values);
   if (!row) throw notFound('모의고사를 찾을 수 없어요.');
+  if (b.completed_at && row.started_at) await recordExamTime(req.session.userId, row).catch(() => undefined);
   res.json(row);
 });
+
+/**
+ * A mock exam solved on its own page (no book sitting running) still counts as study time, so it shows in the planner's
+ * timetable and 순공시간: from when the exam started to when it was handed in, under its linked task when there is one.
+ * A sitting for the same book records the time itself when it finishes, so then nothing is added here.
+ */
+/** Exams handed in around this day that have no study time yet (solved before this was recorded) get it now. */
+export async function backfillExamTime(/** @type {string} */ userId, /** @type {string} */ date) {
+  const rows = await many(
+    `SELECT * FROM mock_exam_records WHERE user_id=$1 AND started_at IS NOT NULL AND completed_at IS NOT NULL
+        AND completed_at BETWEEN ($2::date - 1)::timestamp AT TIME ZONE 'Asia/Seoul' AND ($2::date + 2)::timestamp AT TIME ZONE 'Asia/Seoul'`,
+    [userId, date],
+  );
+  for (const r of rows) await recordExamTime(userId, r).catch(() => undefined);
+}
+
+async function recordExamTime(/** @type {string} */ userId, /** @type {any} */ row) {
+  if (row.material_id && (await one('SELECT 1 FROM material_sessions WHERE user_id=$1 AND material_id=$2 AND ended_at IS NULL', [userId, row.material_id]))) return;
+  const started = new Date(row.started_at);
+  const ended = new Date(row.completed_at);
+  const minutes = Math.round((ended.getTime() - started.getTime()) / 60000);
+  if (!(minutes >= 1) || minutes > 300) return;
+  // Already counted: any recorded sitting overlapping the exam (a book sitting, or this same exam recorded before).
+  if (await one(`SELECT 1 FROM study_sessions WHERE user_id=$1 AND mode<>'manual' AND started_at < $3 AND ended_at > $2`, [userId, started, ended])) return;
+  const { studyDate } = await import('../lib/dates.js');
+  const { getUser, userSettings } = await import('../lib/accounts.js');
+  const { withDefaults } = await import('./me.js');
+  const { carveFromDay } = await import('../lib/greenlamp.js');
+  const day = studyDate(started, withDefaults(userSettings(await getUser(userId))).dayResetHour);
+  const task = await one(
+    `SELECT id FROM tasks WHERE user_id=$1 AND (($2::uuid IS NOT NULL AND (material_id=$2 OR $2 = ANY(material_ids))) OR title ILIKE '%' || $3 || '%')
+      ORDER BY abs(due_date - $4::date), completed DESC LIMIT 1`,
+    [userId, row.material_id ?? null, String(row.title || '').slice(0, 40), day],
+  );
+  await one(
+    `INSERT INTO study_sessions(id,user_id,subject,task_id,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'stopwatch') RETURNING id`,
+    [uuid(), userId, row.subject || '', task?.id ?? null, started, ended, minutes, day],
+  );
+  await carveFromDay(userId, day, minutes);
+}
 /** Every question answered wrong in a graded exam. */
 async function wrongItems(/** @type {string} */ userId) {
   const rows = await many(`SELECT id, title, subject, grade, exam_year, exam_month, answer_key, answers, key_type, key_elective, paper_object, completed_at FROM mock_exam_records WHERE user_id=$1 AND completed_at IS NOT NULL ORDER BY grade, subject, exam_year DESC, exam_month DESC`, [userId]);

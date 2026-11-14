@@ -293,6 +293,7 @@ router.get('/planner/:date', async (req, res) => {
   if (!isValidDate(req.params.date)) throw badRequest('날짜를 확인해 주세요.');
   const userId = req.session.userId;
   const date = req.params.date;
+  await import('./mock-exams.js').then((m) => m.backfillExamTime(userId, date)).catch(() => undefined);
   const [note, tasks, sessions, ddays, subjects] = await Promise.all([
     one('SELECT goal, plan, big3, marks, ink, lines, row_order, mood, reflection FROM daily_notes WHERE user_id=$1 AND date=$2', [userId, date]),
     many(`SELECT t.id, t.title, t.category, t.completed, t.start_time, t.routine_id, t.material_id, t.material_page_from, t.material_page_to, t.material_range,
