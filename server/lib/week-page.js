@@ -241,7 +241,7 @@ header{position:relative;padding-right:52px!important}.flip-open{position:absolu
 .flip-top button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}.flip-top svg{width:16px;height:16px}
 .flip-time{font-size:64px;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
 .flip.run .flip-time{color:var(--accent)}
-.flip-subj{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.flip-subj button{min-height:38px;padding:0 15px;border:0;border-radius:99px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font:inherit;font-size:14px;font-weight:600}.flip-subj button[aria-pressed=true]{background:var(--accent);color:#fff}
+.flip-book{margin:0;text-align:center;font-size:17px;font-weight:650;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.flip-book:empty{display:none}
 .flip-end{min-height:52px;border:0;border-radius:16px;background:var(--accent);color:#fff;font:inherit;font-size:16px;font-weight:700}.flip-end:disabled{opacity:.35}
 @media (prefers-reduced-motion:reduce){.flip-in{animation:none}}
 </style></head><body><main>
@@ -261,11 +261,11 @@ ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul c
 </div>
 <footer>${esc(kstTime())} 기준</footer>
 </main>
-<div class="flip" id="flip" hidden data-subjects="${esc(JSON.stringify(subjects.slice(0, 8)))}"><div class="flip-in">
+<div class="flip" id="flip" hidden><div class="flip-in">
 <div class="flip-top"><span id="flipState">대기</span><button type="button" id="flipClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<p class="flip-book" id="flipBook"></p>
 <b class="flip-time" id="flipTime">0:00:00</b>
-<div class="flip-subj" id="flipSubj"></div>
-<button type="button" class="flip-end" id="flipEnd" disabled>끝내고 기록</button>
+<button type="button" class="flip-end" id="flipEnd">책 찍기</button>
 </div></div>
 <div class="scan-pane" id="scanPane" hidden></div>
 <nav class="tabs" aria-label="아래 메뉴" data-on="week"><i class="lens" aria-hidden="true"></i>
@@ -301,27 +301,25 @@ var warm=function(){try{fetch('/scan-prefetch.json').then(function(r){return r.o
 var sl=document.querySelector('.tabs a[href*="/s/"]');if(sl){var tk=sl.getAttribute('href').split('/s/')[1];fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"active"}'}).catch(function(){});}}catch(e){}};
 if(document.readyState==='complete')setTimeout(warm,300);else addEventListener('load',function(){setTimeout(warm,300)});var loaded=Date.now();document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-loaded>5*60e3)location.reload();});})();
 </script><script>
-(function(){var root=document.getElementById('flip');if(!root)return;var K='flip.v1';var tk=(document.querySelector('.tabs a[href*="/s/"]')||{getAttribute:function(){return ''}}).getAttribute('href').split('/s/')[1]||location.pathname.split('/').pop().replace(/\.week$/,'');
-var S={acc:0,seg:null,subject:''};try{var o=JSON.parse(localStorage.getItem(K)||'null');if(o)S=o;}catch(e){}
-function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
-function total(){return S.acc+(S.seg?Date.now()-S.seg:0)}
+(function(){var root=document.getElementById('flip');if(!root)return;var tk=location.pathname.split('/').pop().replace(/\.week$/,'');
+var A=null,timer=null,want=null,sent=null,wait=null;var $=function(i){return document.getElementById(i)};
+function api(body){return fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
+function secs(){if(!A)return 0;var now=Date.now(),p=(A.paused_seconds||0)*1000;if(A.paused_at)p+=now-Date.parse(A.paused_at);return Math.max(0,now-Date.parse(A.started_at)-p)}
 function fmt(ms){var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+':'+(m<10?'0':'')+m+':'+(s%60<10?'0':'')+s%60}
-var $=function(i){return document.getElementById(i)};var timer=null;
-function paint(){$('flipTime').textContent=fmt(total());root.classList.toggle('run',!!S.seg);$('flipState').textContent=S.seg?'공부 중':S.acc?'멈춤':'대기';$('flipEnd').disabled=total()<60000;}
-var subs=[];try{subs=JSON.parse(root.dataset.subjects||'[]')}catch(e){}
-$('flipSubj').innerHTML=subs.map(function(x){return '<button type="button">'+x.replace(/[<>&"]/g,'')+'</button>'}).join('');
-function marks(){$('flipSubj').querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b.textContent===S.subject))})}
-$('flipSubj').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;S.subject=S.subject===b.textContent?'':b.textContent;save();marks();});
-function down(on){if(on&&!S.seg){S.seg=Date.now();save();if(navigator.vibrate)navigator.vibrate(30);}else if(!on&&S.seg){S.acc+=Date.now()-S.seg;S.seg=null;save();if(navigator.vibrate)navigator.vibrate([20,60,20]);}paint();}
-function orient(e){if(e.beta==null)return;var b=Math.abs(e.beta);down(b>150&&Math.abs(e.gamma||0)<30);}
-var listening=false;function listen(){if(listening)return;listening=true;window.addEventListener('deviceorientation',orient);}
-function open(){root.hidden=false;marks();paint();timer=setInterval(paint,1000);
- var D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==='function'){D.requestPermission().then(function(r){if(r==='granted')listen();else $('flipState').textContent='기울기 꺼짐';}).catch(function(){$('flipState').textContent='기울기 꺼짐';});}else if(D)listen();else $('flipState').textContent='기울기 없음';}
+function paint(){$('flipTime').textContent=fmt(secs());var run=A&&!A.paused_at;root.classList.toggle('run',!!run);$('flipBook').textContent=A?A.title:'';
+ $('flipState').textContent=!A?'찍은 책 없음':run?'공부 중':'멈춤';$('flipEnd').textContent=A?'끝내기':'책 찍기';}
+function load(){return api({action:'active'}).then(function(r){A=r||null;paint();})}
+function set(paused){if(!A||sent===paused)return;sent=paused;if(navigator.vibrate)navigator.vibrate(paused?[20,60,20]:30);
+ if(paused)A.paused_at=new Date().toISOString();else if(A.paused_at){A.paused_seconds=(A.paused_seconds||0)+Math.round((Date.now()-Date.parse(A.paused_at))/1000);A.paused_at=null;}paint();
+ api({action:'pause',paused:paused}).then(function(r){if(r&&'active' in r){A=r.active;paint();}});}
+function orient(e){if(e.beta==null)return;var down=Math.abs(e.beta)>150&&Math.abs(e.gamma||0)<30;if(want===down)return;want=down;clearTimeout(wait);wait=setTimeout(function(){set(!down)},700);}
+var on=false;function listen(){if(on)return;on=true;window.addEventListener('deviceorientation',orient);}
+function open(){root.hidden=false;sent=null;want=null;load().then(function(){sent=A?!!A.paused_at:null;});timer=setInterval(paint,1000);
+ var D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==='function'){D.requestPermission().then(function(r){if(r==='granted')listen();}).catch(function(){});}else if(D)listen();}
 function close(){root.hidden=true;clearInterval(timer);}
 $('flipOpen').addEventListener('click',open);$('flipClose').addEventListener('click',close);root.addEventListener('click',function(e){if(e.target===root)close();});
-$('flipEnd').addEventListener('click',function(){var t=total();if(t<60000)return;var end=Date.now();$('flipEnd').disabled=true;
- fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'flip',subject:S.subject,started_at:new Date(end-t).toISOString(),ended_at:new Date(end).toISOString()})}).then(function(r){if(!r.ok)throw 0;S={acc:0,seg:null,subject:S.subject};save();paint();$('flipState').textContent=Math.round(t/60000)+'분 기록';}).catch(function(){$('flipState').textContent='기록 실패';paint();});});
-if(S.seg||S.acc)open();
+$('flipEnd').addEventListener('click',function(){close();var t=document.querySelector('.tabs a[data-tab=scan]');if(t)t.click();});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&!root.hidden)load();});
 })();
 </script></body></html>`;
 }
