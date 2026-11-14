@@ -24,7 +24,7 @@ if (EMBED) {
   new MutationObserver(report).observe(document.body, { childList: true, subtree: true });
 }
 import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
-import { elapsedSec, togglePauseNow } from './materials-common';
+import { elapsedSec, setPauseNow, togglePauseNow } from './materials-common';
 import { homeworkLine } from '../components/PadTimer';
 const localToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
@@ -503,13 +503,16 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   // Signed-in and token-based scanners both receive this server-authoritative clock.
   const { data: fetchedExam } = useQuery({ queryKey: ['mock-exam-for', active.material_id], queryFn: () => get<{ id: string; material_id: string | null; subject: string; title: string; answer_key: number[]; started_at?: string }[]>('/api/mock-exams').then((l) => l.find((x) => x.material_id === active.material_id) ?? null).catch(() => null), staleTime: 60_000, enabled: !active.mock_exam });
   const exam = active.mock_exam ?? fetchedExam;
+  // Face down runs the sitting, lifting it pauses (only after it was laid face down once, so a pad lying on the desk is left alone).
+  // Leaving for another app pauses it, and coming back resumes what that pause stopped.
+  useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p));
   const limit = exam ? ((exam as { duration_minutes?: number }).duration_minutes ?? mockLimit(exam.subject, exam)) : (active.time_limit_minutes ?? 0);
   const examElapsed = exam && 'started_at' in exam && exam.started_at ? Math.max(0, Math.floor((now - Date.parse(exam.started_at)) / 1000)) : sec;
   const left = Math.max(0, limit * 60 - (exam ? examElapsed : sec));
   const fmt = (n: number) => `${Math.floor(n / 3600) ? `${Math.floor(n / 3600)}:` : ''}${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
   const [omr, setOmr] = useState(false);
-  const { data: answerData } = useQuery({ queryKey: ['material-answers', active.material_id], queryFn: () => client.answers(active.material_id), enabled: active.kind === 'book', staleTime: 60_000 });
+  const { data: answerData } = useQuery({ queryKey: ['material-answers', active.material_id], queryFn: () => client.answers(active.material_id), staleTime: 30_000, retry: 2 });
   const hasKey = Boolean(answerData?.items.length);
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => client.units(active.material_id) });
   const [focus, setFocus] = useState(autoFocus);
@@ -822,4 +825,57 @@ function PickList({ title, items, onPick, onBack }: { title: string; items: Mate
       <button className="btn btn-ghost btn-block" onClick={onBack}><ScanLine /> 찍기</button>
     </div>
   );
+}
+
+function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void) {
+  const set = useRef(setPaused);
+  set.current = setPaused;
+  useEffect(() => {
+    if (!enabled) return;
+    let listening = false;
+    let down = false;
+    let flipped = false;
+    let awayPaused = false;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const orient = (e: DeviceOrientationEvent) => {
+      if (e.beta == null) return;
+      const now = Math.abs(e.beta) > 150 && Math.abs(e.gamma ?? 0) < 30;
+      if (now === down) return;
+      down = now;
+      clearTimeout(wait);
+      wait = setTimeout(() => {
+        if (down) { flipped = true; navigator.vibrate?.(30); set.current(false); }
+        else if (flipped) { navigator.vibrate?.([20, 60, 20]); set.current(true); }
+      }, 700);
+    };
+    const listen = () => { if (listening) return; listening = true; window.addEventListener('deviceorientation', orient); };
+    // Allowed before: events come without asking. Otherwise iOS asks on the first touch on this screen.
+    const probe = (e: DeviceOrientationEvent) => { if (e.beta != null) { window.removeEventListener('deviceorientation', probe); listen(); } };
+    window.addEventListener('deviceorientation', probe);
+    const ask = () => {
+      const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
+      if (listening || !D?.requestPermission) return;
+      D.requestPermission().then((r) => { if (r === 'granted') listen(); }).catch(() => undefined);
+    };
+    window.addEventListener('pointerdown', ask, { once: true });
+    const vis = () => {
+      if (document.hidden) {
+        // Face down the screen turns off by itself: that is studying, not leaving.
+        if (down) return;
+        awayPaused = true;
+        set.current(true);
+      } else if (awayPaused) {
+        awayPaused = false;
+        set.current(false);
+      }
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      clearTimeout(wait);
+      window.removeEventListener('deviceorientation', probe);
+      window.removeEventListener('deviceorientation', orient);
+      window.removeEventListener('pointerdown', ask);
+      document.removeEventListener('visibilitychange', vis);
+    };
+  }, [enabled]);
 }

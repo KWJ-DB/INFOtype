@@ -274,7 +274,7 @@ ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul c
 </nav><script>
 (function(){var pane=document.getElementById('scanPane');var tabs=document.querySelectorAll('.tabs a[data-tab]');var scanUrl=document.querySelector('.tabs a[data-tab=scan]').href;var frame=null,want=false;
 function cam(on){if(frame&&frame.contentWindow)frame.contentWindow.postMessage({type:'infotype:cam',on:on},location.origin);}
-function make(){if(frame)return;frame=document.createElement('iframe');frame.src=scanUrl+(scanUrl.indexOf('?')<0?'?':'&')+'embed=1&idle=1';frame.allow='camera; microphone; autoplay; clipboard-write';frame.title='스캔';pane.appendChild(frame);}
+function make(){if(frame)return;frame=document.createElement('iframe');frame.src=scanUrl+(scanUrl.indexOf('?')<0?'?':'&')+'embed=1&idle=1';frame.allow='camera; microphone; autoplay; clipboard-write; accelerometer; gyroscope';frame.title='스캔';pane.appendChild(frame);}
 var bar=document.querySelector('.tabs');function show(t){if(bar.dataset.on!==t){bar.dataset.on=t;bar.classList.remove('moving');void bar.offsetWidth;bar.classList.add('moving');}tabs.forEach(function(a){var on=a.dataset.tab===t;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
 if(t==='scan'){make();want=true;pane.hidden=false;requestAnimationFrame(function(){pane.classList.add('in');});document.body.classList.add('scanning');cam(true);}
 else{want=false;cam(false);pane.classList.remove('in');document.body.classList.remove('scanning');document.body.classList.remove('pane-overlay');setTimeout(function(){if(!pane.classList.contains('in'))pane.hidden=true;},320);}}
@@ -312,7 +312,7 @@ function load(){return api({action:'active'}).then(function(r){A=r||null;paint()
 function set(paused){if(!A||sent===paused)return;sent=paused;if(navigator.vibrate)navigator.vibrate(paused?[20,60,20]:30);
  if(paused)A.paused_at=new Date().toISOString();else if(A.paused_at){A.paused_seconds=(A.paused_seconds||0)+Math.round((Date.now()-Date.parse(A.paused_at))/1000);A.paused_at=null;}paint();
  api({action:'pause',paused:paused}).then(function(r){if(r&&'active' in r){A=r.active;paint();}});}
-function orient(e){if(e.beta==null)return;var down=Math.abs(e.beta)>150&&Math.abs(e.gamma||0)<30;if(want===down)return;want=down;clearTimeout(wait);wait=setTimeout(function(){set(!down)},700);}
+function orient(e){if(e.beta==null||root.hidden)return;var down=Math.abs(e.beta)>150&&Math.abs(e.gamma||0)<30;if(want===down)return;want=down;clearTimeout(wait);wait=setTimeout(function(){set(!down)},700);}
 var on=false;function listen(){if(on)return;on=true;window.removeEventListener('deviceorientation',probe);window.addEventListener('deviceorientation',orient);}
 // If this site was allowed before, events already come without asking: then the question is never shown again.
 function probe(e){if(e.beta!=null)listen();}window.addEventListener('deviceorientation',probe);

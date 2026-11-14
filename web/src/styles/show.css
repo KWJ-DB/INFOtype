@@ -3052,3 +3052,10 @@ html body .omr-recent { list-style: none; margin: 0; padding: 0; display: flex; 
 html body .omr-recent li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; font-size: 13.5px; }
 html body .omr-recent small { color: var(--muted); font-size: 12px; }
 html body .omr-upload { width: 100%; }
+
+/* 공부 기록 > 문제집: one row of book names to pick from. */
+html body .book-stats { margin-top: 16px; }
+html body .book-stats__pick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+html body .book-stats__pick::-webkit-scrollbar { display: none; }
+html body .book-stats__pick button { flex: none; max-width: 220px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--surface-2); color: inherit; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+html body .book-stats__pick button[aria-selected=true] { background: var(--blue); color: #fff; }

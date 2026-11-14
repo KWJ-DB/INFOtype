@@ -1,8 +1,9 @@
+import { BookOmr, type AnswerData } from '../components/BookOmr';
 import { StartStudyDialog } from '../components/StudyTimer';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Play, Star, Trash2 } from 'lucide-react';
-import { del, get } from '../lib/api';
+import { del, get, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, diffDays, durationLabel, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
 import type { StudySession, StudyStats } from '../lib/types';
@@ -177,6 +178,7 @@ export default function Study() {
         </div>
       </div>
       <StudyRecap />
+      <BookStats />
     </div>
   );
 }
@@ -244,6 +246,34 @@ function StudyRecap() {
           ))}
         </div>
         <div className="heat-legend"><span>적게</span>{[0, 1, 2, 3, 4].map((l) => <i key={l} className={`heat-cell l${l}`} />)}<span>많이</span></div>
+      </div>
+    </section>
+  );
+}
+
+type AnswerBook = { id: string; title: string; keys: number; last_at: string | null };
+/** 문제집 채점 기록: pick a book, see its 회차 and chapter stats (and solve the next one). */
+function BookStats() {
+  const { data: books } = useQuery({ queryKey: ['answer-books'], queryFn: () => get<AnswerBook[]>('/api/materials/answer-books') });
+  const [picked, setPicked] = useState<string>(() => { try { return localStorage.getItem('study.book') || ''; } catch { return ''; } });
+  if (!books?.length) return null;
+  const book = books.find((b) => b.id === picked) ?? books[0];
+  const pick = (id: string) => { setPicked(id); try { localStorage.setItem('study.book', id); } catch { /* storage off */ } };
+  return (
+    <section className="panel book-stats">
+      <div className="panel-head"><h2>문제집</h2></div>
+      <div className="panel-body stack">
+        {books.length > 1 && (
+          <div className="book-stats__pick" role="tablist" aria-label="문제집">
+            {books.map((b) => <button key={b.id} role="tab" aria-selected={b.id === book.id} onClick={() => pick(b.id)}>{b.title}</button>)}
+          </div>
+        )}
+        <BookOmr key={book.id} api={{
+          keys: () => get<AnswerData>(`/api/materials/${book.id}/answers`),
+          mark: (key, answers, seconds) => post(`/api/materials/${book.id}/answers/${key}/mark`, { answers, seconds }),
+          save: (text) => put<AnswerData>(`/api/materials/${book.id}/answers`, { text }),
+          readPdf: (data) => post<{ text: string }>(`/api/materials/${book.id}/answers/pdf`, { data }),
+        }} />
       </div>
     </section>
   );

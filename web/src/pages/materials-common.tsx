@@ -139,7 +139,7 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   // A book with an answer key asks for its OMR on this device before the sitting is saved; closing it saves without one.
-  const { data: answerData } = useQuery({ queryKey: ['material-answers', active.material_id], queryFn: () => get<AnswerData>(`/api/materials/${active.material_id}/answers`), enabled: isBook && !active.mock_exam, staleTime: 60_000 });
+  const { data: answerData } = useQuery({ queryKey: ['material-answers', active.material_id], queryFn: () => get<AnswerData>(`/api/materials/${active.material_id}/answers`), enabled: !active.mock_exam, staleTime: 30_000, retry: 2 });
   const [handing, setHanding] = useState<{ page_to?: number; done?: boolean } | null>(null);
   function handIn(body: { page_to?: number; done?: boolean }) {
     if (answerData?.items.length) { setHanding(body); return; }
@@ -259,7 +259,13 @@ export let pauseQuietUntil = 0;
  */
 export function togglePauseNow(qc: QueryClient, fallback: Active, send: (paused: boolean) => Promise<unknown>) {
   const cur = qc.getQueryData<Active | null>(['material-active']) ?? fallback;
-  const next = !cur.paused_at;
+  setPauseNow(qc, fallback, send, !cur.paused_at);
+}
+
+/** Puts the sitting in the given state at once (no-op when it already is). */
+export function setPauseNow(qc: QueryClient, fallback: Active, send: (paused: boolean) => Promise<unknown>, next: boolean) {
+  const cur = qc.getQueryData<Active | null>(['material-active']) ?? fallback;
+  if (Boolean(cur.paused_at) === next) return;
   const mine = ++pauseSeq;
   pauseQuietUntil = Date.now() + 2000;
   void qc.cancelQueries({ queryKey: ['material-active'] });
