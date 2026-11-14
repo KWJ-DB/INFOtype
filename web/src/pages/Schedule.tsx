@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useSwipeNav } from '../lib/gestures';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repeat, Trash2 } from 'lucide-react';
@@ -53,6 +54,9 @@ function WeekView() {
   const { settings } = useSession();
   const picked = (useLocation().state as { week?: string } | null)?.week;
   const [from, setFrom] = useState(() => (picked ? mondayOf(picked) : viewWeekOf(todayKST())));
+  // Swipe left or right with a finger to go to the next or previous week.
+  const swipeArea = useRef<HTMLDivElement>(null);
+  useSwipeNav(swipeArea, () => setFrom((f) => addDays(f, 7)), () => setFrom((f) => addDays(f, -7)));
   const [external, setExternal] = useState(true);
   const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
   const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number; week_pattern: 'every' | 'A' | 'B' } | null>(null);
@@ -123,7 +127,7 @@ function WeekView() {
 
   const usingNeis = days.some((d) => d.blocks.some((b) => b.kind === 'lesson' && (b.source === '나이스' || b.source === '컴시간')));
   return (
-    <div className="stack">
+    <div className="stack" ref={swipeArea}>
       <NeisNotice />
       <TimetableChanges />
       <div className="between week-toolbar" style={{ flexWrap: 'wrap' }}>

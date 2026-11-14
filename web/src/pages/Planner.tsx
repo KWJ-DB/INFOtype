@@ -532,25 +532,40 @@ function simplifyShape(points: number[][], tolerance = 5): number[][] {
   const right = simplifyShape(points.slice(index), tolerance);
   return [...left.slice(0, -1), ...right];
 }
+/** Corners of a closed outline: split at the point farthest from the start so both halves simplify properly. */
+function cornersOf(points: number[][], tolerance: number) {
+  const first = points[0];
+  let far = 0;
+  points.forEach((p, i) => { if (Math.hypot(p[0] - first[0], p[1] - first[1]) > Math.hypot(points[far][0] - first[0], points[far][1] - first[1])) far = i; });
+  const a = simplifyShape(points.slice(0, far + 1), tolerance);
+  const b = simplifyShape([...points.slice(far), first], tolerance);
+  const all = [...a.slice(0, -1), ...b.slice(0, -1)];
+  // Corners closer together than a fifth of the size are one corner (a hook at the start of a circle).
+  const size = Math.max(...points.map((p) => Math.hypot(p[0] - first[0], p[1] - first[1])));
+  return all.filter((p, i) => i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > size * .2).length;
+}
 function recognizePlannerShape(points: number[][], width: number, height: number): Mark | null {
   if (points.length < 4 || width > 130 || height > 110) return null;
   const first = points[0], last = points[points.length - 1];
   const diag = Math.hypot(width, height);
   if (diag < 14) return null;
-  const closed = width >= 10 && height >= 10 && Math.hypot(last[0] - first[0], last[1] - first[1]) < diag * .34;
+  // Quick circles are rarely shut: an end that comes back near the start (or passes it) counts as closed.
+  const closed = width >= 10 && height >= 10 && Math.hypot(last[0] - first[0], last[1] - first[1]) < diag * .45;
   if (closed) {
-    // Roundness 4πA/P²: a circle is about 1, a square .79, a triangle .6.
+    // Roundness 4πA/P²: a circle is about 1, a square .79, a triangle .6. Corners tell a wobbly circle from a triangle.
     let area = 0, peri = 0;
     for (let i = 0; i < points.length; i += 1) {
       const p = points[i], q = points[(i + 1) % points.length];
       area += p[0] * q[1] - q[0] * p[1]; peri += Math.hypot(q[0] - p[0], q[1] - p[1]);
     }
     const round = peri > 0 ? (4 * Math.PI * Math.abs(area) / 2) / (peri * peri) : 0;
-    if (round < .3) return null;
-    if (round < .7) return 'half'; // △
-    const corners = simplifyShape([...points, first], Math.max(3, diag * .1)).length - 1;
-    if (round < .86 && corners >= 4 && corners <= 5) return 'no'; // □
-    return 'done'; // ○
+    if (round < .28) return null;
+    const corners = cornersOf(points, Math.max(3, diag * .12));
+    if (corners === 3 && round < .82) return 'half'; // △
+    if (corners >= 4 && corners <= 5 && round < .86 && round >= .62) return 'no'; // □
+    if (round >= .6) return 'done'; // ○
+    if (corners <= 4) return 'half';
+    return null;
   }
   // A line or arrow drawn to the right means postpone. A slanted stroke is not one: it may be half of an X.
   if (width >= 14 && height <= width * .55 && last[0] > first[0] + width * .5) return 'later';
@@ -742,8 +757,17 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
         && xs[lowAt] > minX + width * .08 && xs[lowAt] < minX + width * .82
         && ys[ys.length - 1] < ys[lowAt] - height * .2
         && xs[xs.length - 1] > xs[lowAt];
-      const target = statusTarget.current;
+      let target = statusTarget.current;
       statusTarget.current = null;
+      // A mark started just outside its box (a circle begun at the edge) still belongs to the box under its middle.
+      if (!target && width < 130 && height < 110) {
+        const page = wrap.current?.getBoundingClientRect();
+        if (page && page.width > 0) {
+          const k = page.width / 1000;
+          const cx = page.left + (minX + width / 2) * k, cy = page.top + (minY + height / 2) * k;
+          target = (document.elementsFromPoint(cx, cy).map((el) => el.closest<HTMLButtonElement>('[data-mark-target]')).find(Boolean) ?? null);
+        }
+      }
       let recognized = tickShape ? 'done' as Mark : recognizePlannerShape(points, width, height);
       let consumed = new Set<Stroke>();
       if (target && !recognized) {

@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 const IOS_EASE = 'cubic-bezier(.32,.72,0,1)';
 
@@ -135,4 +135,77 @@ export function useEdgeSwipeBack(target: RefObject<HTMLElement | null>, canGoBac
       window.removeEventListener('touchcancel', end);
     };
   }, [target, canGoBack, goBack]);
+}
+
+/**
+ * Sideways swipe with a finger on a page area: the content leans with the finger, and a long or quick enough swipe
+ * moves to the next (swipe left) or previous (swipe right) week, day or tab, sliding in from that side.
+ * Swipes that start in a field, a sideways scroller or at the screen's left edge (going back) are left alone.
+ */
+export function useSwipeNav(area: RefObject<HTMLElement | null>, onNext: () => void, onPrev: () => void, enabled = true) {
+  const next = useRef(onNext); next.current = onNext;
+  const prev = useRef(onPrev); prev.current = onPrev;
+  useEffect(() => {
+    const el = area.current;
+    if (!el || !enabled) return;
+    let x0 = 0, y0 = 0, t0 = 0, dx = 0, id = -1, state: 'idle' | 'maybe' | 'drag' = 'idle';
+    const sideScroller = (t: EventTarget | null) => {
+      for (let n = t as HTMLElement | null; n && n !== el; n = n.parentElement) {
+        if (n.scrollWidth > n.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+      }
+      return false;
+    };
+    const lean = (x: number, anim: boolean) => {
+      el.style.transition = anim ? `transform .32s ${IOS_EASE}, opacity .32s ${IOS_EASE}` : 'none';
+      el.style.transform = x ? `translate3d(${x}px,0,0)` : '';
+      el.style.opacity = x ? String(Math.max(0.55, 1 - Math.abs(x) / 500)) : '';
+    };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || state !== 'idle') return;
+      if (e.clientX < 28 || e.clientX > window.innerWidth - 12) return;
+      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"], [data-no-swipe], .pl-page, .dialog, .lg-segmented')) return;
+      if (sideScroller(e.target)) return;
+      state = 'maybe'; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp; dx = 0;
+    };
+    const move = (e: PointerEvent) => {
+      if (state === 'idle' || e.pointerId !== id) return;
+      const ddx = e.clientX - x0, ddy = e.clientY - y0;
+      if (state === 'maybe') {
+        if (Math.abs(ddx) < 10 && Math.abs(ddy) < 10) return;
+        if (Math.abs(ddx) < Math.abs(ddy) * 1.4) { state = 'idle'; return; }
+        state = 'drag';
+      }
+      dx = ddx;
+      lean(dx * 0.45, false);
+    };
+    const end = (e: PointerEvent) => {
+      if (state === 'idle' || e.pointerId !== id) return;
+      const was = state; state = 'idle';
+      if (was !== 'drag') return;
+      const fast = Math.abs(dx) / Math.max(1, e.timeStamp - t0) > 0.5;
+      if (Math.abs(dx) > 70 || (fast && Math.abs(dx) > 30)) {
+        const dir = dx < 0 ? 1 : -1;
+        navigator.vibrate?.(6);
+        lean(-dir * 60, true);
+        setTimeout(() => {
+          (dir > 0 ? next.current : prev.current)();
+          el.style.transition = 'none';
+          el.style.transform = `translate3d(${dir * 60}px,0,0)`;
+          el.style.opacity = '0.55';
+          requestAnimationFrame(() => requestAnimationFrame(() => lean(0, true)));
+        }, 120);
+      } else lean(0, true);
+    };
+    el.addEventListener('pointerdown', down, { passive: true });
+    window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      el.style.transform = ''; el.style.opacity = ''; el.style.transition = '';
+    };
+  }, [area, enabled]);
 }

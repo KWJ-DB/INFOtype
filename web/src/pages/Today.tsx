@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useSwipeNav } from '../lib/gestures';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
@@ -43,6 +44,10 @@ export default function Today() {
   const todayOver = Boolean(todayDay) && todayDay!.blocks.some((b) => !b.cancelled && b.end != null) && !todayDay!.blocks.some((b) => !b.cancelled && b.end != null && b.end > now);
   const selectedDate = picked ?? (todayOver && tomorrowDay?.blocks.some((b) => !b.cancelled) ? tomorrowDay.date : today);
   const setSelectedDate = setPicked;
+  // Swipe the timetable sideways to see the next or previous day.
+  const daySwipe = useRef<HTMLElement>(null);
+  const stepDay = (n: number) => { const to = addDays(selectedDate, n); if (weekDays.some((x) => x.date === to)) setPicked(to); };
+  useSwipeNav(daySwipe, () => stepDay(1), () => stepDay(-1));
   const day = weekDays.find((item) => item.date === selectedDate) ?? weekDays.find((item) => item.date === today) ?? weekDays[0];
   const d = dash.data;
 
@@ -136,7 +141,7 @@ export default function Today() {
       <TimetableChanges limit={3} />
 
       <div className="layout-2">
-        <section className="panel" aria-labelledby="tl-title">
+        <section className="panel" aria-labelledby="tl-title" ref={daySwipe}>
           <div className="panel-head">
             <h2 id="tl-title">{selectedDate === today ? '오늘 시간표' : selectedDayOffset === 1 ? '내일 시간표' : `${longDate(selectedDate)} 시간표`}</h2>
             <Link to="/schedule" className="btn btn-sm">
