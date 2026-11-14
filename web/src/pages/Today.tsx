@@ -70,10 +70,11 @@ export default function Today() {
   const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];
   const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];
   // One quiet line: what is on now (or that the time is free) and how long until it changes.
+  const prevEnd = timed.filter((b) => (b.end as number) <= now).reduce((m, b) => Math.max(m, b.end as number), upNext ? (upNext.start as number) - 120 : now);
   const nowChip = current
-    ? { label: blockTitle(current), what: '', time: `${durationLabel((current.end as number) - now)} 남음` }
+    ? { label: '지금', what: blockTitle(current), time: `${durationLabel((current.end as number) - now)} 남음`, p: (now - (current.start as number)) / Math.max(1, (current.end as number) - (current.start as number)) }
     : upNext
-      ? { label: '빈 시간', what: blockTitle(upNext), time: `${durationLabel((upNext.start as number) - now)} 뒤` }
+      ? { label: '다음', what: blockTitle(upNext), time: `${durationLabel((upNext.start as number) - now)} 뒤`, p: (now - prevEnd) / Math.max(1, (upNext.start as number) - prevEnd) }
       : null;
   const freeLeft = day?.free.reduce((sum, [s, e]) => {
     if (selectedDayOffset < 0) return sum;
@@ -100,10 +101,12 @@ export default function Today() {
           <div className="date row">
             {nowChip && (
               <span className="home-now">
-                <i aria-hidden />
-                <b>{nowChip.label}</b>
-                {nowChip.what && <span className="home-now__what">{nowChip.what}</span>}
-                <em>{nowChip.time}</em>
+                <span className="home-now__row">
+                  <b>{nowChip.label}</b>
+                  <span className="home-now__what">{nowChip.what}</span>
+                  <em>{nowChip.time}</em>
+                </span>
+                <i className="home-now__bar" aria-hidden><i style={{ width: `${Math.round(Math.max(0, Math.min(1, nowChip.p)) * 100)}%` }} /></i>
               </span>
             )}
             <button className="dday-chip" onClick={() => setDdayOpen(true)} title="D-day 관리">

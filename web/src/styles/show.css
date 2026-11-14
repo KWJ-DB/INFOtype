@@ -3086,3 +3086,15 @@ html body .home-now > b { flex: none; font-weight: 700; color: var(--blue); }
 html body .home-now__what { min-width: 0; flex: 0 1 auto; color: var(--ink, #222); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html body .home-now__what::before { content: ''; display: inline-block; width: 3px; height: 3px; margin: 0 8px 3px 0; border-radius: 50%; background: currentColor; opacity: .35; vertical-align: middle; }
 html body .home-now > em { flex: none; font-style: normal; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Home now line v2: label, the thing (cut with an ellipsis), time left, and a thin progress bar under it. */
+html body .home-now { display: flex; flex-direction: column; gap: 7px; flex: 1 1 100%; min-width: 0; }
+html body .home-now__row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+html body .home-now__row > b { flex: none; font-size: 13px; font-weight: 700; color: var(--blue); }
+html body .home-now__row > em { flex: none; margin-left: auto; font-style: normal; font-size: 13.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+html body .home-now .home-now__what { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 650; color: var(--ink, #222); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .home-now .home-now__what::before { display: none; }
+html body .home-now__bar { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--blue) 14%, transparent); overflow: hidden; }
+html body .home-now__bar > i { display: block; height: 100%; border-radius: 3px; background: var(--blue); transition: width .6s ease; }
+html body .date.row > .home-now { width: 100%; max-width: 100%; overflow: hidden; align-items: stretch; text-align: left; }
+html body .home-now > .home-now__row { width: 100%; }
+html body .home-now > i.home-now__bar { flex: none; width: 100%; height: 5px; border-radius: 3px; box-shadow: none; background: color-mix(in srgb, var(--blue) 14%, transparent); }

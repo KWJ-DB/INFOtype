@@ -211,7 +211,7 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .now .lbl{display:inline-block;background:rgba(255,255,255,.2);color:#fff}
 .now .t{font-size:30px;margin-top:10px}.now .sub{color:rgba(255,255,255,.76)}.now .sub b{color:#fff}
 .ring{display:none!important}
-.bar{display:block;height:4px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.26);overflow:hidden}.bar i{display:block;height:100%;border-radius:2px;background:#fff;transition:width .6s ease}.now:not(.is-live) .bar{display:none}
+.bar{display:block;height:4px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.26);overflow:hidden}.bar i{display:block;height:100%;border-radius:2px;background:#fff;transition:width .6s ease}.now:not(.is-live) .bar{opacity:.7}
 .nexts{border-top:1px solid rgba(255,255,255,.22)}.nexts span{padding:9px 0 0;color:#fff;font-weight:600}.nexts span::before{display:none}.nexts span em{color:rgba(255,255,255,.7)}
 .grid{gap:0;margin-top:14px;border-radius:20px;padding:10px 10px 10px 6px;grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}
 .grid .h{padding:8px 0 6px}.grid .h b{line-height:1.4}
@@ -233,6 +233,7 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .grid .h b{display:inline-block;min-width:30px;margin-top:2px;padding:1px 6px;border-radius:9px;transition:background .18s ease,color .18s ease}
 .grid .h.sel b{background:var(--ink);color:var(--card)}.grid .h.today.sel b{background:#2f62ea;color:#fff;padding:1px 6px}
 .grid .h b{display:block;width:max-content;margin-left:auto;margin-right:auto}
+.now .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;font-size:26px;line-height:1.2}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
@@ -273,7 +274,7 @@ var $=function(id){return document.getElementById(id)};
 function tick(){var d=new Date(Date.now()+9*3600e3);var m=d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60;
 var cur=B.find(function(b){return b.s<=m&&m<b.e});var next=B.filter(function(b){return b.s>m});box.classList.toggle('is-live',!!cur);
 if(cur){box.style.setProperty('--c',cur.c);$('n-lbl').textContent='지금';$('n-t').textContent=cur.t;$('n-range').textContent=hm(cur.s)+' – '+hm(cur.e);$('n-left').textContent=Math.ceil(cur.e-m)+'분 남음';$('n-bar').style.width=Math.round((m-cur.s)/(cur.e-cur.s)*100)+'%';box.style.setProperty('--p',Math.round((m-cur.s)/(cur.e-cur.s)*100));}
-else if(next.length){var n=next[0];box.style.setProperty('--c',n.c);$('n-lbl').textContent='다음';$('n-t').textContent=n.t;$('n-range').textContent=hm(n.s)+' – '+hm(n.e);var r=Math.ceil(n.s-m);$('n-left').textContent=(r>=60?Math.floor(r/60)+'시간 ':'')+(r%60)+'분 뒤';$('n-bar').style.width='0';}
+else if(next.length){var n=next[0];box.style.setProperty('--c',n.c);$('n-lbl').textContent='다음';$('n-t').textContent=n.t;$('n-range').textContent=hm(n.s)+' – '+hm(n.e);var r=Math.ceil(n.s-m);$('n-left').textContent=(r>=60?Math.floor(r/60)+'시간 ':'')+(r%60)+'분 뒤';var pe=B.filter(function(b){return b.e<=m}).reduce(function(a,b){return Math.max(a,b.e)},n.s-120);$('n-bar').style.width=Math.max(0,Math.min(100,Math.round((m-pe)/Math.max(1,n.s-pe)*100)))+'%';}
 else{var T=null;try{T=JSON.parse(box.dataset.tom||'null')}catch(e){}if(T){$('n-lbl').textContent='내일 첫 수업';$('n-t').textContent=T.t;$('n-left').textContent=hm(T.s);$('n-range').textContent=' – '+hm(T.e);}else{$('n-lbl').textContent='오늘';$('n-t').textContent='남은 일정이 없어요';$('n-range').textContent='';$('n-left').textContent='';}}
 $('n-next').innerHTML=next.slice(cur?0:1,cur?3:4).map(function(b){return '<span><em>'+hm(b.s)+'</em>'+b.t.replace(/[<>&]/g,'')+'</span>'}).join('');
 document.querySelectorAll('[data-s][data-e]').forEach(function(el){if(el===box)return;var s=+el.dataset.s,e=+el.dataset.e;el.classList.toggle('live',s<=m&&m<e);el.classList.toggle('past',e<=m);});}
