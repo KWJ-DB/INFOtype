@@ -233,8 +233,19 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .grid .h b{display:inline-block;min-width:30px;margin-top:2px;padding:1px 6px;border-radius:9px;transition:background .18s ease,color .18s ease}
 .grid .h.sel b{background:var(--ink);color:var(--card)}.grid .h.today.sel b{background:#2f62ea;color:#fff;padding:1px 6px}
 .grid .h b{display:block;width:max-content;margin-left:auto;margin-right:auto}
+header{position:relative;padding-right:52px!important}.flip-open{position:absolute;top:0;right:2px;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--accent);-webkit-tap-highlight-color:transparent}.flip-open svg{width:20px;height:20px}.flip-open:active{transform:scale(.92)}
+.flip{position:fixed;inset:0;z-index:40;display:grid;place-items:end center;background:rgba(10,14,30,.35)}.flip[hidden]{display:none}
+.flip-in{width:100%;max-width:520px;padding:20px 20px calc(24px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;background:var(--card);display:flex;flex-direction:column;gap:18px;animation:flipup .32s cubic-bezier(.32,.72,0,1)}
+@keyframes flipup{from{transform:translateY(40px);opacity:0}}
+.flip-top{display:flex;align-items:center;justify-content:space-between}.flip-top span{font-size:14px;font-weight:700;color:var(--muted)}.flip.run .flip-top span{color:var(--accent)}
+.flip-top button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}.flip-top svg{width:16px;height:16px}
+.flip-time{font-size:64px;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
+.flip.run .flip-time{color:var(--accent)}
+.flip-subj{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.flip-subj button{min-height:38px;padding:0 15px;border:0;border-radius:99px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font:inherit;font-size:14px;font-weight:600}.flip-subj button[aria-pressed=true]{background:var(--accent);color:#fff}
+.flip-end{min-height:52px;border:0;border-radius:16px;background:var(--accent);color:#fff;font:inherit;font-size:16px;font-weight:700}.flip-end:disabled{opacity:.35}
+@media (prefers-reduced-motion:reduce){.flip-in{animation:none}}
 </style></head><body><main>
-<header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
+<header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div><button type="button" class="flip-open" id="flipOpen" aria-label="뒤집어서 공부"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M3 8a9 9 0 0 1 3-4M21 16a9 9 0 0 1-3 4"/></svg></button>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
 <section class="now" id="now" data-blocks="${esc(JSON.stringify(nowBlocks))}" data-tom="${tFirst ? esc(JSON.stringify({ t: brief(tFirst.title), s: tFirst.start, e: tFirst.end })) : ''}"><div class="lbl" id="n-lbl">오늘</div><div class="t" id="n-t">일정이 없어요</div><div class="sub"><b id="n-left"></b><span id="n-range"></span></div><div class="ring" aria-hidden="true"></div><div class="bar"><i id="n-bar"></i></div><div class="nexts" id="n-next"></div></section>
 ${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).length ? `<div class="chips">${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).map((/** @type {any} */ b) => `<span class="chip">${esc(brief(b.title))}</span>`).join('')}</div>` : ''}
@@ -250,6 +261,12 @@ ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul c
 </div>
 <footer>${esc(kstTime())} 기준</footer>
 </main>
+<div class="flip" id="flip" hidden data-subjects="${esc(JSON.stringify(subjects.slice(0, 8)))}"><div class="flip-in">
+<div class="flip-top"><span id="flipState">대기</span><button type="button" id="flipClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<b class="flip-time" id="flipTime">0:00:00</b>
+<div class="flip-subj" id="flipSubj"></div>
+<button type="button" class="flip-end" id="flipEnd" disabled>끝내고 기록</button>
+</div></div>
 <div class="scan-pane" id="scanPane" hidden></div>
 <nav class="tabs" aria-label="아래 메뉴" data-on="week"><i class="lens" aria-hidden="true"></i>
 <a class="on" href="" aria-current="page" data-tab="week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>시간표</a>
@@ -283,5 +300,28 @@ document.querySelectorAll('.grid .h[data-day]').forEach(function(h){h.addEventLi
 var warm=function(){try{fetch('/scan-prefetch.json').then(function(r){return r.ok?r.json():[]}).then(function(l){l.forEach(function(u,i){setTimeout(function(){fetch(u).catch(function(){})},i*40)})}).catch(function(){});
 var sl=document.querySelector('.tabs a[href*="/s/"]');if(sl){var tk=sl.getAttribute('href').split('/s/')[1];fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"active"}'}).catch(function(){});}}catch(e){}};
 if(document.readyState==='complete')setTimeout(warm,300);else addEventListener('load',function(){setTimeout(warm,300)});var loaded=Date.now();document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-loaded>5*60e3)location.reload();});})();
+</script><script>
+(function(){var root=document.getElementById('flip');if(!root)return;var K='flip.v1';var tk=(document.querySelector('.tabs a[href*="/s/"]')||{getAttribute:function(){return ''}}).getAttribute('href').split('/s/')[1]||location.pathname.split('/').pop().replace(/\.week$/,'');
+var S={acc:0,seg:null,subject:''};try{var o=JSON.parse(localStorage.getItem(K)||'null');if(o)S=o;}catch(e){}
+function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+function total(){return S.acc+(S.seg?Date.now()-S.seg:0)}
+function fmt(ms){var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+':'+(m<10?'0':'')+m+':'+(s%60<10?'0':'')+s%60}
+var $=function(i){return document.getElementById(i)};var timer=null;
+function paint(){$('flipTime').textContent=fmt(total());root.classList.toggle('run',!!S.seg);$('flipState').textContent=S.seg?'공부 중':S.acc?'멈춤':'대기';$('flipEnd').disabled=total()<60000;}
+var subs=[];try{subs=JSON.parse(root.dataset.subjects||'[]')}catch(e){}
+$('flipSubj').innerHTML=subs.map(function(x){return '<button type="button">'+x.replace(/[<>&"]/g,'')+'</button>'}).join('');
+function marks(){$('flipSubj').querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b.textContent===S.subject))})}
+$('flipSubj').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;S.subject=S.subject===b.textContent?'':b.textContent;save();marks();});
+function down(on){if(on&&!S.seg){S.seg=Date.now();save();if(navigator.vibrate)navigator.vibrate(30);}else if(!on&&S.seg){S.acc+=Date.now()-S.seg;S.seg=null;save();if(navigator.vibrate)navigator.vibrate([20,60,20]);}paint();}
+function orient(e){if(e.beta==null)return;var b=Math.abs(e.beta);down(b>150&&Math.abs(e.gamma||0)<30);}
+var listening=false;function listen(){if(listening)return;listening=true;window.addEventListener('deviceorientation',orient);}
+function open(){root.hidden=false;marks();paint();timer=setInterval(paint,1000);
+ var D=window.DeviceOrientationEvent;if(D&&typeof D.requestPermission==='function'){D.requestPermission().then(function(r){if(r==='granted')listen();else $('flipState').textContent='기울기 꺼짐';}).catch(function(){$('flipState').textContent='기울기 꺼짐';});}else if(D)listen();else $('flipState').textContent='기울기 없음';}
+function close(){root.hidden=true;clearInterval(timer);}
+$('flipOpen').addEventListener('click',open);$('flipClose').addEventListener('click',close);root.addEventListener('click',function(e){if(e.target===root)close();});
+$('flipEnd').addEventListener('click',function(){var t=total();if(t<60000)return;var end=Date.now();$('flipEnd').disabled=true;
+ fetch('/calendar/feed/'+tk+'.scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'flip',subject:S.subject,started_at:new Date(end-t).toISOString(),ended_at:new Date(end).toISOString()})}).then(function(r){if(!r.ok)throw 0;S={acc:0,seg:null,subject:S.subject};save();paint();$('flipState').textContent=Math.round(t/60000)+'분 기록';}).catch(function(){$('flipState').textContent='기록 실패';paint();});});
+if(S.seg||S.acc)open();
+})();
 </script></body></html>`;
 }

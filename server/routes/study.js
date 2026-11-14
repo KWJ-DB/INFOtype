@@ -34,7 +34,13 @@ const sessionSchema = z
   .refine((s) => Date.parse(s.ended_at) <= Date.now() + 60_000, '미래 시각은 기록할 수 없어요.');
 
 router.post('/study/sessions', async (req, res) => {
-  const b = parse(sessionSchema, req.body);
+  res.status(201).json(await recordStudySession(req.session.userId, req.body));
+});
+
+/** Saves one study sitting (the in-app stopwatch, the phone-flip timer on the timetable page). */
+export async function recordStudySession(/** @type {string} */ userId, /** @type {unknown} */ body) {
+  const req = { session: { userId } };
+  const b = parse(sessionSchema, body);
   const minutes = Math.round((Date.parse(b.ended_at) - Date.parse(b.started_at)) / 60000);
   if (minutes < 1) throw badRequest('1분 이상 공부해야 기록돼요.');
   if (minutes > 720) throw badRequest('한 번에 12시간까지만 기록할 수 있어요.');
@@ -50,8 +56,8 @@ router.post('/study/sessions', async (req, res) => {
   if (b.subject.trim() && b.subject.trim() !== GREENLAMP_SUBJECT) {
     await carveFromDay(req.session.userId, date, minutes);
   }
-  res.status(201).json(row);
-});
+  return row;
+}
 
 router.get('/study/sessions', async (req, res) => {
   const to = isValidDate(req.query.to) ? String(req.query.to) : todayKST(await resetHourOf(req.session.userId));
