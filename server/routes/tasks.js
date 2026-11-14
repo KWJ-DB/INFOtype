@@ -113,7 +113,7 @@ router.patch('/:id', async (req, res) => {
   if (!before) throw notFound('할 일을 찾을 수 없어요.');
   await checkLinks(req.session.userId, { ...before, ...patch });
   if (patch.all_day) patch.start_time = null;
-  const { sql, values, count } = buildSet(patch, 3);
+  const { sql, values, count } = buildSet(patch, 3, ['material_ids']);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
   if (!row) throw notFound('할 일을 찾을 수 없어요.');

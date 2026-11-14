@@ -84,11 +84,13 @@ export async function tx(fn) {
  * @param {Record<string, unknown>} patch
  * @param {number} [startIndex]
  */
-export function buildSet(patch, startIndex = 1) {
+export function buildSet(patch, startIndex = 1, arrayColumns = /** @type {string[]} */ ([])) {
   const keys = Object.keys(patch).filter((k) => patch[k] !== undefined);
   for (const k of keys) if (!/^[a-z_][a-z0-9_]*$/.test(k)) throw new Error(`invalid column ${k}`);
   const values = keys.map((k) => {
     const v = patch[k];
+    // Postgres array columns (uuid[], text[]) take the list itself; everything else that is an object is jsonb.
+    if (arrayColumns.includes(k)) return v;
     return v !== null && typeof v === 'object' && !(v instanceof Date) ? JSON.stringify(v) : v;
   });
   return { sql: keys.map((k, i) => `${k}=$${startIndex + i}`).join(', '), values, count: keys.length };

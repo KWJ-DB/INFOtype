@@ -69,10 +69,11 @@ export default function Today() {
   const timed = selectedDate === today ? visibleBlocks.filter((b) => b.start != null && b.end != null && b.kind !== 'lunch') : [];
   const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];
   const upNext = timed.filter((b) => (b.start as number) > now).sort((a, b) => (a.start as number) - (b.start as number))[0];
+  // One quiet line: what is on now (or that the time is free) and how long until it changes.
   const nowChip = current
-    ? { label: blockTitle(current), left: `${durationLabel((current.end as number) - now)} 남음` }
+    ? { label: blockTitle(current), what: '', time: `${durationLabel((current.end as number) - now)} 남음` }
     : upNext
-      ? { label: '빈 시간', left: `${blockTitle(upNext)}까지 ${durationLabel((upNext.start as number) - now)}` }
+      ? { label: '빈 시간', what: blockTitle(upNext), time: `${durationLabel((upNext.start as number) - now)} 뒤` }
       : null;
   const freeLeft = day?.free.reduce((sum, [s, e]) => {
     if (selectedDayOffset < 0) return sum;
@@ -98,8 +99,11 @@ export default function Today() {
         <div>
           <div className="date row">
             {nowChip && (
-              <span className="now-chip" title="지금 하는 일과 남은 시간">
-                <i aria-hidden /> 지금 <b>{nowChip.label}</b> · {nowChip.left}
+              <span className="home-now">
+                <i aria-hidden />
+                <b>{nowChip.label}</b>
+                {nowChip.what && <span className="home-now__what">{nowChip.what}</span>}
+                <em>{nowChip.time}</em>
               </span>
             )}
             <button className="dday-chip" onClick={() => setDdayOpen(true)} title="D-day 관리">
