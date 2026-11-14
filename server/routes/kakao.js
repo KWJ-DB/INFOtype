@@ -294,7 +294,7 @@ export async function weeklySummary(/** @type {string} */ userId) {
     lines.push('', '자료 진도');
     for (const r of mats) lines.push(`· ${r.title} ${r.moved ? `+${r.moved}${r.progress_unit === 'round' ? '회' : '쪽'} · ` : ''}${fmt(r.minutes)}`);
   }
-  const behind = plans.items.filter((x) => x.plan.late || (x.plan.daysLeft != null && x.plan.daysLeft <= 7));
+  const behind = /** @type {any[]} */ (/** @type {any} */ (plans).items ?? []).filter((x) => x.plan.late || (x.plan.daysLeft != null && x.plan.daysLeft <= 7));
   if (behind.length) {
     lines.push('', '다음 주 분량');
     for (const x of behind.slice(0, 5)) lines.push(`· ${x.title} 하루 ${x.plan.perDay}${x.plan.unit}${x.plan.late ? ' (목표일 지남)' : ` (D-${(x.plan.daysLeft ?? 1) - 1})`}`);

@@ -124,6 +124,7 @@ export const answerActions = {
     /** @type {Map<string, any[]>} */
     const byKey = new Map();
     for (const k of marks) byKey.set(k.key_id, [...(byKey.get(k.key_id) ?? []), k]);
+    /** @type {any[]} */
     const items = rows.map((r) => {
       const list = byKey.get(r.id) ?? [];
       return { ...r, first: list[0] ?? null, last: list[list.length - 1] ?? null, tries: list.length };
@@ -137,7 +138,7 @@ export const answerActions = {
       if (it.first) { c.done += 1; c.correct += it.first.correct; c.total += it.first.total; c.seconds += it.first.seconds; }
       ch.set(it.chapter, c);
     }
-    return { title: m.title, preset: Boolean(preset), text: keyText(rows), items, chapters: [...ch.values()] };
+    return { title: m.title, preset: Boolean(preset), text: keyText(/** @type {any} */ (rows)), items, chapters: [...ch.values()] };
   },
   async save(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {unknown} */ text) {
     await ownMaterial(userId, materialId);
