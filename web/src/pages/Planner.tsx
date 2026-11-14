@@ -16,7 +16,7 @@ type Line = { cat?: string; text: string; mark: Mark; taskId?: string };
 type Stroke = { c: string; w: number; p: number[][] };
 type Ink = { left?: Stroke[]; right?: Stroke[] };
 type Hl = { name: string; color: string };
-type PTask = { id: string; title: string; category: string; subject?: string | null; completed: boolean; routine_id: string | null; material_page_from?: number | null; material_page_to: number | null; material_range?: string | null };
+type PTask = { id: string; title: string; category: string; subject?: string | null; completed: boolean; routine_id: string | null; material_id?: string | null; material_page_from?: number | null; material_page_to: number | null; material_range?: string | null };
 /**
  * A page reloads often (another device, a finished task, coming back to the tab). A reload must never
  * undo what was just written, so every field changed here is remembered until its save has landed,
@@ -35,7 +35,7 @@ async function fetchDay(qc: ReturnType<typeof useQueryClient>, date: string): Pr
   for (const [f, at] of localEdits.get(date) ?? []) if (at >= t0 - 50 || busy?.has(f)) out[f] = (cur as unknown as Record<string, unknown>)[f];
   return out as unknown as Day;
 }
-type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string; title?: string };
+type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string; title?: string; material_id?: string | null; task_id?: string | null };
 type Day = {
   date: string; goal: string; plan: Block[]; marks: Record<string, 'half' | 'no'>; ink: Ink; lines: Line[]; row_order?: string[];
   mood: number | null; reflection: string; tasks: PTask[]; sessions: Session[];
@@ -954,18 +954,22 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   };
 
   /* Timetable: highlighter cells (10 minutes each) and, underneath, what the study records say */
-  const { actual, actualInfo } = useMemo(() => {
+  const { actual, actualInfo, actualCol } = useMemo(() => {
     const m = new Map<number, string>(); const info = new Map<number, { id: string; title: string; tone: string }>();
+    // Study done on a book (or task) that a task here is linked to is painted in that task's colour, a shade deeper.
+    const col = new Map<number, string>();
     for (const s of d.sessions) {
+      const linked = d.tasks.find((t) => (s.task_id && t.id === s.task_id) || (s.material_id && t.material_id === s.material_id));
+      const tc = linked?.id;
       // Green Lamp counts toward net study time, but is intentionally hidden only on the timetable.
       if ((s.subject || '').trim().toLocaleLowerCase() === '그린램프') continue;
       const a = dayMinute(s.started_at, resetHour);
       let b = dayMinute(s.ended_at, resetHour);
       if (b < a) b += 1440;
-      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) if (Math.min(b, c + STEP) - Math.max(a, c) >= 5) { m.set(c, s.subject || '공부'); info.set(c, { id: `${s.title || s.subject || s.id}`, title: s.title || '', tone: s.subject || '' }); }
+      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) if (Math.min(b, c + STEP) - Math.max(a, c) >= 5) { if (tc) col.set(c, tc); m.set(c, s.subject || '공부'); info.set(c, { id: `${s.title || s.subject || s.id}`, title: s.title || '', tone: s.subject || '' }); }
     }
-    return { actual: m, actualInfo: info };
-  }, [d.sessions, resetHour]);
+    return { actual: m, actualInfo: info, actualCol: col };
+  }, [d.sessions, d.tasks, resetHour]);
   const cellAt = (x: number, y: number) => { const v = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-m]')?.dataset.m; return v == null ? null : Number(v); };
   const paint = (m: number) => {
     if (!hl || !drag.current || drag.current.last === m) return;
@@ -1111,6 +1115,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     return m;
   }, [actualInfo, sched]);
   const studiedAt = useMemo(() => placeLabels(studied), [studied]);
+  /** The colour of the task a studied cell belongs to (study on its book, by scan or by task), if any. */
+  const linkedTone = (m: number) => { const id = actualCol.get(m); return id ? tones.get(id) : undefined; };
   const hours: number[] = [];
   for (let h = START; h < END; h += 60) hours.push(h);
   const total = hm(d.study_minutes);
@@ -1224,8 +1230,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                     // The last piece may run past its boxes (to the end of the row) rather than be cut.
                     const boxed = (seg: { run: number; fs: number }) => ({ width: `${seg.run * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? colorOf(p) : undefined, '--r': a ? colorOf(a) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
+                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || sched.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || sched.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
+                        style={{ '--c': p ? (auto && linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 82%, #1c2440)` : colorOf(p)) : undefined, '--r': a ? (linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 60%, #1c2440)` : colorOf(a)) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>

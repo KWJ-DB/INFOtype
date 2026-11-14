@@ -3098,3 +3098,4 @@ html body .home-now__bar > i { display: block; height: 100%; border-radius: 3px;
 html body .date.row > .home-now { width: 100%; max-width: 100%; overflow: hidden; align-items: stretch; text-align: left; }
 html body .home-now > .home-now__row { width: 100%; }
 html body .home-now > i.home-now__bar { flex: none; width: 100%; height: 5px; border-radius: 3px; box-shadow: none; background: color-mix(in srgb, var(--blue) 14%, transparent); }
+html body .pl-tt__cell.on.is-auto.is-linked::before { background: color-mix(in srgb, var(--c) 92%, transparent); }
