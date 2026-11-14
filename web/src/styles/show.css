@@ -2965,3 +2965,23 @@ html body .overlay > .dialog { background: var(--surface) !important; -webkit-ba
   html body .page-head .page-actions > .btn:not(.btn-primary) svg, html body .week-tools > .btn svg { width: 15px; height: 15px; flex: none; }
   html body .segmented > button { min-width: 0; padding-left: 4px; padding-right: 4px; font-size: 12.5px; letter-spacing: -.03em; white-space: nowrap; }
 }
+
+/* Study stopwatch: one pill above the tab bar while it runs. */
+html body .study-bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 92px); display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--blue); color: #fff; box-shadow: 0 8px 24px rgba(30, 70, 200, .28); }
+@media (min-width: 900px) { html body .study-bar { left: auto; right: 24px; transform: none; bottom: 24px; } }
+html body .study-bar__dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: study-blink 2s ease-in-out infinite; }
+@keyframes study-blink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { html body .study-bar__dot { animation: none; } }
+html body .study-bar__name { min-width: 0; max-width: 40vw; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .study-bar__time { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+html body .study-bar button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; color: #fff; cursor: pointer; }
+html body .study-bar__stop { background: rgba(255, 255, 255, .22); }
+html body .study-bar__drop { background: none; opacity: .75; }
+html body .study-bar svg { width: 16px; height: 16px; }
+html body .study-bar__stop svg { fill: currentColor; }
+html body .study-subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+html body .study-subjects .btn { width: 100%; }
+html body .study-bar { width: max-content; }
+html body .study-bar__time { white-space: nowrap; flex: none; }
+html body .study-bar__name { flex: 0 1 auto; max-width: 46vw; }
+html body .study-bar button { flex: none; }

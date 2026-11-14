@@ -4,10 +4,11 @@ import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
 import { useSheetDrag } from '../lib/gestures';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Play, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
+import { startStudy } from './StudyTimer';
 import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
 import { DateInput, TimeInput } from './DateTimeInput';
 import { publishAnimation } from '../lib/animations';
@@ -378,6 +379,9 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
           )}
           {task && !task.completed && (
             <button type="button" className="btn" onClick={() => postpone('tomorrow')}>내일로</button>
+          )}
+          {task && !task.completed && (
+            <button type="button" className="btn" onClick={() => { startStudy(task.category && !['할 일', '숙제', '개인'].includes(task.category) ? task.category : '', task.title, task.id); onClose(); }}><Play size={16} /> 공부 시작</button>
           )}
           <button type="button" className="btn" onClick={onClose}>
             <ArrowLeft size={16} /> 이전으로

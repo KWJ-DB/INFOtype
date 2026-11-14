@@ -12,6 +12,7 @@ import type { Project, Task } from '../lib/types';
 import { todayKST } from '../lib/format';
 import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
+import { StudyTimerBar } from './StudyTimer';
 import { PageIcon } from './PageIcon';
 import { PullToRefresh } from './PullToRefresh';
 import { Glass, TabBar } from 'glisse';
@@ -278,6 +279,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </Dialog>
       )}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      <StudyTimerBar />
     </div>
   );
 }

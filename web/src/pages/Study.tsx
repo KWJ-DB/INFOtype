@@ -1,6 +1,7 @@
+import { StartStudyDialog } from '../components/StudyTimer';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Star, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play, Star, Trash2 } from 'lucide-react';
 import { del, get } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, diffDays, durationLabel, longDate, mondayOf, shortDate, todayKST, WEEKDAYS, weekdayOf } from '../lib/format';
@@ -14,6 +15,7 @@ import { ConfettiBurst } from '../components/Confetti';
 const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 
 export default function Study() {
+  const [starting, setStarting] = useState(false);
   const { settings } = useSession();
   const run = useAction();
   const qc = useQueryClient();
@@ -68,6 +70,8 @@ export default function Study() {
         <div>
           <h1>공부 기록</h1>
         </div>
+        <div className="page-actions"><button className="btn btn-primary" onClick={() => setStarting(true)}><Play /> 공부 시작</button></div>
+        {starting && <StartStudyDialog onClose={() => setStarting(false)} />}
       </div>
 
       <section className="panel panel-pad study-summary">

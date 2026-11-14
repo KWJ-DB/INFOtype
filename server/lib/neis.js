@@ -86,7 +86,8 @@ export async function classTimetable(userId, s, from, to) {
         const date = expand(String(r.ALL_TI_YMD));
         const subject = String(r.ITRT_CNTNT || '').replace(/^[-*\s]+/, '').trim();
         const period = Number(r.PERIO) || 0;
-        if (!subject || !period) continue;
+        // "토요휴업일" and other day-off rows are not lessons.
+        if (!subject || !period || /휴업|휴무|휴교/.test(subject)) continue;
         const list = found.get(date) ?? [];
         if (!list.some((l) => l.period === period)) list.push({ period, subject });
         found.set(date, list);
