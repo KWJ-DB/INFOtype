@@ -4,7 +4,7 @@ import { SearchField } from 'glisse';
 import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Camera, Check, ChevronRight, FileText, FolderOpen, LayoutGrid, List, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Camera, Check, ClipboardCheck, ChevronRight, FileText, FolderOpen, LayoutGrid, List, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { SplitDialog } from '../components/study';
@@ -714,6 +714,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             </div>
           </div>
         )}
+        {saved && <OmrButton id={draft.id!} title={d.title} block />}
         {visibleCode && <div className="mat-barcode"><Barcode value={visibleCode} /><code>{visibleCode}</code></div>}
         {isBook && (
           <div className="row-wrap" style={{ alignItems: 'flex-end' }}>
@@ -779,7 +780,6 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
           </div>
         </Field>}
         {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
-        {saved && <OmrButton id={draft.id!} title={d.title} block />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
@@ -1709,7 +1709,7 @@ function OmrButton({ id, title, block }: { id: string; title: string; block?: bo
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={`btn ${block ? 'btn-block' : 'btn-sm'}`} onClick={() => setOpen(true)}>정답·채점</button>
+      <button type="button" className={`btn ${block ? 'btn-primary btn-block' : 'btn-sm'}`} onClick={() => setOpen(true)}><ClipboardCheck /> 정답·채점</button>
       {open && (
         <Dialog title={`${title} 채점`} onClose={() => setOpen(false)}>
           <BookOmr api={{
