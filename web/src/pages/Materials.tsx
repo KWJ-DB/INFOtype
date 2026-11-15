@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, Check, ClipboardCheck, ChevronRight, FileText, FolderOpen, LayoutGrid, List, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { codeFromSheet, readSheetQr } from '../lib/bookSheet';
 
 import { SplitDialog } from '../components/study';
 import { coverSig } from '../lib/coversig';
@@ -433,6 +434,26 @@ export default function Materials() {
   const recodedLegacyWorksheets = useRef(false);
   // Tools that live in 설정 › 자료·시간표 open here through ?open=.
   const [params, setParams] = useSearchParams();
+  // A book answer sheet: its QR opens that book's grading (from the phone camera, or a photo taken here).
+  const [grading, setGrading] = useState<{ id: string; title: string; photo: File | null } | null>(null);
+  const omrCode = params.get('omr');
+  useEffect(() => {
+    if (!omrCode || !data) return;
+    const m = data.find((x) => x.code === omrCode || x.alt_codes?.includes(omrCode));
+    if (m) setGrading({ id: m.id, title: m.title, photo: null });
+    else toast('이 답안지의 자료를 찾지 못했어요', 'error');
+    setParams((p) => { p.delete('omr'); return p; }, { replace: true });
+  }, [omrCode, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [sheetBusy, setSheetBusy] = useState(false);
+  async function gradeSheet(f: File) {
+    setSheetBusy(true);
+    try {
+      const code = codeFromSheet(await readSheetQr(f).catch(() => null));
+      const m = code ? data?.find((x) => x.code === code || x.alt_codes?.includes(code)) : null;
+      if (!m) { toast(code ? '이 답안지의 자료를 찾지 못했어요' : '답안지의 QR이 보이게 찍어 주세요', 'error'); return; }
+      setGrading({ id: m.id, title: m.title, photo: f });
+    } finally { setSheetBusy(false); }
+  }
   const openTool = params.get('open');
   const webPrint = params.get('web-print');
   useEffect(() => {
@@ -550,12 +571,14 @@ export default function Materials() {
 
   return (
     <div className="page page-narrow materials-page">
+      {grading && <GradeDialog id={grading.id} title={grading.title} photo={grading.photo} onClose={() => setGrading(null)} />}
       <div className="page-head materials-hero">
         <div className="materials-hero-copy">
           <h1>자료함</h1>
         </div>
         <div className="page-actions materials-actions">
           <button className="btn btn-primary materials-scan-button" onClick={() => setScanning(true)}><Camera /> 찍기</button>
+          <label className={`btn${sheetBusy ? ' is-busy' : ''}`}><input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void gradeSheet(f); }} /><ClipboardCheck /> {sheetBusy ? '읽는 중' : 'OMR 채점'}</label>
           <Link className="btn" to="/scan?pad=1"><Tablet /> 패드에서 공부하기</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
@@ -856,7 +879,7 @@ function LinkCodeDialog({ code, items, onNew, onClose, onLinked }: { code: strin
 
 /** Camera barcode reader (ZXing, loaded only when opened). Reads Code 128 labels and EAN-13 ISBNs. */
 /** Camera barcode reader (ZXing, loaded only when shown). Reads Code 128 labels and EAN-13 ISBNs; a code can also be typed. */
-export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream }: { onCode: (code: string, viaCamera: boolean) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
+export function Scanner({ onCode, onSheet, hint = '라벨이나 책 뒤 바코드를 네모 안에 맞춰 주세요.', continuous = false, manualEntry = true, sourceStream }: { onCode: (code: string, viaCamera: boolean) => void; onSheet?: (code: string) => void; hint?: string; continuous?: boolean; manualEntry?: boolean; sourceStream?: MediaStream | null; scanSound?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [hit, setHit] = useState(0);
@@ -865,6 +888,8 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
   const done = useRef(false);
   const handler = useRef(onCode);
   handler.current = onCode;
+  const sheetHandler = useRef(onSheet);
+  sheetHandler.current = onSheet;
 
   const [cam, setCam] = useState<ScanControls | null>(null);
   const [torchOn, setTorchOn] = useState(false);
@@ -915,6 +940,15 @@ export function Scanner({ onCode, hint = '라벨이나 책 뒤 바코드를 네�
         const { startScanner } = await import('../lib/scan');
         if (cancelled || !video.current) return;
         controls = await startScanner(video.current, (text) => {
+          // A book answer sheet: grade the frame; keep looking while it is not readable yet.
+          const sheet = codeFromSheet(text);
+          if (sheet && sheetHandler.current) {
+            if (done.current) return;
+            done.current = true;
+            navigator.vibrate?.(30);
+            sheetHandler.current(sheet);
+            return;
+          }
           if (!continuous && done.current) return;
           if (!continuous) done.current = true;
           navigator.vibrate?.(30);
@@ -1705,21 +1739,25 @@ function LocationPicker({ value, onChange, includeLFile = false }: { value: stri
 }
 
 /** 정답·채점 for a book: the 회차 OMR, chapter stats and the answer key, in its own sheet. */
+export function GradeDialog({ id, title, photo, onClose }: { id: string; title: string; photo?: Blob | null; onClose: () => void }) {
+  return (
+    <Dialog title={`${title} 채점`} onClose={onClose}>
+      <BookOmr photo={photo} api={{
+        keys: () => get<AnswerData>(`/api/materials/${id}/answers`),
+        mark: (key, answers, seconds) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds }),
+        save: (text) => put<AnswerData>(`/api/materials/${id}/answers`, { text }),
+        readPdf: (data) => post<{ text: string }>(`/api/materials/${id}/answers/pdf`, { data }),
+      }} />
+    </Dialog>
+  );
+}
+
 function OmrButton({ id, title, block }: { id: string; title: string; block?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className={`btn ${block ? 'btn-primary btn-block' : 'btn-sm'}`} onClick={() => setOpen(true)}><ClipboardCheck /> 정답·채점</button>
-      {open && (
-        <Dialog title={`${title} 채점`} onClose={() => setOpen(false)}>
-          <BookOmr api={{
-            keys: () => get<AnswerData>(`/api/materials/${id}/answers`),
-            mark: (key, answers, seconds) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds }),
-            save: (text) => put<AnswerData>(`/api/materials/${id}/answers`, { text }),
-            readPdf: (data) => post<{ text: string }>(`/api/materials/${id}/answers/pdf`, { data }),
-          }} />
-        </Dialog>
-      )}
+      {open && <GradeDialog id={id} title={title} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FocusMode } from '../components/FocusMode';
 import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
+import { SheetCamera } from '../components/SheetCamera';
 import { Dialog, Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { BURST_MS, scanBurst } from '../components/ScanBurst';
@@ -22,7 +23,7 @@ if (EMBED) {
   };
   new MutationObserver(report).observe(document.body, { childList: true, subtree: true });
 }
-import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
+import { at, GradeDialog, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 import { elapsedSec, pollActive, setPauseNow, togglePauseNow } from './materials-common';
 import { homeworkLine } from '../components/PadTimer';
 const localToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -220,6 +221,15 @@ function ScanFlow({ linked }: { linked: boolean }) {
   // Keep the scanner/timer mounted through brief stale null responses from the API.
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   const studyLock = useRef(false);
+  // A book answer sheet: its QR names the book, then the camera scans the marked sheet and it is graded.
+  const [sheetScan, setSheetScan] = useState<{ id: string; title: string } | null>(null);
+  const [sheet, setSheet] = useState<{ id: string; title: string; photo: Blob } | null>(null);
+  async function onSheet(code: string) {
+    const list = await qc.fetchQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials'), staleTime: 60_000 }).catch(() => null);
+    const m = list?.find((x) => x.code === code || x.alt_codes?.includes(code));
+    if (!m) { toast('이 답안지의 자료를 찾지 못했어요', 'error'); setScanKey((k) => k + 1); return; }
+    setSheetScan({ id: m.id, title: m.title });
+  }
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
     // Do not return to the scanner during a transient empty active-session response.
@@ -400,7 +410,9 @@ function ScanFlow({ linked }: { linked: boolean }) {
           onBack={() => { setPickFrom(null); setScanKey((k) => k + 1); }} />
       ) : (
         <div className="scan-alt">
-          {camOn ? <Scanner key={scanKey} onCode={onCode} hint="" /> : <div className="scan-cam-idle" aria-hidden />}
+          {camOn && !sheetScan && !sheet ? <Scanner key={scanKey} onCode={onCode} onSheet={onSheet} hint="" /> : <div className="scan-cam-idle" aria-hidden />}
+          {sheetScan && <SheetCamera title={sheetScan.title} onClose={() => { setSheetScan(null); setScanKey((k) => k + 1); }} onCapture={(photo) => { setSheet({ ...sheetScan, photo }); setSheetScan(null); }} />}
+          {sheet && <GradeDialog id={sheet.id} title={sheet.title} photo={sheet.photo} onClose={() => { setSheet(null); setScanKey((k) => k + 1); }} />}
         </div>
       )}
     </div>

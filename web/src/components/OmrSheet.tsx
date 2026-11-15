@@ -27,12 +27,12 @@ function LabelQr({ value }: { value: string }) {
   return <span className="om-qr" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-export function OmrSheet({ subject, year, month, grade, qr, measure, show }: { subject: string; year: number; month: number; grade: number; qr?: OmrLabel; measure?: boolean; show?: boolean }) {
+export function OmrSheet({ subject, year, month, grade, qr, measure, show, book }: { subject: string; year: number; month: number; grade: number; qr?: OmrLabel; measure?: boolean; show?: boolean; book?: string }) {
   const kind = omrKind(subject);
   const [period, label] = PERIOD[kind];
   const csat = grade === 3 && month === 11;
   const gy = month >= 6 && grade === 3 && month !== 7 && month !== 10 && month !== 4 ? year + 1 : year;
-  const title = csat ? `${gy}학년도 대학수학능력시험 답안지` : month ? `${year}학년도 ${month}월 고${grade} 학력평가 답안지` : qr?.title?.startsWith('오답 노트') ? `${year} 오답 노트 답안지` : `${year}년 고${grade} 연습 답안지`;
+  const title = book !== undefined ? `${book || '문제집'} 답안지` : csat ? `${gy}학년도 대학수학능력시험 답안지` : month ? `${year}학년도 ${month}월 고${grade} 학력평가 답안지` : qr?.title?.startsWith('오답 노트') ? `${year} 오답 노트 답안지` : `${year}년 고${grade} 연습 답안지`;
   return (
     <div className={`omr-sheet${measure ? ' measure' : ''}${show ? ' show' : ''}`} style={{ ['--oc' as string]: COLOR[kind] }}>
       <i className="om-reg tl" /><i className="om-reg tr" /><i className="om-reg bl" /><i className="om-reg br" />
@@ -44,18 +44,26 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show }: { s
         <div className="om-hand"><h4>필 적<br />확인란</h4><div /></div>
         <div className="om-id">
           <div className="om-name"><h4>성 명</h4><div /></div>
+          {book !== undefined ? <>
+            {/* the same sheet serves every 회차 of the book: the 회차 is marked here */}
+            <h4 className="om-no">회 차</h4>
+            <div className="om-rounds">{['십', '일'].map((lab, c) => <div key={c}><span>{lab}</span>{D.map((d) => <i key={d} className="ob" data-k={`r:${c}`} data-v={d}>{d}</i>)}</div>)}</div>
+          </> : <>
           <h4 className="om-no">수 험 번 호</h4>
           <div className="om-boxes">{Array.from({ length: 8 }, (_, i) => <span key={i} />)}</div>
           <div className="om-digits">{Array.from({ length: 8 }, (_, c) => <div key={c}>{D.map((d) => <i key={d} className="ob">{d}</i>)}</div>)}</div>
+          </>}
         </div>
-        <div className="om-row2">
+        {book !== undefined ? (
+          <div className="om-row2 book">{qr && <div className="om-label big"><LabelQr value={qr.url} /><b>{qr.code}</b></div>}</div>
+        ) : <div className="om-row2">
         {kind !== '탐구' ? (
           <div className="om-type"><h4>문 형</h4><p>홀수형 <i className="ob">0</i></p><p>짝수형 <i className="ob">0</i></p></div>
         ) : (
           <div className="om-type om-note"><p>탐구 영역은 문형(홀수형/짝수형) 구분 없음</p><p>수험표에 부착된 스티커의 선택과목 순서대로 답란에 표기</p></div>
         )}
         {qr && <div className="om-label"><LabelQr value={qr.url} /><b>{qr.code}</b></div>}
-        </div>
+        </div>}
         <div className="om-proctor"><h4>감독관<br />확 인</h4><p>서 명<br />또는<br />날 인</p><span>본인 여부, 수험번호 및 문형의 표기가 정확한지 확인, 옆란에 서명 또는 날인</span></div>
       </div>
       <div className="om-right">
@@ -84,7 +92,7 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show }: { s
             <div className="om-shorts c">{[29, 30].map((q) => <Short key={q} q={q} />)}</div></div>
           </div>}
         </div>
-        <p className="om-foot">INFOtype · 연습용 답안지</p>
+        <p className="om-foot">{book !== undefined && qr ? `INFOtype · ${qr.code}` : 'INFOtype · 연습용 답안지'}</p>
       </div>
     </div>
   );

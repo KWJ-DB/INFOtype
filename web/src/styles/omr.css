@@ -66,3 +66,14 @@
 }
 
 .omr-render { position: fixed; left: 0; top: 0; z-index: -1; opacity: 0; pointer-events: none; }
+.om-boxes.rounds, .om-digits.rounds { grid-template-columns: repeat(3, 1fr); width: 45%; margin: 0 auto; }
+.om-boxes.rounds { border-left: 1px solid var(--oc); border-right: 1px solid var(--oc); }
+.om-row2.book { justify-content: center; }
+.om-label.big { width: auto; padding: 2mm 3mm; gap: 1mm; }
+.om-label.big .om-qr svg { width: 36mm; height: 36mm; }
+.om-label.big b { font-size: 7pt; }
+.om-qr { display: block; width: 21mm; height: 21mm; }
+.om-label.big .om-qr { width: 36mm; height: 36mm; }
+.om-rounds { display: grid; gap: 2.2mm; padding: 3mm 3mm 3.5mm; }
+.om-rounds div { display: grid; grid-template-columns: 6mm repeat(10, 1fr); align-items: center; justify-items: center; }
+.om-rounds span { font-size: 8pt; }

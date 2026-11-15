@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, ChevronLeft, FileUp, PencilLine, RotateCcw } from 'lucide-react';
-import { scanAnswerPhoto } from '../lib/suneungScan';
+import { Camera, ChevronLeft, FileUp, PencilLine, Printer, RotateCcw } from 'lucide-react';
+import { readAnswerSheet, type SheetRead } from '../lib/bookSheet';
+import { sheetHolder } from '../lib/sheetHolder';
+import { SheetCamera } from './SheetCamera';
 
 export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string; score?: number | null; max?: number | null };
 export type AnswerItem = { id: string; ord: number; chapter: string; label: string; answers: number[]; first: AnswerMark | null; last: AnswerMark | null; tries: number };
 export type AnswerChapter = { chapter: string; count: number; done: number; correct: number; total: number; seconds: number };
-export type AnswerData = { title: string; preset: boolean; text: string; items: AnswerItem[]; chapters: AnswerChapter[] };
+export type AnswerData = { title: string; code?: string; subject?: string; preset: boolean; text: string; items: AnswerItem[]; chapters: AnswerChapter[] };
 export type AnswerApi = {
   keys: () => Promise<AnswerData>;
   mark: (keyId: string, answers: number[], seconds: number) => Promise<AnswerMark & { key: number[] }>;
@@ -28,7 +30,7 @@ const tone = (m: AnswerMark | null) => (!m ? '' : pct(m.correct, m.total) >= 90 
 /** "첫날" is 1; otherwise the first number in the label ("12일째" → 12, "3회" → 3). */
 export const labelNum = (label: string) => (/^첫/.test(label) ? 1 : Number((/\d+/.exec(label) ?? ['0'])[0]));
 
-export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: { api: AnswerApi; onChange?: () => void; autoNext?: boolean; want?: number[]; onFinish?: () => void; readOnly?: boolean }) {
+export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, photo }: { api: AnswerApi; onChange?: () => void; autoNext?: boolean; want?: number[]; onFinish?: () => void; readOnly?: boolean; photo?: Blob | null }) {
   const [data, setData] = useState<AnswerData | null>(null);
   const [error, setError] = useState('');
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'sheet'; item: AnswerItem; only?: number[] } | { kind: 'result'; item: AnswerItem; mark: AnswerMark & { key: number[] } } | { kind: 'edit' }>({ kind: 'list' });
@@ -44,6 +46,46 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
     const first = queueOf(data)[0] ?? data.items.find((i) => !i.first) ?? (data.items.length === 1 ? data.items[0] : undefined);
     if (first) setView({ kind: 'sheet', item: first });
   }, [autoNext, data]);
+  /** A photo of an answer sheet; this book's printed sheet must carry this book's QR. */
+  const readSheet = async (f: Blob, n: number): Promise<SheetRead> => {
+    const r = await readAnswerSheet(f, n, await sheetHolder());
+    if (!('error' in r) && r.code && data?.code && r.code !== data.code) return { error: '다른 책 답안지예요' };
+    return r;
+  };
+  const [reading, setReading] = useState(false);
+  const [note, setNote] = useState('');
+  const [cam, setCam] = useState(false);
+  /** The whole sheet from the list: the 회차 marked on it picks the 회차, then it is graded at once. */
+  async function gradePhoto(f: Blob) {
+    if (!data) return;
+    setReading(true); setNote('');
+    try {
+      const most = Math.max(...data.items.map((i) => i.answers.length), 1);
+      const r = await readSheet(f, most);
+      if ('error' in r) { setNote(r.error); return; }
+      if (r.round == null) { setNote('회차를 칠해 주세요'); return; }
+      const item = data.items.find((i) => labelNum(i.label) === r.round);
+      if (!item) { setNote(`${r.round}회 정답이 없어요`); return; }
+      const answers = item.answers.map((_, i) => (r.answers[i] > 0 ? r.answers[i] : 0));
+      const odd = answers.map((a, i) => (a ? 0 : i + 1)).filter(Boolean);
+      if (odd.length) { setNote(`${item.label} · ${odd.join(', ')}번 확인`); setView({ kind: 'sheet', item }); return; }
+      const mark = await api.mark(item.id, answers, 0);
+      setView({ kind: 'result', item, mark });
+      onChange?.();
+      void load();
+    } catch { setNote('사진을 읽지 못했어요'); } finally { setReading(false); }
+  }
+  const gotPhoto = useRef(false);
+  useEffect(() => {
+    if (!photo || gotPhoto.current || !data) return;
+    gotPhoto.current = true;
+    void gradePhoto(photo);
+  }, [photo, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const printSheet = () => {
+    if (!data) return;
+    const q = new URLSearchParams({ t: data.title, c: data.code || '', s: data.subject || '국어' });
+    window.open(`/omr-print?${q}`, '_blank', 'noopener');
+  };
   const queueOf = (d: AnswerData) => (want?.length ? d.items.filter((i) => want.includes(labelNum(i.label))) : []);
 
   if (error) return <p className="omr-empty">{error}</p>;
@@ -51,7 +93,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
   if (view.kind === 'edit' && api.save) return <KeyEditor text={data.text} readPdf={api.readPdf} onBack={() => setView({ kind: 'list' })} onSave={async (t) => { const d = await api.save!(t); setData(d); setView({ kind: 'list' }); }} />;
   if (view.kind === 'sheet') {
     return (
-      <Sheet item={view.item} only={view.only} bigPhoto={autoNext} onBack={() => setView({ kind: 'list' })} onSubmit={async (answers, seconds) => {
+      <Sheet item={view.item} only={view.only} bigPhoto={autoNext} read={readSheet} onBack={() => setView({ kind: 'list' })} onSubmit={async (answers, seconds) => {
         const mark = await api.mark(view.item.id, answers, seconds);
         setView({ kind: 'result', item: view.item, mark });
         onChange?.();
@@ -114,6 +156,14 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
         <div><span>푼 회차</span><b className="num">{done.length}<small>/{data.items.length}</small></b></div>
         <div><span>문항당</span><b className="num">{perQ(allS, allT) || '-'}</b></div>
       </div>
+      {!readOnly && (
+        <div className="omr-sheet-row">
+          <button className={`btn btn-primary${reading ? ' is-busy' : ''}`} onClick={() => setCam(true)}><Camera size={16} /> {reading ? '읽는 중' : 'OMR 스캔'}</button>
+          {data.code && <button className="btn" onClick={printSheet}><Printer size={16} /> OMR 인쇄</button>}
+        </div>
+      )}
+      {note && <p className="omr-photo-note">{note}</p>}
+      {cam && <SheetCamera title={data.title} onClose={() => setCam(false)} onCapture={(b) => { setCam(false); void gradePhoto(b); }} />}
       {next && !readOnly && <button className="omr-next" onClick={() => setView({ kind: 'sheet', item: next })}><span>다음</span><b>{next.chapter ? `${next.chapter.split(' ')[0]} · ` : ''}{next.label}</b><small>{next.answers.length}문항</small></button>}
       <Insights items={data.items} readOnly={readOnly} onOpen={(item, only) => setView({ kind: 'sheet', item, only })} />
       {data.chapters.map((c) => (
@@ -138,7 +188,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
   );
 }
 
-function Sheet({ item, only, bigPhoto, onBack, onSubmit }: { item: AnswerItem; only?: number[]; bigPhoto?: boolean; onBack: () => void; onSubmit: (answers: number[], seconds: number) => Promise<void> }) {
+function Sheet({ item, only, bigPhoto, read, onBack, onSubmit }: { item: AnswerItem; only?: number[]; bigPhoto?: boolean; read: (f: Blob, n: number) => Promise<SheetRead>; onBack: () => void; onSubmit: (answers: number[], seconds: number) => Promise<void> }) {
   const n = item.answers.length;
   const [marks, setMarks] = useState<number[]>(() => (only ? item.answers.map((a, i) => (only.includes(i) ? 0 : a)) : Array(n).fill(0)));
   const started = useRef(Date.now());
@@ -155,7 +205,7 @@ function Sheet({ item, only, bigPhoto, onBack, onSubmit }: { item: AnswerItem; o
   async function fromPhoto(f: File) {
     setReading(true); setNote('');
     try {
-      const r = await scanAnswerPhoto(f, n);
+      const r = await read(f, n);
       if ('error' in r) { setNote(r.error); return; }
       const got = item.answers.map((_, i) => (r.answers[i] > 0 ? r.answers[i] : 0));
       const next = only ? marks.map((x, i) => (only.includes(i) ? got[i] : x)) : got;

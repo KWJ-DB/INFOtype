@@ -137,7 +137,7 @@ export function keyText(rows) {
 }
 
 async function ownMaterial(/** @type {string} */ userId, /** @type {string} */ id) {
-  const m = await one('SELECT id, title FROM materials WHERE id=$1 AND user_id=$2', [id, userId]);
+  const m = await one('SELECT id, title, code, subject FROM materials WHERE id=$1 AND user_id=$2', [id, userId]);
   if (!m) throw notFound('자료를 찾을 수 없어요.');
   return m;
 }
@@ -208,7 +208,7 @@ export const answerActions = {
       if (it.first) { c.done += 1; c.correct += it.first.correct; c.total += it.first.total; c.seconds += it.first.seconds; }
       ch.set(it.chapter, c);
     }
-    return { title: m.title, preset: Boolean(preset), text: keyText(/** @type {any} */ (rows)), items, chapters: [...ch.values()] };
+    return { title: m.title, code: m.code, subject: m.subject, preset: Boolean(preset), text: keyText(/** @type {any} */ (rows)), items, chapters: [...ch.values()] };
   },
   async save(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {unknown} */ text) {
     await ownMaterial(userId, materialId);
