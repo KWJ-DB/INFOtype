@@ -3,7 +3,6 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { SearchField } from 'glisse';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { listenTags } from '../lib/nfc';
 import { FocusMode } from '../components/FocusMode';
 import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
@@ -271,7 +270,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     return true;
   }
 
-  // Opened from a label read by the phone's own Camera app, or an NFC sticker (…/s/<link>?c=CODE):
+  // Opened from a label read by the phone's own Camera app (…/s/<link>?c=CODE):
   // the item is in hand, so it starts right away (and shows on a pad that has the site open).
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get('c');
@@ -293,7 +292,6 @@ function ScanFlow({ linked }: { linked: boolean }) {
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Android Chrome: holding a sticker to the phone while this page is open works too.
-  useEffect(() => listenTags((code) => void onCode(code, true)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
 
 

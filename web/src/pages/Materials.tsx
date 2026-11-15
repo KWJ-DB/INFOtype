@@ -8,7 +8,6 @@ import { ArrowLeft, BookOpen, Camera, Check, ChevronRight, FileText, FolderOpen,
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { SplitDialog } from '../components/study';
-import { tagUrl, webNfc, writeTag } from '../lib/nfc';
 import { coverSig } from '../lib/coversig';
 import { codeFromScan, labelUrl, useScanToken } from '../lib/labels';
 import { qrSvg } from '../lib/qrSvg';
@@ -96,40 +95,6 @@ function Barcode({ value, height = 44, width = 2, margin = 12, readinessKey, onR
   return <svg ref={ref} aria-label={`바코드 ${value}`} />;
 }
 
-/**
- * NFC sticker for this item: the sticker holds a web address that opens the quick-scan page on this item.
- * iPhone reads it by itself (XS and newer); writing needs an NFC app there. Android Chrome writes it from here.
- */
-function NfcTag({ code }: { code: string }) {
-  const run = useAction();
-  const toast = useToast();
-
-  const [open, setOpen] = useState(false);
-  const { data } = useQuery({ queryKey: ['calendar-feed'], queryFn: () => get<{ url: string }>('/api/calendar/feed'), enabled: open, staleTime: 600_000 });
-  const token = data?.url.match(/feed\/([^/.]+)\.ics/)?.[1];
-  const url = token ? tagUrl(token, code) : '';
-  if (!open) return <div className="field"><span>NFC 스티커</span><button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>NFC 스티커로 쓰기</button><small className="muted">바코드 대신 스티커에 폰을 대면 이 자료가 바로 열려요.</small></div>;
-  return (
-    <div className="field"><span>NFC 스티커</span>
-      <div className="nfc-box">
-        <code className="nfc-url">{url || '주소 만드는 중…'}</code>
-        <div className="row-wrap">
-          <button type="button" className="btn btn-sm" disabled={!url} onClick={async () => { try { await navigator.clipboard.writeText(url); toast('주소를 복사했어요.'); } catch { toast('복사하지 못했어요. 길게 눌러 복사해 주세요.', 'error'); } }}>주소 복사</button>
-          {webNfc && <button type="button" className="btn btn-sm btn-primary" disabled={!url} onClick={() => void run(() => writeTag(url), '스티커에 썼어요. 이제 폰을 대면 열려요.')}>이 폰으로 스티커에 쓰기</button>}
-        </div>
-        {!webNfc && (
-          <ol className="nfc-steps small">
-            <li>App Store에서 <b>NFC Tools</b>(무료)를 받아요.</li>
-            <li>쓰기 → 레코드 추가 → <b>URL</b> → 위 주소를 붙여 넣어요.</li>
-            <li>쓰기를 누르고 아이폰 윗부분을 스티커에 대요.</li>
-            <li>다 되면 스티커에 폰을 대고 뜨는 알림을 누르면 이 자료가 열려요. 카메라를 켜 둔 동안에는 안 읽혀요.</li>
-          </ol>
-        )}
-        <small className="muted">NTAG213 같은 일반 NFC 스티커면 돼요. 책 표지 안쪽에 붙이면 안 보여요. 캘린더 구독 주소를 바꾸면 스티커도 다시 써야 해요.</small>
-      </div>
-    </div>
-  );
-}
 
 /** Tasks tied to this book (분량 나누기 or made by hand): what is coming, and making more. */
 function LinkedTasks({ m }: { m: Material }) {
@@ -667,71 +632,6 @@ export default function Materials() {
   );
 }
 
-type MaterialLoan = { id: string; borrower: string; lent_at: string; due_at: string | null; returned_at: string | null; note: string };
-
-/** Keep lending history separate from the catalog item so a return never removes the item. */
-function MaterialLoanPanel({ material }: { material: Material }) {
-  const qc = useQueryClient();
-  const run = useAction();
-  const [borrower, setBorrower] = useState('');
-  const [dueAt, setDueAt] = useState('');
-  const [note, setNote] = useState('');
-  const [legacyClosed, setLegacyClosed] = useState(false);
-  const { data: loans, refetch } = useQuery({
-    queryKey: ['material-loans', material.id],
-    queryFn: () => get<MaterialLoan[]>(`/api/materials/${material.id}/loans`),
-  });
-  const active = (loans ?? []).find((loan) => !loan.returned_at);
-  const refresh = () => {
-    void refetch();
-    void qc.invalidateQueries({ queryKey: ['materials'] });
-  };
-  return (
-    <div className="field mat-loan-panel">
-      <span>대여·반납 기록</span>
-      {active ? (
-        <div className="stack-sm">
-          <b>대여 중 · {active.borrower}</b>
-          <small className="muted">{active.due_at ? `반납 예정 ${active.due_at}` : '반납 예정일 미지정'} · 대여 ${new Date(active.lent_at).toLocaleDateString('ko-KR')}</small>
-          {active.note && <small>{active.note}</small>}
-          <button type="button" className="btn btn-sm btn-primary" onClick={async () => {
-            if (await run(() => post(`/api/materials/${material.id}/loans/return`, {}), '반납 처리했어요.')) refresh();
-          }}>반납 처리</button>
-        </div>
-      ) : material.lent_to && !legacyClosed ? (
-        <div className="stack-sm">
-          <small className="muted">이전 버전에서 저장한 대여자: {material.lent_to}. 기존 정보는 그대로 보존했어요.</small>
-          <button type="button" className="btn btn-sm" onClick={async () => {
-            if (await run(() => post(`/api/materials/${material.id}/loans/legacy-return`, {}), '이전 대여 정보를 반납 완료 이력으로 옮겼어요.')) { setLegacyClosed(true); refresh(); }
-          }}>이전 대여 반납 완료 처리</button>
-        </div>
-      ) : (
-        <div className="stack-sm">
-          <div className="grid-2">
-            <Field label="빌려 간 사람"><input className="input" value={borrower} onChange={(e) => setBorrower(e.target.value)} maxLength={80} placeholder="이름" /></Field>
-            <Field label="반납 예정일"><DateInput className="input" value={dueAt} onChange={(e) => setDueAt(e.target.value)} /></Field>
-          </div>
-          <Field label="대여 메모"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="선택 사항" /></Field>
-          <button type="button" className="btn btn-sm" disabled={!borrower.trim()} onClick={async () => {
-            const result = await run(() => post(`/api/materials/${material.id}/loans`, { borrower: borrower.trim(), due_at: dueAt || null, note }), '대여 기록을 저장했어요.');
-            if (result) { setBorrower(''); setDueAt(''); setNote(''); refresh(); }
-          }}>대여 등록</button>
-        </div>
-      )}
-      {!!loans?.length && (
-        <details className="mat-loan-history">
-          <summary className="small">지난 대여 기록 {loans.length}건</summary>
-          <ul className="mat-linked">
-            {loans.map((loan) => <li key={loan.id}>
-              <span>{loan.borrower}{loan.returned_at ? ' · 반납 완료' : ' · 대여 중'}</span>
-              <small>{new Date(loan.lent_at).toLocaleDateString('ko-KR')}{loan.due_at ? ` → ${loan.due_at}` : ''}{loan.returned_at ? ` · ${new Date(loan.returned_at).toLocaleDateString('ko-KR')} 반납` : ''}</small>
-            </li>)}
-          </ul>
-        </details>
-      )}
-    </div>
-  );
-}
 
 function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: () => void; onPrint: (m: Material) => void }) {
   const run = useAction();
@@ -878,9 +778,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
             {d.target_date && <button type="button" className="btn btn-sm btn-ghost" onClick={() => set('target_date', null)}>없음</button>}
           </div>
         </Field>}
-        {saved && draft.code && <NfcTag code={draft.code} />}
         {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
-        {saved && <MaterialLoanPanel material={{ ...(draft as Material), ...d } as Material} />}
         {saved && <OmrButton id={draft.id!} title={d.title} block />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
