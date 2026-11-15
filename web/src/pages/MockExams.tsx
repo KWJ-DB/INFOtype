@@ -8,6 +8,7 @@ import { OmrSheet, type OmrLabel } from '../components/OmrSheet';
 import { OmrCamera } from '../components/OmrCamera';
 import { QuestionView } from '../components/QuestionView';
 import { measureLayout, readCard, toAnswers } from '../lib/omrScan';
+import { scanAnswerPhoto } from '../lib/suneungScan';
 import { Dialog, Empty, Field, LoadError, Skeleton, useAction, useToast } from '../components/ui';
 import { DateInput } from '../components/DateTimeInput';
 import { publishAnimation } from '../lib/animations';
@@ -17,7 +18,22 @@ const SUBJECTS = ['국어','수학','영어','한국사','통합사회','통합�
 const YEARS = Array.from({length:21},(_,i)=>2026-i);
 
 /** "3 2 5 1", "3,2,5,1" or just "3251" → [3,2,5,1]. */
-const parseKey=(t:string)=>{const raw=t.trim();const parts=/^[1-5]+$/.test(raw)?raw.split(''):raw.split(/[^0-9]+/);return parts.filter(Boolean).map(Number).filter(n=>n>=1&&n<=5);};
+/**
+ * Answers written any way: "35124 21534", "3,5,1,2", "①③②", "1. ③ 2. ⑤" or "1번 3". Runs of 1-5 are split digit by digit;
+ * numbered pairs are placed by their number, so a skipped question stays empty (0).
+ */
+const parseKey=(t:string)=>{
+  const raw=t.replace(/[①-⑤]/g,c=>` ${'①②③④⑤'.indexOf(c)+1} `).trim();
+  if(!raw)return [] as number[];
+  const pairs=[...raw.matchAll(/(\d{1,3})\s*[.)번:]\s*(\d{1,3})/g)];
+  if(pairs.length>=5){const out:number[]=[];for(const m of pairs){const n=Number(m[1]);if(n>=1&&n<=100)out[n-1]=Number(m[2]);}return Array.from(out,v=>v??0);}
+  return raw.split(/[\s,/|]+/).filter(Boolean).flatMap(w=>/^[1-5]+$/.test(w)?w.split('').map(Number):/^\d{1,3}$/.test(w)?[Number(w)]:[]);
+};
+const CIRC=['','①','②','③','④','⑤'];
+/** Questions on a 수능형 answer sheet by subject (when no key says otherwise). */
+const sheetCount=(subject:string)=>/탐구|사회|과학|한국사|물리|화학|생명|지구|윤리|지리|역사|경제|정치|사회문화/.test(subject)?20:/수학/.test(subject)?30:45;
+/** Answers as "1.3 2.5 …" so a blank question keeps its place. */
+const answersText=(a:number[])=>a.map((v,i)=>v>0?`${i+1}.${v}`:'').filter(Boolean).join(' ');
 
 const isStandalone=()=>{try{return (navigator as any).standalone===true||window.matchMedia('(display-mode: standalone)').matches;}catch{return false;}};
 /** From the home-screen app, printing goes through Safari (the app itself can't print). */
@@ -39,6 +55,7 @@ export default function MockExams() {
   const {data:wrong}=useQuery({queryKey:['mock-wrong'],queryFn:()=>get<{id:string;title:string;subject:string;grade:number;q:number;answer:number;mine:number;hasPaper:boolean}[]>('/api/mock-exams/wrong'),enabled:note});
   async function makeNoteExam(){setNoteOut({busy:true});try{const r=await post<{made:number}>('/api/mock-exams/wrong-note/exam',{subjects:nSubj,grades:nGrade});setNoteOut(null);setNote(false);setFKind(['오답 노트']);setFState([]);setFArea([]);setFYear([]);setFGrade([]);await qc.invalidateQueries({queryKey:['mock-exams']});toast(`오답 노트 시험지 ${r.made}개를 만들었어요. 출력을 누르면 시험지와 OMR이 같이 나와요.`);}catch(e){setNoteOut({error:(e as Error).message});}}
   async function makeNote(){setNoteOut({busy:true});try{const r=await post<{url:string;count:number}>('/api/mock-exams/wrong-note',{subjects:nSubj,grades:nGrade});setNoteOut({url:r.url,count:r.count});}catch(e){setNoteOut({error:(e as Error).message});}}
+  const [limit,setLimit]=useState<number|''>(''),[mine,setMine]=useState(''),[keyBusy,setKeyBusy]=useState(false),[more,setMore]=useState(false),[sheetBusy,setSheetBusy]=useState(false),[sheetNote,setSheetNote]=useState('');
   const [title,setTitle]=useState(''),[subject,setSubject]=useState('수학'),[grade,setGrade]=useState(3),[year,setYear]=useState(2026),[month,setMonth]=useState(0),[url,setUrl]=useState(''),[date,setDate]=useState(todayKST()),[key,setKey]=useState('');
   const [answers,setAnswers]=useState<number[]>([]),[examDeadline,setExamDeadline]=useState<number|null>(null),[examRemaining,setExamRemaining]=useState<number|null>(null);
   const [kYears,setKYears]=useState<number[]>([2026,2025,2024]),[kBusy,setKBusy]=useState(false);
@@ -84,7 +101,39 @@ export default function MockExams() {
   async function wipeAll(){await run(()=>del('/api/mock-exams'));setWipe(false);qc.invalidateQueries({queryKey:['mock-exams']});toast('시험지를 모두 지웠어요.');}
   const stats={total:papers.length,done:papers.filter(p=>p.completed_at).length,wrong:papers.filter(p=>p.completed_at&&p.score!==null&&p.score<100).length};
   async function autoSchedule(){const pending=papers.filter(p=>!p.scheduled_date&&!p.completed_at);if(!pending.length){toast('자동 배정할 시험이 없어요.');return;}let day=todayKST(),slot=0;const assignments:{id:string;scheduled_date:string}[]=[];while(day<=rangeEnd&&assignments.length<pending.length){const weekday=new Date(day+'T12:00:00+09:00').getDay();if(weekdays.includes(weekday)){for(let n=0;n<perDay&&assignments.length<pending.length;n++){assignments.push({id:pending[assignments.length].id,scheduled_date:day});}}day=addDays(day,1);slot++;if(slot>400)break;}if(!assignments.length){toast('선택한 기간과 요일을 확인해 주세요.','error');return;}for(const item of assignments){await run(()=>patch('/api/mock-exams/'+item.id,{scheduled_date:item.scheduled_date}));}await qc.invalidateQueries({queryKey:['mock-exams']});toast(assignments.length+'개 시험을 날짜에 자동 배정했어요.');}
-  async function create(e:FormEvent){e.preventDefault(); const answer_key=parseKey(key); const r=await run(()=>post<Paper>('/api/mock-exams',{title,subject,grade,exam_year:year,exam_month:month,source_url:url,answer_key,scheduled_date:date})); if(r){setAdding(false);setTitle('');setUrl('');setKey('');qc.invalidateQueries({queryKey:['mock-exams']});}}
+  async function create(e:FormEvent){
+    e.preventDefault();
+    const answer_key=parseKey(key), answers=parseKey(mine).slice(0,answer_key.length||100);
+    const r=await run(()=>post<Paper>('/api/mock-exams',{title,subject,grade,exam_year:year,exam_month:month,source_url:url,answer_key,answers,scheduled_date:date,time_limit_minutes:limit||null}));
+    if(!r)return;
+    // Answers already marked on paper: graded at once, like handing the sheet in.
+    if(answer_key.length&&answers.some(a=>a)){
+      const keyed=answer_key.filter(a=>a).length;
+      const score=keyed?Math.round(answer_key.reduce((n,a,i)=>n+(a&&answers[i]===a?1:0),0)/keyed*100):null;
+      const g=await run(()=>patch<Paper>(`/api/mock-exams/${r.id}`,{answers,score,completed_at:new Date().toISOString()}),score!==null?`${score}점이에요.`:undefined);
+      if(g)setActive(g);
+    }
+    setAdding(false);setTitle('');setUrl('');setKey('');setMine('');setLimit('');
+    qc.invalidateQueries({queryKey:['mock-exams']});
+  }
+  async function mineFromPhoto(f:File){
+    setSheetBusy(true);setSheetNote('');
+    try{
+      const total=parseKey(key).length||sheetCount(subject);
+      const r=await scanAnswerPhoto(f,total);
+      if('error' in r){setSheetNote(r.error);return;}
+      setMine(answersText(r.answers));
+      const blank=r.answers.map((a,i)=>a===0?i+1:0).filter(Boolean),two=r.answers.map((a,i)=>a<0?i+1:0).filter(Boolean);
+      setSheetNote(`${r.found}/${total}문항${blank.length?` · 빈 문항 ${blank.join(', ')}`:''}${two.length?` · 두 곳 ${two.join(', ')}`:''}`);
+    }catch{setSheetNote('사진을 읽지 못했어요');}finally{setSheetBusy(false);}
+  }
+  async function keyFromPdf(f:File){
+    if(f.size>8*1024*1024){toast('PDF는 8MB까지 올릴 수 있어요.');return;}
+    setKeyBusy(true);
+    try{const buf=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode(...buf.subarray(i,i+0x8000));
+      const r=await post<{answers:number[]}>('/api/mock-exams/key-from-pdf',{data:btoa(bin)});setKey(r.answers.join(''));}
+    catch(err){toast((err as Error).message);}finally{setKeyBusy(false);}
+  }
   const [cam,setCam]=useState(false);
   const layoutRef=useRef<ReturnType<typeof measureLayout>|null>(null);
   const getLayout=()=>{if(layoutRef.current)return layoutRef.current;const holder=document.querySelector<HTMLElement>('.omr-sheet.measure');if(!holder)return null;layoutRef.current=measureLayout(holder);return layoutRef.current;};
@@ -102,9 +151,14 @@ export default function MockExams() {
     const holder=document.querySelector<HTMLElement>('.omr-sheet.measure');
     if(!holder){setPhoto({src:'',note:'답안지 모양을 불러오지 못했어요.'});return;}
     const res=await readCard(file,measureLayout(holder)).catch(()=>null);
-    if(!res){setPhoto({src:'',note:'사진을 읽지 못했어요. 다시 찍어 주세요.'});return;}
-    if(!res.ok){setPhoto({src:'',note:res.reason});return;}
-    applyScan(res);
+    if(res&&res.ok){applyScan(res);return;}
+    // not this site's sheet: read it as a 수능형 answer sheet
+    const total=active.answer_key.length||sheetCount(active.subject);
+    const s2=await scanAnswerPhoto(file,total).catch(()=>({error:'사진을 읽지 못했어요. 다시 찍어 주세요.'}));
+    if('error' in s2){setPhoto({src:'',note:res&&!res.ok?res.reason:s2.error});return;}
+    setAnswers(s2.answers.map(a=>a>0?a:0));
+    const blank=s2.answers.map((a,i)=>a===0?i+1:0).filter(Boolean),two=s2.answers.map((a,i)=>a<0?i+1:0).filter(Boolean);
+    setPhoto({src:URL.createObjectURL(file),note:`${s2.found}문항을 읽었어요.${blank.length?` 비어 있는 문항: ${blank.join(', ')}번.`:''}${two.length?` 두 곳에 칠한 문항: ${two.join(', ')}번.`:''} 틀리게 읽힌 건 아래에서 고쳐 주세요.`});
   }
   async function pickKey(type:string,elective:number){if(!active)return;const r=await run(()=>post<Paper>(`/api/mock-exams/${active.id}/key`,{key_type:type,key_elective:elective}));if(r){setActive(r);qc.invalidateQueries({queryKey:['mock-exams']});}}
   async function gradePaper(){if(!active)return;const keyed=active.answer_key.filter(a=>a).length;const score=keyed?Math.round(active.answer_key.reduce((n,a,i)=>n+(a&&answers[i]===a?1:0),0)/keyed*100):null;const r=await run(()=>patch<Paper>(`/api/mock-exams/${active.id}`,{answers,score,completed_at:new Date().toISOString()} as any),'채점 결과를 저장했어요.');if(r){publishAnimation(active.title,'submit');if(active.material_id){try{const act=await get<{id:string;material_id:string}|null>('/api/materials/active');if(act&&act.material_id===active.material_id)await post(`/api/materials/sessions/${act.id}/finish`,{done:true});}catch{/* the sitting may already be finished */}}await qc.invalidateQueries({queryKey:['mock-exams']});setActive(null);setPhoto(null);setExamDeadline(null);setExamRemaining(null);}}
@@ -140,14 +194,21 @@ export default function MockExams() {
       <button className="btn btn-primary" disabled={!bGrades.length||!bYears.length||!bMonths.length||!bSubjects.length}><Plus/> 등록</button>
     </form></Dialog>}
     {adding&&<Dialog title="모의고사 추가" onClose={()=>setAdding(false)}><form className="stack" onSubmit={create}>
-      <Field label="시험 이름"><input className="input" value={title} onChange={e=>setTitle(e.target.value)} placeholder="2026년 6월 고3 전국연합학력평가" required/></Field>
-      <div className="grid-2"><Field label="학년"><select className="select" value={grade} onChange={e=>setGrade(Number(e.target.value))}>{[1,2,3].map(n=><option value={n} key={n}>고{n}</option>)}</select></Field><Field label="과목"><select className="select" value={subject} onChange={e=>setSubject(e.target.value)}>{SUBJECTS.map(s=><option key={s}>{s}</option>)}</select></Field></div>
-      <div className="grid-2"><Field label="시험 연도"><select className="select" value={year} onChange={e=>setYear(Number(e.target.value))}>{YEARS.map(y=><option key={y}>{y}</option>)}</select></Field><Field label="월"><select className="select" value={month} onChange={e=>setMonth(Number(e.target.value))}><option value={0}>기타</option>{[3,4,6,7,9,10,11].map(m=><option key={m} value={m}>{m}월</option>)}</select></Field></div>
-      <Field label="시험지 링크 (선택)"><input className="input" type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…"/></Field>
-      <Field label="정답 키 (선택 · 쉼표로 구분)"><input className="input" value={key} onChange={e=>setKey(e.target.value)} placeholder="3, 2, 5, 1, 4…"/></Field>
+      <Field label="시험 이름"><input className="input" value={title} onChange={e=>setTitle(e.target.value)} placeholder="이감 국어 예비평가 1차" required/></Field>
+      <div className="grid-2"><Field label="과목"><select className="select" value={subject} onChange={e=>setSubject(e.target.value)}>{SUBJECTS.map(s=><option key={s}>{s}</option>)}</select></Field>
+        <Field label="시험 시간(분)"><input className="input" type="number" inputMode="numeric" min={1} max={600} value={limit} placeholder={String(mockLimit(subject))} onChange={e=>setLimit(e.target.value?Math.max(1,Math.min(600,Number(e.target.value))):'')}/></Field></div>
+      <Field label="정답"><textarea className="input mock-key" rows={3} value={key} onChange={e=>setKey(e.target.value)} placeholder="35124 21534 …" spellCheck={false}/></Field>
+      {(()=>{const k=parseKey(key);return k.length?<p className="mock-key__seen"><b>{k.length}문항</b> {k.slice(0,10).map(n=>CIRC[n]??n).join(' ')}{k.length>10?' …':''}</p>:null;})()}
+      <label className={`btn btn-sm mock-key__pdf${keyBusy?' is-busy':''}`}><input type="file" accept="application/pdf,.pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void keyFromPdf(f);}}/>정답 PDF 올리기</label>
+      <Field label="내가 마킹한 답 (종이에 풀었으면)"><textarea className="input mock-key" rows={2} value={mine} onChange={e=>setMine(e.target.value)} placeholder="비워 두면 사이트 OMR로 풀어요" spellCheck={false}/></Field>
+      <div className="mock-sheet"><label className={`btn btn-sm${sheetBusy?' is-busy':''}`}><input type="file" accept="image/*" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void mineFromPhoto(f);}}/><Camera/> {sheetBusy?'읽는 중':'답안지 사진으로 읽기'}</label>{sheetNote&&<span className="mock-sheet__note">{sheetNote}</span>}</div>
       <Field label="풀이 예정일"><DateInput className="input" value={date} onChange={e=>setDate(e.target.value)}/></Field>
-      <button className="btn btn-primary"><Plus/> 등록</button>
-      
+      <button type="button" className="link-btn" onClick={()=>setMore(!more)}>{more?'기출 정보 접기':'기출 정보 (학년·연도·월·링크)'}</button>
+      {more&&<>
+        <div className="grid-2"><Field label="학년"><select className="select" value={grade} onChange={e=>setGrade(Number(e.target.value))}>{[1,2,3].map(n=><option value={n} key={n}>고{n}</option>)}</select></Field><Field label="시험 연도"><select className="select" value={year} onChange={e=>setYear(Number(e.target.value))}>{YEARS.map(y=><option key={y}>{y}</option>)}</select></Field></div>
+        <div className="grid-2"><Field label="월"><select className="select" value={month} onChange={e=>setMonth(Number(e.target.value))}><option value={0}>기타</option>{[3,4,6,7,9,10,11].map(m=><option key={m} value={m}>{m}월</option>)}</select></Field><Field label="시험지 링크"><input className="input" type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…"/></Field></div>
+      </>}
+      <button className="btn btn-primary"><Plus/> {parseKey(key).length&&parseKey(mine).some(a=>a)?'등록하고 채점':'등록'}</button>
     </form></Dialog>}
     {active&&<Dialog title={active.title} size="wide" onClose={()=>setActive(null)}><div className="stack">{examRemaining!==null&&<div className={`mock-countdown${examRemaining<=300?' urgent':''}`} role="timer"><span>남은 시험 시간</span><strong>{String(Math.floor(examRemaining/3600)).padStart(2,'0')}:{String(Math.floor(examRemaining%3600/60)).padStart(2,'0')}:{String(examRemaining%60).padStart(2,'0')}</strong><small>다른 기기에서도 같은 시작 시각으로 계산돼요. 시간이 끝나면 OMR 답안지를 스캔해 제출해요.</small></div>}<div className="grade-top"><button type="button" className="btn btn-primary grade-cam" onClick={openCam}><ScanLine/> 카메라로 OMR 스캔</button><label className="btn"><Camera/> 사진<input type="file" accept="image/*" capture="environment" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void scanPhoto(f);}}/></label></div>{photo&&<div className="omr-photo">{photo.src&&<img src={photo.src} alt="읽은 답안지"/>}<p className="small">{photo.note}</p></div>}{active.key_table&&<div className="row-wrap grade-opts"><select className="select" value={active.key_type||'홀수'} onChange={e=>void pickKey(e.target.value,active.key_elective||0)}><option>홀수</option><option>짝수</option></select>{electiveCount(active.key_table)>1&&<select className="select" value={active.key_elective||0} onChange={e=>void pickKey(active.key_type||'홀수',Number(e.target.value))}>{Array.from({length:electiveCount(active.key_table)},(_,i)=><option key={i} value={i}>{ELECTIVES[active.subject]?.[i]??`선택 ${i+1}`}</option>)}</select>}</div>}{(()=>{const key=active.answer_key;const right=answers.filter((v,i)=>key[i]&&v===key[i]).length;const keyed=key.filter(a=>a).length;return <>{keyed>0&&answers.some(v=>v)&&<div className="gs-sum"><span>맞음 <b>{right}</b> / {keyed}</span><span>예상 <b>{Math.round(right/keyed*100)}</b>점</span><span className="muted small">배점 없이 맞은 비율</span></div>}{answers.some(v=>v)?<div className="gres">{answers.map((v,i)=>{const st=key[i]?(v===key[i]?'right':'wrong'):'';return <span className={`gres-c ${st}`} key={i}><b>{i+1}</b><i>{v||'·'}</i>{st==='wrong'&&<em>{key[i]}</em>}</span>;})}</div>:<div className="gres-empty"><ScanLine/><p>답안지를 카메라로 비추면 바로 채점돼요.</p></div>}</>;})()}<OmrSheet measure subject={active.subject} year={active.exam_year} month={active.exam_month} grade={active.grade} qr={{url:'x',code:'x',title:''}}/><details className="grade-key"><summary>정답 직접 입력</summary><div className="row-wrap omr-key"><input className="input" value={editKey} onChange={e=>setEditKey(e.target.value)} placeholder={active.answer_key.length?`정답 ${active.answer_key.join(' ')}`:'정답을 붙여넣기'}/><button className="btn" disabled={!parseKey(editKey).length} onClick={async()=>{const k=parseKey(editKey);const r=await run(()=>patch<Paper>(`/api/mock-exams/${active.id}`,{answer_key:k} as any),'정답을 저장했어요.');if(r){setActive(r);setAnswers(old=>Array.from({length:k.length},(_,i)=>old[i]??0));setEditKey('');qc.invalidateQueries({queryKey:['mock-exams']});}}}>정답 저장</button></div></details><div className="row-wrap grade-foot"><button className="btn" onClick={()=>printSheet(active)}><Printer/> OMR 출력</button><button className="btn btn-primary" onClick={gradePaper}><CheckCircle2/> 채점 결과 저장</button></div></div></Dialog>}
 {cam&&active&&<OmrCamera getLayout={getLayout} onClose={()=>setCam(false)} onResult={(r)=>{setCam(false);applyScan(r);}}/>}{render&&<div className="omr-render"><OmrSheet show subject={render.p.subject} year={render.p.exam_year} month={render.p.exam_month} grade={render.p.grade} qr={render.qr}/></div>}{prep&&<Dialog title="출력" onClose={()=>setPrep(null)}><div className="stack"><p className="small"><b>{prep.p.title}</b></p>{prep.error?<p className="danger-text small">{prep.error}</p>:!prep.url?<p className="small muted">시험지와 답안지를 한 파일로 만드는 중이에요…</p>:<><p className="small">{prep.hasPaper?'시험지(첫 장 오른쪽 위 바코드) → 마지막 장 OMR 답안지(QR 포함) 순서예요.':'이 시험은 시험지 파일이 없어서 OMR 답안지와 QR만 들어 있어요.'} 자료함에도 넣었어요 ({prep.code}).</p><a className="btn btn-primary" href={isStandalone()?new URL(prep.url,window.location.origin).href.replace(/^https:/,'x-safari-https:'):prep.url} target={isStandalone()?undefined:'_blank'} rel="noreferrer"><Printer/> 열어서 인쇄하기</a></>}</div></Dialog>}{job&&job.running&&<div className="mock-job" role="status">시험지·정답표 저장 중 {job.done}/{job.total}</div>}

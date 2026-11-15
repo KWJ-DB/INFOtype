@@ -270,3 +270,49 @@ export async function keyTextFromPdf(data) {
   found.sort((a, b) => num(a.label) - num(b.label) || a.page - b.page || a.x - b.x || b.y - a.y);
   return keyText(found);
 }
+
+/**
+ * One exam's answers from its answer sheet PDF. Two layouts are read: "번호 정답" pairs ("1 ③ 2 ⑤", "1. ③"),
+ * and a table where a row of question numbers sits over a row of answers. Answers may be circled (③) or plain digits in
+ * the table. The longest run that counts 1, 2, 3 … without a gap wins.
+ * @param {Uint8Array} data
+ */
+export async function answersFromPdf(data) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data, useSystemFonts: true, verbosity: 0 }).promise;
+  /** @type {Map<number, number>} */
+  const got = new Map();
+  for (let p = 1; p <= Math.min(doc.numPages, 10); p++) {
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    const runs = segments(content.items);
+    // Lines, top to bottom; each a list of runs left to right.
+    /** @type {{ y: number, cells: { s: string, x: number }[] }[]} */
+    const lines = [];
+    for (const r of runs) {
+      const l = lines.find((q) => Math.abs(q.y - r.y) < 3);
+      if (l) l.cells.push(r); else lines.push({ y: r.y, cells: [r] });
+    }
+    lines.sort((a, b) => b.y - a.y);
+    for (const l of lines) l.cells.sort((a, b) => a.x - b.x);
+    // "1 ③ 2 ⑤" pairs anywhere in the text.
+    const text = lines.map((l) => l.cells.map((c) => c.s).join(' ')).join('\n');
+    for (const m of text.matchAll(/(?:^|[^\d])(\d{1,3})\s*[.)번]?\s*([①-⑤])/g)) {
+      const n = Number(m[1]);
+      if (n >= 1 && n <= 100 && !got.has(n)) got.set(n, CIRCLED.indexOf(m[2]) + 1);
+    }
+    // A row of numbers with the answers in the row under it, matched by column.
+    for (let i = 0; i + 1 < lines.length; i++) {
+      const nums = lines[i].cells.flatMap((c) => c.s.split(/\s+/).map((w) => ({ w, x: c.x }))).filter((q) => /^\d{1,3}$/.test(q.w));
+      if (nums.length < 5 || nums.length < lines[i].cells.length * 0.6) continue;
+      const below = lines[i + 1].cells.flatMap((c) => c.s.replace(/[①-⑤]/g, (ch) => ` ${CIRCLED.indexOf(ch) + 1} `).trim().split(/\s+/));
+      const ans = below.filter((w) => /^[1-5]$/.test(w)).map(Number);
+      if (ans.length !== nums.length) continue;
+      nums.forEach((q, k) => { const n = Number(q.w); if (n >= 1 && n <= 100 && !got.has(n)) got.set(n, ans[k]); });
+    }
+  }
+  let end = 0;
+  while (got.has(end + 1)) end += 1;
+  if (end < 5) throw badRequest('이 PDF에서 정답을 읽지 못했어요. 정답을 직접 붙여 넣어 주세요.');
+  return Array.from({ length: end }, (_, i) => got.get(i + 1) ?? 0);
+}

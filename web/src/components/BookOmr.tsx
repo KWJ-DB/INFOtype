@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, FileUp, PencilLine, RotateCcw } from 'lucide-react';
+import { Camera, ChevronLeft, FileUp, PencilLine, RotateCcw } from 'lucide-react';
+import { scanAnswerPhoto } from '../lib/suneungScan';
 
 export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string };
 export type AnswerItem = { id: string; ord: number; chapter: string; label: string; answers: number[]; first: AnswerMark | null; last: AnswerMark | null; tries: number };
@@ -148,6 +149,22 @@ function Sheet({ item, only, onBack, onSubmit }: { item: AnswerItem; only?: numb
   const filled = shown.filter((i) => marks[i]).length;
   const sec = Math.round((now - started.current) / 1000);
   const rows = useRef<HTMLOListElement>(null);
+  const [note, setNote] = useState('');
+  const [reading, setReading] = useState(false);
+  // A photo of a marked 수능형 answer sheet fills the bubbles; a clean read is graded at once.
+  async function fromPhoto(f: File) {
+    setReading(true); setNote('');
+    try {
+      const r = await scanAnswerPhoto(f, n);
+      if ('error' in r) { setNote(r.error); return; }
+      const got = item.answers.map((_, i) => (r.answers[i] > 0 ? r.answers[i] : 0));
+      const next = only ? marks.map((x, i) => (only.includes(i) ? got[i] : x)) : got;
+      setMarks(next);
+      const odd = shown.filter((i) => !(r.answers[i] > 0)).map((i) => i + 1);
+      if (!odd.length) { setBusy(true); try { await onSubmit(next, 0); } finally { setBusy(false); } return; }
+      setNote(`${odd.join(', ')}번 확인`);
+    } catch { setNote('사진을 읽지 못했어요'); } finally { setReading(false); }
+  }
   const pick = (i: number, v: number) => {
     navigator.vibrate?.(8);
     const was = marks[i];
@@ -161,7 +178,8 @@ function Sheet({ item, only, onBack, onSubmit }: { item: AnswerItem; only?: numb
   };
   return (
     <div className="omr">
-      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''} <small className="num">{filled}/{shown.length}</small></b><span className="num">{mmss(sec)}</span></div>
+      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''} <small className="num">{filled}/{shown.length}</small></b><span className="num">{mmss(sec)}</span><label className={`icon-btn sm omr-photo-btn${reading ? ' is-busy' : ''}`} aria-label="답안지 사진으로 채점"><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fromPhoto(f); }} /><Camera /></label></div>
+      {(reading || note) && <p className="omr-photo-note">{reading ? '읽는 중' : note}</p>}
       <ol className="omr-sheet-rows" ref={rows}>
         {shown.map((i) => (
           <li key={i} data-q={i} className={marks[i] ? 'is-done' : ''}>

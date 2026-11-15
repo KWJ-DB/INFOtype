@@ -3014,7 +3014,7 @@ html body .omr-day.is-ok { background: color-mix(in srgb, #f59f00 16%, var(--sur
 html body .omr-day.is-low { background: color-mix(in srgb, #e03131 13%, var(--surface)); }
 html body .omr-day.is-next { box-shadow: inset 0 0 0 1.5px var(--blue); }
 html body .omr-edit { align-self: center; display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }
-html body .omr-head { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 8px; }
+html body .omr-head { display: grid; grid-template-columns: 36px 1fr auto 36px; align-items: center; gap: 8px; }
 html body .omr-head b { font-size: 16px; font-weight: 700; text-align: center; }
 html body .omr-head > span { min-width: 36px; text-align: right; font-size: 15px; font-weight: 600; color: var(--blue); font-variant-numeric: tabular-nums; }
 html body .omr-sheet-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -3108,3 +3108,17 @@ html body .pl-tt__label.is-small { font-size: 1.45cqw !important; }
 html body .pl-page.is-typing, html body .pl-page.is-typing * { touch-action: manipulation !important; }
 html body .pl-page.is-typing textarea, html body .pl-page.is-typing input { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default; pointer-events: auto !important; }
 html body .pl-page.is-typing .pl-tasks li { cursor: text; }
+
+/* Mock exam registration: the answers as typed, and what was understood from them. */
+html body .mock-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; letter-spacing: .06em; line-height: 1.5; resize: vertical; }
+html body .mock-key__seen { margin: -6px 0 0; font-size: 13.5px; color: var(--muted); letter-spacing: .04em; }
+html body .mock-key__seen b { color: var(--blue); margin-right: 6px; letter-spacing: 0; }
+html body .mock-key__pdf { align-self: flex-start; cursor: pointer; }
+html body .mock-key__pdf.is-busy { opacity: .5; pointer-events: none; }
+html body .mock-sheet { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: -4px; }
+html body .mock-sheet .btn { cursor: pointer; }
+html body .mock-sheet .btn.is-busy { opacity: .55; pointer-events: none; }
+html body .mock-sheet__note { font-size: 13px; color: var(--text-2, #6b7280); min-width: 0; overflow-wrap: anywhere; }
+html body .omr-photo-btn { cursor: pointer; }
+html body .omr-photo-btn.is-busy { opacity: .5; pointer-events: none; }
+html body .omr-photo-note { margin: 0 0 8px; font-size: 13px; color: var(--text-2, #6b7280); text-align: center; }

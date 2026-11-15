@@ -19,8 +19,9 @@ const schema = z.object({
   title: zText(160).min(1),
   subject: zText(40).default(''),
   grade: zInt(1, 3).default(3),
-  exam_year: zInt(2000, 2100),
+  exam_year: zInt(2000, 2100).default(new Date().getFullYear()),
   exam_month: zInt(0, 12).default(0),
+  time_limit_minutes: z.union([zInt(1, 600), z.null()]).optional(),
   source_url: z.string().max(1000).default(''),
   answer_url: z.string().max(1000).default(''),
   answer_key: z.array(zInt(0, 999)).max(100).default([]),
@@ -43,9 +44,9 @@ router.post('/', async (req, res) => {
   if (b.source_url && !b.source_url.toLowerCase().startsWith('https://')) throw badRequest('시험지 링크는 https 주소만 사용할 수 있어요.');
   const id = uuid();
   const row = await one(
-    `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,answer_key,answers,scheduled_date,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()) RETURNING *`,
-    [id, req.session.userId, b.title, b.subject, b.grade, b.exam_year, b.exam_month, b.source_url, JSON.stringify(b.answer_key), JSON.stringify(b.answers), b.scheduled_date],
+    `INSERT INTO mock_exam_records(id,user_id,title,subject,grade,exam_year,exam_month,source_url,answer_key,answers,scheduled_date,time_limit_minutes,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()) RETURNING *`,
+    [id, req.session.userId, b.title, b.subject, b.grade, b.exam_year, b.exam_month, b.source_url, JSON.stringify(b.answer_key), JSON.stringify(b.answers), b.scheduled_date, b.time_limit_minutes ?? null],
   );
   res.status(201).json(row);
 });
@@ -311,6 +312,13 @@ async function ensureStored(/** @type {string} */ userId, /** @type {any} */ row
   return one('SELECT * FROM mock_exam_records WHERE id=$1', [row.id]);
 }
 /** The answer card picture, drawn by the browser, kept for printing. */
+/** An answer sheet PDF (정답표) read into the list of answers: "1 ③ 2 ⑤ …" pairs, or a row of numbers over a row of answers. */
+router.post('/key-from-pdf', async (req, res) => {
+  const b64 = String(req.body?.data || '');
+  if (!b64 || b64.length > 11_000_000) throw badRequest('PDF는 8MB까지 올릴 수 있어요.');
+  const { answersFromPdf } = await import('../lib/answerKeys.js');
+  res.json({ answers: await answersFromPdf(new Uint8Array(Buffer.from(b64, 'base64'))) });
+});
 router.post('/:id/omr-image', async (req, res) => {
   const b = parse(z.object({ png: z.string().min(100).max(5_000_000) }), req.body);
   const row = await one('SELECT id, omr_object FROM mock_exam_records WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
@@ -408,7 +416,7 @@ router.post('/:id/start', async (req, res) => {
     `UPDATE mock_exam_records
         SET started_at=COALESCE(started_at,now()), updated_at=now()
       WHERE id=$1 AND user_id=$2 AND completed_at IS NULL
-      RETURNING id, subject, title, answer_key, answers, started_at, completed_at`,
+      RETURNING id, subject, title, answer_key, answers, started_at, completed_at, time_limit_minutes`,
     [req.params.id, req.session.userId],
   );
   if (!row) {
@@ -416,7 +424,7 @@ router.post('/:id/start', async (req, res) => {
     if (!existing) throw notFound('모의고사를 찾을 수 없어요.');
     return res.json({ ...existing, expired: true, duration_minutes: 0 });
   }
-  const duration = row.title.startsWith('오답 노트')
+  const duration = row.time_limit_minutes ? row.time_limit_minutes : row.title.startsWith('오답 노트')
     ? Math.max(5, Math.ceil((row.answer_key ?? []).filter((a) => a).length * ({국어:2,수학:3.5,영어:1.5}[row.subject] ?? 1.5)))
     : ({국어:80,수학:100,영어:70,한국사:30}[row.subject] ?? 30);
   res.json({ ...row, duration_minutes: duration, expired: Date.now() >= new Date(row.started_at).getTime() + duration*60_000 });
