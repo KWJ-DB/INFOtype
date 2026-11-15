@@ -41,7 +41,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
     if (!autoNext || opened.current || !data) return;
     opened.current = true;
     // The 회차 this sitting covered, when the book counts by 회차; otherwise the first one not done yet.
-    const first = queueOf(data)[0] ?? data.items.find((i) => !i.first);
+    const first = queueOf(data)[0] ?? data.items.find((i) => !i.first) ?? (data.items.length === 1 ? data.items[0] : undefined);
     if (first) setView({ kind: 'sheet', item: first });
   }, [autoNext, data]);
   const queueOf = (d: AnswerData) => (want?.length ? d.items.filter((i) => want.includes(labelNum(i.label))) : []);
@@ -51,7 +51,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
   if (view.kind === 'edit' && api.save) return <KeyEditor text={data.text} readPdf={api.readPdf} onBack={() => setView({ kind: 'list' })} onSave={async (t) => { const d = await api.save!(t); setData(d); setView({ kind: 'list' }); }} />;
   if (view.kind === 'sheet') {
     return (
-      <Sheet item={view.item} only={view.only} onBack={() => setView({ kind: 'list' })} onSubmit={async (answers, seconds) => {
+      <Sheet item={view.item} only={view.only} bigPhoto={autoNext} onBack={() => setView({ kind: 'list' })} onSubmit={async (answers, seconds) => {
         const mark = await api.mark(view.item.id, answers, seconds);
         setView({ kind: 'result', item: view.item, mark });
         onChange?.();
@@ -138,7 +138,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
   );
 }
 
-function Sheet({ item, only, onBack, onSubmit }: { item: AnswerItem; only?: number[]; onBack: () => void; onSubmit: (answers: number[], seconds: number) => Promise<void> }) {
+function Sheet({ item, only, bigPhoto, onBack, onSubmit }: { item: AnswerItem; only?: number[]; bigPhoto?: boolean; onBack: () => void; onSubmit: (answers: number[], seconds: number) => Promise<void> }) {
   const n = item.answers.length;
   const [marks, setMarks] = useState<number[]>(() => (only ? item.answers.map((a, i) => (only.includes(i) ? 0 : a)) : Array(n).fill(0)));
   const started = useRef(Date.now());
@@ -179,7 +179,8 @@ function Sheet({ item, only, onBack, onSubmit }: { item: AnswerItem; only?: numb
   return (
     <div className="omr">
       <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''} <small className="num">{filled}/{shown.length}</small></b><span className="num">{mmss(sec)}</span><label className={`icon-btn sm omr-photo-btn${reading ? ' is-busy' : ''}`} aria-label="답안지 사진으로 채점"><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fromPhoto(f); }} /><Camera /></label></div>
-      {(reading || note) && <p className="omr-photo-note">{reading ? '읽는 중' : note}</p>}
+      {bigPhoto && <label className={`btn btn-primary btn-lg btn-block omr-photo-big${reading || busy ? ' is-busy' : ''}`}><input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fromPhoto(f); }} /><Camera /> {reading ? '읽는 중' : busy ? '채점 중' : 'OMR 찍기'}</label>}
+      {(reading || note) && !(bigPhoto && reading) && <p className="omr-photo-note">{reading ? '읽는 중' : note}</p>}
       <ol className="omr-sheet-rows" ref={rows}>
         {shown.map((i) => (
           <li key={i} data-q={i} className={marks[i] ? 'is-done' : ''}>

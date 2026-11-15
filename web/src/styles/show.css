@@ -3122,3 +3122,5 @@ html body .mock-sheet__note { font-size: 13px; color: var(--text-2, #6b7280); mi
 html body .omr-photo-btn { cursor: pointer; }
 html body .omr-photo-btn.is-busy { opacity: .5; pointer-events: none; }
 html body .omr-photo-note { margin: 0 0 8px; font-size: 13px; color: var(--text-2, #6b7280); text-align: center; }
+html body .omr-photo-big { cursor: pointer; margin-bottom: 10px; gap: 8px; }
+html body .omr-photo-big.is-busy { opacity: .6; pointer-events: none; }

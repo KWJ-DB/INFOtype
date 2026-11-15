@@ -881,7 +881,7 @@ function MaterialDialog({ draft, onClose, onPrint }: { draft: Draft; onClose: ()
         {saved && draft.code && <NfcTag code={draft.code} />}
         {saved && <LinkedTasks m={{ ...(draft as Material), ...d } as Material} />}
         {saved && <MaterialLoanPanel material={{ ...(draft as Material), ...d } as Material} />}
-        {saved && isBook && <OmrButton id={draft.id!} title={d.title} block />}
+        {saved && <OmrButton id={draft.id!} title={d.title} block />}
         {saved && <DaysCalendar materialId={draft.id!} unit={unitWord(d)} />}
         {saved && <UnitsEditor materialId={draft.id!} />}
         {saved && isBook && <PassRow m={draft as Material} onDone={onClose} />}
@@ -1750,7 +1750,7 @@ function StartDialog({ item, viaCamera, onClose, onEdit }: { item: Material; via
           <p className="notice notice-warn small">공부 시작은 바코드를 카메라로 찍어야 해요. 직접 입력한 코드로는 정보만 볼 수 있어요.</p>
         )}
         {!isDone(item.status) && <button className="btn btn-sm" onClick={() => quickStatus('done')}>완료로 표시</button>}
-        {item.kind === 'book' && <OmrButton id={item.id} title={item.title} />}
+        <OmrButton id={item.id} title={item.title} />
         <button className="btn btn-ghost btn-sm" onClick={onEdit}>정보 수정·라벨</button>
       </div>
     </Dialog>

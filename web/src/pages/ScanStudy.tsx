@@ -557,7 +557,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   // A book with an answer key asks for its OMR when the sitting is handed in; closing it hands in without one.
   const [handing, setHanding] = useState<{ page_to?: number; done?: boolean } | null>(null);
   function handIn(body: { page_to?: number; done?: boolean }) {
-    if (hasKey && !exam) { setHanding(body); return; }
+    if (hasKey) { setHanding(body); return; }
     void finish(body);
   }
   const submitOmr = handing && (
