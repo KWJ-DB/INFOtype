@@ -48,31 +48,81 @@ const PRESETS = [
 ];
 
 /**
+ * "배점: 2" (all 2), "배점: 2, 3점 5 12 20" (2, but 5·12·20번 3), or one number per question ("2 2 3 …" / "22323…").
+ * @param {string} body @param {number} n questions
+ */
+export function parsePoints(body, n, lenient = false) {
+  const b = body.trim();
+  const groups = [...b.matchAll(/(\d{1,2}(?:\.\d)?)\s*점\s*[:：]?\s*([\d\s,]+)/g)];
+  const rest = b.replace(/(\d{1,2}(?:\.\d)?)\s*점\s*[:：]?\s*([\d\s,]+)/g, ' ').replace(/[,\s]+/g, ' ').trim();
+  const nums = rest ? (!groups.length && /^\d+$/.test(rest) && rest.length === n && n > 1 ? [...rest].map(Number) : rest.split(' ').map(Number)) : [];
+  if (nums.some((x) => !Number.isFinite(x) || x < 0 || x > 100)) throw badRequest('배점은 숫자로 써 주세요.');
+  /** @type {number[]} */
+  let pts;
+  if (!groups.length && nums.length === n) pts = nums;
+  else if (nums.length <= 1) pts = Array(n).fill(nums[0] ?? 1);
+  else if (lenient) pts = Array(n).fill(nums[0]);
+  else throw badRequest(`배점이 ${n}문항과 맞지 않아요.`);
+  for (const g of groups) {
+    const v = Number(g[1]);
+    for (const q of g[2].split(/[\s,]+/).filter(Boolean).map(Number)) {
+      if (lenient && (q < 1 || q > n)) continue;
+      if (!Number.isInteger(q) || q < 1 || q > n) throw badRequest(`배점의 ${q}번은 없는 문항이에요.`);
+      pts[q - 1] = v;
+    }
+  }
+  return pts;
+}
+
+/**
  * "## chapter" lines start a chapter; "label: answers" lines are one 회차. Answers are digits written
  * together (53123), or numbers split by spaces or commas (12 3 7), or circled numbers (⑤③①).
+ * A "배점: …" line under a 회차 gives its points; one before every 회차 is shared.
  * @param {string} text
  */
 export function parseKeyText(text) {
-  /** @type {{ chapter: string, label: string, answers: number[] }[]} */
+  /** @type {{ chapter: string, label: string, answers: number[], points: number[] }[]} */
   const out = [];
   let chapter = '';
+  /** @type {string | null} 배점 written before any 회차: used by every 회차 without its own */
+  let shared = null;
   for (const raw of String(text || '').split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     if (line.startsWith('#')) { chapter = line.replace(/^#+\s*/, '').slice(0, 80); continue; }
+    const pm = /^배점\s*[:：]?\s*(.*)$/.exec(line);
+    if (pm) {
+      const last = out[out.length - 1];
+      if (last && !last.points.length) last.points = parsePoints(pm[1], last.answers.length);
+      else shared = pm[1];
+      continue;
+    }
     const m = /^(.{1,40}?)\s*[:：]\s*(.+)$/.exec(line);
     if (!m) throw badRequest(`"${line.slice(0, 30)}" 줄은 "회차: 정답" 모양이어야 해요.`);
     const body = m[2].replace(/[①-⑨]/g, (c) => ` ${CIRCLED.indexOf(c) + 1} `).replace(/\b\d{1,2}\s*[.)]\s*/g, (s) => (/^\d{1,2}\s*[.)]/.test(s) ? ' ' : s)).trim();
     const answers = /[\s,]/.test(body) ? body.split(/[\s,]+/).filter(Boolean).map(Number) : [...body].map(Number);
     if (!answers.length || answers.some((n) => !Number.isInteger(n) || n < 0 || n > 999)) throw badRequest(`"${m[1]}" 정답에 숫자가 아닌 게 있어요.`);
     if (answers.length > 100) throw badRequest(`"${m[1]}"는 100문항까지만 넣을 수 있어요.`);
-    out.push({ chapter, label: m[1].trim(), answers });
+    out.push({ chapter, label: m[1].trim(), answers, points: [] });
   }
+  if (shared !== null) for (const r of out) if (!r.points.length) r.points = parsePoints(/** @type {string} */ (shared), r.answers.length, true);
+  // Every question worth the same is no 배점 at all.
+  for (const r of out) if (r.points.length && r.points.every((p) => p === 1)) r.points = [];
   if (out.length > 300) throw badRequest('회차는 300개까지만 넣을 수 있어요.');
   return out;
 }
 
-/** The key written back as text, for editing. @param {{ chapter: string, label: string, answers: number[] }[]} rows */
+/** "배점: 2, 3점 5 12 20" @param {number[]} p */
+export function pointsText(p) {
+  /** @type {Map<number, number>} */
+  const count = new Map();
+  for (const v of p) count.set(v, (count.get(v) ?? 0) + 1);
+  const base = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const others = [...count.keys()].filter((v) => v !== base).sort((a, b) => a - b);
+  return `배점: ${base}${others.map((v) => `, ${v}점 ${p.map((x, i) => (x === v ? i + 1 : 0)).filter(Boolean).join(' ')}`).join('')}`;
+}
+
+/** The key written back as text, for editing. @param {{ chapter: string, label: string, answers: number[], points?: number[] }[]} rows */
 export function keyText(rows) {
   let chapter = null;
   const lines = [];
@@ -80,6 +130,8 @@ export function keyText(rows) {
     if (r.chapter !== chapter) { chapter = r.chapter; if (chapter) lines.push(`## ${chapter}`); }
     const a = /** @type {number[]} */ (r.answers);
     lines.push(`${r.label}: ${a.every((n) => n >= 0 && n <= 9) ? a.join('') : a.join(' ')}`);
+    const p = /** @type {number[]} */ (r.points ?? []);
+    if (p.length) lines.push(pointsText(p));
   }
   return lines.join('\n');
 }
@@ -101,35 +153,44 @@ async function writeKeys(/** @type {string} */ userId, /** @type {string} */ mat
       const id = byLabel.get(r.label);
       if (id && !kept.has(id)) {
         kept.add(id);
-        await c.query('UPDATE material_answer_keys SET ord=$2, chapter=$3, answers=$4::jsonb WHERE id=$1', [id, i, r.chapter, JSON.stringify(r.answers)]);
+        await c.query('UPDATE material_answer_keys SET ord=$2, chapter=$3, answers=$4::jsonb, points=$5::jsonb WHERE id=$1', [id, i, r.chapter, JSON.stringify(r.answers), JSON.stringify(r.points ?? [])]);
       } else {
-        await c.query('INSERT INTO material_answer_keys(id,user_id,material_id,ord,chapter,label,answers) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)', [uuid(), userId, materialId, i, r.chapter, r.label, JSON.stringify(r.answers)]);
+        await c.query('INSERT INTO material_answer_keys(id,user_id,material_id,ord,chapter,label,answers,points) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)', [uuid(), userId, materialId, i, r.chapter, r.label, JSON.stringify(r.answers), JSON.stringify(r.points ?? [])]);
       }
     }
     await c.query('DELETE FROM material_answer_keys WHERE material_id=$1 AND ord < 0', [materialId]);
   });
 }
 
+/** Points earned and the most there are, when the 회차 has 배점. @param {number[]} right @param {number[]} points @param {number[]} mine */
+function scoreOf(right, points, mine) {
+  if (!Array.isArray(points) || points.length !== right.length) return { score: null, max: null };
+  const r1 = (/** @type {number} */ x) => Math.round(x * 10) / 10;
+  return { score: r1(points.reduce((n, p, i) => n + (mine[i] && mine[i] === right[i] ? p : 0), 0)), max: r1(points.reduce((n, p) => n + p, 0)) };
+}
+
 export const answerActions = {
   /** Every 회차 with its last sheet, and how each chapter is going. */
   async keys(/** @type {string} */ userId, /** @type {string} */ materialId) {
     const m = await ownMaterial(userId, materialId);
-    let rows = await many('SELECT id, ord, chapter, label, answers FROM material_answer_keys WHERE material_id=$1 ORDER BY ord', [materialId]);
+    let rows = await many('SELECT id, ord, chapter, label, answers, points FROM material_answer_keys WHERE material_id=$1 ORDER BY ord', [materialId]);
     const preset = PRESETS.find((p) => p.match.test(m.title));
     if (!rows.length && preset) {
       await writeKeys(userId, materialId, parseKeyText(preset.text));
-      rows = await many('SELECT id, ord, chapter, label, answers FROM material_answer_keys WHERE material_id=$1 ORDER BY ord', [materialId]);
+      rows = await many('SELECT id, ord, chapter, label, answers, points FROM material_answer_keys WHERE material_id=$1 ORDER BY ord', [materialId]);
     }
     const marks = await many('SELECT id, key_id, answers, correct, total, seconds, created_at FROM material_answer_marks WHERE material_id=$1 AND user_id=$2 ORDER BY created_at', [materialId, userId]);
     /** @type {Map<string, any[]>} */
     const byKey = new Map();
     // Scores are worked out again against the key as it is now, so fixing a wrong answer in the key fixes old sheets too.
-    const keyOf = new Map(rows.map((r) => [r.id, /** @type {number[]} */ (r.answers)]));
+    const keyOf = new Map(rows.map((r) => [r.id, r]));
     for (const k of marks) {
-      const right = keyOf.get(k.key_id);
-      if (right) {
+      const kr = keyOf.get(k.key_id);
+      if (kr) {
+        const right = /** @type {number[]} */ (kr.answers);
         k.correct = right.reduce((n, a, i) => n + (k.answers[i] && k.answers[i] === a ? 1 : 0), 0);
         k.total = right.length;
+        Object.assign(k, scoreOf(right, kr.points, k.answers));
       }
       byKey.set(k.key_id, [...(byKey.get(k.key_id) ?? []), k]);
     }
@@ -156,7 +217,7 @@ export const answerActions = {
   },
   /** Grades one sheet and keeps it. */
   async mark(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {string} */ keyId, /** @type {unknown} */ answers, /** @type {unknown} */ seconds) {
-    const key = await one('SELECT id, answers FROM material_answer_keys WHERE id=$1 AND material_id=$2 AND user_id=$3', [keyId, materialId, userId]);
+    const key = await one('SELECT id, answers, points FROM material_answer_keys WHERE id=$1 AND material_id=$2 AND user_id=$3', [keyId, materialId, userId]);
     if (!key) throw notFound('회차를 찾을 수 없어요.');
     const right = /** @type {number[]} */ (key.answers);
     if (!Array.isArray(answers) || answers.length > right.length) throw badRequest('답이 문항 수와 맞지 않아요.');
@@ -167,7 +228,7 @@ export const answerActions = {
       'INSERT INTO material_answer_marks(id,user_id,material_id,key_id,answers,correct,total,seconds) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8) RETURNING id, key_id, answers, correct, total, seconds, created_at',
       [uuid(), userId, materialId, keyId, JSON.stringify(mine), correct, right.length, sec],
     );
-    return { ...row, key: right };
+    return { ...row, key: right, ...scoreOf(right, key.points, mine) };
   },
   async unmark(/** @type {string} */ userId, /** @type {string} */ markId) {
     if (!(await exec('DELETE FROM material_answer_marks WHERE id=$1 AND user_id=$2', [markId, userId]))) throw notFound('기록을 찾을 수 없어요.');

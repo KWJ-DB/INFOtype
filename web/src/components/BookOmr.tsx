@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, ChevronLeft, FileUp, PencilLine, RotateCcw } from 'lucide-react';
 import { scanAnswerPhoto } from '../lib/suneungScan';
 
-export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string };
+export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string; score?: number | null; max?: number | null };
 export type AnswerItem = { id: string; ord: number; chapter: string; label: string; answers: number[]; first: AnswerMark | null; last: AnswerMark | null; tries: number };
 export type AnswerChapter = { chapter: string; count: number; done: number; correct: number; total: number; seconds: number };
 export type AnswerData = { title: string; preset: boolean; text: string; items: AnswerItem[]; chapters: AnswerChapter[] };
@@ -66,8 +66,8 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
       <div className="omr">
         <div className="omr-head"><button className="icon-btn sm" onClick={() => setView({ kind: 'list' })} aria-label="목록"><ChevronLeft /></button><b>{item.label}</b><span /></div>
         <div className="omr-score">
-          <b className="num">{mark.correct}<small>/{mark.total}</small></b>
-          <span>{dur(mark.seconds)} · 문항당 {perQ(mark.seconds, mark.total) || '-'}</span>
+          {mark.max != null ? <b className="num">{mark.score}<small>점 / {mark.max}</small></b> : <b className="num">{mark.correct}<small>/{mark.total}</small></b>}
+          <span>{mark.max != null ? `${mark.correct}/${mark.total}문항 · ` : ''}{mark.seconds ? `${dur(mark.seconds)} · 문항당 ${perQ(mark.seconds, mark.total) || '-'}` : '사진 채점'}</span>
         </div>
         <ol className="omr-review">
           {mark.key.map((a, i) => (
@@ -127,7 +127,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly }: {
             {data.items.filter((i) => i.chapter === c.chapter).map((i) => (
               <button key={i.id} className={`omr-day${tone(i.last)}${next?.id === i.id && !readOnly ? ' is-next' : ''}`} disabled={readOnly && !i.last} onClick={() => (readOnly ? i.last && setView({ kind: 'result', item: i, mark: { ...i.last, key: i.answers } }) : setView({ kind: 'sheet', item: i }))}>
                 <b>{i.label.replace(/째$/, '')}</b>
-                <small className="num">{i.last ? `${i.last.correct}/${i.last.total}` : `${i.answers.length}문항`}</small>
+                <small className="num">{i.last ? (i.last.max != null ? `${i.last.score}점` : `${i.last.correct}/${i.last.total}`) : `${i.answers.length}문항`}</small>
               </button>
             ))}
           </div>
@@ -224,7 +224,7 @@ function KeyEditor({ text, readPdf, onBack, onSave }: { text: string; readPdf?: 
           <button type="button" className="btn omr-upload" disabled={busy} onClick={() => file.current?.click()}><FileUp size={16} /> 답지 PDF 올리기</button>
         </>
       )}
-      <textarea className="input omr-key" value={t} onChange={(e) => setT(e.target.value)} spellCheck={false} placeholder={'## 1단원\n1회: 53123\n2회: 41255'} rows={14} />
+      <textarea className="input omr-key" value={t} onChange={(e) => setT(e.target.value)} spellCheck={false} placeholder={'## 1단원\n1회: 53123\n배점: 2, 3점 2 5\n2회: 41255'} rows={14} />
       {err && <p className="omr-err">{err}</p>}
       <button className="btn btn-primary" disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await onSave(t); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>저장</button>
     </div>
