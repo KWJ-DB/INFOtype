@@ -1,6 +1,6 @@
 /** Read a photographed answer card: find its four corner squares, map the printed bubble positions onto the photo, see which are filled. */
 export type Bubble = { k: string; v: number; x: number; y: number };
-export type Layout = { bubbles: Bubble[]; regs: { x: number; y: number }[]; ink: [number, number, number] };
+export type Layout = { bubbles: Bubble[]; regs: { x: number; y: number }[]; ink: [number, number, number]; bars?: { x: number; y: number }[] };
 
 const SHEET_W = 297;
 
@@ -14,7 +14,9 @@ export function measureLayout(sheet: HTMLElement): Layout {
   const regs = order.map((o) => at(sheet.querySelector(`.om-reg.${o}`)!));
   const hex = getComputedStyle(sheet).getPropertyValue('--oc').trim().replace('#', '');
   const ink: [number, number, number] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) || 0) as [number, number, number];
-  return { bubbles, regs, ink };
+  // the black bars along the top edge tell which way up the card was photographed
+  const bars = [...sheet.querySelectorAll('.om-marks.top u')].map(at);
+  return { bubbles, regs, ink, bars };
 }
 
 type Pt = { x: number; y: number };
@@ -95,8 +97,28 @@ export async function readCard(blob: Blob, layout: Layout): Promise<ScanResult> 
   if (squares.length < 4) return { ok: false, reason: '답안지 네 모서리의 검은 네모를 찾지 못했어요. 종이 전체가 나오게, 밝은 곳에서 다시 찍어 주세요.' };
   const cx = squares.reduce((a, s) => a + s.x, 0) / squares.length, cy = squares.reduce((a, s) => a + s.y, 0) / squares.length;
   const pick = (sx: number, sy: number) => squares.filter((s) => Math.sign(s.x - cx) === sx && Math.sign(s.y - cy) === sy).sort((a, b) => Math.hypot(b.x - cx, b.y - cy) - Math.hypot(a.x - cx, a.y - cy))[0];
-  const corners = [pick(-1, -1), pick(1, -1), pick(-1, 1), pick(1, 1)];
-  if (corners.some((c) => !c)) return { ok: false, reason: '네 모서리가 모두 보이게 찍어 주세요.' };
+  const found = [pick(-1, -1), pick(1, -1), pick(-1, 1), pick(1, 1)];
+  if (found.some((c) => !c)) return { ok: false, reason: '네 모서리가 모두 보이게 찍어 주세요.' };
+  // The card may be photographed turned (portrait, or upside down): try each quarter turn and keep the one
+  // whose top-edge bars land on dark ink.
+  let corners = found;
+  if (layout.bars?.length) {
+    const ring = [found[0], found[1], found[3], found[2]]; // tl tr br bl, going round
+    let best = Infinity;
+    for (let k = 0; k < 4; k++) {
+      const r = [0, 1, 2, 3].map((i) => ring[(i + k) % 4]);
+      const cand = [r[0], r[1], r[3], r[2]];
+      const h = homography(layout.regs, cand.map((c) => ({ x: c.x, y: c.y })));
+      if (!h) continue;
+      let sum = 0;
+      for (const b of layout.bars) {
+        const p = project(h, b);
+        const x = Math.round(p.x), y = Math.round(p.y);
+        sum += x >= 0 && y >= 0 && x < W && y < H ? vmax[y * W + x] : 255;
+      }
+      if (sum < best) { best = sum; corners = cand; }
+    }
+  }
   const sizes = corners.map((c) => c.w);
   if (Math.max(...sizes) / Math.min(...sizes) > 1.6) return { ok: false, reason: '모서리 네모 크기가 달라 보여요. 종이를 평평하게 두고 위에서 찍어 주세요.' };
   const H3 = homography(layout.regs, corners.map((c) => ({ x: c.x, y: c.y })));

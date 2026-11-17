@@ -39,7 +39,9 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show, book 
       <div className="om-marks top">{Array.from({ length: 22 }, (_, i) => <u key={i} style={{ width: `${[3, 6, 3, 9, 3, 6][i % 6]}mm` }} />)}</div>
       <div className="om-left">
         <p className="om-title">{title}</p>
-        <div className="om-period"><b>{period}</b><span>교시</span><strong>{label.split('').join(' ')}</strong></div>
+        {book !== undefined
+          ? <div className="om-period"><strong>모 의 평 가</strong></div>
+          : <div className="om-period"><b>{period}</b><span>교시</span><strong>{label.split('').join(' ')}</strong></div>}
         <div className="om-line"><h4>결시자 확인 <small>(수험생은 표기하지 말 것)</small></h4><div className="om-line-b"><p>검은색 컴퓨터용 사인펜을 사용하여 수험번호란과 옆란을 표기</p><i className="ob">0</i></div></div>
         <div className="om-hand"><h4>필 적<br />확인란</h4><div /></div>
         <div className="om-id">
@@ -69,7 +71,8 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show, book 
       <div className="om-right">
         <p className="om-rule">※ 답안지 작성(표기)은 <u>반드시 검은색 컴퓨터용 사인펜만을 사용</u>하고, 연필 또는 샤프 등의 필기구를 절대 사용하지 마십시오.</p>
         <div className={`om-area k-${kind}`}>
-          {kind === '국어' && <>
+          {book !== undefined && <Box title="공 통 과 목" cls="whole"><div className="ocols">{[[1, 15], [16, 30], [31, 45]].map(([a, b]) => <div key={a}><Head /><Rows from={a} to={b} /></div>)}</div></Box>}
+          {book === undefined && kind === '국어' && <>
             <Box title="공 통 과 목" cls="wide"><div className="ocols"><div><Head /><Rows from={1} to={20} /></div><div><Head /><Rows from={21} to={34} /></div></div></Box>
             <Box title="선 택 과 목" cls="narrow"><Head /><Rows from={35} to={45} /></Box>
           </>}

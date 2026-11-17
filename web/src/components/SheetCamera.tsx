@@ -4,10 +4,10 @@ import { readAnswerSheet } from '../lib/bookSheet';
 import { sheetHolder } from '../lib/sheetHolder';
 
 /**
- * Live camera on the book's answer sheet: as soon as the whole sheet is in view and its 회차 can be read,
- * the frame is taken and handed on. The shutter takes the frame as it is.
+ * Live camera inside the site (no camera app, no shutter sound): as soon as the frame passes `check`
+ * (by default: the book's answer sheet with its 회차 readable) it is taken and handed on. The button takes the frame as it is.
  */
-export function SheetCamera({ title, onCapture, onClose }: { title: string; onCapture: (frame: Blob) => void; onClose: () => void }) {
+export function SheetCamera({ title, onCapture, onClose, check }: { title: string; onCapture: (frame: Blob) => void; onClose: () => void; check?: (frame: Blob) => Promise<boolean> }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [found, setFound] = useState(false);
@@ -33,13 +33,15 @@ export function SheetCamera({ title, onCapture, onClose }: { title: string; onCa
         const el = video.current!;
         el.srcObject = stream;
         await el.play().catch(() => undefined);
-        const holder = await sheetHolder();
+        const holder = check ? null : await sheetHolder();
         while (!stop && !done.current) {
-          await new Promise((r) => setTimeout(r, 350));
+          await new Promise((r) => setTimeout(r, check ? 600 : 350));
           const b = await grab();
           if (!b || stop || done.current) continue;
-          const r = await readAnswerSheet(b, 45, holder, { qr: false, ownOnly: true }).catch(() => null);
-          if (r && !('error' in r) && r.round != null) { setFound(true); finish(b); }
+          const ok = check
+            ? await check(b).catch(() => false)
+            : await readAnswerSheet(b, 45, holder, { qr: false, ownOnly: true }).then((r) => !('error' in r) && r.round != null).catch(() => false);
+          if (ok && !stop) { setFound(true); finish(b); }
         }
       } catch {
         setError('카메라를 열 수 없어요');

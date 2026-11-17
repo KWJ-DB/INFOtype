@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, Check, ClipboardCheck, ChevronRight, FileText, FolderOpen, LayoutGrid, List, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { codeFromSheet, readSheetQr } from '../lib/bookSheet';
+import { SheetCamera } from '../components/SheetCamera';
 
 import { SplitDialog } from '../components/study';
 import { coverSig } from '../lib/coversig';
@@ -435,7 +436,7 @@ export default function Materials() {
   // Tools that live in 설정 › 자료·시간표 open here through ?open=.
   const [params, setParams] = useSearchParams();
   // A book answer sheet: its QR opens that book's grading (from the phone camera, or a photo taken here).
-  const [grading, setGrading] = useState<{ id: string; title: string; photo: File | null } | null>(null);
+  const [grading, setGrading] = useState<{ id: string; title: string; photo: Blob | null } | null>(null);
   const omrCode = params.get('omr');
   useEffect(() => {
     if (!omrCode || !data) return;
@@ -445,7 +446,9 @@ export default function Materials() {
     setParams((p) => { p.delete('omr'); return p; }, { replace: true });
   }, [omrCode, data]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheetBusy, setSheetBusy] = useState(false);
-  async function gradeSheet(f: File) {
+  const [sheetCam, setSheetCam] = useState(false);
+  const sheetMaterial = async (b: Blob) => { const code = codeFromSheet(await readSheetQr(b).catch(() => null)); return code ? data?.find((x) => x.code === code || x.alt_codes?.includes(code)) ?? null : null; };
+  async function gradeSheet(f: Blob) {
     setSheetBusy(true);
     try {
       const code = codeFromSheet(await readSheetQr(f).catch(() => null));
@@ -571,6 +574,7 @@ export default function Materials() {
 
   return (
     <div className="page page-narrow materials-page">
+      {sheetCam && <SheetCamera title="OMR 채점" onClose={() => setSheetCam(false)} check={async (b) => Boolean(await sheetMaterial(b))} onCapture={(b) => { setSheetCam(false); void gradeSheet(b); }} />}
       {grading && <GradeDialog id={grading.id} title={grading.title} photo={grading.photo} onClose={() => setGrading(null)} />}
       <div className="page-head materials-hero">
         <div className="materials-hero-copy">
@@ -578,7 +582,7 @@ export default function Materials() {
         </div>
         <div className="page-actions materials-actions">
           <button className="btn btn-primary materials-scan-button" onClick={() => setScanning(true)}><Camera /> 찍기</button>
-          <label className={`btn${sheetBusy ? ' is-busy' : ''}`}><input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void gradeSheet(f); }} /><ClipboardCheck /> {sheetBusy ? '읽는 중' : 'OMR 채점'}</label>
+          <button className={`btn${sheetBusy ? ' is-busy' : ''}`} onClick={() => setSheetCam(true)}><ClipboardCheck /> {sheetBusy ? '읽는 중' : 'OMR 채점'}</button>
           <Link className="btn" to="/scan?pad=1"><Tablet /> 패드에서 공부하기</Link>
           <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>

@@ -201,8 +201,9 @@ function Sheet({ item, only, bigPhoto, read, onBack, onSubmit }: { item: AnswerI
   const rows = useRef<HTMLOListElement>(null);
   const [note, setNote] = useState('');
   const [reading, setReading] = useState(false);
+  const [cam, setCam] = useState(false);
   // A photo of a marked 수능형 answer sheet fills the bubbles; a clean read is graded at once.
-  async function fromPhoto(f: File) {
+  async function fromPhoto(f: Blob) {
     setReading(true); setNote('');
     try {
       const r = await read(f, n);
@@ -228,8 +229,9 @@ function Sheet({ item, only, bigPhoto, read, onBack, onSubmit }: { item: AnswerI
   };
   return (
     <div className="omr">
-      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''} <small className="num">{filled}/{shown.length}</small></b><span className="num">{mmss(sec)}</span><label className={`icon-btn sm omr-photo-btn${reading ? ' is-busy' : ''}`} aria-label="답안지 사진으로 채점"><input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fromPhoto(f); }} /><Camera /></label></div>
-      {bigPhoto && <label className={`btn btn-primary btn-lg btn-block omr-photo-big${reading || busy ? ' is-busy' : ''}`}><input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void fromPhoto(f); }} /><Camera /> {reading ? '읽는 중' : busy ? '채점 중' : 'OMR 찍기'}</label>}
+      <div className="omr-head"><button className="icon-btn sm" onClick={onBack} aria-label="목록"><ChevronLeft /></button><b>{item.label}{only ? ' 다시' : ''} <small className="num">{filled}/{shown.length}</small></b><span className="num">{mmss(sec)}</span><button className={`icon-btn sm omr-photo-btn${reading ? ' is-busy' : ''}`} aria-label="답안지 스캔" onClick={() => setCam(true)}><Camera /></button></div>
+      {bigPhoto && <button className={`btn btn-primary btn-lg btn-block omr-photo-big${reading || busy ? ' is-busy' : ''}`} onClick={() => setCam(true)}><Camera /> {reading ? '읽는 중' : busy ? '채점 중' : 'OMR 스캔'}</button>}
+      {cam && <SheetCamera title={item.label} onClose={() => setCam(false)} check={async (b) => { const r = await read(b, n); return !('error' in r) && r.answers.filter((a) => a > 0).length >= Math.ceil(shown.length * 0.6); }} onCapture={(b) => { setCam(false); void fromPhoto(b); }} />}
       {(reading || note) && !(bigPhoto && reading) && <p className="omr-photo-note">{reading ? '읽는 중' : note}</p>}
       <ol className="omr-sheet-rows" ref={rows}>
         {shown.map((i) => (
