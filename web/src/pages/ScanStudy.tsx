@@ -232,12 +232,12 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const [visibleActive, setVisibleActive] = useState<Active | null>(null);
   const studyLock = useRef(false);
   // A book answer sheet: its QR names the book, then the camera scans the marked sheet and it is graded.
-  const [sheetScan, setSheetScan] = useState<{ id: string; title: string } | null>(null);
+  const [sheetScan, setSheetScan] = useState<{ id: string; title: string; code: string } | null>(null);
   const [sheet, setSheet] = useState<{ id: string; title: string; photo: Blob } | null>(null);
   async function onSheet(code: string) {
     const m = await client.sheet(code).catch(() => null);
     if (!m) { toast('이 답안지의 자료를 찾지 못했어요', 'error'); setScanKey((k) => k + 1); return; }
-    setSheetScan({ id: m.id, title: m.title });
+    setSheetScan({ id: m.id, title: m.title, code });
   }
   useEffect(() => {
     if (active) { setVisibleActive(active); return; }
@@ -420,7 +420,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
       ) : (
         <div className="scan-alt">
           {camOn && !sheetScan && !sheet ? <Scanner key={scanKey} onCode={onCode} onSheet={onSheet} hint="" /> : <div className="scan-cam-idle" aria-hidden />}
-          {sheetScan && <SheetCamera title={sheetScan.title} onClose={() => { setSheetScan(null); setScanKey((k) => k + 1); }} onCapture={(photo) => { setSheet({ ...sheetScan, photo }); setSheetScan(null); }} />}
+          {sheetScan && <SheetCamera title={sheetScan.title} book={{ title: sheetScan.title, code: sheetScan.code }} onClose={() => { setSheetScan(null); setScanKey((k) => k + 1); }} onCapture={(photo) => { setSheet({ id: sheetScan.id, title: sheetScan.title, photo }); setSheetScan(null); }} />}
           {sheet && <Dialog title={`${sheet.title} 채점`} onClose={() => { setSheet(null); setScanKey((k) => k + 1); }}><BookOmr photo={sheet.photo} api={{ keys: (who) => client.answers(sheet.id, who), mark: (key, answers, seconds, who) => client.answerMark(sheet.id, key, answers, seconds, who), clear: (who) => client.answerClear(sheet.id, who), unmark: (m) => client.answerUnmark(m) }} /></Dialog>}
         </div>
       )}

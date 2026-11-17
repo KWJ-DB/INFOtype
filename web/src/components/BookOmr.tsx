@@ -52,7 +52,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
   }, [autoNext, data]);
   /** A photo of an answer sheet; this book's printed sheet must carry this book's QR. */
   const readSheet = async (f: Blob, n: number): Promise<SheetRead> => {
-    const r = await readAnswerSheet(f, n, await sheetHolder());
+    const r = await readAnswerSheet(f, n, await sheetHolder(data?.title ?? '', data?.code || undefined));
     if (!('error' in r) && r.code && data?.code && r.code !== data.code) return { error: '다른 책 답안지예요' };
     return r;
   };
@@ -176,7 +176,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
         </div>
       )}
       {note && <p className="omr-photo-note">{note}</p>}
-      {cam && <SheetCamera title={data.title} onClose={() => setCam(false)} onCapture={(b) => { setCam(false); void gradePhoto(b); }} />}
+      {cam && <SheetCamera title={data.title} book={{ title: data.title, code: data.code }} onClose={() => setCam(false)} onCapture={(b) => { setCam(false); void gradePhoto(b); }} />}
       {next && !readOnly && <button className="omr-next" onClick={() => setView({ kind: 'sheet', item: next })}><span>다음</span><b>{next.chapter ? `${next.chapter.split(' ')[0]} · ` : ''}{next.label}</b><small>{next.answers.length}문항</small></button>}
       <Insights items={data.items} readOnly={readOnly} onOpen={(item, only) => setView({ kind: 'sheet', item, only })} />
       {data.chapters.map((c) => (

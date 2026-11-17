@@ -8,7 +8,7 @@ import { sheetHolder } from '../lib/sheetHolder';
  * Live camera inside the site (no camera app, no shutter sound): as soon as the frame passes `check`
  * (by default: the book's answer sheet with its 회차 readable) it is taken and handed on. The button takes the frame as it is.
  */
-export function SheetCamera({ title, onCapture, onClose, check }: { title: string; onCapture: (frame: Blob) => void; onClose: () => void; check?: (frame: Blob) => Promise<boolean> }) {
+export function SheetCamera({ title, onCapture, onClose, check, book }: { title: string; onCapture: (frame: Blob) => void; onClose: () => void; check?: (frame: Blob) => Promise<boolean>; book?: { title: string; code?: string } }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   const [found, setFound] = useState(false);
@@ -34,7 +34,7 @@ export function SheetCamera({ title, onCapture, onClose, check }: { title: strin
         const el = video.current!;
         el.srcObject = stream;
         await el.play().catch(() => undefined);
-        const holder = check ? null : await sheetHolder();
+        const holder = check ? null : await sheetHolder(book?.title ?? title, book?.code || undefined);
         while (!stop && !done.current) {
           await new Promise((r) => setTimeout(r, check ? 600 : 350));
           const b = await grab();
