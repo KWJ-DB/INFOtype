@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, Camera, Check, ClipboardCheck, ChevronRight, FileText, FolderOpen, LayoutGrid, List, Printer, QrCode, ScanLine, Search, Tablet, Trash2, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { codeFromSheet, readSheetQr } from '../lib/bookSheet';
+import { bookForSheet, codeFromSheet, readSheetQr } from '../lib/bookSheet';
 import { SheetCamera } from '../components/SheetCamera';
 
 import { SplitDialog } from '../components/study';
@@ -436,23 +436,26 @@ export default function Materials() {
   // Tools that live in 설정 › 자료·시간표 open here through ?open=.
   const [params, setParams] = useSearchParams();
   // A book answer sheet: its QR opens that book's grading (from the phone camera, or a photo taken here).
+  const sheetQc = useQueryClient();
   const [grading, setGrading] = useState<{ id: string; title: string; photo: Blob | null } | null>(null);
   const omrCode = params.get('omr');
   useEffect(() => {
-    if (!omrCode || !data) return;
-    const m = data.find((x) => x.code === omrCode || x.alt_codes?.includes(omrCode));
-    if (m) setGrading({ id: m.id, title: m.title, photo: null });
-    else toast('이 답안지의 자료를 찾지 못했어요', 'error');
+    if (!omrCode) return;
+    void bookForSheet(omrCode).then((m) => {
+      if (m) { setGrading({ id: m.id, title: m.title, photo: null }); void sheetQc.invalidateQueries({ queryKey: ['materials'] }); }
+      else toast('이 답안지의 자료를 찾지 못했어요', 'error');
+    });
     setParams((p) => { p.delete('omr'); return p; }, { replace: true });
-  }, [omrCode, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [omrCode]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheetBusy, setSheetBusy] = useState(false);
   const [sheetCam, setSheetCam] = useState(false);
-  const sheetMaterial = async (b: Blob) => { const code = codeFromSheet(await readSheetQr(b).catch(() => null)); return code ? data?.find((x) => x.code === code || x.alt_codes?.includes(code)) ?? null : null; };
+  const sheetMaterial = async (b: Blob) => { const code = codeFromSheet(await readSheetQr(b).catch(() => null)); return code ? bookForSheet(code) : null; };
   async function gradeSheet(f: Blob) {
     setSheetBusy(true);
     try {
       const code = codeFromSheet(await readSheetQr(f).catch(() => null));
-      const m = code ? data?.find((x) => x.code === code || x.alt_codes?.includes(code)) : null;
+      const m = code ? await bookForSheet(code) : null;
+      if (m) void sheetQc.invalidateQueries({ queryKey: ['materials'] });
       if (!m) { toast(code ? '이 답안지의 자료를 찾지 못했어요' : '답안지의 QR이 보이게 찍어 주세요', 'error'); return; }
       setGrading({ id: m.id, title: m.title, photo: f });
     } finally { setSheetBusy(false); }

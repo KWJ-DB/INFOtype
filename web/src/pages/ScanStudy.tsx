@@ -7,6 +7,7 @@ import { FocusMode } from '../components/FocusMode';
 import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { SheetCamera } from '../components/SheetCamera';
+import { bookForSheet } from '../lib/bookSheet';
 import { Dialog, Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { BURST_MS, scanBurst } from '../components/ScanBurst';
@@ -225,8 +226,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const [sheetScan, setSheetScan] = useState<{ id: string; title: string } | null>(null);
   const [sheet, setSheet] = useState<{ id: string; title: string; photo: Blob } | null>(null);
   async function onSheet(code: string) {
-    const list = await qc.fetchQuery({ queryKey: ['materials'], queryFn: () => get<Material[]>('/api/materials'), staleTime: 60_000 }).catch(() => null);
-    const m = list?.find((x) => x.code === code || x.alt_codes?.includes(code));
+    const m = await bookForSheet(code);
     if (!m) { toast('이 답안지의 자료를 찾지 못했어요', 'error'); setScanKey((k) => k + 1); return; }
     setSheetScan({ id: m.id, title: m.title });
   }

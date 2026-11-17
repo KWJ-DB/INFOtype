@@ -181,12 +181,11 @@ async function whoOf(userId, raw) {
 }
 
 /**
- * Put a graded 회차 into another account: the same book there (by ISBN, else title; made if missing),
- * with this book's answer key copied in when it lacks that 회차.
+ * The same book in another account (by ISBN, else title; made if missing), with every 회차 of this book's answer key
+ * it lacks copied in. Returns that account's material id.
  * @param {string} targetId @param {string} fromUser @param {string} fromMaterial
- * @param {{ label: string, answers: number[], points: number[] }} key @param {number[]} mine @param {number} sec
  */
-async function deliverMark(targetId, fromUser, fromMaterial, key, mine, sec) {
+export async function copyBook(targetId, fromUser, fromMaterial) {
   const src = await one('SELECT title, subject, isbn FROM materials WHERE id=$1 AND user_id=$2', [fromMaterial, fromUser]);
   if (!src) throw notFound('자료를 찾을 수 없어요.');
   let mat = src.isbn ? await one(`SELECT id FROM materials WHERE user_id=$1 AND isbn=$2 ORDER BY created_at LIMIT 1`, [targetId, src.isbn]) : null;
@@ -197,21 +196,46 @@ async function deliverMark(targetId, fromUser, fromMaterial, key, mine, sec) {
       mat = await one(`INSERT INTO materials(id,user_id,kind,code,title,subject,isbn) VALUES($1,$2,'book',$3,$4,$5,$6) ON CONFLICT (user_id, code) DO NOTHING RETURNING id`,
         [uuid(), targetId, randomMaterialCode(), src.title, src.subject || '', src.isbn || '']);
     }
-    if (!mat) throw badRequest('상대 계정에 책을 만들지 못했어요.');
+    if (!mat) throw badRequest('책을 만들지 못했어요.');
   }
-  let tkey = await one('SELECT id, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 AND label=$3', [mat.id, targetId, key.label]);
-  if (!tkey) {
-    const rows = await many('SELECT chapter, label, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 ORDER BY ord', [fromMaterial, fromUser]);
-    const have = new Set((await many('SELECT label FROM material_answer_keys WHERE material_id=$1', [mat.id])).map((r) => r.label));
-    let ord = Number((await one('SELECT coalesce(max(ord), -1)::int AS m FROM material_answer_keys WHERE material_id=$1', [mat.id]))?.m ?? -1);
-    for (const r of rows) {
-      if (have.has(r.label)) continue;
-      await exec('INSERT INTO material_answer_keys(id,user_id,material_id,ord,chapter,label,answers,points) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)',
-        [uuid(), targetId, mat.id, ++ord, r.chapter, r.label, JSON.stringify(r.answers), JSON.stringify(r.points ?? [])]);
-    }
-    tkey = await one('SELECT id, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 AND label=$3', [mat.id, targetId, key.label]);
+  const rows = await many('SELECT chapter, label, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 ORDER BY ord', [fromMaterial, fromUser]);
+  const have = new Set((await many('SELECT label FROM material_answer_keys WHERE material_id=$1', [mat.id])).map((r) => r.label));
+  let ord = Number((await one('SELECT coalesce(max(ord), -1)::int AS m FROM material_answer_keys WHERE material_id=$1', [mat.id]))?.m ?? -1);
+  for (const r of rows) {
+    if (have.has(r.label)) continue;
+    await exec('INSERT INTO material_answer_keys(id,user_id,material_id,ord,chapter,label,answers,points) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)',
+      [uuid(), targetId, mat.id, ++ord, r.chapter, r.label, JSON.stringify(r.answers), JSON.stringify(r.points ?? [])]);
   }
+  return /** @type {string} */ (mat.id);
+}
+
+/**
+ * The book a printed answer sheet belongs to, by the code in its QR. A sheet printed from someone else's book
+ * brings that book (with its answers) into my account.
+ * @param {string} userId @param {unknown} codeRaw
+ */
+export async function bookForSheet(userId, codeRaw) {
+  const code = String(codeRaw || '').trim().toUpperCase().slice(0, 40);
+  if (!code) throw badRequest('답안지 QR을 읽지 못했어요.');
+  const own = await one('SELECT id, title FROM materials WHERE user_id=$1 AND (code=$2 OR $2 = ANY(alt_codes)) LIMIT 1', [userId, code]);
+  if (own) return own;
+  const other = await one('SELECT id, user_id FROM materials WHERE code=$1 AND user_id<>$2 LIMIT 1', [code, userId]);
+  if (!other) throw notFound('이 답안지의 자료를 찾지 못했어요.');
+  const id = await copyBook(userId, other.user_id, other.id);
+  return one('SELECT id, title FROM materials WHERE id=$1', [id]);
+}
+
+/**
+ * Put a graded 회차 into another account: the same book there (by ISBN, else title; made if missing),
+ * with this book's answer key copied in when it lacks that 회차.
+ * @param {string} targetId @param {string} fromUser @param {string} fromMaterial
+ * @param {{ label: string, answers: number[], points: number[] }} key @param {number[]} mine @param {number} sec
+ */
+async function deliverMark(targetId, fromUser, fromMaterial, key, mine, sec) {
+  const matId = await copyBook(targetId, fromUser, fromMaterial);
+  const tkey = await one('SELECT id, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 AND label=$3', [matId, targetId, key.label]);
   if (!tkey) throw badRequest('상대 계정에 정답을 넣지 못했어요.');
+  const mat = { id: matId };
   const right = /** @type {number[]} */ (tkey.answers);
   const theirs = right.map((_, i) => mine[i] ?? 0);
   const correct = theirs.reduce((n, a, i) => n + (a && a === right[i] ? 1 : 0), 0);

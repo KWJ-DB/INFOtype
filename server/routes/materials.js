@@ -1275,6 +1275,7 @@ router.get('/answer-books', async (req, res) => {
     [req.session.userId],
   ));
 });
+router.get('/sheet/:code', async (req, res) => { const { bookForSheet } = await import('../lib/answerKeys.js'); res.json(await bookForSheet(req.session.userId, req.params.code)); });
 router.get('/:id/answers', async (req, res) => { res.json(await answerActions.keys(req.session.userId, req.params.id, req.query.who)); });
 router.put('/:id/answers', async (req, res) => { res.json(await answerActions.save(req.session.userId, req.params.id, req.body?.text)); });
 router.post('/:id/answers/pdf', async (req, res) => {

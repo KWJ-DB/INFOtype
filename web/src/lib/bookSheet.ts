@@ -1,6 +1,18 @@
 import jsQR from 'jsqr';
 import { measureLayout, readCard, toAnswers } from './omrScan';
 import { scanAnswerPhoto } from './suneungScan';
+import { get } from './api';
+
+/** The book a sheet's QR code belongs to (someone else's book comes into my account with its answers). */
+const sheetBooks = new Map<string, Promise<{ id: string; title: string } | null>>();
+export function bookForSheet(code: string) {
+  let p = sheetBooks.get(code);
+  if (!p) {
+    p = get<{ id: string; title: string }>(`/api/materials/sheet/${encodeURIComponent(code)}`).catch(() => { sheetBooks.delete(code); return null; });
+    sheetBooks.set(code, p);
+  }
+  return p;
+}
 
 /** The address printed as a QR on a book's answer sheet: opening it shows that book's grading. */
 export const bookSheetUrl = (code: string) => `${window.location.origin}/materials?omr=${encodeURIComponent(code)}`;

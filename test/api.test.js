@@ -1206,6 +1206,20 @@ test('book answer sheet: a marked name that is another account name sends the gr
   assert.deepEqual((await a.get(`/api/materials/${m.id}/answers`)).data.people, ['없는사람']);
 });
 
+test('book answer sheet: its QR code finds my book, or brings in the book it was printed from', async () => {
+  const a = new Client(base); await a.login();
+  const b = new Client(base); await b.login();
+  const m = (await a.post('/api/materials', { title: '자이스토리 고1 국어', kind: 'book', subject: '국어' })).data;
+  await a.put(`/api/materials/${m.id}/answers`, { text: '1회: 12345\n13회: 54321' });
+  assert.equal((await a.get(`/api/materials/sheet/${m.code}`)).data.id, m.id);
+  const got = (await b.get(`/api/materials/sheet/${m.code}`)).data;
+  assert.equal(got.title, '자이스토리 고1 국어');
+  assert.notEqual(got.id, m.id);
+  assert.deepEqual((await b.get(`/api/materials/${got.id}/answers`)).data.items.map((i) => i.label), ['1회', '13회']);
+  assert.equal((await b.get(`/api/materials/sheet/${m.code}`)).data.id, got.id);
+  assert.equal((await b.get('/api/materials/sheet/ZZZZ-ZZZZ-ZZZZ')).status, 404);
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday
