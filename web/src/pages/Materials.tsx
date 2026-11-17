@@ -1752,6 +1752,8 @@ export function GradeDialog({ id, title, photo, onClose }: { id: string; title: 
       <BookOmr photo={photo} api={{
         keys: (who) => get<AnswerData>(`/api/materials/${id}/answers${who ? `?who=${encodeURIComponent(who)}` : ''}`),
         mark: (key, answers, seconds, who) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds, who: who ?? null }),
+        clear: (who) => del(`/api/materials/${id}/answers/marks${who ? `?who=${encodeURIComponent(who)}` : ''}`),
+        unmark: (markId) => del(`/api/materials/answer-marks/${markId}`),
         save: (text) => put<AnswerData>(`/api/materials/${id}/answers`, { text }),
         readPdf: (data) => post<{ text: string }>(`/api/materials/${id}/answers/pdf`, { data }),
       }} />

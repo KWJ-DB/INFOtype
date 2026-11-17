@@ -3139,3 +3139,6 @@ html body .omr-people { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom:
 html body .omr-people .chip { border: 1px solid var(--line, #e5e5ea); background: var(--surface, #fff); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
 html body .omr-people .chip.is-on { background: var(--accent, #2f6fec); border-color: var(--accent, #2f6fec); color: #fff; }
 html body .sheet-cam__top .icon-btn, html body .sheet-cam__top .icon-btn svg { color: #fff; stroke: #fff; }
+html body .omr-foot-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+html body .omr-foot-actions .danger, html body .omr-clear-ask .danger { color: #d93025; }
+html body .omr-clear-ask { font-size: 13px; display: inline-flex; gap: 8px; align-items: center; }

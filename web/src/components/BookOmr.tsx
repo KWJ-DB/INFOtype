@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, ChevronLeft, FileUp, PencilLine, Printer, RotateCcw } from 'lucide-react';
+import { Camera, ChevronLeft, FileUp, PencilLine, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { readAnswerSheet, type SheetRead } from '../lib/bookSheet';
 import { sheetHolder } from '../lib/sheetHolder';
 import { SheetCamera } from './SheetCamera';
@@ -12,6 +12,8 @@ export type AnswerApi = {
   keys: (who?: string | null) => Promise<AnswerData>;
   mark: (keyId: string, answers: number[], seconds: number, who?: string | null) => Promise<AnswerMark & { key: number[] }>;
   save?: (text: string) => Promise<AnswerData>;
+  clear?: (who?: string | null) => Promise<unknown>;
+  unmark?: (markId: string) => Promise<unknown>;
   readPdf?: (base64: string) => Promise<{ text: string }>;
 };
 
@@ -57,6 +59,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
   const [reading, setReading] = useState(false);
   const [note, setNote] = useState('');
   const [cam, setCam] = useState(false);
+  const [askClear, setAskClear] = useState(false);
   /** The whole sheet from the list: the 회차 marked on it picks the 회차, then it is graded at once. */
   async function gradePhoto(f: Blob) {
     if (!data) return;
@@ -131,6 +134,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
             const after = q[q.findIndex((i) => i.id === item.id) + 1];
             return after && !readOnly ? <button className="btn" onClick={() => setView({ kind: 'sheet', item: after })}>다음 {after.label}</button> : null;
           })()}
+          {api.unmark && !readOnly && <button className="btn" onClick={async () => { await api.unmark!(mark.id); onChange?.(); void load(); setView({ kind: 'list' }); }}><Trash2 size={16} /> 이 기록 지우기</button>}
           <button className="btn btn-primary" onClick={() => (onFinish ? onFinish() : setView({ kind: 'list' }))}>{onFinish ? '공부 끝내기' : '목록'}</button>
         </div>
       </div>
@@ -192,7 +196,12 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
           </div>
         </section>
       ))}
-      {api.save && !readOnly && <button className="link-btn omr-edit" onClick={() => setView({ kind: 'edit' })}><PencilLine size={14} /> 정답 고치기</button>}
+      <div className="omr-foot-actions">
+        {api.save && !readOnly && <button className="link-btn omr-edit" onClick={() => setView({ kind: 'edit' })}><PencilLine size={14} /> 정답 고치기</button>}
+        {api.clear && !readOnly && done.length > 0 && (askClear
+          ? <span className="omr-clear-ask">{who ?? '내'} 기록을 모두 지울까요? <button className="link-btn danger" onClick={async () => { setAskClear(false); await api.clear!(who); onChange?.(); void load(); }}>지우기</button> <button className="link-btn" onClick={() => setAskClear(false)}>취소</button></span>
+          : <button className="link-btn omr-edit danger" onClick={() => setAskClear(true)}><Trash2 size={14} /> 기록 지우기</button>)}
+      </div>
     </div>
   );
 }

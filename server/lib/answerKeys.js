@@ -318,6 +318,13 @@ export const answerActions = {
     );
     return { ...row, key: right, ...scoreOf(right, key.points, mine) };
   },
+  /** Clear the graded 회차 of one book (one person's, by the name marked; none: mine). */
+  async clearMarks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {unknown} */ whoRaw = null) {
+    await ownMaterial(userId, materialId);
+    const who = await whoOf(userId, whoRaw);
+    const n = await exec('DELETE FROM material_answer_marks WHERE user_id=$1 AND material_id=$2 AND who IS NOT DISTINCT FROM $3', [userId, materialId, who]);
+    return { ok: true, removed: n };
+  },
   async unmark(/** @type {string} */ userId, /** @type {string} */ markId) {
     if (!(await exec('DELETE FROM material_answer_marks WHERE id=$1 AND user_id=$2', [markId, userId]))) throw notFound('기록을 찾을 수 없어요.');
     return { ok: true };

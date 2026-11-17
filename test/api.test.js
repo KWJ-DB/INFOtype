@@ -1204,6 +1204,11 @@ test('book answer sheet: a marked name that is another account name sends the gr
   const r2 = await a.post(`/api/materials/${m.id}/answers/${keys.items[0].id}/mark`, { answers: [1, 2, 3, 4, 5], who: '없는사람' });
   assert.equal(r2.data.sent_to, undefined);
   assert.deepEqual((await a.get(`/api/materials/${m.id}/answers`)).data.people, ['없는사람']);
+  // 기록 지우기: one person's records go, the key stays
+  assert.equal((await a.del(`/api/materials/${m.id}/answers/marks?who=${encodeURIComponent('없는사람')}`)).data.removed, 1);
+  const after = (await a.get(`/api/materials/${m.id}/answers`)).data;
+  assert.deepEqual(after.people, []);
+  assert.equal(after.items.length, 1);
 });
 
 test('book answer sheet: its QR code finds my book, or brings in the book it was printed from', async () => {
