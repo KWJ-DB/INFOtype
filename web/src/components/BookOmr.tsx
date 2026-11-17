@@ -4,7 +4,7 @@ import { readAnswerSheet, type SheetRead } from '../lib/bookSheet';
 import { sheetHolder } from '../lib/sheetHolder';
 import { SheetCamera } from './SheetCamera';
 
-export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string; score?: number | null; max?: number | null; who?: string | null };
+export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string; score?: number | null; max?: number | null; who?: string | null; sent_to?: string };
 export type AnswerItem = { id: string; ord: number; chapter: string; label: string; answers: number[]; first: AnswerMark | null; last: AnswerMark | null; tries: number };
 export type AnswerChapter = { chapter: string; count: number; done: number; correct: number; total: number; seconds: number };
 export type AnswerData = { title: string; code?: string; subject?: string; who?: string | null; people?: string[]; preset: boolean; text: string; items: AnswerItem[]; chapters: AnswerChapter[] };
@@ -74,7 +74,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
       const mark = await api.mark(item.id, answers, 0, r.name || null);
       setView({ kind: 'result', item, mark });
       onChange?.();
-      const w = mark.who ?? null;
+      const w = mark.sent_to ? who : mark.who ?? null;
       setWho(w);
       void load(w);
     } catch { setNote('사진을 읽지 못했어요'); } finally { setReading(false); }
@@ -113,7 +113,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
         <div className="omr-head"><button className="icon-btn sm" onClick={() => setView({ kind: 'list' })} aria-label="목록"><ChevronLeft /></button><b>{mark.who ? `${mark.who} · ${item.label}` : item.label}</b><span /></div>
         <div className="omr-score">
           {mark.max != null ? <b className="num">{mark.score}<small>점 / {mark.max}</small></b> : <b className="num">{mark.correct}<small>/{mark.total}</small></b>}
-          <span>{mark.max != null ? `${mark.correct}/${mark.total}문항 · ` : ''}{mark.seconds ? `${dur(mark.seconds)} · 문항당 ${perQ(mark.seconds, mark.total) || '-'}` : '사진 채점'}</span>
+          <span>{mark.max != null ? `${mark.correct}/${mark.total}문항 · ` : ''}{mark.seconds ? `${dur(mark.seconds)} · 문항당 ${perQ(mark.seconds, mark.total) || '-'}` : '사진 채점'}{mark.sent_to ? ` · ${mark.sent_to} 계정에 저장` : ''}</span>
         </div>
         <ol className="omr-review">
           {mark.key.map((a, i) => (

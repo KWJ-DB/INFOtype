@@ -1183,6 +1183,29 @@ test('carry-over: undone tasks from past days move to today on their own, done o
   assert.equal(list.find((t) => t.id === old.id).due_date, addDays(today, -30));
 });
 
+test('book answer sheet: a marked name that is another account name sends the graded 회차 there', async () => {
+  const a = new Client(base); await a.login();
+  const b = new Client(base); const bId = await b.login();
+  await pool.query("UPDATE users SET display_name='김민수' WHERE id=$1", [bId]);
+  const m = (await a.post('/api/materials', { title: '자이스토리 고1 국어', kind: 'book', subject: '국어' })).data;
+  const keys = (await a.put(`/api/materials/${m.id}/answers`, { text: '13회: 12345\n배점: 2, 3점 5' })).data;
+  const r = await a.post(`/api/materials/${m.id}/answers/${keys.items[0].id}/mark`, { answers: [1, 2, 3, 4, 1], seconds: 0, who: '김민수' });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.sent_to, '김민수');
+  assert.equal(r.data.score, 8);
+  // nothing kept on the sender's side
+  assert.equal((await a.get(`/api/materials/${m.id}/answers`)).data.items[0].tries, 0);
+  const mine = (await b.get('/api/materials')).data.find((x) => x.title === '자이스토리 고1 국어');
+  assert.ok(mine);
+  const theirs = (await b.get(`/api/materials/${mine.id}/answers`)).data;
+  assert.equal(theirs.items[0].label, '13회');
+  assert.equal(theirs.items[0].last.score, 8);
+  // a name that is nobody's account stays with the sender, under that name
+  const r2 = await a.post(`/api/materials/${m.id}/answers/${keys.items[0].id}/mark`, { answers: [1, 2, 3, 4, 5], who: '없는사람' });
+  assert.equal(r2.data.sent_to, undefined);
+  assert.deepEqual((await a.get(`/api/materials/${m.id}/answers`)).data.people, ['없는사람']);
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday

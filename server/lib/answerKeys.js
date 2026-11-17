@@ -180,6 +180,48 @@ async function whoOf(userId, raw) {
   return u?.display_name && u.display_name.trim() === name ? null : name;
 }
 
+/**
+ * Put a graded 회차 into another account: the same book there (by ISBN, else title; made if missing),
+ * with this book's answer key copied in when it lacks that 회차.
+ * @param {string} targetId @param {string} fromUser @param {string} fromMaterial
+ * @param {{ label: string, answers: number[], points: number[] }} key @param {number[]} mine @param {number} sec
+ */
+async function deliverMark(targetId, fromUser, fromMaterial, key, mine, sec) {
+  const src = await one('SELECT title, subject, isbn FROM materials WHERE id=$1 AND user_id=$2', [fromMaterial, fromUser]);
+  if (!src) throw notFound('자료를 찾을 수 없어요.');
+  let mat = src.isbn ? await one(`SELECT id FROM materials WHERE user_id=$1 AND isbn=$2 ORDER BY created_at LIMIT 1`, [targetId, src.isbn]) : null;
+  mat ??= await one(`SELECT id FROM materials WHERE user_id=$1 AND title=$2 ORDER BY (kind='book') DESC, created_at LIMIT 1`, [targetId, src.title]);
+  if (!mat) {
+    const { randomMaterialCode } = await import('../routes/materials.js');
+    for (let i = 0; i < 8 && !mat; i++) {
+      mat = await one(`INSERT INTO materials(id,user_id,kind,code,title,subject,isbn) VALUES($1,$2,'book',$3,$4,$5,$6) ON CONFLICT (user_id, code) DO NOTHING RETURNING id`,
+        [uuid(), targetId, randomMaterialCode(), src.title, src.subject || '', src.isbn || '']);
+    }
+    if (!mat) throw badRequest('상대 계정에 책을 만들지 못했어요.');
+  }
+  let tkey = await one('SELECT id, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 AND label=$3', [mat.id, targetId, key.label]);
+  if (!tkey) {
+    const rows = await many('SELECT chapter, label, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 ORDER BY ord', [fromMaterial, fromUser]);
+    const have = new Set((await many('SELECT label FROM material_answer_keys WHERE material_id=$1', [mat.id])).map((r) => r.label));
+    let ord = Number((await one('SELECT coalesce(max(ord), -1)::int AS m FROM material_answer_keys WHERE material_id=$1', [mat.id]))?.m ?? -1);
+    for (const r of rows) {
+      if (have.has(r.label)) continue;
+      await exec('INSERT INTO material_answer_keys(id,user_id,material_id,ord,chapter,label,answers,points) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)',
+        [uuid(), targetId, mat.id, ++ord, r.chapter, r.label, JSON.stringify(r.answers), JSON.stringify(r.points ?? [])]);
+    }
+    tkey = await one('SELECT id, answers, points FROM material_answer_keys WHERE material_id=$1 AND user_id=$2 AND label=$3', [mat.id, targetId, key.label]);
+  }
+  if (!tkey) throw badRequest('상대 계정에 정답을 넣지 못했어요.');
+  const right = /** @type {number[]} */ (tkey.answers);
+  const theirs = right.map((_, i) => mine[i] ?? 0);
+  const correct = theirs.reduce((n, a, i) => n + (a && a === right[i] ? 1 : 0), 0);
+  const row = await one(
+    'INSERT INTO material_answer_marks(id,user_id,material_id,key_id,answers,correct,total,seconds) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8) RETURNING id, key_id, answers, correct, total, seconds, created_at',
+    [uuid(), targetId, mat.id, tkey.id, JSON.stringify(theirs), correct, right.length, sec],
+  );
+  return { ...row, key: right, ...scoreOf(right, tkey.points, theirs) };
+}
+
 export const answerActions = {
   /** Every 회차 with its last sheet, and how each chapter is going. */
   async keys(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {unknown} */ whoRaw = null) {
@@ -231,13 +273,21 @@ export const answerActions = {
   /** Grades one sheet and keeps it. */
   async mark(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {string} */ keyId, /** @type {unknown} */ answers, /** @type {unknown} */ seconds, /** @type {unknown} */ whoRaw = null) {
     const who = await whoOf(userId, whoRaw);
-    const key = await one('SELECT id, answers, points FROM material_answer_keys WHERE id=$1 AND material_id=$2 AND user_id=$3', [keyId, materialId, userId]);
+    const key = await one('SELECT id, label, answers, points FROM material_answer_keys WHERE id=$1 AND material_id=$2 AND user_id=$3', [keyId, materialId, userId]);
     if (!key) throw notFound('회차를 찾을 수 없어요.');
     const right = /** @type {number[]} */ (key.answers);
     if (!Array.isArray(answers) || answers.length > right.length) throw badRequest('답이 문항 수와 맞지 않아요.');
     const mine = right.map((_, i) => { const n = Number(answers[i]); return Number.isInteger(n) && n >= 0 && n <= 999 ? n : 0; });
     const correct = mine.reduce((n, a, i) => n + (a && a === right[i] ? 1 : 0), 0);
     const sec = Math.max(0, Math.min(6 * 3600, Math.round(Number(seconds) || 0)));
+    // The name marked on the sheet is someone's account name: the record goes to that account.
+    if (who) {
+      const owners = await many('SELECT id FROM users WHERE display_name=$1 AND id<>$2 LIMIT 2', [who, userId]);
+      if (owners.length === 1) {
+        const sent = await deliverMark(owners[0].id, userId, materialId, /** @type {any} */ (key), mine, sec);
+        return { ...sent, who, sent_to: who };
+      }
+    }
     const row = await one(
       'INSERT INTO material_answer_marks(id,user_id,material_id,key_id,answers,correct,total,seconds,who) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9) RETURNING id, key_id, answers, correct, total, seconds, created_at, who',
       [uuid(), userId, materialId, keyId, JSON.stringify(mine), correct, right.length, sec, who],
