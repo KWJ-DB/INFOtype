@@ -1223,6 +1223,10 @@ test('book answer sheet: its QR code finds my book, or brings in the book it was
   assert.deepEqual((await b.get(`/api/materials/${got.id}/answers`)).data.items.map((i) => i.label), ['1회', '13회']);
   assert.equal((await b.get(`/api/materials/sheet/${m.code}`)).data.id, got.id);
   assert.equal((await b.get('/api/materials/sheet/ZZZZ-ZZZZ-ZZZZ')).status, 404);
+  // the timetable site's scan tab (calendar token, no session) finds it too
+  const token = (await pool.query('SELECT calendar_token FROM users WHERE id=(SELECT user_id FROM materials WHERE id=$1)', [m.id])).rows[0].calendar_token;
+  const r = await fetch(`${base}/calendar/feed/${token}.scan`, { method: "POST", headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'sheet', code: m.code }) });
+  assert.equal((await r.json()).id, m.id);
 });
 
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {

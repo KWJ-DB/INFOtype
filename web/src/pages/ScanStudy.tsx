@@ -5,9 +5,8 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FocusMode } from '../components/FocusMode';
 import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
-import { get, patch, post } from '../lib/api';
+import { del, get, patch, post } from '../lib/api';
 import { SheetCamera } from '../components/SheetCamera';
-import { bookForSheet } from '../lib/bookSheet';
 import { Dialog, Skeleton, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { BURST_MS, scanBurst } from '../components/ScanBurst';
@@ -24,7 +23,7 @@ if (EMBED) {
   };
   new MutationObserver(report).observe(document.body, { childList: true, subtree: true });
 }
-import { at, GradeDialog, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
+import { at, MatThumb, Scanner, span, startLabel, statusLabel, unitWord, type Active, type Material, type Sitting } from './Materials';
 import { elapsedSec, pollActive, setPauseNow, togglePauseNow } from './materials-common';
 import { homeworkLine } from '../components/PadTimer';
 const localToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -61,8 +60,12 @@ type Client = {
   assign: (id: string, body: { page_from?: number | null; page_to?: number | null; due_date?: string; note?: string; prompt_key?: string; ranges?: { from: number | null; to: number }[] }) => Promise<{ title: string; nth: number }>;
   animation: (event: { event_key: string; title: string; kind: 'start' | 'done' | 'homework' | 'submit' | 'assign' }) => Promise<unknown>;
   resolve: (code: string, opts: { autostart?: boolean; skipSupply?: boolean }) => Promise<Resolved>;
-  answers: (id: string) => Promise<AnswerData>;
-  answerMark: (id: string, key: string, answers: number[], seconds: number) => Promise<AnswerMark & { key: number[] }>;
+  answers: (id: string, who?: string | null) => Promise<AnswerData>;
+  answerMark: (id: string, key: string, answers: number[], seconds: number, who?: string | null) => Promise<AnswerMark & { key: number[] }>;
+  answerClear: (id: string, who?: string | null) => Promise<unknown>;
+  answerUnmark: (markId: string) => Promise<unknown>;
+  /** The book a printed answer sheet's QR code belongs to. */
+  sheet: (code: string) => Promise<{ id: string; title: string }>;
 };
 type HwTask = { id: string; title: string; due_date: string; routine_id?: string | null; material_page_from?: number | null; material_page_to?: number | null; material_range?: string | null; completed?: boolean };
 type Homework = { registered?: HwTask | null; academy_name?: string | null; academy_start_time?: string | null; academy_date?: string | null; academy_started?: boolean; series: { page_to: number | null; count: number; last_title: string } | null; routine?: { id: string; title: string } | null; open: HwTask[]; current?: HwTask | null; fill?: HwTask | null; can_enter_next?: boolean; ask?: boolean; prompt_key?: string | null; prompt_done?: boolean; no_homework?: boolean };
@@ -100,8 +103,11 @@ function makeClient(token?: string): Client {
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
       animation: (event) => post('/api/animations', event),
       resolve: (code, o) => post<Resolved>('/api/materials/resolve', { code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
-      answers: (id) => get<AnswerData>(`/api/materials/${id}/answers`),
-      answerMark: (id, key, answers, seconds) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds }),
+      answers: (id, who) => get<AnswerData>(`/api/materials/${id}/answers${who ? `?who=${encodeURIComponent(who)}` : ''}`),
+      answerMark: (id, key, answers, seconds, who) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds, who: who ?? null }),
+      answerClear: (id, who) => del(`/api/materials/${id}/answers/marks${who ? `?who=${encodeURIComponent(who)}` : ''}`),
+      answerUnmark: (markId) => del(`/api/materials/answer-marks/${markId}`),
+      sheet: (code) => get<{ id: string; title: string }>(`/api/materials/sheet/${encodeURIComponent(code)}`),
     };
   }
   const call = async <T,>(body: Record<string, unknown>): Promise<T> => {
@@ -139,8 +145,11 @@ function makeClient(token?: string): Client {
     assign: (id, body) => call({ action: 'assign', id, ...body }),
     animation: (event) => call({ action: 'animation', ...event }),
     resolve: (code, o) => call<Resolved>({ action: 'resolve', code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
-    answers: (id) => call<AnswerData>({ action: 'answers', id }),
-    answerMark: (id, key, answers, seconds) => call({ action: 'answer-mark', id, key, answers, seconds }),
+    answers: (id, who) => call<AnswerData>({ action: 'answers', id, who: who ?? null }),
+    answerMark: (id, key, answers, seconds, who) => call({ action: 'answer-mark', id, key, answers, seconds, who: who ?? null }),
+    answerClear: (id, who) => call({ action: 'answer-clear', id, who: who ?? null }),
+    answerUnmark: (markId) => call({ action: 'answer-unmark', id: markId }),
+    sheet: (code) => call<{ id: string; title: string }>({ action: 'sheet', code }),
   };
 }
 /** What one scanned code turned out to be, in a single answer from the server. */
@@ -226,7 +235,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   const [sheetScan, setSheetScan] = useState<{ id: string; title: string } | null>(null);
   const [sheet, setSheet] = useState<{ id: string; title: string; photo: Blob } | null>(null);
   async function onSheet(code: string) {
-    const m = await bookForSheet(code);
+    const m = await client.sheet(code).catch(() => null);
     if (!m) { toast('이 답안지의 자료를 찾지 못했어요', 'error'); setScanKey((k) => k + 1); return; }
     setSheetScan({ id: m.id, title: m.title });
   }
@@ -412,7 +421,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
         <div className="scan-alt">
           {camOn && !sheetScan && !sheet ? <Scanner key={scanKey} onCode={onCode} onSheet={onSheet} hint="" /> : <div className="scan-cam-idle" aria-hidden />}
           {sheetScan && <SheetCamera title={sheetScan.title} onClose={() => { setSheetScan(null); setScanKey((k) => k + 1); }} onCapture={(photo) => { setSheet({ ...sheetScan, photo }); setSheetScan(null); }} />}
-          {sheet && <GradeDialog id={sheet.id} title={sheet.title} photo={sheet.photo} onClose={() => { setSheet(null); setScanKey((k) => k + 1); }} />}
+          {sheet && <Dialog title={`${sheet.title} 채점`} onClose={() => { setSheet(null); setScanKey((k) => k + 1); }}><BookOmr photo={sheet.photo} api={{ keys: (who) => client.answers(sheet.id, who), mark: (key, answers, seconds, who) => client.answerMark(sheet.id, key, answers, seconds, who), clear: (who) => client.answerClear(sheet.id, who), unmark: (m) => client.answerUnmark(m) }} /></Dialog>}
         </div>
       )}
     </div>
