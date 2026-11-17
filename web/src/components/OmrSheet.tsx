@@ -19,6 +19,20 @@ function Short({ q }: { q: number }) {
   return <div className="osh"><h5>{q}번</h5><div className="osh-u"><span>백</span><span>십</span><span>일</span></div><div className="osh-g">{[0, 1, 2].map((c) => <div key={c}>{D.map((d) => <i key={d} className="ob" data-k={`0:${q}:${c}`} data-v={d}>{d}</i>)}</div>)}</div></div>;
 }
 
+/** 성명 marked as Hangul: for each of three letters, 초성 / 중성 / 종성 columns (종성 left blank when there is none). */
+export const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'.split('');
+export const JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'.split('');
+export const JONG = 'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'.split('');
+function NameGrid() {
+  const col = (s: number, part: string, list: string[], from: number) => <div className="on-col">{list.map((j, i) => <i key={i} className="ob" data-k={`n:${s}:${part}`} data-v={i + from}>{j}</i>)}</div>;
+  return (
+    <section className="obox on-name"><h4>성 명</h4>
+      <div className="on-boxes">{[0, 1, 2].map((s) => <span key={s} />)}</div>
+      <div className="on-grid">{[0, 1, 2].map((s) => <div key={s} className="on-letter">{col(s, 'c', CHO, 0)}{col(s, 'v', JUNG, 0)}{col(s, 'f', JONG, 1)}</div>)}</div>
+    </section>
+  );
+}
+
 /** A QR label printed on the sheet: scanning it starts the sitting for this paper. */
 export type OmrLabel = { url: string; code: string; title: string };
 function LabelQr({ value }: { value: string }) {
@@ -28,13 +42,14 @@ function LabelQr({ value }: { value: string }) {
 }
 
 export function OmrSheet({ subject, year, month, grade, qr, measure, show, book }: { subject: string; year: number; month: number; grade: number; qr?: OmrLabel; measure?: boolean; show?: boolean; book?: string }) {
-  const kind = omrKind(subject);
+  // A book's sheet is the 수능 영어영역 card (blue, 1–20 / 21–40 / 41–45), with 회차 for 수험번호 and the name marked.
+  const kind: Kind = book !== undefined ? '영어' : omrKind(subject);
   const [period, label] = PERIOD[kind];
   const csat = grade === 3 && month === 11;
   const gy = month >= 6 && grade === 3 && month !== 7 && month !== 10 && month !== 4 ? year + 1 : year;
   const title = book !== undefined ? `${book || '문제집'} 답안지` : csat ? `${gy}학년도 대학수학능력시험 답안지` : month ? `${year}학년도 ${month}월 고${grade} 학력평가 답안지` : qr?.title?.startsWith('오답 노트') ? `${year} 오답 노트 답안지` : `${year}년 고${grade} 연습 답안지`;
   return (
-    <div className={`omr-sheet${measure ? ' measure' : ''}${show ? ' show' : ''}`} style={{ ['--oc' as string]: COLOR[kind] }}>
+    <div className={`omr-sheet${measure ? ' measure' : ''}${show ? ' show' : ''}${book !== undefined ? ' book' : ''}`} style={{ ['--oc' as string]: COLOR[kind] }}>
       <i className="om-reg tl" /><i className="om-reg tr" /><i className="om-reg bl" /><i className="om-reg br" />
       <div className="om-marks top">{Array.from({ length: 22 }, (_, i) => <u key={i} style={{ width: `${[3, 6, 3, 9, 3, 6][i % 6]}mm` }} />)}</div>
       <div className="om-left">
@@ -42,23 +57,26 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show, book 
         {book !== undefined
           ? <div className="om-period"><strong>모 의 평 가</strong></div>
           : <div className="om-period"><b>{period}</b><span>교시</span><strong>{label.split('').join(' ')}</strong></div>}
-        <div className="om-line"><h4>결시자 확인 <small>(수험생은 표기하지 말 것)</small></h4><div className="om-line-b"><p>검은색 컴퓨터용 사인펜을 사용하여 수험번호란과 옆란을 표기</p><i className="ob">0</i></div></div>
-        <div className="om-hand"><h4>필 적<br />확인란</h4><div /></div>
-        <div className="om-id">
-          <div className="om-name"><h4>성 명</h4><div /></div>
-          {book !== undefined ? <>
-            {/* the same sheet serves every 회차 of the book: the 회차 is marked here */}
-            <h4 className="om-no">회 차</h4>
-            <div className="om-rounds">{['십', '일'].map((lab, c) => <div key={c}><span>{lab}</span>{D.map((d) => <i key={d} className="ob" data-k={`r:${c}`} data-v={d}>{d}</i>)}</div>)}</div>
-          </> : <>
+        {<div className="om-line"><h4>결시자 확인 <small>(수험생은 표기하지 말 것)</small></h4><div className="om-line-b"><p>검은색 컴퓨터용 사인펜을 사용하여 수험번호란과 옆란을 표기</p><i className="ob">0</i></div></div>}
+        {book !== undefined && <p className="om-hand-note">※ 필적 확인란에 본인의 이름을 정자로 기재하여야 합니다.</p>}
+        {<div className="om-hand"><h4>필 적<br />확인란</h4><div /></div>}
+        {book !== undefined ? (
+          <div className="om-idrow">
+            <div className="om-id">
+              <div className="om-name"><h4>성 명</h4><div /></div>
+              <h4 className="om-no">회 차</h4>
+              <div className="om-boxes rounds">{[0, 1].map((i) => <span key={i} />)}</div>
+              <div className="om-digits rounds">{[0, 1].map((c) => <div key={c}>{D.map((d) => <i key={d} className="ob" data-k={`r:${c}`} data-v={d}>{d}</i>)}</div>)}</div>
+            </div>
+            {qr && <div className="om-label side"><LabelQr value={qr.url} /><b>{qr.code}</b></div>}
+          </div>
+        ) : <div className="om-id">
+          {book === undefined && <div className="om-name"><h4>성 명</h4><div /></div>}
           <h4 className="om-no">수 험 번 호</h4>
           <div className="om-boxes">{Array.from({ length: 8 }, (_, i) => <span key={i} />)}</div>
           <div className="om-digits">{Array.from({ length: 8 }, (_, c) => <div key={c}>{D.map((d) => <i key={d} className="ob">{d}</i>)}</div>)}</div>
-          </>}
-        </div>
-        {book !== undefined ? (
-          <div className="om-row2 book">{qr && <div className="om-label big"><LabelQr value={qr.url} /><b>{qr.code}</b></div>}</div>
-        ) : <div className="om-row2">
+        </div>}
+        {book !== undefined ? null : <div className="om-row2">
         {kind !== '탐구' ? (
           <div className="om-type"><h4>문 형</h4><p>홀수형 <i className="ob">0</i></p><p>짝수형 <i className="ob">0</i></p></div>
         ) : (
@@ -66,17 +84,20 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show, book 
         )}
         {qr && <div className="om-label"><LabelQr value={qr.url} /><b>{qr.code}</b></div>}
         </div>}
-        <div className="om-proctor"><h4>감독관<br />확 인</h4><p>서 명<br />또는<br />날 인</p><span>본인 여부, 수험번호 및 문형의 표기가 정확한지 확인, 옆란에 서명 또는 날인</span></div>
+        {<div className="om-proctor"><h4>감독관<br />확 인</h4><p>서 명<br />또는<br />날 인</p><span>본인 여부, 수험번호 및 문형의 표기가 정확한지 확인, 옆란에 서명 또는 날인</span></div>}
       </div>
       <div className="om-right">
-        <p className="om-rule">※ 답안지 작성(표기)은 <u>반드시 검은색 컴퓨터용 사인펜만을 사용</u>하고, 연필 또는 샤프 등의 필기구를 절대 사용하지 마십시오.</p>
+        {<p className="om-rule">※ 답안지 작성(표기)은 <u>반드시 검은색 컴퓨터용 사인펜만을 사용</u>하고, 연필 또는 샤프 등의 필기구를 절대 사용하지 마십시오.{book !== undefined && <><br />※ 회차는 십의 자리와 일의 자리를 모두 표기하고(예: 3회 → 0, 3), 성명은 한 글자씩 초성·중성·종성을 표기하십시오.</>}</p>}
         <div className={`om-area k-${kind}`}>
-          {book !== undefined && <Box title="공 통 과 목" cls="whole"><div className="ocols">{[[1, 15], [16, 30], [31, 45]].map(([a, b]) => <div key={a}><Head /><Rows from={a} to={b} /></div>)}</div></Box>}
-          {book === undefined && kind === '국어' && <>
+          {kind === '국어' && <>
             <Box title="공 통 과 목" cls="wide"><div className="ocols"><div><Head /><Rows from={1} to={20} /></div><div><Head /><Rows from={21} to={34} /></div></div></Box>
             <Box title="선 택 과 목" cls="narrow"><Head /><Rows from={35} to={45} /></Box>
           </>}
-          {kind === '영어' && <div className="ocols3">{[[1, 20], [21, 40], [41, 45]].map(([a, b]) => <Box key={a} title="답  란" cls="plain"><Head /><Rows from={a} to={b} /></Box>)}</div>}
+          {book !== undefined && <div className="ocols-book">
+            {[[1, 20], [21, 40], [41, 45]].map(([a, b]) => <section key={a} className="obox col"><div className="obody"><Head /><Rows from={a} to={b} />{b === 45 && <div className="ofill" />}</div></section>)}
+            <NameGrid />
+          </div>}
+          {book === undefined && kind === '영어' && <div className="ocols3">{[[1, 20], [21, 40], [41, 45]].map(([a, b]) => <Box key={a} title="답  란" cls="plain"><Head /><Rows from={a} to={b} /></Box>)}</div>}
           {kind === '한국사' && <>
             <Box title="답  란" cls="narrow"><Head /><Rows from={1} to={20} /></Box>
             <div className="om-memo"><p>※ 한국사 영역에 응시하지 않으면 수능 응시 자체가 무효 처리되고, 성적 전체가 제공되지 않습니다.</p></div>

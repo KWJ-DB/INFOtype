@@ -169,17 +169,30 @@ function scoreOf(right, points, mine) {
   return { score: r1(points.reduce((n, p, i) => n + (mine[i] && mine[i] === right[i] ? p : 0), 0)), max: r1(points.reduce((n, p) => n + p, 0)) };
 }
 
+/**
+ * Whose record: a name marked on the sheet. The account owner's own name (or none) is NULL.
+ * @param {string} userId @param {unknown} raw
+ */
+async function whoOf(userId, raw) {
+  const name = typeof raw === 'string' ? raw.trim().slice(0, 20) : '';
+  if (!name) return null;
+  const u = await one('SELECT display_name FROM users WHERE id=$1', [userId]);
+  return u?.display_name && u.display_name.trim() === name ? null : name;
+}
+
 export const answerActions = {
   /** Every 회차 with its last sheet, and how each chapter is going. */
-  async keys(/** @type {string} */ userId, /** @type {string} */ materialId) {
+  async keys(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {unknown} */ whoRaw = null) {
     const m = await ownMaterial(userId, materialId);
+    const who = await whoOf(userId, whoRaw);
     let rows = await many('SELECT id, ord, chapter, label, answers, points FROM material_answer_keys WHERE material_id=$1 ORDER BY ord', [materialId]);
     const preset = PRESETS.find((p) => p.match.test(m.title));
     if (!rows.length && preset) {
       await writeKeys(userId, materialId, parseKeyText(preset.text));
       rows = await many('SELECT id, ord, chapter, label, answers, points FROM material_answer_keys WHERE material_id=$1 ORDER BY ord', [materialId]);
     }
-    const marks = await many('SELECT id, key_id, answers, correct, total, seconds, created_at FROM material_answer_marks WHERE material_id=$1 AND user_id=$2 ORDER BY created_at', [materialId, userId]);
+    const marks = await many('SELECT id, key_id, answers, correct, total, seconds, created_at, who FROM material_answer_marks WHERE material_id=$1 AND user_id=$2 AND who IS NOT DISTINCT FROM $3 ORDER BY created_at', [materialId, userId, who]);
+    const people = (await many('SELECT DISTINCT who FROM material_answer_marks WHERE material_id=$1 AND user_id=$2 AND who IS NOT NULL ORDER BY who', [materialId, userId])).map((r) => r.who);
     /** @type {Map<string, any[]>} */
     const byKey = new Map();
     // Scores are worked out again against the key as it is now, so fixing a wrong answer in the key fixes old sheets too.
@@ -208,7 +221,7 @@ export const answerActions = {
       if (it.first) { c.done += 1; c.correct += it.first.correct; c.total += it.first.total; c.seconds += it.first.seconds; }
       ch.set(it.chapter, c);
     }
-    return { title: m.title, code: m.code, subject: m.subject, preset: Boolean(preset), text: keyText(/** @type {any} */ (rows)), items, chapters: [...ch.values()] };
+    return { title: m.title, code: m.code, subject: m.subject, who, people, preset: Boolean(preset), text: keyText(/** @type {any} */ (rows)), items, chapters: [...ch.values()] };
   },
   async save(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {unknown} */ text) {
     await ownMaterial(userId, materialId);
@@ -216,7 +229,8 @@ export const answerActions = {
     return answerActions.keys(userId, materialId);
   },
   /** Grades one sheet and keeps it. */
-  async mark(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {string} */ keyId, /** @type {unknown} */ answers, /** @type {unknown} */ seconds) {
+  async mark(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {string} */ keyId, /** @type {unknown} */ answers, /** @type {unknown} */ seconds, /** @type {unknown} */ whoRaw = null) {
+    const who = await whoOf(userId, whoRaw);
     const key = await one('SELECT id, answers, points FROM material_answer_keys WHERE id=$1 AND material_id=$2 AND user_id=$3', [keyId, materialId, userId]);
     if (!key) throw notFound('회차를 찾을 수 없어요.');
     const right = /** @type {number[]} */ (key.answers);
@@ -225,8 +239,8 @@ export const answerActions = {
     const correct = mine.reduce((n, a, i) => n + (a && a === right[i] ? 1 : 0), 0);
     const sec = Math.max(0, Math.min(6 * 3600, Math.round(Number(seconds) || 0)));
     const row = await one(
-      'INSERT INTO material_answer_marks(id,user_id,material_id,key_id,answers,correct,total,seconds) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8) RETURNING id, key_id, answers, correct, total, seconds, created_at',
-      [uuid(), userId, materialId, keyId, JSON.stringify(mine), correct, right.length, sec],
+      'INSERT INTO material_answer_marks(id,user_id,material_id,key_id,answers,correct,total,seconds,who) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9) RETURNING id, key_id, answers, correct, total, seconds, created_at, who',
+      [uuid(), userId, materialId, keyId, JSON.stringify(mine), correct, right.length, sec, who],
     );
     return { ...row, key: right, ...scoreOf(right, key.points, mine) };
   },

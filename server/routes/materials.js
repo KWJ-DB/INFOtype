@@ -1275,7 +1275,7 @@ router.get('/answer-books', async (req, res) => {
     [req.session.userId],
   ));
 });
-router.get('/:id/answers', async (req, res) => { res.json(await answerActions.keys(req.session.userId, req.params.id)); });
+router.get('/:id/answers', async (req, res) => { res.json(await answerActions.keys(req.session.userId, req.params.id, req.query.who)); });
 router.put('/:id/answers', async (req, res) => { res.json(await answerActions.save(req.session.userId, req.params.id, req.body?.text)); });
 router.post('/:id/answers/pdf', async (req, res) => {
   const b64 = String(req.body?.data || '');
@@ -1283,7 +1283,7 @@ router.post('/:id/answers/pdf', async (req, res) => {
   const { keyTextFromPdf } = await import('../lib/answerKeys.js');
   res.json({ text: await keyTextFromPdf(new Uint8Array(Buffer.from(b64, 'base64'))) });
 });
-router.post('/:id/answers/:key/mark', async (req, res) => { res.status(201).json(await answerActions.mark(req.session.userId, req.params.id, req.params.key, req.body?.answers, req.body?.seconds)); });
+router.post('/:id/answers/:key/mark', async (req, res) => { res.status(201).json(await answerActions.mark(req.session.userId, req.params.id, req.params.key, req.body?.answers, req.body?.seconds, req.body?.who)); });
 router.delete('/answer-marks/:mark', async (req, res) => { res.json(await answerActions.unmark(req.session.userId, req.params.mark)); });
 router.get('/:id/units', async (req, res) => { res.json(await scanActions.units(req.session.userId, req.params.id)); });
 router.get('/:id/insight', async (req, res) => { res.json(await scanActions.insight(req.session.userId, req.params.id)); });

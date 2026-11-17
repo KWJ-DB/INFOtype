@@ -31,7 +31,7 @@ export async function readSheetQr(file: Blob): Promise<string | null> {
   return text;
 }
 
-export type SheetRead = { answers: number[]; round: number | null; code: string | null; own: boolean } | { error: string };
+export type SheetRead = { answers: number[]; round: number | null; code: string | null; own: boolean; name?: string } | { error: string };
 
 /**
  * Read a photographed answer sheet: this site's printed sheet first (exact, with the 회차 marked and the book's QR),
@@ -47,9 +47,16 @@ export async function readAnswerSheet(file: Blob, total: number, holder: HTMLEle
       const one = (c: number) => { const v = r.marks.get(`r:${c}`) ?? []; return v.length === 1 ? v[0] : null; };
       const t = one(0), u = one(1);
       const round = t == null && u == null ? null : (t ?? 0) * 10 + (u ?? 0);
+      // 성명: three letters, each 초성 + 중성 (+ 종성)
+      let name = '';
+      for (let k = 0; k < 3; k++) {
+        const c = r.marks.get(`n:${k}:c`) ?? [], v = r.marks.get(`n:${k}:v`) ?? [], f = r.marks.get(`n:${k}:f`) ?? [];
+        if (c.length !== 1 || v.length !== 1 || f.length > 1) continue;
+        name += String.fromCharCode(0xac00 + (c[0] * 21 + v[0]) * 28 + (f[0] ?? 0));
+      }
       const doubled = new Set<number>();
       for (const [k, v] of r.marks) { const [s, q] = k.split(':'); if (s === '0' && v.length > 1) doubled.add(Number(q)); }
-      return { answers: Array.from({ length: total }, (_, i) => (doubled.has(i + 1) ? -1 : answers[i + 1] ?? 0)), round, code, own: true };
+      return { answers: Array.from({ length: total }, (_, i) => (doubled.has(i + 1) ? -1 : answers[i + 1] ?? 0)), round, code, own: true, name };
     }
   }
   if (opts.ownOnly) return { error: '답안지를 찾는 중' };

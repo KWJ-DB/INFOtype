@@ -4,13 +4,13 @@ import { readAnswerSheet, type SheetRead } from '../lib/bookSheet';
 import { sheetHolder } from '../lib/sheetHolder';
 import { SheetCamera } from './SheetCamera';
 
-export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string; score?: number | null; max?: number | null };
+export type AnswerMark = { id: string; key_id: string; answers: number[]; correct: number; total: number; seconds: number; created_at: string; score?: number | null; max?: number | null; who?: string | null };
 export type AnswerItem = { id: string; ord: number; chapter: string; label: string; answers: number[]; first: AnswerMark | null; last: AnswerMark | null; tries: number };
 export type AnswerChapter = { chapter: string; count: number; done: number; correct: number; total: number; seconds: number };
-export type AnswerData = { title: string; code?: string; subject?: string; preset: boolean; text: string; items: AnswerItem[]; chapters: AnswerChapter[] };
+export type AnswerData = { title: string; code?: string; subject?: string; who?: string | null; people?: string[]; preset: boolean; text: string; items: AnswerItem[]; chapters: AnswerChapter[] };
 export type AnswerApi = {
-  keys: () => Promise<AnswerData>;
-  mark: (keyId: string, answers: number[], seconds: number) => Promise<AnswerMark & { key: number[] }>;
+  keys: (who?: string | null) => Promise<AnswerData>;
+  mark: (keyId: string, answers: number[], seconds: number, who?: string | null) => Promise<AnswerMark & { key: number[] }>;
   save?: (text: string) => Promise<AnswerData>;
   readPdf?: (base64: string) => Promise<{ text: string }>;
 };
@@ -34,7 +34,9 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
   const [data, setData] = useState<AnswerData | null>(null);
   const [error, setError] = useState('');
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'sheet'; item: AnswerItem; only?: number[] } | { kind: 'result'; item: AnswerItem; mark: AnswerMark & { key: number[] } } | { kind: 'edit' }>({ kind: 'list' });
-  const load = () => api.keys().then(setData).catch((e: Error) => setError(e.message));
+  // Whose records are shown: the name marked on the sheet (null: mine).
+  const [who, setWho] = useState<string | null>(null);
+  const load = (w: string | null = who) => api.keys(w).then(setData).catch((e: Error) => setError(e.message));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, []);
   // Opened when a sitting is handed in: go straight to the next 회차 not done yet.
@@ -69,10 +71,12 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
       const answers = item.answers.map((_, i) => (r.answers[i] > 0 ? r.answers[i] : 0));
       const odd = answers.map((a, i) => (a ? 0 : i + 1)).filter(Boolean);
       if (odd.length) { setNote(`${item.label} · ${odd.join(', ')}번 확인`); setView({ kind: 'sheet', item }); return; }
-      const mark = await api.mark(item.id, answers, 0);
+      const mark = await api.mark(item.id, answers, 0, r.name || null);
       setView({ kind: 'result', item, mark });
       onChange?.();
-      void load();
+      const w = mark.who ?? null;
+      setWho(w);
+      void load(w);
     } catch { setNote('사진을 읽지 못했어요'); } finally { setReading(false); }
   }
   const gotPhoto = useRef(false);
@@ -94,7 +98,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
   if (view.kind === 'sheet') {
     return (
       <Sheet item={view.item} only={view.only} bigPhoto={autoNext} read={readSheet} onBack={() => setView({ kind: 'list' })} onSubmit={async (answers, seconds) => {
-        const mark = await api.mark(view.item.id, answers, seconds);
+        const mark = await api.mark(view.item.id, answers, seconds, who);
         setView({ kind: 'result', item: view.item, mark });
         onChange?.();
         void load();
@@ -106,7 +110,7 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
     const wrong = mark.key.map((a, i) => (mark.answers[i] !== a ? i : -1)).filter((i) => i >= 0);
     return (
       <div className="omr">
-        <div className="omr-head"><button className="icon-btn sm" onClick={() => setView({ kind: 'list' })} aria-label="목록"><ChevronLeft /></button><b>{item.label}</b><span /></div>
+        <div className="omr-head"><button className="icon-btn sm" onClick={() => setView({ kind: 'list' })} aria-label="목록"><ChevronLeft /></button><b>{mark.who ? `${mark.who} · ${item.label}` : item.label}</b><span /></div>
         <div className="omr-score">
           {mark.max != null ? <b className="num">{mark.score}<small>점 / {mark.max}</small></b> : <b className="num">{mark.correct}<small>/{mark.total}</small></b>}
           <span>{mark.max != null ? `${mark.correct}/${mark.total}문항 · ` : ''}{mark.seconds ? `${dur(mark.seconds)} · 문항당 ${perQ(mark.seconds, mark.total) || '-'}` : '사진 채점'}</span>
@@ -151,6 +155,11 @@ export function BookOmr({ api, onChange, autoNext, want, onFinish, readOnly, pho
   }
   return (
     <div className="omr">
+      {!!data.people?.length && (
+        <div className="omr-people" role="tablist" aria-label="누구 기록">
+          {[null, ...data.people].map((p) => <button key={p ?? ''} role="tab" aria-selected={who === p} className={`chip${who === p ? ' is-on' : ''}`} onClick={() => { setWho(p); void load(p); }}>{p ?? '나'}</button>)}
+        </div>
+      )}
       <div className="omr-summary">
         <div><span>정답률</span><b className="num">{allT ? `${pct(allC, allT)}%` : '-'}</b></div>
         <div><span>푼 회차</span><b className="num">{done.length}<small>/{data.items.length}</small></b></div>

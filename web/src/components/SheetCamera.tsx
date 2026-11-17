@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, X } from 'lucide-react';
 import { readAnswerSheet } from '../lib/bookSheet';
 import { sheetHolder } from '../lib/sheetHolder';
@@ -50,14 +51,16 @@ export function SheetCamera({ title, onCapture, onClose, check }: { title: strin
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return (
-    <div className="sheet-cam" role="dialog" aria-label={`${title} 답안지 스캔`}>
+  // Straight on the page body: a moving page (transform) would otherwise hold the full-screen camera inside it.
+  return createPortal(
+    <div className="sheet-cam" aria-modal="true" aria-label={`${title} 답안지 스캔`}>
       <video ref={video} playsInline muted />
       <div className={`sheet-cam__frame${found ? ' is-found' : ''}`} aria-hidden />
       <div className="sheet-cam__top"><b>{title}</b><button className="icon-btn" onClick={onClose} aria-label="닫기"><X /></button></div>
       {error ? <p className="sheet-cam__error">{error}</p> : (
         <button className="sheet-cam__shutter" aria-label="지금 찍기" onClick={() => void grab().then((b) => b && finish(b))}><Camera /></button>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
