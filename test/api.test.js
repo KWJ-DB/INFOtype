@@ -1165,6 +1165,24 @@ test('postpone: overdue and today tasks move to tomorrow, untimed again', async 
   assert.equal((await c.post('/api/tasks/postpone', { to: today })).status, 400);
 });
 
+test('carry-over: undone tasks from past days move to today on their own, done ones stay', async () => {
+  const { resetCarryOver } = await import('../server/lib/carryOver.js');
+  const c = new Client(base);
+  await c.login();
+  const today = studyToday();
+  const a = (await c.post('/api/tasks', { title: '어제 못 한 일', due_date: addDays(today, -1), start_time: '20:00', duration_minutes: 30 })).data;
+  const b = (await c.post('/api/tasks', { title: '어제 한 일', due_date: addDays(today, -1), duration_minutes: 30, completed: true })).data;
+  const old = (await c.post('/api/tasks', { title: '한 달 전 일', due_date: addDays(today, -30), duration_minutes: 30 })).data;
+  resetCarryOver();
+  const list = (await c.get('/api/tasks')).data;
+  const A = list.find((t) => t.id === a.id);
+  assert.equal(A.due_date, today);
+  assert.equal(A.start_time, null);
+  assert.equal(A.deadline, addDays(today, -1));
+  assert.equal(list.find((t) => t.id === b.id).due_date, addDays(today, -1));
+  assert.equal(list.find((t) => t.id === old.id).due_date, addDays(today, -30));
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday

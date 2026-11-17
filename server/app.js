@@ -1,4 +1,5 @@
 // @ts-check
+import { carryOverMiddleware } from './lib/carryOver.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -129,7 +130,7 @@ export function createApp() {
   app.use('/api/integrations', googleCallbacks, kakaoCallback);
 
   // Everything else requires a signed-in session and a CSRF token on writes.
-  app.use('/api', requireAuth, csrfGuard);
+  app.use('/api', requireAuth, csrfGuard, carryOverMiddleware);
   // Camera-pairing messages contain no saved user data; keep this ephemeral transport
   // session/CSRF protected without triggering a passkey prompt every polling cycle.
   app.use('/api/home-camera', homeCameraRoutes);
