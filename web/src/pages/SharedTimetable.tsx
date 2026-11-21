@@ -26,7 +26,7 @@ export default function SharedTimetable() {
     <div className="shared-page tt-shared">
       <h1>{state.name ? `${state.name}의 주간 일정` : '주간 일정'}</h1>
       <TimetableWeek data={state} w={w} onWeek={setW} />
-      <a className="btn btn-primary btn-block tt-add" href={`/schedule?friend=${encodeURIComponent(token)}`}>내 INFOtype에 추가</a>
+      <a className="btn btn-primary btn-block tt-add" href={`/schedule/friends?friend=${encodeURIComponent(token)}`}>내 INFOtype에 추가</a>
     </div>
   );
 }

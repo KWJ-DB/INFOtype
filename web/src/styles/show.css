@@ -3175,3 +3175,11 @@ html body .ttw-mode button { border: 0; background: transparent; border-radius: 
 html body .ttw-mode button.is-on { background: var(--surface, #fff); color: var(--text, #1d1d1f); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 html body .tt-shared { max-width: 960px; }
 html body .ttw-week { margin: 0 -4px; }
+
+html body .ftab { display: grid; gap: 20px; }
+html body .ftab-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+html body .ftab-chip { flex: none; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line, #e5e5ea); background: var(--surface, #fff); font-weight: 600; font-size: 14px; color: inherit; }
+html body .ftab-chip.is-on { background: var(--accent, #2f6fec); border-color: var(--accent, #2f6fec); color: #fff; }
+html body .ftab-chip.is-off { opacity: .55; }
+html body .ftab-week { border: 1px solid var(--line, #e5e5ea); border-radius: 16px; padding: 14px; background: var(--surface, #fff); }
+html body .ftab-side { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }

@@ -2,8 +2,8 @@ import { useSwipeNav } from '../lib/gestures';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repeat, Trash2, Users } from 'lucide-react';
-import { TimetableShareDialog } from '../components/TimetableShare';
+import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repeat, Trash2 } from 'lucide-react';
+import { FriendsTab } from '../components/TimetableShare';
 import { del, get, patch, post, put } from '../lib/api';
 import { useSession } from '../lib/session';
 import { addDays, durationLabel, fromMinutes, longDate, mondayOf, viewWeekOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -20,7 +20,6 @@ import { printScreen } from '../lib/print';
 const CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회', '수업', '회의', '이동', '휴강', '보강', '기타'];
 
 export default function Schedule() {
-  const [shareOpen, setShareOpen] = useState(false);
   const loc = useLocation();
   const navigate = useNavigate();
   // A friend's link opened from their shared page ("내 INFOtype에 추가")
@@ -29,6 +28,7 @@ export default function Schedule() {
     { to: '/schedule', label: '주간', end: true },
     { to: '/schedule/month', label: '월간' },
     { to: '/schedule/changes', label: '이번 주 변동' },
+    { to: '/schedule/friends', label: '친구 시간표' },
   ];
   return (
     <div className="page schedule-page">
@@ -36,9 +36,7 @@ export default function Schedule() {
         <div>
           <h1>일정·시간표</h1>
         </div>
-        <div className="page-actions"><button className="btn" onClick={() => setShareOpen(true)}><Users size={16} /> 시간표 공유</button></div>
       </div>
-      {(shareOpen || friendToken) && <TimetableShareDialog addToken={friendToken} onClose={() => { setShareOpen(false); if (friendToken) navigate('/schedule', { replace: true }); }} />}
       <nav className="tabs schedule-tabs" aria-label="일정 보기">
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end}>
@@ -52,6 +50,7 @@ export default function Schedule() {
         <Route path="timetable" element={<TimetableEditor />} />
         <Route path="recurring" element={<RecurringList />} />
         <Route path="changes" element={<ChangesList />} />
+        <Route path="friends" element={<FriendsTab addToken={friendToken} onAdded={() => { if (friendToken) navigate('/schedule/friends', { replace: true }); }} />} />
       </Routes>
     </div>
   );

@@ -75,3 +75,68 @@ function FriendWeek({ id, name, onBack, onClose, onRemove }: { id: string; name:
     </Dialog>
   );
 }
+
+/** The friends tab: pick a friend, see their week right here; my own link and adding a friend sit below. */
+export function FriendsTab({ addToken, onAdded }: { addToken?: string | null; onAdded?: () => void }) {
+  const qc = useQueryClient();
+  const run = useAction();
+  const { data } = useQuery({ queryKey: ['tt-share'], queryFn: () => get<Mine>('/api/timetable-share') });
+  const [link, setLink] = useState('');
+  const [pick, setPick] = useState<string | null>(null);
+  const [w, setW] = useState(0);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['tt-share'] });
+  const cur = pick ?? data?.friends[0]?.id ?? null;
+  const week = useQuery({ queryKey: ['tt-friend', cur, w], enabled: !!cur, queryFn: () => get<SharedWeek>(`/api/timetable-share/friends/${cur}/week?w=${w}`), placeholderData: (p) => p, retry: false });
+  const add = async (l: string) => {
+    const r = await run(() => post<{ id: string; name: string }>('/api/timetable-share/friends', { link: l }), '친구 시간표를 추가했어요.');
+    if (r) { setLink(''); await refresh(); setPick(r.id); setW(0); }
+    onAdded?.();
+  };
+  useEffect(() => { if (addToken) void add(addToken); }, [addToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  const share = async (token: string) => {
+    const url = linkOf(token);
+    if (navigator.share) { try { await navigator.share({ title: '내 시간표', url }); return; } catch { /* closed */ } }
+    await navigator.clipboard?.writeText(url).catch(() => undefined);
+    void run(async () => true, '링크를 복사했어요.');
+  };
+  const friend = data?.friends.find((f) => f.id === cur);
+  return (
+    <div className="ftab">
+      {data && data.friends.length > 0 && (
+        <div className="ftab-chips" role="tablist" aria-label="친구">
+          {data.friends.map((f) => (
+            <button key={f.id} role="tab" aria-selected={f.id === cur} className={`ftab-chip${f.id === cur ? ' is-on' : ''}${f.live ? '' : ' is-off'}`} onClick={() => { setPick(f.id); setW(0); }}>{f.name || '친구'}</button>
+          ))}
+        </div>
+      )}
+      {cur && (
+        <section className="ftab-week">
+          {week.error ? <p className="muted">공유가 끝났거나 없는 링크예요.</p> : week.data ? <TimetableWeek data={week.data} w={w} onWeek={setW} /> : <p className="muted">불러오는 중</p>}
+          {friend && <div className="tts-row tts-foot"><span /><button className="btn tts-stop" onClick={async () => { await run(() => del(`/api/timetable-share/friends/${friend.id}`), '지웠어요.'); setPick(null); void refresh(); }}><Trash2 size={16} /> {friend.name || '친구'} 지우기</button></div>}
+        </section>
+      )}
+      <div className="tts ftab-side">
+        <section>
+          <h3><UserPlus size={16} /> 친구 추가</h3>
+          <form className="tts-row" onSubmit={(e) => { e.preventDefault(); if (link.trim()) void add(link.trim()); }}>
+            <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="친구가 보낸 링크" aria-label="친구 시간표 링크" />
+            <button className="btn" disabled={!link.trim()}><UserPlus size={16} /> 추가</button>
+          </form>
+        </section>
+        <section className="tts-mine">
+          <h3><Link2 size={16} /> 내 시간표 링크</h3>
+          {data?.token ? (
+            <>
+              <div className="tts-link"><span>{linkOf(data.token)}</span></div>
+              <div className="tts-row">
+                <button className="btn btn-primary" onClick={() => void share(data.token!)}><Share2 size={16} /> 보내기</button>
+                <button className="btn" onClick={async () => { await navigator.clipboard?.writeText(linkOf(data.token!)).catch(() => undefined); void run(async () => true, '링크를 복사했어요.'); }}><Copy size={16} /> 복사</button>
+                <button className="btn tts-stop" onClick={async () => { await run(() => del('/api/timetable-share'), '공유를 껐어요.'); void refresh(); }}>공유 끄기</button>
+              </div>
+            </>
+          ) : <button className="btn btn-primary" onClick={async () => { await run(() => post('/api/timetable-share', {}), '링크를 만들었어요.'); void refresh(); }}><Link2 size={16} /> 링크 만들기</button>}
+        </section>
+      </div>
+    </div>
+  );
+}
