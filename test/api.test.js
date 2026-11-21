@@ -1277,6 +1277,23 @@ test('휴강: a cancelled 학원 class moves its homework on to the next class, 
   assert.equal(back[0].id, before[0].id);
 });
 
+test('휴강 entered earlier: homework already carried on to today still moves to the next class', async () => {
+  const c = new Client(base); const uid = await c.login();
+  const today = studyToday();
+  const wdOf = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
+  const D = addDays(today, -2), X = addDays(today, -4);
+  const ev = (await c.post('/api/recurring-events', { title: '영어학원', category: '학원', weekday: wdOf(D), start_time: '18:00', end_time: '20:00' })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '영어 숙제', weekdays: [wdOf(X)], duration_minutes: 30 })).data;
+  await c.put(`/api/materials/academy-links/${ev.id}`, { routine_id: r.id });
+  // the homework of that past day, left undone and carried to today
+  await pool.query(`INSERT INTO tasks(id,user_id,title,description,due_date,deadline,duration_minutes,category,priority,subtasks,routine_id,material_ids,created_at,updated_at)
+    VALUES(gen_random_uuid(),$1,'영어 숙제','',$2,$3,30,'숙제','normal','[]',$4,'{}',now(),now())`, [uid, today, X, r.id]);
+  await pool.query(`INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time,location,created_at,updated_at) VALUES(gen_random_uuid(),$1,$2,'휴강','휴강','18:00','20:00','',now(),now())`, [uid, D]);
+  const list = (await c.get(`/api/tasks?from=${addDays(today, -7)}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.deadline === addDays(X, 7));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].due_date, addDays(X, 7) < today ? today : addDays(X, 7));
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday
