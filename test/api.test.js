@@ -1269,6 +1269,12 @@ test('휴강: a cancelled 학원 class moves its homework on to the next class, 
   // running again changes nothing
   const again = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
   assert.deepEqual(again.map((t) => t.due_date), [addDays(X, 7)]);
+  // taking the 휴강 back puts the homework back on its day
+  const entries = (await c.get(`/api/weekly-schedule?from=${D}&to=${D}`)).data;
+  await c.del(`/api/weekly-schedule/${entries.find((e) => e.category === '휴강').id}`);
+  const back = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
+  assert.deepEqual(back.map((t) => t.due_date), [X]);
+  assert.equal(back[0].id, before[0].id);
 });
 
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
