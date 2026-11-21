@@ -18,7 +18,7 @@ export async function weekOf(userId, w = 0) {
   const wd = weekdayOf(today);
   const base = wd === 6 ? addDays(today, 2) : wd === 0 ? addDays(today, 1) : mondayOf(today);
   const monday = addDays(base, Math.max(-26, Math.min(26, Math.trunc(w) || 0)) * 7);
-  const week = /** @type {any} */ (await busyForRange(userId, monday, addDays(monday, 4), { external: false }));
+  const week = /** @type {any} */ (await busyForRange(userId, monday, addDays(monday, 6), { external: false }));
   const periods = /** @type {{ period: number, start: string, end: string }[]} */ (week.settings?.periods || []);
   const toMin = (/** @type {string} */ t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const days = /** @type {any[]} */ (week.days).filter((d) => d.weekday >= 1 && d.weekday <= 5).map((d) => {
@@ -37,7 +37,21 @@ export async function weekOf(userId, w = 0) {
   // Trailing periods nobody has that week are left off.
   let last = periods.length;
   while (last > 0 && days.every((d) => !d.cells[last - 1])) last--;
-  return { monday, today, periods: periods.slice(0, last), days: days.map((d) => ({ ...d, cells: d.cells.slice(0, last) })) };
+  // The whole week as a timeline (classes, 학원, plans, tasks, events): titles and times only.
+  const pick = (/** @type {any} */ b, /** @type {number} */ i) => ({
+    id: `${b.kind}-${i}`, kind: b.kind, title: String(b.title || ''), category: b.category ?? null, color: b.color ?? null,
+    start: b.start ?? null, end: b.end ?? null, period: b.period ?? null, changed: Boolean(b.changed), cancelled: Boolean(b.cancelled),
+    completed: Boolean(b.completed), holiday: Boolean(b.holiday), all_day: Boolean(b.all_day),
+  });
+  const timeline = /** @type {any[]} */ (week.days).map((d) => ({
+    date: d.date, weekday: d.weekday, freeMinutes: 0, timetableChanges: [], free: [],
+    blocks: (d.blocks ?? []).filter((/** @type {any} */ b) => b.kind !== 'external').map(pick),
+    allDay: (d.allDay ?? []).filter((/** @type {any} */ b) => b.kind !== 'external').map(pick),
+  }));
+  return {
+    monday, today, periods: periods.slice(0, last), days: days.map((d) => ({ ...d, cells: d.cells.slice(0, last) })),
+    timeline, settings: { dayStart: week.settings?.dayStart || '07:00', subjects: week.settings?.subjects || [] },
+  };
 }
 
 /** @param {string} token */

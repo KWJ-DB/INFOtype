@@ -24,7 +24,7 @@ export default function SharedTimetable() {
   if (state === 'gone') return <div className="shared-page tt-shared"><h1>시간표를 볼 수 없어요</h1><p className="muted">공유가 끝났거나 없는 링크예요.</p></div>;
   return (
     <div className="shared-page tt-shared">
-      <h1>{state.name ? `${state.name}의 시간표` : '시간표'}</h1>
+      <h1>{state.name ? `${state.name}의 주간 일정` : '주간 일정'}</h1>
       <TimetableWeek data={state} w={w} onWeek={setW} />
       <a className="btn btn-primary btn-block tt-add" href={`/schedule?friend=${encodeURIComponent(token)}`}>내 INFOtype에 추가</a>
     </div>

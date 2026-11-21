@@ -3170,3 +3170,8 @@ html body .tts .btn.tts-stop, html body .tts-foot .btn.tts-stop { color: #d93025
 html body .tts-friend { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line, #e5e5ea); background: var(--surface, #fff); margin-bottom: 8px; text-align: left; }
 html body .tts-friend.is-off { opacity: .55; }
 html body .tts-foot { justify-content: space-between; margin-top: 14px; }
+html body .ttw-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2, #f2f2f7); margin-bottom: 12px; }
+html body .ttw-mode button { border: 0; background: transparent; border-radius: 9px; padding: 7px 0; font-weight: 600; font-size: 14px; color: var(--text-2, #6b7280); }
+html body .ttw-mode button.is-on { background: var(--surface, #fff); color: var(--text, #1d1d1f); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+html body .tt-shared { max-width: 960px; }
+html body .ttw-week { margin: 0 -4px; }
