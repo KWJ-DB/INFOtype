@@ -61,7 +61,7 @@ export default function Schedule() {
 function WeekView() {
   const { settings } = useSession();
   const picked = (useLocation().state as { week?: string } | null)?.week;
-  const [from, setFrom] = useState(() => (picked ? mondayOf(picked) : viewWeekOf(todayKST())));
+  const [from, setFrom] = useState(() => (picked ? mondayOf(picked) : mondayOf(todayKST())));
   // Swipe left or right with a finger to go to the next or previous week.
   const swipeArea = useRef<HTMLDivElement>(null);
   useSwipeNav(swipeArea, () => setFrom((f) => addDays(f, 7)), () => setFrom((f) => addDays(f, -7)));
@@ -143,7 +143,7 @@ function WeekView() {
           <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
           <h2 className="num" style={{ minWidth: 160, textAlign: 'center' }}>{shortDate(from)} – {shortDate(to)}</h2>
           <button className="icon-btn" onClick={() => setFrom(addDays(from, 7))} aria-label="다음 주"><ChevronRight /></button>
-          {from !== viewWeekOf(today) && <button className="btn btn-sm btn-ghost" onClick={() => setFrom(viewWeekOf(today))}>{viewWeekOf(today) === mondayOf(today) ? '이번 주' : '다음 주로'}</button>}
+          {from !== mondayOf(today) && <button className="btn btn-sm btn-ghost" onClick={() => setFrom(mondayOf(today))}>이번 주</button>}
         </div>
         <div className="row-wrap week-tools">
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--blue)' }}>{durationLabel(freeTotal)}</b></span>

@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { exec, many, one } from '../db/pool.js';
 import { badRequest, notFound } from './errors.js';
-import { addDays, mondayOf, todayKST, weekdayOf } from './dates.js';
+import { addDays, mondayOf, todayKST } from './dates.js';
 
 const TOKEN = /^[A-Za-z0-9_-]{24,64}$/;
 const gone = () => notFound('공유가 끝났거나 없는 링크예요.');
@@ -15,8 +15,8 @@ const gone = () => notFound('공유가 끝났거나 없는 링크예요.');
 export async function weekOf(userId, w = 0) {
   const { busyForRange } = await import('../routes/schedule.js');
   const today = todayKST();
-  const wd = weekdayOf(today);
-  const base = wd === 6 ? addDays(today, 2) : wd === 0 ? addDays(today, 1) : mondayOf(today);
+  // The week that holds today (Mon–Sun): on the weekend, this weekend's plans.
+  const base = mondayOf(today);
   const monday = addDays(base, Math.max(-26, Math.min(26, Math.trunc(w) || 0)) * 7);
   const week = /** @type {any} */ (await busyForRange(userId, monday, addDays(monday, 6), { external: false }));
   const periods = /** @type {{ period: number, start: string, end: string }[]} */ (week.settings?.periods || []);
