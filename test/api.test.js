@@ -1294,6 +1294,23 @@ test('휴강 entered earlier: homework already carried on to today still moves t
   assert.equal(list[0].due_date, addDays(X, 7) < today ? today : addDays(X, 7));
 });
 
+test('class moved to another day (보강): its homework moves to that day', async () => {
+  const c = new Client(base); await c.login();
+  const today = studyToday();
+  const wdOf = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
+  const D = addDays(today, 3), X = addDays(today, 1), M = addDays(today, 5);
+  const ev = (await c.post('/api/recurring-events', { title: '틀잡', category: '학원', weekday: wdOf(D), start_time: '18:00', end_time: '20:00' })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '틀잡 숙제', weekdays: [wdOf(X)], duration_minutes: 30 })).data;
+  await c.put(`/api/materials/academy-links/${ev.id}`, { routine_id: r.id });
+  await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`);
+  await c.post('/api/weekly-schedule', { date: D, title: '틀잡', category: '휴강', start_time: '18:00', end_time: '20:00' });
+  // a refresh in between (another device) already moved it to next week
+  await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`);
+  await c.post('/api/weekly-schedule', { date: M, title: '틀잡 보강', category: '학원', start_time: '18:00', end_time: '20:00' });
+  const list = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
+  assert.deepEqual(list.map((t) => [t.due_date, t.deadline]), [[addDays(X, 2), addDays(X, 2)]]);
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday

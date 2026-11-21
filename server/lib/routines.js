@@ -86,21 +86,39 @@ const dayDiff = (/** @type {string} */ a, /** @type {string} */ b) => Math.round
  * @param {string} userId @param {string} today
  */
 export async function shiftForCancelledClasses(userId, today) {
-  const links = await many(`SELECT l.routine_id, r.weekdays, r.material_ids, e.weekday, e.start_time, e.end_time, e.valid_from::text AS valid_from, e.valid_until::text AS valid_until
+  const links = await many(`SELECT l.routine_id, r.weekdays, r.material_ids, e.title, e.weekday, e.start_time, e.end_time, e.valid_from::text AS valid_from, e.valid_until::text AS valid_until
     FROM academy_homework_links l JOIN task_routines r ON r.id=l.routine_id JOIN recurring_events e ON e.id=l.academy_event_id
     WHERE l.user_id=$1`, [userId]);
   // 휴강 entered earlier count too (the last two weeks, like undone work carried to today).
   const from = addDays(today, -14), to = addDays(today, 21);
   const cancels = await many(`SELECT date::text AS date, start_time, end_time FROM weekly_schedule_entries
     WHERE user_id=$1 AND category='휴강' AND date BETWEEN $2 AND $3::date + 56`, [userId, from, to]);
+  // A class moved to another day (옮기기 / 보강: "틀잡 보강" on that day) takes its homework there.
+  const makeups = await many(`SELECT date::text AS date, title FROM weekly_schedule_entries
+    WHERE user_id=$1 AND category IN ('학원','보강','수업') AND date BETWEEN $2::date - 14 AND $3::date + 56`, [userId, from, to]);
   let moved = 0;
   for (const l of links) {
     const occurs = (/** @type {string} */ d) => weekdayOf(d) === Number(l.weekday) && (!l.valid_from || l.valid_from <= d) && (!l.valid_until || l.valid_until >= d);
     const cancelled = (/** @type {string} */ d) => cancels.some((c) => c.date === d && (!c.start_time || !c.end_time || (c.start_time < l.end_time && c.end_time > l.start_time)));
-    // 휴강 taken back: the homework goes back to its days, and the skipped days are made again.
-    const done = await many('SELECT class_date::text AS class_date, log FROM routine_class_shifts WHERE routine_id=$1', [l.routine_id]);
+    const name = String(l.title || '').trim();
+    /** The class before a cancelled one, and the class its homework goes to (a 보강 day, else the next class held). */
+    const around = (/** @type {string} */ D) => {
+      let P = addDays(D, -1);
+      while (P > addDays(D, -14) && !occurs(P)) P = addDays(P, -1);
+      /** @type {string | null} */
+      let N = null;
+      for (let x = addDays(D, 1); x <= addDays(D, 56); x = addDays(x, 1)) if (occurs(x) && !cancelled(x)) { N = x; break; }
+      const makeup = makeups
+        .filter((m) => m.date > P && m.date !== D && (!N || m.date < N) && name && String(m.title).replace(/\s*(보강|수업)$/, '').trim() === name)
+        .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+      if (makeup) N = makeup.date;
+      return { P, N };
+    };
+    // 휴강 taken back (or the class moved again): the homework goes back to its days, the skipped days are made again,
+    // and a new move is made below if the class is still off.
+    const done = await many('SELECT class_date::text AS class_date, next_date::text AS next_date, log FROM routine_class_shifts WHERE routine_id=$1', [l.routine_id]);
     for (const sh of done) {
-      if (cancelled(sh.class_date)) continue;
+      if (cancelled(sh.class_date) && around(sh.class_date).N === sh.next_date) continue;
       for (const m of sh.log?.moves ?? []) {
         await exec('UPDATE tasks SET due_date=$3, deadline=$5, start_time=NULL, updated_at=now() WHERE id=$1 AND user_id=$2 AND NOT completed AND due_date=$4', [m.task, userId, m.from, m.to, m.deadline ?? m.from]);
       }
@@ -111,11 +129,8 @@ export async function shiftForCancelledClasses(userId, today) {
     for (let D = from; D <= to; D = addDays(D, 1)) {
       if (!occurs(D) || !cancelled(D)) continue;
       if (await one('SELECT 1 FROM routine_class_shifts WHERE routine_id=$1 AND class_date=$2', [l.routine_id, D])) continue;
-      let N = null;
-      for (let x = addDays(D, 1); x <= addDays(D, 56); x = addDays(x, 1)) if (occurs(x) && !cancelled(x)) { N = x; break; }
+      const { P, N } = around(D);
       if (!N) continue;
-      let P = addDays(D, -1);
-      while (P > addDays(D, -14) && !occurs(P)) P = addDays(P, -1);
       const delta = dayDiff(D, N);
       const weekdays = (l.weekdays || []).map(Number);
       const keys = (l.material_ids || []).length ? l.material_ids.map(String) : [''];
