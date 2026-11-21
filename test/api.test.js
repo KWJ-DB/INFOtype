@@ -1229,6 +1229,28 @@ test('book answer sheet: its QR code finds my book, or brings in the book it was
   assert.equal((await r.json()).id, m.id);
 });
 
+test('timetable share: a read-only link any week, friends added by link, turning it off ends it', async () => {
+  const a = new Client(base); await a.login();
+  const b = new Client(base); await b.login();
+  assert.equal((await a.get('/api/timetable-share')).data.token, null);
+  const { token } = (await a.post('/api/timetable-share', {})).data;
+  assert.ok(token.length >= 24);
+  assert.equal((await a.post('/api/timetable-share', {})).data.token, token);
+  const pub = await fetch(`${base}/api/tt/${token}?w=1`);
+  assert.equal(pub.status, 200);
+  const wk = await pub.json();
+  assert.ok(Array.isArray(wk.days) && wk.days.length === 5);
+  assert.equal(wk.tasks, undefined);
+  const f = (await b.post('/api/timetable-share/friends', { link: `https://infotype.pages.dev/t/${token}` }));
+  assert.equal(f.status, 201);
+  assert.equal((await b.get('/api/timetable-share')).data.friends.length, 1);
+  assert.equal((await b.get(`/api/timetable-share/friends/${f.data.id}/week?w=-1`)).status, 200);
+  assert.equal((await a.post('/api/timetable-share/friends', { link: token })).status, 400);
+  await a.del('/api/timetable-share');
+  assert.equal((await fetch(`${base}/api/tt/${token}`)).status, 404);
+  assert.equal((await b.get('/api/timetable-share')).data.friends[0].live, false);
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday

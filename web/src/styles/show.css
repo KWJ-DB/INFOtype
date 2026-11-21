@@ -3142,3 +3142,31 @@ html body .sheet-cam__top .icon-btn, html body .sheet-cam__top .icon-btn svg { c
 html body .omr-foot-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
 html body .omr-foot-actions .danger, html body .omr-clear-ask .danger { color: #d93025; }
 html body .omr-clear-ask { font-size: 13px; display: inline-flex; gap: 8px; align-items: center; }
+/* Shared class timetable */
+html body .ttw-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+html body .ttw-nav b { display: grid; text-align: center; font-size: 15px; } html body .ttw-nav b small { font-weight: 500; color: var(--text-2, #6b7280); font-size: 12px; }
+html body .ttw-grid { display: grid; gap: 4px; }
+html body .ttw-row { display: contents; }
+html body .ttw-day { text-align: center; font-weight: 700; font-size: 13px; display: grid; padding: 4px 0; border-radius: 10px; }
+html body .ttw-day small { font-weight: 500; font-size: 11px; color: var(--text-2, #6b7280); }
+html body .ttw-day.is-today { background: var(--accent, #2f6fec); color: #fff; } html body .ttw-day.is-today small { color: rgba(255,255,255,.85); }
+html body .ttw-p { display: grid; place-items: center; font-size: 12px; color: var(--text-2, #6b7280); font-variant-numeric: tabular-nums; }
+html body .ttw-cell { min-height: 40px; display: grid; place-items: center; text-align: center; font-size: 13px; font-weight: 600; border-radius: 10px; background: var(--surface-2, #f2f2f7); padding: 4px 2px; line-height: 1.2; word-break: keep-all; }
+html body .ttw-cell:empty { background: transparent; border: 1px dashed var(--line, #e5e5ea); }
+html body .ttw-cell.is-today { background: color-mix(in srgb, var(--accent, #2f6fec) 12%, var(--surface, #fff)); }
+html body .ttw-cell.is-changed { box-shadow: inset 0 0 0 1.5px var(--accent, #2f6fec); }
+html body .ttw-cell.is-cancelled { text-decoration: line-through; opacity: .5; }
+html body .ttw-off { display: grid; place-items: center; writing-mode: vertical-rl; font-size: 12px; color: var(--text-2, #6b7280); background: var(--surface-2, #f2f2f7); border-radius: 10px; }
+html body .ttw-empty { text-align: center; padding: 24px 0; }
+html body .tt-shared { max-width: 560px; margin: 0 auto; padding: 28px 16px 40px; }
+html body .tt-shared h1 { font-size: 24px; margin-bottom: 16px; }
+html body .tt-add { margin-top: 18px; }
+html body .tts { display: grid; gap: 20px; }
+html body .tts h3 { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 0 0 8px; }
+html body .tts-link { font-size: 12px; color: var(--text-2, #6b7280); background: var(--surface-2, #f2f2f7); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; margin-bottom: 8px; }
+html body .tts-row { display: flex; gap: 8px; flex-wrap: wrap; }
+html body .tts-row .input { flex: 1; min-width: 0; }
+html body .tts .btn.tts-stop, html body .tts-foot .btn.tts-stop { color: #d93025; }
+html body .tts-friend { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line, #e5e5ea); background: var(--surface, #fff); margin-bottom: 8px; text-align: left; }
+html body .tts-friend.is-off { opacity: .55; }
+html body .tts-foot { justify-content: space-between; margin-top: 14px; }

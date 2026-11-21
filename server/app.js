@@ -20,6 +20,7 @@ import taskRoutes from './routes/tasks.js';
 import scheduleRoutes from './routes/schedule.js';
 import projectRoutes from './routes/projects.js';
 import shareRoutes from './routes/share.js';
+import timetableShareRoutes from './routes/timetableShare.js';
 import assessmentRoutes from './routes/assessments.js';
 import gradeRoutes from './routes/grades.js';
 import memoRoutes from './routes/memos.js';
@@ -125,6 +126,13 @@ export function createApp() {
   app.post('/calendar/feed/:file', shareLimiter, publicScan);
   app.get('/api/mock-files/:id/:kind', serveMockFile);
   app.use('/api/share', shareRoutes);
+  // A class timetable shared by link (read-only, any week).
+  app.get('/api/tt/:token', shareLimiter, async (req, res) => {
+    const { sharedWeek } = await import('./lib/ttShare.js');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.json(await sharedWeek(String(req.params.token), Number(req.query.w) || 0));
+  });
   app.use('/api/auth', authRoutes);
   // OAuth providers redirect back with GET; they authenticate via session + state.
   app.use('/api/integrations', googleCallbacks, kakaoCallback);
@@ -155,6 +163,7 @@ export function createApp() {
   app.use('/api', dailyRoutes);
   app.use('/api/materials', materialRoutes);
   app.use('/api/mock-exams', mockExamRoutes);
+  app.use('/api/timetable-share', timetableShareRoutes);
   app.use('/api', studyRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 

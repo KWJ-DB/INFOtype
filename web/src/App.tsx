@@ -25,6 +25,7 @@ import { Skeleton } from './components/ui';
 import OpenInBrowser from './pages/OpenInBrowser';
 import NativeStepUp from './pages/NativeStepUp';
 import SharedProject from './pages/SharedProject';
+import SharedTimetable from './pages/SharedTimetable';
 
 const Today = lazyPage(() => import('./pages/Today'));
 const Planner = lazyPage(() => import('./pages/Planner'));
@@ -163,6 +164,8 @@ export function App() {
   if (window.location.pathname === '/omr-print') return <Suspense fallback={<PageFallback />}><OmrPrint /></Suspense>;
   // A project shared by link: anyone with the address can read it, so no sign-in.
   if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
+  // A class timetable shared by link: read only, no sign-in.
+  if (window.location.pathname.startsWith('/t/')) return <SharedTimetable />;
   // Quick scan by secret link (from the quick timetable): no sign-in, only the scan actions.
   const scanLink = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
   if (scanLink) return <div className="main scan-public"><ScanBurstHost token={scanLink[1]} /><Suspense fallback={<PageFallback />}><ScanStudy token={scanLink[1]} /></Suspense></div>;
