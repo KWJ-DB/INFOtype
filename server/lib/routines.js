@@ -26,6 +26,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
     await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND material_id IS NOT NULL
       AND material_page_to IS NULL AND NOT completed AND due_date < $2
       AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, today]);
+    await shiftForCancelledClasses(userId, today).catch((e) => logger.warn({ userId, err: e.message }, 'homework shift failed'));
     /** @type {string[]} */
     const made = [];
     for (let i = 0; i < ROUTINE_DAYS; i++) {
@@ -74,4 +75,60 @@ export async function setRoutineBooks(/** @type {string} */ userId, /** @type {s
   await exec('DELETE FROM routine_runs WHERE routine_id=$1 AND date >= $2', [row.id, today]);
   await ensureRoutineTasks(userId);
   return row;
+}
+
+const dayDiff = (/** @type {string} */ a, /** @type {string} */ b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+
+/**
+ * 휴강: when a 학원 class tied to a 반복 숙제 is cancelled, no new homework comes from it. The homework that was for
+ * that class moves on to the next class that does happen (same weekdays, pushed by the gap), and the homework days
+ * that would have been made for the next class are not made again. Done once per cancelled class.
+ * @param {string} userId @param {string} today
+ */
+export async function shiftForCancelledClasses(userId, today) {
+  const links = await many(`SELECT l.routine_id, r.weekdays, r.material_ids, e.weekday, e.start_time, e.end_time, e.valid_from::text AS valid_from, e.valid_until::text AS valid_until
+    FROM academy_homework_links l JOIN task_routines r ON r.id=l.routine_id JOIN recurring_events e ON e.id=l.academy_event_id
+    WHERE l.user_id=$1`, [userId]);
+  if (!links.length) return 0;
+  const from = addDays(today, -7), to = addDays(today, 21);
+  const cancels = await many(`SELECT date::text AS date, start_time, end_time FROM weekly_schedule_entries
+    WHERE user_id=$1 AND category='휴강' AND date BETWEEN $2 AND $3::date + 56`, [userId, from, to]);
+  if (!cancels.length) return 0;
+  let moved = 0;
+  for (const l of links) {
+    const occurs = (/** @type {string} */ d) => weekdayOf(d) === Number(l.weekday) && (!l.valid_from || l.valid_from <= d) && (!l.valid_until || l.valid_until >= d);
+    const cancelled = (/** @type {string} */ d) => cancels.some((c) => c.date === d && (!c.start_time || !c.end_time || (c.start_time < l.end_time && c.end_time > l.start_time)));
+    for (let D = from; D <= to; D = addDays(D, 1)) {
+      if (!occurs(D) || !cancelled(D)) continue;
+      if (await one('SELECT 1 FROM routine_class_shifts WHERE routine_id=$1 AND class_date=$2', [l.routine_id, D])) continue;
+      let N = null;
+      for (let x = addDays(D, 1); x <= addDays(D, 56); x = addDays(x, 1)) if (occurs(x) && !cancelled(x)) { N = x; break; }
+      if (!N) continue;
+      let P = addDays(D, -1);
+      while (P > addDays(D, -14) && !occurs(P)) P = addDays(P, -1);
+      const delta = dayDiff(D, N);
+      const weekdays = (l.weekdays || []).map(Number);
+      const keys = (l.material_ids || []).length ? l.material_ids.map(String) : [''];
+      for (let X = addDays(P, 1); X <= D; X = addDays(X, 1)) {
+        if (!weekdays.includes(weekdayOf(X))) continue;
+        const target = addDays(X, delta);
+        for (const key of keys) {
+          const mat = key || null;
+          const open = await one(`SELECT id FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid AND NOT completed ORDER BY created_at LIMIT 1`, [userId, l.routine_id, X, mat]);
+          // the homework the next class would have brought is not given: drop that day's fresh copy
+          await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid AND NOT completed
+            AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, l.routine_id, target, mat]);
+          await exec('INSERT INTO routine_task_skips(routine_id, due_date, material_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [l.routine_id, target, key]);
+          if (open) {
+            await exec('UPDATE tasks SET due_date=$2, deadline=$2, start_time=NULL, updated_at=now() WHERE id=$1', [open.id, target]);
+            // and its old day is not filled again
+            await exec('INSERT INTO routine_task_skips(routine_id, due_date, material_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [l.routine_id, X, key]);
+            moved++;
+          }
+        }
+      }
+      await exec('INSERT INTO routine_class_shifts(routine_id, class_date, next_date) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [l.routine_id, D, N]);
+    }
+  }
+  return moved;
 }

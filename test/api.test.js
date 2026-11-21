@@ -1251,6 +1251,26 @@ test('timetable share: a read-only link any week, friends added by link, turning
   assert.equal((await b.get('/api/timetable-share')).data.friends[0].live, false);
 });
 
+test('휴강: a cancelled 학원 class moves its homework on to the next class, without a second copy', async () => {
+  const c = new Client(base); await c.login();
+  const today = studyToday();
+  const wdOf = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
+  const D = addDays(today, 3), X = addDays(today, 1);
+  const ev = (await c.post('/api/recurring-events', { title: '수학학원', category: '학원', weekday: wdOf(D), start_time: '18:00', end_time: '20:00' })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '수학 숙제', weekdays: [wdOf(X)], duration_minutes: 30 })).data;
+  assert.equal((await c.put(`/api/materials/academy-links/${ev.id}`, { routine_id: r.id })).status, 200);
+  const all0 = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data;
+  const before = all0.filter((t) => t.routine_id === r.id);
+  assert.deepEqual(before.map((t) => t.due_date), [X]);
+  assert.equal((await c.post('/api/weekly-schedule', { date: D, title: '휴강', category: '휴강', start_time: '18:00', end_time: '20:00' })).status, 201);
+  const after = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
+  assert.deepEqual(after.map((t) => t.due_date), [addDays(X, 7)]);
+  assert.equal(after[0].id, before[0].id);
+  // running again changes nothing
+  const again = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
+  assert.deepEqual(again.map((t) => t.due_date), [addDays(X, 7)]);
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday
