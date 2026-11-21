@@ -1311,6 +1311,30 @@ test('class moved to another day (보강): its homework moves to that day', asyn
   assert.deepEqual(list.map((t) => [t.due_date, t.deadline]), [[addDays(X, 2), addDays(X, 2)]]);
 });
 
+test('class moved: a book homework with pages moves, and the bare book slot does not stay behind', async () => {
+  const c = new Client(base); const uid = await c.login();
+  const today = studyToday();
+  const wdOf = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
+  const D = addDays(today, 2), X = addDays(today, 2), M = addDays(today, 3);
+  const book = (await c.post('/api/materials', { title: '기출픽 통합사회', kind: 'book', subject: '사회' })).data;
+  const ev = (await c.post('/api/recurring-events', { title: '이샘 통합사회', category: '학원', weekday: wdOf(D), start_time: '18:00', end_time: '20:00' })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '이샘 통합사회 숙제', weekdays: [wdOf(X)], duration_minutes: 45, material_ids: [book.id] })).data;
+  await c.put(`/api/materials/academy-links/${ev.id}`, { routine_id: r.id });
+  await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`);
+  // the homework written with its pages, next to the bare slot
+  await pool.query(`INSERT INTO tasks(id,user_id,title,description,due_date,deadline,duration_minutes,category,priority,subtasks,routine_id,material_id,material_ids,material_page_from,material_page_to,created_at,updated_at)
+    VALUES(gen_random_uuid(),$1,'이샘 통합사회 숙제 · 기출픽 통합사회 20–31쪽','',$2,$2,45,'숙제','normal','[]',$3,$4,ARRAY[$4::uuid],20,31,now(),now())`, [uid, X, r.id, book.id]);
+  await c.post('/api/weekly-schedule', { date: D, title: '이샘 통합사회', category: '휴강', start_time: '18:00', end_time: '20:00' });
+  await c.post('/api/weekly-schedule', { date: M, title: '이샘 통합사회 보강', category: '학원', start_time: '18:00', end_time: '20:00' });
+  const list = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.due_date <= M);
+  assert.deepEqual(list.map((t) => [t.due_date, t.material_page_to]), [[M, 31]]);
+  // left behind by the earlier version: a bare slot on the old day is cleared on the next look
+  await pool.query(`INSERT INTO tasks(id,user_id,title,description,due_date,deadline,duration_minutes,category,priority,subtasks,routine_id,material_id,material_ids,created_at,updated_at)
+    VALUES(gen_random_uuid(),$1,'이샘 통합사회 숙제 · 기출픽 통합사회','',$2,$2,45,'숙제','normal','[]',$3,$4,ARRAY[$4::uuid],now(),now())`, [uid, X, r.id, book.id]);
+  const again = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.due_date <= M);
+  assert.deepEqual(again.map((t) => [t.due_date, t.material_page_to]), [[M, 31]]);
+});
+
 test('준비물의 다음 날짜는 주말을 건너뛰지 않고 달력상 바로 다음 날이다', async () => {
   const { nextSchoolDay } = await import('../server/routes/daily.js');
   assert.equal(nextSchoolDay('2026-11-06'), '2026-11-07'); // Friday → Saturday
