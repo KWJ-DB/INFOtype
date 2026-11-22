@@ -1,5 +1,5 @@
 import { useSwipeNav } from '../lib/gestures';
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Download, Plus, Printer, Repeat, Trash2 } from 'lucide-react';
@@ -76,10 +76,27 @@ function WeekView() {
   const toggleTask = useToggleTask();
   const to = addDays(from, 6);
 
-  const week = useQuery({ queryKey: ['week', from, 7, external], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${from}&days=7&external=${external ? 1 : 0}`), placeholderData: keepPreviousData });
-  const tasks = useQuery({ queryKey: ['tasks', from, to], queryFn: () => get<Task[]>(`/api/tasks?from=${from}&to=${to}`) });
+  const qcWeek = useQueryClient();
+  const weekQ = (f: string) => ({ queryKey: ['week', f, 7, external], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${f}&days=7&external=${external ? 1 : 0}`) });
+  const tasksQ = (f: string) => ({ queryKey: ['tasks', f, addDays(f, 6)], queryFn: () => get<Task[]>(`/api/tasks?from=${f}&to=${addDays(f, 6)}`) });
+  const changesQ = (f: string) => ({ queryKey: ['changes', f], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${f}&to=${addDays(f, 6)}`) });
+  const week = useQuery({ ...weekQ(from), placeholderData: keepPreviousData });
+  const tasks = useQuery({ ...tasksQ(from), placeholderData: keepPreviousData });
   const recurring = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
-  const changes = useQuery({ queryKey: ['changes', from], queryFn: () => get<WeekChange[]>(`/api/weekly-schedule?from=${from}&to=${to}`) });
+  const changes = useQuery({ ...changesQ(from), placeholderData: keepPreviousData });
+  // The weeks either side are loaded in the background once this one is in, so moving a week shows at once.
+  useEffect(() => {
+    if (!week.data || week.isPlaceholderData) return;
+    const t = window.setTimeout(() => {
+      for (const d of [7, -7, 14]) {
+        const f = addDays(from, d);
+        void qcWeek.prefetchQuery({ ...weekQ(f), staleTime: 5 * 60_000 });
+        void qcWeek.prefetchQuery({ ...tasksQ(f), staleTime: 5 * 60_000 });
+        void qcWeek.prefetchQuery({ ...changesQ(f), staleTime: 5 * 60_000 });
+      }
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [from, external, week.data, week.isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const days = week.data?.days ?? [];
   const showWeekend = days.slice(5).some((d) => d.blocks.length || topRow(d.allDay).length);
@@ -397,12 +414,13 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
   const options = (free.data ?? []).filter((p) => !(target === date && p.period === block.period));
   const [slot, setSlot] = useState({ start: from, end: to });
   const routines = useQuery({ queryKey: ['scan-routines'], queryFn: () => get<{id:string;title:string}[]>('/api/materials/routines-for-scan') });
-  const linkedRoutine = useQuery({ queryKey: ['academy-homework-link', block.id], queryFn: () => get<{routine_id:string;routine_title:string}|null>(`/api/materials/academy-links/${block.id}`), enabled: isAcademy });
+  const linkedRoutine = useQuery({ queryKey: ['academy-homework-link', block.id], queryFn: () => get<{routine_id:string;routine_title:string}[]>(`/api/materials/academy-links/${block.id}`), enabled: isAcademy });
+  const linkedIds = new Set((linkedRoutine.data ?? []).map((l) => l.routine_id));
   const [linkBusy, setLinkBusy] = useState<string | null>(null);
-  // One tap links every weekday row of this academy; tapping the linked one again unlinks.
-  const linkTo = async (routineId: string | null) => {
-    setLinkBusy(routineId ?? 'none');
-    const result = await run(() => post('/api/materials/academy-links/by-title', { title: block.title, routine_id: routineId }));
+  // One tap adds a homework to every weekday row of this academy; tapping a linked one takes it off.
+  const linkTo = async (routineId: string, on: boolean) => {
+    setLinkBusy(routineId);
+    const result = await run(() => post('/api/materials/academy-links/by-title', { title: block.title, routine_id: routineId, on }));
     setLinkBusy(null);
     if (result) { navigator.vibrate?.(10); await qc.invalidateQueries({ queryKey: ['academy-homework-link'] }); await qc.invalidateQueries({ queryKey: ['scan-routines'] }); }
   };
@@ -450,12 +468,11 @@ function ClassDialog({ date, block, onClose, onEditFixed }: { date: string; bloc
             {routines.isLoading ? <span className="small muted">불러오는 중…</span> : routines.isError ? <span className="small muted">반복 숙제를 불러오지 못했어요.</span> : !routines.data?.length ? <span className="small muted">반복 숙제를 먼저 만들어 주세요.</span> : (
               <div className="chips">
                 {routines.data.map((r) => {
-                  const on = linkedRoutine.data?.routine_id === r.id;
-                  return <button type="button" key={r.id} className={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={linkBusy !== null || linkedRoutine.isLoading} onClick={() => void linkTo(on ? null : r.id)}>{r.title}</button>;
+                  const on = linkedIds.has(r.id);
+                  return <button type="button" key={r.id} className={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={linkBusy !== null || linkedRoutine.isLoading} onClick={() => void linkTo(r.id, !on)}>{r.title}</button>;
                 })}
               </div>
             )}
-            <span className="small muted">{linkedRoutine.data?.routine_title ? `${block.title} 모든 요일 수업에 ${linkedRoutine.data.routine_title} 숙제를 물어봐요` : '고르면 이 학원 모든 요일 수업에 연결돼요'}</span>
           </div>
         )}
         {block.cancelled ? (
@@ -645,31 +662,49 @@ function BellDialog({ onClose }: { onClose: () => void }) {
 }
 
 /* Recurring events ---------------------------------------------------------------- */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const groupKey = (r: Partial<RecurringEvent>) => `${r.title}|${r.category}|${r.valid_from ?? ''}|${r.valid_until ?? ''}`;
+/** Rows with the same name (and the same period) are one event on several weekdays. */
+function groupRecurring(list: RecurringEvent[]) {
+  const map = new Map<string, RecurringEvent[]>();
+  for (const r of list) (map.get(groupKey(r)) ?? map.set(groupKey(r), []).get(groupKey(r))!).push(r);
+  for (const g of map.values()) g.sort((x, y) => WEEK_ORDER.indexOf(x.weekday) - WEEK_ORDER.indexOf(y.weekday));
+  return [...map.values()].sort((x, y) => WEEK_ORDER.indexOf(x[0].weekday) - WEEK_ORDER.indexOf(y[0].weekday) || x[0].start_time.localeCompare(y[0].start_time));
+}
+function timesLabel(g: RecurringEvent[]) {
+  const same = g.every((r) => r.start_time === g[0].start_time && r.end_time === g[0].end_time);
+  return same ? `${g[0].start_time}–${g[0].end_time}` : g.map((r) => `${WEEKDAYS[r.weekday]} ${r.start_time}`).join('  ');
+}
+
 function RecurringList() {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
   const [open, setOpen] = useState<RecurringEvent | Partial<RecurringEvent> | null>(null);
+  const groups = useMemo(() => groupRecurring(data ?? []), [data]);
   return (
     <div className="stack">
       <div className="between">
-        <p className="muted small">학원, 동아리, 고정 회의처럼 매주 같은 시간에 반복되는 일정이에요.</p>
+        <span />
         <button className="btn btn-primary btn-sm" onClick={() => setOpen({ weekday: 1, start_time: '16:00', end_time: '17:00', category: '학원' })}><Plus /> 반복 일정</button>
       </div>
       <div className="panel panel-flush">
         {isLoading ? <div className="panel-pad"><Skeleton h={80} /></div> : error && !data ? (
           <LoadError title="반복 일정을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
-        ) : !data?.length ? (
-          <Empty icon={<Repeat />} title="반복 일정이 없어요">매주 반복되는 일정을 넣으면 빈 시간 계산에 반영돼요.</Empty>
+        ) : !groups.length ? (
+          <Empty icon={<Repeat />} title="반복 일정이 없어요" />
         ) : (
           <div className="list">
-            {data.map((r) => (
-              <button key={r.id} className="list-row" onClick={() => setOpen(r)}>
-                <span className="badge" style={{ width: 42, justifyContent: 'center' }}>{WEEKDAYS[r.weekday]}</span>
-                <div className="grow">
-                  <div className="title">{r.title}</div>
-                  <div className="meta num">{r.start_time}–{r.end_time} {r.category} {r.location}{r.valid_from || r.valid_until ? ` · ${r.valid_from ? shortDate(r.valid_from) : ''}~${r.valid_until ? shortDate(r.valid_until) : ''}` : ''}</div>
-                </div>
-              </button>
-            ))}
+            {groups.map((g) => {
+              const r = g[0];
+              return (
+                <button key={groupKey(r)} className="list-row" onClick={() => setOpen(r)}>
+                  <span className="rec-days">{g.map((x) => <span key={x.id} className="badge">{WEEKDAYS[x.weekday]}</span>)}</span>
+                  <div className="grow">
+                    <div className="title">{r.title}</div>
+                    <div className="meta num">{timesLabel(g)} {r.category} {r.location}{r.valid_from || r.valid_until ? ` · ${r.valid_from ? shortDate(r.valid_from) : ''}~${r.valid_until ? shortDate(r.valid_until) : ''}` : ''}</div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -679,28 +714,58 @@ function RecurringList() {
 }
 
 function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; onClose: () => void }) {
-  const [f, setF] = useState({ title: '', category: '집', weekday: 1, start_time: '16:00', end_time: '17:00', location: '', ...event });
+  const all = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
+  // Every weekday row of this event (same name, same period).
+  const group = useMemo(() => (event.id ? (all.data ?? []).filter((r) => groupKey(r) === groupKey(event)) : []), [all.data, event]);
+  const rows = group.length ? group : event.id ? [event as RecurringEvent] : [];
+  const [f, setF] = useState({ title: '', category: '집', location: '', ...event });
+  const start0 = event.start_time ?? '16:00', end0 = event.end_time ?? '17:00';
+  const [times, setTimes] = useState<Record<number, { s: string; e: string }>>(() => (event.weekday != null ? { [event.weekday]: { s: start0, e: end0 } } : { 1: { s: start0, e: end0 } }));
+  const [each, setEach] = useState(false);
+  const seeded = useRef(false);
+  if (!seeded.current && rows.length > 1) {
+    seeded.current = true;
+    const t: Record<number, { s: string; e: string }> = {};
+    for (const r of rows) t[r.weekday] = { s: r.start_time, e: r.end_time };
+    setTimes(t);
+    setEach(!rows.every((r) => r.start_time === rows[0].start_time && r.end_time === rows[0].end_time));
+  }
+  const picked = WEEK_ORDER.filter((w) => times[w]);
+  const first = times[picked[0]] ?? { s: start0, e: end0 };
+  const toggle = (w: number) => {
+    const t = { ...times };
+    if (t[w]) { if (picked.length > 1) delete t[w]; } else t[w] = { ...first };
+    setTimes(t);
+  };
+  const setAll = (k: 's' | 'e', v: string) => { const t: typeof times = {}; for (const w of picked) t[w] = { ...times[w], [k]: v }; setTimes(t); };
   const [mode, setMode] = useState<'all' | 'from'>('all');
   const [changeDate, setChangeDate] = useState(todayKST());
   const [validFrom, setValidFrom] = useState(event.valid_from ?? '');
   const [validUntil, setValidUntil] = useState(event.valid_until ?? '');
   const run = useAction();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const invalidate = useInvalidateTime();
   const done = async () => {
     await qc.invalidateQueries({ queryKey: ['recurring'] });
+    await qc.invalidateQueries({ queryKey: ['academy-homework-link'] });
     await invalidate();
     onClose();
   };
   async function save(e: FormEvent) {
     e.preventDefault();
-    const body = { title: f.title, category: f.category, weekday: Number(f.weekday), start_time: f.start_time, end_time: f.end_time, location: f.location };
-    if (event.id && mode === 'from') {
-      if (await run(() => post(`/api/recurring-events/${event.id}/change-from`, { ...body, date: changeDate }), `${shortDate(changeDate)}부터 바뀌게 저장했어요.`)) done();
-      return;
-    }
-    const period = { valid_from: validFrom || null, valid_until: validUntil || null };
-    if (await run(() => (event.id ? patch(`/api/recurring-events/${event.id}`, { ...body, ...period }) : post('/api/recurring-events', { ...body, ...period })), '저장했어요.')) done();
+    const days = picked.map((w) => ({ weekday: w, start_time: each ? times[w].s : first.s, end_time: each ? times[w].e : first.e }));
+    const body = {
+      ids: rows.map((r) => r.id), title: f.title, category: f.category, location: f.location, days,
+      valid_from: mode === 'from' ? (event.valid_from ?? null) : validFrom || null,
+      valid_until: mode === 'from' ? (event.valid_until ?? null) : validUntil || null,
+      from: event.id && mode === 'from' ? changeDate : null,
+    };
+    if (await run(() => post('/api/recurring-events/group', body), mode === 'from' && event.id ? `${shortDate(changeDate)}부터 바뀌게 저장했어요.` : '저장했어요.')) done();
+  }
+  async function remove() {
+    if (!(await confirm({ title: `${f.title} 삭제`, body: rows.length > 1 ? `${rows.map((r) => WEEKDAYS[r.weekday]).join(', ')}요일 모두 지워요.` : '이 반복 일정을 지워요.', confirm: '삭제', danger: true }))) return;
+    if (await run(async () => { for (const r of rows) await del(`/api/recurring-events/${r.id}`); return true; }, '삭제했어요.')) done();
   }
   return (
     <Dialog
@@ -708,7 +773,7 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
       onClose={onClose}
       footer={
         <>
-          {event.id && <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => (await run(() => del(`/api/recurring-events/${event.id}`), '삭제했어요.')) && done()}><Trash2 /> 삭제</button>}
+          {event.id && <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={() => void remove()}><Trash2 /> 삭제</button>}
           <button type="button" className="btn" onClick={onClose}>취소</button>
           <button className="btn btn-primary" form="recurring-form">저장</button>
         </>
@@ -727,15 +792,34 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
           </Field>
         )}
         <Field label="이름"><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={180} /></Field>
-        <div className="grid-3">
-          <Field label="요일">
-            <select className="select" value={f.weekday} onChange={(e) => setF({ ...f, weekday: Number(e.target.value) })}>
-              {[1, 2, 3, 4, 5, 6, 0].map((w) => <option key={w} value={w}>{WEEKDAYS[w]}요일</option>)}
-            </select>
-          </Field>
-          <Field label="시작"><TimeInput className="input" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} required /></Field>
-          <Field label="끝"><TimeInput className="input" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} required /></Field>
-        </div>
+        <Field label="요일">
+          <div className="rec-week" role="group" aria-label="요일">
+            {WEEK_ORDER.map((w) => <button type="button" key={w} className={`chip${times[w] ? ' on' : ''}`} aria-pressed={!!times[w]} onClick={() => toggle(w)}>{WEEKDAYS[w]}</button>)}
+          </div>
+        </Field>
+        {picked.length > 1 && (
+          <div className="segmented" role="tablist" aria-label="시간">
+            <button type="button" role="tab" aria-selected={!each} className={!each ? 'on' : ''} onClick={() => setEach(false)}>같은 시간</button>
+            <button type="button" role="tab" aria-selected={each} className={each ? 'on' : ''} onClick={() => setEach(true)}>요일마다 다르게</button>
+          </div>
+        )}
+        {each && picked.length > 1 ? (
+          <div className="stack-sm">
+            {picked.map((w) => (
+              <div key={w} className="rec-time">
+                <b>{WEEKDAYS[w]}</b>
+                <TimeInput className="input" aria-label={`${WEEKDAYS[w]} 시작`} value={times[w].s} onChange={(e) => setTimes({ ...times, [w]: { ...times[w], s: e.target.value } })} required />
+                <span>–</span>
+                <TimeInput className="input" aria-label={`${WEEKDAYS[w]} 끝`} value={times[w].e} onChange={(e) => setTimes({ ...times, [w]: { ...times[w], e: e.target.value } })} required />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid-2">
+            <Field label="시작"><TimeInput className="input" value={first.s} onChange={(e) => setAll('s', e.target.value)} required /></Field>
+            <Field label="끝"><TimeInput className="input" value={first.e} onChange={(e) => setAll('e', e.target.value)} required /></Field>
+          </div>
+        )}
         <div className="grid-2">
           <Field label="분류">
             <select className="select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
@@ -746,8 +830,8 @@ function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; o
         </div>
         {mode === 'all' && (
           <div className="grid-2">
-            <Field label="적용 시작" hint="비우면 처음부터"><DateInput className="input" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></Field>
-            <Field label="적용 끝" hint="비우면 계속"><DateInput className="input" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
+            <Field label="적용 시작"><DateInput className="input" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></Field>
+            <Field label="적용 끝"><DateInput className="input" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>
           </div>
         )}
       </form>

@@ -514,7 +514,7 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
     case 'homework-reopen': return res.json(await scanActions.reopenHomework(user.id, String(b.id || ''), typeof b.prompt_key === 'string' ? b.prompt_key : undefined));
     case 'homework-none': return res.json(await scanActions.noHomework(user.id, String(b.id || ''), typeof b.prompt_key === 'string' ? b.prompt_key : undefined));
     case 'routines': return res.json(await scanActions.routines(user.id));
-    case 'academy-link': return res.json(await linkAcademyByTitle(user.id, String(b.title || ''), String(b.routine_id || '')));
+    case 'academy-link': return res.json(await linkAcademyByTitle(user.id, String(b.title || ''), String(b.routine_id || ''), typeof b.on === 'boolean' ? b.on : undefined));
     case 'routine-link': return res.json(await scanActions.linkRoutine(user.id, String(b.routine_id || ''), String(b.id || '')));
     case 'homework': return res.json(await scanActions.homework(user.id, String(b.id || '')));
     case 'assign': return res.status(201).json(await scanActions.assign(user.id, String(b.id || ''), { page_from: b.page_from, page_to: b.page_to, due_date: b.due_date, note: b.note, prompt_key: b.prompt_key, ranges: b.ranges }));

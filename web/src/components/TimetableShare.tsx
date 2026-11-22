@@ -86,7 +86,14 @@ export function FriendsTab({ addToken, onAdded }: { addToken?: string | null; on
   const [w, setW] = useState(0);
   const refresh = () => qc.invalidateQueries({ queryKey: ['tt-share'] });
   const cur = pick ?? data?.friends[0]?.id ?? null;
-  const week = useQuery({ queryKey: ['tt-friend', cur, w], enabled: !!cur, queryFn: () => get<SharedWeek>(`/api/timetable-share/friends/${cur}/week?w=${w}`), placeholderData: (p) => p, retry: false });
+  const friendQ = (id: string | null, k: number) => ({ queryKey: ['tt-friend', id, k], queryFn: () => get<SharedWeek>(`/api/timetable-share/friends/${id}/week?w=${k}`), staleTime: 5 * 60_000 });
+  const week = useQuery({ ...friendQ(cur, w), enabled: !!cur, placeholderData: (p) => p, retry: false });
+  // Neighbouring weeks, and the other friends' current week, come in behind so switching is instant.
+  useEffect(() => {
+    if (!week.data || !cur) return;
+    for (const k of [w + 1, w - 1]) void qc.prefetchQuery(friendQ(cur, k));
+    for (const f of data?.friends ?? []) if (f.id !== cur && f.live) void qc.prefetchQuery(friendQ(f.id, 0));
+  }, [week.data, cur, w]); // eslint-disable-line react-hooks/exhaustive-deps
   const add = async (l: string) => {
     const r = await run(() => post<{ id: string; name: string }>('/api/timetable-share/friends', { link: l }), '친구 시간표를 추가했어요.');
     if (r) { setLink(''); await refresh(); setPick(r.id); setW(0); }

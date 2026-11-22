@@ -2510,3 +2510,34 @@ test('학원 숙제: 이전에 끊긴 등록 표식은 책 QR 재스캔 시 입�
   assert.equal(Number(linked.rows[0].material_page_from), 92);
   assert.equal(Number(linked.rows[0].material_page_to), 104);
 });
+
+test('recurring group: one name on several weekdays is saved together, changed and inherits homework links', async () => {
+  const c = new Client(base);
+  await c.login();
+  const g = await c.post('/api/recurring-events/group', { title: '틀잡', category: '학원', days: [{ weekday: 1, start_time: '18:00', end_time: '20:00' }, { weekday: 3, start_time: '18:00', end_time: '20:00' }] });
+  assert.equal(g.status, 201);
+  const rows = async () => (await c.get('/api/recurring-events')).data.filter((/** @type {any} */ r) => r.title === '틀잡');
+  let list = await rows();
+  assert.deepEqual(list.map((/** @type {any} */ r) => r.weekday).sort(), [1, 3]);
+  // two homeworks on one academy
+  const h1 = (await c.post('/api/tasks/routines', { title: '틀잡 숙제', weekdays: [2], duration_minutes: 30 })).data;
+  const h2 = (await c.post('/api/tasks/routines', { title: '틀잡 단어', weekdays: [2], duration_minutes: 20 })).data;
+  await c.post('/api/materials/academy-links/by-title', { title: '틀잡', routine_id: h1.id, on: true });
+  const both = await c.post('/api/materials/academy-links/by-title', { title: '틀잡', routine_id: h2.id, on: true });
+  assert.equal(both.data.routines.length, 2);
+  // Friday added, Wednesday dropped, Friday at another time
+  await c.post('/api/recurring-events/group', { ids: list.map((/** @type {any} */ r) => r.id), title: '틀잡', category: '학원', days: [{ weekday: 1, start_time: '18:00', end_time: '20:00' }, { weekday: 5, start_time: '17:00', end_time: '19:00' }] });
+  list = await rows();
+  assert.deepEqual(list.map((/** @type {any} */ r) => [r.weekday, r.start_time]).sort(), [[1, '18:00'], [5, '17:00']]);
+  const fri = list.find((/** @type {any} */ r) => r.weekday === 5);
+  const links = (await c.get(`/api/materials/academy-links/${fri.id}`)).data;
+  assert.deepEqual(links.map((/** @type {any} */ l) => l.routine_id).sort(), [h1.id, h2.id].sort());
+  const off = await c.post('/api/materials/academy-links/by-title', { title: '틀잡', routine_id: h1.id, on: false });
+  assert.deepEqual(off.data.routines.map((/** @type {any} */ l) => l.routine_id), [h2.id]);
+  // from a date on: the old rows end the day before
+  const from = addDays(mondayOf(addDays(todayKST(), 14)), 0);
+  await c.post('/api/recurring-events/group', { ids: list.map((/** @type {any} */ r) => r.id), title: '틀잡', category: '학원', days: [{ weekday: 2, start_time: '18:00', end_time: '20:00' }], from });
+  list = await rows();
+  assert.ok(list.filter((/** @type {any} */ r) => r.valid_until === addDays(from, -1)).length === 2);
+  assert.ok(list.some((/** @type {any} */ r) => r.weekday === 2 && r.valid_from === from));
+});

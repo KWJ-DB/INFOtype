@@ -3,6 +3,7 @@ import { carryOverMiddleware } from './lib/carryOver.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import compression from 'compression';
 import session from 'express-session';
 import PgSession from 'connect-pg-simple';
 import helmet from 'helmet';
@@ -66,6 +67,8 @@ export function createApp() {
       crossOriginEmbedderPolicy: false,
     }),
   );
+  // Smaller answers travel faster (the live event stream is left alone).
+  app.use(compression({ filter: (req, res) => !String(res.getHeader('Content-Type') || '').includes('event-stream') && !req.path.endsWith('/events') && compression.filter(req, res) }));
   app.use(requestLog);
   app.use(express.json({ limit: '8mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));

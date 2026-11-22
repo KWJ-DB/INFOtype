@@ -268,34 +268,45 @@ async function assertOpenOccurrence(userId, materialId, key) {
 }
 
 /**
- * Link every weekly row of one academy (by name) to a repeating homework.
- * @param {string} userId @param {string} title @param {string} routineId
+ * Link the weekly rows of one academy (by name) to repeating homework. `on` true adds this homework, false takes
+ * it off; without `on` (older callers) it becomes the only one, and an empty id clears them all.
+ * @param {string} userId @param {string} title @param {string} routineId @param {boolean | undefined} [on]
  */
-export async function linkAcademyByTitle(userId, title, routineId) {
-  if (!routineId) {
-    await exec(`DELETE FROM academy_homework_links l USING recurring_events e
-      WHERE l.user_id=$1 AND e.id=l.academy_event_id AND e.user_id=l.user_id AND e.category='학원' AND e.title=$2`, [userId, title]);
+export async function linkAcademyByTitle(userId, title, routineId, on) {
+  const clear = (/** @type {string | null} */ rid) => exec(`DELETE FROM academy_homework_links l USING recurring_events e
+      WHERE l.user_id=$1 AND e.id=l.academy_event_id AND e.user_id=l.user_id AND e.category='학원' AND e.title=$2 AND ($3::uuid IS NULL OR l.routine_id=$3::uuid)`, [userId, title, rid]);
+  const linked = async () => many(`SELECT DISTINCT r.id AS routine_id, r.title AS routine_title FROM academy_homework_links l
+      JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id JOIN task_routines r ON r.id=l.routine_id
+     WHERE l.user_id=$1 AND e.category='학원' AND e.title=$2 ORDER BY r.title`, [userId, title]);
+  if (!routineId || on === false) {
+    await clear(routineId && isId(routineId) ? routineId : null);
     emit(userId, { type: 'changed' });
-    return { ok: true, linked: 0, routine_id: null, routine_title: null };
+    return { ok: true, linked: 0, routine_id: null, routine_title: null, routines: await linked() };
   }
   const routine = await one('SELECT id,title FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, userId]);
   if (!routine) throw notFound('반복 숙제를 찾을 수 없어요.');
   const rows = await many(`SELECT id FROM recurring_events WHERE user_id=$1 AND category='학원' AND title=$2`, [userId, title]);
   if (!rows.length) throw notFound('학원 일정을 찾을 수 없어요.');
+  if (on === undefined) await clear(null);
   for (const r of rows) await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at)
-    VALUES($1,$2,$3,now()) ON CONFLICT(user_id,academy_event_id) DO UPDATE SET routine_id=EXCLUDED.routine_id,updated_at=now()`, [userId, r.id, routine.id]);
+    VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING`, [userId, r.id, routine.id]);
   emit(userId, { type: 'changed' });
-  return { ok: true, linked: rows.length, routine_id: routine.id, routine_title: routine.title };
+  return { ok: true, linked: rows.length, routine_id: routine.id, routine_title: routine.title, routines: await linked() };
 }
 
 /**
  * The repeating homework and date a homework key stands for (academy class or plain routine day).
  * @param {string} userId @param {string | undefined | null} key
  */
-async function keyOccasion(userId, key) {
+async function keyOccasion(userId, key, materialId = '') {
   const a = key && /^academy:([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/i.exec(key);
   if (a) {
-    const l = await one('SELECT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2', [userId, a[1]]);
+    // an academy with several homeworks: the one that covers this book
+    const l = await one(`SELECT l.routine_id FROM academy_homework_links l JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
+      WHERE l.user_id=$1 AND l.academy_event_id=$2
+      ORDER BY ((r.material_id::text=$3 OR $3=ANY(COALESCE(r.material_ids, ARRAY[]::uuid[])::text[])
+        OR EXISTS (SELECT 1 FROM tasks t WHERE t.user_id=l.user_id AND t.routine_id=r.id AND t.material_id::text=$3))) DESC, l.created_at
+      LIMIT 1`, [userId, a[1], materialId]);
     return { routine_id: l?.routine_id ?? null, date: a[2], after: true };
   }
   const r = key && /^routine:([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/i.exec(key);
@@ -957,7 +968,7 @@ export const scanActions = {
     const multiText = multi ? `${parts.map((r) => (r.from === r.to ? `${r.to}` : `${r.from}–${r.to}`)).join(', ')}${unit}` : '';
     const range = multi ? multiText : to != null ? (from != null && from !== to ? `${from}–${to}${unit}` : `${to}${m.progress_unit === 'round' ? '회차까지' : '쪽까지'}`) : '';
     // Resolve the exact academy routine from the occurrence key; never fill another academy's task.
-    const occ = await keyOccasion(userId, b.prompt_key);
+    const occ = await keyOccasion(userId, b.prompt_key, m.id);
     const linkedRoutine = occ.routine_id ? { routine_id: occ.routine_id } : null;
     const occurrenceDate = occ.date ?? b.due_date ?? null;
     if (b.prompt_key) await assertOpenOccurrence(userId, m.id, b.prompt_key);
@@ -1030,7 +1041,7 @@ export const scanActions = {
           FROM task_routines r, materials m WHERE t.id=$1 AND t.user_id=$2 AND r.id=t.routine_id AND m.id=t.material_id`, [p.task_id, userId]);
       } else {
         // The line was taken off: let the repeating homework make it again.
-        const occ = await keyOccasion(userId, promptKey);
+        const occ = await keyOccasion(userId, promptKey, id);
         if (occ.routine_id && occ.date) {
           const day = await nextRoutineDay(userId, occ.routine_id, occ.date, occ.after);
           await exec('DELETE FROM routine_task_skips WHERE routine_id=$1 AND material_key=$2 AND due_date BETWEEN $3::date AND $4::date', [occ.routine_id, id, occ.date, day]);
@@ -1044,7 +1055,7 @@ export const scanActions = {
   /** 숙제 없음: this book's next 반복 숙제 day has nothing to do — it is closed without counting. */
   async noHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {string | undefined} */ promptKey) {
     if (!isId(id)) throw notFound('자료를 찾을 수 없어요.');
-    const occ = await keyOccasion(userId, promptKey);
+    const occ = await keyOccasion(userId, promptKey, id);
     const linkedRoutine = occ.routine_id ? { routine_id: occ.routine_id } : null;
     const occurrenceDate = occ.date;
     if (!promptKey || !linkedRoutine?.routine_id) throw badRequest('이 책에 연결된 반복 숙제가 없어요.');
@@ -1108,14 +1119,15 @@ for (const k of /** @type {const} */ (['start', 'finish', 'pause', 'assign', 'no
 
 
 router.get('/academy-links/:eventId', async (req, res) => {
-  const row = await one(`SELECT l.routine_id, r.title AS routine_title
+  if (!isId(req.params.eventId)) return res.json([]);
+  res.json(await many(`SELECT l.routine_id, r.title AS routine_title
     FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
     JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
-    WHERE l.user_id=$1 AND l.academy_event_id=$2 AND e.category='학원'`, [req.session.userId, req.params.eventId]);
-  res.json(row ?? null);
+    WHERE l.user_id=$1 AND l.academy_event_id=$2 AND e.category='학원' ORDER BY r.title`, [req.session.userId, req.params.eventId]));
 });
 router.post('/academy-links/by-title', async (req, res) => {
-  res.json(await linkAcademyByTitle(req.session.userId, String(req.body?.title || ''), String(req.body?.routine_id || '')));
+  const on = typeof req.body?.on === 'boolean' ? req.body.on : undefined;
+  res.json(await linkAcademyByTitle(req.session.userId, String(req.body?.title || ''), String(req.body?.routine_id || ''), on));
 });
 router.put('/academy-links/:eventId', async (req, res) => {
   const event = await one("SELECT id FROM recurring_events WHERE id=$1 AND user_id=$2 AND category='학원'", [req.params.eventId, req.session.userId]);
@@ -1127,9 +1139,8 @@ router.put('/academy-links/:eventId', async (req, res) => {
   }
   const routine = await one('SELECT id,title FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, req.session.userId]);
   if (!routine) throw notFound('반복 숙제를 찾을 수 없어요.');
-  await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at)
-    VALUES($1,$2,$3,now()) ON CONFLICT(user_id,academy_event_id)
-    DO UPDATE SET routine_id=EXCLUDED.routine_id,updated_at=now()`, [req.session.userId,event.id,routine.id]);
+  await exec('DELETE FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2', [req.session.userId, event.id]);
+  await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at) VALUES($1,$2,$3,now())`, [req.session.userId,event.id,routine.id]);
   res.json({ ok: true, routine_id: routine.id, routine_title: routine.title });
 });
 /** 학원 숙제 한눈에: entered academy homework not done yet, with the academy, range and pages left. */

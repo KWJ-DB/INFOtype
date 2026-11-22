@@ -25,6 +25,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "@simplewebauthn/server": "^13.2.2",
     "bwip-js": "^4.5.1",
+    "compression": "^1.8.1",
     "connect-pg-simple": "^10.0.0",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
@@ -46,6 +47,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@types/compression": "^1.8.1",
     "@types/express": "^5.0.3",
     "@types/express-session": "^1.18.2",
     "@types/multer": "^2.0.0",

@@ -80,6 +80,64 @@ router.post('/recurring-events/:id/change-from', async (req, res) => {
   });
   res.status(201).json(created);
 });
+// One event on several weekdays (the same name grouped): save the whole set at once.
+const groupSchema = z.object({
+  ids: z.array(z.string().uuid()).max(14).default([]),
+  title: zTitle(180, '일정 이름'),
+  category: z.enum(/** @type {[string, ...string[]]} */ (EVENT_CATEGORIES)).default('집'),
+  location: zText(180).default(''),
+  color: zColor.default(''),
+  days: z.array(z.object({ weekday: zInt(0, 6), start_time: zTime, end_time: zTime })).min(1, '요일을 하나 이상 골라 주세요.').max(7),
+  valid_from: z.union([zDate, z.null()]).default(null),
+  valid_until: z.union([zDate, z.null()]).default(null),
+  from: z.union([zDate, z.null()]).default(null),
+});
+router.post('/recurring-events/group', async (req, res) => {
+  const b = parse(groupSchema, req.body);
+  const userId = req.session.userId;
+  const days = [...new Map(b.days.map((d) => [d.weekday, d])).values()];
+  if (days.some((d) => d.start_time >= d.end_time)) throw badRequest('끝나는 시간이 시작 시간보다 늦어야 해요.');
+  if (b.valid_from && b.valid_until && b.valid_from > b.valid_until) throw badRequest('적용 시작일이 끝나는 날보다 늦을 수 없어요.');
+  const out = await tx(async (c) => {
+    const old = b.ids.length ? (await c.query('SELECT * FROM recurring_events WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, b.ids])).rows : [];
+    const routines = old.length ? (await c.query('SELECT DISTINCT routine_id FROM academy_homework_links WHERE user_id=$1 AND academy_event_id = ANY($2::uuid[])', [userId, old.map((o) => o.id)])).rows.map((r) => r.routine_id) : [];
+    const day = (/** @type {any} */ v) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : null);
+    /** @type {string[]} */
+    const created = [];
+    const insert = async (/** @type {any} */ d, /** @type {string | null} */ vf, /** @type {string | null} */ vu) => {
+      const id = uuid();
+      await c.query(`INSERT INTO recurring_events(id,user_id,title,category,weekday,start_time,end_time,location,color,valid_from,valid_until,created_at,updated_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now(),now())`, [id, userId, b.title, b.category, d.weekday, d.start_time, d.end_time, b.location, b.color, vf, vu]);
+      created.push(id);
+    };
+    const update = (/** @type {any} */ o, /** @type {any} */ d, /** @type {string | null} */ vf, /** @type {string | null} */ vu) => c.query(`UPDATE recurring_events SET title=$3,category=$4,weekday=$5,start_time=$6,end_time=$7,location=$8,color=$9,valid_from=$10,valid_until=$11,updated_at=now()
+        WHERE id=$1 AND user_id=$2`, [o.id, userId, b.title, b.category, d.weekday, d.start_time, d.end_time, b.location, b.color, vf, vu]);
+    if (!b.from) {
+      for (const d of days) {
+        const o = old.find((x) => x.weekday === d.weekday);
+        if (o) await update(o, d, b.valid_from, b.valid_until); else await insert(d, b.valid_from, b.valid_until);
+      }
+      for (const o of old) if (!days.some((d) => d.weekday === o.weekday)) await c.query('DELETE FROM recurring_events WHERE id=$1 AND user_id=$2', [o.id, userId]);
+    } else {
+      // From that date on: what came before stays as it was.
+      const from = b.from;
+      const end = old.length ? day(old[0].valid_until) : b.valid_until;
+      for (const o of old) {
+        const d = days.find((x) => x.weekday === o.weekday);
+        const startsLater = day(o.valid_from) && /** @type {string} */ (day(o.valid_from)) >= from;
+        if (startsLater) { if (d) await update(o, d, day(o.valid_from), day(o.valid_until)); else await c.query('DELETE FROM recurring_events WHERE id=$1 AND user_id=$2', [o.id, userId]); continue; }
+        await c.query('UPDATE recurring_events SET valid_until=$3, updated_at=now() WHERE id=$1 AND user_id=$2', [o.id, userId, addDays(from, -1)]);
+        if (d) await insert(d, from, day(o.valid_until));
+      }
+      for (const d of days) if (!old.some((o) => o.weekday === d.weekday)) await insert(d, from, end);
+    }
+    if (b.category === '학원') for (const id of created) for (const r of routines) {
+      await c.query('INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at) VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING', [userId, id, r]);
+    }
+    return created;
+  });
+  res.status(201).json({ ok: true, created: out });
+});
 router.delete('/recurring-events/:id', async (req, res) => {
   if (!(await exec('DELETE FROM recurring_events WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound();
   res.json({ ok: true });

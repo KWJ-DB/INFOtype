@@ -1,6 +1,19 @@
 import { useEffect, useState } from 'react';
 import { TimetableWeek, type SharedWeek } from '../components/TimetableWeek';
 
+/** Each week is asked once; the weeks either side are fetched ahead so moving shows at once. */
+const weeks = new Map<string, Promise<SharedWeek>>();
+function load(token: string, w: number) {
+  const k = `${token}|${w}`;
+  let p = weeks.get(k);
+  if (!p) {
+    p = fetch(`/api/tt/${encodeURIComponent(token)}?w=${w}`).then((r) => (r.ok ? (r.json() as Promise<SharedWeek>) : Promise.reject(new Error('gone'))));
+    p.catch(() => weeks.delete(k));
+    weeks.set(k, p);
+  }
+  return p;
+}
+
 /** A class timetable shared by link: read only, no sign-in, any week. */
 export default function SharedTimetable() {
   const token = window.location.pathname.split('/')[2] ?? '';
@@ -8,9 +21,8 @@ export default function SharedTimetable() {
   const [state, setState] = useState<'loading' | 'gone' | SharedWeek>('loading');
   useEffect(() => {
     let alive = true;
-    fetch(`/api/tt/${encodeURIComponent(token)}?w=${w}`)
-      .then((r) => (r.ok ? (r.json() as Promise<SharedWeek>) : Promise.reject(new Error('gone'))))
-      .then((d) => { if (!alive) return; document.title = `${d.name || '친구'} 시간표`; setState(d); })
+    load(token, w)
+      .then((d) => { if (!alive) return; document.title = `${d.name || '친구'} 시간표`; setState(d); for (const k of [w - 1, w + 1]) void load(token, k).catch(() => undefined); })
       .catch(() => alive && setState('gone'));
     return () => { alive = false; };
   }, [token, w]);
