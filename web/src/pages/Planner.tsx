@@ -1101,7 +1101,7 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
   }, [d.tasks, lines, order]);
   // The day's schedule fills its 10-minute boxes along each hour row, the way it is coloured in on paper.
   const sched = useMemo(() => {
-    const m = new Map<number, { title: string; tone: string; meal: boolean; id: string; nth: number; col?: string }>();
+    const m = new Map<number, { title: string; tone: string; meal: boolean; id: string; nth: number; col?: string; lo: number; hi: number }>();
     for (const b of blocks) {
       if (b.start == null || b.end == null || b.cancelled) continue;
       let s0 = b.start < resetHour * 60 ? b.start + 1440 : b.start;
@@ -1111,8 +1111,13 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
       const mine = b.kind === 'task' ? d.tasks.find((t) => t.id === b.id) : undefined;
       const tone = b.kind === 'task' ? ((mine ? taskCat(mine) : '') || (b.category && !['할 일', '숙제'].includes(b.category) ? b.category : '') || family(b.title)) : b.title;
       const nth = b.kind === 'task' ? shades.rows.get(b.id) ?? 0 : Math.max(0, shades.names.get(family(tone))?.indexOf(tone) ?? 0);
+      // Each box is coloured only for the minutes the class (or event) takes; a box shared by two goes to the longer.
       for (let c = Math.floor(s0 / STEP) * STEP; c < e0; c += STEP) {
-        if (Math.min(e0, c + STEP) - Math.max(s0, c) >= 5 && !m.has(c)) m.set(c, { title: b.title, tone, nth, col: b.kind === 'task' ? tones.get(b.id) : undefined, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}` });
+        const lo = Math.max(s0, c), hi = Math.min(e0, c + STEP);
+        if (hi - lo < 1) continue;
+        const had = m.get(c);
+        if (had && (had.hi - had.lo) >= hi - lo) continue;
+        m.set(c, { title: b.title, tone, nth, col: b.kind === 'task' ? tones.get(b.id) : undefined, meal: b.kind === 'meal' || b.kind === 'lunch', id: `${b.kind}-${b.id}`, lo, hi });
       }
     }
     return m;
@@ -1276,13 +1281,14 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = shown.get(m);
                     const pp = p ? (cells.has(m) ? planPart.get(m) : actualPart.get(m)) : undefined; const dp = a ? actualPart.get(m) : undefined;
+                    const ep = e && !e.meal && (e.lo > m || e.hi < m + STEP) ? [(e.lo - m) / STEP, (e.hi - m) / STEP] : undefined;
                     const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = !!e && (run > 0 || (!!e.meal && shown.get(m - STEP)?.id !== e.id));
                     const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
                     // The last piece may run past its boxes (to the end of the row) rather than be cut.
                     const boxed = (seg: { run: number; fs: number }) => ({ width: `${seg.run * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${pp ? ' is-part' : ''}${dp ? ' is-dpart' : ''}${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || shown.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || shown.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ ...(pp ? { '--pl': `${pp[0] * 100}%`, '--pr': `${(1 - pp[1]) * 100}%` } : {}), ...(dp ? { '--dl': `${dp[0] * 100}%`, '--dr': `${(1 - dp[1]) * 100}%` } : {}), '--c': p ? (auto && linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 82%, #1c2440)` : colorOf(p)) : undefined, '--r': a ? (linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 60%, #1c2440)` : colorOf(a)) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
+                      <span key={m} data-m={m} className={`pl-tt__cell${pp ? ' is-part' : ''}${dp ? ' is-dpart' : ''}${ep && !p ? ' is-epart' : ''}${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || shown.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || shown.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
+                        style={{ ...(ep ? { '--el': `${ep[0] * 100}%`, '--er': `${(1 - ep[1]) * 100}%` } : {}), ...(pp ? { '--pl': `${pp[0] * 100}%`, '--pr': `${(1 - pp[1]) * 100}%` } : {}), ...(dp ? { '--dl': `${dp[0] * 100}%`, '--dr': `${(1 - dp[1]) * 100}%` } : {}), '--c': p ? (auto && linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 82%, #1c2440)` : colorOf(p)) : undefined, '--r': a ? (linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 60%, #1c2440)` : colorOf(a)) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>

@@ -3198,3 +3198,4 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 /* A box coloured for only part of its ten minutes: only that part, always the full height. */
 .pl-tt__cell.on.is-part::before { left: var(--pl, 0) !important; right: var(--pr, 0) !important; top: 0 !important; bottom: 0 !important; }
 .pl-tt__cell.done.is-dpart::after { left: var(--dl, 0); right: var(--dr, 0); }
+.pl-tt__cell.is-ev.is-epart::before { left: var(--el, 0) !important; right: var(--er, 0) !important; top: 0 !important; bottom: 0 !important; }
