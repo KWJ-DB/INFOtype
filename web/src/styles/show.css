@@ -3194,3 +3194,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 @media (pointer: coarse) {
   html body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), html body select, html body textarea { font-size: max(16px, 1em); }
 }
+
+/* A box coloured for only part of its ten minutes: only that part, always the full height. */
+.pl-tt__cell.on.is-part::before { left: var(--pl, 0) !important; right: var(--pr, 0) !important; top: 0 !important; bottom: 0 !important; }
+.pl-tt__cell.done.is-dpart::after { left: var(--dl, 0); right: var(--dr, 0); }

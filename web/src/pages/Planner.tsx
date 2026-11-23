@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { classifyStroke, isCross } from '../lib/inkShapes';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStroke } from 'perfect-freehand';
 import { useNavigate } from 'react-router-dom';
@@ -133,15 +134,28 @@ function dayMinute(iso: string, resetHour: number) {
   const m = d.getUTCHours() * 60 + d.getUTCMinutes();
   return m < resetHour * 60 ? m + 1440 : m;
 }
-const toCells = (plan: Block[]) => { const m = new Map<number, string>(); for (const b of plan) for (let x = b.s; x < b.e; x += STEP) m.set(x, b.subject); return m; };
+/** The coloured-in plan, minute by minute (a box can be coloured only partly). */
+const toCells = (plan: Block[]) => { const m = new Map<number, string>(); for (const b of plan) for (let x = Math.round(b.s); x < b.e; x += 1) m.set(x, b.subject); return m; };
 function toBlocks(cells: Map<number, string>): Block[] {
   const out: Block[] = [];
   for (const m of [...cells.keys()].sort((a, b) => a - b)) {
     const subject = cells.get(m)!;
     const last = out[out.length - 1];
-    if (last && last.e === m && last.subject === subject) last.e = m + STEP; else out.push({ s: m, e: m + STEP, subject });
+    if (last && last.e === m && last.subject === subject) last.e = m + 1; else out.push({ s: m, e: m + 1, subject });
   }
   return out;
+}
+/** Per 10-minute box: its colour, and which part of it is coloured (0..1 from the left). */
+function boxesOf(fine: Map<number, string>) {
+  const out = new Map<number, string>(); const part = new Map<number, [number, number]>();
+  for (const [m, subject] of fine) {
+    const c = Math.floor(m / STEP) * STEP;
+    if (!out.has(c) || m - c < (part.get(c)?.[0] ?? 1) * STEP) out.set(c, subject);
+    const [l, r] = part.get(c) ?? [1, 0];
+    part.set(c, [Math.min(l, (m - c) / STEP), Math.max(r, (m - c + 1) / STEP)]);
+  }
+  for (const [c, [l, r]] of part) if (l <= 0 && r >= 1) part.delete(c);
+  return { boxes: out, part };
 }
 
 /* Page ----------------------------------------------------------------------------------- */
@@ -332,7 +346,7 @@ export default function Planner() {
     for (const t of dayQ.data?.tasks ?? []) add(t.subject && (t.category === '숙제' || t.routine_id) ? t.subject : t.category === '숙제' ? '' : t.category);
     for (const l of dayQ.data?.lines ?? []) add(l.cat);
     return [...hls, ...extra];
-  }, [hls, dayQ.data, settings.subjects]);
+  }, [hls, dayQ.data?.tasks, dayQ.data?.lines, settings.subjects]); // eslint-disable-line react-hooks/exhaustive-deps
   // Editing a subject brush saves it as one of your highlighters.
   const saveBrush = (i: number, patchH: Partial<Hl>) => {
     if (i < hls.length) saveHls(hls.map((h, j) => (j === i ? { ...h, ...patchH } : h)));
@@ -516,89 +530,16 @@ function Zoom({ children }: { children: React.ReactNode }) {
 }
 
 
-// Reduce a freehand outline to its geometric corners for circle/triangle/square recognition.
-function simplifyShape(points: number[][], tolerance = 5): number[][] {
-  if (points.length < 3) return points;
-  const first = points[0], last = points[points.length - 1];
-  let best = 0, index = 0;
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const dx = last[0] - first[0], dy = last[1] - first[1];
-    const den = Math.hypot(dx, dy) || 1;
-    const distance = Math.abs(dy * points[i][0] - dx * points[i][1] + last[0] * first[1] - last[1] * first[0]) / den;
-    if (distance > best) { best = distance; index = i; }
-  }
-  if (best <= tolerance) return [first, last];
-  const left = simplifyShape(points.slice(0, index + 1), tolerance);
-  const right = simplifyShape(points.slice(index), tolerance);
-  return [...left.slice(0, -1), ...right];
-}
-/** Corners of a closed outline: split at the point farthest from the start so both halves simplify properly. */
-function cornersOf(points: number[][], tolerance: number) {
-  const first = points[0];
-  let far = 0;
-  points.forEach((p, i) => { if (Math.hypot(p[0] - first[0], p[1] - first[1]) > Math.hypot(points[far][0] - first[0], points[far][1] - first[1])) far = i; });
-  const a = simplifyShape(points.slice(0, far + 1), tolerance);
-  const b = simplifyShape([...points.slice(far), first], tolerance);
-  const all = [...a.slice(0, -1), ...b.slice(0, -1)];
-  // Corners closer together than a fifth of the size are one corner (a hook at the start of a circle).
-  const size = Math.max(...points.map((p) => Math.hypot(p[0] - first[0], p[1] - first[1])));
-  return all.filter((p, i) => i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > size * .2).length;
-}
-function recognizePlannerShape(points: number[][], width: number, height: number): Mark | null {
-  if (points.length < 4 || width > 130 || height > 110) return null;
-  const first = points[0], last = points[points.length - 1];
-  const diag = Math.hypot(width, height);
-  if (diag < 14) return null;
-  // Quick circles are rarely shut: an end that comes back near the start (or passes it) counts as closed.
-  const closed = width >= 10 && height >= 10 && Math.hypot(last[0] - first[0], last[1] - first[1]) < diag * .45;
-  if (closed) {
-    // Roundness 4πA/P²: a circle is about 1, a square .79, a triangle .6. Corners tell a wobbly circle from a triangle.
-    let area = 0, peri = 0;
-    for (let i = 0; i < points.length; i += 1) {
-      const p = points[i], q = points[(i + 1) % points.length];
-      area += p[0] * q[1] - q[0] * p[1]; peri += Math.hypot(q[0] - p[0], q[1] - p[1]);
-    }
-    const round = peri > 0 ? (4 * Math.PI * Math.abs(area) / 2) / (peri * peri) : 0;
-    if (round < .28) return null;
-    const corners = cornersOf(points, Math.max(3, diag * .12));
-    if (corners === 3 && round < .82) return 'half'; // △
-    if (corners >= 4 && corners <= 5 && round < .86 && round >= .62) return 'no'; // □
-    if (round >= .6) return 'done'; // ○
-    if (corners <= 4) return 'half';
-    return null;
-  }
-  // A line or arrow drawn to the right means postpone. A slanted stroke is not one: it may be half of an X.
-  if (width >= 14 && height <= width * .55 && last[0] > first[0] + width * .5) return 'later';
-  return null;
-}
-
-/** Recognize a handwritten X made with two separate Pencil strokes inside one status box. */
-function recognizeCross(strokes: Stroke[]): boolean {
-  if (strokes.length !== 2) return false;
-  const segments = strokes.map((s) => {
-    const p = s.p;
-    if (p.length < 2) return null;
-    const a = p[0], b = p[p.length - 1];
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    const slope = Math.abs(dy / (dx || 0.001));
-    if (Math.abs(dx) < 8 || Math.abs(dy) < 8 || slope < .35 || slope > 2.8) return null;
-    return { a, b, dx, dy };
-  });
-  if (!segments[0] || !segments[1]) return false;
-  const [a, b] = segments as [{ a: number[]; b: number[]; dx: number; dy: number }, { a: number[]; b: number[]; dx: number; dy: number }];
-  const den = a.dx * b.dy - a.dy * b.dx;
-  if (Math.abs(den) < 1) return false;
-  const qx = b.a[0] - a.a[0], qy = b.a[1] - a.a[1];
-  const t = (qx * b.dy - qy * b.dx) / den;
-  const u = (qx * a.dy - qy * a.dx) / den;
-  if (t < .12 || t > .88 || u < .12 || u > .88) return false;
-  const all = strokes.flatMap((s) => s.p);
-  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-  return w >= 14 && h >= 14 && w <= 130 && h <= 110;
-}
-
 /* Paper with an ink layer ---------------------------------------------------------------- */
+const pathCache = new WeakMap<number[][], { scale: number; path: Path2D | null }>();
+/** A finished stroke's outline is worked out once per size and kept. */
+function cachedPath(s: Stroke, scale: number, flat: boolean) {
+  const hit = pathCache.get(s.p);
+  if (hit && hit.scale === scale) return hit.path;
+  const path = strokePath(s.p, s.w, scale, flat);
+  pathCache.set(s.p, { scale, path });
+  return path;
+}
 function strokePath(points: number[][], w: number, scale: number, flat = false) {
   const real = points.some((p) => p[2] != null && p[2] !== 50);
   // Pencil pressure only nudges the width (about ±25%), so small letters stay even and readable.
@@ -630,11 +571,12 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
   // Finished strokes are drawn once into a cached layer; while the pen moves only the live stroke is added on top,
   // so writing stays smooth however full the page gets.
   const cache = useRef<{ canvas: HTMLCanvasElement; key: unknown; w: number; h: number } | null>(null);
-  const paint = (ctx: CanvasRenderingContext2D, list: Stroke[], scale: number) => {
+  const paint = (ctx: CanvasRenderingContext2D, list: Stroke[], scale: number, fresh = false) => {
+    const pathOf = (s: Stroke, flat: boolean) => (fresh ? strokePath(s.p, s.w, scale, flat) : cachedPath(s, scale, flat));
     ctx.globalCompositeOperation = 'multiply';
-    for (const s of list) if (isMarker(s.c)) { const path = strokePath(s.p, s.w, scale, true); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
+    for (const s of list) if (isMarker(s.c)) { const path = pathOf(s, true); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
     ctx.globalCompositeOperation = 'source-over';
-    for (const s of list) if (!isMarker(s.c)) { const path = strokePath(s.p, s.w, scale); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
+    for (const s of list) if (!isMarker(s.c)) { const path = pathOf(s, false); if (path) { ctx.fillStyle = s.c; ctx.fill(path); } }
   };
   const draw = useCallback(() => {
     const el = wrap.current; const cv = canvas.current;
@@ -647,6 +589,12 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     const scale = w / 1000;
     const base = erasing.current ?? strokesRef.current;
     let c = cache.current;
+    const prev = c?.key as Stroke[] | undefined;
+    // One stroke added: draw just that one onto what is already there.
+    if (c && prev && c.w === W && c.h === H && base.length === prev.length + 1 && (prev.length === 0 || base[prev.length - 1] === prev[prev.length - 1]) && base[0] === (prev[0] ?? base[0])) {
+      const octx = c.canvas.getContext('2d');
+      if (octx) { octx.setTransform(dpr, 0, 0, dpr, 0, 0); paint(octx, [base[base.length - 1]], scale); c.key = base; }
+    }
     if (!c || c.key !== base || c.w !== W || c.h !== H) {
       const off = c?.canvas ?? document.createElement('canvas');
       off.width = W; off.height = H;
@@ -657,9 +605,13 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(c.canvas, 0, 0);
-    if (live.current) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paint(ctx, [live.current], scale); }
+    if (live.current) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paint(ctx, [live.current], scale, true); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // While the pen moves, the screen is redrawn once per frame however many points arrive.
+  const frame = useRef(0);
+  const drawSoon = useCallback(() => { if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; draw(); }); }, [draw]);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   useLayoutEffect(() => { draw(); }, [strokes, draw]);
   useEffect(() => {
     const el = wrap.current; if (!el) return;
@@ -677,8 +629,9 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     return () => { ro.disconnect(); el.removeEventListener('touchstart', stopStylus); el.removeEventListener('touchmove', stopStylus); };
   }, [draw]);
 
+  const rect = useRef<DOMRect | null>(null);
   const point = (e: { clientX: number; clientY: number; pointerType: string; pressure: number }) => {
-    const r = wrap.current!.getBoundingClientRect();
+    const r = rect.current ?? wrap.current!.getBoundingClientRect();
     const k = 1000 / r.width;
     return [Math.round((e.clientX - r.left) * k * 10) / 10, Math.round((e.clientY - r.top) * k * 10) / 10, e.pointerType === 'pen' ? Math.round((e.pressure || 0.5) * 100) : 50];
   };
@@ -686,7 +639,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     const src = erasing.current ?? strokesRef.current;
     const r = 14;
     const next = src.filter((s) => !s.p.some(([px, py]) => (px - x) ** 2 + (py - y) ** 2 < r * r));
-    if (next.length !== src.length) { erasing.current = next; draw(); }
+    if (next.length !== src.length) { erasing.current = next; drawSoon(); }
   };
   const rubbed = useRef(new Set<Element>());
   const eraseMark = (x: number, y: number) => {
@@ -710,6 +663,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
     if (e.pointerType !== 'pen' && !(p.fingerDraw || e.pointerType === 'mouse')) return;
     e.preventDefault();
     wrap.current?.setPointerCapture(e.pointerId);
+    rect.current = wrap.current?.getBoundingClientRect() ?? null;
     const pt = point(e);
     if (p.tool === 'eraser') { erasing.current = strokesRef.current; rubbed.current = new Set(); eraseAt(pt[0], pt[1]); eraseMark(e.clientX, e.clientY); return; }
     live.current = { c: p.color, w: p.size, p: [pt] };
@@ -733,15 +687,16 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
             const l = live.current; if (!l || l.p.length < 6) return;
             const f = l.p[0]; const e2 = l.p[l.p.length - 1];
             if (Math.hypot(e2[0] - f[0], e2[1] - f[1]) < 45) return;
-            l.p = [[f[0], f[1], 50], [e2[0], e2[1], 50]]; snapped.current = true; navigator.vibrate?.(8); draw();
+            l.p = [[f[0], f[1], 50], [e2[0], e2[1], 50]]; snapped.current = true; navigator.vibrate?.(8); drawSoon();
           }, 520);
         }
       }
     }
-    if (live.current) draw();
+    if (live.current) drawSoon();
   };
   const onUp = () => {
-    window.clearTimeout(holdTimer.current); anchor.current = null; snapped.current = false;
+    window.clearTimeout(holdTimer.current); anchor.current = null; snapped.current = false; rect.current = null;
+    cancelAnimationFrame(frame.current); frame.current = 0;
     if (live.current) {
       const s = live.current; live.current = null;
       if (s.p.length === 1) s.p.push([s.p[0][0] + 0.5, s.p[0][1] + 0.5, s.p[0][2]]);
@@ -749,14 +704,6 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
       const xs = points.map((v) => v[0]), ys = points.map((v) => v[1]);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
       const width = maxX - minX, height = maxY - minY;
-      // A handwritten tick is a compact two-part stroke: down to a low point, then up to the right.
-      let lowAt = 0;
-      for (let i = 1; i < ys.length; i += 1) if (ys[i] > ys[lowAt]) lowAt = i;
-      const tickShape = points.length >= 4 && width >= 7 && height >= 6 && width < 115 && height < 100
-        && lowAt >= 1 && lowAt < ys.length - 1
-        && xs[lowAt] > minX + width * .08 && xs[lowAt] < minX + width * .82
-        && ys[ys.length - 1] < ys[lowAt] - height * .2
-        && xs[xs.length - 1] > xs[lowAt];
       let target = statusTarget.current;
       statusTarget.current = null;
       // A mark started just outside its box (a circle begun at the edge) still belongs to the box under its middle.
@@ -768,7 +715,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
           target = (document.elementsFromPoint(cx, cy).map((el) => el.closest<HTMLButtonElement>('[data-mark-target]')).find(Boolean) ?? null);
         }
       }
-      let recognized = tickShape ? 'done' as Mark : recognizePlannerShape(points, width, height);
+      let recognized: Mark | null = target || (width < 130 && height < 110) ? classifyStroke(points) : null;
       let consumed = new Set<Stroke>();
       if (target && !recognized) {
         const page = wrap.current?.getBoundingClientRect();
@@ -780,7 +727,7 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
           const inside = (stroke: Stroke) => stroke.p.every(([x, y]) => x >= left && x <= right && y >= top && y <= bottom);
           const prior = strokesRef.current.filter(inside);
           const previous = prior[prior.length - 1];
-          if (previous && recognizeCross([previous, s])) {
+          if (previous && isCross(previous.p, s.p)) {
             recognized = 'no';
             consumed.add(previous);
           }
@@ -887,7 +834,7 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
   }, [qc, key, date, pushUndo, queue]);
   useEffect(() => { registerInk({ set: setInk, get: () => qc.getQueryData<Day>(key)?.ink?.left ?? [] }); }, [registerInk, setInk, qc, key]);
   const sched = useQuery({ queryKey: ['week', date, 1, true], queryFn: () => get<{ days: { blocks: SBlock[] }[] }>(`/api/schedule/week?from=${date}&days=1&external=1`), staleTime: 60_000 });
-  const blocks = sched.data?.days?.[0]?.blocks ?? [];
+  const blocks = sched.data?.days?.[0]?.blocks ?? NO_BLOCKS;
 
   if (!d) return <div className={`pl-page ${className}`}><div className="pl-sheet"><Skeleton h={500} /></div></div>;
   return (
@@ -897,7 +844,17 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
   );
 }
 
-function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl, dateColor, onDateColor, save }: {
+const NO_BLOCKS: SBlock[] = [];
+/** Writing on the page only changes its ink, so the sheet underneath is not drawn again for each stroke. */
+const DaySheet = memo(DaySheetInner, (a, b) => {
+  for (const k of Object.keys(a) as (keyof typeof a)[]) {
+    if (k === 'd' || k === 'onDateColor') continue;
+    if (a[k] !== b[k]) return false;
+  }
+  for (const k of Object.keys(a.d) as (keyof Day)[]) if (k !== 'ink' && a.d[k] !== b.d[k]) return false;
+  return true;
+});
+function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hls, hl, dateColor, onDateColor, save }: {
   d: Day; blocks: SBlock[]; date: string; today: string; typing: boolean; subjects: string[]; resetHour: number; hls: Hl[]; hl: Hl | null;
   dateColor: string; onDateColor: (x: number, y: number) => void; save: (b: Partial<Day>) => Promise<void>;
 }) {
@@ -907,7 +864,8 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
   const [memo, setMemo] = useState(d.reflection);
   const free = Math.max(0, LINES - d.tasks.length);
   const [lines, setLines] = useState<Line[]>(() => Array.from({ length: Math.max(free, d.lines.length) }, (_, i) => d.lines[i] ?? { text: '', mark: '' }));
-  const [cells, setCells] = useState(() => toCells(d.plan));
+  const [fine, setCells] = useState(() => toCells(d.plan));
+  const { boxes: cells, part: planPart } = useMemo(() => boxesOf(fine), [fine]);
   // Which row each task and free line sits on. Rows keep their order; a task that leaves closes its row,
   // and a new task takes the first blank row with no ink on it.
   const [order, setOrder] = useState<string[]>(() => d.row_order ?? []);
@@ -925,7 +883,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       if (!li || !page) return false;
       const pr = page.getBoundingClientRect(); const r = li.getBoundingClientRect(); const k = 1000 / pr.width;
       const x0 = (r.left - pr.left) * k, x1 = (r.right - pr.left) * k, y0 = (r.top - pr.top) * k, y1 = (r.bottom - pr.top) * k;
-      return (d.ink.left ?? []).some((st) => st.p.some((pt) => pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1));
+      return (qc.getQueryData<Day>(['planner', date])?.ink?.left ?? d.ink.left ?? []).some((st) => st.p.some((pt) => pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1));
     };
     // Rows whose task has gone are taken out, and an empty row with nothing written or drawn on it does not stay
     // between written rows: what is below moves up.
@@ -1022,10 +980,10 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     return `${t} ${from != null && from < x.page_to ? `${from}-${x.page_to}` : x.page_to}쪽`;
   };
   /* Timetable: highlighter cells (10 minutes each) and, underneath, what the study records say */
-  const { actual, actualInfo, actualCol } = useMemo(() => {
+  const { actual, actualInfo, actualCol, actualPart } = useMemo(() => {
     const m = new Map<number, string>(); const info = new Map<number, { id: string; title: string; tone: string }>();
     // Study done on a book (or task) that a task here is linked to is painted in that task's colour, a shade deeper.
-    const col = new Map<number, string>();
+    const col = new Map<number, string>(); const part = new Map<number, [number, number]>();
     for (const s of d.sessions) {
       const linked = d.tasks.find((t) => (s.task_id && t.id === s.task_id) || (s.material_id && t.material_id === s.material_id));
       const tc = linked?.id;
@@ -1034,15 +992,35 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
       const a = dayMinute(s.started_at, resetHour);
       let b = dayMinute(s.ended_at, resetHour);
       if (b < a) b += 1440;
-      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) if (Math.min(b, c + STEP) - Math.max(a, c) >= 5) { if (tc) col.set(c, tc); m.set(c, s.subject || '공부'); info.set(c, { id: `${s.title || s.subject || s.id}`, title: withRange(s) || '', tone: s.subject || '' }); }
+      // A box studied for only part of its ten minutes is coloured only that far.
+      for (let c = Math.floor(a / STEP) * STEP; c < b; c += STEP) {
+        const lo = Math.max(a, c), hi = Math.min(b, c + STEP);
+        if (hi - lo < 1) continue;
+        if (tc) col.set(c, tc); m.set(c, s.subject || '공부'); info.set(c, { id: `${s.title || s.subject || s.id}`, title: withRange(s) || '', tone: s.subject || '' });
+        const [l, r] = part.get(c) ?? [1, 0];
+        part.set(c, [Math.min(l, (lo - c) / STEP), Math.max(r, (hi - c) / STEP)]);
+      }
     }
-    return { actual: m, actualInfo: info, actualCol: col };
+    for (const [c, [l, r]] of part) if (l <= 0 && r >= 1) part.delete(c);
+    return { actual: m, actualInfo: info, actualCol: col, actualPart: part };
   }, [d.sessions, d.tasks, resetHour]);
-  const cellAt = (x: number, y: number) => { const v = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-m]')?.dataset.m; return v == null ? null : Number(v); };
+  // The minute under the pen: the box, and how far across it.
+  const cellAt = (x: number, y: number) => {
+    const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-m]');
+    if (!el?.dataset.m) return null;
+    const r = el.getBoundingClientRect();
+    return Number(el.dataset.m) + Math.max(0, Math.min(STEP - 1, Math.floor(((x - r.left) / (r.width || 1)) * STEP)));
+  };
   const paint = (m: number) => {
     if (!hl || !drag.current || drag.current.last === m) return;
+    const from = drag.current.last ?? m;
     drag.current.last = m;
-    setCells((prev) => { const n = new Map(prev); if (drag.current?.erase) n.delete(m); else n.set(m, hl.name); return n; });
+    const erase = drag.current.erase;
+    setCells((prev) => {
+      const n = new Map(prev);
+      for (let x = Math.min(from, m); x <= Math.max(from, m); x += 1) { if (erase) n.delete(x); else n.set(x, hl.name); }
+      return n;
+    });
   };
   const onDown = (e: React.PointerEvent) => {
     if (!hl) return;
@@ -1050,7 +1028,7 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     if (m == null) return;
     e.preventDefault(); e.stopPropagation();
     grid.current?.setPointerCapture(e.pointerId);
-    drag.current = { erase: cells.get(m) === hl.name, last: null };
+    drag.current = { erase: fine.get(m) === hl.name, last: null };
     navigator.vibrate?.(6);
     paint(m);
   };
@@ -1067,7 +1045,12 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
     const rub = (e: Event) => {
       const m = Number((e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m);
       if (!Number.isFinite(m)) return;
-      setCells((prev) => { if (!prev.has(m)) return prev; const n = new Map(prev); n.delete(m); window.clearTimeout(timer); timer = window.setTimeout(() => void save({ plan: toBlocks(n) }), 250); return n; });
+      setCells((prev) => {
+        let hit = false; const n = new Map(prev);
+        for (let x = m; x < m + STEP; x += 1) if (n.delete(x)) hit = true;
+        if (!hit) return prev;
+        window.clearTimeout(timer); timer = window.setTimeout(() => void save({ plan: toBlocks(n) }), 250); return n;
+      });
     };
     el.addEventListener('planner:erase-cell', rub);
     return () => { el.removeEventListener('planner:erase-cell', rub); };
@@ -1292,13 +1275,14 @@ function DaySheet({ d, blocks, date, today, typing, subjects, resetHour, hls, hl
                 <span className="pl-tt__cells" style={{ overflow: 'visible' }}>
                   {[0, 1, 2, 3, 4, 5].map((i) => {
                     const m = h + i * STEP; const a = actual.get(m); const p = cells.get(m) ?? a; const auto = !cells.has(m) && Boolean(a); const e = shown.get(m);
+                    const pp = p ? (cells.has(m) ? planPart.get(m) : actualPart.get(m)) : undefined; const dp = a ? actualPart.get(m) : undefined;
                     const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = !!e && (run > 0 || (!!e.meal && shown.get(m - STEP)?.id !== e.id));
                     const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
                     // The last piece may run past its boxes (to the end of the row) rather than be cut.
                     const boxed = (seg: { run: number; fs: number }) => ({ width: `${seg.run * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
                     return (
-                      <span key={m} data-m={m} className={`pl-tt__cell${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || shown.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || shown.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
-                        style={{ '--c': p ? (auto && linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 82%, #1c2440)` : colorOf(p)) : undefined, '--r': a ? (linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 60%, #1c2440)` : colorOf(a)) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
+                      <span key={m} data-m={m} className={`pl-tt__cell${pp ? ' is-part' : ''}${dp ? ' is-dpart' : ''}${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || shown.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || shown.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
+                        style={{ ...(pp ? { '--pl': `${pp[0] * 100}%`, '--pr': `${(1 - pp[1]) * 100}%` } : {}), ...(dp ? { '--dl': `${dp[0] * 100}%`, '--dr': `${(1 - dp[1]) * 100}%` } : {}), '--c': p ? (auto && linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 82%, #1c2440)` : colorOf(p)) : undefined, '--r': a ? (linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 60%, #1c2440)` : colorOf(a)) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
