@@ -121,6 +121,10 @@ const persister = isNativeApp
   ? (() => { try { return createSyncStoragePersister({ storage: window.localStorage, key: 'infotype.cache', throttleTime: 2000 }); } catch { return null; } })()
   : null;
 
+// No pinch zoom (Safari ignores user-scalable=no, so the gesture itself is stopped).
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
 if (!(window as { __infotypeFeed?: boolean }).__infotypeFeed) createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {persister ? (
