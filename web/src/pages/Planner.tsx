@@ -1,4 +1,4 @@
-import { classifyStroke, isCross } from '../lib/inkShapes';
+import { classifyStroke, isChevron, isCross } from '../lib/inkShapes';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStroke } from 'perfect-freehand';
@@ -716,8 +716,8 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
         }
       }
       let recognized: Mark | null = target || (width < 130 && height < 110) ? classifyStroke(points) : null;
-      let consumed = new Set<Stroke>();
-      if (target && !recognized) {
+      const consumed = new Set<Stroke>();
+      if (target) {
         const page = wrap.current?.getBoundingClientRect();
         const box = target.getBoundingClientRect();
         if (page && page.width > 0) {
@@ -727,10 +727,13 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
           const inside = (stroke: Stroke) => stroke.p.every(([x, y]) => x >= left && x <= right && y >= top && y <= bottom);
           const prior = strokesRef.current.filter(inside);
           const previous = prior[prior.length - 1];
-          if (previous && isCross(previous.p, s.p)) {
-            recognized = 'no';
-            consumed.add(previous);
-          }
+          if (!recognized && previous && isCross(previous.p, s.p)) recognized = 'no';
+          // A head drawn on its own before the shaft, or an earlier try, goes with the mark.
+          if (!recognized && previous && isChevron(previous.p) && classifyStroke([...previous.p, ...s.p]) === 'later') recognized = 'later';
+          // The head drawn after the shaft on a box that already shows the arrow just finishes it.
+          if (!recognized && target.dataset.mark === 'later' && isChevron(s.p)) { onInk(strokesRef.current.filter((x) => !prior.includes(x))); draw(); return; }
+          if (recognized && recognized === target.dataset.mark) { onInk(strokesRef.current.filter((x) => !prior.includes(x))); draw(); return; }
+          if (recognized) for (const st of prior) consumed.add(st);
         }
       }
       if (target && recognized) {
@@ -756,6 +759,14 @@ function Paper({ strokes, pen, onInk, className = '', children }: { strokes: Str
 /* Marks: circle, triangle, cross, arrow ---------------------------------------------------- */
 function MarkBox({ mark, onTap, onHandwritten, onErase, auto }: { mark: Mark; onTap?: () => void; onHandwritten?: (mark: Mark) => void; onErase?: () => void; auto?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
+  // Only a mark that has just changed is drawn in; rows that move or reload stay still.
+  const seen = useRef<Mark | null>(null);
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== mark && mark) setFresh(true);
+    seen.current = mark;
+    if (!mark) setFresh(false);
+  }, [mark]);
   useEffect(() => {
     const el = ref.current; if (!el || !onHandwritten) return;
     const handle = (event: Event) => onHandwritten((event as CustomEvent<{ mark: Mark }>).detail?.mark ?? 'done');
@@ -778,7 +789,8 @@ function MarkBox({ mark, onTap, onHandwritten, onErase, auto }: { mark: Mark; on
   );
   const label = { '': '표시 안 함', done: '했어요', half: '반만 했어요', no: '못 했어요', later: '미뤘어요' }[mark];
   if (!onTap) return <span className={`pl-mark is-${mark || 'none'}${auto ? ' is-auto' : ''}`} aria-label={label}>{icon}</span>;
-  return <button ref={ref} type="button" data-hit data-mark-target data-mark={mark || undefined} className={`pl-mark is-${mark || 'none'}`} aria-label={label} onClick={onTap}>{icon}</button>;
+  return <button ref={ref} type="button" data-hit data-mark-target data-mark={mark || undefined} className={`pl-mark is-${mark || 'none'}${fresh ? ' is-fresh' : ''}`} aria-label={label}
+    onClick={(e) => { if (e.detail > 1) return; onTap(); }}>{icon}</button>;
 }
 
 /* Left page: date, D-day, goal, to-do lines ------------------------------------------------ */
@@ -1264,7 +1276,7 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
                       : <MarkBox mark={r.mark}
                           onTap={r.mark === 'later' ? clearLine(r.i) : () => stepLine(r.i)}
                           onErase={clearLine(r.i)}
-                            onHandwritten={(mark) => { if (mark === 'done') completeLineFromInk(r.i); else if (mark === 'later') { const l = lines[r.i]; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />}
+                            onHandwritten={(mark) => { if (mark === 'done') completeLineFromInk(r.i); else if (mark === 'later') { const l = lines[r.i]; if (l.mark === 'later') return; if (l.taskId) void undoPostpone(l.taskId, r.i); else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } } else { const next = lines.map((x, j) => j === r.i ? { ...x, mark } : x); setLines(next); void save({ lines: next }); } }} />}
                   </li>
                 );
               });
@@ -1285,15 +1297,18 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
                     const at = e ? labelAt.get(m) : undefined; const run = at?.run ?? 0; const startsHere = !!e && (run > 0 || (!!e.meal && shown.get(m - STEP)?.id !== e.id));
                     const st = e ? undefined : studiedAt.get(m); const sInfo = st ? studied.get(m) : undefined;
                     // The last piece may run past its boxes (to the end of the row) rather than be cut.
-                    const boxed = (seg: { run: number; fs: number }) => ({ width: `${seg.run * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
+                    const boxed = (seg: { run: number; fs: number }, off = 0) => ({ left: `${off * 100}%`, width: `${(seg.run - off) * 100}%`, ...(seg.fs ? { '--fs': `${seg.fs}cqw` } : {}) }) as React.CSSProperties;
+                    // A name starts where its class (or study) really starts inside the box.
+                    const eOff = e && e.lo > m ? Math.min(0.9, (e.lo - m) / STEP) : 0;
+                    const sOff = st ? Math.min(0.9, actualPart.get(m)?.[0] ?? 0) : 0;
                     return (
                       <span key={m} data-m={m} className={`pl-tt__cell${pp ? ' is-part' : ''}${dp ? ' is-dpart' : ''}${ep && !p ? ' is-epart' : ''}${p ? ' on' : ''}${auto ? ' is-auto' : ''}${auto && linkedTone(m) ? ' is-linked' : ''}${p && (i === 0 || (cells.get(m - STEP) ?? actual.get(m - STEP)) !== p) ? ' p-s' : ''}${p && (i === 5 || (cells.get(m + STEP) ?? actual.get(m + STEP)) !== p) ? ' p-e' : ''}${a ? ' done' : ''}${a && (i === 0 || actual.get(m - STEP) !== a) ? ' d-s' : ''}${a && (i === 5 || actual.get(m + STEP) !== a) ? ' d-e' : ''}${e ? (e.meal ? ' is-meal' : ' is-ev') : ''}${e && !e.meal && (i === 0 || shown.get(m - STEP)?.id !== e.id) ? ' e-s' : ''}${e && !e.meal && (i === 5 || shown.get(m + STEP)?.id !== e.id) ? ' e-e' : ''}`}
                         style={{ ...(ep ? { '--el': `${ep[0] * 100}%`, '--er': `${(1 - ep[1]) * 100}%` } : {}), ...(pp ? { '--pl': `${pp[0] * 100}%`, '--pr': `${(1 - pp[1]) * 100}%` } : {}), ...(dp ? { '--dl': `${dp[0] * 100}%`, '--dr': `${(1 - dp[1]) * 100}%` } : {}), '--c': p ? (auto && linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 82%, #1c2440)` : colorOf(p)) : undefined, '--r': a ? (linkedTone(m) ? `color-mix(in srgb, ${linkedTone(m)} 60%, #1c2440)` : colorOf(a)) : undefined, '--e': e && !e.meal ? e.col ?? shade(colorOf(e.tone), e.nth) : undefined, position: 'relative', overflow: 'visible', zIndex: startsHere || st ? 20 : 1 } as React.CSSProperties}
                         title={[e?.title, p, a && `기록 ${a}`].filter(Boolean).join(' · ') || undefined}>
                         {startsHere && e && (e.meal
                           ? <span className="pl-tt__meal" style={{ width: `${run * 100}%` }} aria-label={e.title}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9.5" /><path d="M9 7v4.5M7.5 7v3a1.5 1.5 0 003 0V7M9 11.5V17M15 7c-1.2 0-1.8 1.6-1.8 3.5S14 13 15 13m0-6v10" /></svg><i /></span>
-                          : at && <span className={`pl-tt__label${at.small ? ' is-small' : ''}${at.fs ? ' is-wrap' : ''}`} style={boxed(at)} title={e.title}>{at.text}</span>)}
-                        {st && <span className={`pl-tt__label${st.small ? ' is-small' : ''}${st.fs ? ' is-wrap' : ''}`} style={boxed(st)} title={sInfo?.title}>{st.text}</span>}
+                          : at && <span className={`pl-tt__label${at.small ? ' is-small' : ''}${at.fs ? ' is-wrap' : ''}`} style={boxed(at, eOff)} title={e.title}>{at.text}</span>)}
+                        {st && <span className={`pl-tt__label${st.small ? ' is-small' : ''}${st.fs ? ' is-wrap' : ''}`} style={boxed(st, sOff)} title={sInfo?.title}>{st.text}</span>}
                       </span>
                     );
                   })}

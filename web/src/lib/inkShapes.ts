@@ -153,12 +153,28 @@ function arrow(p: P[]) {
   if (tip < p.length * 0.3) return false;
   const a = p[0], t = p[tip];
   const dx = t[0] - a[0], dy = Math.abs(t[1] - a[1]);
-  if (dx < 14 || dy > dx * 0.38) return false;
+  // up and to the right may lean more; down and to the right is kept flat, as that is how an X starts
+  if (dx < 10 || dy > dx * (t[1] < a[1] ? 0.5 : 0.38)) return false;
   const shaft = p.slice(0, tip + 1);
   if (pathLen(shaft) > dx * 1.25 + 4) return false;
   // whatever follows the tip (the head) stays near it
   for (let i = tip; i < p.length; i++) if (dist(p[i], t) > dx * 0.6) return false;
   return true;
+}
+
+/** › on its own: two legs meeting at a point on the right. */
+export function isChevron(points: number[][]) {
+  if (points.length < 3) return false;
+  const p = resample(points, 32);
+  const b = box(p);
+  if (b.w < 5 || b.h < 7 || b.w > 90 || b.h > 90) return false;
+  let tip = 0;
+  for (let i = 1; i < p.length; i++) if (p[i][0] > p[tip][0]) tip = i;
+  if (tip < 6 || tip > p.length - 7) return false;
+  const a = p[0], t = p[tip], e = p[p.length - 1];
+  if (a[0] > t[0] - b.w * 0.5 || e[0] > t[0] - b.w * 0.5) return false;
+  if (!((a[1] < t[1] && e[1] > t[1]) || (a[1] > t[1] && e[1] < t[1]))) return false;
+  return pathLen(p.slice(0, tip + 1)) < dist(a, t) * 1.4 + 3 && pathLen(p.slice(tip)) < dist(t, e) * 1.4 + 3;
 }
 
 /** The mark one stroke makes, or null when it is ordinary writing. */

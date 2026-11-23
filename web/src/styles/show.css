@@ -2794,7 +2794,7 @@ html body .schedule-page .tt-cell .plus {
 @media (prefers-reduced-motion: reduce) { .pl-cap__n { animation: none; } }
 
 /* A status mark is drawn in, like a pen stroke. */
-.pl-mark svg > * { stroke-dasharray: 1; animation: plInk .3s cubic-bezier(.4, 0, .2, 1) both; }
+.pl-mark.is-fresh svg > * { stroke-dasharray: 1; animation: plInk .3s cubic-bezier(.4, 0, .2, 1) both; }
 @keyframes plInk { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .pl-tasks li .pl-task__text, .pl-tasks li .pl-task__text mark { transition: opacity .25s ease, color .25s ease, background-color .25s ease; }
 
@@ -3199,3 +3199,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .pl-tt__cell.on.is-part::before { left: var(--pl, 0) !important; right: var(--pr, 0) !important; top: 0 !important; bottom: 0 !important; }
 .pl-tt__cell.done.is-dpart::after { left: var(--dl, 0); right: var(--dr, 0); }
 .pl-tt__cell.is-ev.is-epart::before { left: var(--el, 0) !important; right: var(--er, 0) !important; top: 0 !important; bottom: 0 !important; }
+
+/* A tap on a status box gives no jump; the mark itself shows the change. */
+html body .pl-mark:active { transform: none; }
