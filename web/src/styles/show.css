@@ -3188,3 +3188,9 @@ html body .rec-days { display: flex; gap: 4px; flex-wrap: wrap; min-width: 42px;
 html body .rec-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 html body .rec-week .chip { min-width: 0; justify-content: center; padding: 6px 0; }
 html body .rec-time { display: grid; grid-template-columns: 28px 1fr auto 1fr; gap: 8px; align-items: center; }
+
+/* No zooming in on a field when it is tapped, and no double-tap zoom. */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+@media (pointer: coarse) {
+  html body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), html body select, html body textarea { font-size: max(16px, 1em); }
+}
