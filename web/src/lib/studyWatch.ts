@@ -21,7 +21,7 @@ const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 3, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 1.5, bowed: 25, pauseAway: 45, pauseAsleep: 15, pausePhone: 30, back: 3 };
+const T = { away: 6, drowsy: 2.5, asleep: 12, phone: 1, looking: 4, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 3 };
 
 type Conn = { start: number; end: number }[];
 let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[] }> | null = null;
@@ -47,6 +47,29 @@ function loadModels() {
     models.catch(() => { models = null; });
   }
   return models;
+}
+
+/** The front camera, opened once and kept: the pad page opens it on arrival so a sitting starts with no asking and no wait. */
+let camera: Promise<MediaStream> | null = null;
+export function openCamera() {
+  const live = (st: MediaStream) => st.getVideoTracks().some((t) => t.readyState === 'live');
+  if (camera) {
+    camera = camera.then((st) => (live(st) ? st : fresh())).catch(() => fresh());
+    return camera;
+  }
+  camera = fresh();
+  return camera;
+  function fresh() {
+    const p = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } }, audio: false });
+    p.catch(() => { camera = null; });
+    return p;
+  }
+}
+/** Ask for the camera and get the analysis ready ahead of time. */
+export function primeWatch() {
+  if (!navigator.mediaDevices?.getUserMedia) return;
+  void openCamera().catch(() => undefined);
+  void loadModels().catch(() => undefined);
 }
 
 let audio: AudioContext | null = null;
@@ -242,19 +265,22 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // blinks and yawns
       // eyelids drop when reading down at the desk: that is not dozing
       const readingDown = p && base ? p.pitch - base.pitch > 0.07 : false;
-      const shut = eyes > 0.45 && !readingDown;
+      const shut = eyes > 0.5 && !readingDown;
       if (shut && !blinkShut) blinks++;
       blinkShut = shut;
       if (jaw > 0.55) { if (!jawSince) jawSince = now; } else { if (jawSince && now - jawSince > 1200) s.yawns++; jawSince = 0; }
       eyesShutSince = faces && shut ? eyesShutSince || now : 0;
       // looking well off to the side (or up), compared with how you usually sit; looking down at the desk is fine
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.11 || base.pitch - p.pitch > 0.07 : false;
+      // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
+      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.17 : false;
+      // the usual posture follows slow changes in how you sit
+      if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
       if (faces) { lookingSince = off ? lookingSince || now : 0; lastOff = off; }
       // the face just vanished while turned away: still looking away (not bowed over the book)
       else if (!lastOff) lookingSince = 0;
 
       bowedSince = faces ? 0 : bowedSince || now;
-      slip = off || shut || phoneHits.length > 0 || (jaw > 0.55);
+      slip = phoneHits.length >= 2 || (shut && now - eyesShutSince > 1000);
       let next: WatchState;
       const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 1500;
       // a second face is someone checking in, not a distraction: the first face is still read as usual
@@ -264,7 +290,6 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       else if (!faces && now - lastPerson >= T.away * 1000) next = 'away';
       else if (!faces && lookingSince && now - lookingSince >= T.looking * 1000) next = 'looking';
       // head down with no face for a long stretch is not taken on trust
-      else if (!faces && bowedSince && now - bowedSince >= T.bowed * 1000) next = 'looking';
       else if (!faces) next = now - lastFace < 800 ? current : current === 'away' ? 'away' : 'down';
       else if (lookingSince && now - lookingSince >= T.looking * 1000) next = 'looking';
       else next = 'focus';
@@ -275,7 +300,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         setStats({ ...s });
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
-        const dir = !p || !base ? '' : dy > 0.14 ? '왼쪽' : dy < -0.14 ? '오른쪽' : dp < -0.09 ? '위' : dp > 0.07 ? '아래' : '정면';
+        const dir = !p || !base ? '' : dy > 0.17 ? '왼쪽' : dy < -0.17 ? '오른쪽' : dp < -0.09 ? '위' : dp > 0.07 ? '아래' : '정면';
         setLive({ face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
       }
     };
@@ -285,13 +310,13 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       try {
         if (!navigator.mediaDevices?.getUserMedia) { setState('nocam'); return; }
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } }, audio: false });
+          stream = await openCamera();
         } catch (e) {
           const name = (e as { name?: string }).name;
           setState(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'nocam');
           return;
         }
-        if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
+        if (stopped) return;
         video.srcObject = stream;
         await video.play().catch(() => undefined);
         const m = await loadModels();
@@ -301,7 +326,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         await new Promise<void>((ok) => { const t0 = performance.now(); const wait = () => { if (stopped || video.readyState >= 2 || performance.now() - t0 > 6000) ok(); else setTimeout(wait, 150); }; wait(); });
         if (stopped) return;
         if (video.readyState < 2) { setState('stuck'); return; }
-        current = 'calibrating'; since = performance.now(); lastTick = since; setState('calibrating');
+        // no setting-up wait: it counts from the start and learns the usual posture as it goes
+        current = 'focus'; since = performance.now(); lastTick = since; lastFace = lastPerson = since; setState('focus');
         raf = requestAnimationFrame(frame);
       } catch {
         setState('error');
@@ -317,7 +343,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // close the state that was running into the log
       const sec = Math.round((performance.now() - since) / 1000);
       if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'other'].includes(current) && sec >= 1) s.events.push({ at: Date.now() - sec * 1000, kind: current as WatchEvent['kind'], sec });
-      stream?.getTracks().forEach((t) => t.stop());
+      video.srcObject = null;
       video.remove();
       flash.remove();
       setStats({ ...s });

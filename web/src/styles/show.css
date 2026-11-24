@@ -3270,3 +3270,11 @@ html body .faceid-phone { stroke-width: 3.5 !important; animation: faceidBlink .
 @media (prefers-reduced-motion: reduce) { html body .faceid *, html body .faceid { animation: none !important; } }
 html body .focus-mode .faceid.is-ok { --fc: #fff; }
 html body .focus-mode .faceid.is-scan { --fc: rgba(255, 255, 255, .6); }
+
+/* Watch panel: just the mark and a word */
+html body .watch-panel { display: flex !important; flex-direction: column; align-items: center; gap: 6px; padding: 14px; text-align: center; }
+html body .watch-word { display: flex; align-items: center; gap: 10px; }
+html body .watch-word b { font-size: 17px; font-weight: 650; color: #ff3b30; }
+html body .watch-panel.is-focus .watch-word b { color: #2f6fec; }
+html body .watch-panel.is-loading .watch-word b { color: var(--text-2, #8e8e93); }
+html body .focus-mode .watch-panel.is-focus .watch-word b { color: #fff; }
