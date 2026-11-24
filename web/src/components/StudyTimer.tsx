@@ -4,7 +4,7 @@ import { Play, Square, X } from 'lucide-react';
 import { get, post } from '../lib/api';
 import type { Task } from '../lib/types';
 import { addDays, durationLabel, todayKST } from '../lib/format';
-import { clock, setStudyTimer, useStudyTimer } from '../lib/studyTimer';
+import { activeMs, clock, getStudyTimer, pauseStudyTimer, setStudyTimer, useStudyTimer } from '../lib/studyTimer';
 import { useSession } from '../lib/session';
 import { Dialog, useAction } from './ui';
 import { FocusMode } from './FocusMode';
@@ -25,13 +25,16 @@ export function StudyTimerBar() {
   // Starting from 공부 기록 goes straight to the black focus screen (the camera keeps watch there too).
   const [full, setFull] = useState(false);
   useEffect(() => { if (t && Date.now() - t.start < 5000) setFull(true); if (!t) setFull(false); }, [t?.start]); // eslint-disable-line react-hooks/exhaustive-deps
-  const watch = useStudyWatch(Boolean(t) && watchesHere(), { autoPause: false });
+  // the clock runs only while focused: the camera pauses it and starts it again
+  const watch = useStudyWatch(Boolean(t) && watchesHere(), { onPause: pauseStudyTimer, isPaused: () => Boolean(getStudyTimer()?.pausedAt) });
   if (!t) return null;
-  const ms = now - t.start;
+  const ms = activeMs(t, now);
   const stop = async () => {
     const end = Date.now();
-    if (end - t.start < 60_000) { setStudyTimer(null); run(async () => true, '1분이 안 돼서 기록하지 않았어요.'); return; }
-    const ok = await run(() => post('/api/study/sessions', { subject: t.subject, task_id: t.taskId, started_at: new Date(t.start).toISOString(), ended_at: new Date(end).toISOString(), mode: 'stopwatch' }), `${durationLabel(Math.round((end - t.start) / 60000))} 기록했어요.`);
+    const spent = activeMs(getStudyTimer() ?? t, end);
+    if (spent < 60_000) { setStudyTimer(null); run(async () => true, '1분이 안 돼서 기록하지 않았어요.'); return; }
+    // only the time actually studied is recorded (pauses are left out)
+    const ok = await run(() => post('/api/study/sessions', { subject: t.subject, task_id: t.taskId, started_at: new Date(end - spent).toISOString(), ended_at: new Date(end).toISOString(), mode: 'stopwatch' }), `${durationLabel(Math.round(spent / 60000))} 기록했어요.`);
     if (ok) {
       setStudyTimer(null);
       for (const k of ['study', 'dashboard', 'planner']) void qc.invalidateQueries({ queryKey: [k] });
@@ -46,6 +49,7 @@ export function StudyTimerBar() {
       <button className="study-bar__drop" onClick={() => setStudyTimer(null)} aria-label="기록하지 않고 끄기"><X /></button>
       {full && (
         <FocusMode title={t.title || t.subject || '공부'} startedAt={new Date(t.start).toISOString()} onClose={() => setFull(false)}
+          pausedAt={t.pausedAt ? new Date(t.pausedAt).toISOString() : null} pausedSeconds={Math.round((t.pausedMs ?? 0) / 1000)} onPause={() => pauseStudyTimer(!t.pausedAt)}
           onFinish={() => { setFull(false); void stop(); }}
           below={watch.state !== 'off' ? <WatchPanel state={watch.state} stats={watch.stats} live={watch.live} onRetry={watch.retry} /> : null} />
       )}

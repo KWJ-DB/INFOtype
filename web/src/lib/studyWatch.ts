@@ -21,7 +21,7 @@ const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 5, drowsy: 2, asleep: 10, phone: 0.8, looking: 3, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 3 };
+const T = { away: 5, drowsy: 2, asleep: 10, phone: 0.8, looking: 2, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1.5 };
 
 type Conn = { start: number; end: number }[];
 let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[] }> | null = null;
@@ -186,12 +186,12 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         if (current === 'phone') s.phone += dt;
         if (current === 'looking') s.looking += dt;
       }
-      const inState = (now - since) / 1000;
       if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
       if ((current === 'phone' || current === 'looking') && o.sound !== false && now - nudgeAt > 6000) { nudgeAt = now; chime('nudge'); }
       // pause when it has gone on too long; resume when back at it
       if (o.autoPause !== false && o.onPause && !paused) {
-        if ((current === 'away' && inState >= T.pauseAway) || (current === 'asleep' && inState >= T.pauseAsleep - T.asleep) || (current === 'phone' && inState >= T.pausePhone)) {
+        // the clock runs only while focused: anything else pauses it at once
+        if (['away', 'drowsy', 'asleep', 'phone', 'looking'].includes(current)) {
           pausedByMe = true; s.autoPauses++; o.onPause(true);
         }
       }
@@ -199,7 +199,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         if (!backSince) backSince = now;
         if (now - backSince >= T.back * 1000) { pausedByMe = false; backSince = 0; if (paused) o.onPause?.(false); }
       } else backSince = 0;
-      if (pausedByMe && !paused && current !== 'away' && current !== 'asleep' && current !== 'phone') pausedByMe = false;
+
       const mins = s.seconds / 60;
       s.blinksPerMin = mins > 0.5 ? Math.round(blinks / mins) : 0;
       s.score = s.seconds >= 60 ? Math.round((s.focused / s.seconds) * 100) : null;
@@ -283,7 +283,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // looking well off to the side (or up), compared with how you usually sit; looking down at the desk is fine
       // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
       // well to the side, or right up (above the pad); pad and book are both fine
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.15 || base.pitch - p.pitch > 0.14 : false;
+      // aside is strict; down (the book) is free
+      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.12 || base.pitch - p.pitch > 0.12 : false;
       // the usual posture follows slow changes in how you sit
       if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
       if (faces) { lookingSince = off ? lookingSince || now : 0; lastOff = off; }
@@ -311,7 +312,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         setStats({ ...s });
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
-        const dir = !p || !base ? '' : dy > 0.15 ? '왼쪽' : dy < -0.15 ? '오른쪽' : dp < -0.14 ? '위' : dp > 0.07 ? '아래' : '정면';
+        const dir = !p || !base ? '' : dy > 0.12 ? '왼쪽' : dy < -0.12 ? '오른쪽' : dp < -0.12 ? '위' : dp > 0.07 ? '아래' : '정면';
         setLive({ face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
       }
     };

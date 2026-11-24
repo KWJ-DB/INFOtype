@@ -1,7 +1,16 @@
 import { useSyncExternalStore } from 'react';
 
 /** The study stopwatch that keeps running while I move around the site (and across reloads). */
-export type StudyTimer = { start: number; subject: string; taskId: string | null; title: string };
+export type StudyTimer = { start: number; subject: string; taskId: string | null; title: string; pausedAt?: number | null; pausedMs?: number };
+export const getStudyTimer = () => cache;
+/** Time actually studied (pauses taken out). */
+export const activeMs = (t: StudyTimer, now = Date.now()) => (t.pausedAt ?? now) - t.start - (t.pausedMs ?? 0);
+/** Pause or resume the stopwatch. */
+export function pauseStudyTimer(paused: boolean) {
+  const t = cache;
+  if (!t || Boolean(t.pausedAt) === paused) return;
+  setStudyTimer(paused ? { ...t, pausedAt: Date.now() } : { ...t, pausedAt: null, pausedMs: (t.pausedMs ?? 0) + (Date.now() - (t.pausedAt ?? Date.now())) });
+}
 
 const KEY = 'study.timer';
 const EVENT = 'study-timer';

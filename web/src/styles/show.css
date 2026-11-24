@@ -3287,3 +3287,7 @@ html body .focus-mode .watch-panel.is-scan { --fc: rgba(255, 255, 255, .55); --f
 @media (prefers-reduced-motion: reduce) { html body .faceid, html body .faceid *, html body .watch-cap i { animation: none !important; } }
 html body .focus-mode .watch-panel { background: none !important; width: auto !important; padding: 0 !important; }
 button.study-bar__name { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+
+/* Face ID mark sits on its own: no frosted tile behind it */
+html body .watch-tile, html body .focus-mode .watch-tile, html body .watch-panel.is-bad .watch-tile { background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
+:root .watch-tile { background: none !important; box-shadow: none !important; }
