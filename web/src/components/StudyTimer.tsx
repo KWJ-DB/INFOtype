@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, Square, X } from 'lucide-react';
-import { post } from '../lib/api';
-import { durationLabel } from '../lib/format';
+import { get, post } from '../lib/api';
+import type { Task } from '../lib/types';
+import { addDays, durationLabel, todayKST } from '../lib/format';
 import { clock, setStudyTimer, useStudyTimer } from '../lib/studyTimer';
 import { useSession } from '../lib/session';
 import { Dialog, useAction } from './ui';
@@ -49,9 +50,32 @@ export function StartStudyDialog({ onClose }: { onClose: () => void }) {
   const { settings } = useSession();
   const [subject, setSubject] = useState('');
   const go = (s: string) => { startStudy(s.trim()); onClose(); };
+  // Today's to-dos (and ones left over from the last few days) can be picked to study for.
+  const today = todayKST();
+  const tasks = useQuery({ queryKey: ['tasks', 'study-pick', today], queryFn: () => get<Task[]>(`/api/tasks?from=${addDays(today, -7)}&to=${today}&open=1`) });
+  const open = (tasks.data ?? []).filter((t) => !t.completed && !/ 숙제 없음$/.test(t.title)).sort((a, b) => (a.due_date === b.due_date ? 0 : a.due_date > b.due_date ? -1 : 1)).slice(0, 12);
+  const subjectOf = (t: Task) => settings.subjects.find((s) => s === t.category) ?? settings.subjects.find((s) => t.title.includes(s)) ?? t.category ?? '';
+  const pick = (t: Task) => { startStudy(subjectOf(t), t.title, t.id); onClose(); };
   return (
     <Dialog title="공부 시작" onClose={onClose}>
       <div className="stack">
+        {open.length > 0 && (
+          <div className="study-pick">
+            <span className="study-pick__h">할 일</span>
+            <div className="list">
+              {open.map((t) => (
+                <button key={t.id} type="button" className="list-row" onClick={() => pick(t)}>
+                  <Play size={16} />
+                  <div className="grow">
+                    <div className="title">{t.title}</div>
+                    <div className="meta">{[subjectOf(t), t.due_date !== today ? `${Number(t.due_date.slice(5, 7))}/${Number(t.due_date.slice(8, 10))}` : ''].filter(Boolean).join(' · ')}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <span className="study-pick__h">과목</span>
         <div className="study-subjects">
           {settings.subjects.map((s) => <button key={s} type="button" className="btn" onClick={() => go(s)}>{s}</button>)}
         </div>
