@@ -69,7 +69,7 @@ export function StartStudyDialog({ onClose }: { onClose: () => void }) {
   // Today's to-dos (and ones left over from the last few days) can be picked to study for.
   const today = todayKST();
   const tasks = useQuery({ queryKey: ['tasks', 'study-pick', today], queryFn: () => get<Task[]>(`/api/tasks?from=${addDays(today, -7)}&to=${today}&open=1`) });
-  const open = (tasks.data ?? []).filter((t) => !t.completed && !/ 숙제 없음$/.test(t.title)).sort((a, b) => (a.due_date === b.due_date ? 0 : a.due_date > b.due_date ? -1 : 1)).slice(0, 12);
+  const open = (tasks.data ?? []).filter((t) => !t.completed && !/ 숙제 없음$/.test(t.title)).sort((a, b) => (a.due_date === b.due_date ? 0 : a.due_date > b.due_date ? -1 : 1)).slice(0, 30);
   const subjectOf = (t: Task) => settings.subjects.find((s) => s === t.category) ?? settings.subjects.find((s) => t.title.includes(s)) ?? t.category ?? '';
   const pick = (t: Task) => { startStudy(subjectOf(t), t.title, t.id); onClose(); };
   return (
@@ -77,7 +77,6 @@ export function StartStudyDialog({ onClose }: { onClose: () => void }) {
       <div className="stack">
         {open.length > 0 && (
           <div className="study-pick">
-            <span className="study-pick__h">할 일</span>
             <div className="list">
               {open.map((t) => (
                 <button key={t.id} type="button" className="list-row" onClick={() => pick(t)}>
@@ -91,12 +90,9 @@ export function StartStudyDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         )}
-        <span className="study-pick__h">과목</span>
-        <div className="study-subjects">
-          {settings.subjects.map((s) => <button key={s} type="button" className="btn" onClick={() => go(s)}>{s}</button>)}
-        </div>
+        {!open.length && !tasks.isLoading && <p className="muted small">오늘 할 일이 없어요.</p>}
         <form className="adjust-time" onSubmit={(e) => { e.preventDefault(); if (subject.trim()) go(subject); }}>
-          <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="다른 과목" maxLength={40} aria-label="과목" />
+          <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="다른 공부" maxLength={40} aria-label="다른 공부" />
           <button className="btn btn-primary" disabled={!subject.trim()}><Play /> 시작</button>
         </form>
       </div>
