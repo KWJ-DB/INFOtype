@@ -1,4 +1,4 @@
-import { chime, useStudyWatch, watchLabel, watchSummary, type WatchReport } from '../lib/studyWatch';
+import { useStudyWatch, watchLabel, watchSummary, type WatchReport } from '../lib/studyWatch';
 import { BookOmr, type AnswerData, type AnswerMark } from '../components/BookOmr';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchField } from 'glisse';
@@ -527,14 +527,14 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   // Leaving for another app pauses it, and coming back resumes what that pause stopped.
   useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p), () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at));
   // The front camera keeps an eye on the sitting (nothing is shown or sent; only the numbers are kept with it).
-  const [watchOn, setWatchOn] = useState(() => { try { return localStorage.getItem('infotype.watch') === '1'; } catch { return false; } });
-  const toggleWatch = () => { const v = !watchOn; setWatchOn(v); try { localStorage.setItem('infotype.watch', v ? '1' : '0'); } catch { /* private */ } if (v) chime('nudge'); };
+  // Always on while a sitting runs on the pad (a phone lies face down instead).
+  const watchOn = useMemo(() => !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches, []);
   const watch = useStudyWatch(watchOn, {
     autoPause: !exam,
     onPause: (p) => setPauseNow(qc, active, (x) => client.pause(x), p),
     isPaused: () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at),
   });
-  const watchLine = watchOn ? (
+  const watchLine = watch.state !== 'error' && watch.state !== 'off' ? (
     <p className={`watch-line is-${watch.state}`} aria-live="polite">
       <span className="watch-dot" />
       <b>{watchLabel[watch.state]}</b>
@@ -642,9 +642,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       {submitOmr}
       {omr && <Dialog title={`${active.title} 채점`} onClose={() => setOmr(false)}><BookOmr api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} /></Dialog>}
       {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
-      <button className={`btn btn-block run-watch${watchOn ? ' is-on' : ''}`} onClick={toggleWatch}>{watchOn ? '카메라 감시 끄기' : '카메라로 집중 감시'}</button>
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}
-      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} below={watchLine} tools={<button type="button" className={watchOn ? 'on' : ''} onClick={toggleWatch}>{watchOn ? '카메라 감시 끄기' : '카메라 감시'}</button>} />}
+      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} below={watchLine} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {finishUI}

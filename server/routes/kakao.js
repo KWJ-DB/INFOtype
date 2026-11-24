@@ -42,10 +42,10 @@ kakaoCallback.get('/kakao/callback', async (req, res) => {
   res.redirect('/settings/connections?connected=kakao');
 });
 
-async function accessToken(/** @type {string} */ userId) {
+async function accessToken(/** @type {string} */ userId, force = false) {
   let tokens = await getIntegration(userId, 'kakao');
   if (!tokens) throw badRequest('카카오톡을 먼저 연결해 주세요.');
-  if (tokens.expires_at && tokens.expires_at < Date.now() + 60_000 && tokens.refresh_token) {
+  if ((force || (tokens.expires_at && tokens.expires_at < Date.now() + 60_000)) && tokens.refresh_token) {
     const params = { grant_type: 'refresh_token', client_id: config.kakao.restKey, refresh_token: tokens.refresh_token, ...(config.kakao.clientSecret ? { client_secret: config.kakao.clientSecret } : {}) };
     const r = await fetch('https://kauth.kakao.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
     if (r.ok) {
@@ -72,6 +72,21 @@ export function memoLink(/** @type {string | undefined} */ path) {
 /** Kakao's default text template holds at most 200 characters, so longer texts go out as several messages. */
 export const KAKAO_TEXT_MAX = 200;
 export function splitForKakao(/** @type {string} */ text, max = KAKAO_TEXT_MAX - 10) {
+  // Whole sections (a heading with its lines) stay together whenever they fit.
+  const sections = String(text).split(/\n{2,}/);
+  if (sections.every((x) => x.length <= max)) {
+    /** @type {string[]} */
+    const packed = [];
+    for (const sec of sections) {
+      const last = packed[packed.length - 1];
+      if (last != null && last.length + 2 + sec.length <= max) packed[packed.length - 1] = `${last}\n\n${sec}`;
+      else packed.push(sec);
+    }
+    return packed;
+  }
+  return splitLines(text, max);
+}
+function splitLines(/** @type {string} */ text, /** @type {number} */ max) {
   /** @type {string[]} */
   const out = [];
   let cur = '';
@@ -94,22 +109,30 @@ export function splitForKakao(/** @type {string} */ text, max = KAKAO_TEXT_MAX -
  * (The site domain must be registered in the Kakao app: 플랫폼 → Web.)
  */
 export async function sendKakaoMemo(/** @type {string} */ userId, /** @type {string} */ text, /** @type {string | undefined} */ path = '/') {
-  const token = await accessToken(userId);
+  let token = await accessToken(userId);
   const url = memoLink(path);
   // Every part carries the same "open" button, so nothing has to be pressed to read on.
   for (const part of splitForKakao(text)) {
     const template = { object_type: 'text', text: part, link: { web_url: url, mobile_web_url: url }, button_title: 'INFOtype 열기' };
-    const r = await fetch('https://kapi.kakao.com/v2/api/talk/memo/default/send', {
+    const send = () => fetch('https://kapi.kakao.com/v2/api/talk/memo/default/send', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
       body: new URLSearchParams({ template_object: JSON.stringify(template) }),
     });
+    let r = await send();
+    // The sign-in ran out early: renew it once and try again.
+    if (r.status === 401) { token = await accessToken(userId, true); r = await send(); }
     if (!r.ok) {
       const data = await r.json().catch(() => ({}));
       throw upstream(data.msg ? `카카오톡 전송 실패: ${data.msg}` : '카카오톡 메시지를 보내지 못했어요.');
     }
   }
 }
+
+/** A to-do that is really still to do: not crossed out, not a "숙제 없음" marker, not a bare book slot with no pages. */
+const OPEN_TASK = `completed=false AND NOT dropped AND title NOT LIKE '% 숙제 없음'
+  AND NOT (routine_id IS NOT NULL AND material_id IS NOT NULL AND material_page_to IS NULL
+    AND NOT EXISTS (SELECT 1 FROM material_homework_prompts h WHERE h.user_id=tasks.user_id AND h.task_id=tasks.id))`;
 
 const hm = (/** @type {number} */ m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -120,7 +143,8 @@ export async function dailySummary(/** @type {string} */ userId, /** @type {'tom
   const today = todayKST();
   const tomorrow = which === 'today' ? today : addDays(today, 1);
   const [tasks, deadlines, sessions, academic, day] = await Promise.all([
-    many('SELECT title, start_time, duration_minutes FROM tasks WHERE user_id=$1 AND due_date=$2 AND completed=false ORDER BY start_time NULLS LAST', [userId, tomorrow]),
+    many(`SELECT DISTINCT ON (title) title, start_time, duration_minutes FROM tasks WHERE user_id=$1 AND due_date=$2 AND ${OPEN_TASK} ORDER BY title, start_time NULLS LAST`, [userId, tomorrow])
+      .then((l) => l.sort((a, b) => String(a.start_time ?? '99').localeCompare(String(b.start_time ?? '99')))),
     many(`SELECT title, subject, deadline FROM assessments WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 7)]),
     many(
       `SELECT a.title, a.subject, s.session_no, s.period FROM assessment_sessions s JOIN assessments a ON a.id=s.assessment_id
@@ -227,7 +251,7 @@ export async function deadlineSummary(/** @type {string} */ userId) {
   const today = todayKST();
   const tomorrow = addDays(today, 1);
   const [tasks, assessments, sessions] = await Promise.all([
-    many('SELECT title FROM tasks WHERE user_id=$1 AND completed=false AND due_date BETWEEN $2 AND $3 ORDER BY due_date, start_time NULLS LAST', [userId, today, tomorrow]),
+    many(`SELECT title FROM (SELECT DISTINCT ON (title) title, due_date, start_time FROM tasks WHERE user_id=$1 AND ${OPEN_TASK} AND due_date BETWEEN $2 AND $3 ORDER BY title, due_date) x ORDER BY due_date, start_time NULLS LAST`, [userId, today, tomorrow]),
     many(`SELECT title, subject, deadline FROM assessments WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 2)]),
     many(
       `SELECT a.title, a.subject, s.session_no FROM assessment_sessions s JOIN assessments a ON a.id=s.assessment_id

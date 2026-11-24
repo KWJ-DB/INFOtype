@@ -1,5 +1,6 @@
 // @ts-check
 import cron from 'node-cron';
+import { createHash } from 'node:crypto';
 import { exec, many } from '../db/pool.js';
 import { userSettings } from '../lib/accounts.js';
 import { withDefaults } from '../routes/me.js';
@@ -40,7 +41,11 @@ export function startDailyKakao() {
           // Merged into the stored settings so a concurrent settings change is not overwritten.
           const note = (/** @type {Record<string, unknown>} */ patch) => exec('UPDATE users SET settings_json = settings_json || $1::jsonb WHERE id=$2', [JSON.stringify(patch), user.id]);
           try {
-            const text = await slot.build();
+            let text = await slot.build();
+            // The morning message repeats the small-hours one only when something changed since.
+            const digest = text ? createHash('sha1').update(text).digest('hex').slice(0, 16) : '';
+            if (slot.key === 'morningKakaoSentDate' && s.dailyKakaoSentDate === day && s.dailyKakaoDigest === digest) text = null;
+            if (slot.key === 'dailyKakaoSentDate' && text) await note({ dailyKakaoDigest: digest });
             // Nothing to say (no deadline tomorrow): skip quietly, once for the day.
             if (text) await sendKakaoMemo(user.id, text);
             await note(text ? { [slot.key]: day, kakaoLast: { at: new Date().toISOString(), ok: true, error: '' } } : { [slot.key]: day });
