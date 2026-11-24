@@ -964,12 +964,14 @@ function WatchPanel({ state, live, onRetry }: { state: WatchState; stats: WatchS
   const word = broken ? watchLabel[state] : state === 'loading' ? '카메라 켜는 중' : focused ? '집중' : '집중 안 함';
   const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : state === 'loading' ? 'scan' : 'ok';
   return (
-    <div className={`watch-panel is-${tone}`} aria-live="polite">
+    <div className={`watch-panel is-${tone}`} role="status" aria-label={word}>
       <div className="watch-tile"><FaceGlyph state={state} live={live} /></div>
-      <div className="watch-word">
-        <span className="watch-cap"><i />{word}</span>
-        {broken && <button type="button" className="btn btn-sm" onClick={onRetry}>다시 켜기</button>}
-      </div>
+      {broken && (
+        <div className="watch-word">
+          <span className="watch-cap"><i />{word}</span>
+          <button type="button" className="btn btn-sm" onClick={onRetry}>다시 켜기</button>
+        </div>
+      )}
     </div>
   );
 }
