@@ -127,7 +127,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const s = reportRef.current;
     // live trackers
     let lastFace = 0, lastPerson = 0, lastPhone = -1e9, phoneHits: number[] = [];
-    let lastOff = false, slip = false, bowedSince = 0;
+    let lastOff = false, slip = false, bowedSince = 0, downShutSince = 0;
     let eyesShutSince = 0, lookingSince = 0, jawSince = 0, blinkShut = false, blinks = 0;
     let base: { yaw: number; pitch: number } | null = null;
     const calib: { yaw: number; pitch: number }[] = [];
@@ -234,12 +234,13 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           phoneHits = phoneHits.filter((t) => now - t < 2500);
         } catch { /* skip */ }
       }
-      let eyes = 0, jaw = 0, p: { yaw: number; pitch: number } | null = null;
+      let eyes = 0, jaw = 0, lookDown = 0, p: { yaw: number; pitch: number } | null = null;
       if (faces) {
         lastFace = now; lastPerson = now;
         const bs = res.faceBlendshapes?.[0]?.categories ?? [];
         const get = (n: string) => bs.find((c) => c.categoryName === n)?.score ?? 0;
         eyes = (get('eyeBlinkLeft') + get('eyeBlinkRight')) / 2;
+        lookDown = (get('eyeLookDownLeft') + get('eyeLookDownRight')) / 2;
         jaw = get('jawOpen');
         // which way the head points, from the face itself: nose against the face's sides, and against eyes and chin
         const L = res.faceLandmarks[0];
@@ -264,12 +265,16 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (!base && p) { calib.push({ yaw: p.yaw, pitch: p.pitch }); if (calib.length >= 12) base = { yaw: med(calib.map((c) => c.yaw)), pitch: med(calib.map((c) => c.pitch)) }; }
       // blinks and yawns
       // eyelids drop when reading down at the desk: that is not dozing
-      const readingDown = p && base ? p.pitch - base.pitch > 0.07 : false;
+      // The pad stands up on the desk and the book lies in front of it: looking down at the book
+      // drops the eyelids (seen from the pad) and that is reading, not dozing.
+      const readingDown = lookDown > 0.3 || (p && base ? p.pitch - base.pitch > 0.05 : false) || (p ? p.pitch > 0.55 : false);
       const shut = eyes > 0.5 && !readingDown;
+      // eyes shut with the head down for a long time is dozing over the book after all
+      downShutSince = faces && eyes > 0.6 && readingDown ? downShutSince || now : 0;
       if (shut && !blinkShut) blinks++;
       blinkShut = shut;
       if (jaw > 0.55) { if (!jawSince) jawSince = now; } else { if (jawSince && now - jawSince > 1200) s.yawns++; jawSince = 0; }
-      eyesShutSince = faces && shut ? eyesShutSince || now : 0;
+      eyesShutSince = faces && shut ? eyesShutSince || now : downShutSince && now - downShutSince > 25000 ? eyesShutSince || now : 0;
       // looking well off to the side (or up), compared with how you usually sit; looking down at the desk is fine
       // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
       const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.17 : false;
