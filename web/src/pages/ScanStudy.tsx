@@ -1,4 +1,4 @@
-import { primeWatch, useStudyWatch, watchLabel, type WatchLive, type WatchReport, type WatchState, type WatchStats } from '../lib/studyWatch';
+import { primeWatch, useStudyWatch, watchesHere, watchLabel, type WatchLive, type WatchReport, type WatchState, type WatchStats } from '../lib/studyWatch';
 import { BookOmr, type AnswerData, type AnswerMark } from '../components/BookOmr';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchField } from 'glisse';
@@ -539,7 +539,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p), () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at), flipOn && isPhone);
   // The front camera keeps an eye on the sitting (nothing is shown or sent; only the numbers are kept with it).
   // Always on while a sitting runs on the pad (a phone lies face down instead).
-  const watchOn = useMemo(() => !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches, []);
+  const watchOn = useMemo(() => watchesHere(), []);
   const watch = useStudyWatch(watchOn, {
     autoPause: !exam,
     onPause: (p) => setPauseNow(qc, active, (x) => client.pause(x), p),
@@ -957,51 +957,52 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, 
   }, [enabled, flipOn]);
 }
 
-/** Under 끝내기: the Face ID style mark and one word, focused or not. */
+/** Under 끝내기: the Face ID style mark on a frosted tile and one word, focused or not. */
 function WatchPanel({ state, live, onRetry }: { state: WatchState; stats: WatchStats; live: WatchLive | null; onRetry: () => void }) {
   const broken = state === 'error' || state === 'denied' || state === 'nocam' || state === 'stuck';
   const focused = state === 'focus' || state === 'down' || state === 'other';
   const word = broken ? watchLabel[state] : state === 'loading' ? '카메라 켜는 중' : focused ? '집중' : '집중 안 함';
+  const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : state === 'loading' ? 'scan' : 'ok';
   return (
-    <div className={`watch-panel is-${state}${focused ? ' is-focus' : ''}`} aria-live="polite">
-      <FaceGlyph state={state} live={live} />
+    <div className={`watch-panel is-${tone}`} aria-live="polite">
+      <div className="watch-tile"><FaceGlyph state={state} live={live} /></div>
       <div className="watch-word">
-        <b>{word}</b>
+        <span className="watch-cap"><i />{word}</span>
         {broken && <button type="button" className="btn btn-sm" onClick={onRetry}>다시 켜기</button>}
       </div>
     </div>
   );
 }
 
-/** Face ID style mark that follows the face: scanning while it sets up, eyes that shut, a head that turns. Never the camera picture. */
+/** Face ID style mark that follows the face: scanning while the camera comes on, eyes that shut, a head that turns. Never the camera picture. */
 function FaceGlyph({ state, live }: { state: WatchState; live: WatchLive | null }) {
   const scanning = state === 'loading' || state === 'calibrating';
   const broken = state === 'error' || state === 'denied' || state === 'nocam' || state === 'stuck';
   const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : scanning ? 'scan' : 'ok';
-  const seen = Boolean(live?.face);
+  const seen = Boolean(live?.face) || state === 'down';
   // which way the head points (shown like a mirror)
   const dir = live?.dir ?? '';
-  const dx = dir === '왼쪽' ? -9 : dir === '오른쪽' ? 9 : 0, dy = dir === '위' ? -8 : dir === '아래' ? 8 : 0;
-  const open = state === 'drowsy' || state === 'asleep' ? 0.15 : live?.eyes == null ? 1 : Math.max(0.15, Math.min(1, live.eyes / 70));
-  const mouth = state === 'drowsy' || state === 'asleep' || state === 'away' ? 'M39 68 Q50 62 61 68' : state === 'phone' || state === 'looking' ? 'M40 66 L60 66' : 'M38 63 Q50 72 62 63';
+  const dx = dir === '왼쪽' ? -8 : dir === '오른쪽' ? 8 : 0, dy = dir === '위' ? -7 : dir === '아래' ? 7 : 0;
+  const open = state === 'drowsy' || state === 'asleep' ? 0.12 : live?.eyes == null ? 1 : Math.max(0.12, Math.min(1, live.eyes / 70));
+  const mouth = state === 'drowsy' || state === 'asleep' || state === 'away' ? 'M40 67 Q50 62 60 67' : state === 'phone' || state === 'looking' ? 'M41 65 L59 65' : 'M39 62 Q50 70 61 62';
   return (
-    <svg className={`faceid is-${tone}${scanning ? ' is-scanning' : ''}${state === 'drowsy' || state === 'asleep' ? ' is-shake' : ''}${!seen && !scanning ? ' is-empty' : ''}`} viewBox="0 0 100 100" aria-hidden>
+    <svg key={tone} className={`faceid is-${tone}${scanning ? ' is-scanning' : ''}${state === 'drowsy' || state === 'asleep' ? ' is-shake' : ''}${!seen && !scanning ? ' is-empty' : ''}`} viewBox="0 0 100 100" aria-hidden>
       <g className="faceid-frame">
-        <path d="M8 30 V18 Q8 8 18 8 H30" /><path d="M70 8 H82 Q92 8 92 18 V30" />
-        <path d="M92 70 V82 Q92 92 82 92 H70" /><path d="M30 92 H18 Q8 92 8 82 V70" />
+        <path d="M12 32 V22 Q12 12 22 12 H32" /><path d="M68 12 H78 Q88 12 88 22 V32" />
+        <path d="M88 68 V78 Q88 88 78 88 H68" /><path d="M32 88 H22 Q12 88 12 78 V68" />
       </g>
-      {scanning && <circle className="faceid-ring" cx="50" cy="50" r="30" />}
+      {scanning && <circle className="faceid-ring" cx="50" cy="50" r="27" />}
       {broken ? (
-        <g className="faceid-face"><path d="M40 40 L60 60" /><path d="M60 40 L40 60" /></g>
+        <g className="faceid-face"><path d="M42 42 L58 58" /><path d="M58 42 L42 58" /></g>
       ) : !scanning && (
         <g className="faceid-face" style={{ transform: `translate(${dx}px, ${dy}px)` }}>
-          <line className="faceid-eye" x1="38" y1="36" x2="38" y2="46" style={{ transform: `scaleY(${open})` }} />
-          <line className="faceid-eye" x1="62" y1="36" x2="62" y2="46" style={{ transform: `scaleY(${open})` }} />
-          <path d="M50 38 V54 H46" />
-          <path d={mouth} />
+          <line className="faceid-eye" x1="39" y1="37" x2="39" y2="45" style={{ transform: `scaleY(${open})` }} />
+          <line className="faceid-eye" x1="61" y1="37" x2="61" y2="45" style={{ transform: `scaleY(${open})` }} />
+          <path d="M50 38 V53 H46.5" />
+          <path className="faceid-mouth" d={mouth} />
         </g>
       )}
-      {live?.phone && <rect className="faceid-phone" x="74" y="66" width="12" height="20" rx="3" />}
+      {live?.phone && <rect className="faceid-phone" x="73" y="64" width="11" height="18" rx="3" />}
     </svg>
   );
 }

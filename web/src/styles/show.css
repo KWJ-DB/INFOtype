@@ -3247,40 +3247,41 @@ html body .focus-mode .watch-sense span.is-bad, html body .focus-mode .watch-cou
 html body .watch-retry { margin-left: auto; }
 html body .watch-panel.is-error .watch-dot, html body .watch-panel.is-denied .watch-dot, html body .watch-panel.is-nocam .watch-dot, html body .watch-panel.is-stuck .watch-dot { background: #ff3b30; }
 
-/* Face ID style mark */
-html body .faceid { justify-self: center; width: 112px; height: 112px; overflow: visible; --fc: #2f6fec; }
-html body .faceid.is-ok { --fc: #2f6fec; }
-html body .faceid.is-scan { --fc: #8e8e93; }
-html body .faceid.is-warn { --fc: #ff9f0a; }
-html body .faceid.is-bad { --fc: #ff3b30; }
-html body .faceid path, html body .faceid line, html body .faceid circle, html body .faceid rect { fill: none; stroke: var(--fc); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s ease, d .3s ease; }
-html body .faceid-face { transition: transform .35s cubic-bezier(.3, .7, .3, 1), opacity .3s ease; transform-box: view-box; }
-html body .faceid-eye { transform-box: fill-box; transform-origin: center; transition: transform .12s ease; }
-html body .faceid.is-empty .faceid-face { opacity: .25; }
-html body .faceid.is-empty .faceid-frame { opacity: .45; }
-html body .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; transition: opacity .3s ease; }
-html body .faceid.is-scanning .faceid-frame { animation: faceidPulse 1.4s ease-in-out infinite; }
-html body .faceid-ring { stroke-dasharray: 2 9; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 2.4s linear infinite; }
-html body .faceid.is-shake { animation: faceidShake .45s ease-in-out infinite; }
-html body .faceid-phone { stroke-width: 3.5 !important; animation: faceidBlink .8s steps(1, end) infinite; }
-@keyframes faceidPulse { 50% { transform: scale(.9); opacity: .6; } }
-@keyframes faceidSpin { to { transform: rotate(360deg); } }
-@keyframes faceidShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-@keyframes faceidBlink { 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { html body .faceid *, html body .faceid { animation: none !important; } }
-html body .focus-mode .faceid.is-ok { --fc: #fff; }
-html body .focus-mode .faceid.is-scan { --fc: rgba(255, 255, 255, .6); }
 
-/* Watch panel: just the mark and a word */
-html body .watch-panel { display: flex !important; flex-direction: column; align-items: center; gap: 6px; padding: 14px; text-align: center; }
+/* Camera watch: Face ID style mark on a frosted tile, with a status capsule (Apple look) */
+html body .watch-panel { display: flex !important; flex-direction: column; align-items: center; gap: 10px; margin: 14px 0 0; padding: 0; background: none; text-align: center;
+  --fc: #0a84ff; --fc-soft: rgba(10, 132, 255, .12); }
+html body .watch-panel.is-warn { --fc: #ff9f0a; --fc-soft: rgba(255, 159, 10, .14); }
+html body .watch-panel.is-bad { --fc: #ff3b30; --fc-soft: rgba(255, 59, 48, .13); }
+html body .watch-panel.is-scan { --fc: #8e8e93; --fc-soft: rgba(142, 142, 147, .14); }
+html body .watch-tile { width: 112px; height: 112px; border-radius: 30px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 8px 24px -10px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .08); transition: box-shadow .4s ease; }
+html body .watch-panel.is-bad .watch-tile { box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 8px 28px -8px rgba(255, 59, 48, .45), 0 0 0 .5px rgba(255, 59, 48, .35); }
+html body .faceid { width: 76px; height: 76px; overflow: visible; animation: faceidIn .35s cubic-bezier(.2, .9, .3, 1.2) both; }
+html body .faceid path, html body .faceid line, html body .faceid circle, html body .faceid rect { fill: none; stroke: var(--fc); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .35s ease; }
+html body .faceid-face { transition: transform .4s cubic-bezier(.25, .8, .25, 1), opacity .3s ease; transform-box: view-box; }
+html body .faceid-eye { transform-box: fill-box; transform-origin: center; transition: transform .1s ease; }
+html body .faceid-mouth { transition: d .3s ease; }
+html body .faceid.is-empty .faceid-face { opacity: .2; }
+html body .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; }
+html body .faceid.is-scanning .faceid-frame { animation: faceidPulse 1.3s ease-in-out infinite; }
+html body .faceid-ring { stroke-width: 3 !important; stroke-dasharray: 1.5 7.5; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 2s linear infinite; }
+html body .faceid.is-shake { animation: faceidShake .5s ease-in-out infinite; }
+html body .faceid-phone { stroke-width: 3 !important; animation: faceidBlink .9s ease-in-out infinite; }
 html body .watch-word { display: flex; align-items: center; gap: 10px; }
-html body .watch-word b { font-size: 17px; font-weight: 650; color: #ff3b30; }
-html body .watch-panel.is-focus .watch-word b { color: #2f6fec; }
-html body .watch-panel.is-loading .watch-word b { color: var(--text-2, #8e8e93); }
-html body .focus-mode .watch-panel.is-focus .watch-word b { color: #fff; }
-
-/* Study start: to-dos to pick */
-.study-pick { display: grid; gap: 6px; }
-.study-pick__h { font-size: 13px; font-weight: 600; color: var(--text-2, #6e6e73); }
-.study-pick .list { max-height: 46vh; overflow-y: auto; border-radius: 12px; }
-.study-pick .list-row svg { color: #2f6fec; flex: none; }
+html body .watch-cap { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px 6px 11px; border-radius: 999px; background: var(--fc-soft); color: var(--fc); font-size: 15px; font-weight: 600; letter-spacing: -.01em; transition: background .35s ease, color .35s ease; }
+html body .watch-cap i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+html body .watch-panel.is-ok .watch-cap i { box-shadow: 0 0 0 0 rgba(10, 132, 255, .5); animation: watchBreath 2.4s ease-in-out infinite; }
+html body .focus-mode .watch-tile { background: rgba(255, 255, 255, .08); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 10px 30px -12px rgba(0, 0, 0, .8); }
+html body .focus-mode .watch-panel.is-ok { --fc: #fff; --fc-soft: rgba(255, 255, 255, .12); }
+html body .focus-mode .watch-panel.is-scan { --fc: rgba(255, 255, 255, .55); --fc-soft: rgba(255, 255, 255, .08); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .watch-tile { background: rgba(44, 44, 46, .72); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 24px -10px rgba(0, 0, 0, .6); } }
+:root[data-theme='dark'] .watch-tile { background: rgba(44, 44, 46, .72); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 24px -10px rgba(0, 0, 0, .6); }
+@keyframes faceidIn { from { transform: scale(.88); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+@keyframes faceidPulse { 50% { transform: scale(.92); opacity: .55; } }
+@keyframes faceidSpin { to { transform: rotate(360deg); } }
+@keyframes faceidShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes faceidBlink { 50% { opacity: .25; } }
+@keyframes watchBreath { 50% { box-shadow: 0 0 0 5px rgba(10, 132, 255, 0); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { html body .faceid, html body .faceid *, html body .watch-cap i { animation: none !important; } }

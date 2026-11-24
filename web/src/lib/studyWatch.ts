@@ -21,7 +21,7 @@ const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 6, drowsy: 2.5, asleep: 12, phone: 1, looking: 4, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 3 };
+const T = { away: 5, drowsy: 2, asleep: 10, phone: 0.8, looking: 3, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 3 };
 
 type Conn = { start: number; end: number }[];
 let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[] }> | null = null;
@@ -66,11 +66,16 @@ export function openCamera() {
   }
 }
 /** Ask for the camera and get the analysis ready ahead of time. */
+let primed = false;
 export function primeWatch() {
-  if (!navigator.mediaDevices?.getUserMedia) return;
-  void openCamera().catch(() => undefined);
+  if (primed || !navigator.mediaDevices?.getUserMedia) return;
+  primed = true;
+  // asked once now; the camera is let go again right away (no light left on) and opens without asking when a sitting starts
+  void openCamera().then((st) => { st.getTracks().forEach((t) => t.stop()); camera = null; }).catch(() => { primed = false; });
   void loadModels().catch(() => undefined);
 }
+/** A pad or a computer (a phone lies face down instead of being watched). */
+export const watchesHere = () => typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
 
 let audio: AudioContext | null = null;
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
@@ -277,7 +282,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       eyesShutSince = faces && shut ? eyesShutSince || now : downShutSince && now - downShutSince > 25000 ? eyesShutSince || now : 0;
       // looking well off to the side (or up), compared with how you usually sit; looking down at the desk is fine
       // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.17 : false;
+      // well to the side, or right up (above the pad); pad and book are both fine
+      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.15 || base.pitch - p.pitch > 0.14 : false;
       // the usual posture follows slow changes in how you sit
       if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
       if (faces) { lookingSince = off ? lookingSince || now : 0; lastOff = off; }
@@ -285,7 +291,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       else if (!lastOff) lookingSince = 0;
 
       bowedSince = faces ? 0 : bowedSince || now;
-      slip = phoneHits.length >= 2 || (shut && now - eyesShutSince > 1000);
+      slip = phoneHits.length >= 2 || (shut && now - eyesShutSince > 800) || (off && now - lookingSince > 1500);
       let next: WatchState;
       const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 1500;
       // a second face is someone checking in, not a distraction: the first face is still read as usual
@@ -305,7 +311,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         setStats({ ...s });
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
-        const dir = !p || !base ? '' : dy > 0.17 ? '왼쪽' : dy < -0.17 ? '오른쪽' : dp < -0.09 ? '위' : dp > 0.07 ? '아래' : '정면';
+        const dir = !p || !base ? '' : dy > 0.15 ? '왼쪽' : dy < -0.15 ? '오른쪽' : dp < -0.14 ? '위' : dp > 0.07 ? '아래' : '정면';
         setLive({ face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
       }
     };

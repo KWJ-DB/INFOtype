@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { api, get } from '../lib/api';
 import { useSession } from '../lib/session';
+import { primeWatch, watchesHere } from '../lib/studyWatch';
 import type { Project, Task } from '../lib/types';
 import { todayKST } from '../lib/format';
 import { Dialog } from './ui';
@@ -94,6 +95,8 @@ function ProjectTree() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { me } = useSession();
+  // On a pad (or computer) the camera is asked for right after signing in, so a sitting started from the phone is watched at once.
+  useEffect(() => { if (me && watchesHere() && window.matchMedia?.('(pointer: coarse)').matches) primeWatch(); }, [me]);
   const nav = useVisibleNav();
   const [palette, setPalette] = useState(false);
   const [keysHelp, setKeysHelp] = useState(false);
