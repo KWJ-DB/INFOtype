@@ -419,12 +419,14 @@ passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
 passkeyAccountRoutes.post('/auth/face-renew', async (req, res) => {
   const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < 12 * 3600_000;
   if (!fresh) throw unauthorized('키체인 확인이 필요해요.');
-  const samples = parse(z.object({ samples: zFace }), req.body).samples;
   const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [req.session.userId]);
   const mine = Array.isArray(row?.face_descriptor) ? /** @type {number[][]} */ (row.face_descriptor) : [];
-  if (!mine.length) throw new HttpError(401, '얼굴이 등록되어 있지 않아요.', { code: 'FACE_NOT_ENROLLED' });
-  const match = samples.every((s) => Math.min(...mine.map((m) => faceDistance(s, m))) < FACE_MATCH);
-  if (!match) throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
+  // With a registered face every look must match it; without one, the face check on the page (a face seen) is enough.
+  if (mine.length) {
+    const samples = parse(z.object({ samples: zFace }), req.body).samples;
+    const match = samples.every((s) => Math.min(...mine.map((m) => faceDistance(s, m))) < FACE_MATCH);
+    if (!match) throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
+  }
   req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.freshVia = 'face';
   res.json({ ok: true });

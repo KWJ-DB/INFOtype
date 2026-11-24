@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './ui';
 import { openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
-import { describeFace } from '../lib/faceId';
+import { describeFace, preloadFaceId } from '../lib/faceId';
 
 const LOOKS = 8;
 const TICKS = 40;
@@ -10,6 +10,7 @@ const TICKS = 40;
 export function FaceEnroll({ onDone, onClose }: { onDone: (samples: number[][]) => void; onClose: () => void }) {
   const [n, setN] = useState(0);
   const [failed, setFailed] = useState('');
+  const [ready, setReady] = useState(false);
   const doneRef = useRef(onDone); doneRef.current = onDone;
   useEffect(() => {
     let stopped = false;
@@ -19,8 +20,12 @@ export function FaceEnroll({ onDone, onClose }: { onDone: (samples: number[][]) 
     document.body.appendChild(video);
     (async () => {
       try {
+        preloadFaceId();
         video.srcObject = await openCamera();
         await video.play().catch(() => undefined);
+        // first look warms the models up
+        await describeFace(video).catch(() => null);
+        if (!stopped) setReady(true);
         const looks: number[][] = [];
         const t0 = performance.now();
         while (!stopped && looks.length < LOOKS && performance.now() - t0 < 25000) {
@@ -34,8 +39,9 @@ export function FaceEnroll({ onDone, onClose }: { onDone: (samples: number[][]) 
         if (looks.length < LOOKS) { setFailed('얼굴을 잘 보지 못했어요. 밝은 곳에서 화면을 정면으로 봐 주세요.'); return; }
         await new Promise((r) => setTimeout(r, 500));
         doneRef.current(looks);
-      } catch {
-        setFailed('카메라를 켤 수 없어요.');
+      } catch (e) {
+        const name = (e as { name?: string }).name;
+        setFailed(name === 'NotAllowedError' ? '카메라 권한이 꺼져 있어요. 설정에서 이 사이트의 카메라를 허용해 주세요.' : name === 'NotFoundError' ? '카메라를 찾지 못했어요.' : `얼굴 인식을 준비하지 못했어요. (${(e as Error)?.message?.slice(0, 60) || name || '오류'})`);
       }
     })();
     return () => { stopped = true; video.srcObject = null; video.remove(); releaseCameraIfIdle(); };
@@ -57,7 +63,7 @@ export function FaceEnroll({ onDone, onClose }: { onDone: (samples: number[][]) 
             </>}
           </g>
         </svg>
-        <p className="fe-msg" role="status">{failed || (done ? '등록할게요' : '화면을 보고 고개를 천천히 둥글게 돌려 주세요')}</p>
+        <p className="fe-msg" role="status">{failed || (done ? '등록할게요' : !ready ? '준비 중' : `화면을 보고 고개를 천천히 둥글게 돌려 주세요 · ${n}/${LOOKS}`)}</p>
       </div>
     </Dialog>
   );

@@ -1,28 +1,65 @@
 /**
- * My face as numbers: a 128-number descriptor per look (face-api's recognition model, run on the device).
- * Only these numbers go to the server; no picture is kept or sent.
+ * My face as numbers: a 128-number descriptor per look, run on the device. The face is found with the same
+ * face mesh the camera watch uses (works on iPad), straightened by the eyes and cropped, then described by
+ * face-api's recognition model. Only the numbers go to the server; no picture is kept or sent.
  */
+import { loadModels } from './studyWatch';
+
 type FaceApi = typeof import('@vladmandic/face-api');
 let api: Promise<FaceApi> | null = null;
 function load() {
   api ??= (async () => {
     const f = await import('@vladmandic/face-api');
-    await Promise.all([
-      f.nets.tinyFaceDetector.loadFromUri('/vision/faceapi'),
-      f.nets.faceLandmark68Net.loadFromUri('/vision/faceapi'),
-      f.nets.faceRecognitionNet.loadFromUri('/vision/faceapi'),
-    ]);
+    const tf = f.tf as unknown as { setBackend: (b: string) => Promise<boolean>; ready: () => Promise<void>; getBackend: () => string };
+    await tf.setBackend('webgl').catch(() => false);
+    await tf.ready?.();
+    await f.nets.faceRecognitionNet.loadFromUri('/vision/faceapi');
     return f;
   })();
   api.catch(() => { api = null; });
   return api;
 }
-export const preloadFaceId = () => { void load().catch(() => undefined); };
+let usingCpu = false;
+export const preloadFaceId = () => { void load().catch(() => undefined); void loadModels().catch(() => undefined); };
+
+const crop = typeof document !== 'undefined' ? document.createElement('canvas') : null;
 
 /** One look at the face in the video: its descriptor, or null when no single clear face is there. */
 export async function describeFace(video: HTMLVideoElement): Promise<number[] | null> {
-  const f = await load();
-  const r = await f.detectSingleFace(video, new f.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptor();
-  if (!r || r.detection.score < 0.6) return null;
-  return Array.from(r.descriptor, (v) => Math.round(v * 1e5) / 1e5);
+  const [f, m] = await Promise.all([load(), loadModels()]);
+  if (!crop || !video.videoWidth) return null;
+  let res;
+  try { res = m.face.detectForVideo(video, performance.now()); } catch { return null; }
+  const L = res.faceLandmarks?.[0];
+  if (!L || (res.faceLandmarks?.length ?? 0) !== 1) return null;
+  const W = video.videoWidth, H = video.videoHeight;
+  const avg = (ids: number[]) => ids.reduce((a, i) => ({ x: a.x + L[i].x * W / ids.length, y: a.y + L[i].y * H / ids.length }), { x: 0, y: 0 });
+  const eyeA = avg([33, 133, 159, 145]), eyeB = avg([263, 362, 386, 374]);
+  const angle = Math.atan2(eyeB.y - eyeA.y, eyeB.x - eyeA.x);
+  const eyeDist = Math.hypot(eyeB.x - eyeA.x, eyeB.y - eyeA.y);
+  if (eyeDist < 24) return null; // too far away to read well
+  // centre a little below the eyes, a box about 2.4 eye-widths across (like the aligned faces the model learnt on)
+  const mid = { x: (eyeA.x + eyeB.x) / 2, y: (eyeA.y + eyeB.y) / 2 };
+  const size = eyeDist * 2.4;
+  const cx = mid.x - Math.sin(angle) * eyeDist * 0.45, cy = mid.y + Math.cos(angle) * eyeDist * 0.45;
+  crop.width = 150; crop.height = 150;
+  const ctx = crop.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, 150, 150);
+  ctx.translate(75, 75);
+  ctx.rotate(-angle);
+  ctx.scale(150 / size, 150 / size);
+  ctx.drawImage(video, -cx, -cy);
+  const run = async () => Array.from((await f.nets.faceRecognitionNet.computeFaceDescriptor(crop)) as Float32Array);
+  let d = await run();
+  // some tablets give broken numbers on the graphics chip: work it out on the processor instead
+  const bad = (v: number[]) => v.length !== 128 || v.some((x) => !Number.isFinite(x)) || v.every((x) => x === 0);
+  if (bad(d) && !usingCpu) {
+    usingCpu = true;
+    await (f.tf as unknown as { setBackend: (b: string) => Promise<boolean> }).setBackend('cpu');
+    d = await run();
+  }
+  if (bad(d)) return null;
+  return d.map((v) => Math.round(v * 1e5) / 1e5);
 }
