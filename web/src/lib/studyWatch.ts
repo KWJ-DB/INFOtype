@@ -109,6 +109,10 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     let current: WatchState = 'calibrating';
     let since = performance.now(), focusRun = 0;
     let pausedByMe = false, backSince = 0, alarmAt = 0, nudgeAt = 0;
+    const flash = document.createElement('div');
+    flash.className = 'watch-flash';
+    flash.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(flash);
     let lastTick = performance.now(), lastObj = 0, lastFaceRun = 0;
     let face: FaceLandmarker | null = null, obj: ObjectDetector | null = null;
 
@@ -124,8 +128,10 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (next === 'other') s.others++;
       current = next; since = now;
       setState(next);
-      const o = optRef.current;
-      if (o.sound !== false) {
+      // the screen blinks red (sound may not be heard): hard while dozing, softer on the phone or looking away
+      flash.className = `watch-flash${next === 'drowsy' || next === 'asleep' ? ' is-alarm' : next === 'phone' || next === 'looking' ? ' is-nudge' : ''}`;
+      // and a sound as well
+      if (optRef.current.sound !== false) {
         if ((next === 'drowsy' || next === 'asleep') && now - alarmAt > 8000) { alarmAt = now; chime('alarm'); }
         else if ((next === 'phone' || next === 'looking') && now - nudgeAt > 15000) { nudgeAt = now; chime('nudge'); }
       }
@@ -146,6 +152,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         if (current === 'looking') s.looking += dt;
       }
       const inState = (now - since) / 1000;
+      if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 8000) { alarmAt = now; chime('alarm'); }
       // pause when it has gone on too long; resume when back at it
       if (o.autoPause !== false && o.onPause && !paused) {
         if ((current === 'away' && inState >= T.pauseAway) || (current === 'asleep' && inState >= T.pauseAsleep - T.asleep) || (current === 'phone' && inState >= T.pausePhone)) {
@@ -219,8 +226,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
 
       let next: WatchState;
       const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 2500;
-      if (faces >= 2) next = 'other';
-      else if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
+      // a second face is someone checking in, not a distraction: the first face is still read as usual
+      if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
       else if (eyesShutSince && now - eyesShutSince >= T.asleep * 1000) next = 'asleep';
       else if (eyesShutSince && now - eyesShutSince >= T.drowsy * 1000) next = 'drowsy';
       else if (!faces && now - lastPerson >= T.away * 1000) next = 'away';
@@ -260,6 +267,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'other'].includes(current) && sec >= 1) s.events.push({ at: Date.now() - sec * 1000, kind: current as WatchEvent['kind'], sec });
       stream?.getTracks().forEach((t) => t.stop());
       video.remove();
+      flash.remove();
       setStats({ ...s });
     };
   }, [enabled]);
@@ -276,7 +284,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
 
 export const watchLabel: Record<WatchState, string> = {
   off: '', loading: '카메라 준비 중', calibrating: '자세 맞추는 중', focus: '집중', down: '집중', away: '자리 비움', drowsy: '조는 중', asleep: '자는 중',
-  phone: '폰 보는 중', looking: '딴 곳 보는 중', other: '다른 사람', error: '카메라를 켤 수 없어요',
+  phone: '폰 보는 중', looking: '딴 곳 보는 중', other: '집중', error: '카메라를 켤 수 없어요',
 };
 
 /** "집중 87% · 자리 비움 3분 · 폰 2번" */
