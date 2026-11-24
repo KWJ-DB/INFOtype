@@ -8,7 +8,7 @@ import { FocusMode } from '../components/FocusMode';
 import { Backpack, Check, ChevronRight, FolderOpen, Minus, Plus, ScanLine } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { SheetCamera } from '../components/SheetCamera';
-import { Dialog, Skeleton, useAction, useToast } from '../components/ui';
+import { Dialog, Skeleton, SwitchRow, useAction, useToast } from '../components/ui';
 import { FinishExtras, InsightView, isMoveNight, NightMove, type Insight, type MatUnit, type WhereInfo } from './materials-common';
 import { BURST_MS, scanBurst } from '../components/ScanBurst';
 import { MorphLabel } from '../components/MorphButton';
@@ -525,7 +525,16 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const exam = active.mock_exam ?? fetchedExam;
   // Face down runs the sitting, lifting it pauses (only after it was laid face down once, so a pad lying on the desk is left alone).
   // Leaving for another app pauses it, and coming back resumes what that pause stopped.
-  useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p), () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at));
+  // Face down to keep going is a choice: turning it on is when the phone asks for motion access.
+  const isPhone = useMemo(() => Boolean(window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches), []);
+  const [flipOn, setFlipOn] = useState(() => { try { return localStorage.getItem('infotype.flip') === '1'; } catch { return false; } });
+  const toggleFlip = async () => {
+    const v = !flipOn;
+    if (v && !(await askMotionNow())) return;
+    setFlipOn(v);
+    try { localStorage.setItem('infotype.flip', v ? '1' : '0'); } catch { /* private */ }
+  };
+  useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p), () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at), flipOn && isPhone);
   // The front camera keeps an eye on the sitting (nothing is shown or sent; only the numbers are kept with it).
   // Always on while a sitting runs on the pad (a phone lies face down instead).
   const watchOn = useMemo(() => !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches, []);
@@ -642,6 +651,9 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       {submitOmr}
       {omr && <Dialog title={`${active.title} 채점`} onClose={() => setOmr(false)}><BookOmr api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} /></Dialog>}
       {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
+      {isPhone && !exam && (
+        <SwitchRow checked={flipOn} onChange={() => void toggleFlip()}>폰 엎어 두면 계속 재기</SwitchRow>
+      )}
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}
       {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} below={watchLine} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
@@ -869,6 +881,12 @@ function PickList({ title, items, onPick, onBack }: { title: string; items: Mate
  * (the scan button, the camera, 시작), so when a sitting starts right after a scan the flip already works.
  */
 let motionAsked = false;
+export async function askMotionNow(): Promise<boolean> {
+  const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
+  if (!D?.requestPermission) return true;
+  try { return (await D.requestPermission()) === 'granted'; } catch { return false; }
+}
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function askMotion() {
   const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
   if (motionAsked || !D?.requestPermission) return;
@@ -879,7 +897,6 @@ function askMotion() {
   motionAsked = true;
   D.requestPermission().catch(() => { motionAsked = false; });
 }
-if (typeof window !== 'undefined') window.addEventListener('pointerdown', askMotion, { capture: true, passive: true });
 
 /** The 회차 a sitting covered, for a book counted by 회차 (from where it started to where it was handed in). */
 function roundsOf(a: { progress_unit?: string | null; page_from?: number | null }, to?: number) {
@@ -905,7 +922,7 @@ function faceDown(on: boolean) {
   if (window.parent !== window) window.parent.postMessage({ type: 'infotype:face-down', on }, window.location.origin);
 }
 
-function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, isPaused: () => boolean) {
+function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, isPaused: () => boolean, flipOn = false) {
   const set = useRef(setPaused);
   set.current = setPaused;
   const paused = useRef(isPaused);
@@ -932,7 +949,7 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, 
     const listen = () => { if (listening) return; listening = true; window.addEventListener('deviceorientation', orient); };
     // Allowed before: events come without asking. Otherwise iOS asks on the first touch on this screen.
     const probe = (e: DeviceOrientationEvent) => { if (e.beta != null) { window.removeEventListener('deviceorientation', probe); listen(); } };
-    window.addEventListener('deviceorientation', probe);
+    if (flipOn) window.addEventListener('deviceorientation', probe);
     const vis = () => {
       if (document.hidden) {
         // Face down the screen turns off by itself: that is studying, not leaving.
@@ -953,5 +970,5 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, 
       window.removeEventListener('deviceorientation', orient);
       document.removeEventListener('visibilitychange', vis);
     };
-  }, [enabled]);
+  }, [enabled, flipOn]);
 }

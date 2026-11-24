@@ -19,7 +19,7 @@ const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 10, drowsy: 2.5, asleep: 15, phone: 2, looking: 8, pauseAway: 60, pauseAsleep: 20, pausePhone: 45, back: 3 };
+const T = { away: 4, drowsy: 1.5, asleep: 10, phone: 0.8, looking: 2.5, pauseAway: 60, pauseAsleep: 20, pausePhone: 45, back: 2 };
 
 let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null }> | null = null;
 function loadModels() {
@@ -29,7 +29,7 @@ function loadModels() {
       const files = await v.FilesetResolver.forVisionTasks('/vision');
       const make = async (delegate: 'GPU' | 'CPU') => v.FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vision/face_landmarker.task', delegate },
-        runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
+        runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
         minFaceDetectionConfidence: 0.4, minFacePresenceConfidence: 0.4, minTrackingConfidence: 0.4,
       });
       const face = await make('GPU').catch(() => make('CPU'));
@@ -42,17 +42,6 @@ function loadModels() {
     models.catch(() => { models = null; });
   }
   return models;
-}
-
-/** Head turn and tilt from the face's transformation matrix (degrees). */
-function pose(m: number[] | undefined) {
-  if (!m || m.length < 16) return null;
-  // column-major 4x4; rotation part
-  const r20 = m[2], r21 = m[6], r22 = m[10], r10 = m[1], r00 = m[0];
-  const yaw = Math.atan2(-r20, Math.hypot(r21, r22)) * 180 / Math.PI;
-  const pitch = Math.atan2(r21, r22) * 180 / Math.PI;
-  const roll = Math.atan2(r10, r00) * 180 / Math.PI;
-  return { yaw, pitch, roll };
 }
 
 let audio: AudioContext | null = null;
@@ -103,6 +92,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const s = reportRef.current;
     // live trackers
     let lastFace = 0, lastPerson = 0, lastPhone = -1e9, phoneHits: number[] = [];
+    let lastOff = false;
     let eyesShutSince = 0, lookingSince = 0, jawSince = 0, blinkShut = false, blinks = 0;
     let base: { yaw: number; pitch: number } | null = null;
     const calib: { yaw: number; pitch: number }[] = [];
@@ -173,38 +163,47 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (stopped) return;
       raf = requestAnimationFrame(frame);
       const now = performance.now();
-      if (!face || video.readyState < 2 || now - lastFaceRun < 120) return; // about 8 a second
+      if (!face || video.readyState < 2 || now - lastFaceRun < 66) return; // about 15 a second
       lastFaceRun = now;
       let res;
       try { res = face.detectForVideo(video, now); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > (faces ? 1000 : 500)) {
+      if (obj && now - lastObj > 400) {
         lastObj = now;
         try {
           const d = obj.detectForVideo(video, now);
           for (const det of d.detections ?? []) {
             const c = det.categories?.[0];
             if (!c) continue;
-            if (c.categoryName === 'person' && c.score > 0.4) lastPerson = now;
-            if (c.categoryName === 'cell phone' && c.score > 0.42) { phoneHits.push(now); lastPhone = now; }
+            const bb = det.boundingBox;
+            const big = bb ? (bb.width * bb.height) / ((video.videoWidth || 640) * (video.videoHeight || 480)) : 0;
+            // someone sitting right in front (not a far-off shape in the room)
+            if (c.categoryName === 'person' && c.score > 0.5 && big > 0.12) lastPerson = now;
+            if (c.categoryName === 'cell phone' && c.score > 0.38) { phoneHits.push(now); lastPhone = now; }
           }
-          phoneHits = phoneHits.filter((t) => now - t < 4000);
+          phoneHits = phoneHits.filter((t) => now - t < 2500);
         } catch { /* skip */ }
       }
-      let eyes = 0, jaw = 0, p: ReturnType<typeof pose> = null;
+      let eyes = 0, jaw = 0, p: { yaw: number; pitch: number } | null = null;
       if (faces) {
         lastFace = now; lastPerson = now;
         const bs = res.faceBlendshapes?.[0]?.categories ?? [];
         const get = (n: string) => bs.find((c) => c.categoryName === n)?.score ?? 0;
         eyes = (get('eyeBlinkLeft') + get('eyeBlinkRight')) / 2;
         jaw = get('jawOpen');
-        p = pose(res.facialTransformationMatrixes?.[0]?.data as number[] | undefined);
+        // which way the head points, from the face itself: nose against the face's sides, and against eyes and chin
+        const L = res.faceLandmarks[0];
+        const nose = L[1], left = L[234], right = L[454], eyeL = L[33], eyeR = L[263], chin = L[152];
+        if (nose && left && right && eyeL && eyeR && chin) {
+          const eyeY = (eyeL.y + eyeR.y) / 2;
+          p = { yaw: (nose.x - left.x) / ((right.x - left.x) || 1e-6), pitch: (nose.y - eyeY) / ((chin.y - eyeY) || 1e-6) };
+        }
       }
       // first few seconds: the usual way you sit is learnt
       if (current === 'calibrating') {
         if (p) calib.push({ yaw: p.yaw, pitch: p.pitch });
-        if (calib.length >= 20 || (now - since > 8000)) {
+        if (calib.length >= 12 || (now - since > 5000)) {
           if (calib.length >= 5) base = { yaw: med(calib.map((c) => c.yaw)), pitch: med(calib.map((c) => c.pitch)) };
           // counting starts from here, with a fresh grace period
           lastFace = lastPerson = now;
@@ -213,30 +212,35 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         return;
       }
       // no face while setting up: the usual posture is learnt from the first good look
-      if (!base && p) { calib.push({ yaw: p.yaw, pitch: p.pitch }); if (calib.length >= 20) base = { yaw: med(calib.map((c) => c.yaw)), pitch: med(calib.map((c) => c.pitch)) }; }
+      if (!base && p) { calib.push({ yaw: p.yaw, pitch: p.pitch }); if (calib.length >= 12) base = { yaw: med(calib.map((c) => c.yaw)), pitch: med(calib.map((c) => c.pitch)) }; }
       // blinks and yawns
-      const shut = eyes > 0.55;
+      // eyelids drop when reading down at the desk: that is not dozing
+      const readingDown = p && base ? p.pitch - base.pitch > 0.07 : false;
+      const shut = eyes > 0.5 && !readingDown;
       if (shut && !blinkShut) blinks++;
       blinkShut = shut;
       if (jaw > 0.55) { if (!jawSince) jawSince = now; } else { if (jawSince && now - jawSince > 1200) s.yawns++; jawSince = 0; }
       eyesShutSince = faces && shut ? eyesShutSince || now : 0;
       // looking well off to the side (or up), compared with how you usually sit; looking down at the desk is fine
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > 28 || p.pitch - base.pitch > 22 : false;
-      lookingSince = off ? lookingSince || now : 0;
+      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.14 || base.pitch - p.pitch > 0.09 : false;
+      if (faces) { lookingSince = off ? lookingSince || now : 0; lastOff = off; }
+      // the face just vanished while turned away: still looking away (not bowed over the book)
+      else if (!lastOff) lookingSince = 0;
 
       let next: WatchState;
-      const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 2500;
+      const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 1500;
       // a second face is someone checking in, not a distraction: the first face is still read as usual
       if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
       else if (eyesShutSince && now - eyesShutSince >= T.asleep * 1000) next = 'asleep';
       else if (eyesShutSince && now - eyesShutSince >= T.drowsy * 1000) next = 'drowsy';
       else if (!faces && now - lastPerson >= T.away * 1000) next = 'away';
-      else if (!faces) next = now - lastFace < 2000 ? current : current === 'away' ? 'away' : 'down';
+      else if (!faces && lookingSince && now - lookingSince >= T.looking * 1000) next = 'looking';
+      else if (!faces) next = now - lastFace < 800 ? current : current === 'away' ? 'away' : 'down';
       else if (lookingSince && now - lookingSince >= T.looking * 1000) next = 'looking';
       else next = 'focus';
       enter(next, now);
       tick(now);
-      if (Math.round(now / 1000) !== Math.round((now - 120) / 1000)) setStats({ ...s });
+      if (Math.floor(now / 500) !== Math.floor((now - 66) / 500)) setStats({ ...s });
     };
 
     (async () => {
