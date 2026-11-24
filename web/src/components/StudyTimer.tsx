@@ -7,6 +7,9 @@ import { addDays, durationLabel, todayKST } from '../lib/format';
 import { clock, setStudyTimer, useStudyTimer } from '../lib/studyTimer';
 import { useSession } from '../lib/session';
 import { Dialog, useAction } from './ui';
+import { FocusMode } from './FocusMode';
+import { WatchPanel } from './WatchPanel';
+import { useStudyWatch, watchesHere } from '../lib/studyWatch';
 
 /** The running stopwatch, pinned over every page until it is stopped. */
 export function StudyTimerBar() {
@@ -19,6 +22,10 @@ export function StudyTimerBar() {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [t]);
+  // Starting from 공부 기록 goes straight to the black focus screen (the camera keeps watch there too).
+  const [full, setFull] = useState(false);
+  useEffect(() => { if (t && Date.now() - t.start < 5000) setFull(true); if (!t) setFull(false); }, [t?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  const watch = useStudyWatch(Boolean(t) && watchesHere(), { autoPause: false });
   if (!t) return null;
   const ms = now - t.start;
   const stop = async () => {
@@ -33,10 +40,15 @@ export function StudyTimerBar() {
   return (
     <div className="study-bar" role="timer" aria-label="공부 타이머">
       <i className="study-bar__dot" aria-hidden />
-      <span className="study-bar__name">{t.title || t.subject || '공부'}</span>
+      <button type="button" className="study-bar__name" onClick={() => setFull(true)}>{t.title || t.subject || '공부'}</button>
       <b className="study-bar__time">{clock(ms)}</b>
       <button className="study-bar__stop" onClick={stop} aria-label="그만하고 기록"><Square /></button>
       <button className="study-bar__drop" onClick={() => setStudyTimer(null)} aria-label="기록하지 않고 끄기"><X /></button>
+      {full && (
+        <FocusMode title={t.title || t.subject || '공부'} startedAt={new Date(t.start).toISOString()} onClose={() => setFull(false)}
+          onFinish={() => { setFull(false); void stop(); }}
+          below={watch.state !== 'off' ? <WatchPanel state={watch.state} stats={watch.stats} live={watch.live} onRetry={watch.retry} /> : null} />
+      )}
     </div>
   );
 }
