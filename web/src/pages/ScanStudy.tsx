@@ -1,4 +1,4 @@
-import { useStudyWatch, watchLabel, watchSummary, type WatchReport } from '../lib/studyWatch';
+import { useStudyWatch, watchLabel, type WatchLive, type WatchReport, type WatchState, type WatchStats } from '../lib/studyWatch';
 import { BookOmr, type AnswerData, type AnswerMark } from '../components/BookOmr';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchField } from 'glisse';
@@ -543,13 +543,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     onPause: (p) => setPauseNow(qc, active, (x) => client.pause(x), p),
     isPaused: () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at),
   });
-  const watchLine = watch.state !== 'error' && watch.state !== 'off' ? (
-    <p className={`watch-line is-${watch.state}`} aria-live="polite">
-      <span className="watch-dot" />
-      <b>{watchLabel[watch.state]}</b>
-      {watchSummary(watch.stats) && <span>{watchSummary(watch.stats)}</span>}
-    </p>
-  ) : null;
+  const watchLine = watch.state !== 'off' ? <WatchPanel state={watch.state} stats={watch.stats} live={watch.live} onRetry={watch.retry} avatarRef={watch.avatarRef} /> : null;
   const limit = exam ? ((exam as { duration_minutes?: number }).duration_minutes ?? mockLimit(exam.subject, exam)) : (active.time_limit_minutes ?? 0);
   const examElapsed = exam && 'started_at' in exam && exam.started_at ? Math.max(0, Math.floor((now - Date.parse(exam.started_at)) / 1000)) : sec;
   const left = Math.max(0, limit * 60 - (exam ? examElapsed : sec));
@@ -959,4 +953,49 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, 
       document.removeEventListener('visibilitychange', vis);
     };
   }, [enabled, flipOn]);
+}
+
+/** Under 끝내기: what the camera is seeing now and how the sitting has gone so far. */
+function WatchPanel({ state, stats: s, live, onRetry, avatarRef }: { state: WatchState; stats: WatchStats; live: WatchLive | null; onRetry: () => void; avatarRef: (el: HTMLCanvasElement | null) => void }) {
+  const broken = state === 'error' || state === 'denied' || state === 'nocam' || state === 'stuck';
+  const t = (sec: number) => { const v = Math.round(sec); return v >= 3600 ? `${Math.floor(v / 3600)}시간 ${Math.floor((v % 3600) / 60)}분` : v >= 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v}초`; };
+  const ready = state !== 'loading' && state !== 'calibrating' && !broken;
+  const bad = (x: boolean) => (x ? ' is-bad' : '');
+  return (
+    <div className={`watch-panel is-${state}`} aria-live="polite">
+      {!broken && <canvas ref={avatarRef} className="watch-face" aria-hidden />}
+      <div className="watch-now">
+        <span className="watch-dot" />
+        <b>{watchLabel[state]}</b>
+        {ready && live && <span className="num">{t(live.inState)}째</span>}
+        {live?.autoPaused && <span className="watch-tag">자동 정지</span>}
+        {broken && <button type="button" className="btn btn-sm watch-retry" onClick={onRetry}>다시 켜기</button>}
+      </div>
+      {ready && live && (
+        <div className="watch-sense">
+          <span className={bad(!live.face)}>얼굴 {live.face ? (live.faces > 1 ? `${live.faces}명` : '보임') : live.person ? '숙임' : '없음'}</span>
+          <span className={bad(live.eyes != null && live.eyes < 50)}>눈 {live.eyes == null ? '-' : `${live.eyes}%`}</span>
+          <span className={bad(live.dir === '왼쪽' || live.dir === '오른쪽' || live.dir === '위')}>고개 {live.dir || '-'}</span>
+          <span className={bad(live.phone)}>폰 {live.phone ? '보임' : '없음'}</span>
+        </div>
+      )}
+      {ready && (
+        <div className="watch-score">
+          <b className="num">{s.score == null ? '-' : `${s.score}%`}</b>
+          <span>집중 {t(s.focused)} / {t(s.seconds)}{s.longestFocus >= 60 ? ` · 최장 ${t(s.longestFocus)}` : ''}</span>
+        </div>
+      )}
+      {ready && (
+        <div className="watch-counts">
+          <span className={bad(s.awayTimes > 0)}>자리 비움 {s.awayTimes}번{s.away >= 1 ? ` ${t(s.away)}` : ''}</span>
+          <span className={bad(s.drowsyTimes > 0)}>졸음 {s.drowsyTimes}번{s.drowsy >= 1 ? ` ${t(s.drowsy)}` : ''}</span>
+          <span className={bad(s.phoneTimes > 0)}>폰 {s.phoneTimes}번{s.phone >= 1 ? ` ${t(s.phone)}` : ''}</span>
+          <span className={bad(s.lookingTimes > 0)}>딴 곳 {s.lookingTimes}번{s.looking >= 1 ? ` ${t(s.looking)}` : ''}</span>
+          <span>하품 {s.yawns}번</span>
+          <span>깜빡임 {s.blinksPerMin}/분</span>
+          {s.autoPauses > 0 && <span>자동 정지 {s.autoPauses}번</span>}
+        </div>
+      )}
+    </div>
+  );
 }

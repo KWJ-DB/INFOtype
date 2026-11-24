@@ -790,7 +790,7 @@ function MarkBox({ mark, onTap, onHandwritten, onErase, auto }: { mark: Mark; on
   const label = { '': '표시 안 함', done: '했어요', half: '반만 했어요', no: '못 했어요', later: '미뤘어요' }[mark];
   if (!onTap) return <span className={`pl-mark is-${mark || 'none'}${auto ? ' is-auto' : ''}`} aria-label={label}>{icon}</span>;
   return <button ref={ref} type="button" data-hit data-mark-target data-mark={mark || undefined} className={`pl-mark is-${mark || 'none'}${fresh ? ' is-fresh' : ''}`} aria-label={label}
-    onClick={(e) => { if (e.detail > 1) return; onTap(); }}>{icon}</button>;
+    onClick={() => onTap()}>{icon}</button>;
 }
 
 /* Left page: date, D-day, goal, to-do lines ------------------------------------------------ */
@@ -924,8 +924,12 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
 
   /* Tasks: tap the box to step ○ → △ → × → → (carry to tomorrow) → empty */
   const taskMark = (t: PTask): Mark => (t.completed ? 'done' : d.marks[t.id] ?? '');
-  async function stepTask(t: PTask, forced?: Mark) {
-    const cur = taskMark(t);
+  // Quick taps one after another: each reads what the last one left, not what the page showed before.
+  const latest = () => qc.getQueryData<Day>(['planner', date]) ?? d;
+  async function stepTask(t0: PTask, forced?: Mark) {
+    const now = latest();
+    const t = now.tasks.find((x) => x.id === t0.id) ?? t0;
+    const cur = (t.completed ? 'done' : now.marks[t.id] ?? '') as Mark;
     const next: Mark = forced ?? (cur === '' ? 'done' : cur === 'done' ? 'half' : cur === 'half' ? 'no' : cur === 'no' ? 'later' : '');
     navigator.vibrate?.(8);
     if (next === 'later') {
@@ -945,7 +949,7 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
       }
       return;
     }
-    const marks = { ...d.marks };
+    const marks = { ...latest().marks };
     if (next === 'half' || next === 'no') marks[t.id] = next; else delete marks[t.id];
     const completed = next === 'done';
     qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks, tasks: old.tasks.map((x) => x.id === t.id ? { ...x, completed } : x) } : old);
@@ -981,8 +985,11 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
   const stepLine = (i: number) => {
     const order: Mark[] = ['', 'done', 'half', 'no', 'later'];
     navigator.vibrate?.(8);
-    const next = lines.map((l, j) => (j === i ? { ...l, mark: order[(order.indexOf(l.mark) + 1) % order.length] } : l));
-    setLines(next); void save({ lines: next });
+    setLines((prev) => {
+      const next = prev.map((l, j) => (j === i ? { ...l, mark: order[(order.indexOf(l.mark) + 1) % order.length] } : l));
+      void save({ lines: next });
+      return next;
+    });
   };
 
   /** A sitting's book with how far it went: "매3비 3회", "쎈 12-20쪽". */

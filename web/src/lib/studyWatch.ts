@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FaceLandmarker, ObjectDetector } from '@mediapipe/tasks-vision';
 
-export type WatchState = 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'away' | 'drowsy' | 'asleep' | 'phone' | 'looking' | 'other' | 'error';
+export type WatchState = 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'away' | 'drowsy' | 'asleep' | 'phone' | 'looking' | 'other' | 'error' | 'denied' | 'nocam' | 'stuck';
 export type WatchStats = {
   seconds: number; focused: number; away: number; drowsy: number; phone: number; looking: number;
   yawns: number; phoneTimes: number; awayTimes: number; drowsyTimes: number; lookingTimes: number; others: number; autoPauses: number;
@@ -14,14 +14,17 @@ export type WatchStats = {
 };
 export type WatchEvent = { at: number; kind: Exclude<WatchState, 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'error'>; sec: number };
 export type WatchReport = WatchStats & { events: WatchEvent[] };
+/** What the camera sees right now. */
+export type WatchLive = { face: boolean; person: boolean; eyes: number | null; dir: string; phone: boolean; inState: number; autoPaused: boolean; fps: number; faces: number };
 
 const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.length ? x[Math.floor(x.length / 2)] : 0; };
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 4, drowsy: 1.5, asleep: 10, phone: 0.8, looking: 2.5, pauseAway: 60, pauseAsleep: 20, pausePhone: 45, back: 2 };
+const T = { away: 3, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 1.5, bowed: 25, pauseAway: 45, pauseAsleep: 15, pausePhone: 30, back: 3 };
 
-let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null }> | null = null;
+type Conn = { start: number; end: number }[];
+let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[] }> | null = null;
 function loadModels() {
   if (!models) {
     models = (async () => {
@@ -34,10 +37,12 @@ function loadModels() {
       });
       const face = await make('GPU').catch(() => make('CPU'));
       const obj = await v.ObjectDetector.createFromOptions(files, {
-        baseOptions: { modelAssetPath: '/vision/efficientdet_lite0.tflite', delegate: 'CPU' },
-        runningMode: 'VIDEO', scoreThreshold: 0.35, maxResults: 6, categoryAllowlist: ['person', 'cell phone', 'book', 'laptop'],
+        baseOptions: { modelAssetPath: '/vision/efficientdet_lite2.tflite', delegate: 'CPU' },
+        runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 8, categoryAllowlist: ['person', 'cell phone', 'remote'],
       }).catch(() => null);
-      return { face, obj };
+      const F = v.FaceLandmarker;
+      const lines = [F.FACE_LANDMARKS_FACE_OVAL, F.FACE_LANDMARKS_LEFT_EYE, F.FACE_LANDMARKS_RIGHT_EYE, F.FACE_LANDMARKS_LEFT_EYEBROW, F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_LIPS];
+      return { face, obj, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS] };
     })();
     models.catch(() => { models = null; });
   }
@@ -51,15 +56,17 @@ export function chime(kind: 'nudge' | 'alarm') {
     audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     void audio.resume();
     const at = audio.currentTime;
-    const beeps = kind === 'alarm' ? [0, 0.28, 0.56, 0.84] : [0, 0.18];
+    // loud on purpose
+    const beeps = kind === 'alarm' ? [0, 0.22, 0.44, 0.66, 0.88, 1.1, 1.32, 1.54] : [0, 0.2, 0.4];
     for (const [i, t] of beeps.entries()) {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = kind === 'alarm' ? 'square' : 'sine';
-      o.frequency.value = kind === 'alarm' ? 880 : i ? 784 : 659;
+      o.type = kind === 'alarm' ? 'sawtooth' : 'square';
+      o.frequency.value = kind === 'alarm' ? (i % 2 ? 1320 : 880) : i === 1 ? 1047 : 784;
       g.gain.setValueAtTime(0.0001, at + t);
-      g.gain.exponentialRampToValueAtTime(kind === 'alarm' ? 0.35 : 0.15, at + t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + t + 0.2);
-      o.connect(g).connect(audio.destination); o.start(at + t); o.stop(at + t + 0.22);
+      g.gain.exponentialRampToValueAtTime(kind === 'alarm' ? 1 : 0.7, at + t + 0.01);
+      g.gain.setValueAtTime(kind === 'alarm' ? 1 : 0.7, at + t + 0.15);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + t + 0.19);
+      o.connect(g).connect(audio.destination); o.start(at + t); o.stop(at + t + 0.2);
     }
   } catch { /* no sound */ }
 }
@@ -75,6 +82,12 @@ export type WatchOptions = {
 export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
   const [state, setState] = useState<WatchState>('off');
   const [stats, setStats] = useState<WatchStats>(blank);
+  const [live, setLive] = useState<WatchLive | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const avatar = useRef<HTMLCanvasElement | null>(null);
+  const avatarRef = useCallback((el: HTMLCanvasElement | null) => { avatar.current = el; }, []);
+  /** Start the camera again (from a tap, which also satisfies Safari). */
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const optRef = useRef(opts); optRef.current = opts;
   const reportRef = useRef<WatchReport>({ ...blank(), events: [] });
 
@@ -84,15 +97,16 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     let stream: MediaStream | null = null;
     let raf = 0;
     const video = document.createElement('video');
-    video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
-    // kept off screen: nothing of the camera is shown
-    Object.assign(video.style, { position: 'fixed', width: '2px', height: '2px', opacity: '0', pointerEvents: 'none', left: '-10px', top: '-10px' });
+    video.muted = true; video.playsInline = true; video.autoplay = true;
+    video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.setAttribute('autoplay', '');
+    // Not shown, but kept inside the screen: Safari stops a muted video it thinks is off screen.
+    Object.assign(video.style, { position: 'fixed', width: '4px', height: '3px', opacity: '0.01', pointerEvents: 'none', right: '0', bottom: '0', zIndex: '-1' });
     document.body.appendChild(video);
 
     const s = reportRef.current;
     // live trackers
     let lastFace = 0, lastPerson = 0, lastPhone = -1e9, phoneHits: number[] = [];
-    let lastOff = false;
+    let lastOff = false, slip = false, bowedSince = 0;
     let eyesShutSince = 0, lookingSince = 0, jawSince = 0, blinkShut = false, blinks = 0;
     let base: { yaw: number; pitch: number } | null = null;
     const calib: { yaw: number; pitch: number }[] = [];
@@ -104,7 +118,44 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     flash.setAttribute('aria-hidden', 'true');
     document.body.appendChild(flash);
     let lastTick = performance.now(), lastObj = 0, lastFaceRun = 0;
+    const runs: number[] = [];
+    const crop = document.createElement('canvas');
+    const cctx = crop.getContext('2d', { willReadFrequently: false });
+    let pass = 0;
+    let phoneBox: { x: number; y: number; w: number; h: number; at: number } | null = null;
+    let lines: Conn[] = [], irises: Conn[] = [];
     let face: FaceLandmarker | null = null, obj: ObjectDetector | null = null;
+
+    /** A line drawing of the face (like a FaceTime character, not the camera picture), mirrored. */
+    const drawFace = (L: { x: number; y: number }[] | undefined, phone: { x: number; y: number; w: number; h: number } | null, st: WatchState) => {
+      const cv = avatar.current;
+      const ctx = cv?.getContext('2d');
+      if (!cv || !ctx) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = cv.clientWidth, h = cv.clientHeight;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const tone = st === 'drowsy' || st === 'asleep' || st === 'away' ? '#ff453a' : st === 'phone' || st === 'looking' ? '#ff9f0a' : '#5e9bff';
+      const X = (x: number) => (1 - x) * w, Y = (y: number) => y * h;
+      if (L) {
+        ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = tone;
+        ctx.beginPath();
+        for (const set of lines) for (const c of set) { const a = L[c.start], b = L[c.end]; if (a && b) { ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(b.x), Y(b.y)); } }
+        ctx.stroke();
+        ctx.fillStyle = tone;
+        for (const set of irises) {
+          let cx = 0, cy = 0, n = 0;
+          for (const c of set) { const a = L[c.start]; if (a) { cx += a.x; cy += a.y; n++; } }
+          if (n) { ctx.beginPath(); ctx.arc(X(cx / n), Y(cy / n), 2.6, 0, Math.PI * 2); ctx.fill(); }
+        }
+      }
+      if (phone) {
+        ctx.strokeStyle = '#ff9f0a'; ctx.lineWidth = 2;
+        const x = X(phone.x + phone.w), y = Y(phone.y), pw = phone.w * w, ph = phone.h * h;
+        ctx.beginPath(); ctx.roundRect?.(x, y, pw, ph, 4); ctx.stroke();
+      }
+    };
 
     const enter = (next: WatchState, now: number) => {
       if (next === current) return;
@@ -122,7 +173,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       flash.className = `watch-flash${next === 'drowsy' || next === 'asleep' ? ' is-alarm' : next === 'phone' || next === 'looking' ? ' is-nudge' : ''}`;
       // and a sound as well
       if (optRef.current.sound !== false) {
-        if ((next === 'drowsy' || next === 'asleep') && now - alarmAt > 8000) { alarmAt = now; chime('alarm'); }
+        if ((next === 'drowsy' || next === 'asleep') && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
         else if ((next === 'phone' || next === 'looking') && now - nudgeAt > 15000) { nudgeAt = now; chime('nudge'); }
       }
     };
@@ -135,14 +186,16 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // time only counts while the sitting runs (or while it is paused by the watcher itself)
       if (!paused || pausedByMe) {
         s.seconds += dt;
-        if (current === 'focus' || current === 'down') { s.focused += dt; focusRun += dt; s.longestFocus = Math.max(s.longestFocus, focusRun); } else focusRun = 0;
+        // strict: even a moment under the limits (glancing off, eyes shut, a phone seen) is not focus
+        if ((current === 'focus' || current === 'down') && !slip) { s.focused += dt; focusRun += dt; s.longestFocus = Math.max(s.longestFocus, focusRun); } else focusRun = 0;
         if (current === 'away') s.away += dt;
         if (current === 'drowsy' || current === 'asleep') s.drowsy += dt;
         if (current === 'phone') s.phone += dt;
         if (current === 'looking') s.looking += dt;
       }
       const inState = (now - since) / 1000;
-      if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 8000) { alarmAt = now; chime('alarm'); }
+      if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
+      if ((current === 'phone' || current === 'looking') && o.sound !== false && now - nudgeAt > 6000) { nudgeAt = now; chime('nudge'); }
       // pause when it has gone on too long; resume when back at it
       if (o.autoPause !== false && o.onPause && !paused) {
         if ((current === 'away' && inState >= T.pauseAway) || (current === 'asleep' && inState >= T.pauseAsleep - T.asleep) || (current === 'phone' && inState >= T.pausePhone)) {
@@ -169,19 +222,30 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       try { res = face.detectForVideo(video, now); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > 400) {
+      if (obj && now - lastObj > 350) {
         lastObj = now;
         try {
-          const d = obj.detectForVideo(video, now);
+          const W = video.videoWidth || 640, H = video.videoHeight || 480;
+          // two looks: the whole picture, and the lower part enlarged (where hands hold a phone)
+          const half = pass++ % 2 === 1;
+          const sx = half ? W * 0.1 : 0, sy = half ? H * 0.4 : 0, sw = half ? W * 0.8 : W, sh = half ? H * 0.6 : H;
+          crop.width = 512; crop.height = Math.round(512 * sh / sw);
+          cctx?.drawImage(video, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
+          const d = obj.detect(crop);
+          let best = 0;
           for (const det of d.detections ?? []) {
             const c = det.categories?.[0];
-            if (!c) continue;
             const bb = det.boundingBox;
-            const big = bb ? (bb.width * bb.height) / ((video.videoWidth || 640) * (video.videoHeight || 480)) : 0;
+            if (!c || !bb) continue;
+            const big = (bb.width * bb.height) / (crop.width * crop.height);
             // someone sitting right in front (not a far-off shape in the room)
-            if (c.categoryName === 'person' && c.score > 0.5 && big > 0.12) lastPerson = now;
-            if (c.categoryName === 'cell phone' && c.score > 0.38) { phoneHits.push(now); lastPhone = now; }
+            if (c.categoryName === 'person' && c.score > 0.5 && big > (half ? 0.2 : 0.12)) lastPerson = now;
+            if ((c.categoryName === 'cell phone' || c.categoryName === 'remote') && c.score > best) {
+              best = c.score;
+              phoneBox = { x: (sx + bb.originX * sw / crop.width) / W, y: (sy + bb.originY * sh / crop.height) / H, w: bb.width * sw / crop.width / W, h: bb.height * sh / crop.height / H, at: now };
+            }
           }
+          if (best > 0.35 || (best > 0.22 && now - lastPhone < 1500)) { phoneHits.push(now, ...(best > 0.35 ? [now] : [])); lastPhone = now; }
           phoneHits = phoneHits.filter((t) => now - t < 2500);
         } catch { /* skip */ }
       }
@@ -216,43 +280,66 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // blinks and yawns
       // eyelids drop when reading down at the desk: that is not dozing
       const readingDown = p && base ? p.pitch - base.pitch > 0.07 : false;
-      const shut = eyes > 0.5 && !readingDown;
+      const shut = eyes > 0.45 && !readingDown;
       if (shut && !blinkShut) blinks++;
       blinkShut = shut;
       if (jaw > 0.55) { if (!jawSince) jawSince = now; } else { if (jawSince && now - jawSince > 1200) s.yawns++; jawSince = 0; }
       eyesShutSince = faces && shut ? eyesShutSince || now : 0;
       // looking well off to the side (or up), compared with how you usually sit; looking down at the desk is fine
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.14 || base.pitch - p.pitch > 0.09 : false;
+      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.11 || base.pitch - p.pitch > 0.07 : false;
       if (faces) { lookingSince = off ? lookingSince || now : 0; lastOff = off; }
       // the face just vanished while turned away: still looking away (not bowed over the book)
       else if (!lastOff) lookingSince = 0;
 
+      bowedSince = faces ? 0 : bowedSince || now;
+      slip = off || shut || phoneHits.length > 0 || (jaw > 0.55);
       let next: WatchState;
       const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 1500;
+      drawFace(res.faceLandmarks?.[0], phoneSeen ? phoneBox : null, current);
       // a second face is someone checking in, not a distraction: the first face is still read as usual
       if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
       else if (eyesShutSince && now - eyesShutSince >= T.asleep * 1000) next = 'asleep';
       else if (eyesShutSince && now - eyesShutSince >= T.drowsy * 1000) next = 'drowsy';
       else if (!faces && now - lastPerson >= T.away * 1000) next = 'away';
       else if (!faces && lookingSince && now - lookingSince >= T.looking * 1000) next = 'looking';
+      // head down with no face for a long stretch is not taken on trust
+      else if (!faces && bowedSince && now - bowedSince >= T.bowed * 1000) next = 'looking';
       else if (!faces) next = now - lastFace < 800 ? current : current === 'away' ? 'away' : 'down';
       else if (lookingSince && now - lookingSince >= T.looking * 1000) next = 'looking';
       else next = 'focus';
       enter(next, now);
       tick(now);
-      if (Math.floor(now / 500) !== Math.floor((now - 66) / 500)) setStats({ ...s });
+      runs.push(now); while (runs.length && now - runs[0] > 2000) runs.shift();
+      if (Math.floor(now / 500) !== Math.floor((now - 66) / 500)) {
+        setStats({ ...s });
+        // head direction in the sitter's own terms (the camera picture is not mirrored)
+        const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
+        const dir = !p || !base ? '' : dy > 0.14 ? '왼쪽' : dy < -0.14 ? '오른쪽' : dp < -0.09 ? '위' : dp > 0.07 ? '아래' : '정면';
+        setLive({ face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
+      }
     };
 
     (async () => {
       setState('loading');
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } }, audio: false });
+        if (!navigator.mediaDevices?.getUserMedia) { setState('nocam'); return; }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } }, audio: false });
+        } catch (e) {
+          const name = (e as { name?: string }).name;
+          setState(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'nocam');
+          return;
+        }
         if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
         video.srcObject = stream;
         await video.play().catch(() => undefined);
         const m = await loadModels();
         if (stopped) return;
-        face = m.face; obj = m.obj;
+        face = m.face; obj = m.obj; lines = m.lines; irises = m.irises;
+        // no picture coming in after a while: say so (a tap on 다시 켜기 starts it again)
+        await new Promise<void>((ok) => { const t0 = performance.now(); const wait = () => { if (stopped || video.readyState >= 2 || performance.now() - t0 > 6000) ok(); else setTimeout(wait, 150); }; wait(); });
+        if (stopped) return;
+        if (video.readyState < 2) { setState('stuck'); return; }
         current = 'calibrating'; since = performance.now(); lastTick = since; setState('calibrating');
         raf = requestAnimationFrame(frame);
       } catch {
@@ -274,7 +361,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       flash.remove();
       setStats({ ...s });
     };
-  }, [enabled]);
+  }, [enabled, attempt]);
 
   /** Everything gathered so far, rounded, for saving with the sitting. */
   const report = useCallback((): WatchReport | null => {
@@ -283,12 +370,12 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const round = (n: number) => Math.round(n);
     return { ...r, seconds: round(r.seconds), focused: round(r.focused), away: round(r.away), drowsy: round(r.drowsy), phone: round(r.phone), looking: round(r.looking), longestFocus: round(r.longestFocus), events: r.events.slice(-200) };
   }, []);
-  return { state, stats, report };
+  return { state, stats, live, report, retry, avatarRef };
 }
 
 export const watchLabel: Record<WatchState, string> = {
   off: '', loading: '카메라 준비 중', calibrating: '자세 맞추는 중', focus: '집중', down: '집중', away: '자리 비움', drowsy: '조는 중', asleep: '자는 중',
-  phone: '폰 보는 중', looking: '딴 곳 보는 중', other: '집중', error: '카메라를 켤 수 없어요',
+  phone: '폰 보는 중', looking: '딴 곳 보는 중', other: '집중', error: '분석을 불러오지 못했어요', denied: '카메라 권한이 꺼져 있어요', nocam: '카메라를 찾지 못했어요', stuck: '카메라 화면이 안 들어와요',
 };
 
 /** "집중 87% · 자리 비움 3분 · 폰 2번" */

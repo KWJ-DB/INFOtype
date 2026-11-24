@@ -3224,3 +3224,27 @@ html body .run-watch.is-on { color: #2f6fec; }
 @keyframes watchAlarm { 0% { opacity: 1; } 50% { opacity: 0; } }
 @keyframes watchNudge { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .watch-flash.is-alarm, .watch-flash.is-nudge { animation: none; opacity: .8; } }
+
+/* Camera watch panel under 끝내기 */
+html body .watch-panel { display: grid; gap: 8px; margin: 10px 0 0; padding: 12px 14px; border-radius: 14px; background: rgba(120, 120, 128, .08); font-size: 13px; line-height: 1.4; color: var(--text-2, #6e6e73); text-align: left; }
+html body .watch-now { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+html body .watch-now b { color: var(--text, #1d1d1f); font-weight: 650; }
+html body .watch-tag { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: rgba(255, 59, 48, .14); color: #ff3b30; font-size: 12px; font-weight: 600; }
+html body .watch-sense { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+html body .watch-sense span { padding: 6px 4px; border-radius: 9px; background: rgba(120, 120, 128, .1); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .watch-sense span.is-bad, html body .watch-counts span.is-bad { color: #ff3b30; }
+html body .watch-score { display: flex; align-items: baseline; gap: 10px; }
+html body .watch-score b { font-size: 26px; font-weight: 700; color: var(--text, #1d1d1f); letter-spacing: -.02em; }
+html body .watch-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+html body .watch-panel .watch-dot { width: 9px; height: 9px; border-radius: 50%; background: #34c759; flex: none; }
+html body .watch-panel.is-loading .watch-dot, html body .watch-panel.is-calibrating .watch-dot { background: #c7c7cc; animation: watchPulse 1.2s ease-in-out infinite; }
+html body .watch-panel.is-looking .watch-dot, html body .watch-panel.is-phone .watch-dot { background: #ff9f0a; }
+html body .watch-panel.is-away .watch-dot, html body .watch-panel.is-drowsy .watch-dot, html body .watch-panel.is-asleep .watch-dot { background: #ff3b30; }
+html body .focus-mode .watch-panel { background: rgba(255, 255, 255, .07); color: rgba(255, 255, 255, .6); width: min(520px, calc(100vw - 32px)); }
+html body .focus-mode .watch-now b, html body .focus-mode .watch-score b { color: rgba(255, 255, 255, .92); }
+html body .focus-mode .watch-sense span { background: rgba(255, 255, 255, .08); }
+html body .focus-mode .watch-sense span.is-bad, html body .focus-mode .watch-counts span.is-bad { color: #ff6b6b; }
+html body .watch-retry { margin-left: auto; }
+html body .watch-panel.is-error .watch-dot, html body .watch-panel.is-denied .watch-dot, html body .watch-panel.is-nocam .watch-dot, html body .watch-panel.is-stuck .watch-dot { background: #ff3b30; }
+html body .watch-face { justify-self: center; width: 132px; height: 99px; border-radius: 22px; background: radial-gradient(circle at 50% 40%, rgba(94, 155, 255, .12), rgba(120, 120, 128, .08) 70%); }
+html body .focus-mode .watch-face { background: radial-gradient(circle at 50% 40%, rgba(94, 155, 255, .14), rgba(255, 255, 255, .04) 70%); }
