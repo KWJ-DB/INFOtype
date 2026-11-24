@@ -75,7 +75,7 @@ qrAccount.post('/auth/qr/approve', async (req, res) => {
   const row = await one(`SELECT status, for_user FROM qr_logins WHERE code_hash=$1 AND expires_at > now()`, [hash]);
   if (!row || row.status !== 'pending') throw notFound('이 QR 코드는 만료됐어요. 컴퓨터에서 새로 만들어 주세요.');
   if (row.for_user && row.for_user !== req.session.userId) throw forbidden('다른 계정의 QR 코드예요.');
-  await requireFreshPasskey(req);
+  await requireFreshPasskey(req, true);
   const done = await one(`UPDATE qr_logins SET status='approved', user_id=$2 WHERE code_hash=$1 AND status='pending' AND expires_at > now() RETURNING id`, [hash, req.session.userId]);
   if (!done) throw notFound('이 QR 코드는 만료됐어요. 컴퓨터에서 새로 만들어 주세요.');
   res.json({ ok: true });

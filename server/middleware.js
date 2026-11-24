@@ -78,12 +78,13 @@ export const FRESH_PASSKEY_MS = 2 * 60 * 1000;
  * save, so the next save asks again. Accounts without a passkey (not yet set up) are not locked out.
  * @param {import('express').Request} req
  */
-export async function requireFreshPasskey(req) {
+export async function requireFreshPasskey(req, keychainOnly = false) {
   const { one } = await import('./db/pool.js');
   const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);
   if (!row?.c) return;
   const at = req.session.freshAt ?? 0;
-  const ok = at > 0 && Date.now() - at < FRESH_PASSKEY_MS;
+  // approving another device's sign-in takes the keychain itself, not the face check
+  const ok = at > 0 && Date.now() - at < FRESH_PASSKEY_MS && !(keychainOnly && req.session.freshVia === 'face');
   req.session.freshAt = 0;
   if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: 'PASSKEY_REQUIRED' });
 }

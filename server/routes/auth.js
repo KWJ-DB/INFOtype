@@ -65,7 +65,7 @@ export async function signIn(/** @type {import('express').Request} */ req, /** @
   req.session.loginAt = Date.now();
   req.session.via = via;
   if (via === 'qr') req.session.qrUntil = Date.now() + QR_IDLE_MS;
-  if (verified) req.session.verifiedAt = req.session.freshAt = Date.now();
+  if (verified) { req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey'; }
   req.session.csrfToken = randomToken();
   return req.session.csrfToken;
 }
@@ -386,7 +386,7 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
   );
   // The old keychain entry was overwritten by the new one: forget the other passkeys so only the new one is used.
   if (pending.replace) await exec('DELETE FROM passkeys WHERE user_id=$1 AND credential_id<>$2', [req.session.userId, info.credential.id]);
-  req.session.verifiedAt = req.session.freshAt = Date.now();
+  req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey';
   res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
 });
 
@@ -399,6 +399,7 @@ passkeyAccountRoutes.post('/auth/face-renew', async (req, res) => {
   const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < 12 * 3600_000;
   if (!fresh) throw unauthorized('키체인 확인이 필요해요.');
   req.session.verifiedAt = req.session.freshAt = Date.now();
+  req.session.freshVia = 'face';
   res.json({ ok: true });
 });
 
@@ -442,7 +443,7 @@ passkeyAccountRoutes.post('/auth/step-up/verify', async (req, res) => {
   }
   if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
   await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
-  req.session.verifiedAt = req.session.freshAt = Date.now();
+  req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey';
   res.json({ ok: true });
 });
 
