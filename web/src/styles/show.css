@@ -3246,5 +3246,27 @@ html body .focus-mode .watch-sense span { background: rgba(255, 255, 255, .08); 
 html body .focus-mode .watch-sense span.is-bad, html body .focus-mode .watch-counts span.is-bad { color: #ff6b6b; }
 html body .watch-retry { margin-left: auto; }
 html body .watch-panel.is-error .watch-dot, html body .watch-panel.is-denied .watch-dot, html body .watch-panel.is-nocam .watch-dot, html body .watch-panel.is-stuck .watch-dot { background: #ff3b30; }
-html body .watch-face { justify-self: center; width: 132px; height: 99px; border-radius: 22px; background: radial-gradient(circle at 50% 40%, rgba(94, 155, 255, .12), rgba(120, 120, 128, .08) 70%); }
-html body .focus-mode .watch-face { background: radial-gradient(circle at 50% 40%, rgba(94, 155, 255, .14), rgba(255, 255, 255, .04) 70%); }
+
+/* Face ID style mark */
+html body .faceid { justify-self: center; width: 112px; height: 112px; overflow: visible; --fc: #2f6fec; }
+html body .faceid.is-ok { --fc: #2f6fec; }
+html body .faceid.is-scan { --fc: #8e8e93; }
+html body .faceid.is-warn { --fc: #ff9f0a; }
+html body .faceid.is-bad { --fc: #ff3b30; }
+html body .faceid path, html body .faceid line, html body .faceid circle, html body .faceid rect { fill: none; stroke: var(--fc); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s ease, d .3s ease; }
+html body .faceid-face { transition: transform .35s cubic-bezier(.3, .7, .3, 1), opacity .3s ease; transform-box: view-box; }
+html body .faceid-eye { transform-box: fill-box; transform-origin: center; transition: transform .12s ease; }
+html body .faceid.is-empty .faceid-face { opacity: .25; }
+html body .faceid.is-empty .faceid-frame { opacity: .45; }
+html body .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; transition: opacity .3s ease; }
+html body .faceid.is-scanning .faceid-frame { animation: faceidPulse 1.4s ease-in-out infinite; }
+html body .faceid-ring { stroke-dasharray: 2 9; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 2.4s linear infinite; }
+html body .faceid.is-shake { animation: faceidShake .45s ease-in-out infinite; }
+html body .faceid-phone { stroke-width: 3.5 !important; animation: faceidBlink .8s steps(1, end) infinite; }
+@keyframes faceidPulse { 50% { transform: scale(.9); opacity: .6; } }
+@keyframes faceidSpin { to { transform: rotate(360deg); } }
+@keyframes faceidShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes faceidBlink { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { html body .faceid *, html body .faceid { animation: none !important; } }
+html body .focus-mode .faceid.is-ok { --fc: #fff; }
+html body .focus-mode .faceid.is-scan { --fc: rgba(255, 255, 255, .6); }

@@ -84,8 +84,6 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
   const [stats, setStats] = useState<WatchStats>(blank);
   const [live, setLive] = useState<WatchLive | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const avatar = useRef<HTMLCanvasElement | null>(null);
-  const avatarRef = useCallback((el: HTMLCanvasElement | null) => { avatar.current = el; }, []);
   /** Start the camera again (from a tap, which also satisfies Safari). */
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const optRef = useRef(opts); optRef.current = opts;
@@ -122,40 +120,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const crop = document.createElement('canvas');
     const cctx = crop.getContext('2d', { willReadFrequently: false });
     let pass = 0;
-    let phoneBox: { x: number; y: number; w: number; h: number; at: number } | null = null;
-    let lines: Conn[] = [], irises: Conn[] = [];
     let face: FaceLandmarker | null = null, obj: ObjectDetector | null = null;
-
-    /** A line drawing of the face (like a FaceTime character, not the camera picture), mirrored. */
-    const drawFace = (L: { x: number; y: number }[] | undefined, phone: { x: number; y: number; w: number; h: number } | null, st: WatchState) => {
-      const cv = avatar.current;
-      const ctx = cv?.getContext('2d');
-      if (!cv || !ctx) return;
-      const dpr = window.devicePixelRatio || 1;
-      const w = cv.clientWidth, h = cv.clientHeight;
-      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      const tone = st === 'drowsy' || st === 'asleep' || st === 'away' ? '#ff453a' : st === 'phone' || st === 'looking' ? '#ff9f0a' : '#5e9bff';
-      const X = (x: number) => (1 - x) * w, Y = (y: number) => y * h;
-      if (L) {
-        ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = tone;
-        ctx.beginPath();
-        for (const set of lines) for (const c of set) { const a = L[c.start], b = L[c.end]; if (a && b) { ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(b.x), Y(b.y)); } }
-        ctx.stroke();
-        ctx.fillStyle = tone;
-        for (const set of irises) {
-          let cx = 0, cy = 0, n = 0;
-          for (const c of set) { const a = L[c.start]; if (a) { cx += a.x; cy += a.y; n++; } }
-          if (n) { ctx.beginPath(); ctx.arc(X(cx / n), Y(cy / n), 2.6, 0, Math.PI * 2); ctx.fill(); }
-        }
-      }
-      if (phone) {
-        ctx.strokeStyle = '#ff9f0a'; ctx.lineWidth = 2;
-        const x = X(phone.x + phone.w), y = Y(phone.y), pw = phone.w * w, ph = phone.h * h;
-        ctx.beginPath(); ctx.roundRect?.(x, y, pw, ph, 4); ctx.stroke();
-      }
-    };
 
     const enter = (next: WatchState, now: number) => {
       if (next === current) return;
@@ -240,10 +205,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
             const big = (bb.width * bb.height) / (crop.width * crop.height);
             // someone sitting right in front (not a far-off shape in the room)
             if (c.categoryName === 'person' && c.score > 0.5 && big > (half ? 0.2 : 0.12)) lastPerson = now;
-            if ((c.categoryName === 'cell phone' || c.categoryName === 'remote') && c.score > best) {
-              best = c.score;
-              phoneBox = { x: (sx + bb.originX * sw / crop.width) / W, y: (sy + bb.originY * sh / crop.height) / H, w: bb.width * sw / crop.width / W, h: bb.height * sh / crop.height / H, at: now };
-            }
+            if ((c.categoryName === 'cell phone' || c.categoryName === 'remote') && c.score > best) best = c.score;
           }
           if (best > 0.35 || (best > 0.22 && now - lastPhone < 1500)) { phoneHits.push(now, ...(best > 0.35 ? [now] : [])); lastPhone = now; }
           phoneHits = phoneHits.filter((t) => now - t < 2500);
@@ -295,7 +257,6 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       slip = off || shut || phoneHits.length > 0 || (jaw > 0.55);
       let next: WatchState;
       const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 1500;
-      drawFace(res.faceLandmarks?.[0], phoneSeen ? phoneBox : null, current);
       // a second face is someone checking in, not a distraction: the first face is still read as usual
       if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
       else if (eyesShutSince && now - eyesShutSince >= T.asleep * 1000) next = 'asleep';
@@ -310,7 +271,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       enter(next, now);
       tick(now);
       runs.push(now); while (runs.length && now - runs[0] > 2000) runs.shift();
-      if (Math.floor(now / 500) !== Math.floor((now - 66) / 500)) {
+      if (Math.floor(now / 250) !== Math.floor((now - 66) / 250)) {
         setStats({ ...s });
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
@@ -335,7 +296,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         await video.play().catch(() => undefined);
         const m = await loadModels();
         if (stopped) return;
-        face = m.face; obj = m.obj; lines = m.lines; irises = m.irises;
+        face = m.face; obj = m.obj;
         // no picture coming in after a while: say so (a tap on 다시 켜기 starts it again)
         await new Promise<void>((ok) => { const t0 = performance.now(); const wait = () => { if (stopped || video.readyState >= 2 || performance.now() - t0 > 6000) ok(); else setTimeout(wait, 150); }; wait(); });
         if (stopped) return;
@@ -370,7 +331,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const round = (n: number) => Math.round(n);
     return { ...r, seconds: round(r.seconds), focused: round(r.focused), away: round(r.away), drowsy: round(r.drowsy), phone: round(r.phone), looking: round(r.looking), longestFocus: round(r.longestFocus), events: r.events.slice(-200) };
   }, []);
-  return { state, stats, live, report, retry, avatarRef };
+  return { state, stats, live, report, retry };
 }
 
 export const watchLabel: Record<WatchState, string> = {

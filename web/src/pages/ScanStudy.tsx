@@ -543,7 +543,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     onPause: (p) => setPauseNow(qc, active, (x) => client.pause(x), p),
     isPaused: () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at),
   });
-  const watchLine = watch.state !== 'off' ? <WatchPanel state={watch.state} stats={watch.stats} live={watch.live} onRetry={watch.retry} avatarRef={watch.avatarRef} /> : null;
+  const watchLine = watch.state !== 'off' ? <WatchPanel state={watch.state} stats={watch.stats} live={watch.live} onRetry={watch.retry} /> : null;
   const limit = exam ? ((exam as { duration_minutes?: number }).duration_minutes ?? mockLimit(exam.subject, exam)) : (active.time_limit_minutes ?? 0);
   const examElapsed = exam && 'started_at' in exam && exam.started_at ? Math.max(0, Math.floor((now - Date.parse(exam.started_at)) / 1000)) : sec;
   const left = Math.max(0, limit * 60 - (exam ? examElapsed : sec));
@@ -956,14 +956,14 @@ function useFlipAndAway(enabled: boolean, setPaused: (paused: boolean) => void, 
 }
 
 /** Under 끝내기: what the camera is seeing now and how the sitting has gone so far. */
-function WatchPanel({ state, stats: s, live, onRetry, avatarRef }: { state: WatchState; stats: WatchStats; live: WatchLive | null; onRetry: () => void; avatarRef: (el: HTMLCanvasElement | null) => void }) {
+function WatchPanel({ state, stats: s, live, onRetry }: { state: WatchState; stats: WatchStats; live: WatchLive | null; onRetry: () => void }) {
   const broken = state === 'error' || state === 'denied' || state === 'nocam' || state === 'stuck';
   const t = (sec: number) => { const v = Math.round(sec); return v >= 3600 ? `${Math.floor(v / 3600)}시간 ${Math.floor((v % 3600) / 60)}분` : v >= 60 ? `${Math.floor(v / 60)}분 ${v % 60}초` : `${v}초`; };
   const ready = state !== 'loading' && state !== 'calibrating' && !broken;
   const bad = (x: boolean) => (x ? ' is-bad' : '');
   return (
     <div className={`watch-panel is-${state}`} aria-live="polite">
-      {!broken && <canvas ref={avatarRef} className="watch-face" aria-hidden />}
+      <FaceGlyph state={state} live={live} />
       <div className="watch-now">
         <span className="watch-dot" />
         <b>{watchLabel[state]}</b>
@@ -997,5 +997,38 @@ function WatchPanel({ state, stats: s, live, onRetry, avatarRef }: { state: Watc
         </div>
       )}
     </div>
+  );
+}
+
+/** Face ID style mark that follows the face: scanning while it sets up, eyes that shut, a head that turns. Never the camera picture. */
+function FaceGlyph({ state, live }: { state: WatchState; live: WatchLive | null }) {
+  const scanning = state === 'loading' || state === 'calibrating';
+  const broken = state === 'error' || state === 'denied' || state === 'nocam' || state === 'stuck';
+  const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : scanning ? 'scan' : 'ok';
+  const seen = Boolean(live?.face);
+  // which way the head points (shown like a mirror)
+  const dir = live?.dir ?? '';
+  const dx = dir === '왼쪽' ? -9 : dir === '오른쪽' ? 9 : 0, dy = dir === '위' ? -8 : dir === '아래' ? 8 : 0;
+  const open = state === 'drowsy' || state === 'asleep' ? 0.15 : live?.eyes == null ? 1 : Math.max(0.15, Math.min(1, live.eyes / 70));
+  const mouth = state === 'drowsy' || state === 'asleep' || state === 'away' ? 'M39 68 Q50 62 61 68' : state === 'phone' || state === 'looking' ? 'M40 66 L60 66' : 'M38 63 Q50 72 62 63';
+  return (
+    <svg className={`faceid is-${tone}${scanning ? ' is-scanning' : ''}${state === 'drowsy' || state === 'asleep' ? ' is-shake' : ''}${!seen && !scanning ? ' is-empty' : ''}`} viewBox="0 0 100 100" aria-hidden>
+      <g className="faceid-frame">
+        <path d="M8 30 V18 Q8 8 18 8 H30" /><path d="M70 8 H82 Q92 8 92 18 V30" />
+        <path d="M92 70 V82 Q92 92 82 92 H70" /><path d="M30 92 H18 Q8 92 8 82 V70" />
+      </g>
+      {scanning && <circle className="faceid-ring" cx="50" cy="50" r="30" />}
+      {broken ? (
+        <g className="faceid-face"><path d="M40 40 L60 60" /><path d="M60 40 L40 60" /></g>
+      ) : !scanning && (
+        <g className="faceid-face" style={{ transform: `translate(${dx}px, ${dy}px)` }}>
+          <line className="faceid-eye" x1="38" y1="36" x2="38" y2="46" style={{ transform: `scaleY(${open})` }} />
+          <line className="faceid-eye" x1="62" y1="36" x2="62" y2="46" style={{ transform: `scaleY(${open})` }} />
+          <path d="M50 38 V54 H46" />
+          <path d={mouth} />
+        </g>
+      )}
+      {live?.phone && <rect className="faceid-phone" x="74" y="66" width="12" height="20" rx="3" />}
+    </svg>
   );
 }
