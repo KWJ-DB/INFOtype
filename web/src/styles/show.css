@@ -3285,3 +3285,4 @@ html body .focus-mode .watch-panel.is-scan { --fc: rgba(255, 255, 255, .55); --f
 @keyframes faceidBlink { 50% { opacity: .25; } }
 @keyframes watchBreath { 50% { box-shadow: 0 0 0 5px rgba(10, 132, 255, 0); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { html body .faceid, html body .faceid *, html body .watch-cap i { animation: none !important; } }
+html body .focus-mode .watch-panel { background: none !important; width: auto !important; padding: 0 !important; }
