@@ -3291,3 +3291,29 @@ button.study-bar__name { background: none; border: 0; padding: 0; font: inherit;
 /* Face ID mark sits on its own: no frosted tile behind it */
 html body .watch-tile, html body .focus-mode .watch-tile, html body .watch-panel.is-bad .watch-tile { background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
 :root .watch-tile { background: none !important; box-shadow: none !important; }
+
+/* The end sheet over the focus screen is light: the mark keeps its colours there */
+html body .focus-mode .watch-panel.is-ok { --fc: #0a84ff; --fc-soft: rgba(10, 132, 255, .12); }
+html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft: rgba(255, 255, 255, .12); }
+
+/* Face check before saving (Face ID style) */
+.fc-overlay { position: fixed; inset: 0; z-index: 4000; display: grid; place-items: center; background: rgba(0, 0, 0, 0); transition: background .2s ease; pointer-events: auto; }
+.fc-overlay.is-in { background: rgba(0, 0, 0, .25); }
+.fc-card { width: 168px; height: 168px; border-radius: 40px; display: grid; place-items: center; background: rgba(28, 28, 30, .86); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px);
+  box-shadow: 0 20px 60px -20px rgba(0, 0, 0, .6); transform: scale(.86); opacity: 0; transition: transform .28s cubic-bezier(.2, .9, .3, 1.2), opacity .2s ease; }
+.fc-overlay.is-in .fc-card { transform: scale(1); opacity: 1; }
+.fc-glyph { width: 96px; height: 96px; overflow: visible; }
+.fc-glyph path, .fc-glyph line, .fc-glyph circle { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .25s ease, opacity .25s ease; }
+.fc-glyph .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; animation: faceidPulse 1.3s ease-in-out infinite; }
+.fc-glyph .faceid-ring { stroke-width: 3; stroke-dasharray: 1.5 7.5; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 1.6s linear infinite; }
+.fc-glyph .fc-face { opacity: 0; transition: opacity .25s ease; }
+.fc-glyph .fc-tick { stroke: #34c759; stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.fc-overlay.is-seen .fc-glyph .faceid-ring { opacity: 0; }
+.fc-overlay.is-seen .fc-glyph .fc-face { opacity: 1; }
+.fc-overlay.is-ok .fc-glyph .faceid-frame { animation: none; transform: scale(1.06); }
+.fc-overlay.is-ok .fc-glyph .faceid-frame path { stroke: #34c759; }
+.fc-overlay.is-ok .fc-glyph .fc-face, .fc-overlay.is-ok .fc-glyph .faceid-ring { opacity: 0; }
+.fc-overlay.is-ok .fc-glyph .fc-tick { opacity: 1; animation: fcTick .35s ease forwards; }
+.fc-overlay.is-fail .fc-card { animation: faceidShake .35s ease-in-out; }
+@keyframes fcTick { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .fc-glyph *, .fc-card { animation: none !important; transition: none !important; } }

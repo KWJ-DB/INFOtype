@@ -45,6 +45,12 @@ function verifyPasskey() {
       await api('/api/auth/native-step-up-exchange', { method: 'POST', body: { ticket: returnTicket }, stepUp: false });
       return;
     }
+    // Signed in with the passkey on this visit: the face check on the page stands in for the keychain prompt.
+    const viaFace = await import('./faceCheck').then((m) => m.faceCheck()).catch(() => false);
+    if (viaFace) {
+      const ok = await api('/api/auth/face-renew', { method: 'POST', body: {}, stepUp: false }).then(() => true, () => false);
+      if (ok) return;
+    }
     const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });

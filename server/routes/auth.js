@@ -390,6 +390,18 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
   res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
 });
 
+/**
+ * After signing in with the passkey on this visit, a later check before saving can be the face check on the page
+ * (the camera sees a face) instead of the keychain prompt. It is a presence check, not identity: the passkey sign-in
+ * of this visit is what proves who it is. A computer signed in by QR keeps asking the phone.
+ */
+passkeyAccountRoutes.post('/auth/face-renew', async (req, res) => {
+  const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < 12 * 3600_000;
+  if (!fresh) throw unauthorized('키체인 확인이 필요해요.');
+  req.session.verifiedAt = req.session.freshAt = Date.now();
+  res.json({ ok: true });
+});
+
 /** Re-check a passkey (Face ID / Touch ID via iCloud Keychain) before changing or saving anything. */
 passkeyAccountRoutes.post('/auth/step-up/options', async (req, res) => {
   const mine = await passkeyRows(req.session.userId);

@@ -25,7 +25,7 @@ const T = { away: 5, drowsy: 2, asleep: 10, phone: 0.8, looking: 2, bowed: 0, pa
 
 type Conn = { start: number; end: number }[];
 let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[] }> | null = null;
-function loadModels() {
+export function loadModels() {
   if (!models) {
     models = (async () => {
       const v = await import('@mediapipe/tasks-vision');
@@ -64,6 +64,13 @@ export function openCamera() {
     p.catch(() => { camera = null; });
     return p;
   }
+}
+/** Let the camera go when nothing is watching (no light left on). */
+let watchers = 0;
+export function releaseCameraIfIdle() {
+  if (watchers > 0 || !camera) return;
+  const c = camera; camera = null;
+  void c.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => undefined);
 }
 /** Ask for the camera and get the analysis ready ahead of time. */
 let primed = false;
@@ -119,6 +126,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
 
   useEffect(() => {
     if (!enabled) { setState('off'); return; }
+    watchers++;
     let stopped = false;
     let stream: MediaStream | null = null;
     let raf = 0;
@@ -357,6 +365,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'other'].includes(current) && sec >= 1) s.events.push({ at: Date.now() - sec * 1000, kind: current as WatchEvent['kind'], sec });
       video.srcObject = null;
       video.remove();
+      watchers--;
+      releaseCameraIfIdle();
       flash.remove();
       setStats({ ...s });
     };
