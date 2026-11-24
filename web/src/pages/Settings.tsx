@@ -4,7 +4,7 @@ import { setHiddenNav, useHiddenNav } from '../lib/navPrefs';
 import { isTouch } from '../lib/device';
 import { Link, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, CalendarDays, CalendarSync, Copy, Download, HardDrive, KeyRound, Lamp, LogOut, Mail, MessageCircle, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { AtSign, CalendarDays, CalendarSync, Copy, Download, HardDrive, KeyRound, Lamp, LogOut, Mail, MessageCircle, Pencil, RefreshCw, ScanFace, Trash2, Upload } from 'lucide-react';
 import { api, del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { relativeTime } from '../lib/format';
@@ -12,6 +12,8 @@ import type { IntegrationKey, Passkey } from '../lib/types';
 import { CATEGORY_COLORS } from '../components/timeline';
 import { Dialog, Field, Skeleton, useAction, useConfirm, useToast, SwitchRow } from '../components/ui';
 import { createPasskey, passkeyError } from './Auth';
+import { FaceEnroll } from '../components/FaceEnroll';
+import { setFaceEnrolled } from '../lib/faceCheck';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { chime, customSound, setCustomSound, syncCustomSound } from '../components/ScanBurst';
@@ -604,8 +606,23 @@ function Security() {
   const confirm = useConfirm();
   const { data, isLoading, refetch } = useQuery({ queryKey: ['passkeys'], queryFn: () => get<Passkey[]>('/api/security/passkeys') });
   const [renaming, setRenaming] = useState<Passkey | null>(null);
+  // My face, for the check before saving (instead of the keychain, after the passkey sign-in)
+  const face = useQuery({ queryKey: ['face-enrolled'], queryFn: () => get<{ enrolled: boolean }>('/api/auth/face') });
+  const [enrolling, setEnrolling] = useState(false);
   return (
     <>
+      <Section title="얼굴" action={
+        <span className="row">
+          {face.data?.enrolled && <button className="btn btn-sm" onClick={async () => { if (await run(() => del('/api/auth/face'), '얼굴을 지웠어요.')) { setFaceEnrolled(false); void face.refetch(); } }}>지우기</button>}
+          <button className="btn btn-sm btn-primary" onClick={() => setEnrolling(true)}><ScanFace /> {face.data?.enrolled ? '다시 등록' : '얼굴 등록'}</button>
+        </span>
+      }>
+        <p className="small muted">{face.data?.enrolled ? '등록됨' : '등록 안 됨'}</p>
+      </Section>
+      {enrolling && <FaceEnroll onClose={() => setEnrolling(false)} onDone={async (samples) => {
+        setEnrolling(false);
+        if (await run(() => api('/api/auth/face', { method: 'PUT', body: { samples } }), '얼굴을 등록했어요.')) { setFaceEnrolled(true); void face.refetch(); }
+      }} />}
       <Section title="패스키" desc="기기마다 하나씩 등록해 두면 어느 기기에서든 로그인할 수 있어요. 마지막 하나는 지울 수 없어요." action={
         <span className="row">
           <button className="btn btn-sm" onClick={async () => {

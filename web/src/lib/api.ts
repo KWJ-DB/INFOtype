@@ -32,7 +32,7 @@ function qrStepUp() {
 
 let stepUp: Promise<void> | null = null;
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
-function verifyPasskey() {
+function verifyPasskey(keychainOnly = false) {
   stepUp ??= (async () => {
     // A computer signed in by QR has no passkey of its own: the phone confirms the save the same way.
     if (qrSession()) return qrStepUp();
@@ -46,11 +46,8 @@ function verifyPasskey() {
       return;
     }
     // Signed in with the passkey on this visit: the face check on the page stands in for the keychain prompt.
-    const viaFace = await import('./faceCheck').then((m) => m.faceCheck()).catch(() => false);
-    if (viaFace) {
-      const ok = await api('/api/auth/face-renew', { method: 'POST', body: {}, stepUp: false }).then(() => true, () => false);
-      if (ok) return;
-    }
+    // (the face check sends my face's numbers to be matched; registering the face itself takes the keychain)
+    if (!keychainOnly && await import('./faceCheck').then((m) => m.faceCheck()).catch(() => false)) return;
     const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });
@@ -115,9 +112,9 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
     if (res.status === 403 && code === 'CSRF') {
       await refreshCsrf();
     }
-    if (res.status === 403 && code === 'PASSKEY_REQUIRED' && !retried && opts.stepUp !== false) {
+    if (res.status === 403 && (code === 'PASSKEY_REQUIRED' || code === 'KEYCHAIN_REQUIRED') && !retried && opts.stepUp !== false) {
       try {
-        await verifyPasskey();
+        await verifyPasskey(code === 'KEYCHAIN_REQUIRED');
       } catch (error) {
         const name = (error as { name?: string })?.name;
         const inApp = /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);

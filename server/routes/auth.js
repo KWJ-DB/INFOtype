@@ -14,7 +14,7 @@ import { dobHash, encryptText, phoneHash, randomToken, safeEqual, uuid } from '.
 import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized, unavailable } from '../lib/errors.js';
 import { getUser } from '../lib/accounts.js';
 import { parse, z, zDate, zText } from '../lib/validate.js';
-import { authLimiter, ensureCsrf } from '../middleware.js';
+import { authLimiter, ensureCsrf, requireFreshPasskey } from '../middleware.js';
 import { qrAccount, qrPublic } from './qr-login.js';
 
 const router = Router();
@@ -390,14 +390,41 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
   res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
 });
 
+/** Distance between two face descriptors (lower is more alike; the same person is usually under 0.45). */
+const faceDistance = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.sqrt(a.reduce((n, v, i) => n + (v - (b[i] ?? 0)) ** 2, 0));
+const FACE_MATCH = 0.45;
+const zFace = z.array(z.array(z.number().min(-2).max(2)).length(128)).min(2).max(12);
+
+passkeyAccountRoutes.get('/auth/face', async (req, res) => {
+  const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [req.session.userId]);
+  res.json({ enrolled: Array.isArray(row?.face_descriptor) && row.face_descriptor.length > 0 });
+});
+/** Register my face (numbers only). Registering takes the keychain itself. */
+passkeyAccountRoutes.put('/auth/face', async (req, res) => {
+  await requireFreshPasskey(req, true);
+  const samples = parse(z.object({ samples: zFace }), req.body).samples;
+  await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify(samples)]);
+  res.json({ ok: true, enrolled: true });
+});
+passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
+  await exec('UPDATE users SET face_descriptor=NULL WHERE id=$1', [req.session.userId]);
+  res.json({ ok: true, enrolled: false });
+});
+
 /**
- * After signing in with the passkey on this visit, a later check before saving can be the face check on the page
- * (the camera sees a face) instead of the keychain prompt. It is a presence check, not identity: the passkey sign-in
- * of this visit is what proves who it is. A computer signed in by QR keeps asking the phone.
+ * After signing in with the passkey on this visit, a later check before saving can be my registered face
+ * instead of the keychain prompt: every look sent must be close to the registered face.
+ * A computer signed in by QR keeps asking the phone.
  */
 passkeyAccountRoutes.post('/auth/face-renew', async (req, res) => {
   const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < 12 * 3600_000;
   if (!fresh) throw unauthorized('키체인 확인이 필요해요.');
+  const samples = parse(z.object({ samples: zFace }), req.body).samples;
+  const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [req.session.userId]);
+  const mine = Array.isArray(row?.face_descriptor) ? /** @type {number[][]} */ (row.face_descriptor) : [];
+  if (!mine.length) throw new HttpError(401, '얼굴이 등록되어 있지 않아요.', { code: 'FACE_NOT_ENROLLED' });
+  const match = samples.every((s) => Math.min(...mine.map((m) => faceDistance(s, m))) < FACE_MATCH);
+  if (!match) throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
   req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.freshVia = 'face';
   res.json({ ok: true });

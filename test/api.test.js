@@ -2556,3 +2556,16 @@ test('planner X takes a task off the to-do list, and taking the X off brings it 
   await c.put(`/api/planner/${day}`, { marks: {} });
   assert.equal(await listed(), true);
 });
+
+test('face: registering and matching (numbers only), a different face does not pass', async () => {
+  const c = new Client(base);
+  await c.login();
+  assert.equal((await c.get('/api/auth/face')).data.enrolled, false);
+  const mine = Array.from({ length: 128 }, (_, i) => Math.sin(i) * 0.1);
+  const near = (d = 0.01) => mine.map((v, i) => v + (i % 2 ? d : -d));
+  assert.equal((await c.put('/api/auth/face', { samples: [mine, near(), near(0.005)] })).status, 200);
+  assert.equal((await c.get('/api/auth/face')).data.enrolled, true);
+  const other = mine.map((v, i) => v + (i % 3 ? 0.08 : -0.08));
+  const bad = await c.post('/api/auth/face-renew', { samples: [other, other] });
+  assert.equal(bad.status, 401);
+});

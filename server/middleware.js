@@ -86,7 +86,7 @@ export async function requireFreshPasskey(req, keychainOnly = false) {
   // approving another device's sign-in takes the keychain itself, not the face check
   const ok = at > 0 && Date.now() - at < FRESH_PASSKEY_MS && !(keychainOnly && req.session.freshVia === 'face');
   req.session.freshAt = 0;
-  if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: 'PASSKEY_REQUIRED' });
+  if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: keychainOnly ? 'KEYCHAIN_REQUIRED' : 'PASSKEY_REQUIRED' });
 }
 
 export function ensureCsrf(/** @type {import('express').Request} */ req) {

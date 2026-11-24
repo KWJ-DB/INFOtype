@@ -1,8 +1,13 @@
 /**
- * The face check before saving: a Face ID style animation while the camera looks for a face (never shown),
- * then a tick. Resolves true when a face was seen; false when the camera cannot be used (then the keychain asks).
+ * The face check before saving: a Face ID style animation while the camera looks (never shown), then a tick
+ * when the face matches the registered one (checked on the server). False when there is no registered face,
+ * the camera cannot be used or the face does not match: then the keychain asks.
  */
-import { loadModels, openCamera, releaseCameraIfIdle } from './studyWatch';
+let enrolled: boolean | null = null;
+export const setFaceEnrolled = (v: boolean) => { enrolled = v; };
+import { openCamera, releaseCameraIfIdle } from './studyWatch';
+import { describeFace } from './faceId';
+import { api } from './api';
 
 const GLYPH = `<svg class="faceid fc-glyph" viewBox="0 0 100 100" aria-hidden="true">
   <g class="faceid-frame"><path d="M12 32 V22 Q12 12 22 12 H32"/><path d="M68 12 H78 Q88 12 88 22 V32"/><path d="M88 68 V78 Q88 88 78 88 H68"/><path d="M32 88 H22 Q12 88 12 78 V68"/></g>
@@ -19,6 +24,8 @@ export function faceCheck(): Promise<boolean> {
 
 async function run(): Promise<boolean> {
   if (!navigator.mediaDevices?.getUserMedia) return false;
+  if (enrolled == null) enrolled = await api<{ enrolled: boolean }>('/api/auth/face', { stepUp: false }).then((r) => r.enrolled, () => false);
+  if (!enrolled) return false;
   const wrap = document.createElement('div');
   wrap.className = 'fc-overlay';
   wrap.innerHTML = `<div class="fc-card">${GLYPH}</div>`;
@@ -40,24 +47,24 @@ async function run(): Promise<boolean> {
   Object.assign(video.style, { position: 'fixed', width: '4px', height: '3px', opacity: '0.01', right: '0', bottom: '0', zIndex: '-1', pointerEvents: 'none' });
   document.body.appendChild(video);
   try {
-    const [st, m] = await Promise.all([openCamera(), loadModels()]);
-    stream = st;
+    stream = await openCamera();
     video.srcObject = stream;
     await video.play().catch(() => undefined);
-    // a face seen steadily for a moment, within a few seconds
+    // a few separate looks at the face, all sent to be compared with the registered one
     const t0 = performance.now();
-    let seen = 0;
-    while (performance.now() - t0 < 7000) {
-      await new Promise((r) => requestAnimationFrame(r));
+    const looks: number[][] = [];
+    while (performance.now() - t0 < 8000 && looks.length < 3) {
+      await new Promise((r) => setTimeout(r, looks.length ? 180 : 60));
       if (video.readyState < 2) continue;
-      let faces = 0;
-      try { faces = m.face.detectForVideo(video, performance.now()).faceLandmarks?.length ?? 0; } catch { /* next frame */ }
-      seen = faces ? seen + 1 : 0;
-      if (seen === 2) wrap.classList.add('is-seen');
-      if (seen >= 6) { video.remove(); return await close(true); }
+      const d = await describeFace(video).catch(() => null);
+      if (!d) continue;
+      looks.push(d);
+      if (looks.length === 1) wrap.classList.add('is-seen');
     }
     video.remove();
-    return await close(false);
+    if (looks.length < 3) return await close(false);
+    const ok = await api('/api/auth/face-renew', { method: 'POST', body: { samples: looks }, stepUp: false }).then(() => true, () => false);
+    return await close(ok);
   } catch {
     video.remove();
     return await close(false);

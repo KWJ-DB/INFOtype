@@ -21,7 +21,7 @@ const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 5, drowsy: 2, asleep: 10, phone: 0.8, looking: 2, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1.5 };
+const T = { away: 3, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 1.2, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1 };
 
 type Conn = { start: number; end: number }[];
 let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[] }> | null = null;
@@ -217,13 +217,13 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (stopped) return;
       raf = requestAnimationFrame(frame);
       const now = performance.now();
-      if (!face || video.readyState < 2 || now - lastFaceRun < 66) return; // about 15 a second
+      if (!face || video.readyState < 2 || now - lastFaceRun < 50) return; // about 20 a second
       lastFaceRun = now;
       let res;
       try { res = face.detectForVideo(video, now); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > 350) {
+      if (obj && now - lastObj > 300) {
         lastObj = now;
         try {
           const W = video.videoWidth || 640, H = video.videoHeight || 480;
@@ -292,7 +292,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
       // well to the side, or right up (above the pad); pad and book are both fine
       // aside is strict; down (the book) is free
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.12 || base.pitch - p.pitch > 0.12 : false;
+      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.1 || base.pitch - p.pitch > 0.1 : false;
       // the usual posture follows slow changes in how you sit
       if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
       if (faces) { lookingSince = off ? lookingSince || now : 0; lastOff = off; }
@@ -316,11 +316,11 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       enter(next, now);
       tick(now);
       runs.push(now); while (runs.length && now - runs[0] > 2000) runs.shift();
-      if (Math.floor(now / 250) !== Math.floor((now - 66) / 250)) {
+      if (Math.floor(now / 250) !== Math.floor((now - 50) / 250)) {
         setStats({ ...s });
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
-        const dir = !p || !base ? '' : dy > 0.12 ? '왼쪽' : dy < -0.12 ? '오른쪽' : dp < -0.12 ? '위' : dp > 0.07 ? '아래' : '정면';
+        const dir = !p || !base ? '' : dy > 0.1 ? '왼쪽' : dy < -0.1 ? '오른쪽' : dp < -0.1 ? '위' : dp > 0.07 ? '아래' : '정면';
         setLive({ face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
       }
     };

@@ -3317,3 +3317,15 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .fc-overlay.is-fail .fc-card { animation: faceidShake .35s ease-in-out; }
 @keyframes fcTick { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .fc-glyph *, .fc-card { animation: none !important; transition: none !important; } }
+
+/* Face registration (Face ID setup style) */
+.fe { display: grid; justify-items: center; gap: 14px; padding: 8px 0 4px; }
+.fe-ring { width: 220px; height: 220px; }
+.fe-ring > line { stroke: rgba(120, 120, 128, .28); stroke-width: 4; stroke-linecap: round; transition: stroke .2s ease; }
+.fe-ring > line.on { stroke: #34c759; }
+.fe-face path, .fe-face line { fill: none; stroke: #0a84ff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.fe.is-done .fe-face path { stroke: #34c759; }
+.fe-tick { stroke-width: 6 !important; stroke-dasharray: 60; stroke-dashoffset: 60; animation: feTick .4s ease forwards; }
+.fe.is-fail .fe-face path, .fe.is-fail .fe-face line { stroke: #ff3b30; }
+.fe-msg { margin: 0; font-size: 15px; color: var(--text-2, #6e6e73); text-align: center; }
+@keyframes feTick { to { stroke-dashoffset: 0; } }
