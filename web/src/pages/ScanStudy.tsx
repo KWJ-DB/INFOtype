@@ -880,22 +880,10 @@ function PickList({ title, items, onPick, onBack }: { title: string; items: Mate
  * iOS lets a page read the phone's tilt only after asking, and only from a tap. Any tap on the scan screens asks once
  * (the scan button, the camera, 시작), so when a sitting starts right after a scan the flip already works.
  */
-let motionAsked = false;
 export async function askMotionNow(): Promise<boolean> {
   const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
   if (!D?.requestPermission) return true;
   try { return (await D.requestPermission()) === 'granted'; } catch { return false; }
-}
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function askMotion() {
-  const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
-  if (motionAsked || !D?.requestPermission) return;
-  // Not on the pad: an iPad on the desk never turns face down, so it is not asked.
-  const pad = new URLSearchParams(window.location.search).get('pad') === '1'
-    || /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  if (pad) return;
-  motionAsked = true;
-  D.requestPermission().catch(() => { motionAsked = false; });
 }
 
 /** The 회차 a sitting covered, for a book counted by 회차 (from where it started to where it was handed in). */
