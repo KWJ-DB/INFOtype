@@ -3202,3 +3202,17 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 
 /* A tap on a status box gives no jump; the mark itself shows the change. */
 html body .pl-mark:active { transform: none; }
+
+/* Camera watch: one quiet line under 끝내기 (nothing of the camera is shown). */
+html body .watch-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin: 8px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2, #6e6e73); text-align: center; }
+html body .watch-line b { font-weight: 600; color: var(--text, #1d1d1f); }
+html body .watch-dot { width: 8px; height: 8px; border-radius: 50%; background: #34c759; flex: none; }
+html body .watch-line.is-loading .watch-dot, html body .watch-line.is-calibrating .watch-dot { background: #c7c7cc; animation: watchPulse 1.2s ease-in-out infinite; }
+html body .watch-line.is-looking .watch-dot, html body .watch-line.is-phone .watch-dot, html body .watch-line.is-other .watch-dot { background: #ff9f0a; }
+html body .watch-line.is-away .watch-dot, html body .watch-line.is-drowsy .watch-dot, html body .watch-line.is-asleep .watch-dot, html body .watch-line.is-error .watch-dot { background: #ff3b30; }
+html body .focus-mode > .focus-watch { order: 11; margin-top: 10px; }
+html body .focus-mode .watch-line { color: rgba(255, 255, 255, .55); }
+html body .focus-mode .watch-line b { color: rgba(255, 255, 255, .85); }
+html body .run-watch.is-on { color: #2f6fec; }
+@keyframes watchPulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { html body .watch-line .watch-dot { animation: none !important; } }

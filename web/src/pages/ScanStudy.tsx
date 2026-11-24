@@ -1,3 +1,4 @@
+import { chime, useStudyWatch, watchLabel, watchSummary, type WatchReport } from '../lib/studyWatch';
 import { BookOmr, type AnswerData, type AnswerMark } from '../components/BookOmr';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchField } from 'glisse';
@@ -36,7 +37,7 @@ type Client = {
   lookup: (code: string) => Promise<Material>;
   history: (id: string) => Promise<Sitting[]>;
   start: (id: string, useTimeLimit?: boolean) => Promise<unknown>;
-  finish: (sid: string, body: { page_to?: number; done?: boolean; note?: string; units?: string[] }) => Promise<unknown>;
+  finish: (sid: string, body: { page_to?: number; done?: boolean; note?: string; units?: string[]; focus?: WatchReport | null }) => Promise<unknown>;
   insight: (id: string) => Promise<Insight>;
   units: (id: string) => Promise<MatUnit[]>;
   status: (id: string, status: 'done' | 'filed') => Promise<unknown>;
@@ -525,6 +526,21 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   // Face down runs the sitting, lifting it pauses (only after it was laid face down once, so a pad lying on the desk is left alone).
   // Leaving for another app pauses it, and coming back resumes what that pause stopped.
   useFlipAndAway(!exam, (p) => setPauseNow(qc, active, (x) => client.pause(x), p), () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at));
+  // The front camera keeps an eye on the sitting (nothing is shown or sent; only the numbers are kept with it).
+  const [watchOn, setWatchOn] = useState(() => { try { return localStorage.getItem('infotype.watch') === '1'; } catch { return false; } });
+  const toggleWatch = () => { const v = !watchOn; setWatchOn(v); try { localStorage.setItem('infotype.watch', v ? '1' : '0'); } catch { /* private */ } if (v) chime('nudge'); };
+  const watch = useStudyWatch(watchOn, {
+    autoPause: !exam,
+    onPause: (p) => setPauseNow(qc, active, (x) => client.pause(x), p),
+    isPaused: () => Boolean((qc.getQueryData<Active | null>(['material-active']) ?? active).paused_at),
+  });
+  const watchLine = watchOn ? (
+    <p className={`watch-line is-${watch.state}`} aria-live="polite">
+      <span className="watch-dot" />
+      <b>{watchLabel[watch.state]}</b>
+      {watchSummary(watch.stats) && <span>{watchSummary(watch.stats)}</span>}
+    </p>
+  ) : null;
   const limit = exam ? ((exam as { duration_minutes?: number }).duration_minutes ?? mockLimit(exam.subject, exam)) : (active.time_limit_minutes ?? 0);
   const examElapsed = exam && 'started_at' in exam && exam.started_at ? Math.max(0, Math.floor((now - Date.parse(exam.started_at)) / 1000)) : sec;
   const left = Math.max(0, limit * 60 - (exam ? examElapsed : sec));
@@ -551,7 +567,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     setFinishing(true);
     const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams')
       .then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
-    const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }));
+    const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined, focus: watchOn ? watch.report() : undefined }));
     if (r) {
       for (const k of ['materials', 'materials-today', 'material-units', 'material-insight', 'material-history', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       // The server decides homework completion from the task rows it actually
@@ -600,11 +616,13 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
           </div>
           <div className="run-page__chips">{(round ? [1, 2, 3] : [2, 5, 10, 20]).map((n) => <button type="button" key={n} onClick={() => bump(n)}>+{n}</button>)}</div>
           <button className="btn btn-primary btn-lg btn-block" disabled={finishing || (pageText === '' && start === 0)}>{pageText === '' && start === 0 ? (round ? '몇 회까지 했는지 적어 주세요' : '몇 쪽까지 했는지 적어 주세요') : `끝내기 · ${at(active, shownPage)} 저장`}</button>
+          {watchLine}
         </form>
       ) : (
         <div className="stack">
           <button className="btn btn-primary btn-lg btn-block" disabled={finishing} onClick={() => handIn({ done: true })}>{finishing ? '저장 중…' : exam && limit ? '제출하기' : '다 풀었어요'}</button>
           {!(exam && limit) && <button className="btn btn-block" disabled={finishing} onClick={() => handIn({})}>아직 남았어요 (끝내기)</button>}
+          {watchLine}
         </div>
       )
   );
@@ -624,8 +642,9 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       {submitOmr}
       {omr && <Dialog title={`${active.title} 채점`} onClose={() => setOmr(false)}><BookOmr api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} /></Dialog>}
       {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
+      <button className={`btn btn-block run-watch${watchOn ? ' is-on' : ''}`} onClick={toggleWatch}>{watchOn ? '카메라 감시 끄기' : '카메라로 집중 감시'}</button>
       {!EMBED && <button className="btn btn-block run-focus" onClick={() => setFocus(true)}>{limit ? '시험 화면으로 보기' : '집중 모드 · 화면 켜 두기'}</button>}
-      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} />}
+      {focus && !EMBED && <FocusMode title={active.title} startedAt={exam && 'started_at' in exam && exam.started_at ? exam.started_at : active.started_at} onClose={() => setFocus(false)} limit={exam ? (limit || undefined) : undefined} finishLabel={exam ? '제출하기' : undefined} onFinish={exam && limit ? () => { setFocus(false); void finish({ done: true }); } : undefined} finishPanel={exam ? undefined : finishUI} subtitle={hwLine} pausedAt={active.paused_at ?? null} pausedSeconds={active.paused_seconds ?? 0} onPause={exam ? undefined : togglePause} pausing={pausing} timer={exam ? null : active.time_limit_minutes ?? null} below={watchLine} tools={<button type="button" className={watchOn ? 'on' : ''} onClick={toggleWatch}>{watchOn ? '카메라 감시 끄기' : '카메라 감시'}</button>} />}
       <HomeworkBlock item={{ ...active, id: active.material_id } as unknown as Material} />
       <FinishExtras units={units} picked={picked} onPick={setPicked} note={note} onNote={setNote} />
       {finishUI}

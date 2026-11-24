@@ -700,6 +700,15 @@ export const scanActions = {
       // A line about the sitting ("3단원 어려움") and the 단원 finished in it.
       note: z.string().trim().max(500).optional(),
       units: z.array(z.string().uuid()).max(100).optional(),
+      // what the camera saw (numbers and a short log only)
+      focus: z.object({
+        seconds: z.number().min(0).max(86400), focused: z.number().min(0).max(86400), score: z.number().min(0).max(100).nullable(),
+        away: z.number().min(0).max(86400), drowsy: z.number().min(0).max(86400), phone: z.number().min(0).max(86400), looking: z.number().min(0).max(86400),
+        yawns: z.number().int().min(0).max(10000), phoneTimes: z.number().int().min(0).max(10000), awayTimes: z.number().int().min(0).max(10000),
+        drowsyTimes: z.number().int().min(0).max(10000), lookingTimes: z.number().int().min(0).max(10000), others: z.number().int().min(0).max(10000),
+        autoPauses: z.number().int().min(0).max(10000), blinksPerMin: z.number().min(0).max(200), longestFocus: z.number().min(0).max(86400),
+        events: z.array(z.object({ at: z.number(), kind: z.string().max(12), sec: z.number().min(0).max(86400) })).max(200),
+      }).optional(),
     }), body ?? {});
     const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [sid, userId]);
     if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');
@@ -711,8 +720,8 @@ export const scanActions = {
     // Atomically claim this session's finish. Multiple taps / timer callbacks
     // must never complete the same homework or publish multiple completion events.
     const claimed = await one(
-      'UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4, note=COALESCE($5, note) WHERE id=$1 AND user_id=$6 AND ended_at IS NULL RETURNING id',
-      [s.id, ended, minutes, pageTo, b.note ?? null, userId],
+      'UPDATE material_sessions SET ended_at=$2, minutes=$3, page_to=$4, note=COALESCE($5, note), focus=COALESCE($7::jsonb, focus) WHERE id=$1 AND user_id=$6 AND ended_at IS NULL RETURNING id',
+      [s.id, ended, minutes, pageTo, b.note ?? null, userId, b.focus ? JSON.stringify(b.focus) : null],
     );
     if (!claimed) return { minutes: Number(s.minutes ?? 0), page_from: s.page_from, page_to: s.page_to ?? pageTo, done: false, homework: null, duplicate: true };
     if (b.units?.length) await exec('UPDATE material_units SET done=true, done_at=now() WHERE user_id=$1 AND material_id=$2 AND id = ANY($3::uuid[]) AND NOT done', [userId, s.material_id, b.units]);
@@ -730,11 +739,11 @@ export const scanActions = {
       const reset = withDefaults(userSettings(await getUser(userId))).dayResetHour;
       const day = studyDate(started, reset);
       const attributed = await one(
-        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode,material_session_id)
-         SELECT $1,$2,$3,$4,$5,$6,$7,'stopwatch',$8
+        `INSERT INTO study_sessions(id,user_id,subject,started_at,ended_at,minutes,date,mode,material_session_id,focus)
+         SELECT $1,$2,$3,$4,$5,$6,$7,'stopwatch',$8,$9::jsonb
           WHERE NOT EXISTS (SELECT 1 FROM study_sessions WHERE material_session_id=$8)
          RETURNING id`,
-        [uuid(), userId, s.subject || s.title, started, ended, minutes, day, s.id],
+        [uuid(), userId, s.subject || s.title, started, ended, minutes, day, s.id, b.focus ? JSON.stringify(b.focus) : null],
       );
       // Only subtract when this sitting was newly attributed; retries must not subtract twice.
       if (attributed) await carveFromDay(userId, day, minutes);
