@@ -25,6 +25,8 @@ export function faceCheck(): Promise<boolean> {
 async function run(): Promise<boolean> {
   if (!navigator.mediaDevices?.getUserMedia) return false;
   if (enrolled == null) enrolled = await api<{ enrolled: boolean }>('/api/auth/face', { stepUp: false }).then((r) => r.enrolled, () => false);
+  // only a registered face stands in for the keychain
+  if (!enrolled) return false;
   const wrap = document.createElement('div');
   wrap.className = 'fc-overlay';
   wrap.innerHTML = `<div class="fc-card">${GLYPH}</div>`;
@@ -51,33 +53,28 @@ async function run(): Promise<boolean> {
     await video.play().catch(() => undefined);
     const t0 = performance.now();
     const looks: number[][] = [];
-    if (enrolled) {
-      // a few separate looks at the face, all compared on the server with the registered one
-      while (performance.now() - t0 < 8000 && looks.length < 3) {
-        await new Promise((r) => setTimeout(r, looks.length ? 180 : 60));
-        if (video.readyState < 2) continue;
+    // a live face: a blink seen (a photo does not blink), and three separate looks compared on the server
+    const m = await loadModels();
+    let blinked = false, shut = false, lastLook = 0;
+    while (performance.now() - t0 < 9000 && (looks.length < 3 || !blinked)) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (video.readyState < 2) continue;
+      try {
+        const r = m.face.detectForVideo(video, performance.now());
+        const bs = r.faceBlendshapes?.[0]?.categories ?? [];
+        const eye = ((bs.find((c) => c.categoryName === 'eyeBlinkLeft')?.score ?? 0) + (bs.find((c) => c.categoryName === 'eyeBlinkRight')?.score ?? 0)) / 2;
+        if (eye > 0.5) shut = true; else if (shut && eye < 0.3) blinked = true;
+        if (r.faceLandmarks?.length) wrap.classList.add('is-seen');
+      } catch { /* next frame */ }
+      if (looks.length < 3 && performance.now() - lastLook > 200) {
+        lastLook = performance.now();
         const d = await describeFace(video).catch(() => null);
-        if (!d) continue;
-        looks.push(d);
-        if (looks.length === 1) wrap.classList.add('is-seen');
+        if (d) looks.push(d);
       }
-      if (looks.length < 3) { video.remove(); return await close(false); }
-    } else {
-      // no registered face: a face seen steadily for a moment
-      const m = await loadModels();
-      let seen = 0;
-      while (performance.now() - t0 < 7000 && seen < 6) {
-        await new Promise((r) => requestAnimationFrame(r));
-        if (video.readyState < 2) continue;
-        let faces = 0;
-        try { faces = m.face.detectForVideo(video, performance.now()).faceLandmarks?.length ?? 0; } catch { /* next frame */ }
-        seen = faces ? seen + 1 : 0;
-        if (seen === 2) wrap.classList.add('is-seen');
-      }
-      if (seen < 6) { video.remove(); return await close(false); }
     }
+    if (looks.length < 3 || !blinked) { video.remove(); return await close(false); }
     video.remove();
-    const ok = await api('/api/auth/face-renew', { method: 'POST', body: enrolled ? { samples: looks } : {}, stepUp: false }).then(() => true, () => false);
+    const ok = await api('/api/auth/face-renew', { method: 'POST', body: { samples: looks }, stepUp: false }).then(() => true, () => false);
     return await close(ok);
   } catch {
     video.remove();

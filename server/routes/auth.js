@@ -10,7 +10,7 @@ import {
 } from '@simplewebauthn/server';
 import { config } from '../config.js';
 import { exec, many, one } from '../db/pool.js';
-import { dobHash, encryptText, phoneHash, randomToken, safeEqual, uuid } from '../lib/crypto.js';
+import { decryptText, dobHash, encryptText, phoneHash, randomToken, safeEqual, uuid } from '../lib/crypto.js';
 import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized, unavailable } from '../lib/errors.js';
 import { getUser } from '../lib/accounts.js';
 import { parse, z, zDate, zText } from '../lib/validate.js';
@@ -65,7 +65,7 @@ export async function signIn(/** @type {import('express').Request} */ req, /** @
   req.session.loginAt = Date.now();
   req.session.via = via;
   if (via === 'qr') req.session.qrUntil = Date.now() + QR_IDLE_MS;
-  if (verified) { req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey'; }
+  if (verified) { req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey'; req.session.faceFails = 0; }
   req.session.csrfToken = randomToken();
   return req.session.csrfToken;
 }
@@ -386,47 +386,60 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
   );
   // The old keychain entry was overwritten by the new one: forget the other passkeys so only the new one is used.
   if (pending.replace) await exec('DELETE FROM passkeys WHERE user_id=$1 AND credential_id<>$2', [req.session.userId, info.credential.id]);
-  req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey';
+  req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey'; req.session.faceFails = 0;
   res.status(201).json({ ok: true, passkeys: await passkeyRows(req.session.userId) });
 });
 
-/** Distance between two face descriptors (lower is more alike; the same person is usually under 0.45). */
+/** Distance between two face descriptors (lower is more alike; the same person is usually under 0.4). */
 const faceDistance = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.sqrt(a.reduce((n, v, i) => n + (v - (b[i] ?? 0)) ** 2, 0));
-const FACE_MATCH = 0.45;
+const FACE_MATCH = 0.42, FACE_MEAN = 0.38, FACE_TRIES = 3, FACE_LOGIN_MS = 6 * 3600_000;
 const zFace = z.array(z.array(z.number().min(-2).max(2)).length(128)).min(2).max(12);
+/** The registered face, kept encrypted at rest (older plain rows still read). */
+async function myFace(/** @type {string} */ userId) {
+  const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [userId]);
+  const v = row?.face_descriptor;
+  if (Array.isArray(v)) return /** @type {number[][]} */ (v);
+  if (v && typeof v === 'object' && typeof v.enc === 'string') { try { return /** @type {number[][]} */ (JSON.parse(decryptText(v.enc))); } catch { return []; } }
+  return [];
+}
 
 passkeyAccountRoutes.get('/auth/face', async (req, res) => {
-  const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [req.session.userId]);
-  res.json({ enrolled: Array.isArray(row?.face_descriptor) && row.face_descriptor.length > 0 });
+  res.json({ enrolled: (await myFace(req.session.userId)).length > 0 });
 });
-/** Register my face (numbers only). Registering takes the keychain itself. */
+/** Register my face (numbers only, encrypted). Registering takes the keychain itself. */
 passkeyAccountRoutes.put('/auth/face', async (req, res) => {
   await requireFreshPasskey(req, true);
   const samples = parse(z.object({ samples: zFace }), req.body).samples;
-  await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify(samples)]);
+  await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify({ enc: encryptText(JSON.stringify(samples)) })]);
+  req.session.faceFails = 0;
   res.json({ ok: true, enrolled: true });
 });
 passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
+  await requireFreshPasskey(req, true);
   await exec('UPDATE users SET face_descriptor=NULL WHERE id=$1', [req.session.userId]);
   res.json({ ok: true, enrolled: false });
 });
 
 /**
- * After signing in with the passkey on this visit, a later check before saving can be my registered face
- * instead of the keychain prompt: every look sent must be close to the registered face.
- * A computer signed in by QR keeps asking the phone.
+ * After signing in with the passkey on this visit (within 6 hours), a later check before saving can be my registered
+ * face instead of the keychain: every look must be close to it, the looks must be live (slightly different from each
+ * other, never a copy of the stored ones), and three misses turn the face check off until the keychain is used.
+ * A computer signed in by QR keeps asking the phone; approving another device's sign-in always takes the keychain.
  */
-passkeyAccountRoutes.post('/auth/face-renew', async (req, res) => {
-  const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < 12 * 3600_000;
-  if (!fresh) throw unauthorized('키체인 확인이 필요해요.');
-  const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [req.session.userId]);
-  const mine = Array.isArray(row?.face_descriptor) ? /** @type {number[][]} */ (row.face_descriptor) : [];
-  // With a registered face every look must match it; without one, the face check on the page (a face seen) is enough.
-  if (mine.length) {
-    const samples = parse(z.object({ samples: zFace }), req.body).samples;
-    const match = samples.every((s) => Math.min(...mine.map((m) => faceDistance(s, m))) < FACE_MATCH);
-    if (!match) throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
+passkeyAccountRoutes.post('/auth/face-renew', authLimiter, async (req, res) => {
+  const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS;
+  if (!fresh || (req.session.faceFails ?? 0) >= FACE_TRIES) throw new HttpError(401, '키체인 확인이 필요해요.', { code: 'KEYCHAIN_REQUIRED' });
+  const mine = await myFace(req.session.userId);
+  if (!mine.length) throw new HttpError(401, '얼굴이 등록되어 있지 않아요.', { code: 'FACE_NOT_ENROLLED' });
+  const samples = parse(z.object({ samples: zFace }), req.body).samples;
+  const nearest = samples.map((s) => Math.min(...mine.map((m) => faceDistance(s, m))));
+  const live = samples.every((s, i) => samples.every((t, j) => i === j || faceDistance(s, t) > 0.003)) && nearest.every((d) => d > 1e-4);
+  const match = live && nearest.every((d) => d < FACE_MATCH) && nearest.reduce((a, d) => a + d, 0) / nearest.length < FACE_MEAN;
+  if (!match) {
+    req.session.faceFails = (req.session.faceFails ?? 0) + 1;
+    throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
   }
+  req.session.faceFails = 0;
   req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.freshVia = 'face';
   res.json({ ok: true });
@@ -472,7 +485,7 @@ passkeyAccountRoutes.post('/auth/step-up/verify', async (req, res) => {
   }
   if (!result.verified) throw unauthorized('패스키 인증에 실패했어요.');
   await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
-  req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey';
+  req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'passkey'; req.session.faceFails = 0;
   res.json({ ok: true });
 });
 

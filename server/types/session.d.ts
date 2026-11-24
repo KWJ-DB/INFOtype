@@ -9,6 +9,7 @@ declare module 'express-session' {
     /** When a passkey check was last made, for saves that need a fresh check each time (used up by the save). */
     freshAt?: number;
     freshVia?: 'passkey' | 'face';
+    faceFails?: number;
     device?: string;
     loginAt?: number;
     via?: string;
