@@ -2541,3 +2541,18 @@ test('recurring group: one name on several weekdays is saved together, changed a
   assert.ok(list.filter((/** @type {any} */ r) => r.valid_until === addDays(from, -1)).length === 2);
   assert.ok(list.some((/** @type {any} */ r) => r.weekday === 2 && r.valid_from === from));
 });
+
+test('planner X takes a task off the to-do list, and taking the X off brings it back', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = todayKST();
+  const t = (await c.post('/api/tasks', { title: '엑스 테스트', due_date: day })).data;
+  const listed = async () => (await c.get(`/api/tasks?from=${day}&to=${day}`)).data.some((/** @type {any} */ x) => x.id === t.id);
+  assert.equal(await listed(), true);
+  await c.put(`/api/planner/${day}`, { marks: { [t.id]: 'no' } });
+  assert.equal(await listed(), false);
+  const page = (await c.get(`/api/planner/${day}`)).data;
+  assert.ok(page.tasks.some((/** @type {any} */ x) => x.id === t.id), 'still on the planner page');
+  await c.put(`/api/planner/${day}`, { marks: {} });
+  assert.equal(await listed(), true);
+});

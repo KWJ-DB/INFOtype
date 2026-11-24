@@ -68,6 +68,7 @@ router.get('/', async (req, res) => {
   if (to) where += ` AND due_date <= $${params.push(to)}`;
   if (req.query.open === '1') where += " AND (completed=false OR title LIKE '% 숙제 없음')";
   if (typeof req.query.project === 'string') where += ` AND project_id = $${params.push(req.query.project)}`;
+  if (req.query.all !== '1') where += ' AND NOT dropped';
   res.json(await many(`SELECT * FROM tasks WHERE ${where} ORDER BY abs(due_date - (now() AT TIME ZONE 'Asia/Seoul')::date), due_date, start_time NULLS LAST, created_at LIMIT 1000`, params));
 });
 

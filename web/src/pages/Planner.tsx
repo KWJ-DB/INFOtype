@@ -954,7 +954,9 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
       if (!r) { refresh(); return; }
       for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
     }
-    void save({ marks });
+    // X takes the task off the to-do lists (and taking the X off puts it back): they reload once saved.
+    const lists = next === 'no' || cur === 'no';
+    void Promise.resolve(save({ marks })).then(() => { if (lists) for (const k of ['tasks', 'dashboard', 'week']) void qc.invalidateQueries({ queryKey: [k] }); });
   }
   const completeTaskFromInk = async (t: PTask) => {
     if (t.completed) return;

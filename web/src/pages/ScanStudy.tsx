@@ -854,6 +854,10 @@ let motionAsked = false;
 function askMotion() {
   const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
   if (motionAsked || !D?.requestPermission) return;
+  // Not on the pad: an iPad on the desk never turns face down, so it is not asked.
+  const pad = new URLSearchParams(window.location.search).get('pad') === '1'
+    || /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (pad) return;
   motionAsked = true;
   D.requestPermission().catch(() => { motionAsked = false; });
 }

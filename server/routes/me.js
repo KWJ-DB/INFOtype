@@ -161,8 +161,8 @@ router.get('/dashboard', async (req, res) => {
   const monday = mondayOf(today);
   const sunday = addDays(monday, 6);
   const [todayTasks, overdue, upcoming, projects, memos, weekChanges, counts, recentFiles] = await Promise.all([
-    many(`SELECT * FROM tasks WHERE user_id=$1 AND due_date=$2 ORDER BY completed, start_time NULLS LAST, priority`, [userId, today]),
-    many(`SELECT * FROM tasks WHERE user_id=$1 AND due_date<$2 AND completed=false ORDER BY due_date LIMIT 20`, [userId, today]),
+    many(`SELECT * FROM tasks WHERE user_id=$1 AND due_date=$2 AND NOT dropped ORDER BY completed, start_time NULLS LAST, priority`, [userId, today]),
+    many(`SELECT * FROM tasks WHERE user_id=$1 AND due_date<$2 AND completed=false AND NOT dropped ORDER BY due_date LIMIT 20`, [userId, today]),
     many(`SELECT * FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3 AND status<>'submitted' ORDER BY deadline LIMIT 12`, [userId, today, addDays(today, 30)]),
     many(`SELECT p.*, (SELECT max(log_date) FROM project_logs l WHERE l.project_id=p.id) AS last_log
           FROM projects p WHERE user_id=$1 AND status='active' ORDER BY pinned DESC, due_date NULLS LAST LIMIT 6`, [userId]),
@@ -170,7 +170,7 @@ router.get('/dashboard', async (req, res) => {
     many(`SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time`, [userId, monday, sunday]),
     one(`SELECT
           (SELECT count(*)::int FROM files WHERE user_id=$1) AS files,
-          (SELECT count(*)::int FROM tasks WHERE user_id=$1 AND completed=false AND due_date BETWEEN $2 AND $3) AS week_open,
+          (SELECT count(*)::int FROM tasks WHERE user_id=$1 AND completed=false AND NOT dropped AND due_date BETWEEN $2 AND $3) AS week_open,
           (SELECT count(*)::int FROM tasks WHERE user_id=$1 AND completed=true AND due_date BETWEEN $2 AND $3) AS week_done,
           (SELECT count(*)::int FROM projects WHERE user_id=$1 AND status='active') AS active_projects`, [userId, monday, sunday]),
     many(`SELECT id, original_name, mime_type, size, created_at FROM files WHERE user_id=$1 ORDER BY created_at DESC LIMIT 5`, [userId]),

@@ -269,7 +269,7 @@ router.get('/daily/:date', async (req, res) => {
   const [note, done, open, study] = await Promise.all([
     one('SELECT * FROM daily_notes WHERE user_id=$1 AND date=$2', [req.session.userId, date]),
     many('SELECT id, title FROM tasks WHERE user_id=$1 AND due_date=$2 AND completed ORDER BY updated_at', [req.session.userId, date]),
-    many('SELECT id, title, due_date FROM tasks WHERE user_id=$1 AND due_date<=$2 AND completed=false ORDER BY due_date, start_time NULLS LAST', [req.session.userId, date]),
+    many('SELECT id, title, due_date FROM tasks WHERE user_id=$1 AND due_date<=$2 AND completed=false AND NOT dropped ORDER BY due_date, start_time NULLS LAST', [req.session.userId, date]),
     one('SELECT coalesce(sum(minutes),0)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date=$2', [req.session.userId, date]),
   ]);
   res.json({ date, note: note ?? null, done, open, studyMinutes: study?.minutes ?? 0 });
@@ -368,6 +368,12 @@ router.put('/planner/:date', async (req, res) => {
       b.big3 ? JSON.stringify(b.big3) : null, b.marks ? JSON.stringify(b.marks) : null,
       b.ink ? JSON.stringify(b.ink) : null, b.lines ? JSON.stringify(b.lines) : null, b.row_order ? JSON.stringify(b.row_order) : null],
   );
+  // A task crossed out (X) leaves the to-do lists; taking the X off brings it back.
+  if (b.marks) {
+    const no = Object.entries(b.marks).filter(([, m]) => m === 'no').map(([id]) => id);
+    await exec(`UPDATE tasks SET dropped=(id = ANY($3::uuid[])), updated_at=now()
+      WHERE user_id=$1 AND due_date=$2 AND dropped <> (id = ANY($3::uuid[]))`, [req.session.userId, req.params.date, no]);
+  }
   res.json(row);
 });
 

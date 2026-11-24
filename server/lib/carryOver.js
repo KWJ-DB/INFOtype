@@ -20,7 +20,7 @@ export async function carryOverUndone(userId) {
   done.set(userId, today);
   return exec(
     `UPDATE tasks SET deadline=COALESCE(deadline, due_date), due_date=$2::date, start_time=NULL, updated_at=now()
-      WHERE user_id=$1 AND completed=false AND due_date < $2::date AND due_date >= $3::date
+      WHERE user_id=$1 AND completed=false AND NOT dropped AND due_date < $2::date AND due_date >= $3::date
         AND NOT (routine_id IS NOT NULL AND material_id IS NOT NULL AND material_page_to IS NULL)`,
     [userId, today, addDays(today, -14)],
   );

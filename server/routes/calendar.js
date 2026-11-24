@@ -26,7 +26,7 @@ const router = Router();
 /** Tasks, assessment deadlines, project due dates and plan targets as calendar events. */
 async function workspaceEvents(/** @type {string} */ userId, from = '2000-01-01', to = '2099-12-31') {
   const [tasks, assessments, projects] = await Promise.all([
-    many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3', [userId, from, to]),
+    many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped', [userId, from, to]),
     many('SELECT * FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3', [userId, from, to]),
     many('SELECT * FROM projects WHERE user_id=$1 AND due_date BETWEEN $2 AND $3', [userId, from, to]),
   ]);

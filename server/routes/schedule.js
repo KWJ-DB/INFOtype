@@ -273,7 +273,7 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
-    many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 ORDER BY start_time NULLS LAST', [userId, from, to]),
+    many('SELECT * FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped ORDER BY start_time NULLS LAST', [userId, from, to]),
     opts.external === false ? Promise.resolve([]) : externalEvents(userId, from, addDays(to, 1)),
     classTimetableSafe(userId, settings, mondayOf(from), addDays(mondayOf(to), 4)),
     many(
