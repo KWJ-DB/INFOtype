@@ -66,7 +66,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
       wrap.classList.remove('is-in');
       window.setTimeout(() => { wrap.remove(); releaseCameraIfIdle(); }, 300);
     }, after);
-    if (ok) { leave(380); await new Promise((r) => setTimeout(r, 90)); }
+    if (ok) { leave(260); await new Promise((r) => setTimeout(r, 40)); }
     else { leave(420); await new Promise((r) => setTimeout(r, 720)); }
     return ok;
   };

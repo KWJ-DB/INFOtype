@@ -3302,12 +3302,12 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .fc-card { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); width: 126px; height: 36px; border-radius: 20px; display: grid; place-items: center; overflow: hidden;
   background: #000; box-shadow: 0 18px 50px -18px rgba(0, 0, 0, .55); transform: translate(-50%, -70px); opacity: 0; will-change: transform, width, height;
   transition: transform .42s cubic-bezier(.32, .72, 0, 1), width .36s cubic-bezier(.32, .72, 0, 1), height .36s cubic-bezier(.32, .72, 0, 1), border-radius .36s ease, opacity .2s ease .28s; }
-.fc-overlay.is-in .fc-card { transform: translate(-50%, 0); opacity: 1; width: 156px; height: 156px; border-radius: 46px; animation: fcIsland .62s both; }
+.fc-overlay.is-in .fc-card { transform: translate(-50%, 0); opacity: 1; width: 156px; height: 156px; border-radius: 46px; animation: fcIsland .4s both; }
 .fc-overlay .fc-stage { opacity: 0; transform: scale(.7); transition: opacity .18s ease, transform .3s cubic-bezier(.32, .72, 0, 1); }
-.fc-overlay.is-in .fc-stage { opacity: 1; transform: scale(1); transition: opacity .25s ease .26s, transform .4s cubic-bezier(.32, .72, 0, 1) .22s; }
+.fc-overlay.is-in .fc-stage { opacity: 1; transform: scale(1); transition: opacity .18s ease .14s, transform .3s cubic-bezier(.32, .72, 0, 1) .12s; }
 @keyframes fcIsland {
   0% { transform: translate(-50%, -70px); width: 126px; height: 36px; border-radius: 20px; opacity: 0; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
-  30% { transform: translate(-50%, 0); width: 126px; height: 36px; border-radius: 20px; opacity: 1; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
+  25% { transform: translate(-50%, 0); width: 126px; height: 36px; border-radius: 20px; opacity: 1; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
   100% { transform: translate(-50%, 0); width: 156px; height: 156px; border-radius: 46px; opacity: 1; }
 }
 .fc-glyph { width: 96px; height: 96px; overflow: visible; }
@@ -3325,7 +3325,7 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .fc-overlay.is-ok .fc-glyph .faceid-frame path { stroke: #34c759; }
 .fc-overlay.is-ok .fc-glyph .fc-face { opacity: 0; transform: scale(.8); }
 .fc-overlay.is-ok .fc-glyph .faceid-ring { opacity: 0; }
-.fc-overlay.is-ok .fc-glyph .fc-tick { opacity: 1; animation: fcTick .28s .04s cubic-bezier(.65, 0, .35, 1) forwards; }
+.fc-overlay.is-ok .fc-glyph .fc-tick { opacity: 1; animation: fcTick .2s cubic-bezier(.65, 0, .35, 1) forwards; }
 /* not me: red, a short shake */
 .fc-overlay.is-fail .fc-glyph path, .fc-overlay.is-fail .fc-glyph line { stroke: #ff453a; }
 .fc-overlay.is-fail .fc-stage { animation: faceidShake .34s cubic-bezier(.36, .07, .19, .97); }
