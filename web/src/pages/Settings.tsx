@@ -225,7 +225,7 @@ function Tools() {
       <Section title="시간표">
         <div className="tool-grid">{row('/schedule/timetable', '고정 시간표')}{row('/schedule/recurring', '반복 일정')}</div>
       </Section>
-      <Section title="L자파일 도구">
+      <Section title="파일철 도구">
         <div className="tool-grid">
           {row('/materials?open=labels', '등록된 라벨 인쇄')}
           {row('/materials?open=pool', '빈 바코드 미리 출력')}

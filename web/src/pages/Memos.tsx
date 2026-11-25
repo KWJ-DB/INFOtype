@@ -43,7 +43,7 @@ export default function Memos() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>아이디어 메모</h1>
+          <h1>메모</h1>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => setOpen('draw')}><PenLine /> 그림 메모</button>

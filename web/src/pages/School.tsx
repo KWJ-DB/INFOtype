@@ -33,7 +33,7 @@ export default function School() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>학교 정보</h1>
+          <h1>학교</h1>
           <p>{configured ? `${settings.schoolName ?? '연결된 학교'} · 나이스(NEIS) 공개 데이터` : ''}</p>
         </div>
         {configured && <button className="btn" onClick={() => setChanging(true)}>학교 바꾸기</button>}

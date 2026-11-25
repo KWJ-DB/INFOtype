@@ -28,7 +28,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       group: '하루',
       items: [
         { to: '/', label: '오늘', icon: <Home />, end: true },
-        { to: '/schedule', label: '일정·시간표', icon: <CalendarRange /> },
+        { to: '/schedule', label: '시간표', icon: <CalendarRange /> },
         { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
         { to: '/planner', label: '플래너', icon: <NotebookPen /> },
       ],
@@ -36,31 +36,26 @@ export function useNav(): { group: string; items: NavItem[] }[] {
     {
       group: '공부',
       items: [
-        { to: '/study', label: '공부 기록', icon: <Timer /> },
-        { to: '/materials', label: '자료함', icon: <BookOpenCheck /> },
-        { to: '/lectures', label: '강의 다시보기', icon: <PlayCircle /> },
+        { to: '/study', label: '공부', icon: <Timer /> },
+        { to: '/materials', label: '책·프린트', icon: <BookOpenCheck /> },
+        { to: '/lectures', label: '강의', icon: <PlayCircle /> },
+        { to: '/mock-exams', label: '모의고사', icon: <ClipboardCheck /> },
       ],
     },
     {
       group: '학교',
       items: [
-        { to: '/assessments', label: '수행평가·시험', icon: <ClipboardList /> },
-        { to: '/grades', label: '내 성적', icon: <Table2 /> },
-        { to: '/school', label: '학교 정보', icon: <School /> },
+        { to: '/assessments', label: '시험', icon: <ClipboardList /> },
+        { to: '/grades', label: '성적', icon: <Table2 /> },
+        { to: '/school', label: '학교', icon: <School /> },
         { to: '/supplies', label: '준비물', icon: <Backpack /> },
       ],
     },
     {
-      group: '실전 모의고사',
-      items: [
-        { to: '/mock-exams', label: '실전 모의고사', icon: <ClipboardCheck /> },
-      ],
-    },
-    {
-      group: '작업',
+      group: '기타',
       items: [
         { to: '/projects', label: '프로젝트', icon: <FolderKanban /> },
-        { to: '/memos', label: '아이디어 메모', icon: <Lightbulb /> },
+        { to: '/memos', label: '메모', icon: <Lightbulb /> },
         { to: '/files', label: '파일', icon: <Folder /> },
         { to: '/mail', label: '메일', icon: <Mail /> },
       ],

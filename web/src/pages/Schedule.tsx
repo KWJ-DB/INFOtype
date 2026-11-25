@@ -27,14 +27,14 @@ export default function Schedule() {
   const tabs = [
     { to: '/schedule', label: '주간', end: true },
     { to: '/schedule/month', label: '월간' },
-    { to: '/schedule/changes', label: '이번 주 변동' },
-    { to: '/schedule/friends', label: '친구 시간표' },
+    { to: '/schedule/changes', label: '바뀐 일정' },
+    { to: '/schedule/friends', label: '친구' },
   ];
   return (
     <div className="page schedule-page">
       <div className="page-head">
         <div>
-          <h1>일정·시간표</h1>
+          <h1>시간표</h1>
         </div>
       </div>
       <nav className="tabs schedule-tabs" aria-label="일정 보기">
@@ -163,9 +163,9 @@ function WeekView() {
         </div>
         <div className="row-wrap week-tools">
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--blue)' }}>{durationLabel(freeTotal)}</b></span>
-          <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 변동 추가</button>
-          <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 일정표 출력</button>
-          <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 할 일 자동 배치</button>
+          <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 바뀐 일정 추가</button>
+          <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 인쇄</button>
+          <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 할 일 넣기</button>
         </div>
       </div>
       <div className="between week-legend" style={{ flexWrap: 'wrap' }}>
@@ -176,7 +176,7 @@ function WeekView() {
           <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간</span>
           <span className="faint">할 일·변동·식사·귀가는 끌어서 옮겨요 (폰은 꾹 누른 뒤)</span>
         </div>
-        <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 외부 캘린더 포함</label>
+        <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 다른 캘린더도</label>
       </div>
 
       <section className="week-print-only" aria-hidden="true">
@@ -853,7 +853,7 @@ function ChangesList() {
           <span className="strong num">{shortDate(from)} – {shortDate(to)}</span>
           <button className="icon-btn" onClick={() => setFrom(addDays(from, 7))} aria-label="다음 주"><ChevronRight /></button>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => setOpen({ date: todayKST(), category: '학교' })}><Plus /> 변동 추가</button>
+        <button className="btn btn-primary btn-sm" onClick={() => setOpen({ date: todayKST(), category: '학교' })}><Plus /> 바뀐 일정 추가</button>
       </div>
       <p className="muted small">시간표가 바뀐 날, 행사, 출장처럼 이번 주에만 있는 일정이에요. 분류를 ‘휴강’으로 하면 겹치는 수업이 빠지고 빈 시간이 돼요.</p>
       <div className="panel panel-flush">
@@ -899,7 +899,7 @@ function ChangeDialog({ change, onClose }: { change: Partial<WeekChange>; onClos
   }
   return (
     <Dialog
-      title={change.id ? '변동 사항 편집' : '이번 주 변동 추가'}
+      title={change.id ? '바뀐 일정 편집' : '바뀐 일정 추가'}
       onClose={onClose}
       footer={
         <>

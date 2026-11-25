@@ -234,11 +234,20 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .grid .h.sel b{background:var(--ink);color:var(--card)}.grid .h.today.sel b{background:#2f62ea;color:#fff;padding:1px 6px}
 .grid .h b{display:block;width:max-content;margin-left:auto;margin-right:auto}
 .now .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;font-size:26px;line-height:1.2}
+.bring{margin-top:10px;border-radius:20px;padding:16px 18px;background:#fff7e6;box-shadow:0 0 0 1.5px #ffcc66}
+.bring h2{margin:0 0 10px;font-size:15px;font-weight:800;color:#9a5b00;display:flex;justify-content:space-between;align-items:baseline}.bring h2 em{font-style:normal;font-size:13px;color:#c77700}
+.bring ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.bring li{display:inline-flex;align-items:center;gap:8px;padding:9px 14px 9px 10px;border-radius:999px;background:#fff;box-shadow:0 0 0 1px #ffd98a;font-size:16px;font-weight:700;color:#3a2600}
+.bring li i{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px #e0a400;display:grid;place-items:center;color:#fff;flex:none}
+.bring li i svg{width:14px;height:14px}
+.bring li.ok{color:#8e8e93;font-weight:600;text-decoration:line-through;background:#fffdf8}.bring li.ok i{background:#34c759;box-shadow:none}
+@media (prefers-color-scheme:dark){.bring{background:#2b2000;box-shadow:0 0 0 1.5px #7a5300}.bring h2{color:#ffcc66}.bring li{background:#1c1c1e;color:#fff3d6;box-shadow:0 0 0 1px #5c4100}.bring li.ok{background:#1c1c1e;color:#8e8e93}}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
 <section class="now" id="now" data-blocks="${esc(JSON.stringify(nowBlocks))}" data-tom="${tFirst ? esc(JSON.stringify({ t: brief(tFirst.title), s: tFirst.start, e: tFirst.end })) : ''}"><div class="lbl" id="n-lbl">오늘</div><div class="t" id="n-t">일정이 없어요</div><div class="sub"><b id="n-left"></b><span id="n-range"></span></div><div class="ring" aria-hidden="true"></div><div class="bar"><i id="n-bar"></i></div><div class="nexts" id="n-next"></div></section>
 ${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).length ? `<div class="chips">${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).map((/** @type {any} */ b) => `<span class="chip">${esc(brief(b.title))}</span>`).join('')}</div>` : ''}
+${bring.length ? `<section class="bring"><h2>${bringDay === today ? '오늘' : esc(md(bringDay))} 챙길 것<em>${bring.filter((/** @type {any} */ x) => !x.packed).length ? `${bring.filter((/** @type {any} */ x) => !x.packed).length}개 남음` : '다 챙김'}</em></h2><ul>${bring.map((x) => `<li class="${x.packed ? 'ok' : ''}"><i aria-hidden="true">${x.packed ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</i><span>${esc(x.title)}</span></li>`).join('')}</ul></section>` : ''}
 ${shownPeriods.length ? `<section class="grid" style="--n:${schoolDays.length}"><div></div>${schoolDays.map((d) => `<button type="button" class="h${d.date === today ? ' today' : ''}${d.date === pick ? ' sel' : ''}" data-day="${d.date}">${WD[d.weekday]}<b>${Number(d.date.slice(8))}</b></button>`).join('')}
 ${shownPeriods.map((p) => `<div class="p">${p.period}<small>${esc(p.start)}</small></div>${schoolDays.map((d) => gridCell(d, p)).join('')}`).join('')}</section>` : ''}
 <div class="cards">
@@ -247,7 +256,7 @@ ${lunch?.menu?.length ? `<section class="box meal wide"><h2>오늘 급식</h2><p
 ${mats.items.length ? `<section class="box wide"><h2>오늘 할 분량</h2><ul class="list">${mats.items.slice(0, 5).map((x) => `<li${x.plan.late ? ' class="soon"' : ''}><span>${esc(x.title)}</span><small>${x.plan.leftToday ? `${x.plan.leftToday}${esc(x.plan.unit)} 남음` : '오늘 분량 끝'} · ${x.plan.done}/${x.plan.total}</small></li>`).join('')}</ul></section>` : ''}
 <section class="box"><h2>할 일 <em>${tasks.length || ''}</em></h2>${tasks.length ? `<ul class="list">${tasks.slice(0, 6).map((t) => `<li${t.due_date < today ? ' class="soon"' : ''}><span>${esc(brief(t.title))}</span><small>${t.due_date < today ? '밀림' : t.start_time ? esc(String(t.start_time).slice(0, 5)) : ''}</small></li>`).join('')}</ul>` : '<p class="empty">다 했어요</p>'}</section>
 <section class="box"><h2>마감</h2>${due.length ? `<ul class="list">${due.slice(0, 5).map((a) => `<li${dleft(a.deadline) <= 3 ? ' class="soon"' : ''}><span>${esc(a.title)}</span><small>D-${dleft(a.deadline) || 'DAY'}</small></li>`).join('')}</ul>` : '<p class="empty">3주 안에 없어요</p>'}</section>
-<section class="box wide"><h2>내일 · ${esc(md(tomorrow))}</h2>${tFirst ? `<p class="empty" style="margin-bottom:6px">첫 수업 ${hm(tFirst.start)} ${esc(tFirst.title)}</p>` : ''}${planRows(plans(tomorrowDay))}${bring.length ? `<p class="empty" style="margin-top:8px">준비물 · ${bring.map((x) => esc(`${x.title}${x.packed ? ' (챙김)' : ''}`)).join(', ')}</p>` : ''}</section>
+<section class="box wide"><h2>내일 · ${esc(md(tomorrow))}</h2>${tFirst ? `<p class="empty" style="margin-bottom:6px">첫 수업 ${hm(tFirst.start)} ${esc(tFirst.title)}</p>` : ''}${planRows(plans(tomorrowDay))}</section>
 </div>
 <footer>${esc(kstTime())} 기준</footer>
 </main>

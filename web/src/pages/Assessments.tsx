@@ -27,7 +27,7 @@ export default function Assessments() {
     <div className="page assessment-page">
       <div className="page-head">
         <div>
-          <h1>수행평가·시험</h1>
+          <h1>시험</h1>
         </div>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 평가 추가</button>
       </div>

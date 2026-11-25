@@ -41,7 +41,7 @@ export default function Grades() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>내 성적</h1>
+          <h1>성적</h1>
         </div>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 성적표 만들기</button>
       </div>

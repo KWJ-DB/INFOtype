@@ -70,7 +70,7 @@ export default function Study() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>공부 기록</h1>
+          <h1>공부</h1>
         </div>
         <div className="page-actions"><button className="btn btn-primary" onClick={() => setStarting(true)}><Play /> 공부 시작</button></div>
         {starting && <StartStudyDialog onClose={() => setStarting(false)} />}

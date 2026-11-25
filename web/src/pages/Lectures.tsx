@@ -45,7 +45,7 @@ export default function Lectures() {
       <div className="page page-narrow">
         <div className="panel lock-panel">
           <Lock />
-          <h1>강의 다시보기</h1>
+          <h1>강의</h1>
           <p className="muted">로그인 상태에서 강의 목록을 불러오지 못했어요.</p>
           <button className="btn btn-primary btn-lg" onClick={() => refetch()}><KeyRound /> 다시 불러오기</button>
           {error && <p className="small danger-text">{(error as Error).message}</p>}
@@ -58,7 +58,7 @@ export default function Lectures() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>강의 다시보기</h1>
+          <h1>강의</h1>
         </div>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus /> 강의 추가</button>
       </div>

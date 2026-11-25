@@ -79,9 +79,9 @@ export default function Tasks() {
           <h1>할 일</h1>
         </div>
         <div className="page-actions">
-          <button className="btn" onClick={() => setRoutinesOpen(true)}><Repeat /> 반복 숙제</button>
-          <button className="btn" onClick={() => setSplitting(true)}><BookOpen /> 분량 나누기</button>
-          <button className="btn" onClick={autoPlace} disabled={!unscheduled}><CalendarClock /> 빈 시간에 배치</button>
+          <button className="btn" onClick={() => setRoutinesOpen(true)}><Repeat /> 매주 숙제</button>
+          <button className="btn" onClick={() => setSplitting(true)}><BookOpen /> 나눠 하기</button>
+          <button className="btn" onClick={autoPlace} disabled={!unscheduled}><CalendarClock /> 시간 정하기</button>
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 할 일</button>
         </div>
       </div>
