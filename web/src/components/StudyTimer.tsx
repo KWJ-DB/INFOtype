@@ -37,7 +37,7 @@ export function StudyTimerBar() {
     const me = await confirmMe();
     if (!me.ok) { void run(async () => { throw new Error(me.reason); }); return; }
     // only the time actually studied is recorded (pauses are left out)
-    const ok = await run(() => post('/api/study/sessions', { subject: t.subject, task_id: t.taskId, started_at: new Date(end - spent).toISOString(), ended_at: new Date(end).toISOString(), mode: 'stopwatch' }), `${durationLabel(Math.round(spent / 60000))} 기록했어요.`);
+    const ok = await run(() => post('/api/study/sessions', { subject: t.subject, task_id: t.taskId, started_at: new Date(end - spent).toISOString(), ended_at: new Date(end).toISOString(), mode: 'stopwatch', focus: watch.report() ?? undefined }), `${durationLabel(Math.round(spent / 60000))} 기록했어요.`);
     if (ok) {
       setStudyTimer(null);
       for (const k of ['study', 'dashboard', 'planner']) void qc.invalidateQueries({ queryKey: [k] });

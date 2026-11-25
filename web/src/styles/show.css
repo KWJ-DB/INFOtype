@@ -3335,12 +3335,49 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .done-pop__card { min-width: 200px; max-width: min(320px, calc(100vw - 48px)); padding: 26px 24px 22px; border-radius: 34px; display: grid; justify-items: center; gap: 6px; text-align: center;
   background: rgba(28, 28, 30, .9); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); color: #fff;
   box-shadow: 0 24px 70px -24px rgba(0, 0, 0, .7); animation: donePopIn .32s cubic-bezier(.2, .9, .3, 1.2) both; }
-.done-pop__tick { width: 92px; height: 92px; margin-bottom: 6px; }
-.done-pop__ring { fill: none; stroke: rgba(52, 199, 89, .28); stroke-width: 5; }
-.done-pop__mark { fill: none; stroke: #34c759; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .42s .12s cubic-bezier(.65, 0, .35, 1) forwards; }
+/* each moment its own colour */
+.done-pop { --pc: #34c759; --pc-ring: rgba(52, 199, 89, .26); }
+.done-pop.is-start { --pc: #0a84ff; --pc-ring: rgba(10, 132, 255, .28); }
+.done-pop.is-done { --pc: #34c759; --pc-ring: rgba(52, 199, 89, .26); }
+.done-pop.is-homework { --pc: #bf5af2; --pc-ring: rgba(191, 90, 242, .28); }
+.done-pop.is-assign { --pc: #ff9f0a; --pc-ring: rgba(255, 159, 10, .28); }
+.done-pop.is-pack { --pc: #ffd60a; --pc-ring: rgba(255, 214, 10, .26); }
+.done-pop.is-submit { --pc: #64d2ff; --pc-ring: rgba(100, 210, 255, .26); }
+.done-pop.is-login { --pc: #0a84ff; --pc-ring: rgba(10, 132, 255, .28); }
+.done-pop__glyph { width: 96px; height: 96px; margin-bottom: 6px; overflow: visible; }
+.pg-ring { fill: none; stroke: var(--pc-ring); stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .45s cubic-bezier(.65, 0, .35, 1) forwards; }
+.pg-draw { fill: none; stroke: var(--pc); stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .45s .18s cubic-bezier(.65, 0, .35, 1) forwards; }
+.pg-late { animation-delay: .5s; }
+.pg-fill { animation: donePopTick .4s .18s cubic-bezier(.65, 0, .35, 1) forwards, pgFill .25s .55s ease forwards; }
+@keyframes pgFill { to { fill: var(--pc); } }
+.done-pop.is-start .done-pop__glyph { animation: pgPulse 1.4s .7s ease-in-out infinite; }
+.done-pop.is-submit .done-pop__glyph { animation: pgFly .5s .75s cubic-bezier(.3, .7, .3, 1) both; }
+.done-pop.is-done .done-pop__glyph, .done-pop.is-homework .done-pop__glyph { animation: pgPop .35s .6s cubic-bezier(.2, .9, .3, 1.4) both; }
+@keyframes pgPulse { 50% { transform: scale(1.06); } }
+@keyframes pgFly { 40% { transform: translate(4px, -4px); } 100% { transform: none; } }
+@keyframes pgPop { 50% { transform: scale(1.1); } }
 .done-pop__label { font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
 .done-pop__title { margin: 0; font-size: 14px; color: rgba(255, 255, 255, .65); line-height: 1.35; overflow-wrap: anywhere; }
 @keyframes donePopIn { from { transform: scale(.82); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes donePopDim { from { background: rgba(0, 0, 0, 0); } }
 @keyframes donePopTick { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .done-pop, .done-pop__card, .done-pop__mark { animation: none; stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .done-pop, .done-pop__card, .done-pop__glyph, .pg-ring, .pg-draw { animation: none !important; stroke-dashoffset: 0; } }
+html body .faceid-eyes { transition: transform .15s ease; transform-box: view-box; }
+
+/* Study log: what the camera saw */
+.sf { display: grid; gap: 4px; margin-top: 6px; }
+.sf-bar { position: relative; height: 6px; border-radius: 3px; background: rgba(52, 199, 89, .35); overflow: hidden; }
+.sf-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.sf-line { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--text-2, #6e6e73); }
+.sf-line b { color: #34c759; font-weight: 650; }
+.sf-line b.is-low { color: #ff3b30; }
+.focus-stats .fs-top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.focus-stats .fs-top b { font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+.fs-lost { display: grid; gap: 8px; }
+.fs-row { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 10px; font-size: 14px; }
+.fs-track { height: 8px; border-radius: 4px; background: rgba(120, 120, 128, .14); overflow: hidden; }
+.fs-track i { display: block; height: 100%; border-radius: 4px; }
+.fs-days { display: flex; align-items: flex-end; gap: 6px; height: 96px; }
+.fs-day { flex: 1; display: grid; grid-template-rows: 1fr auto; justify-items: center; height: 100%; gap: 4px; }
+.fs-day i { align-self: end; width: 100%; max-width: 22px; border-radius: 5px 5px 2px 2px; background: #0a84ff; }
+.fs-day i.is-low { background: #ff9f0a; }

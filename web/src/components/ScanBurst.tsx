@@ -200,21 +200,50 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
   return <DoneSheet key={shown.n} kind={shown.kind} title={shown.title} onClose={() => setShown(null)} />;
 }
 
-/** A black card in the middle with a green tick drawing itself (like the face check), the moment's name and what it was for. */
+/** A black card in the middle; each moment has its own colour and its own drawn symbol. */
 function DoneSheet({ kind, title, onClose }: { kind: AnimationKind; title: string; onClose: () => void }) {
   const meta = DONE_META[kind];
   return (
     <div className={`done-pop is-${kind}`} role="status" aria-live="polite" onClick={onClose}>
       <div className="done-pop__card">
-        <svg className="done-pop__tick" viewBox="0 0 100 100" aria-hidden>
-          <circle className="done-pop__ring" cx="50" cy="50" r="38" pathLength="1" />
-          <path className="done-pop__mark" d="M31 52 L44 64 L70 37" pathLength="1" />
-        </svg>
+        <PopGlyph kind={kind} />
         <b className="done-pop__label">{meta.label}</b>
         {title && <p className="done-pop__title">{title}</p>}
       </div>
     </div>
   );
+}
+
+/** The drawn symbol of each moment (lines draw themselves in). */
+export function PopGlyph({ kind }: { kind: AnimationKind | 'login' }) {
+  const ring = <circle className="pg-ring" cx="50" cy="50" r="40" pathLength="1" />;
+  const inner = (() => {
+    switch (kind) {
+      case 'start': return <path className="pg-draw pg-fill" d="M42 34 L66 50 L42 66 Z" pathLength="1" />;
+      case 'done': return <path className="pg-draw" d="M31 52 L44 64 L70 37" pathLength="1" />;
+      case 'homework': return <>
+        <path className="pg-draw" d="M26 34c8-3 16-3 24 2 8-5 16-5 24-2v32c-8-3-16-3-24 2-8-5-16-5-24-2Z" pathLength="1" />
+        <path className="pg-draw pg-late" d="M50 36v32" pathLength="1" />
+      </>;
+      case 'assign': return <>
+        <path className="pg-draw" d="M32 66 L34 58 L60 32 L68 40 L42 66 Z" pathLength="1" />
+        <path className="pg-draw pg-late" d="M30 74h40" pathLength="1" />
+      </>;
+      case 'pack': return <>
+        <path className="pg-draw" d="M32 42h36l-3 30H35Z" pathLength="1" />
+        <path className="pg-draw pg-late" d="M42 42v-4a8 8 0 0 1 16 0v4" pathLength="1" />
+      </>;
+      case 'submit': return <>
+        <path className="pg-draw" d="M30 50 L70 32 L58 70 L48 54 Z" pathLength="1" />
+        <path className="pg-draw pg-late" d="M48 54 L70 32" pathLength="1" />
+      </>;
+      default: return <>
+        <circle className="pg-draw" cx="50" cy="42" r="10" pathLength="1" />
+        <path className="pg-draw pg-late" d="M32 70c3-9 10-13 18-13s15 4 18 13" pathLength="1" />
+      </>;
+    }
+  })();
+  return <svg className="done-pop__glyph" viewBox="0 0 100 100" aria-hidden>{ring}{inner}</svg>;
 }
 
 const DONE_META: Record<AnimationKind, { label: string }> = {

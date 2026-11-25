@@ -10,12 +10,12 @@ export type WatchState = 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 
 export type WatchStats = {
   seconds: number; focused: number; away: number; drowsy: number; phone: number; looking: number;
   yawns: number; phoneTimes: number; awayTimes: number; drowsyTimes: number; lookingTimes: number; others: number; autoPauses: number;
-  blinksPerMin: number; score: number | null; longestFocus: number; strangerTimes?: number;
+  blinksPerMin: number; score: number | null; longestFocus: number; strangerTimes?: number; stranger?: number;
 };
 export type WatchEvent = { at: number; kind: Exclude<WatchState, 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'error'>; sec: number };
 export type WatchReport = WatchStats & { events: WatchEvent[] };
 /** What the camera sees right now. */
-export type WatchLive = { face: boolean; person: boolean; eyes: number | null; dir: string; phone: boolean; inState: number; autoPaused: boolean; fps: number; faces: number };
+export type WatchLive = { gx?: number; gy?: number; face: boolean; person: boolean; eyes: number | null; dir: string; phone: boolean; inState: number; autoPaused: boolean; fps: number; faces: number };
 
 const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.length ? x[Math.floor(x.length / 2)] : 0; };
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
@@ -211,6 +211,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         if (current === 'drowsy' || current === 'asleep') s.drowsy += dt;
         if (current === 'phone') s.phone += dt;
         if (current === 'looking') s.looking += dt;
+        if (current === 'stranger') s.stranger = (s.stranger ?? 0) + dt;
       }
       if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
       if ((current === 'phone' || current === 'looking') && o.sound !== false && now - nudgeAt > 6000) { nudgeAt = now; chime('nudge'); }
@@ -221,9 +222,10 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           pausedByMe = true; s.autoPauses++; o.onPause(true);
         }
       }
+      // back to studying: the pause the camera made is lifted (always sent, even if the screen has not caught up yet)
       if (pausedByMe && (current === 'focus' || current === 'down')) {
         if (!backSince) backSince = now;
-        if (now - backSince >= T.back * 1000) { pausedByMe = false; backSince = 0; if (paused) o.onPause?.(false); }
+        if (now - backSince >= T.back * 1000) { pausedByMe = false; backSince = 0; o.onPause?.(false); }
       } else backSince = 0;
 
       const mins = s.seconds / 60;
@@ -265,13 +267,16 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           phoneHits = phoneHits.filter((t) => now - t < 2500);
         } catch { /* skip */ }
       }
-      let eyes = 0, jaw = 0, lookDown = 0, p: { yaw: number; pitch: number } | null = null;
+      let eyes = 0, jaw = 0, lookDown = 0, gazeX = 0, gazeUp = 0, p: { yaw: number; pitch: number } | null = null;
       if (faces) {
         lastFace = now; lastPerson = now;
         const bs = res.faceBlendshapes?.[0]?.categories ?? [];
         const get = (n: string) => bs.find((c) => c.categoryName === n)?.score ?? 0;
         eyes = (get('eyeBlinkLeft') + get('eyeBlinkRight')) / 2;
         lookDown = (get('eyeLookDownLeft') + get('eyeLookDownRight')) / 2;
+        // the pupils: which way the eyes look (in the sitter's terms; the picture is not mirrored)
+        gazeX = ((get('eyeLookOutLeft') + get('eyeLookInRight')) - (get('eyeLookOutRight') + get('eyeLookInLeft'))) / 2;
+        gazeUp = (get('eyeLookUpLeft') + get('eyeLookUpRight')) / 2;
         jaw = get('jawOpen');
         // which way the head points, from the face itself: nose against the face's sides, and against eyes and chin
         const L = res.faceLandmarks[0];
@@ -314,7 +319,10 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
       // well to the side, or right up (above the pad); pad and book are both fine
       // aside is strict; down (the book) is free
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > yawLimit() || base.pitch - p.pitch > pitchLimit() : false;
+      // looking down at the book, turning left and right is reading across the pages: fine
+      // eyes turned well to the side (head still) or rolled up also count; down at the book never does
+      const eyesAway = faces > 0 && !readingDown && (Math.abs(gazeX) > 0.5 || gazeUp > 0.55);
+      const off = (p && base ? (!readingDown && Math.abs(p.yaw - base.yaw) > yawLimit()) || base.pitch - p.pitch > pitchLimit() : false) || eyesAway;
       // the usual posture follows slow changes in how you sit
       if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
       // learn: what you look like while really studying (focused, not slipping) goes into the profile
@@ -352,7 +360,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
         const dir = !p || !base ? '' : dy > 0.1 ? '왼쪽' : dy < -0.1 ? '오른쪽' : dp < -0.1 ? '위' : dp > 0.07 ? '아래' : '정면';
-        setLive({ face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
+        setLive({ gx: Math.round(gazeX * 100) / 100, gy: Math.round((lookDown - gazeUp) * 100) / 100, face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
       }
     };
 
@@ -435,7 +443,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const r = reportRef.current;
     if (r.seconds < 30) return null;
     const round = (n: number) => Math.round(n);
-    return { ...r, seconds: round(r.seconds), focused: round(r.focused), away: round(r.away), drowsy: round(r.drowsy), phone: round(r.phone), looking: round(r.looking), longestFocus: round(r.longestFocus), events: r.events.slice(-200) };
+    return { ...r, seconds: round(r.seconds), focused: round(r.focused), away: round(r.away), drowsy: round(r.drowsy), phone: round(r.phone), looking: round(r.looking), stranger: round(r.stranger ?? 0), longestFocus: round(r.longestFocus), events: r.events.slice(-200) };
   }, []);
   return { state, stats, live, report, retry };
 }

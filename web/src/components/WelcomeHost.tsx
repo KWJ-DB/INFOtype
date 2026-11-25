@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DoneGlyph } from './ScanBurst';
+import { PopGlyph } from './ScanBurst';
 import { get } from '../lib/api';
 import { chime, syncCustomSound } from './ScanBurst';
 
@@ -26,17 +26,15 @@ export function WelcomeHost() {
     window.addEventListener('infotype:welcome', on);
     return () => window.removeEventListener('infotype:welcome', on);
   }, []);
+  // gone on its own after a moment
+  useEffect(() => { if (!w) return; const t = setTimeout(() => setW(null), 2400); return () => clearTimeout(t); }, [w?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!w) return null;
   return (
-    <div className="done-sheet is-login" key={w.n} role="status" onAnimationEnd={(e) => { if (e.currentTarget === e.target && e.animationName === 'welcome-out') setW(null); }}>
-      <div className="done-sheet__dim" aria-hidden />
-      <div className="done-sheet__card">
-        <div className="done-sheet__stage" aria-hidden><DoneGlyph kind="login" /></div>
-        <b className="done-sheet__label">{w.name ? `${w.name}님, 어서 와요` : '어서 와요'}</b>
-        <div className="done-sheet__who">
-          <span className="done-sheet__avatar">{w.avatar ? <img src={w.avatar} alt="" /> : (w.name || 'IT').slice(0, 1)}</span>
-          <span>패스키로 로그인했어요</span>
-        </div>
+    <div className="done-pop is-login" key={w.n} role="status" onClick={() => setW(null)}>
+      <div className="done-pop__card">
+        <PopGlyph kind="login" />
+        <b className="done-pop__label">{w.name ? `${w.name}님, 어서 와요` : '어서 와요'}</b>
+        <p className="done-pop__title">패스키로 로그인했어요</p>
       </div>
     </div>
   );

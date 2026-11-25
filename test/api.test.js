@@ -2574,3 +2574,15 @@ test('face: registering and matching (numbers only), a different face does not p
   const them = (await c.post('/api/auth/face-test', { samples: [other, other.map((v) => v + 0.01)] })).data;
   assert.equal(them.match, false);
 });
+
+test('study log keeps what the camera saw with a sitting', async () => {
+  const c = new Client(base);
+  await c.login();
+  const end = Date.now() - 60_000, start = end - 30 * 60_000;
+  const focus = { seconds: 1800, focused: 1500, score: 83, away: 120, drowsy: 30, phone: 90, looking: 60, stranger: 0, yawns: 2, phoneTimes: 3, awayTimes: 1, drowsyTimes: 1, lookingTimes: 4, others: 0, strangerTimes: 0, autoPauses: 2, blinksPerMin: 14, longestFocus: 900, events: [{ at: start + 60000, kind: 'phone', sec: 30 }] };
+  const r = await c.post('/api/study/sessions', { subject: '수학', started_at: new Date(start).toISOString(), ended_at: new Date(end).toISOString(), focus });
+  assert.equal(r.status, 201);
+  const list = (await c.get('/api/study/sessions')).data;
+  const mine = list.find((/** @type {any} */ x) => x.id === r.data.id);
+  assert.equal(mine.focus.score, 83); assert.equal(mine.focus.events.length, 1);
+});

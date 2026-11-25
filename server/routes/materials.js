@@ -1,4 +1,5 @@
 // @ts-check
+import { zFocus } from '../lib/focus.js';
 import { answerActions } from '../lib/answerKeys.js';
 import { Router } from 'express';
 import { exec, many, one, tx } from '../db/pool.js';
@@ -701,14 +702,7 @@ export const scanActions = {
       note: z.string().trim().max(500).optional(),
       units: z.array(z.string().uuid()).max(100).optional(),
       // what the camera saw (numbers and a short log only)
-      focus: z.object({
-        seconds: z.number().min(0).max(86400), focused: z.number().min(0).max(86400), score: z.number().min(0).max(100).nullable(),
-        away: z.number().min(0).max(86400), drowsy: z.number().min(0).max(86400), phone: z.number().min(0).max(86400), looking: z.number().min(0).max(86400),
-        yawns: z.number().int().min(0).max(10000), phoneTimes: z.number().int().min(0).max(10000), awayTimes: z.number().int().min(0).max(10000),
-        drowsyTimes: z.number().int().min(0).max(10000), lookingTimes: z.number().int().min(0).max(10000), others: z.number().int().min(0).max(10000),
-        autoPauses: z.number().int().min(0).max(10000), blinksPerMin: z.number().min(0).max(200), longestFocus: z.number().min(0).max(86400),
-        events: z.array(z.object({ at: z.number(), kind: z.string().max(12), sec: z.number().min(0).max(86400) })).max(200),
-      }).optional(),
+      focus: zFocus.optional(),
     }), body ?? {});
     const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [sid, userId]);
     if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');

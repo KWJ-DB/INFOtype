@@ -42,8 +42,11 @@ export function FaceGlyph({ state, live }: { state: WatchState; live: WatchLive 
         <g className="faceid-face"><path d="M42 42 L58 58" /><path d="M58 42 L42 58" /></g>
       ) : !scanning && (
         <g className="faceid-face" style={{ transform: `translate(${dx}px, ${dy}px)` }}>
-          <line className="faceid-eye" x1="39" y1="37" x2="39" y2="45" style={{ transform: `scaleY(${open})` }} />
-          <line className="faceid-eye" x1="61" y1="37" x2="61" y2="45" style={{ transform: `scaleY(${open})` }} />
+          {/* the pupils move with where the eyes look (mirror) */}
+          <g className="faceid-eyes" style={{ transform: `translate(${-(live?.gx ?? 0) * 5}px, ${(live?.gy ?? 0) * 4}px)` }}>
+            <line className="faceid-eye" x1="39" y1="37" x2="39" y2="45" style={{ transform: `scaleY(${open})` }} />
+            <line className="faceid-eye" x1="61" y1="37" x2="61" y2="45" style={{ transform: `scaleY(${open})` }} />
+          </g>
           <path d="M50 38 V53 H46.5" />
           <path className="faceid-mouth" d={mouth} />
         </g>

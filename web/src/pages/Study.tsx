@@ -1,3 +1,4 @@
+import type { WatchReport } from '../lib/studyWatch';
 import { BookOmr, type AnswerData } from '../components/BookOmr';
 import { StartStudyDialog } from '../components/StudyTimer';
 import { useEffect, useRef, useState } from 'react';
@@ -141,6 +142,7 @@ export default function Study() {
                     <div className="grow">
                       <div className="title">{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject || '기타'} · {durationLabel(x.minutes)}</div>
                       <div className="meta num">{new Date(x.started_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })}–{new Date(x.ended_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })} </div>
+                      {x.focus && <SessionFocus f={x.focus} start={x.started_at} end={x.ended_at} />}
                     </div>
                     <button className="icon-btn sm" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) { qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['planner'] }); } }}><Trash2 /></button>
                   </div>
@@ -148,6 +150,7 @@ export default function Study() {
               </div>
             )}
           </section>
+          <FocusStats sessions={sessions.data ?? []} />
           <section className="panel">
             <div className="panel-head"><h2>이번 주 과목별</h2></div>
             <div className="panel-body stack-sm">
@@ -270,6 +273,84 @@ function BookStats() {
           keys: () => get<AnswerData>(`/api/materials/${book.id}/answers`),
           mark: () => Promise.reject(new Error('')),
         }} />
+      </div>
+    </section>
+  );
+}
+
+/* What the camera saw ------------------------------------------------------------- */
+const LOST: { key: 'away' | 'phone' | 'drowsy' | 'looking' | 'stranger'; label: string; times: keyof WatchReport; color: string }[] = [
+  { key: 'away', label: '자리 비움', times: 'awayTimes', color: '#ff3b30' },
+  { key: 'phone', label: '폰', times: 'phoneTimes', color: '#ff9f0a' },
+  { key: 'drowsy', label: '졸음', times: 'drowsyTimes', color: '#bf5af2' },
+  { key: 'looking', label: '딴 곳', times: 'lookingTimes', color: '#ffd60a' },
+  { key: 'stranger', label: '다른 사람', times: 'strangerTimes', color: '#8e8e93' },
+];
+const kindColor = (k: string) => LOST.find((l) => l.key === k || (k === 'asleep' && l.key === 'drowsy'))?.color ?? '#8e8e93';
+const mins = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)}시간 ${Math.round((sec % 3600) / 60)}분` : sec >= 60 ? `${Math.round(sec / 60)}분` : `${Math.round(sec)}초`);
+
+/** One sitting: its focus score, what broke it, and a bar along the sitting showing when. */
+function SessionFocus({ f, start, end }: { f: WatchReport; start: string; end: string }) {
+  const t0 = Date.parse(start), span = Math.max(1, Date.parse(end) - t0);
+  const parts = LOST.filter((l) => (f[l.key] ?? 0) >= 5).map((l) => `${l.label} ${Number(f[l.times] ?? 0)}번 ${mins(Number(f[l.key] ?? 0))}`);
+  return (
+    <div className="sf">
+      <div className="sf-bar" aria-hidden>
+        {f.events.map((e, i) => {
+          const left = Math.max(0, Math.min(100, ((e.at - t0) / span) * 100));
+          const width = Math.max(0.6, Math.min(100 - left, ((e.sec * 1000) / span) * 100));
+          return <i key={i} style={{ left: `${left}%`, width: `${width}%`, background: kindColor(e.kind) }} />;
+        })}
+      </div>
+      <div className="sf-line small">
+        <b className={f.score != null && f.score < 70 ? 'is-low' : ''}>{f.score == null ? '-' : `집중 ${f.score}%`}</b>
+        {parts.length ? <span>{parts.join(' · ')}</span> : null}
+        {f.yawns ? <span>하품 {f.yawns}번</span> : null}
+        {f.longestFocus >= 300 ? <span>최장 집중 {mins(f.longestFocus)}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/** The days shown: focus over all watched sittings, where the lost time went, and day by day. */
+function FocusStats({ sessions }: { sessions: { date: string; focus?: WatchReport | null }[] }) {
+  const watched = sessions.filter((x) => x.focus && x.focus.seconds >= 60);
+  if (!watched.length) return null;
+  const sum = (k: keyof WatchReport) => watched.reduce((a, x) => a + Number(x.focus![k] ?? 0), 0);
+  const total = sum('seconds'), focused = sum('focused');
+  const score = Math.round((focused / Math.max(1, total)) * 100);
+  const lost = LOST.map((l) => ({ ...l, sec: sum(l.key), n: sum(l.times) })).filter((l) => l.sec > 0 || l.n > 0);
+  const lostMax = Math.max(1, ...lost.map((l) => l.sec));
+  const days = new Map<string, { s: number; f: number }>();
+  for (const x of watched) { const d = days.get(x.date) ?? { s: 0, f: 0 }; d.s += x.focus!.seconds; d.f += x.focus!.focused; days.set(x.date, d); }
+  const dayList = [...days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-14);
+  return (
+    <section className="panel focus-stats">
+      <div className="panel-head"><h2>집중 분석</h2><span className="small muted">카메라로 본 {mins(total)}</span></div>
+      <div className="panel-body stack">
+        <div className="fs-top">
+          <b className="num">{score}%</b>
+          <span className="small muted">집중 {mins(focused)} · 놓친 시간 {mins(total - focused)} · 하품 {sum('yawns')}번 · 자동 정지 {sum('autoPauses')}번</span>
+        </div>
+        {lost.length > 0 && (
+          <div className="fs-lost">
+            {lost.map((l) => (
+              <div key={l.key} className="fs-row">
+                <span>{l.label}</span>
+                <div className="fs-track"><i style={{ width: `${(l.sec / lostMax) * 100}%`, background: l.color }} /></div>
+                <span className="num small muted">{l.n}번 · {mins(l.sec)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {dayList.length > 1 && (
+          <div className="fs-days" aria-label="날짜별 집중">
+            {dayList.map(([d, v]) => {
+              const p = Math.round((v.f / Math.max(1, v.s)) * 100);
+              return <div key={d} className="fs-day" title={`${d} 집중 ${p}%`}><i style={{ height: `${Math.max(4, p)}%` }} className={p < 70 ? 'is-low' : ''} /><span className="small muted num">{Number(d.slice(8))}</span></div>;
+            })}
+          </div>
+        )}
       </div>
     </section>
   );

@@ -470,6 +470,7 @@ export interface StudySession {
   minutes: number;
   date: string;
   mode: 'stopwatch' | 'pomodoro' | 'manual';
+  focus?: import('./studyWatch').WatchReport | null;
 }
 
 export interface StudyStats {

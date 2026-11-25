@@ -1,4 +1,5 @@
 // @ts-check
+import { zFocus } from '../lib/focus.js';
 import { Router } from 'express';
 import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
@@ -29,6 +30,7 @@ const sessionSchema = z
     started_at: z.string().datetime({ offset: true }),
     ended_at: z.string().datetime({ offset: true }),
     mode: z.enum(['stopwatch', 'pomodoro', 'manual']).default('stopwatch'),
+    focus: zFocus.optional(),
   })
   .refine((s) => Date.parse(s.ended_at) > Date.parse(s.started_at), '끝난 시각이 시작 시각보다 늦어야 해요.')
   .refine((s) => Date.parse(s.ended_at) <= Date.now() + 60_000, '미래 시각은 기록할 수 없어요.');
@@ -47,8 +49,8 @@ export async function recordStudySession(/** @type {string} */ userId, /** @type
   if (b.task_id && !(await one('SELECT 1 FROM tasks WHERE id=$1 AND user_id=$2', [b.task_id, req.session.userId]))) throw badRequest('연결할 할 일을 찾을 수 없어요.');
   const date = studyDate(new Date(b.started_at), await resetHourOf(req.session.userId));
   const row = await one(
-    `INSERT INTO study_sessions(id,user_id,subject,task_id,started_at,ended_at,minutes,date,mode) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-    [uuid(), req.session.userId, b.subject, b.task_id, b.started_at, b.ended_at, minutes, date, b.mode],
+    `INSERT INTO study_sessions(id,user_id,subject,task_id,started_at,ended_at,minutes,date,mode,focus) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING *`,
+    [uuid(), req.session.userId, b.subject, b.task_id, b.started_at, b.ended_at, minutes, date, b.mode, b.focus ? JSON.stringify(b.focus) : null],
   );
   // Green Lamp's daily total already includes these subject sessions. Keep the café remainder
   // in its own row from the moment a session is saved, rather than waiting up to 30 minutes
