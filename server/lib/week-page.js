@@ -243,9 +243,10 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .sup{margin-top:10px}.sup .list li span{display:flex;align-items:center;gap:10px;font-weight:600}
 .sup .list li i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--accent);flex:none}
 .sup .list li.ok span{color:var(--muted);text-decoration:line-through;font-weight:500}.sup .list li.ok i{background:var(--accent);box-shadow:none}
-.sup .list>li{display:block}.sup-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.sup-row small{color:var(--muted)}
-.sup-items{list-style:none;margin:6px 0 0 28px;padding:0;display:grid;gap:4px}.sup .sup-items li{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:0;border:0}
-.sup-items li b{font-weight:500}.sup-items li small{color:var(--muted)}.sup-items li.ok b{color:var(--muted);text-decoration:line-through}
+.sup .list>li{display:block}.sup-row{display:grid;grid-template-columns:1fr;gap:2px}.sup-row small{color:var(--muted);padding-left:28px;font-size:13px}
+.sup .list li span{white-space:normal;overflow:visible;text-overflow:clip;align-items:flex-start;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}.sup .list li span i{margin-top:1px}
+.sup-items{list-style:none;margin:6px 0 0 28px;padding:0;display:grid;gap:4px}.sup .sup-items li{display:grid;gap:1px;font-size:14px;padding:0;border:0;line-height:1.35}
+.sup-items li b{font-weight:500;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}.sup-items li small{color:var(--muted);font-size:12.5px}.sup-items li.ok b{color:var(--muted);text-decoration:line-through}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
