@@ -56,7 +56,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('is-in'));
   const close = async (ok: boolean) => {
-    if (ok) { wrap.classList.add('is-ok'); await new Promise((r) => setTimeout(r, 420)); }
+    if (ok) { wrap.classList.add('is-ok'); await new Promise((r) => setTimeout(r, 320)); }
     else { wrap.classList.add('is-fail'); await new Promise((r) => setTimeout(r, 380)); }
     wrap.classList.remove('is-in');
     await new Promise((r) => setTimeout(r, 140));
@@ -81,12 +81,16 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     const m = await loadModels();
     let blinked = false, shut = false;
     const noses: { x: number; y: number }[] = [];
+    let lastFrame = -1;
     // a short burst of looks (the clearest two decide on the server), sent as soon as it is enough
-    const enough = () => (blinked || moved()) && (looks.length >= 4 || (looks.length >= 2 && performance.now() - t0 > 1400));
+    const enough = () => (blinked || moved()) && looks.length >= 3;
     while (performance.now() - t0 < 6000 && !enough()) {
-      if (video.readyState < 2) { await new Promise((r) => requestAnimationFrame(r)); continue; }
+      // a new camera frame each time (the same frame twice would read as a still photo)
+      if (video.readyState < 2 || video.currentTime === lastFrame) { await new Promise((r) => requestAnimationFrame(r)); continue; }
+      lastFrame = video.currentTime;
+      let r: ReturnType<typeof detectFace> | null = null;
       try {
-        const r = detectFace(m.face, video);
+        r = detectFace(m.face, video);
         const bs = r.faceBlendshapes?.[0]?.categories ?? [];
         const eye = ((bs.find((c) => c.categoryName === 'eyeBlinkLeft')?.score ?? 0) + (bs.find((c) => c.categoryName === 'eyeBlinkRight')?.score ?? 0)) / 2;
         if (eye > 0.5) shut = true; else if (shut && eye < 0.3) blinked = true;
@@ -94,13 +98,13 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
         if (L) { wrap.classList.add('is-seen'); noses.push({ x: L[1].x - (L[234].x + L[454].x) / 2, y: L[1].y - (L[10].y + L[152].y) / 2 }); }
       } catch { /* next frame */ }
       if (looks.length < 6) {
-        const d = await describeFace(video).catch(() => null);
+        const d = r?.faceLandmarks?.length ? await describeFace(video, r).catch(() => null) : null;
         if (d) looks.push(d);
       } else await new Promise((r) => requestAnimationFrame(r));
     }
     function moved() {
       // the nose moving against the face itself (a flat photo keeps these still even when the photo moves)
-      if (noses.length < 6) return false;
+      if (noses.length < 3) return false;
       const xs = noses.map((n) => n.x), ys = noses.map((n) => n.y);
       const sd = (v: number[]) => { const m0 = v.reduce((a, x) => a + x, 0) / v.length; return Math.sqrt(v.reduce((a, x) => a + (x - m0) ** 2, 0) / v.length); };
       return sd(xs) + sd(ys) > 0.0015;

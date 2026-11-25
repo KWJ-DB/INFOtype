@@ -3481,3 +3481,6 @@ html body .study-layout { grid-template-columns: minmax(0, 1.25fr) minmax(320px,
 .tsum-n { font-size: 11px; color: var(--text-2, #6e6e73); min-height: 14px; }
 .tsum-bar { flex-direction: column-reverse; justify-content: flex-start; }
 .tsum-bar i { flex: none; border-radius: 0; }
+/* the status box is small on paper: a finger tap a little outside it still counts */
+.pl-mark { position: relative; }
+.pl-mark::after { content: ''; position: absolute; inset: -1.4cqw -1.6cqw; }

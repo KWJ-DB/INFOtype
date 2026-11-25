@@ -248,13 +248,45 @@ export type PoseDetail = { dx: number; dy: number; gx: number; gy: number; open:
 let audio: AudioContext | null = null;
 // On silent the speaker stays quiet, but with AirPods in the warning still plays in the ears.
 try { const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'ambient'; } catch { /* older Safari */ }
-// Safari lets sound play only after a first tap
+/*
+ * The warning as a sound file too: Safari can stop the generated sound once the camera is on, while a sound file
+ * that was started once by a tap keeps working. Made here (a loud siren), no download.
+ */
+let sirenEl: HTMLAudioElement | null = null;
+function sirenUrl() {
+  const rate = 22050, len = Math.round(rate * 1.6), data = new Int16Array(len);
+  let ph = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / rate, beat = Math.floor(t / 0.2), f = beat % 2 ? 1500 - 2750 * (t % 0.2) : 950 + 2750 * (t % 0.2);
+    ph += f / rate;
+    const saw = 2 * (ph - Math.floor(ph)) - 1, sq = Math.sign(Math.sin(2 * Math.PI * ph));
+    const gate = (t % 0.2) < 0.17 ? 1 : 0;
+    data[i] = Math.max(-1, Math.min(1, (saw * 0.6 + sq * 0.6))) * 32000 * gate;
+  }
+  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+  const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, len * 2, true);
+  new Int16Array(buf, 44).set(data);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+// Safari lets sound play only after a tap: the first tap starts both (silently) so later warnings can play by themselves
 if (typeof document !== 'undefined') {
-  const unlock = () => { try { audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.resume(); } catch { /* none */ } };
-  document.addEventListener('pointerdown', unlock, { once: true, capture: true });
+  const unlock = () => {
+    try { audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.resume(); } catch { /* none */ }
+    try {
+      if (!sirenEl) { sirenEl = new Audio(sirenUrl()); sirenEl.preload = 'auto'; }
+      const el = sirenEl; el.muted = true;
+      void el.play().then(() => { el.pause(); el.currentTime = 0; el.muted = false; }).catch(() => { el.muted = false; });
+    } catch { /* none */ }
+  };
+  document.addEventListener('pointerdown', unlock, { capture: true });
+  document.addEventListener('touchend', unlock, { capture: true });
 }
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
+  // the sound file first (keeps working with the camera on); the generated one as well when the page can play it
+  if (kind === 'alarm' && sirenEl) { try { sirenEl.muted = false; sirenEl.volume = 1; sirenEl.currentTime = 0; void sirenEl.play().catch(() => undefined); } catch { /* none */ } if (audio?.state !== 'running') return; }
   try {
     audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     void audio.resume();
@@ -420,14 +452,23 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       try { res = detectFace(face, video); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > 500) {
+      if (obj && now - lastObj > 400) {
         lastObj = now;
         try {
           const W = video.videoWidth || 640, H = video.videoHeight || 480;
-          // two looks: the whole picture, and the lower part enlarged (where hands hold a phone)
-          const look = pass++ % 3;
-          const half = look > 0;
-          const sx = look === 1 ? 0 : look === 2 ? W * 0.4 : 0, sy = half ? H * 0.35 : 0, sw = half ? W * 0.6 : W, sh = half ? H * 0.65 : H;
+          // where a phone is held: under the face (enlarged) every other look, then the whole picture and the lower halves
+          const L = res.faceLandmarks?.[0];
+          let fx0 = 1, fy0 = 1, fx1 = 0, fy1 = 0;
+          if (L) for (const q of L) { fx0 = Math.min(fx0, q.x); fy0 = Math.min(fy0, q.y); fx1 = Math.max(fx1, q.x); fy1 = Math.max(fy1, q.y); }
+          const step = pass++ % 6;
+          let sx = 0, sy = 0, sw = W, sh = H;
+          if (step % 2 === 0 && L) {
+            const fw = (fx1 - fx0) * W, fh = (fy1 - fy0) * H, cx = (fx0 + fx1) / 2 * W;
+            sw = Math.min(W, fw * 4.2); sh = Math.min(H, fh * 3.6);
+            sx = Math.max(0, Math.min(W - sw, cx - sw / 2)); sy = Math.max(0, Math.min(H - sh, fy0 * H + fh * 0.55));
+          } else if (step === 3) { sy = H * 0.35; sw = W * 0.6; sh = H * 0.65; }
+          else if (step === 5) { sx = W * 0.4; sy = H * 0.35; sw = W * 0.6; sh = H * 0.65; }
+          const half = sw < W;
           crop.width = 512; crop.height = Math.round(512 * sh / sw);
           cctx?.drawImage(video, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
           const d = obj.detect(crop);
@@ -441,7 +482,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
             if (c.categoryName === 'person' && c.score > 0.5 && big > (half ? 0.2 : 0.12)) lastPerson = now;
             if ((c.categoryName === 'cell phone' || c.categoryName === 'remote') && c.score > best) best = c.score;
           }
-          if (best > 0.35 || (best > 0.22 && now - lastPhone < 1500)) { phoneHits.push(now, ...(best > 0.35 ? [now] : [])); lastPhone = now; }
+          if (best > 0.32 || (best > 0.2 && now - lastPhone < 2500)) { phoneHits.push(now, ...(best > 0.32 ? [now] : [])); lastPhone = now; }
           phoneHits = phoneHits.filter((t) => now - t < 3000);
         } catch { /* skip */ }
       }
@@ -541,7 +582,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       slip = phoneHits.length >= 2 || (shut && now - eyesShutSince > 800) || (off && now - lookingSince > 1500);
       let next: WatchState;
       if (stranger && faces) { enter('stranger', now); tick(now); return; }
-      const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 1500;
+      const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 2000;
       // a second face is someone checking in, not a distraction: the first face is still read as usual
       if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
       else if (eyesShutSince && now - eyesShutSince >= T.asleep * 1000) next = 'asleep';

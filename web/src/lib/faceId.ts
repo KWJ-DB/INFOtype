@@ -25,11 +25,12 @@ export const preloadFaceId = () => { void load().catch(() => undefined); void lo
 const crop = typeof document !== 'undefined' ? document.createElement('canvas') : null;
 
 /** One look at the face in the video: its descriptor, or null when no single clear face is there. */
-export async function describeFace(video: HTMLVideoElement): Promise<number[] | null> {
+export async function describeFace(video: HTMLVideoElement, found?: ReturnType<typeof detectFace>): Promise<number[] | null> {
   const [f, m] = await Promise.all([load(), loadModels()]);
   if (!crop || !video.videoWidth) return null;
   let res;
-  try { res = detectFace(m.face, video); } catch { return null; }
+  // the face points just found by the caller are used as they are (no second search)
+  if (found) res = found; else try { res = detectFace(m.face, video); } catch { return null; }
   // the nearest (largest) face, wherever it is in the picture
   const faces = res.faceLandmarks ?? [];
   const width = (F: typeof faces[number]) => Math.abs(F[454].x - F[234].x);
