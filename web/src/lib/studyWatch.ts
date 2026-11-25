@@ -4,7 +4,7 @@
  * Head bowed over a book often hides the face, so a person still seen in the frame counts as there.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FaceLandmarker, ObjectDetector } from '@mediapipe/tasks-vision';
+import type { FaceLandmarker, HandLandmarker, ObjectDetector } from '@mediapipe/tasks-vision';
 
 export type WatchState = 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'away' | 'drowsy' | 'asleep' | 'phone' | 'looking' | 'other' | 'stranger' | 'error' | 'denied' | 'nocam' | 'stuck';
 export type WatchStats = {
@@ -24,7 +24,7 @@ const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, p
 const T = { away: 2, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 0.8, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1 };
 
 type Conn = { start: number; end: number }[];
-let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[]; delegate: string }> | null = null;
+let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; hands: HandLandmarker | null; lines: Conn[]; irises: Conn[]; delegate: string }> | null = null;
 export function loadModels() {
   if (!models) {
     models = (async () => {
@@ -45,10 +45,15 @@ export function loadModels() {
         baseOptions: { modelAssetPath: '/vision/efficientdet_lite2.tflite', delegate: 'CPU' },
         runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 8, categoryAllowlist: ['person', 'cell phone', 'remote'],
       })).catch(() => null);
+      // hands: a phone held in front (thumb scrolling with the hand still, or both hands together holding something)
+      const hands = await v.HandLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: '/vision/hand_landmarker.task', delegate: 'GPU' }, runningMode: 'IMAGE', numHands: 2,
+        minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4,
+      }).catch(() => null);
       const F = v.FaceLandmarker;
       const lines = [F.FACE_LANDMARKS_FACE_OVAL, F.FACE_LANDMARKS_LEFT_EYE, F.FACE_LANDMARKS_RIGHT_EYE, F.FACE_LANDMARKS_LEFT_EYEBROW, F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_LIPS];
       objModel = obj;
-      return { face, obj, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS], delegate };
+      return { face, obj, hands, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS], delegate };
     })();
     models.catch(() => { models = null; });
   }
@@ -253,21 +258,22 @@ try { const s = (navigator as unknown as { audioSession?: { type: string } }).au
  * that was started once by a tap keeps working. Made here (a loud siren), no download.
  */
 let sirenEl: HTMLAudioElement | null = null;
+let sessionBack = 0;
 function sirenUrl() {
-  const rate = 22050, len = Math.round(rate * 1.6), data = new Int16Array(len);
-  let ph = 0;
-  for (let i = 0; i < len; i++) {
-    const t = i / rate, beat = Math.floor(t / 0.2), f = beat % 2 ? 1500 - 2750 * (t % 0.2) : 950 + 2750 * (t % 0.2);
-    ph += f / rate;
-    const saw = 2 * (ph - Math.floor(ph)) - 1, sq = Math.sign(Math.sin(2 * Math.PI * ph));
-    const gate = (t % 0.2) < 0.17 ? 1 : 0;
-    data[i] = Math.max(-1, Math.min(1, (saw * 0.6 + sq * 0.6))) * 32000 * gate;
+  // 띵 띵 띵: three bright bell strikes (a fundamental with bell partials, quick attack, ringing decay), loud
+  const rate = 22050, len = Math.round(rate * 1.3), data = new Float32Array(len);
+  const strikes = [0, 0.22, 0.44], partials: [number, number, number][] = [[1, 1, 0.9], [2.76, 0.35, 0.35], [5.4, 0.12, 0.18], [0.5, 0.18, 0.6]];
+  for (const at of strikes) for (const [mul, vol, decay] of partials) {
+    const f = 1760 * mul, s0 = Math.round(at * rate);
+    for (let i = s0; i < len; i++) { const t = (i - s0) / rate; data[i] += vol * Math.sin(2 * Math.PI * f * t) * Math.exp(-t / decay) * Math.min(1, t / 0.002); }
   }
+  let peak = 0; for (const x of data) peak = Math.max(peak, Math.abs(x));
+  const pcm = new Int16Array(len); for (let i = 0; i < len; i++) pcm[i] = Math.round((data[i] / (peak || 1)) * 32000);
   const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
-  const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  const w = (o: number, str: string) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, len * 2, true);
-  new Int16Array(buf, 44).set(data);
+  new Int16Array(buf, 44).set(pcm);
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 // Safari lets sound play only after a tap: the first tap starts both (silently) so later warnings can play by themselves
@@ -286,25 +292,25 @@ if (typeof document !== 'undefined') {
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
   // the sound file first (keeps working with the camera on); the generated one as well when the page can play it
-  if (kind === 'alarm' && sirenEl) { try { sirenEl.muted = false; sirenEl.volume = 1; sirenEl.currentTime = 0; void sirenEl.play().catch(() => undefined); } catch { /* none */ } if (audio?.state !== 'running') return; }
+  // a short sound that lets music go on afterwards (Safari's "transient" sound: music ducks, then carries on)
+  const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+  try { if (session) session.type = 'transient'; } catch { /* older Safari */ }
+  window.clearTimeout(sessionBack);
+  sessionBack = window.setTimeout(() => { try { sirenEl?.pause(); if (session) session.type = 'ambient'; } catch { /* none */ } }, 1600);
+  if (kind === 'alarm' && sirenEl) { try { sirenEl.muted = false; sirenEl.volume = 1; sirenEl.currentTime = 0; void sirenEl.play().catch(() => undefined); return; } catch { /* the generated one below */ } }
   try {
     audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     void audio.resume();
     const at = audio.currentTime;
-    // loud on purpose
-    const beeps = kind === 'alarm' ? [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4] : [0, 0.2, 0.4];
-    // squashed so it is as loud as it can be without breaking up
-    const comp = audio.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 12; comp.connect(audio.destination);
-    for (const [i, t] of beeps.entries()) {
+    // 띵 띵 띵 (three for a warning, one soft for a nudge), squashed so it is as loud as it can be
+    const comp = audio.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 10; comp.connect(audio.destination);
+    const strikes = kind === 'alarm' ? [0, 0.22, 0.44] : [0];
+    for (const t of strikes) for (const [mul, vol, decay] of [[1, 1, 0.9], [2.76, 0.35, 0.35], [5.4, 0.12, 0.18], [0.5, 0.18, 0.6]] as const) {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.type = kind === 'alarm' ? 'sawtooth' : 'square';
-      if (kind === 'alarm') { o.frequency.setValueAtTime(i % 2 ? 1500 : 950, at + t); o.frequency.linearRampToValueAtTime(i % 2 ? 950 : 1500, at + t + 0.18); }
-      else o.frequency.value = i === 1 ? 1047 : 784;
-      g.gain.setValueAtTime(0.0001, at + t);
-      g.gain.exponentialRampToValueAtTime(kind === 'alarm' ? 1 : 0.7, at + t + 0.01);
-      g.gain.setValueAtTime(kind === 'alarm' ? 1 : 0.7, at + t + 0.15);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + t + 0.19);
-      o.connect(g).connect(comp); o.start(at + t); o.stop(at + t + 0.2);
+      o.type = 'sine'; o.frequency.value = 1760 * mul;
+      const peak = (kind === 'alarm' ? 1 : 0.6) * vol;
+      g.gain.setValueAtTime(0.0001, at + t); g.gain.linearRampToValueAtTime(peak, at + t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, at + t + decay * 4);
+      o.connect(g).connect(comp); o.start(at + t); o.stop(at + t + decay * 4 + 0.05);
     }
   } catch { /* no sound */ }
 }
@@ -372,7 +378,11 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const crop = document.createElement('canvas');
     const cctx = crop.getContext('2d', { willReadFrequently: false });
     let pass = 0;
-    let face: FaceLandmarker | null = null, obj: ObjectDetector | null = null;
+    // hands: recent thumb positions (against the hand) and wrist positions, per hand
+    const handHist: Record<string, { t: number; tx: number; ty: number; wx: number; wy: number; s: number }[]> = {};
+    let lastHands = 0, handPhoneSince = 0, handCue = '';
+    const hcan = document.createElement('canvas');
+    let face: FaceLandmarker | null = null, obj: ObjectDetector | null = null, hands: HandLandmarker | null = null;
 
     // a new state must hold for a moment before it shows, so one odd frame does not flip it back and forth
     let cand: WatchState | null = null, candSince = 0;
@@ -486,6 +496,46 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           phoneHits = phoneHits.filter((t) => now - t < 3000);
         } catch { /* skip */ }
       }
+      // hands about five times a second, in front of and under the face (where a phone is held)
+      if (hands && now - lastHands > 200) {
+        lastHands = now;
+        try {
+          const W = video.videoWidth || 640, H = video.videoHeight || 480;
+          const L = res.faceLandmarks?.[0];
+          let sx = 0, sy = H * 0.25, sw = W, sh = H * 0.75;
+          if (L) {
+            let x0 = 1, y0 = 1, x1 = 0, y1 = 0; for (const q of L) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+            const fw = (x1 - x0) * W, fh = (y1 - y0) * H, cx = (x0 + x1) / 2 * W;
+            sw = Math.min(W, fw * 5); sh = Math.min(H, fh * 4.2);
+            sx = Math.max(0, Math.min(W - sw, cx - sw / 2)); sy = Math.max(0, Math.min(H - sh, y0 * H + fh * 0.3));
+          }
+          const k = Math.min(1, 448 / Math.max(sw, sh));
+          hcan.width = Math.round(sw * k); hcan.height = Math.round(sh * k);
+          hcan.getContext('2d')?.drawImage(video, sx, sy, sw, sh, 0, 0, hcan.width, hcan.height);
+          const hr = hands.detect(hcan);
+          const seen = new Set<string>();
+          const pts = (hr.landmarks ?? []).map((h) => h.map((q) => ({ x: (sx + q.x * sw) / W, y: (sy + q.y * sh) / H })));
+          pts.forEach((h, i) => {
+            const id = hr.handedness?.[i]?.[0]?.categoryName ?? String(i); seen.add(id);
+            const s = Math.hypot(h[5].x - h[17].x, h[5].y - h[17].y) || 1e-3; // palm width
+            const list = (handHist[id] ??= []);
+            list.push({ t: now, tx: (h[4].x - h[5].x) / s, ty: (h[4].y - h[5].y) / s, wx: h[0].x / s, wy: h[0].y / s, s });
+            while (list.length && now - list[0].t > 2500) list.shift();
+          });
+          for (const id of Object.keys(handHist)) if (!seen.has(id)) { const l = handHist[id]; if (l.length && now - l[l.length - 1].t > 800) delete handHist[id]; }
+          const sd = (v: number[]) => { const m0 = v.reduce((a, x) => a + x, 0) / (v.length || 1); return Math.sqrt(v.reduce((a, x) => a + (x - m0) ** 2, 0) / (v.length || 1)); };
+          // the thumb moving over the screen while the hand holding it stays put: scrolling or typing on a phone
+          const scrolling = Object.values(handHist).some((l) => l.length >= 6 && (sd(l.map((e) => e.tx)) + sd(l.map((e) => e.ty))) > 0.12 && (sd(l.map((e) => e.wx)) + sd(l.map((e) => e.wy))) < 0.45);
+          // both hands close together, fingers up, in front: holding something up to look at
+          let holding = false;
+          if (pts.length === 2) {
+            const [a, c] = pts; const s = (Math.hypot(a[5].x - a[17].x, a[5].y - a[17].y) + Math.hypot(c[5].x - c[17].x, c[5].y - c[17].y)) / 2 || 1e-3;
+            holding = Math.hypot(a[0].x - c[0].x, a[0].y - c[0].y) < s * 2.6 && a[8].y < a[0].y && c[8].y < c[0].y;
+          }
+          handCue = scrolling ? 'scroll' : holding ? 'hold' : '';
+          handPhoneSince = handCue ? handPhoneSince || now : 0;
+        } catch { /* skip */ }
+      }
       let eyes = 0, jaw = 0, lookDown = 0, gazeX = 0, gazeUp = 0, p: { yaw: number; pitch: number } | null = null;
       if (faces) {
         lastFace = now; lastPerson = now;
@@ -579,12 +629,12 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       else if (!lastOff) lookingSince = 0;
 
       bowedSince = faces ? 0 : bowedSince || now;
-      slip = phoneHits.length >= 2 || (shut && now - eyesShutSince > 800) || (off && now - lookingSince > 1500);
+      slip = phoneHits.length >= 2 || (handPhoneSince > 0 && now - handPhoneSince > 1800) || (shut && now - eyesShutSince > 800) || (off && now - lookingSince > 1500);
       let next: WatchState;
       if (stranger && faces) { enter('stranger', now); tick(now); return; }
-      const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 2000;
+      const phoneSeen = (phoneHits.length >= 2 && now - lastPhone < 2000) || (handPhoneSince > 0 && now - handPhoneSince > 1800);
       // a second face is someone checking in, not a distraction: the first face is still read as usual
-      if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
+      if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? (handPhoneSince || now)) >= T.phone * 1000 ? 'phone' : current;
       else if (eyesShutSince && now - eyesShutSince >= T.asleep * 1000) next = 'asleep';
       else if (eyesShutSince && now - eyesShutSince >= T.drowsy * 1000) next = 'drowsy';
       else if (!faces && now - lastPerson >= T.away * 1000) next = 'away';
@@ -630,7 +680,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         await video.play().catch(() => undefined);
         const m = await loadModels();
         if (stopped) return;
-        face = m.face; obj = m.obj;
+        face = m.face; obj = m.obj; hands = m.hands;
         // no picture coming in after a while: say so (a tap on 다시 켜기 starts it again)
         await new Promise<void>((ok) => { const t0 = performance.now(); const wait = () => { if (stopped || video.readyState >= 2 || performance.now() - t0 > 6000) ok(); else setTimeout(wait, 150); }; wait(); });
         if (stopped) return;
