@@ -469,7 +469,7 @@ passkeyAccountRoutes.put('/auth/face', async (req, res) => {
     const near = b.samples.map((s) => Math.min(...before.map((m) => faceDistance(s, m))));
     if (near.reduce((a, d) => a + d, 0) / near.length > 0.5) throw badRequest('등록된 얼굴과 너무 달라요. 처음부터 다시 등록해 주세요.');
   }
-  const all = [...before, ...b.samples].slice(-160);
+  const all = [...before, ...b.samples].slice(-FACE_KEEP);
   await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify({ enc: encryptText(JSON.stringify(all)) })]);
   req.session.faceFails = 0;
   res.json({ ok: true, enrolled: true, looks: all.length });
@@ -487,6 +487,8 @@ passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
  * A computer signed in by QR keeps asking the phone; approving another device's sign-in always takes the keychain.
  */
 /** How close the looks are to the registered face, and whether that passes (live looks only). */
+/** Looks kept for one face (registered rounds add up; checks that pass add a few more, the oldest learnt ones go first). */
+const FACE_KEEP = 1000;
 function faceMatch(/** @type {number[][]} */ mine, /** @type {number[][]} */ samples) {
   const nearest = samples.map((s) => Math.min(...mine.map((m) => faceDistance(s, m))));
   const live = samples.every((s, i) => samples.every((t, j) => i === j || faceDistance(s, t) > 0.003)) && nearest.every((d) => d > 1e-4);
@@ -500,7 +502,7 @@ async function learnFace(/** @type {string} */ userId, /** @type {number[][]} */
   const add = looks.filter((_, i) => nearest[i] < FACE_MEAN && nearest[i] > 0.05).slice(0, 2);
   if (!add.length) return;
   // the first registration stays; newer learnt looks replace the oldest learnt ones
-  const all = mine.length + add.length > 160 ? [...mine.slice(0, 30), ...mine.slice(30 + mine.length + add.length - 160), ...add] : [...mine, ...add];
+  const all = mine.length + add.length > FACE_KEEP ? [...mine.slice(0, 400), ...mine.slice(400 + mine.length + add.length - FACE_KEEP), ...add] : [...mine, ...add];
   await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [userId, JSON.stringify({ enc: encryptText(JSON.stringify(all)) })]);
 }
 /** Face checks run often during a sitting: their own limit, apart from sign-in. */
