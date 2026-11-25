@@ -2,12 +2,15 @@
  * Before handing in (finishing a sitting): with a registered face, the face check runs first (the black card
  * with the green tick) and it must be me. No registered face, or no camera here: it goes ahead.
  */
-import { faceTest } from './faceCheck';
+import { faceTest, knownEnrolled } from './faceCheck';
 import { get } from './api';
 
 let enrolledCache: boolean | null = null;
+export function noteEnrolledMe(v: boolean) { enrolledCache = v; }
 export async function confirmMe(): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!navigator.mediaDevices?.getUserMedia) return { ok: true };
+  // the face check knows best (registered or removed in settings just now)
+  const known = knownEnrolled(); if (known != null) enrolledCache = known;
   if (enrolledCache == null) enrolledCache = await get<{ enrolled: boolean }>('/api/auth/face').then((r) => r.enrolled, () => false);
   if (!enrolledCache) return { ok: true };
   const r = await faceTest();

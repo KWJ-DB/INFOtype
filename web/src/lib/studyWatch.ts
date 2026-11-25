@@ -175,13 +175,13 @@ let watchers = 0;
 let releaseTimer = 0;
 export function releaseCameraIfIdle(now = false) {
   window.clearTimeout(releaseTimer);
-  // kept warm for half a minute, so the next check opens at once
+  // kept warm for a minute and a half, so the next check opens at once
   const go = () => {
     if (watchers > 0 || !camera) return;
     const c = camera; camera = null;
     void c.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => undefined);
   };
-  if (now) go(); else releaseTimer = window.setTimeout(go, 30000);
+  if (now) go(); else releaseTimer = window.setTimeout(go, 90000);
 }
 /** Ask for the camera and get the analysis ready ahead of time. */
 let primed = false;

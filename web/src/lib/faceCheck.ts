@@ -5,6 +5,7 @@
  */
 let enrolled: boolean | null = null;
 export const setFaceEnrolled = (v: boolean) => { enrolled = v; };
+export const knownEnrolled = () => enrolled;
 import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from './studyWatch';
 import { describeFace } from './faceId';
 import { api } from './api';
@@ -45,6 +46,9 @@ export async function faceLogin(): Promise<{ csrfToken: string; name?: string; a
   return out;
 }
 
+/** Told ahead (on sign-in) whether a face is registered, so the check does not ask first. */
+export function noteEnrolled(v: boolean) { enrolled = v; }
+
 async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<boolean> {
   if (!navigator.mediaDevices?.getUserMedia) return false;
   if (enrolled == null) enrolled = await api<{ enrolled: boolean }>('/api/auth/face', { stepUp: false }).then((r) => r.enrolled, () => false);
@@ -56,10 +60,10 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('is-in'));
   const close = async (ok: boolean) => {
-    if (ok) { wrap.classList.add('is-ok'); await new Promise((r) => setTimeout(r, 320)); }
-    else { wrap.classList.add('is-fail'); await new Promise((r) => setTimeout(r, 380)); }
+    if (ok) { wrap.classList.add('is-ok'); await new Promise((r) => setTimeout(r, 240)); }
+    else { wrap.classList.add('is-fail'); await new Promise((r) => setTimeout(r, 360)); }
     wrap.classList.remove('is-in');
-    await new Promise((r) => setTimeout(r, 140));
+    await new Promise((r) => setTimeout(r, 110));
     wrap.remove();
     releaseCameraIfIdle();
     return ok;
@@ -85,7 +89,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     const noses: { x: number; y: number }[] = [];
     let lastFrame = -1;
     // a short burst of looks (the clearest two decide on the server), sent as soon as it is enough
-    const enough = () => (blinked || moved()) && looks.length >= 3;
+    const enough = () => (blinked || moved()) && looks.length >= 2;
     while (performance.now() - t0 < 6000 && !enough()) {
       // a new camera frame each time (the same frame twice would read as a still photo)
       if (video.readyState < 2 || video.currentTime === lastFrame) { await new Promise((r) => requestAnimationFrame(r)); continue; }
