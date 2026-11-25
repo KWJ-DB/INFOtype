@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CalendarClock, CheckSquare, Hand, Plus, Repeat, Trash2 } from 'lucide-react';
+import { BookOpen, CalendarClock, CheckSquare, Plus, Repeat, Trash2 } from 'lucide-react';
 import { SplitDialog } from '../components/study';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, longDate, todayKST } from '../lib/format';
@@ -73,11 +73,10 @@ export default function Tasks() {
   }
 
   return (
-    <div className="page page-narrow tasks-page">
+    <div className="page tasks-page">
       <div className="page-head">
         <div>
           <h1>할 일</h1>
-          <p>{unscheduled ? `시간이 정해지지 않은 할 일 ${unscheduled}개가 2주 안에 있어요.` : ''}</p>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => setRoutinesOpen(true)}><Repeat /> 반복 숙제</button>
@@ -86,7 +85,8 @@ export default function Tasks() {
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 할 일</button>
         </div>
       </div>
-      <CoachMark id="task-gestures" text="오른쪽으로 밀면 완료, 왼쪽으로 밀면 삭제, 길게 누르면 메뉴가 열려요." />
+      <div className="tasks-layout">
+      <div className="stack">
       <Segmented<Filter>
         label="할 일 보기"
         value={filter}
@@ -105,7 +105,7 @@ export default function Tasks() {
         ) : error && !data ? (
           <LoadError title="할 일을 불러오지 못했어요" error={error} onRetry={() => void refetch()} />
         ) : groups.length === 0 ? (
-          <Empty icon={<CheckSquare />} title={filter === 'done' ? '완료한 할 일이 없어요' : '할 일이 없어요'}>위 칸에 할 일과 마감일을 적고 Enter를 누르면, 마감 전 빈 시간에 넣어 드려요.</Empty>
+          <Empty icon={<CheckSquare />} title={filter === 'done' ? '완료한 할 일이 없어요' : '할 일이 없어요'} />
         ) : (
           groups.map(([key, tasks]) => (
             <div key={key}>
@@ -124,6 +124,9 @@ export default function Tasks() {
           ))
         )}
       </section>
+      </div>
+      <TaskSummary tasks={data ?? []} today={today} />
+      </div>
       {(editing || creating) && (
         <TaskDialog
           task={editing}
@@ -216,19 +219,48 @@ function BookPicks({ list, value, onChange }: { list: { id: string; title: strin
   );
 }
 
-/** 코치마크: a one-time hint on touch screens, dismissed for good once closed. */
-function CoachMark({ id, text }: { id: string; text: string }) {
-  const key = `infotype.coach.${id}`;
-  const [show, setShow] = useState(() => {
-    try { return window.matchMedia('(pointer: coarse)').matches && !localStorage.getItem(key); } catch { return false; }
-  });
-  if (!show) return null;
-  const close = () => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } setShow(false); };
+
+/** Beside the list: how much is left, what is overdue, and the week ahead day by day. */
+function TaskSummary({ tasks, today }: { tasks: Task[]; today: string }) {
+  const open = tasks.filter((t) => !t.completed);
+  const overdue = open.filter((t) => t.due_date < today).length;
+  const dueToday = tasks.filter((t) => t.due_date === today);
+  const doneToday = dueToday.filter((t) => t.completed).length;
+  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((d) => ({ d, open: open.filter((t) => t.due_date === d).length, done: tasks.filter((t) => t.completed && t.due_date === d).length }));
+  const max = Math.max(1, ...week.map((w) => w.open + w.done));
+  const pct = dueToday.length ? Math.round((doneToday / dueToday.length) * 100) : 0;
+  const R = 34, C = 2 * Math.PI * R;
   return (
-    <div className="coach-mark" role="note">
-      <span className="coach-mark__hand" aria-hidden><Hand size={18} /></span>
-      <p>{text}</p>
-      <button className="coach-mark__ok" onClick={close}>알겠어요</button>
-    </div>
+    <aside className="stack tasks-side">
+      <section className="panel">
+        <div className="panel-body ts-body">
+          <div className="ts-ring">
+            <svg viewBox="0 0 84 84" aria-hidden><circle cx="42" cy="42" r={R} className="ts-track" /><circle cx="42" cy="42" r={R} className="ts-val" style={{ strokeDasharray: `${(pct / 100) * C} ${C}`, stroke: '#34c759' }} /></svg>
+            <div className="ts-ring__in"><b className="num">{doneToday}</b><small>/{dueToday.length}</small></div>
+          </div>
+          <dl className="ts-figs tsum-figs">
+            <div><dt>남은 일</dt><dd className="num">{open.length}</dd></div>
+            <div><dt>밀린 일</dt><dd className={`num${overdue ? ' danger-text' : ''}`}>{overdue}</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section className="panel">
+        <div className="panel-head"><h2>앞으로 7일</h2></div>
+        <div className="panel-body">
+          <div className="ts-week tsum-week">
+            {week.map((w) => (
+              <div key={w.d} className={`ts-day${w.d === today ? ' is-today' : ''}`}>
+                <span className="num tsum-n">{w.open || ''}</span>
+                <div className="ts-day__bar tsum-bar">
+                  <i style={{ height: `${(w.done / max) * 100}%`, background: 'rgba(52, 199, 89, .7)' }} />
+                  <i style={{ height: `${(w.open / max) * 100}%` }} />
+                </div>
+                <span>{['일', '월', '화', '수', '목', '금', '토'][new Date(`${w.d}T00:00:00+09:00`).getDay()]}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    </aside>
   );
 }

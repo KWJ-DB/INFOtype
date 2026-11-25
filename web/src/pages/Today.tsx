@@ -141,6 +141,7 @@ export default function Today() {
       <TimetableChanges limit={3} />
 
       <div className="layout-2">
+        <div className="stack-lg">
         <section className="panel" aria-labelledby="tl-title" ref={daySwipe}>
           <div className="panel-head">
             <h2 id="tl-title">{selectedDate === today ? '오늘 시간표' : selectedDayOffset === 1 ? '내일 시간표' : `${longDate(selectedDate)} 시간표`}</h2>
@@ -195,6 +196,8 @@ export default function Today() {
             )}
           </div>
         </section>
+        <TodayStudy stats={study.data} today={today} />
+        </div>
 
         <div className="stack-lg">
           <section className="panel panel-flush">
@@ -398,6 +401,48 @@ function AcademyHomework({ today }: { today: string }) {
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+/** Today's study at a glance: time against the goal, focus from the camera, the last seven days. */
+function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
+  const sessions = useQuery({ queryKey: ['study', 'sessions', today, 1], queryFn: () => get<{ focus?: { seconds: number; focused: number } | null }[]>(`/api/study/sessions?from=${today}&to=${today}`) });
+  const watched = (sessions.data ?? []).filter((x) => x.focus && x.focus.seconds >= 60);
+  const focusPct = watched.length ? Math.round((watched.reduce((a, x) => a + x.focus!.focused, 0) / Math.max(1, watched.reduce((a, x) => a + x.focus!.seconds, 0))) * 100) : null;
+  const goal = stats?.goalMinutes || 180, done = stats?.todayMinutes ?? 0;
+  const pct = Math.min(1, done / Math.max(1, goal));
+  const days = (stats?.days ?? []).slice(-7);
+  const max = Math.max(goal, ...days.map((d) => d.minutes), 1);
+  const R = 34, C = 2 * Math.PI * R;
+  return (
+    <section className="panel today-study">
+      <div className="panel-head"><h2>오늘 공부</h2><Link to="/study" className="link-btn small">기록</Link></div>
+      <div className="panel-body ts-body">
+        <div className="ts-ring">
+          <svg viewBox="0 0 84 84" aria-hidden>
+            <circle cx="42" cy="42" r={R} className="ts-track" />
+            <circle cx="42" cy="42" r={R} className="ts-val" style={{ strokeDasharray: `${pct * C} ${C}` }} />
+          </svg>
+          <div className="ts-ring__in"><b className="num">{Math.round(pct * 100)}</b><small>%</small></div>
+        </div>
+        <dl className="ts-figs">
+          <div><dt>공부</dt><dd className="num">{durationLabel(done) || '0분'}</dd></div>
+          <div><dt>목표</dt><dd className="num">{durationLabel(goal)}</dd></div>
+          <div><dt>집중</dt><dd className="num">{focusPct == null ? '-' : `${focusPct}%`}</dd></div>
+          <div><dt>연속</dt><dd className="num">{stats?.streak ?? 0}일</dd></div>
+        </dl>
+        {days.length > 0 && (
+          <div className="ts-week" aria-label="최근 7일">
+            {days.map((d) => (
+              <div key={d.date} className={`ts-day${d.date === today ? ' is-today' : ''}`}>
+                <div className="ts-day__bar"><i style={{ height: `${Math.max(4, (d.minutes / max) * 100)}%` }} /></div>
+                <span>{['일', '월', '화', '수', '목', '금', '토'][new Date(`${d.date}T00:00:00+09:00`).getDay()]}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
