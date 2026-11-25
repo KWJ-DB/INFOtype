@@ -112,6 +112,8 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
       const o: { title?: string; kind?: AnimationKind; event_key?: string } = typeof d === 'string' ? { title: d } : d;
       if (typeof o.event_key === 'string' && wasAnimationSeen(o.event_key)) return;
       setShown({ title: o.title ?? '', kind: o.kind ?? 'start', n: ++n });
+      // a sitting started or ended here or elsewhere: the bar and lists follow at once
+      for (const k of ['material-active', 'tasks', 'study']) void qc.invalidateQueries({ queryKey: [k] });
       chime(1.02);
     };
     window.addEventListener('infotype:scan-burst', on);
