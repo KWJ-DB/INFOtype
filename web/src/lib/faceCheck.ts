@@ -60,12 +60,14 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('is-in'));
   const close = async (ok: boolean) => {
-    if (ok) { wrap.classList.add('is-ok'); await new Promise((r) => setTimeout(r, 240)); }
-    else { wrap.classList.add('is-fail'); await new Promise((r) => setTimeout(r, 360)); }
-    wrap.classList.remove('is-in');
-    await new Promise((r) => setTimeout(r, 110));
-    wrap.remove();
-    releaseCameraIfIdle();
+    // the answer goes back as soon as the tick starts; the card finishes its little show and leaves by itself
+    wrap.classList.add(ok ? 'is-ok' : 'is-fail');
+    const leave = (after: number) => window.setTimeout(() => {
+      wrap.classList.remove('is-in');
+      window.setTimeout(() => { wrap.remove(); releaseCameraIfIdle(); }, 300);
+    }, after);
+    if (ok) { leave(380); await new Promise((r) => setTimeout(r, 90)); }
+    else { leave(420); await new Promise((r) => setTimeout(r, 720)); }
     return ok;
   };
   let stream: MediaStream | null = null;
@@ -89,8 +91,12 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     const noses: { x: number; y: number }[] = [];
     let lastFrame = -1;
     // a short burst of looks (the clearest two decide on the server), sent as soon as it is enough
+    // the two looks go to the server the moment they exist; the live check finishes meanwhile
+    const doSend = (s: number[][]) => (send ? send(s) : api('/api/auth/face-renew', { method: 'POST', body: { samples: s }, stepUp: false }).then(() => true, () => false));
+    let sent: Promise<boolean> | null = null;
     const enough = () => (blinked || moved()) && looks.length >= 2;
     while (performance.now() - t0 < 6000 && !enough()) {
+      if (!sent && looks.length >= 2) sent = doSend(looks.slice(0, 2));
       // a new camera frame each time (the same frame twice would read as a still photo)
       if (video.readyState < 2 || video.currentTime === lastFrame) { await new Promise((r) => requestAnimationFrame(r)); continue; }
       lastFrame = video.currentTime;
@@ -117,7 +123,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     }
     if (looks.length < 2 || !(blinked || moved())) { video.remove(); return await close(false); }
     video.remove();
-    const ok = send ? await send(looks) : await api('/api/auth/face-renew', { method: 'POST', body: { samples: looks }, stepUp: false }).then(() => true, () => false);
+    const ok = await (sent ?? doSend(looks.slice(0, 2)));
     return await close(ok);
   } catch {
     video.remove();

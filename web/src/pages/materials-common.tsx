@@ -6,7 +6,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { scanBurst } from '../components/ScanBurst';
 import { get, post } from '../lib/api';
 import { confirmMe } from '../lib/confirmMe';
-import { sittingFocus } from '../lib/studyWatch';
+import { openCamera, releaseCameraIfIdle, sittingFocus } from '../lib/studyWatch';
 import { Dialog, Field, useAction } from '../components/ui';
 
 /*
@@ -140,6 +140,8 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
   const { data: units } = useQuery({ queryKey: ['material-units', active.material_id], queryFn: () => get<MatUnit[]>(`/api/materials/${active.material_id}/units`) });
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  // the camera opens now, so the face check on handing in starts at once
+  useEffect(() => { void openCamera().then(() => releaseCameraIfIdle()).catch(() => undefined); }, []);
   // A book with an answer key asks for its OMR on this device before the sitting is saved; closing it saves without one.
   const { data: answerData } = useQuery({ queryKey: ['material-answers', active.material_id], queryFn: () => get<AnswerData>(`/api/materials/${active.material_id}/answers`), enabled: !active.mock_exam, staleTime: 30_000, retry: 2 });
   const [handing, setHanding] = useState<{ page_to?: number; done?: boolean } | null>(null);

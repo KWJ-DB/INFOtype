@@ -3297,25 +3297,36 @@ html body .focus-mode .watch-panel.is-ok { --fc: #0a84ff; --fc-soft: rgba(10, 13
 html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft: rgba(255, 255, 255, .12); }
 
 /* Face check before saving (Face ID style) */
-.fc-overlay { position: fixed; inset: 0; z-index: 4000; display: grid; place-items: center; background: rgba(0, 0, 0, 0); transition: background .2s ease; pointer-events: auto; }
-.fc-overlay.is-in { background: rgba(0, 0, 0, .25); }
-.fc-card { width: 168px; height: 168px; border-radius: 40px; display: grid; place-items: center; background: rgba(28, 28, 30, .86); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px);
-  box-shadow: 0 20px 60px -20px rgba(0, 0, 0, .6); transform: scale(.95); opacity: 0; transition: transform .3s cubic-bezier(.16, 1, .3, 1), opacity .2s ease; }
+.fc-overlay { position: fixed; inset: 0; z-index: 4000; display: grid; place-items: center; background: rgba(0, 0, 0, 0); transition: background .28s ease; pointer-events: auto; }
+.fc-overlay.is-in { background: rgba(0, 0, 0, .22); }
+/* the card settles in with a soft spring and leaves the same way; everything moves on the graphics layer */
+.fc-card { width: 168px; height: 168px; border-radius: 40px; display: grid; place-items: center; background: rgba(28, 28, 30, .88); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px);
+  box-shadow: 0 24px 70px -24px rgba(0, 0, 0, .55); transform: scale(.88); opacity: 0; will-change: transform, opacity;
+  transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .24s ease; }
 .fc-overlay.is-in .fc-card { transform: scale(1); opacity: 1; }
 .fc-glyph { width: 96px; height: 96px; overflow: visible; }
-.fc-glyph path, .fc-glyph line, .fc-glyph circle { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .25s ease, opacity .25s ease; }
-.fc-glyph .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; animation: faceidPulse 1.3s ease-in-out infinite; }
-.fc-glyph .faceid-ring { stroke-width: 3; stroke-dasharray: 1.5 7.5; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 1.6s linear infinite; }
-.fc-glyph .fc-face { opacity: 0; transition: opacity .25s ease; }
+.fc-glyph path, .fc-glyph line, .fc-glyph circle { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s ease, opacity .3s ease; }
+.fc-glyph .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; will-change: transform; animation: fcBreathe 1.8s cubic-bezier(.45, 0, .55, 1) infinite; transition: transform .38s cubic-bezier(.32, .72, 0, 1); }
+.fc-glyph .faceid-ring { stroke-width: 3; stroke-dasharray: 1.5 7.5; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 1.4s linear infinite; }
+.fc-glyph .fc-face { opacity: 0; transform-origin: 50px 52px; transform-box: view-box; transform: scale(.86); transition: opacity .3s ease, transform .42s cubic-bezier(.32, .72, 0, 1); }
 .fc-glyph .fc-tick { stroke: #34c759; stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+/* a face found: the scan circle gives way to the face, the corners stop breathing and close in a little */
 .fc-overlay.is-seen .fc-glyph .faceid-ring { opacity: 0; }
-.fc-overlay.is-seen .fc-glyph .fc-face { opacity: 1; }
-.fc-overlay.is-ok .fc-glyph .faceid-frame { animation: none; transform: scale(1.06); }
+.fc-overlay.is-seen .fc-glyph .fc-face { opacity: 1; transform: scale(1); }
+.fc-overlay.is-seen .fc-glyph .faceid-frame { animation: none; transform: scale(.96); }
+/* me: the corners turn green and draw in around the tick, the card answers with a small lift */
+.fc-overlay.is-ok .fc-glyph .faceid-frame { animation: none; transform: scale(.9); }
 .fc-overlay.is-ok .fc-glyph .faceid-frame path { stroke: #34c759; }
-.fc-overlay.is-ok .fc-glyph .fc-face, .fc-overlay.is-ok .fc-glyph .faceid-ring { opacity: 0; }
-.fc-overlay.is-ok .fc-glyph .fc-tick { opacity: 1; animation: fcTick .35s ease forwards; }
-.fc-overlay.is-fail .fc-card { animation: faceidShake .32s cubic-bezier(.36, .07, .19, .97); }
+.fc-overlay.is-ok .fc-glyph .fc-face { opacity: 0; transform: scale(.8); }
+.fc-overlay.is-ok .fc-glyph .faceid-ring { opacity: 0; }
+.fc-overlay.is-ok .fc-glyph .fc-tick { opacity: 1; animation: fcTick .28s .04s cubic-bezier(.65, 0, .35, 1) forwards; }
+.fc-overlay.is-ok .fc-card { animation: fcLift .4s cubic-bezier(.32, .72, 0, 1); }
+/* not me: red, a short shake */
+.fc-overlay.is-fail .fc-glyph path, .fc-overlay.is-fail .fc-glyph line { stroke: #ff453a; }
+.fc-overlay.is-fail .fc-card { animation: faceidShake .34s cubic-bezier(.36, .07, .19, .97); }
 @keyframes fcTick { to { stroke-dashoffset: 0; } }
+@keyframes fcBreathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.94); opacity: .7; } }
+@keyframes fcLift { 40% { transform: scale(1.035); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .fc-glyph *, .fc-card { animation: none !important; transition: none !important; } }
 
 /* Face registration (Face ID setup style) */
