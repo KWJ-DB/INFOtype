@@ -499,7 +499,8 @@ function faceMatch(/** @type {number[][]} */ mine, /** @type {number[][]} */ sam
 }
 /** Like Face ID, a check that clearly passes teaches the stored face a little (new angles, light, hair). */
 async function learnFace(/** @type {string} */ userId, /** @type {number[][]} */ mine, /** @type {number[][]} */ looks, /** @type {number[]} */ nearest) {
-  const add = looks.filter((_, i) => nearest[i] < FACE_MEAN && nearest[i] > 0.05).slice(0, 2);
+  // only looks clearly me, and new enough to teach something (not near copies of stored ones)
+  const add = looks.filter((_, i) => nearest[i] < FACE_MEAN && nearest[i] > 0.04).slice(0, 4);
   if (!add.length) return;
   // the first registration stays; newer learnt looks replace the oldest learnt ones
   const all = mine.length + add.length > FACE_KEEP ? [...mine.slice(0, 400), ...mine.slice(400 + mine.length + add.length - FACE_KEEP), ...add] : [...mine, ...add];
