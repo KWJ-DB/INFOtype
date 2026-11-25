@@ -926,6 +926,8 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
   const taskMark = (t: PTask): Mark => (t.completed ? 'done' : d.marks[t.id] ?? '');
   // Quick taps one after another: each reads what the last one left, not what the page showed before.
   const latest = () => qc.getQueryData<Day>(['planner', date]) ?? d;
+  const listTimer = useRef(0);
+  const chains = useRef(new Map<string, Promise<unknown>>());
   async function stepTask(t0: PTask, forced?: Mark) {
     const now = latest();
     const t = now.tasks.find((x) => x.id === t0.id) ?? t0;
@@ -933,9 +935,9 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
     const next: Mark = forced ?? (cur === '' ? 'done' : cur === 'done' ? 'half' : cur === 'half' ? 'no' : cur === 'no' ? 'later' : '');
     navigator.vibrate?.(8);
     if (next === 'later') {
-      const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] }));
-      if (r) {
-        const marks = { ...d.marks }; delete marks[t.id];
+      // shown at once; the server catches up behind (and the page reloads if it fails)
+      {
+        const marks = { ...latest().marks }; delete marks[t.id];
         // The postponed task stays on its own row: a spare blank line takes over that row and carries the arrow.
         const isBlank = (l: Line | undefined) => Boolean(l) && !l!.text.trim() && !l!.mark && !(l!.cat ?? '').trim() && !l!.taskId;
         let k = -1;
@@ -945,7 +947,13 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
         const nextLines = [...lines]; nextLines[k] = { text: t.title, mark: 'later' as Mark, taskId: t.id, cat: taskCat(t) };
         const rest = order.filter((x) => x !== `f${k}`);
         const nextOrder = rest.includes(t.id) ? rest.map((x) => (x === t.id ? `f${k}` : x)) : [...rest, `f${k}`];
-        setLines(nextLines); setOrder(nextOrder); void save({ lines: nextLines, marks, row_order: nextOrder }); refresh();
+        setLines(nextLines); setOrder(nextOrder);
+        qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks } : old);
+        void run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] })).then((r) => {
+          if (!r) { refresh(); return; }
+          void save({ lines: nextLines, marks, row_order: nextOrder });
+          window.setTimeout(() => { for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }, 800);
+        });
       }
       return;
     }
@@ -953,14 +961,20 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
     if (next === 'half' || next === 'no') marks[t.id] = next; else delete marks[t.id];
     const completed = next === 'done';
     qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks, tasks: old.tasks.map((x) => x.id === t.id ? { ...x, completed } : x) } : old);
-    if (completed !== t.completed) {
-      const r = await run(() => patch(`/api/tasks/${t.id}`, { completed }));
-      if (!r) { refresh(); return; }
-      for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
-    }
-    // X takes the task off the to-do lists (and taking the X off puts it back): they reload once saved.
-    const lists = next === 'no' || cur === 'no';
-    void Promise.resolve(save({ marks })).then(() => { if (lists) for (const k of ['tasks', 'dashboard', 'week']) void qc.invalidateQueries({ queryKey: [k] }); });
+    // the tap shows at once; saving and the other lists follow quietly (no wait between taps)
+    const lists = next === 'no' || cur === 'no' || completed !== t.completed;
+    // one after another per task, so quick taps reach the server in the order they were made
+    const prev = chains.current.get(t.id) ?? Promise.resolve();
+    const job = prev.then(async () => {
+      if (completed !== t.completed) {
+        const r = await run(() => patch(`/api/tasks/${t.id}`, { completed }));
+        if (!r) { refresh(); return; }
+      }
+      await Promise.resolve(save({ marks }));
+      // X takes the task off the to-do lists (and taking the X off puts it back)
+      if (lists) { window.clearTimeout(listTimer.current); listTimer.current = window.setTimeout(() => { for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }, 1200); }
+    }).catch(() => undefined);
+    chains.current.set(t.id, job);
   }
   const completeTaskFromInk = async (t: PTask) => {
     if (t.completed) return;

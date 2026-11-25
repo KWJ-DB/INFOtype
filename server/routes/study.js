@@ -385,7 +385,8 @@ router.post('/daily/:date/carry-over', async (req, res) => {
   let extra = '';
   if (ids) extra = ` AND id = ANY($${params.push(ids)}::uuid[])`;
   const moved = await exec(
-    `UPDATE tasks SET deadline=COALESCE(deadline, due_date), due_date=$1, start_time=NULL, updated_at=now()
+    // a crossed-out task moved on is a live task again on its new day
+    `UPDATE tasks SET deadline=COALESCE(deadline, due_date), due_date=$1, start_time=NULL, dropped=false, updated_at=now()
      WHERE user_id=$2 AND completed=false AND due_date<=$3${extra}`,
     params,
   );
