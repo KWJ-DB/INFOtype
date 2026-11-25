@@ -2044,7 +2044,7 @@ test('books found by a shelf photo (spine text) and by a cover picture fingerpri
 test('supplies shows items due today, including academy-day items', async () => {
   const c = new Client(base);
   await c.login();
-  const today = todayKST();
+  const today = todayKST(4); // the app's day turns at 4 am
   const weekday = new Date(today + 'T12:00:00+09:00').getDay();
 
   const academy = await c.post('/api/recurring-events', {
