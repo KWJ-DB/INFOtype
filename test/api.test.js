@@ -2563,7 +2563,9 @@ test('face: registering and matching (numbers only), a different face does not p
   assert.equal((await c.get('/api/auth/face')).data.enrolled, false);
   const mine = Array.from({ length: 128 }, (_, i) => Math.sin(i) * 0.1);
   const near = (d = 0.01) => mine.map((v, i) => v + (i % 2 ? d : -d));
-  assert.equal((await c.put('/api/auth/face', { samples: [mine, near(), near(0.005)] })).status, 200);
+  assert.equal((await c.put('/api/auth/face', { samples: [mine, near(), near(0.005), near(0.007)] })).status, 200);
+  // a second registration adds to the first
+  assert.equal((await c.put('/api/auth/face', { samples: [near(0.0031), near(0.0042), near(0.0053), near(0.0084)] })).data.looks, 8);
   assert.equal((await c.get('/api/auth/face')).data.enrolled, true);
   const other = mine.map((v, i) => v + (i % 3 ? 0.08 : -0.08));
   const bad = await c.post('/api/auth/face-renew', { samples: [other, other] });

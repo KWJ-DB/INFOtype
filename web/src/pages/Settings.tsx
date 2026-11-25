@@ -610,8 +610,9 @@ function CameraSettings() {
   const toast = useToast();
   const run = useAction();
   // My face, for the check before saving (instead of the keychain, after the passkey sign-in)
-  const face = useQuery({ queryKey: ['face-enrolled'], queryFn: () => get<{ enrolled: boolean }>('/api/auth/face') });
+  const face = useQuery({ queryKey: ['face-enrolled'], queryFn: () => get<{ enrolled: boolean; looks?: number }>('/api/auth/face') });
   const [enrolling, setEnrolling] = useState(false);
+  const [fresh, setFresh] = useState(false);
   return (
     <>
       <PoseSection />
@@ -623,14 +624,15 @@ function CameraSettings() {
             else toast(r.match ? `본인이에요 · 일치 ${r.score}%` : !r.live ? `살아 있는 얼굴로 확인되지 않았어요 · 일치 ${r.score}%` : `본인이 아니에요 · 일치 ${r.score}%`, r.match ? undefined : 'error');
           }}>본인 확인 테스트</button>}
           {face.data?.enrolled && <button className="btn btn-sm" onClick={async () => { if (await run(() => del('/api/auth/face'), '얼굴을 지웠어요.')) { setFaceEnrolled(false); void face.refetch(); } }}>지우기</button>}
-          <button className="btn btn-sm btn-primary" onClick={() => setEnrolling(true)}><ScanFace /> {face.data?.enrolled ? '다시 등록' : '얼굴 등록'}</button>
+          {face.data?.enrolled && <button className="btn btn-sm" onClick={() => { setFresh(true); setEnrolling(true); }}>처음부터</button>}
+          <button className="btn btn-sm btn-primary" onClick={() => { setFresh(false); setEnrolling(true); }}><ScanFace /> {face.data?.enrolled ? '더 등록' : '얼굴 등록'}</button>
         </span>
       }>
-        <p className="small muted">{face.data?.enrolled ? '등록됨' : '등록 안 됨'}</p>
+        <p className="small muted num">{face.data?.enrolled ? `등록됨 · ${face.data.looks ?? 0}장` : '등록 안 됨'}</p>
       </Section>
       {enrolling && <FaceEnroll onClose={() => setEnrolling(false)} onDone={async (samples) => {
         setEnrolling(false);
-        if (await run(() => api('/api/auth/face', { method: 'PUT', body: { samples } }), '얼굴을 등록했어요.')) { setFaceEnrolled(true); void face.refetch(); }
+        if (await run(() => api('/api/auth/face', { method: 'PUT', body: { samples, fresh } }), fresh ? '얼굴을 새로 등록했어요.' : '얼굴을 더 등록했어요.')) { setFaceEnrolled(true); void face.refetch(); }
       }} />}
     </>
   );

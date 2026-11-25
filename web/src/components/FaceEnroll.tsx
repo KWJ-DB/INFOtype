@@ -3,7 +3,7 @@ import { Dialog } from './ui';
 import { openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
 import { describeFace, preloadFaceId } from '../lib/faceId';
 
-const LOOKS = 8;
+const LOOKS = 30;
 const TICKS = 40;
 
 /** Registering my face like Face ID setup: a ring of ticks fills as the camera takes a few looks (never shown). */
@@ -28,8 +28,8 @@ export function FaceEnroll({ onDone, onClose }: { onDone: (samples: number[][]) 
         if (!stopped) setReady(true);
         const looks: number[][] = [];
         const t0 = performance.now();
-        while (!stopped && looks.length < LOOKS && performance.now() - t0 < 25000) {
-          await new Promise((r) => setTimeout(r, 250));
+        while (!stopped && looks.length < LOOKS && performance.now() - t0 < 40000) {
+          await new Promise((r) => setTimeout(r, 120));
           if (video.readyState < 2) continue;
           const d = await describeFace(video).catch(() => null);
           if (!d || stopped) continue;

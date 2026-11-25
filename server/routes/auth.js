@@ -395,6 +395,7 @@ passkeyAccountRoutes.post('/auth/passkey/register/verify', async (req, res) => {
 const faceDistance = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.sqrt(a.reduce((n, v, i) => n + (v - (b[i] ?? 0)) ** 2, 0));
 const FACE_MATCH = 0.42, FACE_MEAN = 0.38, FACE_TRIES = 3, FACE_LOGIN_MS = 6 * 3600_000;
 const zFace = z.array(z.array(z.number().min(-2).max(2)).length(128)).min(2).max(12);
+const zFaceEnroll = z.array(z.array(z.number().min(-2).max(2)).length(128)).min(4).max(40);
 /** The registered face, kept encrypted at rest (older plain rows still read). */
 async function myFace(/** @type {string} */ userId) {
   const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [userId]);
@@ -405,15 +406,24 @@ async function myFace(/** @type {string} */ userId) {
 }
 
 passkeyAccountRoutes.get('/auth/face', async (req, res) => {
-  res.json({ enrolled: (await myFace(req.session.userId)).length > 0 });
+  const mine = await myFace(req.session.userId);
+  res.json({ enrolled: mine.length > 0, looks: mine.length });
 });
 /** Register my face (numbers only, encrypted). Registering takes the keychain itself. */
 passkeyAccountRoutes.put('/auth/face', async (req, res) => {
   await requireFreshPasskey(req, true);
-  const samples = parse(z.object({ samples: zFace }), req.body).samples;
-  await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify({ enc: encryptText(JSON.stringify(samples)) })]);
+  const b = parse(z.object({ samples: zFaceEnroll, fresh: z.boolean().default(false) }), req.body);
+  // Each registration adds to the ones before (more angles and lights, better matching), unless starting over.
+  const before = b.fresh ? [] : await myFace(req.session.userId);
+  if (before.length) {
+    // the new looks must be the same person as the registered face
+    const near = b.samples.map((s) => Math.min(...before.map((m) => faceDistance(s, m))));
+    if (near.reduce((a, d) => a + d, 0) / near.length > 0.5) throw badRequest('등록된 얼굴과 너무 달라요. 처음부터 다시 등록해 주세요.');
+  }
+  const all = [...before, ...b.samples].slice(-160);
+  await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify({ enc: encryptText(JSON.stringify(all)) })]);
   req.session.faceFails = 0;
-  res.json({ ok: true, enrolled: true });
+  res.json({ ok: true, enrolled: true, looks: all.length });
 });
 passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
   await requireFreshPasskey(req, true);
