@@ -260,8 +260,57 @@ router.post('/passkey/verify', authLimiter, async (req, res) => {
   await exec('UPDATE passkeys SET counter=$1, last_used_at=now() WHERE id=$2', [result.authenticationInfo.newCounter, passkey.id]);
   const user = await getUser(passkey.user_id);
   const csrfToken = await signIn(req, passkey.user_id, true);
+  setFaceDevice(res, passkey.user_id);
   // Name and photo for the welcome card, shown before the rest of the site has loaded.
   res.json({ ok: true, csrfToken, name: user?.display_name || '', avatar: user?.avatar_data || null });
+});
+
+/* Face login: a device that has signed in with the passkey keeps a signed mark (httpOnly) for 60 days; on that
+   device the registered, live face then signs in too (the device and the face together). */
+const FACE_DEVICE = 'infotype.fd', FACE_DEVICE_MS = 60 * 24 * 3600_000;
+const faceSig = (/** @type {string} */ body) => crypto.createHmac('sha256', config.sessionSecret).update(`face-device:${body}`).digest('base64url');
+function setFaceDevice(/** @type {import('express').Response} */ res, /** @type {string} */ userId) {
+  const body = `${userId}.${Date.now() + FACE_DEVICE_MS}.${randomToken().slice(0, 16)}`;
+  res.cookie(FACE_DEVICE, `${body}.${faceSig(body)}`, { httpOnly: true, sameSite: 'strict', secure: config.isProd, maxAge: FACE_DEVICE_MS, path: '/api/auth' });
+}
+function faceDevice(/** @type {import('express').Request} */ req) {
+  const raw = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${FACE_DEVICE}=`))?.slice(FACE_DEVICE.length + 1);
+  if (!raw) return null;
+  const v = decodeURIComponent(raw); const cut = v.lastIndexOf('.');
+  const body = v.slice(0, cut), sig = v.slice(cut + 1);
+  if (!body || !safeEqual(sig, faceSig(body))) return null;
+  const [userId, exp] = body.split('.');
+  if (!userId || !(Number(exp) > Date.now())) return null;
+  return { userId };
+}
+/** Wrong faces on a device: three in a row and that device needs the passkey again. */
+const faceLoginFails = new Map();
+router.get('/face-login', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const d = faceDevice(req);
+  if (!d || (faceLoginFails.get(d.userId) ?? 0) >= FACE_TRIES) return res.json({ available: false });
+  const row = await one('SELECT face_descriptor IS NOT NULL AS has FROM users WHERE id=$1', [d.userId]);
+  res.json({ available: Boolean(row?.has) });
+});
+router.post('/face-login', authLimiter, async (req, res) => {
+  const d = faceDevice(req);
+  if (!d) throw unauthorized('이 기기에서는 패스키로 먼저 로그인해 주세요.');
+  if ((faceLoginFails.get(d.userId) ?? 0) >= FACE_TRIES) throw unauthorized('패스키로 로그인해 주세요.');
+  const mine = await myFace(d.userId);
+  if (!mine.length) throw unauthorized('등록된 얼굴이 없어요.');
+  const samples = parse(z.object({ samples: zFace }), req.body).samples;
+  const m = faceMatch(mine, samples);
+  if (!m.ok) {
+    faceLoginFails.set(d.userId, (faceLoginFails.get(d.userId) ?? 0) + 1);
+    throw unauthorized('등록된 얼굴과 달라요.');
+  }
+  faceLoginFails.delete(d.userId);
+  const user = await getUser(d.userId);
+  if (!user) throw unauthorized('계정을 찾지 못했어요.');
+  const csrfToken = await signIn(req, d.userId, true, 'face');
+  req.session.freshVia = 'face';
+  await learnFace(d.userId, mine, samples, m.nearest).catch(() => undefined);
+  res.json({ ok: true, csrfToken, name: user.display_name || '', avatar: user.avatar_data || null });
 });
 
 router.post('/logout', (req, res, next) => {
@@ -441,8 +490,18 @@ passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
 function faceMatch(/** @type {number[][]} */ mine, /** @type {number[][]} */ samples) {
   const nearest = samples.map((s) => Math.min(...mine.map((m) => faceDistance(s, m))));
   const live = samples.every((s, i) => samples.every((t, j) => i === j || faceDistance(s, t) > 0.003)) && nearest.every((d) => d > 1e-4);
-  const mean = nearest.reduce((a, d) => a + d, 0) / nearest.length;
-  return { ok: live && nearest.every((d) => d < FACE_MATCH) && mean < FACE_MEAN, live, mean };
+  // The face need not be straight in the middle: the two clearest looks of the burst decide.
+  const best = [...nearest].sort((a, b) => a - b).slice(0, 2);
+  const mean = best.reduce((a, d) => a + d, 0) / best.length;
+  return { ok: live && best.every((d) => d < FACE_MATCH) && mean < FACE_MEAN, live, mean, nearest };
+}
+/** Like Face ID, a check that clearly passes teaches the stored face a little (new angles, light, hair). */
+async function learnFace(/** @type {string} */ userId, /** @type {number[][]} */ mine, /** @type {number[][]} */ looks, /** @type {number[]} */ nearest) {
+  const add = looks.filter((_, i) => nearest[i] < FACE_MEAN && nearest[i] > 0.05).slice(0, 2);
+  if (!add.length) return;
+  // the first registration stays; newer learnt looks replace the oldest learnt ones
+  const all = mine.length + add.length > 160 ? [...mine.slice(0, 30), ...mine.slice(30 + mine.length + add.length - 160), ...add] : [...mine, ...add];
+  await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [userId, JSON.stringify({ enc: encryptText(JSON.stringify(all)) })]);
 }
 /** Face checks run often during a sitting: their own limit, apart from sign-in. */
 const faceLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 150, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: '확인이 너무 잦아요. 잠시 후 다시 시도해 주세요.' } });
@@ -454,20 +513,23 @@ passkeyAccountRoutes.post('/auth/face-test', faceLimiter, async (req, res) => {
   const m = faceMatch(mine, samples);
   // similarity in plain terms: 100 at the same face, 0 at the pass line doubled
   const score = Math.max(0, Math.min(100, Math.round((1 - m.mean / (FACE_MATCH * 2)) * 100)));
-  const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS && (req.session.faceFails ?? 0) < FACE_TRIES;
+  const fresh = (req.session.via === 'passkey' || req.session.via === 'face') && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS && (req.session.faceFails ?? 0) < FACE_TRIES;
   if (m.ok && req.body?.renew === true && fresh) { req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'face'; }
+  if (m.ok) await learnFace(req.session.userId, mine, samples, m.nearest).catch(() => undefined);
   res.json({ match: m.ok, live: m.live, score });
 });
 passkeyAccountRoutes.post('/auth/face-renew', faceLimiter, async (req, res) => {
-  const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS;
+  const fresh = (req.session.via === 'passkey' || req.session.via === 'face') && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS;
   if (!fresh || (req.session.faceFails ?? 0) >= FACE_TRIES) throw new HttpError(401, '키체인 확인이 필요해요.', { code: 'KEYCHAIN_REQUIRED' });
   const mine = await myFace(req.session.userId);
   if (!mine.length) throw new HttpError(401, '얼굴이 등록되어 있지 않아요.', { code: 'FACE_NOT_ENROLLED' });
   const samples = parse(z.object({ samples: zFace }), req.body).samples;
-  if (!faceMatch(mine, samples).ok) {
+  const fm = faceMatch(mine, samples);
+  if (!fm.ok) {
     req.session.faceFails = (req.session.faceFails ?? 0) + 1;
     throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
   }
+  await learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
   req.session.faceFails = 0;
   req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.freshVia = 'face';

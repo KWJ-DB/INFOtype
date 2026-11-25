@@ -714,7 +714,7 @@ function Devices() {
           <div key={s.id} className="list-row">
             <div className="grow">
               <div className="title">{s.device}{s.current ? ' (이 기기)' : ''}</div>
-              <div className="meta">{s.via === 'qr' ? 'QR 로그인' : '패스키 로그인'}{s.loginAt ? ` · ${relativeTime(new Date(s.loginAt).toISOString())}` : ''}</div>
+              <div className="meta">{s.via === 'qr' ? 'QR 로그인' : s.via === 'face' ? '얼굴 로그인' : '패스키 로그인'}{s.loginAt ? ` · ${relativeTime(new Date(s.loginAt).toISOString())}` : ''}</div>
             </div>
             {!s.current && (
               <button className="btn btn-sm" onClick={async () => { if (await run(() => del(`/api/security/sessions/${s.id}`), '로그아웃했어요.')) refetch(); }}>로그아웃</button>

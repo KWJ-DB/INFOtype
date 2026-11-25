@@ -2789,12 +2789,12 @@ html body .schedule-page .tt-cell .plus {
 
 /* Done count beside TASKS, written like the rest of the page. */
 .pl-cap::after { order: 1; }
-.pl-cap__n { order: 2; font-family: 'PlannerHand', var(--font, system-ui), sans-serif; font-size: 2.5cqw; font-weight: 400; letter-spacing: 0; color: #2b2b2e; animation: popIn .35s var(--ios-spring, ease) both; }
+.pl-cap__n { order: 2; font-family: 'PlannerHand', var(--font, system-ui), sans-serif; font-size: 2.5cqw; font-weight: 400; letter-spacing: 0; color: #2b2b2e; }
 .pl-cap__n.is-all { color: #3563e9; }
 @media (prefers-reduced-motion: reduce) { .pl-cap__n { animation: none; } }
 
 /* A status mark is drawn in, like a pen stroke. */
-.pl-mark.is-fresh svg > * { stroke-dasharray: 1; animation: plInk .3s cubic-bezier(.4, 0, .2, 1) both; }
+.pl-mark.is-fresh svg > * { stroke-dasharray: 1; animation: plInk .18s cubic-bezier(.4, 0, .2, 1) both; }
 @keyframes plInk { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .pl-tasks li .pl-task__text, .pl-tasks li .pl-task__text mark { transition: opacity .25s ease, color .25s ease, background-color .25s ease; }
 

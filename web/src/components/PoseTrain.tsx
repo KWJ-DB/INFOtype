@@ -40,7 +40,12 @@ export function PoseTrain({ kind, onClose }: { kind: 'study' | 'away'; onClose: 
           } catch { /* next frame */ }
         }
         if (stopped) return;
-        if (samples.length < 20) { setFailed('얼굴을 잘 보지 못했어요.'); return; }
+        // Turned away, the face often is not seen at all, and that is already counted as not studying:
+        // whatever was seen is kept.
+        if (samples.length < (kind === 'study' ? 8 : 1)) {
+          if (kind === 'away') { setDone(true); setTimeout(() => closeRef.current(), 900); return; }
+          setFailed('얼굴을 잘 보지 못했어요.'); return;
+        }
         const set = readPoses();
         set[kind] = [...set[kind], ...samples];
         savePoses(set);

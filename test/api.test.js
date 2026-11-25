@@ -2557,6 +2557,12 @@ test('planner X takes a task off the to-do list, and taking the X off brings it 
   assert.equal(await listed(), true);
 });
 
+test('face login: only on a device that signed in with the passkey (a forged mark does not count)', async () => {
+  const c = new Client(base);
+  assert.equal((await c.get('/api/auth/face-login')).data.available, false);
+  const mine = Array.from({ length: 128 }, (_, i) => Math.sin(i) * 0.1);
+  assert.equal((await c.post('/api/auth/face-login', { samples: [mine, mine.map((v) => v + 0.01)] })).status, 401);
+});
 test('face: registering and matching (numbers only), a different face does not pass', async () => {
   const c = new Client(base);
   await c.login();

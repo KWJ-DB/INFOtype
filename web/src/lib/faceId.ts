@@ -30,8 +30,13 @@ export async function describeFace(video: HTMLVideoElement): Promise<number[] | 
   if (!crop || !video.videoWidth) return null;
   let res;
   try { res = m.face.detectForVideo(video, performance.now()); } catch { return null; }
-  const L = res.faceLandmarks?.[0];
-  if (!L || (res.faceLandmarks?.length ?? 0) !== 1) return null;
+  // the nearest (largest) face, wherever it is in the picture
+  const faces = res.faceLandmarks ?? [];
+  const width = (F: typeof faces[number]) => Math.abs(F[454].x - F[234].x);
+  const L = [...faces].sort((a, b) => width(b) - width(a))[0];
+  if (!L) return null;
+  // a second face just as near: not sure whose look this is
+  if (faces.length > 1 && width(faces.find((F) => F !== L)!) > width(L) * 0.8) return null;
   const W = video.videoWidth, H = video.videoHeight;
   const avg = (ids: number[]) => ids.reduce((a, i) => ({ x: a.x + L[i].x * W / ids.length, y: a.y + L[i].y * H / ids.length }), { x: 0, y: 0 });
   const eyeA = avg([33, 133, 159, 145]), eyeB = avg([263, 362, 386, 374]);
@@ -46,7 +51,8 @@ export async function describeFace(video: HTMLVideoElement): Promise<number[] | 
   const ctx = crop.getContext('2d');
   if (!ctx) return null;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, 150, 150);
+  // a face near the edge of the picture: the part outside is neutral grey, not black
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 150, 150);
   ctx.translate(75, 75);
   ctx.rotate(-angle);
   ctx.scale(150 / size, 150 / size);

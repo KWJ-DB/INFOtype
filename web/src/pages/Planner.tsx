@@ -928,6 +928,12 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
   const latest = () => qc.getQueryData<Day>(['planner', date]) ?? d;
   const listTimer = useRef(0);
   const chains = useRef(new Map<string, Promise<unknown>>());
+  const parked = useRef(new Map<string, PTask>());
+  // one after another per task, so quick taps reach the server in the order they were made
+  const queue = (id: string, fn: () => Promise<unknown>) => {
+    const job = (chains.current.get(id) ?? Promise.resolve()).then(fn).catch(() => undefined);
+    chains.current.set(id, job);
+  };
   async function stepTask(t0: PTask, forced?: Mark) {
     const now = latest();
     const t = now.tasks.find((x) => x.id === t0.id) ?? t0;
@@ -948,11 +954,14 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
         const rest = order.filter((x) => x !== `f${k}`);
         const nextOrder = rest.includes(t.id) ? rest.map((x) => (x === t.id ? `f${k}` : x)) : [...rest, `f${k}`];
         setLines(nextLines); setOrder(nextOrder);
-        qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks } : old);
-        void run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] })).then((r) => {
+        parked.current.set(t.id, { ...t, completed: false });
+        qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks, tasks: old.tasks.filter((x) => x.id !== t.id) } : old);
+        queue(t.id, async () => {
+          const r = await run(() => post(`/api/daily/${date}/carry-over`, { to: addDays(date, 1), ids: [t.id] }));
           if (!r) { refresh(); return; }
           void save({ lines: nextLines, marks, row_order: nextOrder });
-          window.setTimeout(() => { for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }, 800);
+          window.clearTimeout(listTimer.current);
+          listTimer.current = window.setTimeout(() => { for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }, 1200);
         });
       }
       return;
@@ -963,9 +972,7 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
     qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks, tasks: old.tasks.map((x) => x.id === t.id ? { ...x, completed } : x) } : old);
     // the tap shows at once; saving and the other lists follow quietly (no wait between taps)
     const lists = next === 'no' || cur === 'no' || completed !== t.completed;
-    // one after another per task, so quick taps reach the server in the order they were made
-    const prev = chains.current.get(t.id) ?? Promise.resolve();
-    const job = prev.then(async () => {
+    queue(t.id, async () => {
       if (completed !== t.completed) {
         const r = await run(() => patch(`/api/tasks/${t.id}`, { completed }));
         if (!r) { refresh(); return; }
@@ -973,8 +980,7 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
       await Promise.resolve(save({ marks }));
       // X takes the task off the to-do lists (and taking the X off puts it back)
       if (lists) { window.clearTimeout(listTimer.current); listTimer.current = window.setTimeout(() => { for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }, 1200); }
-    }).catch(() => undefined);
-    chains.current.set(t.id, job);
+    });
   }
   const completeTaskFromInk = async (t: PTask) => {
     if (t.completed) return;
@@ -989,12 +995,22 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
     setLines(next); void save({ lines: next });
   };
   const undoPostpone = async (taskId: string, lineIndex: number) => {
-    const r = await run(() => post(`/api/daily/${date}/carry-over/undo`, { ids: [taskId] }));
-    if (!r) return;
-    // The task comes back onto the row its arrow was on; the line it used goes back to being a spare blank one.
+    navigator.vibrate?.(8);
+    // The task comes back onto the row its arrow was on at once; the line it used goes back to being a spare blank one.
     const next = lines.map((l, i) => (i === lineIndex && l.taskId === taskId ? { text: '', mark: '' as Mark } : l));
     const nextOrder = [...order.filter((x) => x !== taskId).map((x) => (x === `f${lineIndex}` ? taskId : x)), `f${lineIndex}`];
-    setLines(next); setOrder(nextOrder); void save({ lines: next, row_order: nextOrder }); refresh();
+    const back = parked.current.get(taskId);
+    setLines(next); setOrder(nextOrder);
+    if (back) qc.setQueryData<Day>(['planner', date], (old) => old && !old.tasks.some((x) => x.id === taskId) ? { ...old, tasks: [...old.tasks, back] } : old);
+    queue(taskId, async () => {
+      const r = await run(() => post(`/api/daily/${date}/carry-over/undo`, { ids: [taskId] }));
+      if (!r) { refresh(); return; }
+      parked.current.delete(taskId);
+      void save({ lines: next, row_order: nextOrder });
+      if (!back) refresh();
+      window.clearTimeout(listTimer.current);
+      listTimer.current = window.setTimeout(() => { for (const k of ['tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); }, 1200);
+    });
   };
   const stepLine = (i: number) => {
     const order: Mark[] = ['', 'done', 'half', 'no', 'later'];
@@ -1242,9 +1258,11 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
       <section className="pl-mid">
         <div className="pl-tasks">
           <span className="pl-cap">TASKS{(() => {
-            const all = d.tasks.length + lines.filter((l) => l.text.trim()).length;
-            const done = d.tasks.filter((t) => t.completed).length + lines.filter((l) => l.text.trim() && l.mark === 'done').length;
-            return all > 0 ? <b key={done} className={`pl-cap__n${done === all ? ' is-all' : ''}`}>{done}/{all}</b> : null;
+            const moved = new Set(lines.filter((l) => l.taskId && l.mark === 'later').map((l) => l.taskId));
+            const own = d.tasks.filter((t) => !moved.has(t.id));
+            const all = own.length + lines.filter((l) => l.text.trim()).length;
+            const done = own.filter((t) => t.completed).length + lines.filter((l) => l.text.trim() && l.mark === 'done').length;
+            return all > 0 ? <b className={`pl-cap__n${done === all ? ' is-all' : ''}`}>{done}/{all}</b> : null;
           })()}</span>
           <ul ref={listRef}>
             {(() => {

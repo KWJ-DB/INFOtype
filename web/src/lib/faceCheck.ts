@@ -33,6 +33,18 @@ export async function faceTest(): Promise<FaceTest> {
   return out;
 }
 
+/** 얼굴로 로그인: on a device that has signed in with the passkey before, the registered face signs in. */
+export async function faceLogin(): Promise<{ csrfToken: string; name?: string; avatar?: string | null } | null> {
+  let out: { csrfToken: string; name?: string; avatar?: string | null } | null = null;
+  const was = enrolled; enrolled = true;
+  await run(async (samples) => {
+    out = await api<{ csrfToken: string; name?: string; avatar?: string | null }>('/api/auth/face-login', { method: 'POST', body: { samples }, stepUp: false }).catch(() => null);
+    return Boolean(out);
+  }).catch(() => false);
+  enrolled = out ? true : was;
+  return out;
+}
+
 async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<boolean> {
   if (!navigator.mediaDevices?.getUserMedia) return false;
   if (enrolled == null) enrolled = await api<{ enrolled: boolean }>('/api/auth/face', { stepUp: false }).then((r) => r.enrolled, () => false);
@@ -69,7 +81,9 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     const m = await loadModels();
     let blinked = false, shut = false;
     const noses: { x: number; y: number }[] = [];
-    while (performance.now() - t0 < 6000 && (looks.length < 2 || !(blinked || moved()))) {
+    // a short burst of looks (the clearest two decide on the server), sent as soon as it is enough
+    const enough = () => (blinked || moved()) && (looks.length >= 4 || (looks.length >= 2 && performance.now() - t0 > 1400));
+    while (performance.now() - t0 < 6000 && !enough()) {
       if (video.readyState < 2) { await new Promise((r) => requestAnimationFrame(r)); continue; }
       try {
         const r = m.face.detectForVideo(video, performance.now());
@@ -79,7 +93,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
         const L = r.faceLandmarks?.[0];
         if (L) { wrap.classList.add('is-seen'); noses.push({ x: L[1].x - (L[234].x + L[454].x) / 2, y: L[1].y - (L[10].y + L[152].y) / 2 }); }
       } catch { /* next frame */ }
-      if (looks.length < 2) {
+      if (looks.length < 6) {
         const d = await describeFace(video).catch(() => null);
         if (d) looks.push(d);
       } else await new Promise((r) => requestAnimationFrame(r));

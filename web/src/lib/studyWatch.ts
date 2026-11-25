@@ -145,6 +145,26 @@ export const watchPose = new EventTarget();
 export type PoseDetail = { dx: number; dy: number; gx: number; gy: number; open: number; seen: boolean };
 
 let audio: AudioContext | null = null;
+// Sound plays as media: through AirPods when they are in, and also with the iPhone/iPad on silent.
+try { const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback'; } catch { /* older Safari */ }
+// Safari lets the voice speak only after a first tap
+if (typeof document !== 'undefined') {
+  const unlock = () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* none */ } try { audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.resume(); } catch { /* none */ } };
+  document.addEventListener('pointerdown', unlock, { once: true, capture: true });
+}
+/** A spoken word in the ear (AirPods when they are in). */
+export function say(text: string) {
+  try {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; u.rate = 1.05; u.volume = 1;
+    const v = speechSynthesis.getVoices().find((x) => x.lang.startsWith('ko'));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch { /* no voice */ }
+}
+const SAY: Partial<Record<WatchState, string>> = { phone: '폰 내려놔', looking: '화면 봐', away: '자리로 와', drowsy: '일어나', asleep: '일어나', stranger: '본인 확인이 안 돼요' };
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
   try {
@@ -230,6 +250,16 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     let pass = 0;
     let face: FaceLandmarker | null = null, obj: ObjectDetector | null = null;
 
+    // a new state must hold for a moment before it shows, so one odd frame does not flip it back and forth
+    let cand: WatchState | null = null, candSince = 0;
+    const settle = (next: WatchState, now: number) => {
+      if (next === current) { cand = null; return; }
+      const good = (x: WatchState) => x === 'focus' || x === 'down';
+      if (good(next) && good(current)) { cand = null; enter(next, now); return; }
+      if (cand !== next) { cand = next; candSince = now; }
+      const hold = good(next) ? 700 : next === 'drowsy' || next === 'asleep' || next === 'stranger' ? 0 : 400;
+      if (now - candSince >= hold) { cand = null; enter(next, now); }
+    };
     const enter = (next: WatchState, now: number) => {
       if (next === current) return;
       // close the previous one into the log
@@ -246,8 +276,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       flash.className = `watch-flash${next === 'drowsy' || next === 'asleep' ? ' is-alarm' : next === 'phone' || next === 'looking' ? ' is-nudge' : ''}`;
       // and a sound as well
       if (optRef.current.sound !== false) {
-        if ((next === 'drowsy' || next === 'asleep') && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
-        else if ((next === 'phone' || next === 'looking') && now - nudgeAt > 15000) { nudgeAt = now; chime('nudge'); }
+        if ((next === 'drowsy' || next === 'asleep') && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); say(SAY[next]!); }
+        else if ((next === 'phone' || next === 'looking' || next === 'away' || next === 'stranger') && now - nudgeAt > 15000) { nudgeAt = now; chime('nudge'); window.setTimeout(() => say(SAY[next]!), 650); }
       }
     };
 
@@ -267,8 +297,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         if (current === 'looking') s.looking += dt;
         if (current === 'stranger') s.stranger = (s.stranger ?? 0) + dt;
       }
-      if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
-      if ((current === 'phone' || current === 'looking') && o.sound !== false && now - nudgeAt > 6000) { nudgeAt = now; chime('nudge'); }
+      if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); say(SAY[current]!); }
+      if ((current === 'phone' || current === 'looking' || current === 'away' || current === 'stranger') && o.sound !== false && now - nudgeAt > 6000) { nudgeAt = now; chime('nudge'); const c = current; window.setTimeout(() => say(SAY[c]!), 650); }
       // pause when it has gone on too long; resume when back at it
       if (o.autoPause !== false && o.onPause && !paused) {
         // the clock runs only while focused: anything else pauses it at once
@@ -297,13 +327,14 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       try { res = face.detectForVideo(video, now); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > 600) {
+      if (obj && now - lastObj > 350) {
         lastObj = now;
         try {
           const W = video.videoWidth || 640, H = video.videoHeight || 480;
           // two looks: the whole picture, and the lower part enlarged (where hands hold a phone)
-          const half = pass++ % 2 === 1;
-          const sx = half ? W * 0.1 : 0, sy = half ? H * 0.4 : 0, sw = half ? W * 0.8 : W, sh = half ? H * 0.6 : H;
+          const look = pass++ % 3;
+          const half = look > 0;
+          const sx = look === 1 ? 0 : look === 2 ? W * 0.4 : 0, sy = half ? H * 0.35 : 0, sw = half ? W * 0.6 : W, sh = half ? H * 0.65 : H;
           crop.width = 512; crop.height = Math.round(512 * sh / sw);
           cctx?.drawImage(video, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
           const d = obj.detect(crop);
@@ -318,7 +349,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
             if ((c.categoryName === 'cell phone' || c.categoryName === 'remote') && c.score > best) best = c.score;
           }
           if (best > 0.35 || (best > 0.22 && now - lastPhone < 1500)) { phoneHits.push(now, ...(best > 0.35 ? [now] : [])); lastPhone = now; }
-          phoneHits = phoneHits.filter((t) => now - t < 2500);
+          phoneHits = phoneHits.filter((t) => now - t < 3000);
         } catch { /* skip */ }
       }
       let eyes = 0, jaw = 0, lookDown = 0, gazeX = 0, gazeUp = 0, p: { yaw: number; pitch: number } | null = null;
@@ -426,7 +457,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       else if (!faces) next = now - lastFace < 800 ? current : current === 'away' ? 'away' : 'down';
       else if (lookingSince && now - lookingSince >= T.looking * 1000) next = 'looking';
       else next = 'focus';
-      enter(next, now);
+      settle(next, now);
       tick(now);
       runs.push(now); while (runs.length && now - runs[0] > 2000) runs.shift();
       {
@@ -477,12 +508,12 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           if (!enrolled || stopped) return;
           const { describeFace } = await import('./faceId');
           const looks: number[][] = [];
-          for (let i = 0; i < 6 && looks.length < 2 && !stopped; i++) {
+          for (let i = 0; i < 8 && looks.length < 4 && !stopped; i++) {
             const d = await describeFace(video).catch(() => null);
             if (d) looks.push(d);
-            await new Promise((r) => setTimeout(r, 250));
+            await new Promise((r) => setTimeout(r, 120));
           }
-          if (looks.length === 2) {
+          if (looks.length >= 2) {
             const { api } = await import('./api');
             const r = await api<{ match: boolean; live: boolean }>('/api/auth/face-test', { method: 'POST', body: { samples: looks, renew: true }, stepUp: false }).catch(() => null);
             if (r) {
@@ -493,7 +524,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
               }
             }
           }
-          if (!stopped) idTimer = window.setTimeout(() => void idCheck(), stranger ? 5000 : 20000);
+          if (!stopped) idTimer = window.setTimeout(() => void idCheck(), stranger ? 3000 : 8000);
         };
         idTimer = window.setTimeout(() => void idCheck(), 3000);
       } catch {
