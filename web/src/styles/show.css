@@ -3444,3 +3444,15 @@ html body .faceid-wrap:has(.faceid.is-scanning) { animation: faceidBreath 1.4s e
 .fs-tiles { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fs-tiles dt, .fs-tiles dd { white-space: nowrap; }
 @container (min-width: 520px) { .fs-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.wd { display: grid; margin: 0; }
+.wd div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 2px; border-bottom: .5px solid rgba(120, 120, 128, .2); font-size: 15px; }
+.wd div:last-child { border-bottom: 0; }
+.wd dt { color: var(--text-2, #6e6e73); }
+.wd dd { margin: 0; font-weight: 600; }
+
+/* Study log: fuller summary tiles, columns balanced */
+html body .study-summary { align-items: stretch; }
+html body .study-figs { align-items: stretch; }
+html body .study-figs div { padding: 16px 18px; border-radius: 16px; align-content: center; gap: 6px; }
+html body .study-figs b { font-size: 26px; }
+html body .study-layout { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }

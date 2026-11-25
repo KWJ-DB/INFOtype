@@ -130,6 +130,33 @@ export default function Study() {
                 </div>
               </div>
             </section>
+            <section className="panel">
+              <div className="panel-head"><h2>이번 주 과목별</h2></div>
+              <div className="panel-body stack-sm">
+                {!s?.weekSubjects.length ? <p className="muted small">아직 기록이 없어요.</p> : s.weekSubjects.map((x) => (
+                  <div key={x.subject} className="stack-sm" style={{ gap: 4 }}>
+                    <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
+                    <div className="progress"><i style={{ width: `${(x.minutes / s.weekSubjects[0].minutes) * 100}%`, background: subjectColor(settings.subjects, x.subject) }} /></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel-head"><h2>최근 2주</h2><span className="small muted">이번 주 {durationLabel(s?.weekMinutes ?? 0)}</span></div>
+              <div className="panel-body">
+                {!s ? <Skeleton h={160} /> : (
+                  <div className="bars" role="img" aria-label="최근 2주 일별 공부 시간">
+                    <div className="bar-goal" style={{ bottom: `calc(20px + (100% - 36px) * ${goal / maxDay})` }}><span>목표</span></div>
+                    {s.days.map((d) => (
+                      <div key={d.date} className={`bar ${d.date === today ? 'is-today' : ''}`} title={`${shortDate(d.date)} ${durationLabel(d.minutes)}`}>
+                        <i style={{ height: `${(d.minutes / maxDay) * 100}%`, background: d.minutes >= goal ? 'var(--ok)' : undefined }} />
+                        <span>{WEEKDAYS[weekdayOf(d.date)]}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
         </div>
         <div className="stack-lg">
           <section className="panel panel-flush">
@@ -157,33 +184,6 @@ export default function Study() {
             )}
           </section>
           <FocusStats sessions={sessions.data ?? []} />
-          <section className="panel">
-            <div className="panel-head"><h2>이번 주 과목별</h2></div>
-            <div className="panel-body stack-sm">
-              {!s?.weekSubjects.length ? <p className="muted small">아직 기록이 없어요.</p> : s.weekSubjects.map((x) => (
-                <div key={x.subject} className="stack-sm" style={{ gap: 4 }}>
-                  <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
-                  <div className="progress"><i style={{ width: `${(x.minutes / s.weekSubjects[0].minutes) * 100}%`, background: subjectColor(settings.subjects, x.subject) }} /></div>
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panel-head"><h2>최근 2주</h2><span className="small muted">이번 주 {durationLabel(s?.weekMinutes ?? 0)}</span></div>
-            <div className="panel-body">
-              {!s ? <Skeleton h={160} /> : (
-                <div className="bars" role="img" aria-label="최근 2주 일별 공부 시간">
-                  <div className="bar-goal" style={{ bottom: `calc(20px + (100% - 36px) * ${goal / maxDay})` }}><span>목표</span></div>
-                  {s.days.map((d) => (
-                    <div key={d.date} className={`bar ${d.date === today ? 'is-today' : ''}`} title={`${shortDate(d.date)} ${durationLabel(d.minutes)}`}>
-                      <i style={{ height: `${(d.minutes / maxDay) * 100}%`, background: d.minutes >= goal ? 'var(--ok)' : undefined }} />
-                      <span>{WEEKDAYS[weekdayOf(d.date)]}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
         </div>
       </div>
       <StudyRecap />

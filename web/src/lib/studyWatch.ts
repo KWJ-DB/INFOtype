@@ -21,10 +21,10 @@ const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 3, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 1.2, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1 };
+const T = { away: 2, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 0.8, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1 };
 
 type Conn = { start: number; end: number }[];
-let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[] }> | null = null;
+let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; lines: Conn[]; irises: Conn[]; delegate: string }> | null = null;
 export function loadModels() {
   if (!models) {
     models = (async () => {
@@ -32,10 +32,11 @@ export function loadModels() {
       const files = await v.FilesetResolver.forVisionTasks('/vision');
       const make = async (delegate: 'GPU' | 'CPU') => v.FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vision/face_landmarker.task', delegate },
-        runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false,
+        runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
         minFaceDetectionConfidence: 0.4, minFacePresenceConfidence: 0.4, minTrackingConfidence: 0.4,
       });
-      const face = await make('GPU').catch(() => make('CPU'));
+      let delegate = 'GPU';
+      const face = await make('GPU').catch(() => { delegate = 'CPU'; return make('CPU'); });
       const obj = await v.ObjectDetector.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vision/efficientdet_lite2.tflite', delegate: 'GPU' },
         runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 8, categoryAllowlist: ['person', 'cell phone', 'remote'],
@@ -45,7 +46,7 @@ export function loadModels() {
       })).catch(() => null);
       const F = v.FaceLandmarker;
       const lines = [F.FACE_LANDMARKS_FACE_OVAL, F.FACE_LANDMARKS_LEFT_EYE, F.FACE_LANDMARKS_RIGHT_EYE, F.FACE_LANDMARKS_LEFT_EYEBROW, F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_LIPS];
-      return { face, obj, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS] };
+      return { face, obj, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS], delegate };
     })();
     models.catch(() => { models = null; });
   }
@@ -92,7 +93,7 @@ export const watchesHere = () => typeof window !== 'undefined' && !window.matchM
  * down): the usual posture and how much it normally varies. The limits for "looking away" come from it.
  */
 type Profile = { n: number; yaw: number; yawVar: number; pitch: number; pitchVar: number; sessions: number };
-const PROFILE_KEY = 'infotype.watchProfile';
+const PROFILE_KEY = 'infotype.watchProfile2';
 function readProfile(): Profile | null {
   try { const v = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); return v && typeof v.n === 'number' ? v : null; } catch { return null; }
 }
@@ -201,8 +202,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const poses = readPoses();
     let lastSave = performance.now();
     // the limits come from how much your head normally moves while studying (strict, within bounds)
-    const yawLimit = () => (prof && prof.n > 300 ? Math.min(0.16, Math.max(0.08, Math.sqrt(prof.yawVar) * 2.5)) : 0.1);
-    const pitchLimit = () => (prof && prof.n > 300 ? Math.min(0.15, Math.max(0.08, Math.sqrt(prof.pitchVar) * 2.5)) : 0.1);
+    const yawLimit = () => 20; // degrees aside from how you sit
+    const pitchLimit = () => 0.08;
     let current: WatchState = 'calibrating';
     let since = performance.now(), focusRun = 0;
     let pausedByMe = false, backSince = 0, alarmAt = 0, nudgeAt = 0;
@@ -324,7 +325,14 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         const nose = L[1], left = L[234], right = L[454], eyeL = L[33], eyeR = L[263], chin = L[152];
         if (nose && left && right && eyeL && eyeR && chin) {
           const eyeY = (eyeL.y + eyeR.y) / 2;
-          p = { yaw: (nose.x - left.x) / ((right.x - left.x) || 1e-6), pitch: (nose.y - eyeY) / ((chin.y - eyeY) || 1e-6) };
+          const ratioYaw = (nose.x - left.x) / ((right.x - left.x) || 1e-6);
+          p = { yaw: ratioYaw, pitch: (nose.y - eyeY) / ((chin.y - eyeY) || 1e-6) };
+          // head turn in degrees from the face's 3D pose (more exact than the outline), its direction taken from the outline
+          const m = res.facialTransformationMatrixes?.[0]?.data as number[] | undefined;
+          if (m && m.length >= 16) {
+            const deg = Math.abs(Math.atan2(-m[2], Math.hypot(m[6], m[10])) * 180 / Math.PI);
+            p.yaw = (ratioYaw >= 0.5 ? 1 : -1) * deg;
+          } else p.yaw = (ratioYaw - 0.5) * 90;
         }
       }
       // first seconds: calibration (the usual way you sit right now), blended with what earlier sittings taught
@@ -406,7 +414,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         const dyaw = p && base ? p.yaw - base.yaw : 0, dpitch = p && base ? p.pitch - base.pitch : 0;
         const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
         watchPose.dispatchEvent(new CustomEvent<PoseDetail>('pose', { detail: {
-          dx: clamp(-dyaw * 60, 9), dy: clamp(dpitch * 50, 8), gx: clamp(-gazeX * 6, 5), gy: clamp((lookDown - gazeUp) * 5, 4),
+          dx: clamp(-dyaw * 0.4, 9), dy: clamp(dpitch * 50, 8), gx: clamp(-gazeX * 6, 5), gy: clamp((lookDown - gazeUp) * 5, 4),
           open: faces ? Math.max(0.12, Math.min(1, (1 - eyes) / 0.7)) : 1, seen: faces > 0,
         } }));
       }
@@ -415,7 +423,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         setStats({ ...s });
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
-        const dir = !p || !base ? '' : dy > 0.1 ? '왼쪽' : dy < -0.1 ? '오른쪽' : dp < -0.1 ? '위' : dp > 0.07 ? '아래' : '정면';
+        const dir = !p || !base ? '' : dy > 20 ? '왼쪽' : dy < -20 ? '오른쪽' : dp < -0.1 ? '위' : dp > 0.07 ? '아래' : '정면';
         setLive({ gx: Math.round(gazeX * 100) / 100, gy: Math.round((lookDown - gazeUp) * 100) / 100, face: faces > 0, person: now - lastPerson < 1500, eyes: faces ? Math.round((1 - eyes) * 100) : null, dir, phone: phoneSeen, inState: Math.round((now - since) / 1000), autoPaused: pausedByMe, fps: Math.round(runs.length / 2), faces });
       }
     };

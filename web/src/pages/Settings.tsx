@@ -14,6 +14,7 @@ import { Dialog, Field, Skeleton, useAction, useConfirm, useToast, SwitchRow } f
 import { createPasskey, passkeyError } from './Auth';
 import { FaceEnroll } from '../components/FaceEnroll';
 import { PoseTrain } from '../components/PoseTrain';
+import { WatchDiag } from '../components/WatchDiag';
 import { readPoses, savePoses } from '../lib/studyWatch';
 import { faceTest, setFaceEnrolled } from '../lib/faceCheck';
 import { SchoolConnect } from './School';
@@ -740,6 +741,7 @@ function MenuPrefs() {
 /** 자세 학습: record what studying and not studying look like from this device's camera. */
 function PoseSection() {
   const [rec, setRec] = useState<'study' | 'away' | null>(null);
+  const [diag, setDiag] = useState(false);
   const [counts, setCounts] = useState(() => { const p = readPoses(); return { study: p.study.length, away: p.away.length }; });
   const refresh = () => { const p = readPoses(); setCounts({ study: p.study.length, away: p.away.length }); };
   return (
@@ -747,6 +749,7 @@ function PoseSection() {
       <Section title="자세 학습" action={
         <span className="row">
           {(counts.study > 0 || counts.away > 0) && <button className="btn btn-sm" onClick={() => { savePoses({ study: [], away: [] }); refresh(); }}>초기화</button>}
+          <button className="btn btn-sm" onClick={() => setDiag(true)}>카메라 진단</button>
           <button className="btn btn-sm" onClick={() => setRec('away')}>딴짓 자세</button>
           <button className="btn btn-sm btn-primary" onClick={() => setRec('study')}>공부 자세</button>
         </span>
@@ -754,6 +757,7 @@ function PoseSection() {
         <p className="small muted num">공부 {counts.study} · 딴짓 {counts.away}</p>
       </Section>
       {rec && <PoseTrain kind={rec} onClose={() => { setRec(null); refresh(); }} />}
+      {diag && <WatchDiag onClose={() => setDiag(false)} />}
     </>
   );
 }
