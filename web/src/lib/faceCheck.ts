@@ -21,6 +21,13 @@ export function faceCheck(): Promise<boolean> {
   running ??= run().finally(() => { running = null; });
   return running;
 }
+/** The face check whose looks travel with a save (see api.ts); one at a time. */
+let chain: Promise<unknown> = Promise.resolve();
+export function faceWith(send: (samples: number[][]) => Promise<boolean>): Promise<boolean> {
+  const p = chain.then(() => run(send));
+  chain = p.catch(() => undefined);
+  return p;
+}
 export type FaceTest = { match: boolean; live: boolean; score: number } | { error: string };
 /** 본인 확인 테스트: the same check, changing nothing, telling how well it matched. */
 export async function faceTest(): Promise<FaceTest> {

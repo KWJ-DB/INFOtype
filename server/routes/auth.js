@@ -521,6 +521,27 @@ passkeyAccountRoutes.post('/auth/face-test', faceLimiter, async (req, res) => {
   if (m.ok) await learnFace(req.session.userId, mine, samples, m.nearest).catch(() => undefined);
   res.json({ match: m.ok, live: m.live, score });
 });
+/**
+ * The face sent along with a save itself (header X-Face): the same check as face-renew, without a separate trip.
+ * True when it is me, right after this visit's sign-in; a wrong face counts towards the keychain fallback.
+ */
+export async function faceProof(/** @type {import('express').Request} */ req) {
+  const raw = req.headers['x-face'];
+  if (typeof raw !== 'string' || raw.length > 20000) return false;
+  const fresh = (req.session.via === 'passkey' || req.session.via === 'face') && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS;
+  if (!fresh || (req.session.faceFails ?? 0) >= FACE_TRIES) return false;
+  let samples;
+  try { samples = zFace.parse(JSON.parse(raw)); } catch { return false; }
+  const mine = await myFace(req.session.userId);
+  if (!mine.length) return false;
+  const fm = faceMatch(mine, samples);
+  if (!fm.ok) { req.session.faceFails = (req.session.faceFails ?? 0) + 1; return false; }
+  req.session.faceFails = 0;
+  req.session.verifiedAt = Date.now(); req.session.freshVia = 'face';
+  void learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
+  return true;
+}
+
 passkeyAccountRoutes.post('/auth/face-renew', faceLimiter, async (req, res) => {
   const fresh = (req.session.via === 'passkey' || req.session.via === 'face') && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS;
   if (!fresh || (req.session.faceFails ?? 0) >= FACE_TRIES) throw new HttpError(401, '키체인 확인이 필요해요.', { code: 'KEYCHAIN_REQUIRED' });
