@@ -3297,27 +3297,30 @@ html body .focus-mode .watch-panel.is-ok { --fc: #0a84ff; --fc-soft: rgba(10, 13
 html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft: rgba(255, 255, 255, .12); }
 
 /* Face check before saving (Face ID style) */
-/* Like the Dynamic Island: a black pill appears at the top and swells into the Face ID card in place, then shrinks back
-   into the pill and goes; only the clip moves (smooth on the graphics layer), nothing else on the page dims */
+/* Like the Dynamic Island: a black card swells out from the top and shrinks back into it. Only transform and opacity
+   move (the graphics layer does them, so they stay smooth while the face is being read); nothing else dims */
 .fc-overlay { position: fixed; inset: 0; z-index: 4000; pointer-events: none; }
-.fc-card { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); width: 156px; height: 156px; margin-left: -78px; display: grid; place-items: center;
-  background: #000; clip-path: inset(0 15px 120px 15px round 18px); opacity: 0; will-change: clip-path, opacity;
-  transition: clip-path .34s cubic-bezier(.32, .72, 0, 1), opacity .16s ease .2s; }
-.fc-overlay.is-in .fc-card { clip-path: inset(0 0 0 0 round 46px); opacity: 1; transition: clip-path .46s cubic-bezier(.22, 1.18, .36, 1) .05s, opacity .12s ease; }
-.fc-overlay .fc-stage { opacity: 0; transform: scale(.6); transition: opacity .12s ease, transform .3s cubic-bezier(.32, .72, 0, 1); }
-.fc-overlay.is-in .fc-stage { opacity: 1; transform: scale(1); transition: opacity .2s ease .16s, transform .42s cubic-bezier(.22, 1.18, .36, 1) .1s; }
+.fc-card { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); width: 156px; height: 156px; margin-left: -78px; border-radius: 46px; display: grid; place-items: center;
+  background: #000; transform-origin: 50% 0; transform: translate3d(0, 0, 0) scale(.32, .22); opacity: 0; will-change: transform, opacity; backface-visibility: hidden;
+  transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .18s ease .14s; }
+.fc-overlay.is-in .fc-card { transform: translate3d(0, 0, 0) scale(1); opacity: 1; transition: transform .5s cubic-bezier(.2, 1.2, .35, 1), opacity .1s ease; }
+.fc-overlay .fc-stage { opacity: 0; transform: translate3d(0, 0, 0) scale(.7); will-change: transform, opacity; transition: opacity .1s ease, transform .3s cubic-bezier(.32, .72, 0, 1); }
+.fc-overlay.is-in .fc-stage { opacity: 1; transform: translate3d(0, 0, 0) scale(1); transition: opacity .2s ease .12s, transform .45s cubic-bezier(.2, 1.2, .35, 1) .06s; }
+/* while looking: the whole symbol breathes (an HTML layer, so it stays smooth), not the lines inside it */
+.fc-overlay.is-in:not(.is-seen):not(.is-ok) .fc-stage { animation: fcStage 1.6s cubic-bezier(.45, 0, .55, 1) .5s infinite; }
+@keyframes fcStage { 50% { transform: translate3d(0, 0, 0) scale(.93); opacity: .7; } }
 .fc-glyph { width: 96px; height: 96px; overflow: visible; }
 .fc-glyph path, .fc-glyph line, .fc-glyph circle { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s ease, opacity .3s ease; }
-.fc-glyph .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; will-change: transform; animation: fcBreathe 1.8s cubic-bezier(.45, 0, .55, 1) infinite; transition: transform .38s cubic-bezier(.32, .72, 0, 1); }
+.fc-glyph .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; transition: transform .3s cubic-bezier(.32, .72, 0, 1); }
 .fc-glyph .faceid-ring { stroke-width: 3; stroke-dasharray: 1.5 7.5; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 1.4s linear infinite; }
 .fc-glyph .fc-face { opacity: 0; transform-origin: 50px 52px; transform-box: view-box; transform: scale(.86); transition: opacity .3s ease, transform .42s cubic-bezier(.32, .72, 0, 1); }
 .fc-glyph .fc-tick { stroke: #34c759; stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
 /* a face found: the scan circle gives way to the face, the corners stop breathing and close in a little */
 .fc-overlay.is-seen .fc-glyph .faceid-ring { opacity: 0; }
 .fc-overlay.is-seen .fc-glyph .fc-face { opacity: 1; transform: scale(1); }
-.fc-overlay.is-seen .fc-glyph .faceid-frame { animation: none; transform: scale(.96); }
+.fc-overlay.is-seen .fc-glyph .faceid-frame { transform: scale(.96); }
 /* me: the corners turn green and draw in around the tick, the card answers with a small lift */
-.fc-overlay.is-ok .fc-glyph .faceid-frame { animation: none; transform: scale(.9); }
+.fc-overlay.is-ok .fc-glyph .faceid-frame { transform: scale(.9); }
 .fc-overlay.is-ok .fc-glyph .faceid-frame path { stroke: #34c759; }
 .fc-overlay.is-ok .fc-glyph .fc-face { opacity: 0; transform: scale(.8); }
 .fc-overlay.is-ok .fc-glyph .faceid-ring { opacity: 0; }
@@ -3345,14 +3348,15 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
    and the white symbol (a tick when something is done) draws itself, the words rise in under it */
 .done-pop { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; --pc: #34c759;
   background: rgba(0, 0, 0, .7); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%);
-  animation: donePopDim .25s ease both; }
+  animation: donePopFade .22s ease both; will-change: opacity; }
 /* each moment its own colour, so they are told apart at a glance */
 .done-pop.is-start { --pc: #0a84ff; } .done-pop.is-done { --pc: #34c759; } .done-pop.is-homework { --pc: #af52de; }
 .done-pop.is-assign { --pc: #ff9500; } .done-pop.is-pack { --pc: #ffcc00; } .done-pop.is-submit { --pc: #30b0c7; } .done-pop.is-login { --pc: #5856d6; }
 .done-pop.is-pack .pg-draw { stroke: #1c1c1e; } .done-pop.is-pack .pg-fill { animation: donePopTick .4s .32s cubic-bezier(.65, 0, .35, 1) forwards; }
 .done-pop__card { display: grid; justify-items: center; gap: 8px; text-align: center; color: #fff; max-width: min(360px, calc(100vw - 48px)); background: none; box-shadow: none; padding: 0; }
-.done-pop__glyph { width: 168px; height: 168px; margin-bottom: 14px; overflow: visible; }
-.pg-ring { fill: var(--pc); stroke: none; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: pgDisc .5s cubic-bezier(.2, .9, .25, 1.12) forwards; }
+.done-pop__glyph { width: 168px; height: 168px; margin-bottom: 14px; overflow: visible; will-change: transform; animation: pgGlyph .5s cubic-bezier(.2, 1.15, .35, 1) both; }
+@keyframes pgGlyph { from { transform: translate3d(0, 0, 0) scale(.2); opacity: 0; } 30% { opacity: 1; } to { transform: translate3d(0, 0, 0) scale(1); opacity: 1; } }
+.pg-ring { fill: var(--pc); stroke: none; }
 .pg-draw { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .4s .32s cubic-bezier(.65, 0, .35, 1) forwards; }
 .pg-late { animation-delay: .55s; }
 .pg-fill { animation: donePopTick .4s .32s cubic-bezier(.65, 0, .35, 1) forwards, pgFill .2s .7s ease forwards; }
@@ -3360,8 +3364,8 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 @keyframes pgDisc { to { transform: scale(1); } }
 .done-pop__label { font-size: 26px; font-weight: 700; letter-spacing: -.02em; animation: pgText .45s .42s cubic-bezier(.16, 1, .3, 1) both; }
 .done-pop__title { margin: 0; font-size: 16px; color: rgba(255, 255, 255, .7); line-height: 1.35; overflow-wrap: anywhere; animation: pgText .45s .5s cubic-bezier(.16, 1, .3, 1) both; }
-@keyframes pgText { from { opacity: 0; transform: translateY(10px); } }
-@keyframes donePopDim { from { background: rgba(0, 0, 0, 0); -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } }
+@keyframes pgText { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
+@keyframes donePopFade { from { opacity: 0; } }
 @keyframes donePopTick { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .done-pop, .done-pop__card, .done-pop__glyph, .pg-ring, .pg-draw { animation: none !important; stroke-dashoffset: 0; } }
 html body .faceid-eyes { transition: transform .15s ease; transform-box: view-box; }
