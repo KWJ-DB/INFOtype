@@ -3329,3 +3329,18 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .fe.is-fail .fe-face path, .fe.is-fail .fe-face line { stroke: #ff3b30; }
 .fe-msg { margin: 0; font-size: 15px; color: var(--text-2, #6e6e73); text-align: center; }
 @keyframes feTick { to { stroke-dashoffset: 0; } }
+
+/* Moment confirmation (start, done, submit...): a black card with a green tick, like the face check */
+.done-pop { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; background: rgba(0, 0, 0, .18); animation: donePopDim .2s ease both; }
+.done-pop__card { min-width: 200px; max-width: min(320px, calc(100vw - 48px)); padding: 26px 24px 22px; border-radius: 34px; display: grid; justify-items: center; gap: 6px; text-align: center;
+  background: rgba(28, 28, 30, .9); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); color: #fff;
+  box-shadow: 0 24px 70px -24px rgba(0, 0, 0, .7); animation: donePopIn .32s cubic-bezier(.2, .9, .3, 1.2) both; }
+.done-pop__tick { width: 92px; height: 92px; margin-bottom: 6px; }
+.done-pop__ring { fill: none; stroke: rgba(52, 199, 89, .28); stroke-width: 5; }
+.done-pop__mark { fill: none; stroke: #34c759; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .42s .12s cubic-bezier(.65, 0, .35, 1) forwards; }
+.done-pop__label { font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+.done-pop__title { margin: 0; font-size: 14px; color: rgba(255, 255, 255, .65); line-height: 1.35; overflow-wrap: anywhere; }
+@keyframes donePopIn { from { transform: scale(.82); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes donePopDim { from { background: rgba(0, 0, 0, 0); } }
+@keyframes donePopTick { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .done-pop, .done-pop__card, .done-pop__mark { animation: none; stroke-dashoffset: 0; } }

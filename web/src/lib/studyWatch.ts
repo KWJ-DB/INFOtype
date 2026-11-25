@@ -84,6 +84,17 @@ export function primeWatch() {
 /** A pad or a computer (a phone lies face down instead of being watched). */
 export const watchesHere = () => typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
 
+/**
+ * How I sit while studying, learnt over every sitting on this device (head turn and tilt, how far the eyes look
+ * down): the usual posture and how much it normally varies. The limits for "looking away" come from it.
+ */
+type Profile = { n: number; yaw: number; yawVar: number; pitch: number; pitchVar: number; sessions: number };
+const PROFILE_KEY = 'infotype.watchProfile';
+function readProfile(): Profile | null {
+  try { const v = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); return v && typeof v.n === 'number' ? v : null; } catch { return null; }
+}
+function saveProfile(p: Profile) { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* private */ } }
+
 let audio: AudioContext | null = null;
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
@@ -146,6 +157,11 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     let eyesShutSince = 0, lookingSince = 0, jawSince = 0, blinkShut = false, blinks = 0;
     let base: { yaw: number; pitch: number } | null = null;
     const calib: { yaw: number; pitch: number }[] = [];
+    let prof = readProfile();
+    let lastSave = performance.now();
+    // the limits come from how much your head normally moves while studying (strict, within bounds)
+    const yawLimit = () => (prof && prof.n > 300 ? Math.min(0.16, Math.max(0.08, Math.sqrt(prof.yawVar) * 2.5)) : 0.1);
+    const pitchLimit = () => (prof && prof.n > 300 ? Math.min(0.15, Math.max(0.08, Math.sqrt(prof.pitchVar) * 2.5)) : 0.1);
     let current: WatchState = 'calibrating';
     let since = performance.now(), focusRun = 0;
     let pausedByMe = false, backSince = 0, alarmAt = 0, nudgeAt = 0;
@@ -265,11 +281,15 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           p = { yaw: (nose.x - left.x) / ((right.x - left.x) || 1e-6), pitch: (nose.y - eyeY) / ((chin.y - eyeY) || 1e-6) };
         }
       }
-      // first few seconds: the usual way you sit is learnt
+      // first seconds: calibration (the usual way you sit right now), blended with what earlier sittings taught
       if (current === 'calibrating') {
         if (p) calib.push({ yaw: p.yaw, pitch: p.pitch });
-        if (calib.length >= 12 || (now - since > 5000)) {
-          if (calib.length >= 5) base = { yaw: med(calib.map((c) => c.yaw)), pitch: med(calib.map((c) => c.pitch)) };
+        if (calib.length >= 30 || (now - since > 4000 && calib.length >= 8) || now - since > 8000) {
+          if (calib.length >= 5) {
+            const now0 = { yaw: med(calib.map((c) => c.yaw)), pitch: med(calib.map((c) => c.pitch)) };
+            const w = prof && prof.n > 300 ? 0.4 : 0;
+            base = prof && w ? { yaw: now0.yaw * (1 - w) + prof.yaw * w, pitch: now0.pitch * (1 - w) + prof.pitch * w } : now0;
+          } else if (prof) base = { yaw: prof.yaw, pitch: prof.pitch };
           // counting starts from here, with a fresh grace period
           lastFace = lastPerson = now;
           current = 'focus'; since = now; lastTick = now; setState('focus');
@@ -294,9 +314,17 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
       // well to the side, or right up (above the pad); pad and book are both fine
       // aside is strict; down (the book) is free
-      const off = p && base ? Math.abs(p.yaw - base.yaw) > 0.1 || base.pitch - p.pitch > 0.1 : false;
+      const off = p && base ? Math.abs(p.yaw - base.yaw) > yawLimit() || base.pitch - p.pitch > pitchLimit() : false;
       // the usual posture follows slow changes in how you sit
       if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
+      // learn: what you look like while really studying (focused, not slipping) goes into the profile
+      if (p && base && !off && current === 'focus' && !phoneHits.length) {
+        const P = prof ?? { n: 0, yaw: p.yaw, yawVar: 0.004, pitch: p.pitch, pitchVar: 0.004, sessions: 0 };
+        const a = Math.max(0.002, 1 / Math.min(P.n + 1, 3000));
+        const dy = p.yaw - P.yaw, dp = p.pitch - P.pitch;
+        prof = { ...P, n: P.n + 1, yaw: P.yaw + a * dy, pitch: P.pitch + a * dp, yawVar: (1 - a) * P.yawVar + a * dy * dy, pitchVar: (1 - a) * P.pitchVar + a * dp * dp };
+        if (now - lastSave > 30000) { lastSave = now; saveProfile(prof); }
+      }
       if (faces) { lookingSince = off ? lookingSince || now : 0; lastOff = off; }
       // the face just vanished while turned away: still looking away (not bowed over the book)
       else if (!lastOff) lookingSince = 0;
@@ -349,8 +377,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         await new Promise<void>((ok) => { const t0 = performance.now(); const wait = () => { if (stopped || video.readyState >= 2 || performance.now() - t0 > 6000) ok(); else setTimeout(wait, 150); }; wait(); });
         if (stopped) return;
         if (video.readyState < 2) { setState('stuck'); return; }
-        // no setting-up wait: it counts from the start and learns the usual posture as it goes
-        current = 'focus'; since = performance.now(); lastTick = since; lastFace = lastPerson = since; setState('focus');
+        // a short calibration first (the posture of this sitting), then counting
+        current = 'calibrating'; since = performance.now(); lastTick = since; lastFace = lastPerson = since; setState('calibrating');
         raf = requestAnimationFrame(frame);
         const idCheck = async () => {
           if (stopped) return;
@@ -388,6 +416,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       stopped = true;
       cancelAnimationFrame(raf);
       window.clearTimeout(idTimer);
+      if (prof) saveProfile({ ...prof, sessions: prof.sessions + 1 });
       document.removeEventListener('visibilitychange', onVis);
       // close the state that was running into the log
       const sec = Math.round((performance.now() - since) / 1000);

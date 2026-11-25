@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
-import { pollActive, togglePauseNow } from '../pages/materials-common';
+import { pollActive, setPauseNow, togglePauseNow } from '../pages/materials-common';
+import { useStudyWatch, watchesHere } from '../lib/studyWatch';
+import { WatchPanel } from './WatchPanel';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
 import { BURST_MS, scanBurst } from './ScanBurst';
@@ -61,7 +63,14 @@ export function PadTimerHost() {
     const t = setTimeout(() => setShownId(active.id), BURST_MS - 120);
     return () => clearTimeout(t);
   }, [active?.id]);
-  if (!on || !active || shownId !== active.id || hidden === active.id || window.location.pathname === '/scan') return null;
+  const visible = Boolean(on && active && shownId === active.id && hidden !== active.id && window.location.pathname !== '/scan');
+  // A sitting started from the phone's scan: the pad's camera keeps watch here too (timer runs only while focused).
+  const watch = useStudyWatch(visible && watchesHere(), {
+    autoPause: !exam,
+    onPause: (p) => { const a = qc.getQueryData<Active | null>(['material-active']) ?? (active as unknown as Active); if (a) setPauseNow(qc, a, (x) => post('/api/materials/active/pause', { paused: x }), p); },
+    isPaused: () => Boolean(qc.getQueryData<Active | null>(['material-active'])?.paused_at),
+  });
+  if (!on || !active || !visible) return null;
   return (
     <FocusMode
       title={active.title}
@@ -71,6 +80,7 @@ export function PadTimerHost() {
       pausedSeconds={exam ? 0 : active.paused_seconds ?? 0}
       onPause={exam ? undefined : () => togglePauseNow(qc, active as unknown as Active, (paused) => post('/api/materials/active/pause', { paused }))}
       timer={exam ? null : active.time_limit_minutes ?? null}
+      below={watch.state !== 'off' ? <WatchPanel state={watch.state} stats={watch.stats} live={watch.live} onRetry={watch.retry} /> : null}
       onClose={() => setHidden(active.id)}
       limit={exam ? (exam.duration_minutes || mockLimit(exam.subject, exam)) : undefined}
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
@@ -80,7 +90,7 @@ export function PadTimerHost() {
         if (!exam) return; // Keep the iPad on the page it was already viewing.
         finishingExam.current = true;
         // Save the sitting first, then open the same OMR camera flow as a manual submission.
-        void post(`/api/materials/sessions/${active.id}/finish`, { done: true }).then(() => {
+        void post(`/api/materials/sessions/${active.id}/finish`, { done: true, focus: watch.report() ?? undefined }).then(() => {
           scanBurst(active.title, 'submit');
           navigate(`/mock-exams?grade=${exam.id}`);
         }).catch((error) => {

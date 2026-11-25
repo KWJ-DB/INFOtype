@@ -1,6 +1,5 @@
 import { pauseQuietUntil } from '../pages/materials-common';
-import { useEffect, useRef, useState } from 'react';
-import { useSheetDrag } from '../lib/gestures';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { get, put } from '../lib/api';
 import { localAnimation, publishAnimation, wasAnimationSeen, type AnimationKind } from '../lib/animations';
@@ -201,19 +200,18 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
   return <DoneSheet key={shown.n} kind={shown.kind} title={shown.title} onClose={() => setShown(null)} />;
 }
 
+/** A black card in the middle with a green tick drawing itself (like the face check), the moment's name and what it was for. */
 function DoneSheet({ kind, title, onClose }: { kind: AnimationKind; title: string; onClose: () => void }) {
-  const card = useRef<HTMLDivElement>(null);
-  const dim = useRef<HTMLDivElement>(null);
-  useSheetDrag(card, onClose, { dim });
   const meta = DONE_META[kind];
-  const shown = { kind, title };
   return (
-    <div className={`done-sheet is-${kind}`} role="status" aria-live="polite">
-      <div ref={dim} className="done-sheet__dim" aria-hidden onClick={onClose} />
-      <div ref={card} className="done-sheet__card">
-        <div className="done-sheet__stage" aria-hidden><DoneGlyph kind={shown.kind} /></div>
-        <b className="done-sheet__label">{meta.label}</b>
-        {shown.title && <p className="done-sheet__title">{shown.title}</p>}
+    <div className={`done-pop is-${kind}`} role="status" aria-live="polite" onClick={onClose}>
+      <div className="done-pop__card">
+        <svg className="done-pop__tick" viewBox="0 0 100 100" aria-hidden>
+          <circle className="done-pop__ring" cx="50" cy="50" r="38" pathLength="1" />
+          <path className="done-pop__mark" d="M31 52 L44 64 L70 37" pathLength="1" />
+        </svg>
+        <b className="done-pop__label">{meta.label}</b>
+        {title && <p className="done-pop__title">{title}</p>}
       </div>
     </div>
   );
