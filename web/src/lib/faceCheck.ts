@@ -56,16 +56,34 @@ export async function faceLogin(): Promise<{ csrfToken: string; name?: string; a
 /** Told ahead (on sign-in) whether a face is registered, so the check does not ask first. */
 export function noteEnrolled(v: boolean) { enrolled = v; }
 
+/*
+ * The island moves with the Web Animations API on transform and opacity only: the browser runs those on the graphics
+ * layer, so they stay smooth even while the face models keep the page busy (class changes waited for the page).
+ */
+const SPRING = 'cubic-bezier(.2, 1.2, .35, 1)';
+function islandIn(wrap: HTMLElement) {
+  wrap.classList.add('is-in');
+  const card = wrap.querySelector<HTMLElement>('.fc-card'), stage = wrap.querySelector<HTMLElement>('.fc-stage');
+  stage?.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, delay: 90, easing: SPRING, fill: 'both' });
+  return card?.animate([{ transform: 'scale(.5, .28)', opacity: 0 }, { transform: 'scale(.5, .28)', opacity: 1, offset: 0.12 }, { transform: 'scale(1)', opacity: 1 }], { duration: 440, easing: SPRING, fill: 'forwards' }).finished.catch(() => undefined) ?? Promise.resolve();
+}
+function islandOut(wrap: HTMLElement, after: () => void) {
+  const card = wrap.querySelector<HTMLElement>('.fc-card'), stage = wrap.querySelector<HTMLElement>('.fc-stage');
+  stage?.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.7)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+  const a = card?.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.5, .28)', opacity: 1, offset: 0.7 }, { transform: 'scale(.5, .28)', opacity: 0 }], { duration: 340, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+  void (a?.finished ?? Promise.resolve()).catch(() => undefined).then(() => { wrap.remove(); after(); });
+}
+
 /** The island shows even when no face is checked (none registered, no camera): a tick, or just a short look before the keychain. */
 export function islandFlash(kind: 'ok' | 'look'): Promise<void> {
   const wrap = document.createElement('div');
   wrap.className = 'fc-overlay';
   wrap.innerHTML = `<div class="fc-card"><div class="fc-stage">${GLYPH}</div></div>`;
   document.body.appendChild(wrap);
-  requestAnimationFrame(() => wrap.classList.add('is-in'));
+  void islandIn(wrap);
   return new Promise((done) => {
-    window.setTimeout(() => { if (kind === 'ok') wrap.classList.add('is-seen', 'is-ok'); }, 260);
-    window.setTimeout(() => { wrap.classList.remove('is-in'); done(); window.setTimeout(() => wrap.remove(), 400); }, kind === 'ok' ? 620 : 420);
+    window.setTimeout(() => { if (kind === 'ok') wrap.classList.add('is-seen', 'is-ok'); }, 300);
+    window.setTimeout(() => { islandOut(wrap, () => undefined); done(); }, kind === 'ok' ? 700 : 460);
   });
 }
 
@@ -78,14 +96,13 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
   wrap.className = 'fc-overlay';
   wrap.innerHTML = `<div class="fc-card"><div class="fc-stage">${GLYPH}<svg class="fc-spin" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="27"/></svg></div></div>`;
   document.body.appendChild(wrap);
-  requestAnimationFrame(() => wrap.classList.add('is-in'));
+  const entered = islandIn(wrap);
   const close = async (ok: boolean) => {
     // the answer goes back as soon as the tick starts; the card finishes its little show and leaves by itself
+    await Promise.race([entered, new Promise((r) => setTimeout(r, 300))]);
     wrap.classList.add(ok ? 'is-ok' : 'is-fail');
-    const leave = (after: number) => window.setTimeout(() => {
-      wrap.classList.remove('is-in');
-      window.setTimeout(() => { wrap.remove(); releaseCameraIfIdle(); }, 400);
-    }, after);
+    if (!ok) wrap.querySelector<HTMLElement>('.fc-stage')?.animate([0, -5, 5, -4, 4, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 340, easing: 'ease-in-out', fill: 'forwards' });
+    const leave = (after: number) => window.setTimeout(() => islandOut(wrap, () => releaseCameraIfIdle()), after);
     if (ok) { leave(260); await new Promise((r) => setTimeout(r, 40)); }
     else { leave(420); await new Promise((r) => setTimeout(r, 720)); }
     return ok;
@@ -106,6 +123,8 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     const looks: number[][] = [];
     // Fast like Face ID: two looks from two different camera frames, sent at once
     const m = await modelsReady;
+    // the first frames of the island run before the face models start working
+    await Promise.race([entered, new Promise((r) => setTimeout(r, 180))]);
     let lastFrame = -1;
     const doSend = (s: number[][]) => (send ? send(s) : api('/api/auth/face-renew', { method: 'POST', body: { samples: s }, stepUp: false }).then(() => true, () => false));
     while (performance.now() - t0 < 6000 && looks.length < 2) {

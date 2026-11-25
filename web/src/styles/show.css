@@ -3301,14 +3301,8 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
    move (the graphics layer does them, so they stay smooth while the face is being read); nothing else dims */
 .fc-overlay { position: fixed; inset: 0; z-index: 4000; pointer-events: none; }
 .fc-card { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); width: 124px; height: 124px; margin-left: -62px; border-radius: 38px; display: grid; place-items: center;
-  background: #000; transform-origin: 50% 0; transform: translate3d(0, 0, 0) scale(.5, .3); opacity: 0; will-change: transform, opacity; backface-visibility: hidden;
-  transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .18s ease .14s; }
-.fc-overlay.is-in .fc-card { transform: translate3d(0, 0, 0) scale(1); opacity: 1; transition: transform .5s cubic-bezier(.2, 1.2, .35, 1), opacity .1s ease; }
-.fc-overlay .fc-stage { opacity: 0; transform: translate3d(0, 0, 0) scale(.7); will-change: transform, opacity; transition: opacity .1s ease, transform .3s cubic-bezier(.32, .72, 0, 1); }
-.fc-overlay.is-in .fc-stage { opacity: 1; transform: translate3d(0, 0, 0) scale(1); transition: opacity .2s ease .12s, transform .45s cubic-bezier(.2, 1.2, .35, 1) .06s; }
-/* while looking: the whole symbol breathes (an HTML layer, so it stays smooth), not the lines inside it */
-.fc-overlay.is-in:not(.is-seen):not(.is-ok) .fc-stage { animation: fcStage 1.6s cubic-bezier(.45, 0, .55, 1) .5s infinite; }
-@keyframes fcStage { 50% { transform: translate3d(0, 0, 0) scale(.93); opacity: .7; } }
+  background: #000; transform-origin: 50% 0; transform: scale(.5, .28); opacity: 0; will-change: transform, opacity; backface-visibility: hidden; }
+.fc-overlay .fc-stage { opacity: 0; will-change: transform, opacity; }
 .fc-glyph { width: 96px; height: 96px; overflow: visible; }
 .fc-glyph path, .fc-glyph line, .fc-glyph circle { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s ease, opacity .3s ease; }
 .fc-glyph .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; transition: transform .3s cubic-bezier(.32, .72, 0, 1); }
@@ -3327,7 +3321,6 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .fc-overlay.is-ok .fc-glyph .fc-tick { opacity: 1; animation: fcTick .2s cubic-bezier(.65, 0, .35, 1) forwards; }
 /* not me: red, a short shake */
 .fc-overlay.is-fail .fc-glyph path, .fc-overlay.is-fail .fc-glyph line { stroke: #ff453a; }
-.fc-overlay.is-fail .fc-stage { animation: faceidShake .34s cubic-bezier(.36, .07, .19, .97); }
 @keyframes fcTick { to { stroke-dashoffset: 0; } }
 @keyframes fcBreathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.94); opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .fc-glyph *, .fc-card { animation: none !important; transition: none !important; } }
@@ -3433,7 +3426,7 @@ html body .faceid-wrap:has(.faceid.is-scanning) { animation: faceidBreath 1.4s e
 .fc-spin circle { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1.5 7.5; }
 .fc-overlay.is-seen .fc-spin, .fc-overlay.is-ok .fc-spin { opacity: 0; }
 .fc-glyph .faceid-frame { animation: none !important; }
-.fc-overlay:not(.is-seen):not(.is-ok) .fc-stage { animation: faceidBreath 1.4s ease-in-out infinite; will-change: transform; }
+
 
 /* Study log: the day's sittings */
 .sl-list { display: grid; padding: 0 12px 12px; gap: 8px; }
