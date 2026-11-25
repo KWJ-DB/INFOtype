@@ -3300,7 +3300,7 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .fc-overlay { position: fixed; inset: 0; z-index: 4000; display: grid; place-items: center; background: rgba(0, 0, 0, 0); transition: background .2s ease; pointer-events: auto; }
 .fc-overlay.is-in { background: rgba(0, 0, 0, .25); }
 .fc-card { width: 168px; height: 168px; border-radius: 40px; display: grid; place-items: center; background: rgba(28, 28, 30, .86); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px);
-  box-shadow: 0 20px 60px -20px rgba(0, 0, 0, .6); transform: scale(.86); opacity: 0; transition: transform .28s cubic-bezier(.2, .9, .3, 1.2), opacity .2s ease; }
+  box-shadow: 0 20px 60px -20px rgba(0, 0, 0, .6); transform: scale(.95); opacity: 0; transition: transform .3s cubic-bezier(.16, 1, .3, 1), opacity .2s ease; }
 .fc-overlay.is-in .fc-card { transform: scale(1); opacity: 1; }
 .fc-glyph { width: 96px; height: 96px; overflow: visible; }
 .fc-glyph path, .fc-glyph line, .fc-glyph circle { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .25s ease, opacity .25s ease; }
@@ -3314,7 +3314,7 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .fc-overlay.is-ok .fc-glyph .faceid-frame path { stroke: #34c759; }
 .fc-overlay.is-ok .fc-glyph .fc-face, .fc-overlay.is-ok .fc-glyph .faceid-ring { opacity: 0; }
 .fc-overlay.is-ok .fc-glyph .fc-tick { opacity: 1; animation: fcTick .35s ease forwards; }
-.fc-overlay.is-fail .fc-card { animation: faceidShake .35s ease-in-out; }
+.fc-overlay.is-fail .fc-card { animation: faceidShake .32s cubic-bezier(.36, .07, .19, .97); }
 @keyframes fcTick { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .fc-glyph *, .fc-card { animation: none !important; transition: none !important; } }
 
@@ -3331,10 +3331,10 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 @keyframes feTick { to { stroke-dashoffset: 0; } }
 
 /* Moment confirmation (start, done, submit...): a black card with a green tick, like the face check */
-.done-pop { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; background: rgba(0, 0, 0, .18); animation: donePopDim .2s ease both; }
+.done-pop { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; background: rgba(0, 0, 0, .12); animation: donePopDim .2s ease both; }
 .done-pop__card { min-width: 200px; max-width: min(320px, calc(100vw - 48px)); padding: 26px 24px 22px; border-radius: 34px; display: grid; justify-items: center; gap: 6px; text-align: center;
   background: rgba(28, 28, 30, .9); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); color: #fff;
-  box-shadow: 0 24px 70px -24px rgba(0, 0, 0, .7); animation: donePopIn .32s cubic-bezier(.2, .9, .3, 1.2) both; }
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .6); animation: donePopIn .28s cubic-bezier(.16, 1, .3, 1) both; }
 /* each moment its own colour */
 .done-pop { --pc: #34c759; --pc-ring: rgba(52, 199, 89, .26); }
 .done-pop.is-start { --pc: #0a84ff; --pc-ring: rgba(10, 132, 255, .28); }
@@ -3344,21 +3344,17 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .done-pop.is-pack { --pc: #ffd60a; --pc-ring: rgba(255, 214, 10, .26); }
 .done-pop.is-submit { --pc: #64d2ff; --pc-ring: rgba(100, 210, 255, .26); }
 .done-pop.is-login { --pc: #0a84ff; --pc-ring: rgba(10, 132, 255, .28); }
-.done-pop__glyph { width: 96px; height: 96px; margin-bottom: 6px; overflow: visible; }
-.pg-ring { fill: none; stroke: var(--pc-ring); stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .45s cubic-bezier(.65, 0, .35, 1) forwards; }
-.pg-draw { fill: none; stroke: var(--pc); stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .45s .18s cubic-bezier(.65, 0, .35, 1) forwards; }
-.pg-late { animation-delay: .5s; }
-.pg-fill { animation: donePopTick .4s .18s cubic-bezier(.65, 0, .35, 1) forwards, pgFill .25s .55s ease forwards; }
-@keyframes pgFill { to { fill: var(--pc); } }
-.done-pop.is-start .done-pop__glyph { animation: pgPulse 1.4s .7s ease-in-out infinite; }
-.done-pop.is-submit .done-pop__glyph { animation: pgFly .5s .75s cubic-bezier(.3, .7, .3, 1) both; }
-.done-pop.is-done .done-pop__glyph, .done-pop.is-homework .done-pop__glyph { animation: pgPop .35s .6s cubic-bezier(.2, .9, .3, 1.4) both; }
-@keyframes pgPulse { 50% { transform: scale(1.06); } }
-@keyframes pgFly { 40% { transform: translate(4px, -4px); } 100% { transform: none; } }
-@keyframes pgPop { 50% { transform: scale(1.1); } }
-.done-pop__label { font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
-.done-pop__title { margin: 0; font-size: 14px; color: rgba(255, 255, 255, .65); line-height: 1.35; overflow-wrap: anywhere; }
-@keyframes donePopIn { from { transform: scale(.82); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.done-pop__glyph { width: 84px; height: 84px; margin-bottom: 8px; overflow: visible; animation: pgIn .42s .06s cubic-bezier(.16, 1, .3, 1) both; }
+/* quiet and quick: a tinted disc, the symbol settles in from slightly small and soft; only a tick draws */
+.pg-ring { fill: var(--pc-ring); stroke: none; }
+.pg-draw { fill: none; stroke: var(--pc); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.pg-fill { fill: var(--pc); }
+.done-pop.is-done .pg-draw, .done-pop.is-homework .pg-badge { stroke-dasharray: 1; stroke-dashoffset: 1; animation: donePopTick .3s .16s cubic-bezier(.65, 0, .35, 1) forwards; }
+@keyframes pgIn { from { transform: scale(.72); opacity: 0; filter: blur(6px); } to { transform: none; opacity: 1; filter: none; } }
+.done-pop__label { font-size: 17px; font-weight: 600; letter-spacing: -.02em; animation: pgText .36s .12s cubic-bezier(.16, 1, .3, 1) both; }
+.done-pop__title { margin: 0; font-size: 13px; color: rgba(255, 255, 255, .6); line-height: 1.35; overflow-wrap: anywhere; animation: pgText .36s .16s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes pgText { from { opacity: 0; transform: translateY(4px); } }
+@keyframes donePopIn { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes donePopDim { from { background: rgba(0, 0, 0, 0); } }
 @keyframes donePopTick { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .done-pop, .done-pop__card, .done-pop__glyph, .pg-ring, .pg-draw { animation: none !important; stroke-dashoffset: 0; } }

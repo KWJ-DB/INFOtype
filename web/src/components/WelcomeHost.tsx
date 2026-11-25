@@ -34,7 +34,7 @@ export function WelcomeHost() {
       <div className="done-pop__card">
         <PopGlyph kind="login" />
         <b className="done-pop__label">{w.name ? `${w.name}님, 어서 와요` : '어서 와요'}</b>
-        <p className="done-pop__title">패스키로 로그인했어요</p>
+        <p className="done-pop__title">로그인했어요</p>
       </div>
     </div>
   );
