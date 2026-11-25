@@ -35,7 +35,7 @@ export default function Supplies() {
     queryKey: ['supply-picks'],
     queryFn: async () => {
       const [m, f] = await Promise.all([get<{ id: string; title: string; code: string; subject: string }[]>('/api/materials'), get<{ id: string; name: string; code: string; subject: string }[]>('/api/materials/folders')]);
-      return [...f.map((x): Pick => ({ id: 'f:' + x.id, title: x.name, sub: ['파일철', x.subject].filter(Boolean).join(' · '), kind: 'folder' })), ...m.map((x): Pick => ({ id: 'm:' + x.id, title: x.title, sub: [x.subject, x.code].filter(Boolean).join(' · '), kind: 'material' }))];
+      return [...f.map((x): Pick => ({ id: 'f:' + x.id, title: x.name, sub: ['L자파일', x.subject].filter(Boolean).join(' · '), kind: 'folder' })), ...m.map((x): Pick => ({ id: 'm:' + x.id, title: x.title, sub: [x.subject, x.code].filter(Boolean).join(' · '), kind: 'material' }))];
     },
   });
   const shown = useMemo(() => (picks ?? []).filter((p) => !q.trim() || (p.title + p.sub).toLowerCase().includes(q.trim().toLowerCase())), [picks, q]);

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useNav } from '../components/Shell';
-import { setHiddenNav, useHiddenNav } from '../lib/navPrefs';
+import { CORE_NAV, setHiddenNav, setShownNav, useHiddenNav, useShownNav } from '../lib/navPrefs';
 import { isTouch } from '../lib/device';
 import { Link, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -225,7 +225,7 @@ function Tools() {
       <Section title="시간표">
         <div className="tool-grid">{row('/schedule/timetable', '고정 시간표')}{row('/schedule/recurring', '반복 일정')}</div>
       </Section>
-      <Section title="파일철 도구">
+      <Section title="L자파일 도구">
         <div className="tool-grid">
           {row('/materials?open=labels', '등록된 라벨 인쇄')}
           {row('/materials?open=pool', '빈 바코드 미리 출력')}
@@ -728,6 +728,9 @@ function Devices() {
 function MenuPrefs() {
   const nav = useNav();
   const hidden = useHiddenNav();
+  const shown = useShownNav();
+  const usage = useQuery({ queryKey: ['me', 'usage'], queryFn: () => get<Record<string, number>>('/api/me/usage'), staleTime: 5 * 60_000 });
+  const isOn = (to: string) => !hidden.includes(to) && (!usage.data || CORE_NAV.includes(to) || shown.includes(to) || (usage.data[to] ?? 1) > 0);
   return (
     <section className="panel panel-pad stack" style={{ marginTop: 16 }}>
       <h2>메뉴</h2>
@@ -736,10 +739,13 @@ function MenuPrefs() {
           <span className="small muted">{g.group}</span>
           <div className="row-wrap">
             {g.items.map((i) => {
-              const on = !hidden.includes(i.to);
+              const on = isOn(i.to);
               return (
                 <button key={i.to} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={i.to === '/'}
-                  onClick={() => setHiddenNav(on ? [...hidden, i.to] : hidden.filter((x) => x !== i.to))}>
+                  onClick={() => {
+                    if (on) { setHiddenNav([...hidden, i.to]); setShownNav(shown.filter((x) => x !== i.to)); }
+                    else { setHiddenNav(hidden.filter((x) => x !== i.to)); setShownNav([...shown, i.to]); }
+                  }}>
                   {i.label}
                 </button>
               );

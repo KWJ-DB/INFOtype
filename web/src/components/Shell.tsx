@@ -1,5 +1,5 @@
 import { forwardRef, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useHiddenNav } from '../lib/navPrefs';
+import { CORE_NAV, useHiddenNav, useShownNav } from '../lib/navPrefs';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -67,7 +67,11 @@ export function useNav(): { group: string; items: NavItem[] }[] {
 export function useVisibleNav() {
   const nav = useNav();
   const hidden = useHiddenNav();
-  return nav.map((g) => ({ ...g, items: g.items.filter((i) => i.to === '/' || !hidden.includes(i.to)) })).filter((g) => g.items.length);
+  const shown = useShownNav();
+  // menus never used stay out (they come back once used, or when turned on in settings)
+  const usage = useQuery({ queryKey: ['me', 'usage'], queryFn: () => get<Record<string, number>>('/api/me/usage'), staleTime: 5 * 60_000 });
+  const used = (to: string) => !usage.data || CORE_NAV.includes(to) || shown.includes(to) || (usage.data[to] ?? 1) > 0;
+  return nav.map((g) => ({ ...g, items: g.items.filter((i) => i.to === '/' || (!hidden.includes(i.to) && used(i.to))) })).filter((g) => g.items.length);
 }
 
 /** The projects as pages under "프로젝트", like a page tree: one tap to any of them. */

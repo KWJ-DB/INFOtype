@@ -178,4 +178,27 @@ router.get('/dashboard', async (req, res) => {
   res.json({ today, monday, sunday, todayTasks, overdue, upcoming, projects, memos, weekChanges, counts, recentFiles });
 });
 
+/** How much of each part of the site I have used (row counts): menus I never used stay out of the way. */
+router.get('/me/usage', async (req, res) => {
+  const row = /** @type {Record<string, number>} */ (await one(`SELECT
+    (SELECT count(*)::int FROM daily_notes WHERE user_id=$1) AS planner,
+    (SELECT count(*)::int FROM study_sessions WHERE user_id=$1) AS study,
+    (SELECT count(*)::int FROM materials WHERE user_id=$1) AS materials,
+    (SELECT count(*)::int FROM lectures WHERE user_id=$1) AS lectures,
+    (SELECT count(*)::int FROM mock_exam_records WHERE user_id=$1) AS mock,
+    (SELECT count(*)::int FROM assessments WHERE user_id=$1) AS assessments,
+    (SELECT count(*)::int FROM grades WHERE user_id=$1) + (SELECT count(*)::int FROM gradebooks WHERE user_id=$1) AS grades,
+    (SELECT count(*)::int FROM supplies WHERE user_id=$1) AS supplies,
+    (SELECT count(*)::int FROM projects WHERE user_id=$1) AS projects,
+    (SELECT count(*)::int FROM memos WHERE user_id=$1) AS memos,
+    (SELECT count(*)::int FROM files WHERE user_id=$1) AS files,
+    (SELECT count(*)::int FROM integrations WHERE user_id=$1 AND provider IN ('gmail','icloud_mail','imap','outlook')) AS mail,
+    (SELECT count(*)::int FROM habits WHERE user_id=$1) AS habits`, [req.session.userId]));
+  res.json({
+    '/planner': row.planner, '/study': row.study, '/materials': row.materials, '/lectures': row.lectures, '/mock-exams': row.mock,
+    '/assessments': row.assessments, '/grades': row.grades, '/supplies': row.supplies, '/projects': row.projects, '/memos': row.memos,
+    '/files': row.files, '/mail': row.mail, '/habits': row.habits,
+  });
+});
+
 export default router;

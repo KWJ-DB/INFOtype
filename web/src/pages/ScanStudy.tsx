@@ -322,7 +322,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   async function onCode(code: string, viaCamera: boolean, skipSupply = false, known?: Resolved | null) {
     if (studyLock.current || visibleActive) { setScanKey((k) => k + 1); return; }
     if (!skipSupply && isMoveNight() && await askNight(code)) return;
-    // One request answers everything (준비물, 파일철, 자료, 숙제) and, when nothing needs asking, starts at once.
+    // One request answers everything (준비물, L자파일, 자료, 숙제) and, when nothing needs asking, starts at once.
     // A scan with the camera goes straight into studying once the homework for the class is entered.
     const autostart = viaCamera;
     let r: Resolved | null = known ?? null;
@@ -392,7 +392,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
             <span className="supply-hero__ic"><Backpack /></span>
             <span className="supply-hero__day">{dayLabel(supply.s.day)} 준비물</span>
             <b className="supply-hero__title">{supply.s.title}</b>
-            <span className="supply-hero__meta">{supply.s.total && supply.s.total > 1 ? `${supply.s.supply} · 자료 ${supply.s.done ?? 0}/${supply.s.total} 챙김` : `${supply.s.kind === 'folder' ? '파일철' : '자료함'}${supply.s.subject ? ` · ${supply.s.subject}` : ''}`}</span>
+            <span className="supply-hero__meta">{supply.s.total && supply.s.total > 1 ? `${supply.s.supply} · 자료 ${supply.s.done ?? 0}/${supply.s.total} 챙김` : `${supply.s.kind === 'folder' ? 'L자파일' : '자료함'}${supply.s.subject ? ` · ${supply.s.subject}` : ''}`}</span>
           </div>
           <div className="supply-move" aria-label="위치가 바뀌어요">
             <span className="supply-move__from"><small>지금</small><b>{supply.s.location || '자리 미정'}</b></span>
@@ -442,7 +442,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
   const palette: Record<string, string> = { blue: '#4387db', red: '#df6262', orange: '#e18b3b', yellow: '#c9a52c', green: '#39a477', purple: '#9870c9', gray: '#87909e' };
   return (
     <div className="scan-card scan-folder-view">
-      <div className="scan-result-kicker"><span className="scan-result-check"><Check size={13} strokeWidth={3} /></span> 파일철 QR 스캔 완료 <span className="scan-result-code">{folder.code}</span></div>
+      <div className="scan-result-kicker"><span className="scan-result-check"><Check size={13} strokeWidth={3} /></span> L자파일 QR 스캔 완료 <span className="scan-result-code">{folder.code}</span></div>
       <div className="scan-folder-cover" style={{ '--folder-color': palette[folder.color] || palette.gray } as React.CSSProperties}>
         <div className="scan-folder-cover-top"><span>INFOTYPE · MY MATERIALS</span><span className="scan-folder-chip">L-FILE</span></div>
         <div className="scan-folder-cover-main"><span className="scan-folder-subject">{folder.subject || '개인 자료 보관함'}</span><h2>{folder.name}</h2><p>{folder.location ? `보관 위치 · ${folder.location}` : '한곳에 모아 둔 나의 자료'}</p></div>
@@ -451,7 +451,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
       {folder.note && <p className="scan-folder-note">{folder.note}</p>}
       <div className="scan-folder-section-head"><div><small>INSIDE THIS FILE</small><h3>파일 속 자료</h3></div><span>{items?.length ?? 0}개</span></div>
       {isLoading ? <Skeleton h={90} /> : !items?.length ? (
-        <p className="small muted">아직 이 파일철에 넣은 자료가 없어요.</p>
+        <p className="small muted">아직 이 L자파일에 넣은 자료가 없어요.</p>
       ) : (
         <div className="scan-folder-items">
           {items.map((item) => <button type="button" className="scan-folder-item" key={item.id} onClick={() => onSelect(item)}>
@@ -481,7 +481,7 @@ function Ready({ item, viaCamera, onStart, onBack }: { item: Material; viaCamera
           <b>{item.title}</b><small>{[item.location && item.location, statusLabel(item)].filter(Boolean).join(' · ')}</small>
         </div>
       </div>
-      {!!item.folder_names?.length && <div className="scan-result-folder"><FolderOpen size={16} /><span><small>보관 중인 파일철</small><b>{item.folder_names.join(' · ')}</b></span></div>}
+      {!!item.folder_names?.length && <div className="scan-result-folder"><FolderOpen size={16} /><span><small>보관 중인 L자파일</small><b>{item.folder_names.join(' · ')}</b></span></div>}
       {isBook ? (
         <div className="scan-big">
           <span>여기까지 했어요</span>

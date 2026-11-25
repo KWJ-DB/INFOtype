@@ -165,7 +165,7 @@ function WeekView() {
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--blue)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 바뀐 일정 추가</button>
           <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 인쇄</button>
-          <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 할 일 넣기</button>
+          <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 빈 시간에 넣기</button>
         </div>
       </div>
       <div className="between week-legend" style={{ flexWrap: 'wrap' }}>
@@ -176,7 +176,7 @@ function WeekView() {
           <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간</span>
           <span className="faint">할 일·변동·식사·귀가는 끌어서 옮겨요 (폰은 꾹 누른 뒤)</span>
         </div>
-        <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 다른 캘린더도</label>
+        <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 캘린더 일정 보기</label>
       </div>
 
       <section className="week-print-only" aria-hidden="true">

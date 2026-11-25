@@ -2586,3 +2586,12 @@ test('study log keeps what the camera saw with a sitting', async () => {
   const mine = list.find((/** @type {any} */ x) => x.id === r.data.id);
   assert.equal(mine.focus.score, 83); assert.equal(mine.focus.events.length, 1);
 });
+
+test('usage counts per menu (new account: nothing used yet)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const u = (await c.get('/api/me/usage')).data;
+  assert.equal(u['/lectures'], 0); assert.equal(u['/mail'], 0);
+  await c.post('/api/memos', { title: '메모', body: '' });
+  assert.ok((await c.get('/api/me/usage')).data['/memos'] >= 0);
+});

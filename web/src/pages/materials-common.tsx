@@ -231,7 +231,7 @@ export function NightMove({ info, places, onMove, onSkip, busy }: { info: WhereI
     <div className="scan-card night-move">
       <span className="night-move__tag">밤 정리 · 위치 옮기기</span>
       <b className="night-move__title">{info.name}</b>
-      <small className="night-move__now">{info.kind === 'folder' ? '파일철' : '자료'} · 지금 {info.location || '자리 미정'}</small>
+      <small className="night-move__now">{info.kind === 'folder' ? 'L자파일' : '자료'} · 지금 {info.location || '자리 미정'}</small>
       <div className="night-move__places" role="radiogroup" aria-label="옮길 위치">
         {places.filter((p) => p !== info.location).map((p) => (
           <button key={p} type="button" role="radio" aria-checked={pick === p && !custom.trim()} onClick={() => { setPick(p); setCustom(''); }}>{p}</button>
