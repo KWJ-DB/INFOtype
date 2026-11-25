@@ -5,6 +5,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { scanBurst } from '../components/ScanBurst';
 import { get, post } from '../lib/api';
+import { confirmMe } from '../lib/confirmMe';
+import { sittingFocus } from '../lib/studyWatch';
 import { Dialog, Field, useAction } from '../components/ui';
 
 /*
@@ -146,7 +148,12 @@ export function FinishDialog({ active, minutes, onClose }: { active: Active; min
     void finish(body);
   }
   async function finish(body: { page_to?: number; done?: boolean }) {
-    const r = await run(() => post<{ minutes: number; done: boolean; homework?: { title: string; count: number } | null }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined }), `${minutes}분 기록했어요.`);
+    // handing in: it must be me (face, or the keychain)
+    const me = await confirmMe();
+    if (!me.ok) { void run(async () => { throw new Error(me.reason); }); return; }
+    const focus = sittingFocus.get(active.id);
+    const r = await run(() => post<{ minutes: number; done: boolean; homework?: { title: string; count: number } | null }>(`/api/materials/sessions/${active.id}/finish`, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined, focus }), `${minutes}분 기록했어요.`);
+    if (r) sittingFocus.delete(active.id);
     if (r) {
       for (const k of ['material-active', 'materials', 'materials-today', 'material-units', 'material-insight', 'material-days', 'material-tasks', 'tasks', 'study', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
       const homeworkCompleted = Boolean(r.homework);

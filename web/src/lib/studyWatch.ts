@@ -4,7 +4,7 @@
  * Head bowed over a book often hides the face, so a person still seen in the frame counts as there.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FaceLandmarker, HandLandmarker, ObjectDetector } from '@mediapipe/tasks-vision';
+import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
 
 export type WatchState = 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'away' | 'drowsy' | 'asleep' | 'phone' | 'looking' | 'other' | 'stranger' | 'error' | 'denied' | 'nocam' | 'stuck';
 export type WatchStats = {
@@ -24,7 +24,7 @@ const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, p
 const T = { away: 2, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 0.8, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1 };
 
 type Conn = { start: number; end: number }[];
-let models: Promise<{ face: FaceLandmarker; obj: ObjectDetector | null; hands: HandLandmarker | null; lines: Conn[]; irises: Conn[]; delegate: string }> | null = null;
+let models: Promise<{ face: FaceLandmarker; obj: ObjectFinder | null; hands: HandLandmarker | null; lines: Conn[]; irises: Conn[]; delegate: string }> | null = null;
 export function loadModels() {
   if (!models) {
     models = (async () => {
@@ -38,13 +38,8 @@ export function loadModels() {
       });
       let delegate = 'GPU';
       const face = await make('GPU').catch(() => { delegate = 'CPU'; return make('CPU'); });
-      const obj = await v.ObjectDetector.createFromOptions(files, {
-        baseOptions: { modelAssetPath: '/vision/efficientdet_lite2.tflite', delegate: 'GPU' },
-        runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 8, categoryAllowlist: ['person', 'cell phone', 'remote'],
-      }).catch(() => v.ObjectDetector.createFromOptions(files, {
-        baseOptions: { modelAssetPath: '/vision/efficientdet_lite2.tflite', delegate: 'CPU' },
-        runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 8, categoryAllowlist: ['person', 'cell phone', 'remote'],
-      })).catch(() => null);
+      // the phone finder runs in its own worker on the processor (it finds nothing on the graphics chip)
+      const obj = objectFinder();
       // hands: a phone held in front (thumb scrolling with the hand still, or both hands together holding something)
       const hands = await v.HandLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vision/hand_landmarker.task', delegate: 'GPU' }, runningMode: 'IMAGE', numHands: 2,
@@ -52,7 +47,6 @@ export function loadModels() {
       }).catch(() => null);
       const F = v.FaceLandmarker;
       const lines = [F.FACE_LANDMARKS_FACE_OVAL, F.FACE_LANDMARKS_LEFT_EYE, F.FACE_LANDMARKS_RIGHT_EYE, F.FACE_LANDMARKS_LEFT_EYEBROW, F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_LIPS];
-      objModel = obj;
       return { face, obj, hands, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS], delegate };
     })();
     models.catch(() => { models = null; });
@@ -70,9 +64,24 @@ type Region = { x: number; y: number; w: number; h: number };
 type Track = { roi: Region | null; miss: number; scan: number; n: number; seeds: Region[]; seedAt: number; last: { x: number; y: number } | null };
 const tracks = new WeakMap<HTMLVideoElement, Track>();
 const fcan = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-const ocan = typeof document !== 'undefined' ? document.createElement('canvas') : null;
 type FaceResult = ReturnType<FaceLandmarker['detect']>;
-let objModel: ObjectDetector | null = null;
+type Found = { name: string; score: number; area: number }[];
+type ObjectFinder = { busy: () => boolean; find: (bmp: ImageBitmap) => Promise<Found> };
+let finder: ObjectFinder | null = null;
+function objectFinder(): ObjectFinder | null {
+  if (finder) return finder;
+  try {
+    const w = new Worker(new URL('./objectWorker.ts', import.meta.url));
+    let seq = 0, pending = 0;
+    const waits = new Map<number, (f: Found) => void>();
+    w.onmessage = (e: MessageEvent<{ id: number; out: Found }>) => { pending = Math.max(0, pending - 1); waits.get(e.data.id)?.(e.data.out); waits.delete(e.data.id); };
+    finder = {
+      busy: () => pending > 0,
+      find: (bmp) => new Promise<Found>((res) => { const id = ++seq; pending++; waits.set(id, res); w.postMessage({ id, bmp }, [bmp]); }),
+    };
+    return finder;
+  } catch { return null; }
+}
 /** Search pieces: the whole picture, then halves and smaller pieces (a far face is a large part of a small piece). */
 function searchTiles(W: number, H: number): Region[] {
   const out: Region[] = [{ x: 0, y: 0, w: W, h: H }];
@@ -107,20 +116,6 @@ export function detectFace(face: FaceLandmarker, video: HTMLVideoElement): FaceR
   if (t.roi && t.miss === 0) got = read(t.roi);
   if (!got) {
     // lost: where a person was seen first, then the pieces in turn (two a frame, so it is found again quickly)
-    if (objModel && ocan && (!t.seeds.length || performance.now() - t.seedAt > 1500) && t.miss % 4 === 0) {
-      t.seedAt = performance.now(); t.seeds = [];
-      try {
-        ocan.width = 512; ocan.height = Math.round(512 * H / W);
-        ocan.getContext('2d')?.drawImage(video, 0, 0, ocan.width, ocan.height);
-        const k = W / 512;
-        for (const d of objModel.detect(ocan).detections ?? []) {
-          const bb = d.boundingBox; if (!bb || d.categories?.[0]?.categoryName !== 'person') continue;
-          const s = Math.min(H, Math.max(bb.width * k * 0.9, 120));
-          const cx = (bb.originX + bb.width / 2) * k, top = bb.originY * k;
-          t.seeds.push({ x: Math.max(0, Math.min(W - s, cx - s / 2)), y: Math.max(0, Math.min(H - s, top - s * 0.1)), w: s, h: s });
-        }
-      } catch { /* no seeds */ }
-    }
     // the few pieces around where the face was last come first (it usually comes back close by), then all in turn
     const L0 = t.last;
     const close = L0 ? tiles.slice(1).sort((a, b) => Math.hypot(a.x + a.w / 2 - L0.x, a.y + a.h / 2 - L0.y) - Math.hypot(b.x + b.w / 2 - L0.x, b.y + b.h / 2 - L0.y)).slice(0, 3) : [];
@@ -200,6 +195,8 @@ export function primeWatch() {
   void import('./faceId').then((f) => f.preloadFaceId()).catch(() => undefined);
 }
 /** A pad or a computer (a phone lies face down instead of being watched). */
+/** What the camera saw during a scan sitting, kept until that sitting is handed in (wherever it is finished). */
+export const sittingFocus = new Map<string, WatchReport>();
 export const watchesHere = () => typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
 
 /**
@@ -342,14 +339,12 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     let lastTick = performance.now(), lastObj = 0, lastFaceRun = 0;
     let smooth: { yaw: number; pitch: number } | null = null, smoothAt = 0;
     const runs: number[] = [];
-    const crop = document.createElement('canvas');
-    const cctx = crop.getContext('2d', { willReadFrequently: false });
     let pass = 0;
     // hands: recent thumb positions (against the hand) and wrist positions, per hand
     const handHist: Record<string, { t: number; tx: number; ty: number; wx: number; wy: number; s: number }[]> = {};
     let lastHands = 0, handPhoneSince = 0, handCue = '';
     const hcan = document.createElement('canvas');
-    let face: FaceLandmarker | null = null, obj: ObjectDetector | null = null, hands: HandLandmarker | null = null;
+    let face: FaceLandmarker | null = null, obj: ObjectFinder | null = null, hands: HandLandmarker | null = null;
 
     // a new state must hold for a moment before it shows, so one odd frame does not flip it back and forth
     let cand: WatchState | null = null, candSince = 0;
@@ -429,7 +424,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       try { res = detectFace(face, video); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > 400) {
+      if (obj && !obj.busy() && now - lastObj > 350) {
         lastObj = now;
         try {
           const W = video.videoWidth || 640, H = video.videoHeight || 480;
@@ -446,21 +441,19 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           } else if (step === 3) { sy = H * 0.35; sw = W * 0.6; sh = H * 0.65; }
           else if (step === 5) { sx = W * 0.4; sy = H * 0.35; sw = W * 0.6; sh = H * 0.65; }
           const half = sw < W;
-          crop.width = 512; crop.height = Math.round(512 * sh / sw);
-          cctx?.drawImage(video, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
-          const d = obj.detect(crop);
-          let best = 0;
-          for (const det of d.detections ?? []) {
-            const c = det.categories?.[0];
-            const bb = det.boundingBox;
-            if (!c || !bb) continue;
-            const big = (bb.width * bb.height) / (crop.width * crop.height);
-            // someone sitting right in front (not a far-off shape in the room)
-            if (c.categoryName === 'person' && c.score > 0.5 && big > (half ? 0.2 : 0.12)) lastPerson = now;
-            if ((c.categoryName === 'cell phone' || c.categoryName === 'remote') && c.score > best) best = c.score;
-          }
-          if (best > 0.32 || (best > 0.2 && now - lastPhone < 2500)) { phoneHits.push(now, ...(best > 0.32 ? [now] : [])); lastPhone = now; }
-          phoneHits = phoneHits.filter((t) => now - t < 3000);
+          const k = 512 / Math.max(sw, sh);
+          void createImageBitmap(video, Math.round(sx), Math.round(sy), Math.round(sw), Math.round(sh), { resizeWidth: Math.round(sw * k), resizeHeight: Math.round(sh * k) })
+            .then((bmp) => obj!.find(bmp)).then((found) => {
+              const t = performance.now();
+              let best = 0;
+              for (const f of found) {
+                // someone sitting right in front (not a far-off shape in the room)
+                if (f.name === 'person' && f.score > 0.5 && f.area > (half ? 0.2 : 0.12)) lastPerson = t;
+                if (f.name === 'cell phone' && f.score > best) best = f.score;
+              }
+              if (best > 0.3 || (best > 0.2 && t - lastPhone < 2500)) { phoneHits.push(t, ...(best > 0.3 ? [t] : [])); lastPhone = t; }
+              phoneHits = phoneHits.filter((x) => t - x < 3000);
+            }).catch(() => undefined);
         } catch { /* skip */ }
       }
       // hands about five times a second, in front of and under the face (where a phone is held)

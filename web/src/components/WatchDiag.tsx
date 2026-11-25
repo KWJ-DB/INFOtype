@@ -14,7 +14,6 @@ export function WatchDiag({ onClose }: { onClose: () => void }) {
     video.muted = true; video.playsInline = true; video.autoplay = true; video.setAttribute('playsinline', '');
     Object.assign(video.style, { position: 'fixed', width: '4px', height: '3px', opacity: '0.01', right: '0', bottom: '0', zIndex: '-1', pointerEvents: 'none' });
     document.body.appendChild(video);
-    const crop = document.createElement('canvas');
     (async () => {
       try {
         const [st, m] = await Promise.all([openCamera(), loadModels()]);
@@ -27,13 +26,13 @@ export function WatchDiag({ onClose }: { onClose: () => void }) {
           const res = detectFace(m.face, video);
           const ms = performance.now() - t0;
           times.push(t0); while (times.length && t0 - times[0] > 1000) times.shift();
-          if (m.obj && t0 - lastObj > 600) {
+          if (m.obj && !m.obj.busy() && t0 - lastObj > 600) {
             lastObj = t0;
-            crop.width = 512; crop.height = Math.round(512 * video.videoHeight / (video.videoWidth || 1));
-            crop.getContext('2d')?.drawImage(video, 0, 0, crop.width, crop.height);
-            const d = m.obj.detect(crop);
-            phone = Math.max(0, ...(d.detections ?? []).filter((x) => ['cell phone', 'remote'].includes(x.categories?.[0]?.categoryName ?? '')).map((x) => x.categories[0].score));
-            person = Math.max(0, ...(d.detections ?? []).filter((x) => x.categories?.[0]?.categoryName === 'person').map((x) => x.categories[0].score));
+            const W = video.videoWidth || 1, H = video.videoHeight || 1;
+            void createImageBitmap(video, { resizeWidth: 512, resizeHeight: Math.round(512 * H / W) }).then((b) => m.obj!.find(b)).then((found) => {
+              phone = Math.max(0, ...found.filter((x) => x.name === 'cell phone').map((x) => x.score));
+              person = Math.max(0, ...found.filter((x) => x.name === 'person').map((x) => x.score));
+            }).catch(() => undefined);
           }
           if (t0 - lastUi < 200) continue;
           lastUi = t0;

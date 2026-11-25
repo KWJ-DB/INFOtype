@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
 import { pollActive, setPauseNow, togglePauseNow } from '../pages/materials-common';
-import { useStudyWatch, watchesHere } from '../lib/studyWatch';
+import { sittingFocus, useStudyWatch, watchesHere } from '../lib/studyWatch';
 import { WatchPanel } from './WatchPanel';
 import { confirmMe } from '../lib/confirmMe';
 import type { Active } from '../pages/materials-common';
@@ -97,6 +97,8 @@ export function PadTimerHost() {
           });
           return;
         }
+        // the camera's numbers go with the sitting when it is handed in
+        const r = watch.report(); if (r) sittingFocus.set(active.id, r);
         setHidden(active.id);
       }}
     />
