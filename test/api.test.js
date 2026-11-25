@@ -2568,4 +2568,9 @@ test('face: registering and matching (numbers only), a different face does not p
   const other = mine.map((v, i) => v + (i % 3 ? 0.08 : -0.08));
   const bad = await c.post('/api/auth/face-renew', { samples: [other, other] });
   assert.equal(bad.status, 401);
+  // 본인 확인 테스트: my face passes with a high score, someone else does not
+  const me = (await c.post('/api/auth/face-test', { samples: [near(0.006), near(0.012)] })).data;
+  assert.equal(me.match, true); assert.ok(me.score > 80);
+  const them = (await c.post('/api/auth/face-test', { samples: [other, other.map((v) => v + 0.01)] })).data;
+  assert.equal(them.match, false);
 });

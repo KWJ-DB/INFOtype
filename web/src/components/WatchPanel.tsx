@@ -6,7 +6,7 @@ export function WatchPanel({ state, live, onRetry }: { state: WatchState; stats:
   const broken = state === 'error' || state === 'denied' || state === 'nocam' || state === 'stuck';
   const focused = state === 'focus' || state === 'down' || state === 'other';
   const word = broken ? watchLabel[state] : state === 'loading' ? '카메라 켜는 중' : focused ? '집중' : '집중 안 함';
-  const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : state === 'loading' ? 'scan' : 'ok';
+  const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' || state === 'stranger' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : state === 'loading' ? 'scan' : 'ok';
   return (
     <div className={`watch-panel is-${tone}`} role="status" aria-label={word}>
       <div className="watch-tile"><FaceGlyph state={state} live={live} /></div>
@@ -24,7 +24,7 @@ export function WatchPanel({ state, live, onRetry }: { state: WatchState; stats:
 export function FaceGlyph({ state, live }: { state: WatchState; live: WatchLive | null }) {
   const scanning = state === 'loading' || state === 'calibrating';
   const broken = state === 'error' || state === 'denied' || state === 'nocam' || state === 'stuck';
-  const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : scanning ? 'scan' : 'ok';
+  const tone = broken || state === 'away' || state === 'drowsy' || state === 'asleep' || state === 'stranger' ? 'bad' : state === 'phone' || state === 'looking' ? 'warn' : scanning ? 'scan' : 'ok';
   const seen = Boolean(live?.face) || state === 'down';
   // which way the head points (shown like a mirror)
   const dir = live?.dir ?? '';

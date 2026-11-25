@@ -13,7 +13,7 @@ import { CATEGORY_COLORS } from '../components/timeline';
 import { Dialog, Field, Skeleton, useAction, useConfirm, useToast, SwitchRow } from '../components/ui';
 import { createPasskey, passkeyError } from './Auth';
 import { FaceEnroll } from '../components/FaceEnroll';
-import { setFaceEnrolled } from '../lib/faceCheck';
+import { faceTest, setFaceEnrolled } from '../lib/faceCheck';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { chime, customSound, setCustomSound, syncCustomSound } from '../components/ScanBurst';
@@ -613,6 +613,11 @@ function Security() {
     <>
       <Section title="얼굴" action={
         <span className="row">
+          {face.data?.enrolled && <button className="btn btn-sm" onClick={async () => {
+            const r = await faceTest();
+            if ('error' in r) toast(r.error, 'error');
+            else toast(r.match ? `본인이에요 · 일치 ${r.score}%` : !r.live ? `살아 있는 얼굴로 확인되지 않았어요 · 일치 ${r.score}%` : `본인이 아니에요 · 일치 ${r.score}%`, r.match ? undefined : 'error');
+          }}>본인 확인 테스트</button>}
           {face.data?.enrolled && <button className="btn btn-sm" onClick={async () => { if (await run(() => del('/api/auth/face'), '얼굴을 지웠어요.')) { setFaceEnrolled(false); void face.refetch(); } }}>지우기</button>}
           <button className="btn btn-sm btn-primary" onClick={() => setEnrolling(true)}><ScanFace /> {face.data?.enrolled ? '다시 등록' : '얼굴 등록'}</button>
         </span>

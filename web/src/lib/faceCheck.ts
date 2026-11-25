@@ -21,8 +21,20 @@ export function faceCheck(): Promise<boolean> {
   running ??= run().finally(() => { running = null; });
   return running;
 }
+export type FaceTest = { match: boolean; live: boolean; score: number } | { error: string };
+/** 본인 확인 테스트: the same check, changing nothing, telling how well it matched. */
+export async function faceTest(): Promise<FaceTest> {
+  let out: FaceTest = { error: '얼굴을 읽지 못했어요.' };
+  enrolled = true;
+  await run(async (samples) => {
+    out = await api<{ match: boolean; live: boolean; score: number }>('/api/auth/face-test', { method: 'POST', body: { samples }, stepUp: false })
+      .catch((e: Error) => ({ error: e.message }));
+    return 'match' in out && out.match;
+  }).catch(() => false);
+  return out;
+}
 
-async function run(): Promise<boolean> {
+async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<boolean> {
   if (!navigator.mediaDevices?.getUserMedia) return false;
   if (enrolled == null) enrolled = await api<{ enrolled: boolean }>('/api/auth/face', { stepUp: false }).then((r) => r.enrolled, () => false);
   // only a registered face stands in for the keychain
@@ -74,7 +86,7 @@ async function run(): Promise<boolean> {
     }
     if (looks.length < 3 || !blinked) { video.remove(); return await close(false); }
     video.remove();
-    const ok = await api('/api/auth/face-renew', { method: 'POST', body: { samples: looks }, stepUp: false }).then(() => true, () => false);
+    const ok = send ? await send(looks) : await api('/api/auth/face-renew', { method: 'POST', body: { samples: looks }, stepUp: false }).then(() => true, () => false);
     return await close(ok);
   } catch {
     video.remove();

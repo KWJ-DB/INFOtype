@@ -6,11 +6,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FaceLandmarker, ObjectDetector } from '@mediapipe/tasks-vision';
 
-export type WatchState = 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'away' | 'drowsy' | 'asleep' | 'phone' | 'looking' | 'other' | 'error' | 'denied' | 'nocam' | 'stuck';
+export type WatchState = 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'away' | 'drowsy' | 'asleep' | 'phone' | 'looking' | 'other' | 'stranger' | 'error' | 'denied' | 'nocam' | 'stuck';
 export type WatchStats = {
   seconds: number; focused: number; away: number; drowsy: number; phone: number; looking: number;
   yawns: number; phoneTimes: number; awayTimes: number; drowsyTimes: number; lookingTimes: number; others: number; autoPauses: number;
-  blinksPerMin: number; score: number | null; longestFocus: number;
+  blinksPerMin: number; score: number | null; longestFocus: number; strangerTimes?: number;
 };
 export type WatchEvent = { at: number; kind: Exclude<WatchState, 'off' | 'loading' | 'calibrating' | 'focus' | 'down' | 'error'>; sec: number };
 export type WatchReport = WatchStats & { events: WatchEvent[] };
@@ -140,6 +140,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     const s = reportRef.current;
     // live trackers
     let lastFace = 0, lastPerson = 0, lastPhone = -1e9, phoneHits: number[] = [];
+    // 본인 확인: every so often the face is compared with the registered one
+    let stranger = false, idTimer = 0;
     let lastOff = false, slip = false, bowedSince = 0, downShutSince = 0;
     let eyesShutSince = 0, lookingSince = 0, jawSince = 0, blinkShut = false, blinks = 0;
     let base: { yaw: number; pitch: number } | null = null;
@@ -162,7 +164,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (next === current) return;
       // close the previous one into the log
       const sec = Math.round((now - since) / 1000);
-      if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'other'].includes(current) && sec >= 1) s.events.push({ at: Date.now() - sec * 1000, kind: current as WatchEvent['kind'], sec });
+      if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'other', 'stranger'].includes(current) && sec >= 1) s.events.push({ at: Date.now() - sec * 1000, kind: current as WatchEvent['kind'], sec });
       if (next === 'away') s.awayTimes++;
       if (next === 'drowsy' || (next === 'asleep' && current !== 'drowsy')) s.drowsyTimes++;
       if (next === 'phone') s.phoneTimes++;
@@ -199,7 +201,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // pause when it has gone on too long; resume when back at it
       if (o.autoPause !== false && o.onPause && !paused) {
         // the clock runs only while focused: anything else pauses it at once
-        if (['away', 'drowsy', 'asleep', 'phone', 'looking'].includes(current)) {
+        if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'stranger'].includes(current)) {
           pausedByMe = true; s.autoPauses++; o.onPause(true);
         }
       }
@@ -302,6 +304,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       bowedSince = faces ? 0 : bowedSince || now;
       slip = phoneHits.length >= 2 || (shut && now - eyesShutSince > 800) || (off && now - lookingSince > 1500);
       let next: WatchState;
+      if (stranger && faces) { enter('stranger', now); tick(now); return; }
       const phoneSeen = phoneHits.length >= 2 && now - lastPhone < 1500;
       // a second face is someone checking in, not a distraction: the first face is still read as usual
       if (phoneSeen) next = current === 'phone' || now - (phoneHits[0] ?? now) >= T.phone * 1000 ? 'phone' : current;
@@ -349,6 +352,31 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         // no setting-up wait: it counts from the start and learns the usual posture as it goes
         current = 'focus'; since = performance.now(); lastTick = since; lastFace = lastPerson = since; setState('focus');
         raf = requestAnimationFrame(frame);
+        const idCheck = async () => {
+          if (stopped) return;
+          const enrolled = await import('./api').then(({ get }) => get<{ enrolled: boolean }>('/api/auth/face')).then((r) => r.enrolled, () => false);
+          if (!enrolled || stopped) return;
+          const { describeFace } = await import('./faceId');
+          const looks: number[][] = [];
+          for (let i = 0; i < 6 && looks.length < 2 && !stopped; i++) {
+            const d = await describeFace(video).catch(() => null);
+            if (d) looks.push(d);
+            await new Promise((r) => setTimeout(r, 250));
+          }
+          if (looks.length === 2) {
+            const { api } = await import('./api');
+            const r = await api<{ match: boolean; live: boolean }>('/api/auth/face-test', { method: 'POST', body: { samples: looks, renew: true }, stepUp: false }).catch(() => null);
+            if (r) {
+              if (!r.match && r.live) { if (!stranger) { stranger = true; s.strangerTimes = (s.strangerTimes ?? 0) + 1; } }
+              else if (r.match) {
+                // it is me (and the save check stays fresh, so the keychain does not need to ask)
+                if (stranger) { stranger = false; enter('focus', performance.now()); }
+              }
+            }
+          }
+          if (!stopped) idTimer = window.setTimeout(() => void idCheck(), stranger ? 5000 : 20000);
+        };
+        idTimer = window.setTimeout(() => void idCheck(), 3000);
       } catch {
         setState('error');
       }
@@ -359,10 +387,11 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      window.clearTimeout(idTimer);
       document.removeEventListener('visibilitychange', onVis);
       // close the state that was running into the log
       const sec = Math.round((performance.now() - since) / 1000);
-      if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'other'].includes(current) && sec >= 1) s.events.push({ at: Date.now() - sec * 1000, kind: current as WatchEvent['kind'], sec });
+      if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'other', 'stranger'].includes(current) && sec >= 1) s.events.push({ at: Date.now() - sec * 1000, kind: current as WatchEvent['kind'], sec });
       video.srcObject = null;
       video.remove();
       watchers--;
@@ -384,7 +413,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
 
 export const watchLabel: Record<WatchState, string> = {
   off: '', loading: '카메라 준비 중', calibrating: '자세 맞추는 중', focus: '집중', down: '집중', away: '자리 비움', drowsy: '조는 중', asleep: '자는 중',
-  phone: '폰 보는 중', looking: '딴 곳 보는 중', other: '집중', error: '분석을 불러오지 못했어요', denied: '카메라 권한이 꺼져 있어요', nocam: '카메라를 찾지 못했어요', stuck: '카메라 화면이 안 들어와요',
+  phone: '폰 보는 중', looking: '딴 곳 보는 중', other: '집중', stranger: '다른 사람', error: '분석을 불러오지 못했어요', denied: '카메라 권한이 꺼져 있어요', nocam: '카메라를 찾지 못했어요', stuck: '카메라 화면이 안 들어와요',
 };
 
 /** "집중 87% · 자리 비움 3분 · 폰 2번" */

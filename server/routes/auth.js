@@ -2,6 +2,7 @@
 import { forgetSessions } from '../lib/session-store.js';
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -426,16 +427,34 @@ passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
  * other, never a copy of the stored ones), and three misses turn the face check off until the keychain is used.
  * A computer signed in by QR keeps asking the phone; approving another device's sign-in always takes the keychain.
  */
-passkeyAccountRoutes.post('/auth/face-renew', authLimiter, async (req, res) => {
+/** How close the looks are to the registered face, and whether that passes (live looks only). */
+function faceMatch(/** @type {number[][]} */ mine, /** @type {number[][]} */ samples) {
+  const nearest = samples.map((s) => Math.min(...mine.map((m) => faceDistance(s, m))));
+  const live = samples.every((s, i) => samples.every((t, j) => i === j || faceDistance(s, t) > 0.003)) && nearest.every((d) => d > 1e-4);
+  const mean = nearest.reduce((a, d) => a + d, 0) / nearest.length;
+  return { ok: live && nearest.every((d) => d < FACE_MATCH) && mean < FACE_MEAN, live, mean };
+}
+/** Face checks run often during a sitting: their own limit, apart from sign-in. */
+const faceLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 150, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: '확인이 너무 잦아요. 잠시 후 다시 시도해 주세요.' } });
+/** 본인 확인: how well my face matches now. With `renew`, a match (right after the passkey sign-in of this visit) also keeps the save check fresh. */
+passkeyAccountRoutes.post('/auth/face-test', faceLimiter, async (req, res) => {
+  const mine = await myFace(req.session.userId);
+  if (!mine.length) throw new HttpError(400, '얼굴을 먼저 등록해 주세요.', { code: 'FACE_NOT_ENROLLED' });
+  const samples = parse(z.object({ samples: zFace }), req.body).samples;
+  const m = faceMatch(mine, samples);
+  // similarity in plain terms: 100 at the same face, 0 at the pass line doubled
+  const score = Math.max(0, Math.min(100, Math.round((1 - m.mean / (FACE_MATCH * 2)) * 100)));
+  const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS && (req.session.faceFails ?? 0) < FACE_TRIES;
+  if (m.ok && req.body?.renew === true && fresh) { req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'face'; }
+  res.json({ match: m.ok, live: m.live, score });
+});
+passkeyAccountRoutes.post('/auth/face-renew', faceLimiter, async (req, res) => {
   const fresh = req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS;
   if (!fresh || (req.session.faceFails ?? 0) >= FACE_TRIES) throw new HttpError(401, '키체인 확인이 필요해요.', { code: 'KEYCHAIN_REQUIRED' });
   const mine = await myFace(req.session.userId);
   if (!mine.length) throw new HttpError(401, '얼굴이 등록되어 있지 않아요.', { code: 'FACE_NOT_ENROLLED' });
   const samples = parse(z.object({ samples: zFace }), req.body).samples;
-  const nearest = samples.map((s) => Math.min(...mine.map((m) => faceDistance(s, m))));
-  const live = samples.every((s, i) => samples.every((t, j) => i === j || faceDistance(s, t) > 0.003)) && nearest.every((d) => d > 1e-4);
-  const match = live && nearest.every((d) => d < FACE_MATCH) && nearest.reduce((a, d) => a + d, 0) / nearest.length < FACE_MEAN;
-  if (!match) {
+  if (!faceMatch(mine, samples).ok) {
     req.session.faceFails = (req.session.faceFails ?? 0) + 1;
     throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
   }
