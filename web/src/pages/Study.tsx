@@ -135,18 +135,24 @@ export default function Study() {
           <section className="panel panel-flush">
             <div className="panel-head"><h2>{picked === today ? '오늘' : longDate(picked)} 기록</h2><span className="small muted num">{durationLabel(total(picked)) || '0분'}</span></div>
             {!dayList.length ? <p className="muted small" style={{ padding: '0 16px 16px' }}>이 날은 기록이 없어요.</p> : (
-              <div className="list">
-                {dayList.map((x) => (
-                  <div key={x.id} className="list-row">
-                    <i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />
-                    <div className="grow">
-                      <div className="title">{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject || '기타'} · {durationLabel(x.minutes)}</div>
-                      <div className="meta num">{new Date(x.started_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })}–{new Date(x.ended_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })} </div>
-                      {x.focus && <SessionFocus f={x.focus} start={x.started_at} end={x.ended_at} />}
+              <div className="sl-list">
+                {dayList.map((x) => {
+                  const hm = (v: string) => new Date(v).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
+                  return (
+                    <div key={x.id} className="sl-row">
+                      <span className="sl-bar" style={{ background: subjectColor(settings.subjects, x.subject) }} />
+                      <div className="sl-main">
+                        <div className="sl-top">
+                          <b className="sl-subject">{x.subject === '그린램프' ? '그린램프' : x.subject || '기타'}</b>
+                          <span className="sl-dur num">{durationLabel(x.minutes)}</span>
+                        </div>
+                        <span className="sl-time num">{hm(x.started_at)} – {hm(x.ended_at)}</span>
+                        {x.focus && <SessionFocus f={x.focus} start={x.started_at} end={x.ended_at} />}
+                      </div>
+                      <button className="icon-btn sm sl-del" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) { qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['planner'] }); } }}><Trash2 /></button>
                     </div>
-                    <button className="icon-btn sm" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) { qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['planner'] }); } }}><Trash2 /></button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -292,21 +298,19 @@ const mins = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)}시간 ${
 /** One sitting: its focus score, what broke it, and a bar along the sitting showing when. */
 function SessionFocus({ f, start, end }: { f: WatchReport; start: string; end: string }) {
   const t0 = Date.parse(start), span = Math.max(1, Date.parse(end) - t0);
-  const parts = LOST.filter((l) => (f[l.key] ?? 0) >= 5).map((l) => `${l.label} ${Number(f[l.times] ?? 0)}번 ${mins(Number(f[l.key] ?? 0))}`);
+  const parts = LOST.filter((l) => Number(f[l.key] ?? 0) >= 5);
   return (
     <div className="sf">
       <div className="sf-bar" aria-hidden>
         {f.events.map((e, i) => {
           const left = Math.max(0, Math.min(100, ((e.at - t0) / span) * 100));
-          const width = Math.max(0.6, Math.min(100 - left, ((e.sec * 1000) / span) * 100));
+          const width = Math.max(0.8, Math.min(100 - left, ((e.sec * 1000) / span) * 100));
           return <i key={i} style={{ left: `${left}%`, width: `${width}%`, background: kindColor(e.kind) }} />;
         })}
       </div>
-      <div className="sf-line small">
-        <b className={f.score != null && f.score < 70 ? 'is-low' : ''}>{f.score == null ? '-' : `집중 ${f.score}%`}</b>
-        {parts.length ? <span>{parts.join(' · ')}</span> : null}
-        {f.yawns ? <span>하품 {f.yawns}번</span> : null}
-        {f.longestFocus >= 300 ? <span>최장 집중 {mins(f.longestFocus)}</span> : null}
+      <div className="sf-chips">
+        {f.score != null && <span className={`sf-score${f.score < 70 ? ' is-low' : ''}`}>{f.score}%</span>}
+        {parts.map((l) => <span key={l.key} className="sf-chip"><i style={{ background: l.color }} />{l.label} {mins(Number(f[l.key] ?? 0))}</span>)}
       </div>
     </div>
   );
@@ -319,35 +323,60 @@ function FocusStats({ sessions }: { sessions: { date: string; focus?: WatchRepor
   const sum = (k: keyof WatchReport) => watched.reduce((a, x) => a + Number(x.focus![k] ?? 0), 0);
   const total = sum('seconds'), focused = sum('focused');
   const score = Math.round((focused / Math.max(1, total)) * 100);
-  const lost = LOST.map((l) => ({ ...l, sec: sum(l.key), n: sum(l.times) })).filter((l) => l.sec > 0 || l.n > 0);
-  const lostMax = Math.max(1, ...lost.map((l) => l.sec));
+  const longest = Math.max(...watched.map((x) => x.focus!.longestFocus));
+  const lost = LOST.map((l) => ({ ...l, sec: sum(l.key), n: sum(l.times) })).filter((l) => l.sec >= 1 || l.n > 0);
+  const lostTotal = Math.max(1, lost.reduce((a, l) => a + l.sec, 0));
   const days = new Map<string, { s: number; f: number }>();
   for (const x of watched) { const d = days.get(x.date) ?? { s: 0, f: 0 }; d.s += x.focus!.seconds; d.f += x.focus!.focused; days.set(x.date, d); }
-  const dayList = [...days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-14);
+  const dayList = [...days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).slice(-7);
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const R = 46, C = 2 * Math.PI * R;
+  const tone = score >= 85 ? '#34c759' : score >= 70 ? '#0a84ff' : '#ff9f0a';
   return (
-    <section className="panel focus-stats">
-      <div className="panel-head"><h2>집중 분석</h2><span className="small muted">카메라로 본 {mins(total)}</span></div>
-      <div className="panel-body stack">
-        <div className="fs-top">
-          <b className="num">{score}%</b>
-          <span className="small muted">집중 {mins(focused)} · 놓친 시간 {mins(total - focused)} · 하품 {sum('yawns')}번 · 자동 정지 {sum('autoPauses')}번</span>
+    <section className="panel focus-analysis">
+      <div className="panel-head"><h2>집중 분석</h2></div>
+      <div className="panel-body">
+        <div className="fs-hero">
+          <svg className="fs-ring" viewBox="0 0 120 120" aria-label={`집중 ${score}%`}>
+            <circle cx="60" cy="60" r={R} className="fs-ring__track" />
+            <circle cx="60" cy="60" r={R} className="fs-ring__value" style={{ stroke: tone, strokeDasharray: `${(score / 100) * C} ${C}` }} />
+            <text x="60" y="60" textAnchor="middle" dominantBaseline="central" className="fs-ring__num">{score}<tspan className="fs-ring__pct">%</tspan></text>
+          </svg>
+          <dl className="fs-tiles">
+            <div><dt>집중</dt><dd className="num">{mins(focused)}</dd></div>
+            <div><dt>놓친 시간</dt><dd className="num">{mins(Math.max(0, total - focused))}</dd></div>
+            <div><dt>최장 집중</dt><dd className="num">{mins(longest)}</dd></div>
+            <div><dt>자동 정지</dt><dd className="num">{sum('autoPauses')}번</dd></div>
+          </dl>
         </div>
         {lost.length > 0 && (
-          <div className="fs-lost">
-            {lost.map((l) => (
-              <div key={l.key} className="fs-row">
-                <span>{l.label}</span>
-                <div className="fs-track"><i style={{ width: `${(l.sec / lostMax) * 100}%`, background: l.color }} /></div>
-                <span className="num small muted">{l.n}번 · {mins(l.sec)}</span>
-              </div>
-            ))}
+          <div className="fs-block">
+            <div className="fs-stack" aria-hidden>{lost.map((l) => <i key={l.key} style={{ flexGrow: l.sec, background: l.color }} />)}</div>
+            <ul className="fs-legend">
+              {lost.map((l) => (
+                <li key={l.key}>
+                  <i style={{ background: l.color }} />
+                  <span>{l.label}</span>
+                  <span className="num muted">{l.n}번</span>
+                  <b className="num">{mins(l.sec)}</b>
+                  <span className="num muted fs-share">{Math.round((l.sec / lostTotal) * 100)}%</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         {dayList.length > 1 && (
-          <div className="fs-days" aria-label="날짜별 집중">
+          <div className="fs-block fs-days" aria-label="날짜별 집중">
             {dayList.map(([d, v]) => {
               const p = Math.round((v.f / Math.max(1, v.s)) * 100);
-              return <div key={d} className="fs-day" title={`${d} 집중 ${p}%`}><i style={{ height: `${Math.max(4, p)}%` }} className={p < 70 ? 'is-low' : ''} /><span className="small muted num">{Number(d.slice(8))}</span></div>;
+              const wd = WD[new Date(`${d}T00:00:00+09:00`).getDay()];
+              return (
+                <div key={d} className="fs-day">
+                  <span className="num fs-day__v">{p}</span>
+                  <div className="fs-day__bar"><i style={{ height: `${Math.max(6, p)}%`, background: p >= 85 ? '#34c759' : p >= 70 ? '#0a84ff' : '#ff9f0a' }} /></div>
+                  <span className="fs-day__d">{wd}</span>
+                </div>
+              );
             })}
           </div>
         )}

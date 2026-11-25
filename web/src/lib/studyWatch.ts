@@ -37,9 +37,12 @@ export function loadModels() {
       });
       const face = await make('GPU').catch(() => make('CPU'));
       const obj = await v.ObjectDetector.createFromOptions(files, {
+        baseOptions: { modelAssetPath: '/vision/efficientdet_lite2.tflite', delegate: 'GPU' },
+        runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 8, categoryAllowlist: ['person', 'cell phone', 'remote'],
+      }).catch(() => v.ObjectDetector.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vision/efficientdet_lite2.tflite', delegate: 'CPU' },
         runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 8, categoryAllowlist: ['person', 'cell phone', 'remote'],
-      }).catch(() => null);
+      })).catch(() => null);
       const F = v.FaceLandmarker;
       const lines = [F.FACE_LANDMARKS_FACE_OVAL, F.FACE_LANDMARKS_LEFT_EYE, F.FACE_LANDMARKS_RIGHT_EYE, F.FACE_LANDMARKS_LEFT_EYEBROW, F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_LIPS];
       return { face, obj, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS] };
@@ -127,6 +130,10 @@ export function judgePose(f: number[], set: PoseSet, k = 9): 'study' | 'away' | 
   const study = all.reduce((n, x) => n + x.s, 0) / all.length;
   return study >= 0.7 ? 'study' : study <= 0.3 ? 'away' : null;
 }
+
+/** Live head and eye movement for the Face ID mark, sent every frame without re-drawing the page. */
+export const watchPose = new EventTarget();
+export type PoseDetail = { dx: number; dy: number; gx: number; gy: number; open: number; seen: boolean };
 
 let audio: AudioContext | null = null;
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
@@ -271,13 +278,13 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (stopped) return;
       raf = requestAnimationFrame(frame);
       const now = performance.now();
-      if (!face || video.readyState < 2 || now - lastFaceRun < 50) return; // about 20 a second
+      if (!face || video.readyState < 2 || now - lastFaceRun < 66) return; // about 15 a second
       lastFaceRun = now;
       let res;
       try { res = face.detectForVideo(video, now); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > 300) {
+      if (obj && now - lastObj > 600) {
         lastObj = now;
         try {
           const W = video.videoWidth || 640, H = video.videoHeight || 480;
@@ -395,7 +402,16 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       enter(next, now);
       tick(now);
       runs.push(now); while (runs.length && now - runs[0] > 2000) runs.shift();
-      if (Math.floor(now / 250) !== Math.floor((now - 50) / 250)) {
+      {
+        const dyaw = p && base ? p.yaw - base.yaw : 0, dpitch = p && base ? p.pitch - base.pitch : 0;
+        const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+        watchPose.dispatchEvent(new CustomEvent<PoseDetail>('pose', { detail: {
+          dx: clamp(-dyaw * 60, 9), dy: clamp(dpitch * 50, 8), gx: clamp(-gazeX * 6, 5), gy: clamp((lookDown - gazeUp) * 5, 4),
+          open: faces ? Math.max(0.12, Math.min(1, (1 - eyes) / 0.7)) : 1, seen: faces > 0,
+        } }));
+      }
+      // the page itself (numbers, colours) is updated once a second
+      if (Math.floor(now / 1000) !== Math.floor((now - 66) / 1000)) {
         setStats({ ...s });
         // head direction in the sitter's own terms (the camera picture is not mirrored)
         const dy = p && base ? p.yaw - base.yaw : 0, dp = p && base ? p.pitch - base.pitch : 0;
