@@ -253,51 +253,18 @@ export type PoseDetail = { dx: number; dy: number; gx: number; gy: number; open:
 let audio: AudioContext | null = null;
 // On silent the speaker stays quiet, but with AirPods in the warning still plays in the ears.
 try { const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'ambient'; } catch { /* older Safari */ }
-/*
- * The warning as a sound file too: Safari can stop the generated sound once the camera is on, while a sound file
- * that was started once by a tap keeps working. Made here (a loud siren), no download.
- */
-let sirenEl: HTMLAudioElement | null = null;
-let sessionBack = 0;
-function sirenUrl() {
-  // 띵 띵 띵: three bright bell strikes (a fundamental with bell partials, quick attack, ringing decay), loud
-  const rate = 22050, len = Math.round(rate * 1.3), data = new Float32Array(len);
-  const strikes = [0, 0.22, 0.44], partials: [number, number, number][] = [[1, 1, 0.9], [2.76, 0.35, 0.35], [5.4, 0.12, 0.18], [0.5, 0.18, 0.6]];
-  for (const at of strikes) for (const [mul, vol, decay] of partials) {
-    const f = 1760 * mul, s0 = Math.round(at * rate);
-    for (let i = s0; i < len; i++) { const t = (i - s0) / rate; data[i] += vol * Math.sin(2 * Math.PI * f * t) * Math.exp(-t / decay) * Math.min(1, t / 0.002); }
-  }
-  let peak = 0; for (const x of data) peak = Math.max(peak, Math.abs(x));
-  const pcm = new Int16Array(len); for (let i = 0; i < len; i++) pcm[i] = Math.round((data[i] / (peak || 1)) * 32000);
-  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
-  const w = (o: number, str: string) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, len * 2, true);
-  new Int16Array(buf, 44).set(pcm);
-  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-}
-// Safari lets sound play only after a tap: the first tap starts both (silently) so later warnings can play by themselves
+// Safari lets sound play only after a tap: the first tap starts the sound (silently) so later warnings can play by themselves
 if (typeof document !== 'undefined') {
   const unlock = () => {
     try { audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.resume(); } catch { /* none */ }
-    try {
-      if (!sirenEl) { sirenEl = new Audio(sirenUrl()); sirenEl.preload = 'auto'; }
-      const el = sirenEl; el.muted = true;
-      void el.play().then(() => { el.pause(); el.currentTime = 0; el.muted = false; }).catch(() => { el.muted = false; });
-    } catch { /* none */ }
+    try { if (audio) { const b = audio.createBuffer(1, 1, 22050), src = audio.createBufferSource(); src.buffer = b; src.connect(audio.destination); src.start(); } } catch { /* none */ }
   };
   document.addEventListener('pointerdown', unlock, { capture: true });
   document.addEventListener('touchend', unlock, { capture: true });
 }
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
-  // the sound file first (keeps working with the camera on); the generated one as well when the page can play it
-  // a short sound that lets music go on afterwards (Safari's "transient" sound: music ducks, then carries on)
-  const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-  try { if (session) session.type = 'transient'; } catch { /* older Safari */ }
-  window.clearTimeout(sessionBack);
-  sessionBack = window.setTimeout(() => { try { sirenEl?.pause(); if (session) session.type = 'ambient'; } catch { /* none */ } }, 1600);
-  if (kind === 'alarm' && sirenEl) { try { sirenEl.muted = false; sirenEl.volume = 1; sirenEl.currentTime = 0; void sirenEl.play().catch(() => undefined); return; } catch { /* the generated one below */ } }
+  // only the generated sound: it plays alongside music (a sound file makes Safari stop the music)
   try {
     audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     void audio.resume();
