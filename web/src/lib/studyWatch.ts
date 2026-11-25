@@ -156,7 +156,7 @@ export function detectFace(face: FaceLandmarker, video: HTMLVideoElement): FaceR
 
 /** The front camera, opened once and kept: the pad page opens it on arrival so a sitting starts with no asking and no wait. */
 let camera: Promise<MediaStream> | null = null;
-export function openCamera() {
+export function openCamera(quick = false) {
   const live = (st: MediaStream) => st.getVideoTracks().some((t) => t.readyState === 'live');
   if (camera) {
     camera = camera.then((st) => (live(st) ? st : fresh())).catch(() => fresh());
@@ -165,7 +165,9 @@ export function openCamera() {
   camera = fresh();
   return camera;
   function fresh() {
-    const p = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
+    // a quick check (the face before saving) opens a smaller picture, which starts faster
+    const size = quick ? { width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    const p = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', ...size, frameRate: { ideal: 30, max: 30 } }, audio: false });
     p.catch(() => { camera = null; });
     return p;
   }
@@ -181,7 +183,7 @@ export function releaseCameraIfIdle(now = false) {
     const c = camera; camera = null;
     void c.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => undefined);
   };
-  if (now) go(); else releaseTimer = window.setTimeout(go, 90000);
+  if (now) go(); else releaseTimer = window.setTimeout(go, 180000);
 }
 /** Ask for the camera and get the analysis ready ahead of time. */
 let primed = false;

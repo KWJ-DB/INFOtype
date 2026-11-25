@@ -99,7 +99,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
   try {
     // the models get ready while the camera opens
     const modelsReady = loadModels(); void import('./faceId').then((f) => f.preloadFaceId());
-    stream = await openCamera();
+    stream = await openCamera(true);
     video.srcObject = stream;
     await video.play().catch(() => undefined);
     const t0 = performance.now();

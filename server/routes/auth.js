@@ -309,7 +309,7 @@ router.post('/face-login', authLimiter, async (req, res) => {
   if (!user) throw unauthorized('계정을 찾지 못했어요.');
   const csrfToken = await signIn(req, d.userId, true, 'face');
   req.session.freshVia = 'face';
-  await learnFace(d.userId, mine, samples, m.nearest).catch(() => undefined);
+  void learnFace(d.userId, mine, samples, m.nearest).catch(() => undefined);
   res.json({ ok: true, csrfToken, name: user.display_name || '', avatar: user.avatar_data || null });
 });
 
@@ -446,7 +446,17 @@ const FACE_MATCH = 0.42, FACE_MEAN = 0.38, FACE_TRIES = 3, FACE_LOGIN_MS = 6 * 3
 const zFace = z.array(z.array(z.number().min(-2).max(2)).length(128)).min(2).max(12);
 const zFaceEnroll = z.array(z.array(z.number().min(-2).max(2)).length(128)).min(4).max(40);
 /** The registered face, kept encrypted at rest (older plain rows still read). */
+/** The stored face, kept in memory for a while (reading and unlocking up to a thousand looks every check was slow). */
+const faceCache = new Map();
 async function myFace(/** @type {string} */ userId) {
+  const hit = faceCache.get(userId);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return /** @type {number[][]} */ (hit.v);
+  const v = await readFace(userId);
+  faceCache.set(userId, { at: Date.now(), v });
+  if (faceCache.size > 500) faceCache.delete(faceCache.keys().next().value);
+  return v;
+}
+async function readFace(/** @type {string} */ userId) {
   const row = await one('SELECT face_descriptor FROM users WHERE id=$1', [userId]);
   const v = row?.face_descriptor;
   if (Array.isArray(v)) return /** @type {number[][]} */ (v);
@@ -471,12 +481,15 @@ passkeyAccountRoutes.put('/auth/face', async (req, res) => {
   }
   const all = [...before, ...b.samples].slice(-FACE_KEEP);
   await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify({ enc: encryptText(JSON.stringify(all)) })]);
+  faceCache.set(req.session.userId, { at: Date.now(), v: all });
   req.session.faceFails = 0;
   res.json({ ok: true, enrolled: true, looks: all.length });
 });
 passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
   await requireFreshPasskey(req, true);
+  clearTimeout(learnWrites.get(req.session.userId)); learnWrites.delete(req.session.userId);
   await exec('UPDATE users SET face_descriptor=NULL WHERE id=$1', [req.session.userId]);
+  faceCache.delete(req.session.userId);
   res.json({ ok: true, enrolled: false });
 });
 
@@ -498,13 +511,22 @@ function faceMatch(/** @type {number[][]} */ mine, /** @type {number[][]} */ sam
   return { ok: live && best.every((d) => d < FACE_MATCH) && mean < FACE_MEAN, live, mean, nearest };
 }
 /** Like Face ID, a check that clearly passes teaches the stored face a little (new angles, light, hair). */
+const learnWrites = new Map();
 async function learnFace(/** @type {string} */ userId, /** @type {number[][]} */ mine, /** @type {number[][]} */ looks, /** @type {number[]} */ nearest) {
   // only looks clearly me, and new enough to teach something (not near copies of stored ones)
   const add = looks.filter((_, i) => nearest[i] < FACE_MEAN && nearest[i] > 0.04).slice(0, 4);
   if (!add.length) return;
   // the first registration stays; newer learnt looks replace the oldest learnt ones
   const all = mine.length + add.length > FACE_KEEP ? [...mine.slice(0, 400), ...mine.slice(400 + mine.length + add.length - FACE_KEEP), ...add] : [...mine, ...add];
-  await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [userId, JSON.stringify({ enc: encryptText(JSON.stringify(all)) })]);
+  faceCache.set(userId, { at: Date.now(), v: all });
+  // saved now and then, not on every check (the answer never waits for it)
+  if (learnWrites.has(userId)) return;
+  learnWrites.set(userId, setTimeout(() => {
+    learnWrites.delete(userId);
+    const v = faceCache.get(userId)?.v;
+    if (v) void exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1 AND face_descriptor IS NOT NULL', [userId, JSON.stringify({ enc: encryptText(JSON.stringify(v)) })]).catch(() => undefined);
+  }, 30_000));
+  learnWrites.get(userId)?.unref?.();
 }
 /** Face checks run often during a sitting: their own limit, apart from sign-in. */
 const faceLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 150, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: '확인이 너무 잦아요. 잠시 후 다시 시도해 주세요.' } });
@@ -518,7 +540,7 @@ passkeyAccountRoutes.post('/auth/face-test', faceLimiter, async (req, res) => {
   const score = Math.max(0, Math.min(100, Math.round((1 - m.mean / (FACE_MATCH * 2)) * 100)));
   const fresh = (req.session.via === 'passkey' || req.session.via === 'face') && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS && (req.session.faceFails ?? 0) < FACE_TRIES;
   if (m.ok && req.body?.renew === true && fresh) { req.session.verifiedAt = req.session.freshAt = Date.now(); req.session.freshVia = 'face'; }
-  if (m.ok) await learnFace(req.session.userId, mine, samples, m.nearest).catch(() => undefined);
+  if (m.ok) void learnFace(req.session.userId, mine, samples, m.nearest).catch(() => undefined);
   res.json({ match: m.ok, live: m.live, score });
 });
 /**
@@ -553,7 +575,7 @@ passkeyAccountRoutes.post('/auth/face-renew', faceLimiter, async (req, res) => {
     req.session.faceFails = (req.session.faceFails ?? 0) + 1;
     throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
   }
-  await learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
+  void learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
   req.session.faceFails = 0;
   req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.freshVia = 'face';
