@@ -3335,6 +3335,10 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 .done-pop { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; --pc: #34c759;
   background: rgba(0, 0, 0, .7); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%);
   animation: donePopDim .25s ease both; }
+/* each moment its own colour, so they are told apart at a glance */
+.done-pop.is-start { --pc: #0a84ff; } .done-pop.is-done { --pc: #34c759; } .done-pop.is-homework { --pc: #af52de; }
+.done-pop.is-assign { --pc: #ff9500; } .done-pop.is-pack { --pc: #ffcc00; } .done-pop.is-submit { --pc: #30b0c7; } .done-pop.is-login { --pc: #5856d6; }
+.done-pop.is-pack .pg-draw { stroke: #1c1c1e; } .done-pop.is-pack .pg-fill { animation: donePopTick .4s .32s cubic-bezier(.65, 0, .35, 1) forwards; }
 .done-pop__card { display: grid; justify-items: center; gap: 8px; text-align: center; color: #fff; max-width: min(360px, calc(100vw - 48px)); background: none; box-shadow: none; padding: 0; }
 .done-pop__glyph { width: 168px; height: 168px; margin-bottom: 14px; overflow: visible; }
 .pg-ring { fill: var(--pc); stroke: none; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: pgDisc .5s cubic-bezier(.2, .9, .25, 1.12) forwards; }
