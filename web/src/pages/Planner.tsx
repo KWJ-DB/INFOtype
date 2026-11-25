@@ -25,6 +25,8 @@ type PTask = { id: string; title: string; category: string; subject?: string | n
  */
 const localEdits = new Map<string, Map<string, number>>();
 const inFlight = new Map<string, Set<string>>();
+/** Taps on a day's tasks still on their way to the server: until they all land, a reload keeps what the page shows. */
+const tapsAway = new Map<string, number>();
 const touch = (date: string, fields: string[]) => { const m = localEdits.get(date) ?? new Map<string, number>(); localEdits.set(date, m); for (const f of fields) m.set(f, Date.now()); };
 async function fetchDay(qc: ReturnType<typeof useQueryClient>, date: string): Promise<Day> {
   const t0 = Date.now();
@@ -34,6 +36,7 @@ async function fetchDay(qc: ReturnType<typeof useQueryClient>, date: string): Pr
   const out = { ...fresh } as Record<string, unknown>;
   const busy = inFlight.get(date);
   for (const [f, at] of localEdits.get(date) ?? []) if (at >= t0 - 50 || busy?.has(f)) out[f] = (cur as unknown as Record<string, unknown>)[f];
+  if ((tapsAway.get(date) ?? 0) > 0) for (const f of ['tasks', 'marks', 'lines', 'row_order']) out[f] = (cur as unknown as Record<string, unknown>)[f];
   return out as unknown as Day;
 }
 type Session = { id: string; subject: string; minutes: number; started_at: string; ended_at: string; title?: string; material_id?: string | null; task_id?: string | null; page_from?: number | null; page_to?: number | null; progress_unit?: string | null };
@@ -931,7 +934,11 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
   const parked = useRef(new Map<string, PTask>());
   // one after another per task, so quick taps reach the server in the order they were made
   const queue = (id: string, fn: () => Promise<unknown>) => {
-    const job = (chains.current.get(id) ?? Promise.resolve()).then(fn).catch(() => undefined);
+    // what the page shows now stays until this tap (and the ones after it) reach the server
+    touch(date, ['tasks', 'marks', 'lines', 'row_order']);
+    tapsAway.set(date, (tapsAway.get(date) ?? 0) + 1);
+    const job = (chains.current.get(id) ?? Promise.resolve()).then(fn).catch(() => undefined)
+      .finally(() => { tapsAway.set(date, Math.max(0, (tapsAway.get(date) ?? 1) - 1)); touch(date, ['tasks', 'marks', 'lines', 'row_order']); });
     chains.current.set(id, job);
   };
   async function stepTask(t0: PTask, forced?: Mark) {

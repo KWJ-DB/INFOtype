@@ -71,6 +71,8 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
   Object.assign(video.style, { position: 'fixed', width: '4px', height: '3px', opacity: '0.01', right: '0', bottom: '0', zIndex: '-1', pointerEvents: 'none' });
   document.body.appendChild(video);
   try {
+    // the models get ready while the camera opens
+    const modelsReady = loadModels(); void import('./faceId').then((f) => f.preloadFaceId());
     stream = await openCamera();
     video.srcObject = stream;
     await video.play().catch(() => undefined);
@@ -78,7 +80,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     const looks: number[][] = [];
     // Fast like Face ID: looks are taken back to back as soon as the face is there; it must be live
     // (a blink, or the small natural movements a held photo does not make, judged across the frames).
-    const m = await loadModels();
+    const m = await modelsReady;
     let blinked = false, shut = false;
     const noses: { x: number; y: number }[] = [];
     let lastFrame = -1;

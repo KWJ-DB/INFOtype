@@ -20,7 +20,18 @@ function load() {
   return api;
 }
 let usingCpu = false;
-export const preloadFaceId = () => { void load().catch(() => undefined); void loadModels().catch(() => undefined); };
+let warmed: Promise<void> | null = null;
+/** Load both models and run each once on a blank picture: the graphics chip gets its first slow set-up done now, not during the check. */
+export const preloadFaceId = () => {
+  warmed ??= (async () => {
+    const [f, m] = await Promise.all([load(), loadModels()]);
+    const c = document.createElement('canvas'); c.width = 150; c.height = 150;
+    const x = c.getContext('2d'); if (x) { x.fillStyle = '#888'; x.fillRect(0, 0, 150, 150); }
+    try { m.face.detect(c); } catch { /* fine */ }
+    try { await f.nets.faceRecognitionNet.computeFaceDescriptor(c); } catch { /* fine */ }
+  })().catch(() => { warmed = null; });
+  return warmed;
+};
 
 const crop = typeof document !== 'undefined' ? document.createElement('canvas') : null;
 
