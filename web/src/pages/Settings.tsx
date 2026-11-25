@@ -24,15 +24,16 @@ import { TimeInput } from '../components/DateTimeInput';
 
 export default function SettingsPage() {
   const links = [
-    { to: '/settings', label: '프로필', end: true },
-    { to: '/settings/preferences', label: '사용 방식' },
-    { to: '/settings/connections', label: '계정 연결' },
+    { to: '/settings', label: '내 정보', end: true },
+    { to: '/settings/preferences', label: '공부 설정' },
+    { to: '/settings/connections', label: '앱 연결' },
     { to: '/settings/notifications', label: '알림' },
     { to: '/settings/school', label: '학교' },
-    { to: '/settings/tools', label: '자료·시간표' },
+    { to: '/settings/tools', label: '기기·소리' },
     { to: '/settings/mock-exams', label: '실전 모의고사' },
     { to: '/settings/import', label: '가져오기' },
-    { to: '/settings/security', label: '보안·패스키' },
+    { to: '/settings/camera', label: '카메라' },
+    { to: '/settings/security', label: '로그인·보안' },
   ];
   return (
     <div className="page">
@@ -51,6 +52,7 @@ export default function SettingsPage() {
             <Route path="tools" element={<Tools />} />
             <Route path="mock-exams" element={<MockExamSettings />} />
             <Route path="import" element={<ImportData />} />
+            <Route path="camera" element={<CameraSettings />} />
             <Route path="security" element={<Security />} />
           </Routes>
         </div>
@@ -63,7 +65,7 @@ function MockExamSettings() {
   const { settings } = useSession();
   const run = useAction();
   const enabled = (settings as any).mockExamsEnabled !== false;
-  return <Section title="실전 모의고사" desc="기능을 켜면 기출 등록, 풀이 일정, OMR 채점과 오답 복습을 사용할 수 있어요.">
+  return <Section title="실전 모의고사">
     <div className="between">
       <div><b>실전 모의고사 사용</b><p className="small muted">끄더라도 등록한 시험과 채점 기록은 삭제되지 않아요.</p></div>
       <button className={enabled ? "btn btn-primary" : "btn"} onClick={async () => {
@@ -119,7 +121,7 @@ function ImportData() {
 
   return (
     <>
-      <Section title="파일에서 가져오기" desc="노션 등에서 만든 JSON 파일을 올리면 수행평가·시험과 프로젝트로 들어와요. 같은 파일을 다시 올려도 중복되지 않아요.">
+      <Section title="파일 가져오기">
         <div className="stack">
           <label className="btn btn-sm">파일 고르기<input type="file" hidden accept="application/json,.json" onChange={(e) => pick(e.target.files?.[0])} aria-label="가져올 파일" /></label>
           {file && (
@@ -132,7 +134,7 @@ function ImportData() {
         </div>
       </Section>
       <AppleMove />
-      <Section title="캘린더의 수행·시험을 수행평가 탭으로" desc="일정, 할 일, 연결한 Apple 캘린더의 일정 중 이름에 수행, 발표, 보고서, 중간·기말고사, 시험 같은 말이 들어간 것을 찾아 수행평가·시험으로 만들어요. 캘린더에 있던 일정은 지우지 않아요.">
+      <Section title="캘린더에서 시험 찾기">
         <div className="stack">
           <SwitchRow checked={includeSubjects} onChange={(v) => setIncludeSubjects(v)}>과목 이름이 들어간 Apple 캘린더 일정도 수행평가로 포함</SwitchRow>
           <div><button type="button" className="btn" onClick={() => scan(false)}>옮길 항목 찾기</button></div>
@@ -167,7 +169,7 @@ function AppleMove() {
   const linked = me.integrations.apple_calendar?.connected || me.integrations.apple_caldav?.connected;
   if (!linked && !plan) return null;
   return (
-    <Section title="Apple 캘린더 → 사이트 일정" desc="Apple 캘린더의 일정을 모두 사이트 일정으로 옮기고, 학교·학원·집·대회로 나눠 색을 입혀요. 옮긴 뒤에는 Apple 캘린더 연결을 끊어요.">
+    <Section title="Apple 캘린더 일정 옮기기">
       <div className="stack">
         <div className="row-wrap">
           <button className="btn" onClick={async () => { const r = await run(() => post<NonNullable<typeof plan>>('/api/import/from-apple', {})); if (r) setPlan(r); }}>옮길 일정 보기</button>
@@ -234,7 +236,7 @@ function Tools() {
       <Section title="이 기기">
         <SwitchRow checked={pad} onChange={(v) => { setPadTimer(v); setPad(v); }}>패드로 쓰기 (폰으로 라벨을 찍으면 여기 타이머가 떠요)</SwitchRow>
       </Section>
-      <Section title="스캔·제출 효과음" desc="체크 표시가 그려질 때 나는 소리예요. 소리 파일(mp3, m4a, wav · 1MB 이하)을 고르면 내 계정의 모든 기기에서 그 소리가 나요.">
+      <Section title="완료 소리">
         <SoundPicker />
       </Section>
     </>
@@ -267,7 +269,7 @@ function Profile() {
     reader.readAsDataURL(file);
   }
   return (
-    <Section title="프로필">
+    <Section title="내 정보">
       <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => patch('/api/me', { name, avatarData: avatarData || null }), '프로필을 저장했어요.')) refresh(); }}>
         <Field label="프로필 사진">
           <div className="profile-photo-row">
@@ -303,7 +305,7 @@ function Preferences() {
     }
   }
   return (
-    <Section title="사용 방식" desc="내 학년·반, 공부 목표, 하루 기준 시각, 빈 시간 계산 범위를 정해요.">
+    <Section title="공부 설정">
       <form className="stack" onSubmit={save}>
         <div className="grid-2">
           <Field label="내 학년"><select className="select" value={f.defaultSchoolYear} onChange={(e) => setF({ ...f, defaultSchoolYear: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}학년</option>)}</select></Field>
@@ -362,7 +364,7 @@ function Notifications() {
   const kakao = me.integrations.kakao?.connected;
   return (
     <>
-      <Section title="매일 카카오톡 알림" desc="그날 일정, 내일 마감, 주간 정리를 카카오톡 ‘나와의 채팅’으로 보내요.">
+      <Section title="카카오톡 알림">
         {!kakao ? <p className="muted small">먼저 계정 연결에서 카카오톡을 연결해 주세요.</p> : (
           <div className="stack">
             <SwitchRow checked={daily} onChange={(v) => setDaily(v)}>매일 알림 받기</SwitchRow>
@@ -386,7 +388,7 @@ function Notifications() {
           </div>
         )}
       </Section>
-      <Section title="공지 수신 동의">
+      <Section title="공지 받기">
         <SwitchRow checked={me.noticeConsent} onChange={async (v) => { if (await run(() => patch('/api/me', { noticeConsent: v }), '저장했어요.')) refresh(); }}>일정 알림·공지 수신에 동의해요</SwitchRow>
       </Section>
     </>
@@ -551,7 +553,7 @@ function CalendarFeed() {
   const qc = useQueryClient();
   const { data, refetch } = useQuery({ queryKey: ['feed'], queryFn: () => get<{ url: string }>('/api/calendar/feed') });
   return (
-    <Section title="캘린더 내보내기·가져오기" desc="수업, 점심·저녁, 귀가, 고정·변동 일정, 할 일, 수행평가, 학사일정까지 전부 Apple·Google 캘린더에서 구독해요. 내 Apple 캘린더에 이미 있는 일정은 두 번 보이지 않게 빼요. 15분마다 새로 고쳐져요.">
+    <Section title="내 캘린더에 띄우기">
       <div className="stack">
         <Field label="구독 주소">
           <div className="row">
@@ -602,20 +604,18 @@ function CalendarFeed() {
   );
 }
 
-/* Security -------------------------------------------------------------------------------- */
-function Security() {
+
+/* Camera ----------------------------------------------------------------------------------- */
+function CameraSettings() {
   const toast = useToast();
   const run = useAction();
-  const confirm = useConfirm();
-  const { data, isLoading, refetch } = useQuery({ queryKey: ['passkeys'], queryFn: () => get<Passkey[]>('/api/security/passkeys') });
-  const [renaming, setRenaming] = useState<Passkey | null>(null);
   // My face, for the check before saving (instead of the keychain, after the passkey sign-in)
   const face = useQuery({ queryKey: ['face-enrolled'], queryFn: () => get<{ enrolled: boolean }>('/api/auth/face') });
   const [enrolling, setEnrolling] = useState(false);
   return (
     <>
       <PoseSection />
-      <Section title="얼굴" action={
+      <Section title="얼굴 등록" action={
         <span className="row">
           {face.data?.enrolled && <button className="btn btn-sm" onClick={async () => {
             const r = await faceTest();
@@ -632,7 +632,20 @@ function Security() {
         setEnrolling(false);
         if (await run(() => api('/api/auth/face', { method: 'PUT', body: { samples } }), '얼굴을 등록했어요.')) { setFaceEnrolled(true); void face.refetch(); }
       }} />}
-      <Section title="패스키" desc="기기마다 하나씩 등록해 두면 어느 기기에서든 로그인할 수 있어요. 마지막 하나는 지울 수 없어요." action={
+    </>
+  );
+}
+
+/* Security -------------------------------------------------------------------------------- */
+function Security() {
+  const toast = useToast();
+  const run = useAction();
+  const confirm = useConfirm();
+  const { data, isLoading, refetch } = useQuery({ queryKey: ['passkeys'], queryFn: () => get<Passkey[]>('/api/security/passkeys') });
+  const [renaming, setRenaming] = useState<Passkey | null>(null);
+  return (
+    <>
+      <Section title="패스키" action={
         <span className="row">
           <button className="btn btn-sm" onClick={async () => {
             if (!(await confirm({ title: '패스키를 다시 만들까요?', body: '키체인에 내 이름으로 새 패스키를 만들고, 예전 패스키는 모두 지워요. 다른 기기에서도 새 패스키(iCloud 키체인 동기화)로 로그인하게 돼요.', confirm: '다시 만들기' }))) return;
@@ -661,7 +674,7 @@ function Security() {
         )}
       </Section>
       <Devices />
-      <Section title="데이터 백업" desc="할 일, 일정, 성적, 메모, 공부 기록을 JSON 파일 하나로 내려받아요. 올린 파일 자체는 파일 메뉴에서 받아 주세요.">
+      <Section title="내 데이터 받기">
         <a className="btn" href="/api/export.json" download><Download /> 백업 파일 받기</a>
       </Section>
       <Section title="로그아웃">
@@ -686,7 +699,7 @@ function Devices() {
   const { data, refetch } = useQuery({ queryKey: ['sessions'], queryFn: () => get<SessionRow[]>('/api/security/sessions') });
   const others = (data ?? []).filter((s) => !s.current).length;
   return (
-    <Section title="로그인된 기기" desc="QR로 로그인한 컴퓨터는 30분 동안 쓰지 않으면 저절로 로그아웃돼요." action={
+    <Section title="로그인한 기기" action={
       others > 0 ? (
         <button className="btn btn-sm" onClick={async () => {
           if (!(await confirm({ title: '다른 기기를 모두 로그아웃할까요?', body: '지금 쓰는 기기만 남아요.', confirm: '모두 로그아웃', danger: true }))) return;

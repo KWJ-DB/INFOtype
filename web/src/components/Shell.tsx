@@ -3,7 +3,7 @@ import { useHiddenNav } from '../lib/navPrefs';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Flame, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
+  Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
 } from 'lucide-react';
 import { api, get } from '../lib/api';
@@ -39,7 +39,6 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/study', label: '공부 기록', icon: <Timer /> },
         { to: '/materials', label: '자료함', icon: <BookOpenCheck /> },
         { to: '/lectures', label: '강의 다시보기', icon: <PlayCircle /> },
-        { to: '/habits', label: '습관', icon: <Flame /> },
       ],
     },
     {

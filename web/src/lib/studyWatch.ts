@@ -64,7 +64,7 @@ export function openCamera() {
   camera = fresh();
   return camera;
   function fresh() {
-    const p = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } }, audio: false });
+    const p = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
     p.catch(() => { camera = null; });
     return p;
   }
@@ -195,6 +195,10 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     // 본인 확인: every so often the face is compared with the registered one
     let stranger = false, idTimer = 0;
     let lastOff = false, slip = false, bowedSince = 0, downShutSince = 0;
+    // the eyes as they are while looking at the work in this sitting (an upright pad sees them half-lidded and looking down)
+    const eyeCal: { blink: number; down: number; gx: number; up: number }[] = [];
+    let eyeBase = { blink: 0.2, down: 0.2, gx: 0, up: 0.1 };
+    let eyeBaseSet = false;
     let eyesShutSince = 0, lookingSince = 0, jawSince = 0, blinkShut = false, blinks = 0;
     let base: { yaw: number; pitch: number } | null = null;
     const calib: { yaw: number; pitch: number }[] = [];
@@ -338,6 +342,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // first seconds: calibration (the usual way you sit right now), blended with what earlier sittings taught
       if (current === 'calibrating') {
         if (p) calib.push({ yaw: p.yaw, pitch: p.pitch });
+        if (faces) eyeCal.push({ blink: eyes, down: lookDown, gx: gazeX, up: gazeUp });
         if (calib.length >= 30 || (now - since > 4000 && calib.length >= 8) || now - since > 8000) {
           if (calib.length >= 5) {
             const now0 = { yaw: med(calib.map((c) => c.yaw)), pitch: med(calib.map((c) => c.pitch)) };
@@ -356,10 +361,15 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // eyelids drop when reading down at the desk: that is not dozing
       // The pad stands up on the desk and the book lies in front of it: looking down at the book
       // drops the eyelids (seen from the pad) and that is reading, not dozing.
-      const readingDown = lookDown > 0.3 || (p && base ? p.pitch - base.pitch > 0.05 : false) || (p ? p.pitch > 0.55 : false);
-      const shut = eyes > 0.5 && !readingDown;
+      if (!eyeBaseSet && eyeCal.length >= 8) {
+        eyeBase = { blink: med(eyeCal.map((e) => e.blink)), down: med(eyeCal.map((e) => e.down)), gx: med(eyeCal.map((e) => e.gx)), up: med(eyeCal.map((e) => e.up)) };
+        eyeBaseSet = true;
+      } else if (!eyeBaseSet && faces) eyeCal.push({ blink: eyes, down: lookDown, gx: gazeX, up: gazeUp });
+      // everything compared with this sitting's own baseline
+      const readingDown = lookDown > eyeBase.down + 0.18 || (p && base ? p.pitch - base.pitch > 0.05 : false);
+      const shut = eyes > Math.max(0.6, eyeBase.blink + 0.28) && !readingDown;
       // eyes shut with the head down for a long time is dozing over the book after all
-      downShutSince = faces && eyes > 0.6 && readingDown ? downShutSince || now : 0;
+      downShutSince = faces && eyes > Math.max(0.7, eyeBase.blink + 0.35) && readingDown ? downShutSince || now : 0;
       if (shut && !blinkShut) blinks++;
       blinkShut = shut;
       if (jaw > 0.55) { if (!jawSince) jawSince = now; } else { if (jawSince && now - jawSince > 1200) s.yawns++; jawSince = 0; }
@@ -370,7 +380,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // aside is strict; down (the book) is free
       // looking down at the book, turning left and right is reading across the pages: fine
       // eyes turned well to the side (head still) or rolled up also count; down at the book never does
-      const eyesAway = faces > 0 && !readingDown && (Math.abs(gazeX) > 0.5 || gazeUp > 0.55);
+      const eyesAway = faces > 0 && !readingDown && (Math.abs(gazeX - eyeBase.gx) > 0.4 || gazeUp - eyeBase.up > 0.4);
       let off = (p && base ? (!readingDown && Math.abs(p.yaw - base.yaw) > yawLimit()) || base.pitch - p.pitch > pitchLimit() : false) || eyesAway;
       // the poses taught in 자세 학습 decide when they clearly agree
       if (faces && (poses.study.length || poses.away.length)) {
@@ -378,6 +388,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         const j = f ? judgePose(f, poses) : null;
         if (j === 'study') off = false; else if (j === 'away') off = true;
       }
+      if (eyeBaseSet && faces && !shut) eyeBase = { blink: eyeBase.blink * 0.998 + eyes * 0.002, down: eyeBase.down * 0.998 + lookDown * 0.002, gx: eyeBase.gx * 0.998 + gazeX * 0.002, up: eyeBase.up * 0.998 + gazeUp * 0.002 };
       // the usual posture follows slow changes in how you sit
       if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
       // learn: what you look like while really studying (focused, not slipping) goes into the profile
