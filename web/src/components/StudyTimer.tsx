@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Play, Square, X } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { get, post } from '../lib/api';
 import type { Task } from '../lib/types';
 import { addDays, durationLabel, todayKST } from '../lib/format';
@@ -44,12 +44,13 @@ export function StudyTimerBar() {
     }
   };
   return (
-    <div className="study-bar" role="timer" aria-label="공부 타이머">
-      <i className="study-bar__dot" aria-hidden />
-      <button type="button" className="study-bar__name" onClick={() => setFull(true)}>{t.title || t.subject || '공부'}</button>
-      <b className="study-bar__time">{clock(ms)}</b>
-      <button className="study-bar__stop" onClick={stop} aria-label="그만하고 기록"><Square /></button>
-      <button className="study-bar__drop" onClick={() => setStudyTimer(null)} aria-label="기록하지 않고 끄기"><X /></button>
+    <div className={`sitting-bar${t.pausedAt ? ' is-paused' : ''}`} role="timer" aria-label="공부 타이머">
+      <span className="sitting-dot" />
+      <span className="sitting-title">{t.title || t.subject || '공부'}</span>
+      <b className="sitting-clock">{clock(ms)}</b>
+      <button className="btn btn-sm" onClick={() => pauseStudyTimer(!t.pausedAt)}>{t.pausedAt ? '다시 시작' : '일시정지'}</button>
+      <button className="btn btn-sm" onClick={() => setFull(true)}>집중</button>
+      <button className="btn btn-sm btn-primary" onClick={stop}>끝내기</button>
       {full && (
         <FocusMode title={t.title || t.subject || '공부'} startedAt={new Date(t.start).toISOString()} onClose={() => setFull(false)}
           pausedAt={t.pausedAt ? new Date(t.pausedAt).toISOString() : null} pausedSeconds={Math.round((t.pausedMs ?? 0) / 1000)} onPause={() => pauseStudyTimer(!t.pausedAt)}
