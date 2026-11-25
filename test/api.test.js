@@ -2122,6 +2122,20 @@ test('homework: a standalone book task is completed by its page range but is not
   assert.equal(hw.series, null, 'a standalone task must not create a repeating homework series');
   assert.equal(hw.open.length, 0);
 });
+test('homework: an unfinished one and the next one written become one task, the time added up', async () => {
+  const c = new Client(base);
+  await c.login();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '쌓기 교재', pages_total: 300 })).data;
+  const old = (await c.post('/api/tasks', { title: '쌓기 교재 1–10쪽', due_date: addDays(todayKST(), -1), material_id: book.id, material_page_from: 1, material_page_to: 10, duration_minutes: 40 })).data;
+  const next = await c.post(`/api/materials/${book.id}/homework`, { page_from: 11, page_to: 20, due_date: addDays(todayKST(), 2) });
+  assert.equal(next.status, 201);
+  const tasks = (await c.get('/api/tasks?all=1')).data.filter((t) => t.material_id === book.id);
+  assert.equal(tasks.length, 1, 'shown once');
+  assert.ok(!tasks.some((t) => t.id === old.id));
+  assert.equal(tasks[0].duration_minutes, 70);
+  assert.match(tasks[0].title, /1–10, 11–20쪽/);
+  assert.equal(tasks[0].material_page_to, 20);
+});
 test('homework: a 반복 숙제 tied to a book — scan fills its range, reaching it completes, same class never re-asks', async () => {
   const c = new Client(base);
   const userId = await c.login();

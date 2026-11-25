@@ -5,7 +5,7 @@
  */
 let enrolled: boolean | null = null;
 export const setFaceEnrolled = (v: boolean) => { enrolled = v; };
-import { loadModels, openCamera, releaseCameraIfIdle } from './studyWatch';
+import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from './studyWatch';
 import { describeFace } from './faceId';
 import { api } from './api';
 
@@ -86,7 +86,7 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     while (performance.now() - t0 < 6000 && !enough()) {
       if (video.readyState < 2) { await new Promise((r) => requestAnimationFrame(r)); continue; }
       try {
-        const r = m.face.detectForVideo(video, performance.now());
+        const r = detectFace(m.face, video);
         const bs = r.faceBlendshapes?.[0]?.categories ?? [];
         const eye = ((bs.find((c) => c.categoryName === 'eyeBlinkLeft')?.score ?? 0) + (bs.find((c) => c.categoryName === 'eyeBlinkRight')?.score ?? 0)) / 2;
         if (eye > 0.5) shut = true; else if (shut && eye < 0.3) blinked = true;

@@ -79,7 +79,8 @@ export async function feedEvents(/** @type {string} */ userId) {
   const seenUid = new Set();
   const seen = new Set();
   const add = (/** @type {import('../lib/ics.js').IcsEvent} */ e) => {
-    if (!e.title || seenUid.has(e.uid) || isSaturdayOff(e.title)) return;
+    // a class that is off is simply not there (no "휴강" sitting in the all-day row)
+    if (!e.title || seenUid.has(e.uid) || isSaturdayOff(e.title) || /휴강/.test(e.title)) return;
     const key = `${e.date}|${e.time || ''}|${squash(e.title)}`;
     if (seen.has(key) || inApple.has(`${e.date}|${squash(e.title)}`)) return;
     seenUid.add(e.uid);
@@ -88,7 +89,7 @@ export async function feedEvents(/** @type {string} */ userId) {
   };
   for (const day of week.days) {
     for (const b of day.blocks ?? []) {
-      if (b.start == null || b.end == null || b.cancelled || b.kind === 'external') continue;
+      if (b.start == null || b.end == null || b.cancelled || b.kind === 'external' || b.category === '휴강') continue;
       const date = b.start >= 1440 ? addDays(day.date, 1) : day.date;
       const title = b.kind === 'lesson' && b.period ? `${b.period}교시 ${b.title}` : String(b.title || '');
       add({
@@ -103,7 +104,7 @@ export async function feedEvents(/** @type {string} */ userId) {
       });
     }
     for (const b of day.allDay ?? []) {
-      if (b.cancelled || b.kind === 'external') continue;
+      if (b.cancelled || b.kind === 'external' || b.category === '휴강') continue;
       add({
         uid: b.kind === 'task' ? `task-${b.id}@infotype` : `${b.kind}-${squash(String(b.id ?? b.title))}-${day.date}@infotype`,
         title: String(b.title || ''),

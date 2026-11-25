@@ -422,6 +422,40 @@ const HOMEWORK = `description NOT LIKE '자료함 오늘 분량%' AND title NOT 
  * database already has the (user_id, material_id) unique index. Serialize writes
  * per book so finishing/assigning from two devices cannot create duplicate rows.
  */
+/**
+ * A homework not done yet when the next one is written: the two become one (pages together, time added up), on the
+ * earlier day, so it shows once with the time it really takes.
+ */
+async function stackUnfinished(/** @type {string} */ userId, /** @type {any} */ m, /** @type {string | null} */ routineId, /** @type {string} */ newId) {
+  const cols = `t.id, t.routine_id, t.title, t.due_date::text AS due_date, t.duration_minutes, t.material_page_from, t.material_page_to, t.material_range, r.title AS rtitle`;
+  const cur = await one(`SELECT ${cols} FROM tasks t LEFT JOIN task_routines r ON r.id=t.routine_id WHERE t.id=$1 AND t.user_id=$2`, [newId, userId]);
+  if (!cur || cur.material_page_to == null) return null;
+  const olds = await many(`SELECT ${cols} FROM tasks t LEFT JOIN task_routines r ON r.id=t.routine_id
+    WHERE t.user_id=$1 AND t.material_id=$2 AND t.id<>$3 AND NOT t.completed AND NOT COALESCE(t.dropped,false)
+      AND t.material_page_to IS NOT NULL AND t.title NOT LIKE '% 숙제 없음'
+      AND ($4::uuid IS NULL OR t.routine_id=$4) AND t.due_date <= $5::date
+    ORDER BY t.due_date, t.created_at`, [userId, m.id, newId, routineId, cur.due_date]);
+  if (!olds.length) return null;
+  const unit = m.progress_unit === 'round' ? '회차' : '쪽';
+  const text = (/** @type {any} */ t) => t.material_range || (t.material_page_from != null && t.material_page_from !== t.material_page_to ? `${t.material_page_from}–${t.material_page_to}` : `${t.material_page_to}`);
+  const all = [...olds, cur];
+  const ranges = [...new Set(all.map((t) => String(text(t)).replace(new RegExp(`${unit}(까지)?$`), '')))].join(', ');
+  const title = `${cur.rtitle ? `${cur.rtitle} · ` : ''}${m.title} ${ranges}${unit}`.slice(0, 200);
+  const minutes = Math.min(1440, all.reduce((a, t) => a + (Number(t.duration_minutes) || 30), 0));
+  const from = Math.min(...all.map((t) => Number(t.material_page_from ?? t.material_page_to)));
+  const to = Math.max(...all.map((t) => Number(t.material_page_to)));
+  const first = olds[0].due_date < cur.due_date ? olds[0].due_date : cur.due_date;
+  const ids = olds.map((t) => t.id);
+  await exec('UPDATE material_homework_prompts SET task_id=$2 WHERE user_id=$1 AND task_id = ANY($3::uuid[])', [userId, cur.id, ids]);
+  await exec('UPDATE study_sessions SET task_id=$2 WHERE user_id=$1 AND task_id = ANY($3::uuid[])', [userId, cur.id, ids]);
+  // the merged ones are not made again by the weekly homework
+  for (const t of olds) if (t.routine_id) await exec('INSERT INTO routine_task_skips(routine_id, due_date, material_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [t.routine_id, t.due_date, m.id]);
+  await exec('DELETE FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, ids]);
+  await exec(`UPDATE tasks SET title=$2, duration_minutes=$3, material_page_from=$4, material_page_to=$5, material_range=$6, due_date=$7::date,
+    deadline=COALESCE(deadline, $8::date), updated_at=now() WHERE id=$1`, [cur.id, title, minutes, from, to, ranges + unit, first, cur.due_date]);
+  return { title, due_date: first };
+}
+
 async function saveHomeworkSeries(
   /** @type {string} */ userId,
   /** @type {string} */ materialId,
@@ -996,7 +1030,8 @@ export const scanActions = {
         `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
         [userId, m.id, b.prompt_key, fill.id],
       );
-      return { id: fill.id, title: ftitle, due_date: fill.due_date, nth: Number(srow?.count ?? 0) + 1 };
+      const stacked = await stackUnfinished(userId, m, linkedRoutine?.routine_id ?? null, fill.id);
+      return { id: fill.id, title: stacked?.title ?? ftitle, due_date: stacked?.due_date ?? fill.due_date, nth: Number(srow?.count ?? 0) + 1 };
     }
     const title = `${m.title} ${[range, b.note].filter(Boolean).join(' ')}`.trim().slice(0, 200);
     if (!occurrenceDate && !b.due_date) throw badRequest('연결된 학원 반복 숙제 회차를 찾을 수 없어요. 학원과 반복 숙제 연결을 확인해 주세요.');
@@ -1011,7 +1046,8 @@ export const scanActions = {
       `INSERT INTO material_homework_prompts(user_id,material_id,prompt_key,task_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
       [userId, m.id, b.prompt_key, tid],
     );
-    return { id: tid, title, due_date: b.due_date, nth: Number(row?.count ?? 0) + 1 };
+    const stacked = await stackUnfinished(userId, m, linkedRoutine?.routine_id ?? null, tid);
+    return { id: tid, title: stacked?.title ?? title, due_date: stacked?.due_date ?? b.due_date, nth: Number(row?.count ?? 0) + 1 };
   },
   /** Change the range of a homework entry already written (typo, or the teacher changed it). */
   async editHomework(/** @type {string} */ userId, /** @type {string} */ id, /** @type {unknown} */ body) {

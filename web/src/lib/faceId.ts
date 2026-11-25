@@ -3,7 +3,7 @@
  * face mesh the camera watch uses (works on iPad), straightened by the eyes and cropped, then described by
  * face-api's recognition model. Only the numbers go to the server; no picture is kept or sent.
  */
-import { loadModels } from './studyWatch';
+import { detectFace, loadModels } from './studyWatch';
 
 type FaceApi = typeof import('@vladmandic/face-api');
 let api: Promise<FaceApi> | null = null;
@@ -29,7 +29,7 @@ export async function describeFace(video: HTMLVideoElement): Promise<number[] | 
   const [f, m] = await Promise.all([load(), loadModels()]);
   if (!crop || !video.videoWidth) return null;
   let res;
-  try { res = m.face.detectForVideo(video, performance.now()); } catch { return null; }
+  try { res = detectFace(m.face, video); } catch { return null; }
   // the nearest (largest) face, wherever it is in the picture
   const faces = res.faceLandmarks ?? [];
   const width = (F: typeof faces[number]) => Math.abs(F[454].x - F[234].x);

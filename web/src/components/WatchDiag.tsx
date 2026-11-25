@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from './ui';
-import { loadModels, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
+import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
 
 type Row = { faces: number; ms: number; fps: number; yaw: number | null; pitch: number | null; gazeX: number; up: number; down: number; shut: number; phone: number; person: number; w: number; h: number; dev: string };
 
@@ -24,7 +24,7 @@ export function WatchDiag({ onClose }: { onClose: () => void }) {
           await new Promise((res) => requestAnimationFrame(res));
           if (video.readyState < 2) continue;
           const t0 = performance.now();
-          const res = m.face.detectForVideo(video, t0);
+          const res = detectFace(m.face, video);
           const ms = performance.now() - t0;
           times.push(t0); while (times.length && t0 - times[0] > 1000) times.shift();
           if (m.obj && t0 - lastObj > 600) {

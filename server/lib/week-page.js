@@ -237,12 +237,19 @@ header small{display:none}header{align-items:center;padding:4px 6px 16px}header 
 .sup{margin-top:10px}.sup .list li span{display:flex;align-items:center;gap:10px;font-weight:600}
 .sup .list li i{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--accent);flex:none}
 .sup .list li.ok span{color:var(--muted);text-decoration:line-through;font-weight:500}.sup .list li.ok i{background:var(--accent);box-shadow:none}
+.sup .list>li{display:block}.sup-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.sup-row small{color:var(--muted)}
+.sup-items{list-style:none;margin:6px 0 0 28px;padding:0;display:grid;gap:4px}.sup .sup-items li{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:0;border:0}
+.sup-items li b{font-weight:500}.sup-items li small{color:var(--muted)}.sup-items li.ok b{color:var(--muted);text-decoration:line-through}
 </style></head><body><main>
 <header><div><small>${esc(today < monday ? '다음 주 시간표' : '이번 주 시간표')}</small><h1>${esc(`${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일`)}<em>${WD[weekdayOf(today)]}요일</em></h1></div>
 ${ddays.length ? `<div class="dds">${ddays.map((d) => `<span class="dd">${esc(d.title)}<b>D-${dleft(d.date) || 'DAY'}</b></span>`).join('')}</div>` : ''}</header>
 <section class="now" id="now" data-blocks="${esc(JSON.stringify(nowBlocks))}" data-tom="${tFirst ? esc(JSON.stringify({ t: brief(tFirst.title), s: tFirst.start, e: tFirst.end })) : ''}"><div class="lbl" id="n-lbl">오늘</div><div class="t" id="n-t">일정이 없어요</div><div class="sub"><b id="n-left"></b><span id="n-range"></span></div><div class="ring" aria-hidden="true"></div><div class="bar"><i id="n-bar"></i></div><div class="nexts" id="n-next"></div></section>
 ${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).length ? `<div class="chips">${(todayDay?.allDay ?? []).filter((/** @type {any} */ b) => !b.cancelled).map((/** @type {any} */ b) => `<span class="chip">${esc(brief(b.title))}</span>`).join('')}</div>` : ''}
-${bring.length ? `<section class="box wide sup"><h2>${bringDay === today ? '오늘' : bringDay === tomorrow ? '내일' : esc(md(bringDay))} 준비물 <em>${bring.filter((/** @type {any} */ x) => !x.packed).length || ''}</em></h2><ul class="list">${bring.map((/** @type {any} */ x) => `<li class="${x.packed ? 'ok' : ''}"><span><i aria-hidden="true"></i>${esc(x.title)}</span><small>${x.packed ? '챙김' : ''}</small></li>`).join('')}</ul></section>` : ''}
+${bring.length ? `<section class="box wide sup"><h2>${bringDay === today ? '오늘' : bringDay === tomorrow ? '내일' : esc(md(bringDay))} 준비물 <em>${bring.filter((/** @type {any} */ x) => !x.packed).length || ''}</em></h2><ul class="list">${bring.map((/** @type {any} */ x) => {
+      const why = [x.subject, x.academy].filter(Boolean).join(' · ');
+      const items = (x.items ?? []).map((/** @type {any} */ it) => `<li class="${it.packed ? 'ok' : ''}"><b>${esc(it.name)}</b>${it.location ? `<small>${esc(it.location)}</small>` : ''}</li>`).join('');
+      return `<li class="${x.packed ? 'ok' : ''}"><div class="sup-row"><span><i aria-hidden="true"></i>${esc(x.title || (x.items?.[0]?.name ?? ''))}</span><small>${x.packed ? '챙김' : esc(why)}</small></div>${items ? `<ul class="sup-items">${items}</ul>` : ''}</li>`;
+    }).join('')}</ul></section>` : ''}
 ${shownPeriods.length ? `<section class="grid" style="--n:${schoolDays.length}"><div></div>${schoolDays.map((d) => `<button type="button" class="h${d.date === today ? ' today' : ''}${d.date === pick ? ' sel' : ''}" data-day="${d.date}">${WD[d.weekday]}<b>${Number(d.date.slice(8))}</b></button>`).join('')}
 ${shownPeriods.map((p) => `<div class="p">${p.period}<small>${esc(p.start)}</small></div>${schoolDays.map((d) => gridCell(d, p)).join('')}`).join('')}</section>` : ''}
 <div class="cards">

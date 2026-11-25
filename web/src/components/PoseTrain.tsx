@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './ui';
-import { loadModels, openCamera, poseFeatures, readPoses, releaseCameraIfIdle, savePoses } from '../lib/studyWatch';
+import { detectFace, loadModels, openCamera, poseFeatures, readPoses, releaseCameraIfIdle, savePoses } from '../lib/studyWatch';
 
 const SECONDS = 10;
 const TICKS = 40;
@@ -34,7 +34,7 @@ export function PoseTrain({ kind, onClose }: { kind: 'study' | 'away'; onClose: 
           if (video.readyState < 2 || performance.now() - last < 90) continue;
           last = performance.now();
           try {
-            const r = m.face.detectForVideo(video, performance.now());
+            const r = detectFace(m.face, video);
             const f = r.faceLandmarks?.[0] ? poseFeatures(r.faceLandmarks[0], r.faceBlendshapes?.[0]?.categories ?? []) : null;
             if (f) { samples.push(f); setGot(samples.length); }
           } catch { /* next frame */ }

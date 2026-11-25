@@ -32,8 +32,9 @@ export function loadModels() {
       const files = await v.FilesetResolver.forVisionTasks('/vision');
       const make = async (delegate: 'GPU' | 'CPU') => v.FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vision/face_landmarker.task', delegate },
-        runningMode: 'VIDEO', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
-        minFaceDetectionConfidence: 0.4, minFacePresenceConfidence: 0.4, minTrackingConfidence: 0.4,
+        // each frame is a crop around where the face is (see detectFace), so it is read as a single picture
+        runningMode: 'IMAGE', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
+        minFaceDetectionConfidence: 0.35, minFacePresenceConfidence: 0.35, minTrackingConfidence: 0.35,
       });
       let delegate = 'GPU';
       const face = await make('GPU').catch(() => { delegate = 'CPU'; return make('CPU'); });
@@ -46,11 +47,111 @@ export function loadModels() {
       })).catch(() => null);
       const F = v.FaceLandmarker;
       const lines = [F.FACE_LANDMARKS_FACE_OVAL, F.FACE_LANDMARKS_LEFT_EYE, F.FACE_LANDMARKS_RIGHT_EYE, F.FACE_LANDMARKS_LEFT_EYEBROW, F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_LIPS];
+      objModel = obj;
       return { face, obj, lines, irises: [F.FACE_LANDMARKS_LEFT_IRIS, F.FACE_LANDMARKS_RIGHT_IRIS], delegate };
     })();
     models.catch(() => { models = null; });
   }
   return models;
+}
+
+/*
+ * Finding the face anywhere and far away: the face finder works on a small picture, so a face far off (or off to a
+ * corner, with the pad set at an angle) is only a few pixels and gets lost. Each frame is cut down to the area around
+ * the face, enlarged; that area follows the face smoothly. Lost, the picture is searched piece by piece, enlarged
+ * (whole, then four overlapping quarters and the middle), until it is found again. Points come back in whole-picture terms.
+ */
+type Region = { x: number; y: number; w: number; h: number };
+type Track = { roi: Region | null; miss: number; scan: number; n: number; seeds: Region[]; seedAt: number; last: { x: number; y: number } | null };
+const tracks = new WeakMap<HTMLVideoElement, Track>();
+const fcan = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+const ocan = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+type FaceResult = ReturnType<FaceLandmarker['detect']>;
+let objModel: ObjectDetector | null = null;
+/** Search pieces: the whole picture, then halves and smaller pieces (a far face is a large part of a small piece). */
+function searchTiles(W: number, H: number): Region[] {
+  const out: Region[] = [{ x: 0, y: 0, w: W, h: H }];
+  for (const f of [0.55, 0.36]) {
+    const s = H * f, nx = Math.ceil((W - s) / (s * 0.7)) + 1, ny = Math.ceil((H - s) / (s * 0.7)) + 1;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push({ x: nx > 1 ? (i * (W - s)) / (nx - 1) : 0, y: ny > 1 ? (j * (H - s)) / (ny - 1) : 0, w: s, h: s });
+  }
+  return out;
+}
+const tileCache = new Map<string, Region[]>();
+export function detectFace(face: FaceLandmarker, video: HTMLVideoElement): FaceResult {
+  const W = video.videoWidth, H = video.videoHeight;
+  const empty = { faceLandmarks: [], faceBlendshapes: [], facialTransformationMatrixes: [] } as unknown as FaceResult;
+  if (!W || !H || !fcan) return empty;
+  const t = tracks.get(video) ?? { roi: null, miss: 0, scan: 0, n: 0, seeds: [], seedAt: 0, last: null };
+  tracks.set(video, t);
+  t.n++;
+  const key = `${W}x${H}`;
+  const tiles = tileCache.get(key) ?? searchTiles(W, H); tileCache.set(key, tiles);
+  const read = (region: Region) => {
+    const k = Math.min(1, 512 / Math.max(region.w, region.h)) || 1;
+    fcan.width = Math.max(1, Math.round(region.w * k)); fcan.height = Math.max(1, Math.round(region.h * k));
+    const ctx = fcan.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(video, region.x, region.y, region.w, region.h, 0, 0, fcan.width, fcan.height);
+    let res: FaceResult;
+    try { res = face.detect(fcan); } catch { return null; }
+    if (!res.faceLandmarks?.length) return null;
+    return { res, region };
+  };
+  let got: { res: FaceResult; region: Region } | null = null;
+  if (t.roi && t.miss === 0) got = read(t.roi);
+  if (!got) {
+    // lost: where a person was seen first, then the pieces in turn (two a frame, so it is found again quickly)
+    if (objModel && ocan && (!t.seeds.length || performance.now() - t.seedAt > 1500) && t.miss % 4 === 0) {
+      t.seedAt = performance.now(); t.seeds = [];
+      try {
+        ocan.width = 512; ocan.height = Math.round(512 * H / W);
+        ocan.getContext('2d')?.drawImage(video, 0, 0, ocan.width, ocan.height);
+        const k = W / 512;
+        for (const d of objModel.detect(ocan).detections ?? []) {
+          const bb = d.boundingBox; if (!bb || d.categories?.[0]?.categoryName !== 'person') continue;
+          const s = Math.min(H, Math.max(bb.width * k * 0.9, 120));
+          const cx = (bb.originX + bb.width / 2) * k, top = bb.originY * k;
+          t.seeds.push({ x: Math.max(0, Math.min(W - s, cx - s / 2)), y: Math.max(0, Math.min(H - s, top - s * 0.1)), w: s, h: s });
+        }
+      } catch { /* no seeds */ }
+    }
+    // the few pieces around where the face was last come first (it usually comes back close by), then all in turn
+    const L0 = t.last;
+    const close = L0 ? tiles.slice(1).sort((a, b) => Math.hypot(a.x + a.w / 2 - L0.x, a.y + a.h / 2 - L0.y) - Math.hypot(b.x + b.w / 2 - L0.x, b.y + b.h / 2 - L0.y)).slice(0, 3) : [];
+    const order = [...(t.roi ? [t.roi] : []), ...t.seeds, ...close, ...tiles];
+    for (let tries = 0; tries < 3 && !got; tries++) got = read(order[t.scan++ % order.length]);
+  }
+  if (!got) {
+    t.miss++;
+    if (t.miss > 30) t.roi = null;
+    return empty;
+  }
+  t.miss = 0; t.scan = 0;
+  const { res, region } = got;
+  const lists = res.faceLandmarks.map((L) => L.map((p) => ({ ...p, x: (region.x + p.x * region.w) / W, y: (region.y + p.y * region.h) / H, z: p.z * region.w / W })));
+  // the nearest face leads; the area keeps still while the face stays well inside it (steady points, no jumping)
+  const box = (L: typeof lists[number]) => { let x0 = 1, y0 = 1, x1 = 0, y1 = 0; for (const p of L) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { x: x0 * W, y: y0 * H, w: (x1 - x0) * W, h: (y1 - y0) * H }; };
+  const order = lists.map((L, i) => ({ i, b: box(L) })).sort((a, b) => b.b.w * b.b.h - a.b.w * a.b.h);
+  const b = order[0].b;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, size = Math.max(b.w, b.h);
+  t.last = { x: cx, y: cy };
+  const r = t.roi;
+  const inside = r && region === r && cx > r.x + r.w * 0.32 && cx < r.x + r.w * 0.68 && cy > r.y + r.h * 0.32 && cy < r.y + r.h * 0.68 && size > r.w * 0.26 && size < r.w * 0.5;
+  if (!inside) {
+    const s = Math.min(Math.max(size * 2.6, 110), W, H);
+    const nx = Math.max(0, Math.min(W - s, cx - s / 2)), ny = Math.max(0, Math.min(H - s, cy - s / 2));
+    // glide toward the new place rather than jump (small moves); a far move goes straight there
+    const near = r && region === r && Math.abs(r.w - s) < s * 0.5;
+    t.roi = near ? { x: r.x + (nx - r.x) * 0.6, y: r.y + (ny - r.y) * 0.6, w: r.w + (s - r.w) * 0.6, h: r.h + (s - r.h) * 0.6 } : { x: nx, y: ny, w: s, h: s };
+  }
+  const idx = order.map((o) => o.i);
+  return {
+    ...res,
+    faceLandmarks: idx.map((i) => lists[i]),
+    faceBlendshapes: res.faceBlendshapes ? idx.map((i) => res.faceBlendshapes[i]).filter(Boolean) : res.faceBlendshapes,
+    facialTransformationMatrixes: res.facialTransformationMatrixes ? idx.map((i) => res.facialTransformationMatrixes![i]).filter(Boolean) : res.facialTransformationMatrixes,
+  } as FaceResult;
 }
 
 /** The front camera, opened once and kept: the pad page opens it on arrival so a sitting starts with no asking and no wait. */
@@ -145,26 +246,13 @@ export const watchPose = new EventTarget();
 export type PoseDetail = { dx: number; dy: number; gx: number; gy: number; open: number; seen: boolean };
 
 let audio: AudioContext | null = null;
-// Sound plays as media: through AirPods when they are in, and also with the iPhone/iPad on silent.
-try { const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback'; } catch { /* older Safari */ }
-// Safari lets the voice speak only after a first tap
+// On silent the speaker stays quiet, but with AirPods in the warning still plays in the ears.
+try { const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'ambient'; } catch { /* older Safari */ }
+// Safari lets sound play only after a first tap
 if (typeof document !== 'undefined') {
-  const unlock = () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* none */ } try { audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.resume(); } catch { /* none */ } };
+  const unlock = () => { try { audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.resume(); } catch { /* none */ } };
   document.addEventListener('pointerdown', unlock, { once: true, capture: true });
 }
-/** A spoken word in the ear (AirPods when they are in). */
-export function say(text: string) {
-  try {
-    if (!('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ko-KR'; u.rate = 1.05; u.volume = 1;
-    const v = speechSynthesis.getVoices().find((x) => x.lang.startsWith('ko'));
-    if (v) u.voice = v;
-    speechSynthesis.speak(u);
-  } catch { /* no voice */ }
-}
-const SAY: Partial<Record<WatchState, string>> = { phone: '폰 내려놔', looking: '화면 봐', away: '자리로 와', drowsy: '일어나', asleep: '일어나', stranger: '본인 확인이 안 돼요' };
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
   try {
@@ -172,16 +260,19 @@ export function chime(kind: 'nudge' | 'alarm') {
     void audio.resume();
     const at = audio.currentTime;
     // loud on purpose
-    const beeps = kind === 'alarm' ? [0, 0.22, 0.44, 0.66, 0.88, 1.1, 1.32, 1.54] : [0, 0.2, 0.4];
+    const beeps = kind === 'alarm' ? [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4] : [0, 0.2, 0.4];
+    // squashed so it is as loud as it can be without breaking up
+    const comp = audio.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 12; comp.connect(audio.destination);
     for (const [i, t] of beeps.entries()) {
       const o = audio.createOscillator(), g = audio.createGain();
       o.type = kind === 'alarm' ? 'sawtooth' : 'square';
-      o.frequency.value = kind === 'alarm' ? (i % 2 ? 1320 : 880) : i === 1 ? 1047 : 784;
+      if (kind === 'alarm') { o.frequency.setValueAtTime(i % 2 ? 1500 : 950, at + t); o.frequency.linearRampToValueAtTime(i % 2 ? 950 : 1500, at + t + 0.18); }
+      else o.frequency.value = i === 1 ? 1047 : 784;
       g.gain.setValueAtTime(0.0001, at + t);
       g.gain.exponentialRampToValueAtTime(kind === 'alarm' ? 1 : 0.7, at + t + 0.01);
       g.gain.setValueAtTime(kind === 'alarm' ? 1 : 0.7, at + t + 0.15);
       g.gain.exponentialRampToValueAtTime(0.0001, at + t + 0.19);
-      o.connect(g).connect(audio.destination); o.start(at + t); o.stop(at + t + 0.2);
+      o.connect(g).connect(comp); o.start(at + t); o.stop(at + t + 0.2);
     }
   } catch { /* no sound */ }
 }
@@ -244,6 +335,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     flash.setAttribute('aria-hidden', 'true');
     document.body.appendChild(flash);
     let lastTick = performance.now(), lastObj = 0, lastFaceRun = 0;
+    let smooth: { yaw: number; pitch: number } | null = null, smoothAt = 0;
     const runs: number[] = [];
     const crop = document.createElement('canvas');
     const cctx = crop.getContext('2d', { willReadFrequently: false });
@@ -276,8 +368,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       flash.className = `watch-flash${next === 'drowsy' || next === 'asleep' ? ' is-alarm' : next === 'phone' || next === 'looking' ? ' is-nudge' : ''}`;
       // and a sound as well
       if (optRef.current.sound !== false) {
-        if ((next === 'drowsy' || next === 'asleep') && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); say(SAY[next]!); }
-        else if ((next === 'phone' || next === 'looking' || next === 'away' || next === 'stranger') && now - nudgeAt > 15000) { nudgeAt = now; chime('nudge'); window.setTimeout(() => say(SAY[next]!), 650); }
+        if ((next === 'drowsy' || next === 'asleep') && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
+        else if ((next === 'phone' || next === 'looking' || next === 'away' || next === 'stranger') && now - nudgeAt > 15000) { nudgeAt = now; chime('alarm'); }
       }
     };
 
@@ -297,13 +389,14 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         if (current === 'looking') s.looking += dt;
         if (current === 'stranger') s.stranger = (s.stranger ?? 0) + dt;
       }
-      if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); say(SAY[current]!); }
-      if ((current === 'phone' || current === 'looking' || current === 'away' || current === 'stranger') && o.sound !== false && now - nudgeAt > 6000) { nudgeAt = now; chime('nudge'); const c = current; window.setTimeout(() => say(SAY[c]!), 650); }
+      if ((current === 'drowsy' || current === 'asleep') && o.sound !== false && now - alarmAt > 4000) { alarmAt = now; chime('alarm'); }
+      if ((current === 'phone' || current === 'looking' || current === 'away' || current === 'stranger') && o.sound !== false && now - nudgeAt > 6000) { nudgeAt = now; chime('alarm'); }
       // pause when it has gone on too long; resume when back at it
       if (o.autoPause !== false && o.onPause && !paused) {
         // the clock runs only while focused: anything else pauses it at once
         if (['away', 'drowsy', 'asleep', 'phone', 'looking', 'stranger'].includes(current)) {
-          pausedByMe = true; s.autoPauses++; o.onPause(true);
+          if (!pausedByMe) s.autoPauses++;
+          pausedByMe = true; o.onPause(true);
         }
       }
       // back to studying: the pause the camera made is lifted (always sent, even if the screen has not caught up yet)
@@ -324,10 +417,10 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       if (!face || video.readyState < 2 || now - lastFaceRun < 66) return; // about 15 a second
       lastFaceRun = now;
       let res;
-      try { res = face.detectForVideo(video, now); } catch { return; }
+      try { res = detectFace(face, video); } catch { return; }
       const faces = res.faceLandmarks?.length ?? 0;
       // objects about once a second (more often while the face is missing)
-      if (obj && now - lastObj > 350) {
+      if (obj && now - lastObj > 500) {
         lastObj = now;
         try {
           const W = video.videoWidth || 640, H = video.videoHeight || 480;
@@ -378,6 +471,8 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
           } else p.yaw = (ratioYaw - 0.5) * 90;
         }
       }
+      // steadied over a few frames, so one shaky reading does not jump the head direction
+      if (p) { smooth = smooth && now - smoothAt < 400 ? { yaw: smooth.yaw * 0.45 + p.yaw * 0.55, pitch: smooth.pitch * 0.45 + p.pitch * 0.55 } : { ...p }; smoothAt = now; p = { ...smooth }; }
       // first seconds: calibration (the usual way you sit right now), blended with what earlier sittings taught
       if (current === 'calibrating') {
         if (p) calib.push({ yaw: p.yaw, pitch: p.pitch });
