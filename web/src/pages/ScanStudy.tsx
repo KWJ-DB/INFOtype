@@ -1,5 +1,6 @@
 import { primeWatch, useStudyWatch, watchesHere, type WatchReport } from '../lib/studyWatch';
 import { WatchPanel } from '../components/WatchPanel';
+import { confirmMe } from '../lib/confirmMe';
 import { BookOmr, type AnswerData, type AnswerMark } from '../components/BookOmr';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchField } from 'glisse';
@@ -506,6 +507,7 @@ function Ready({ item, viaCamera, onStart, onBack }: { item: Material; viaCamera
 function Running({ active, onDone, autoFocus = false }: { active: Active; onDone: () => void; autoFocus?: boolean }) {
   const client = useContext(ClientContext);
   const run = useAction();
+  const toast = useToast();
   const qc = useQueryClient();
   const [now, setNow] = useState(Date.now());
   const round = active.progress_unit === 'round';
@@ -571,6 +573,9 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
     if (finishLock.current) return;
     finishLock.current = true;
     setFinishing(true);
+    // handing in: it must be me (face check, when a face is registered)
+    const me = await confirmMe();
+    if (!me.ok) { toast(me.reason, 'error'); finishLock.current = false; setFinishing(false); return; }
     const exam = await get<{ id: string; material_id: string | null }[]>('/api/mock-exams')
       .then((l) => l.find((x) => x.material_id === active.material_id)).catch(() => undefined);
     const r = await run(() => client.finish(active.id, { ...body, note: note.trim() || undefined, units: picked.length ? picked : undefined, focus: watchOn ? watch.report() : undefined }));

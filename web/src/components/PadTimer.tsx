@@ -5,6 +5,7 @@ import { get, post } from '../lib/api';
 import { pollActive, setPauseNow, togglePauseNow } from '../pages/materials-common';
 import { useStudyWatch, watchesHere } from '../lib/studyWatch';
 import { WatchPanel } from './WatchPanel';
+import { confirmMe } from '../lib/confirmMe';
 import type { Active } from '../pages/materials-common';
 import { FocusMode } from './FocusMode';
 import { BURST_MS, scanBurst } from './ScanBurst';
@@ -86,8 +87,23 @@ export function PadTimerHost() {
       finishLabel={exam ? 'OMR 제출하러 가기' : undefined}
       onFinish={() => {
         if (finishingExam.current) return;
+        if (exam) {
+          // handing in the exam: it must be me first
+          finishingExam.current = true;
+          void confirmMe().then((me) => {
+            finishingExam.current = false;
+            if (!me.ok) { toast(me.reason, 'error'); return; }
+            submitExam();
+          });
+          return;
+        }
         setHidden(active.id);
-        if (!exam) return; // Keep the iPad on the page it was already viewing.
+      }}
+    />
+  );
+  function submitExam() {
+        if (!active || !exam) return;
+        setHidden(active.id);
         finishingExam.current = true;
         // Save the sitting first, then open the same OMR camera flow as a manual submission.
         void post(`/api/materials/sessions/${active.id}/finish`, { done: true, focus: watch.report() ?? undefined }).then(() => {
@@ -98,9 +114,7 @@ export function PadTimerHost() {
           setHidden(null);
           toast((error as Error).message || '모의고사를 제출하지 못했어요.', 'error');
         });
-      }}
-    />
-  );
+  }
 }
 
 type HwT = { title: string; due_date: string; material_page_from?: number | null; material_page_to?: number | null };
