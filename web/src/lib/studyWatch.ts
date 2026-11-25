@@ -95,6 +95,39 @@ function readProfile(): Profile | null {
 }
 function saveProfile(p: Profile) { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* private */ } }
 
+/**
+ * 자세 학습 (Settings): poses I recorded myself as "studying" and as "not studying", on this device. While watching,
+ * the nearest recorded poses decide when they clearly agree; otherwise the usual rules do.
+ */
+export type PoseSet = { study: number[][]; away: number[][] };
+const TRAIN_KEY = 'infotype.watchTrain';
+export function readPoses(): PoseSet {
+  try { const v = JSON.parse(localStorage.getItem(TRAIN_KEY) || 'null'); if (v && Array.isArray(v.study) && Array.isArray(v.away)) return v; } catch { /* none */ }
+  return { study: [], away: [] };
+}
+export function savePoses(p: PoseSet) { try { localStorage.setItem(TRAIN_KEY, JSON.stringify({ study: p.study.slice(-400), away: p.away.slice(-400) })); } catch { /* private */ } }
+/** The numbers a pose is told apart by: head turn and tilt, where the pupils look, how far the eyes look down. */
+export function poseFeatures(L: { x: number; y: number }[], cats: { categoryName: string; score: number }[]): number[] | null {
+  const nose = L[1], left = L[234], right = L[454], eyeL = L[33], eyeR = L[263], chin = L[152];
+  if (!nose || !left || !right || !eyeL || !eyeR || !chin) return null;
+  const g = (n: string) => cats.find((c) => c.categoryName === n)?.score ?? 0;
+  const eyeY = (eyeL.y + eyeR.y) / 2;
+  const yaw = (nose.x - left.x) / ((right.x - left.x) || 1e-6);
+  const pitch = (nose.y - eyeY) / ((chin.y - eyeY) || 1e-6);
+  const gx = ((g('eyeLookOutLeft') + g('eyeLookInRight')) - (g('eyeLookOutRight') + g('eyeLookInLeft'))) / 2;
+  const up = (g('eyeLookUpLeft') + g('eyeLookUpRight')) / 2, down = (g('eyeLookDownLeft') + g('eyeLookDownRight')) / 2;
+  // weighted so each part counts about the same
+  return [yaw * 4, pitch * 4, gx * 1.5, up * 1.5, down * 1.5];
+}
+/** Nearest recorded poses: 'study' or 'away' when at least 70% of the nearest agree, else null. */
+export function judgePose(f: number[], set: PoseSet, k = 9): 'study' | 'away' | null {
+  if (set.study.length < 20 || set.away.length < 20) return null;
+  const d = (a: number[], b: number[]) => a.reduce((n, v, i) => n + (v - (b[i] ?? 0)) ** 2, 0);
+  const all = [...set.study.map((x) => ({ d: d(f, x), s: 1 })), ...set.away.map((x) => ({ d: d(f, x), s: 0 }))].sort((a, b) => a.d - b.d).slice(0, k);
+  const study = all.reduce((n, x) => n + x.s, 0) / all.length;
+  return study >= 0.7 ? 'study' : study <= 0.3 ? 'away' : null;
+}
+
 let audio: AudioContext | null = null;
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
@@ -158,6 +191,7 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
     let base: { yaw: number; pitch: number } | null = null;
     const calib: { yaw: number; pitch: number }[] = [];
     let prof = readProfile();
+    const poses = readPoses();
     let lastSave = performance.now();
     // the limits come from how much your head normally moves while studying (strict, within bounds)
     const yawLimit = () => (prof && prof.n > 300 ? Math.min(0.16, Math.max(0.08, Math.sqrt(prof.yawVar) * 2.5)) : 0.1);
@@ -322,7 +356,13 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       // looking down at the book, turning left and right is reading across the pages: fine
       // eyes turned well to the side (head still) or rolled up also count; down at the book never does
       const eyesAway = faces > 0 && !readingDown && (Math.abs(gazeX) > 0.5 || gazeUp > 0.55);
-      const off = (p && base ? (!readingDown && Math.abs(p.yaw - base.yaw) > yawLimit()) || base.pitch - p.pitch > pitchLimit() : false) || eyesAway;
+      let off = (p && base ? (!readingDown && Math.abs(p.yaw - base.yaw) > yawLimit()) || base.pitch - p.pitch > pitchLimit() : false) || eyesAway;
+      // the poses taught in 자세 학습 decide when they clearly agree
+      if (faces && (poses.study.length || poses.away.length)) {
+        const f = poseFeatures(res.faceLandmarks[0], res.faceBlendshapes?.[0]?.categories ?? []);
+        const j = f ? judgePose(f, poses) : null;
+        if (j === 'study') off = false; else if (j === 'away') off = true;
+      }
       // the usual posture follows slow changes in how you sit
       if (p && base && !off) base = { yaw: base.yaw * 0.995 + p.yaw * 0.005, pitch: base.pitch * 0.995 + p.pitch * 0.005 };
       // learn: what you look like while really studying (focused, not slipping) goes into the profile

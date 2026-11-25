@@ -3381,3 +3381,5 @@ html body .faceid-eyes { transition: transform .15s ease; transform-box: view-bo
 .fs-day { flex: 1; display: grid; grid-template-rows: 1fr auto; justify-items: center; height: 100%; gap: 4px; }
 .fs-day i { align-self: end; width: 100%; max-width: 22px; border-radius: 5px 5px 2px 2px; background: #0a84ff; }
 .fs-day i.is-low { background: #ff9f0a; }
+.pt-ring > line.on { stroke: var(--pt, #0a84ff); }
+.pt-count { font-size: 64px; font-weight: 700; fill: var(--pt, #0a84ff); font-family: -apple-system, system-ui, sans-serif; }
