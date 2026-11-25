@@ -3300,8 +3300,8 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 /* Like the Dynamic Island: a black card swells out from the top and shrinks back into it. Only transform and opacity
    move (the graphics layer does them, so they stay smooth while the face is being read); nothing else dims */
 .fc-overlay { position: fixed; inset: 0; z-index: 4000; pointer-events: none; }
-.fc-card { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); width: 156px; height: 156px; margin-left: -78px; border-radius: 46px; display: grid; place-items: center;
-  background: #000; transform-origin: 50% 0; transform: translate3d(0, 0, 0) scale(.32, .22); opacity: 0; will-change: transform, opacity; backface-visibility: hidden;
+.fc-card { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 8px); width: 108px; height: 108px; margin-left: -54px; border-radius: 34px; display: grid; place-items: center;
+  background: #000; transform-origin: 50% 0; transform: translate3d(0, 0, 0) scale(.5, .3); opacity: 0; will-change: transform, opacity; backface-visibility: hidden;
   transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .18s ease .14s; }
 .fc-overlay.is-in .fc-card { transform: translate3d(0, 0, 0) scale(1); opacity: 1; transition: transform .5s cubic-bezier(.2, 1.2, .35, 1), opacity .1s ease; }
 .fc-overlay .fc-stage { opacity: 0; transform: translate3d(0, 0, 0) scale(.7); will-change: transform, opacity; transition: opacity .1s ease, transform .3s cubic-bezier(.32, .72, 0, 1); }
@@ -3309,7 +3309,7 @@ html body .focus-mode > .focus-watch .watch-panel.is-ok { --fc: #fff; --fc-soft:
 /* while looking: the whole symbol breathes (an HTML layer, so it stays smooth), not the lines inside it */
 .fc-overlay.is-in:not(.is-seen):not(.is-ok) .fc-stage { animation: fcStage 1.6s cubic-bezier(.45, 0, .55, 1) .5s infinite; }
 @keyframes fcStage { 50% { transform: translate3d(0, 0, 0) scale(.93); opacity: .7; } }
-.fc-glyph { width: 96px; height: 96px; overflow: visible; }
+.fc-glyph { width: 64px; height: 64px; overflow: visible; }
 .fc-glyph path, .fc-glyph line, .fc-glyph circle { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .3s ease, opacity .3s ease; }
 .fc-glyph .faceid-frame { transform-origin: 50px 50px; transform-box: view-box; transition: transform .3s cubic-bezier(.32, .72, 0, 1); }
 .fc-glyph .faceid-ring { stroke-width: 3; stroke-dasharray: 1.5 7.5; transform-origin: 50px 50px; transform-box: view-box; animation: faceidSpin 1.4s linear infinite; }

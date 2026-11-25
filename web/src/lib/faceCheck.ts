@@ -49,11 +49,24 @@ export async function faceLogin(): Promise<{ csrfToken: string; name?: string; a
 /** Told ahead (on sign-in) whether a face is registered, so the check does not ask first. */
 export function noteEnrolled(v: boolean) { enrolled = v; }
 
+/** The island shows even when no face is checked (none registered, no camera): a tick, or just a short look before the keychain. */
+export function islandFlash(kind: 'ok' | 'look'): Promise<void> {
+  const wrap = document.createElement('div');
+  wrap.className = 'fc-overlay';
+  wrap.innerHTML = `<div class="fc-card"><div class="fc-stage">${GLYPH}</div></div>`;
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('is-in'));
+  return new Promise((done) => {
+    window.setTimeout(() => { if (kind === 'ok') wrap.classList.add('is-seen', 'is-ok'); }, 260);
+    window.setTimeout(() => { wrap.classList.remove('is-in'); done(); window.setTimeout(() => wrap.remove(), 400); }, kind === 'ok' ? 620 : 420);
+  });
+}
+
 async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<boolean> {
-  if (!navigator.mediaDevices?.getUserMedia) return false;
+  if (!navigator.mediaDevices?.getUserMedia) { await islandFlash('look'); return false; }
   if (enrolled == null) enrolled = await api<{ enrolled: boolean }>('/api/auth/face', { stepUp: false }).then((r) => r.enrolled, () => false);
-  // only a registered face stands in for the keychain
-  if (!enrolled) return false;
+  // only a registered face stands in for the keychain (without one the island still shows, then the keychain)
+  if (!enrolled) { await islandFlash('look'); return false; }
   const wrap = document.createElement('div');
   wrap.className = 'fc-overlay';
   wrap.innerHTML = `<div class="fc-card"><div class="fc-stage">${GLYPH}<svg class="fc-spin" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="27"/></svg></div></div>`;
