@@ -71,10 +71,16 @@ export function openCamera() {
 }
 /** Let the camera go when nothing is watching (no light left on). */
 let watchers = 0;
-export function releaseCameraIfIdle() {
-  if (watchers > 0 || !camera) return;
-  const c = camera; camera = null;
-  void c.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => undefined);
+let releaseTimer = 0;
+export function releaseCameraIfIdle(now = false) {
+  window.clearTimeout(releaseTimer);
+  // kept warm for half a minute, so the next check opens at once
+  const go = () => {
+    if (watchers > 0 || !camera) return;
+    const c = camera; camera = null;
+    void c.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => undefined);
+  };
+  if (now) go(); else releaseTimer = window.setTimeout(go, 30000);
 }
 /** Ask for the camera and get the analysis ready ahead of time. */
 let primed = false;
@@ -84,6 +90,8 @@ export function primeWatch() {
   // asked once now; the camera is let go again right away (no light left on) and opens without asking when a sitting starts
   void openCamera().then((st) => { st.getTracks().forEach((t) => t.stop()); camera = null; }).catch(() => { primed = false; });
   void loadModels().catch(() => undefined);
+  // the face matching model too, so the save check does not wait for it
+  void import('./faceId').then((f) => f.preloadFaceId()).catch(() => undefined);
 }
 /** A pad or a computer (a phone lies face down instead of being watched). */
 export const watchesHere = () => typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;

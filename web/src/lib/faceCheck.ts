@@ -44,10 +44,10 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
   document.body.appendChild(wrap);
   requestAnimationFrame(() => wrap.classList.add('is-in'));
   const close = async (ok: boolean) => {
-    if (ok) { wrap.classList.add('is-ok'); await new Promise((r) => setTimeout(r, 650)); }
-    else { wrap.classList.add('is-fail'); await new Promise((r) => setTimeout(r, 450)); }
+    if (ok) { wrap.classList.add('is-ok'); await new Promise((r) => setTimeout(r, 420)); }
+    else { wrap.classList.add('is-fail'); await new Promise((r) => setTimeout(r, 380)); }
     wrap.classList.remove('is-in');
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 140));
     wrap.remove();
     releaseCameraIfIdle();
     return ok;
@@ -64,26 +64,34 @@ async function run(send?: (samples: number[][]) => Promise<boolean>): Promise<bo
     await video.play().catch(() => undefined);
     const t0 = performance.now();
     const looks: number[][] = [];
-    // a live face: a blink seen (a photo does not blink), and three separate looks compared on the server
+    // Fast like Face ID: looks are taken back to back as soon as the face is there; it must be live
+    // (a blink, or the small natural movements a held photo does not make, judged across the frames).
     const m = await loadModels();
-    let blinked = false, shut = false, lastLook = 0;
-    while (performance.now() - t0 < 9000 && (looks.length < 3 || !blinked)) {
-      await new Promise((r) => requestAnimationFrame(r));
-      if (video.readyState < 2) continue;
+    let blinked = false, shut = false;
+    const noses: { x: number; y: number }[] = [];
+    while (performance.now() - t0 < 6000 && (looks.length < 2 || !(blinked || moved()))) {
+      if (video.readyState < 2) { await new Promise((r) => requestAnimationFrame(r)); continue; }
       try {
         const r = m.face.detectForVideo(video, performance.now());
         const bs = r.faceBlendshapes?.[0]?.categories ?? [];
         const eye = ((bs.find((c) => c.categoryName === 'eyeBlinkLeft')?.score ?? 0) + (bs.find((c) => c.categoryName === 'eyeBlinkRight')?.score ?? 0)) / 2;
         if (eye > 0.5) shut = true; else if (shut && eye < 0.3) blinked = true;
-        if (r.faceLandmarks?.length) wrap.classList.add('is-seen');
+        const L = r.faceLandmarks?.[0];
+        if (L) { wrap.classList.add('is-seen'); noses.push({ x: L[1].x - (L[234].x + L[454].x) / 2, y: L[1].y - (L[10].y + L[152].y) / 2 }); }
       } catch { /* next frame */ }
-      if (looks.length < 3 && performance.now() - lastLook > 200) {
-        lastLook = performance.now();
+      if (looks.length < 2) {
         const d = await describeFace(video).catch(() => null);
         if (d) looks.push(d);
-      }
+      } else await new Promise((r) => requestAnimationFrame(r));
     }
-    if (looks.length < 3 || !blinked) { video.remove(); return await close(false); }
+    function moved() {
+      // the nose moving against the face itself (a flat photo keeps these still even when the photo moves)
+      if (noses.length < 6) return false;
+      const xs = noses.map((n) => n.x), ys = noses.map((n) => n.y);
+      const sd = (v: number[]) => { const m0 = v.reduce((a, x) => a + x, 0) / v.length; return Math.sqrt(v.reduce((a, x) => a + (x - m0) ** 2, 0) / v.length); };
+      return sd(xs) + sd(ys) > 0.0015;
+    }
+    if (looks.length < 2 || !(blinked || moved())) { video.remove(); return await close(false); }
     video.remove();
     const ok = send ? await send(looks) : await api('/api/auth/face-renew', { method: 'POST', body: { samples: looks }, stepUp: false }).then(() => true, () => false);
     return await close(ok);
