@@ -2639,3 +2639,10 @@ test('vocab: a word book in Days, today brings the next Day, answers move words 
   assert.equal(again.fresh.length, 0);
   assert.equal((await c.get(`/api/vocab/books/${book.id}/study?wrong=1`)).data.words[0].id, b.id);
 });
+
+test('vocab: a word book PDF that was not read ahead is refused plainly', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = await c.post('/api/vocab/pdf', { sha256: 'a'.repeat(64) });
+  assert.equal(r.status, 404);
+});

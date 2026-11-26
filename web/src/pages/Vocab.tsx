@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Languages, Plus, Trash2, Volume2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
-import { parseWords, sameWord } from '../lib/vocabParse';
+import { sameWord } from '../lib/vocabParse';
 import { Dialog, Empty, Field, Skeleton, useAction } from '../components/ui';
 
 type Book = { id: string; title: string; daily_days: number; total: number; learning: number; mastered: number; due: number; days: number };
@@ -31,27 +31,42 @@ export default function Vocab() {
   return id ? <BookPage id={id} /> : <Books />;
 }
 
-function Books() {
+/** A word book's PDF: its fingerprint (SHA-256) finds the words read from it ahead of time. */
+function PdfPick({ bookId, onDone, children, className }: { bookId?: string; onDone: (r: { book_id: string; added: number; days: number }) => void; children: React.ReactNode; className?: string }) {
   const run = useAction();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  async function pick(f: File | undefined) {
+    if (!f) return;
+    setBusy(true);
+    try {
+      const buf = await f.arrayBuffer();
+      const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const r = await run(() => post<{ book_id: string; added: number; days: number }>('/api/vocab/pdf', { sha256: hex, book_id: bookId }));
+      if (r) onDone(r);
+    } finally { setBusy(false); if (input.current) input.current.value = ''; }
+  }
+  return (
+    <>
+      <input ref={input} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+      <button className={className ?? 'btn btn-primary'} disabled={busy} onClick={() => input.current?.click()}>{busy ? '읽는 중' : children}</button>
+    </>
+  );
+}
+
+function Books() {
   const nav = useNavigate();
   const { data, isLoading, refetch } = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<Book[]>('/api/vocab/books') });
-  const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState('블랙라벨 커넥티드 VOCA');
-
-  async function create(e: FormEvent) {
-    e.preventDefault();
-    const r = await run(() => post<{ id: string }>('/api/vocab/books', { title }), '단어장을 만들었어요.');
-    if (r) { setAdding(false); await refetch(); nav(`/vocab/${r.id}`); }
-  }
+  const done = async (r: { book_id: string; added: number }) => { await refetch(); nav(`/vocab/${r.book_id}`); };
 
   return (
     <div className="page page-narrow">
       <div className="page-head">
         <div><h1>단어</h1></div>
-        <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus /> 단어장 추가</button>
+        <PdfPick onDone={(r) => void done(r)}><Plus /> 단어장 PDF 추가</PdfPick>
       </div>
       {isLoading ? <Skeleton h={120} /> : !data?.length ? (
-        <Empty icon={<Languages />} title="단어장이 없어요" action={<button className="btn btn-primary" onClick={() => setAdding(true)}><Plus /> 단어장 추가</button>} />
+        <Empty icon={<Languages />} title="단어장이 없어요" action={<PdfPick onDone={(r) => void done(r)}><Plus /> 단어장 PDF 추가</PdfPick>} />
       ) : (
         <div className="vb-list">
           {data.map((b) => (
@@ -62,13 +77,6 @@ function Books() {
             </button>
           ))}
         </div>
-      )}
-      {adding && (
-        <Dialog title="단어장 추가" onClose={() => setAdding(false)} footer={<button className="btn btn-primary" form="vb-new" type="submit">만들기</button>}>
-          <form id="vb-new" onSubmit={create} className="stack">
-            <Field label="이름"><input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus /></Field>
-          </form>
-        </Dialog>
       )}
     </div>
   );
@@ -91,7 +99,6 @@ function BookPage({ id }: { id: string }) {
   const books = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<Book[]>('/api/vocab/books') });
   const book = books.data?.find((b) => b.id === id);
   const words = useQuery({ queryKey: ['vocab-words', id], queryFn: () => get<Word[]>(`/api/vocab/books/${id}/words`) });
-  const [adding, setAdding] = useState(false);
   const [openDay, setOpenDay] = useState<number | null>(null);
   const [study, setStudy] = useState<{ words: Word[]; title: string } | null>(null);
   const [settings, setSettings] = useState(false);
@@ -119,7 +126,6 @@ function BookPage({ id }: { id: string }) {
   if (books.isLoading || words.isLoading) return <div className="page page-narrow"><Skeleton h={200} /></div>;
   if (!book) return <div className="page page-narrow"><Empty title="단어장을 찾을 수 없어요" action={<button className="btn" onClick={() => nav('/vocab')}>단어장 목록</button>} /></div>;
   const todayCount = book.due;
-  const nextDay = (byDay.at(-1)?.[0] ?? 0) + 1;
 
   return (
     <div className="page page-narrow">
@@ -130,7 +136,7 @@ function BookPage({ id }: { id: string }) {
         </div>
         <div className="row">
           <button className="btn" onClick={() => setSettings(true)}>설정</button>
-          <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus /> 단어 추가</button>
+          <PdfPick bookId={id} onDone={() => refresh()}><Plus /> PDF로 추가</PdfPick>
         </div>
       </div>
 
@@ -149,7 +155,7 @@ function BookPage({ id }: { id: string }) {
       </section>
 
       {!byDay.length ? (
-        <Empty icon={<Languages />} title="단어가 없어요" action={<button className="btn btn-primary" onClick={() => setAdding(true)}><Plus /> 단어 추가</button>} />
+        <Empty icon={<Languages />} title="단어가 없어요" action={<PdfPick bookId={id} onDone={() => refresh()}><Plus /> PDF로 추가</PdfPick>} />
       ) : (
         <div className="vb-days">
           {byDay.map(([day, list]) => {
@@ -174,7 +180,6 @@ function BookPage({ id }: { id: string }) {
           onChanged={refresh}
         />
       )}
-      {adding && <AddWords bookId={id} nextDay={nextDay} onClose={() => setAdding(false)} onDone={refresh} />}
       {settings && <BookSettings book={book} onClose={() => setSettings(false)} onDone={refresh} onDeleted={() => { refresh(); nav('/vocab'); }} />}
       {study && <Study title={study.title} words={study.words} pool={words.data ?? []} onClose={() => { setStudy(null); refresh(); }} />}
     </div>
@@ -183,46 +188,33 @@ function BookPage({ id }: { id: string }) {
 
 function DaySheet({ words, day, onClose, onStudy, onChanged }: { words: Word[]; day: number; onClose: () => void; onStudy: (w: Word[]) => void; onChanged: () => void }) {
   const run = useAction();
+  const [edit, setEdit] = useState<{ id: string; word: string; meaning: string } | null>(null);
+  async function save() {
+    if (!edit) return;
+    if (await run(() => patch(`/api/vocab/words/${edit.id}`, { word: edit.word.trim(), meaning: edit.meaning.trim() }))) { setEdit(null); onChanged(); }
+  }
   return (
     <Dialog title={`Day ${day}`} onClose={onClose} footer={<button className="btn btn-primary" onClick={() => onStudy(words)}>이 Day 공부</button>}>
       <ul className="vb-words">
         {words.map((w) => (
           <li key={w.id}>
             <button className="btn btn-icon btn-ghost" onClick={() => say(w.word)} aria-label="발음"><Volume2 /></button>
-            <div className="vb-words__t"><b>{w.word}</b><span>{w.meaning}</span>{w.example && <small>{w.example}</small>}</div>
+            {edit?.id === w.id ? (
+              <form className="vb-edit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+                <input value={edit.word} onChange={(e) => setEdit({ ...edit, word: e.target.value })} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-label="단어" />
+                <input value={edit.meaning} onChange={(e) => setEdit({ ...edit, meaning: e.target.value })} aria-label="뜻" autoFocus />
+                <div className="row"><button type="button" className="btn btn-sm" onClick={() => setEdit(null)}>취소</button><button className="btn btn-sm btn-primary">저장</button></div>
+              </form>
+            ) : (
+              <button className="vb-words__t" onClick={() => setEdit({ id: w.id, word: w.word, meaning: w.meaning })} aria-label={`${w.word} 고치기`}>
+                <b>{w.word}</b><span>{w.meaning}</span>{w.example && <small>{w.example}</small>}
+              </button>
+            )}
             <span className={`vb-dots b${Math.min(w.box, MASTERED)}`} aria-label={`${w.box}단계`}>{Array.from({ length: MASTERED }, (_, i) => <i key={i} className={i < w.box ? 'on' : ''} />)}</span>
             <button className="btn btn-icon btn-ghost" aria-label="지우기" onClick={async () => { if (await run(() => del(`/api/vocab/words/${w.id}`))) onChanged(); }}><Trash2 /></button>
           </li>
         ))}
       </ul>
-    </Dialog>
-  );
-}
-
-function AddWords({ bookId, nextDay, onClose, onDone }: { bookId: string; nextDay: number; onClose: () => void; onDone: () => void }) {
-  const run = useAction();
-  const [day, setDay] = useState(Math.max(1, nextDay));
-  const [text, setText] = useState('');
-  const parsed = useMemo(() => parseWords(text), [text]);
-  async function save() {
-    if (!parsed.length) return;
-    const r = await run(() => post<{ added: number; skipped: number }>(`/api/vocab/books/${bookId}/words`, { day, words: parsed }), undefined);
-    if (r) { onDone(); setText(''); setDay((d) => d + 1); await run(async () => r, `Day ${day}에 ${r.added}단어를 넣었어요.`); }
-  }
-  return (
-    <Dialog title="단어 추가" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn btn-primary" disabled={!parsed.length} onClick={() => void save()}>{parsed.length ? `${parsed.length}단어 넣기` : '넣기'}</button></>}>
-      <div className="stack">
-        <Field label="Day"><input type="number" min={1} max={999} value={day} onChange={(e) => setDay(Math.max(1, Number(e.target.value) || 1))} /></Field>
-        <Field label="단어">
-          <textarea className="vb-paste" rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder={'abandon 버리다\naccurate 정확한'} />
-        </Field>
-        {!!parsed.length && (
-          <ul className="vb-preview">
-            {parsed.slice(0, 50).map((w, i) => <li key={i}><b>{w.word}</b><span>{w.meaning}</span></li>)}
-            {parsed.length > 50 && <li className="muted">그 외 {parsed.length - 50}개</li>}
-          </ul>
-        )}
-      </div>
     </Dialog>
   );
 }

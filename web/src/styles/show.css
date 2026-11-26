@@ -3583,3 +3583,6 @@ html body .study-layout { grid-template-columns: minmax(0, 1.25fr) minmax(320px,
 .vb-end__ring svg { width: 40px; height: 40px; stroke-width: 3; }
 .vb-end__big { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) { .vb-stats b { font-size: 22px; } }
+.vb-words__t { text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: text; }
+.vb-edit { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.vb-edit input { font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }

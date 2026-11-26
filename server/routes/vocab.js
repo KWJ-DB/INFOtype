@@ -4,6 +4,10 @@
  * The words are the student's own (typed or pasted from the book they bought); nothing is fetched from anywhere.
  */
 import { Router } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, todayKST } from '../lib/dates.js';
@@ -102,6 +106,51 @@ router.patch('/words/:id', async (req, res) => {
 router.delete('/words/:id', async (req, res) => {
   await exec('DELETE FROM vocab_words WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   res.json({ ok: true });
+});
+
+/*
+ * Word books read from their PDF ahead of time (the pages are pictures, so reading them takes an OCR run that is too
+ * heavy for a phone). Kept by the PDF file's SHA-256: only someone who has that very file gets its words.
+ */
+const BOOKS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vocab-books');
+function knownBook(/** @type {string} */ sha) {
+  if (!/^[0-9a-f]{64}$/.test(sha)) return null;
+  const f = path.join(BOOKS_DIR, `${sha}.json.gz`);
+  if (!fs.existsSync(f)) return null;
+  return /** @type {{ title: string, words: { day: number, word: string, meaning: string, example?: string }[] }} */ (JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString('utf8')));
+}
+router.post('/pdf', async (req, res) => {
+  const userId = req.session.userId;
+  const b = parse(z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/), book_id: z.string().uuid().optional() }), req.body);
+  const known = knownBook(b.sha256);
+  if (!known) throw notFound('이 PDF는 아직 읽을 수 없어요.');
+  let bookId = b.book_id;
+  if (bookId) await myBook(userId, bookId);
+  else {
+    bookId = uuid();
+    await exec('INSERT INTO vocab_books(id, user_id, title) VALUES($1,$2,$3)', [bookId, userId, known.title]);
+  }
+  const have = new Set((await many('SELECT day, lower(word) AS w FROM vocab_words WHERE book_id=$1', [bookId])).map((r) => `${r.day}|${r.w}`));
+  const nos = new Map();
+  /** @type {{ id: string, day: number, no: number, word: string, meaning: string, example: string }[]} */
+  const rows = [];
+  for (const w of known.words) {
+    const key = `${w.day}|${w.word.toLowerCase()}`;
+    if (have.has(key)) continue;
+    have.add(key);
+    const no = (nos.get(w.day) ?? 0) + 1; nos.set(w.day, no);
+    rows.push({ id: uuid(), day: w.day, no, word: w.word, meaning: w.meaning, example: w.example ?? '' });
+  }
+  // all at once (a whole book is a couple of thousand words)
+  for (let i = 0; i < rows.length; i += 1000) {
+    const part = rows.slice(i, i + 1000);
+    await exec(`INSERT INTO vocab_words(id, user_id, book_id, day, no, word, meaning, example)
+      SELECT u.id, $1, $2, u.day, u.no, u.word, u.meaning, u.example
+      FROM unnest($3::uuid[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[]) AS u(id, day, no, word, meaning, example)`,
+      [userId, bookId, part.map((r) => r.id), part.map((r) => r.day), part.map((r) => r.no), part.map((r) => r.word), part.map((r) => r.meaning), part.map((r) => r.example)]);
+  }
+  const added = rows.length;
+  res.status(201).json({ book_id: bookId, title: known.title, added, days: new Set(known.words.map((w) => w.day)).size });
 });
 
 /**
