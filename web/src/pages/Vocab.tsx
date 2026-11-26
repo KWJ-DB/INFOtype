@@ -31,6 +31,25 @@ function groupsOf(pool: Word[]) {
   return m;
 }
 const matesOf = (groups: Map<number, Word[]>, w: Word) => (w.grp != null ? (groups.get(w.grp) ?? []).filter((x) => x.id !== w.id) : []);
+/** A meaning as the book prints it: a part-of-speech box (명 동 형 부) before each run of meanings. */
+function Meaning({ text, className }: { text: string; className?: string }) {
+  const runs = text.split(/\s+(?=(?:명|동|형|부|전)\s)/);
+  return (
+    <span className={`vb-meaning${className ? ` ${className}` : ''}`}>
+      {runs.map((r, i) => {
+        const m = r.match(/^(명|동|형|부|전)\s+([\s\S]*)$/);
+        const body = m ? m[2] : r;
+        // 다의어: each numbered sense on its own line
+        const senses = /[①-⑳]/.test(body) ? body.split(/\s*(?=[①-⑳])/).filter(Boolean) : null;
+        return <span key={i} className="vb-m">{m && <i className="vb-pos">{m[1]}</i>}{senses ? <span className="vb-senses">{senses.map((x, k) => { const n = x.codePointAt(0)! - 0x2460 + 1; const t = x.replace(/^[①-⑳]\s*/, ''); return <span key={k}>{n >= 1 && n <= 20 && /^[①-⑳]/.test(x) ? <i className="vb-n">{n}</i> : null}{t}</span>; })}</span> : body}</span>;
+      })}
+    </span>
+  );
+}
+/** The plain words of a meaning (no part-of-speech boxes), e.g. the meaning a synonym set shares. */
+const plainMeaning = (t: string) => t.replace(/(^|\s)(명|동|형|부|전)\s/g, '$1').replace(/\s*[①-⑳]\s*/g, (_x, o) => (o ? ', ' : '')).replace(/^,\s*/, '').trim();
+/** A long meaning (다의어) cut to its first senses, for a quiz choice. */
+const shortMeaning = (t: string) => { const p = plainMeaning(t).split(/,\s*/); return p.length > 4 ? `${p.slice(0, 4).join(', ')} …` : p.join(', '); };
 
 /** Pronounced in English (on an iPad the voice comes out at once). */
 function say(text: string) {
@@ -160,6 +179,11 @@ function BookPage({ id }: { id: string }) {
     }
     setStudy({ words: all, today: true, title: r.newDays?.length ? `Day ${r.newDays.join(', ')}${r.words.length ? ` + 복습 ${r.words.length}` : ''}` : `복습 ${r.words.length}` });
   }
+  async function startPart(from: number, to: number, kind: Kind) {
+    const r = await run(() => get<{ words: Word[] }>(`/api/vocab/books/${id}/study?from=${from}&to=${to}`));
+    if (r?.words.length) setStudy({ words: r.words, title: KIND[kind], today: false });
+    else if (r) await run(async () => { throw new Error('이 부분은 지금 할 단어가 없어요.'); });
+  }
   async function startWrong() {
     const r = await run(() => get<{ words: Word[] }>(`/api/vocab/books/${id}/study?wrong=1`));
     if (r?.words.length) setStudy({ words: r.words, title: '틀린 단어', today: false });
@@ -226,6 +250,7 @@ function BookPage({ id }: { id: string }) {
                 <b>{KIND[sec.kind]}</b>
                 <span>Day {sec.from}–{sec.to}</span>
                 <span className="vb-part__n">{m} / {all.length}</span>
+                <button className="btn btn-sm" onClick={() => void startPart(sec.from, sec.to, sec.kind as Kind)}>공부</button>
               </div>
             )}
             {sec.kind && <Progress total={all.length} learning={l} mastered={m} />}
@@ -323,7 +348,7 @@ function DaySheet({ words, day, kind, onClose, onStudy, onChanged }: { words: Wo
               </form>
             ) : (
               <button className="vb-words__t" onClick={() => setEdit({ id: w.id, word: w.word, meaning: w.meaning })} aria-label={`${w.word} 고치기`}>
-                <b>{w.word}</b><span>{w.meaning}</span>{w.example && <small>{w.example}</small>}
+                <b>{w.word}</b><Meaning text={w.meaning} />{w.example && <small>{w.example}</small>}
               </button>
             )}
             <span className={`vb-dots b${Math.min(w.box, MASTERED)}`} aria-label={`${w.box}단계`}>{Array.from({ length: MASTERED }, (_, i) => <i key={i} className={i < w.box ? 'on' : ''} />)}</span>
@@ -388,7 +413,12 @@ type Q = { ask: 'word' | 'meaning'; prompt: string; tag?: string; opts: Opt[]; a
 function makeQ(cur: Word, pool: Word[], groups: Map<number, Word[]>, parts: Part[]): Q {
   const k = kindOf(parts, cur.day);
   const mates = matesOf(groups, cur);
-  const outside = pool.filter((w) => w.id !== cur.id && (cur.grp == null || w.grp !== cur.grp));
+  // never a wrong choice that is also right: the same word met in another set, or a word sharing the meaning
+  const head = (w: Word) => plainMeaning(w.meaning).split(/[,(]/)[0].trim();
+  const same = new Set([cur, ...mates].map((w) => w.word.toLowerCase()));
+  for (const w of pool) if (same.has(w.word.toLowerCase())) for (const m of matesOf(groups, w)) same.add(m.word.toLowerCase());
+  const heads = new Set([cur, ...mates].map(head).filter(Boolean));
+  const outside = pool.filter((w) => w.id !== cur.id && (cur.grp == null || w.grp !== cur.grp) && !same.has(w.word.toLowerCase()) && !heads.has(head(w)));
   const near = outside.filter((w) => kindOf(parts, w.day) === k);
   const others = near.length >= 6 ? near : outside;
   const fill = (first: Opt[], from: Word[], label: (w: Word) => string, avoid: string[] = []) => {
@@ -408,8 +438,9 @@ function makeQ(cur: Word, pool: Word[], groups: Map<number, Word[]>, parts: Part
   // the meaning of the word: for look-alikes, families and opposites the group's own meanings are the wrong choices
   const traps = k === 'conf' || k === 'deriv' || k === 'ant' ? mates : [];
   if (k === 'multi' || Math.random() < 0.55) {
-    const first = [{ id: cur.id, label: cur.meaning }, ...traps.filter((w) => w.meaning && w.meaning !== cur.meaning).slice(0, 2).map((w) => ({ id: w.id, label: w.meaning }))];
-    return { ask: 'word', prompt: cur.word, answer: cur.id, opts: fill(first, others, (w) => w.meaning) };
+    const lab = (w: Word) => (k === 'multi' ? shortMeaning(w.meaning) : w.meaning);
+    const first = [{ id: cur.id, label: lab(cur) }, ...traps.filter((w) => w.meaning && lab(w) !== lab(cur)).slice(0, 2).map((w) => ({ id: w.id, label: lab(w) }))];
+    return { ask: 'word', prompt: cur.word, answer: cur.id, opts: fill(first, others, lab) };
   }
   // the word for a meaning: a synonym of it would be right too, so those are left out
   const first = [{ id: cur.id, label: cur.word }, ...traps.slice(0, 2).map((w) => ({ id: w.id, label: w.word }))];
@@ -428,23 +459,23 @@ function GroupCard({ list, kind }: { list: Word[]; kind: Kind | null }) {
   if (kind === 'ant' && list.length === 2) {
     return (
       <div className="vb-group vb-group--ant">
-        {list.map((w, i) => (
+        {list.map((w, i) => [
+          i === 1 && <i key="vs" className="vb-group__vs" aria-hidden>↔</i>,
           <button key={w.id} className="vb-group__half" onClick={() => say(w.word)}>
-            {i === 1 && <i className="vb-group__vs">↔</i>}
-            <b>{w.word}</b><span>{w.meaning}</span>{w.example && <small>{w.example}</small>}
-          </button>
-        ))}
+            <b>{w.word}</b><Meaning text={w.meaning} />{w.example && <small>{w.example}</small>}
+          </button>,
+        ])}
       </div>
     );
   }
-  const head = kind === 'syn' ? list[0]?.meaning.split(/[,，]/)[0].trim() : '';
+  const head = kind === 'syn' && list[0] ? plainMeaning(list[0].meaning).split(/[,，]/)[0].trim() : '';
   return (
     <div className={`vb-group vb-group--${kind ?? 'one'}`}>
       {head && <div className="vb-group__head">{head}</div>}
       {list.map((w, i) => (
         <button key={w.id} className="vb-group__row" onClick={() => say(w.word)}>
           <b>{kind === 'conf' && list.length > 1 ? <Marked word={w.word} vs={list[i === 0 ? 1 : 0].word} /> : w.word}</b>
-          <span>{w.meaning}</span>
+          <Meaning text={w.meaning} className={kind === 'multi' ? 'is-multi' : undefined} />
           {w.example && kind !== 'syn' && <small>{w.example}</small>}
         </button>
       ))}
@@ -524,10 +555,24 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
     if (!done || saved || practice || !first.size) return;
     setSaved(true);
     void (async () => {
-      await run(() => post('/api/vocab/grades', { results: [...first.entries()].map(([id, correct]) => ({ id, correct })) }));
+      const ok = await run(() => post('/api/vocab/grades', { results: [...first.entries()].map(([id, correct]) => ({ id, correct })) }));
+      if (!ok) { setSaved(false); if (today) setHandIn('failed'); return; }
       if (today) await submit();
     })();
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+  // leaving in the middle keeps what was answered so far
+  const close = () => {
+    if (!saved && !practice && first.size) { setSaved(true); void post('/api/vocab/grades', { results: [...first.entries()].map(([id, correct]) => ({ id, correct })) }).catch(() => undefined).finally(onClose); return; }
+    onClose();
+  };
+  const retry = async () => {
+    if (!saved) {
+      const ok = await run(() => post('/api/vocab/grades', { results: [...first.entries()].map(([id, correct]) => ({ id, correct })) }));
+      if (!ok) return;
+      setSaved(true);
+    }
+    await submit();
+  };
 
   const right = [...first.values()].filter(Boolean).length;
   const missed = words.filter((w) => first.get(w.id) === false);
@@ -536,7 +581,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
   return createPortal(
     <div className="vb-study" role="dialog" aria-label={title}>
       <div className="vb-study__top">
-        <button className="btn btn-icon btn-ghost" onClick={onClose} aria-label="닫기"><X /></button>
+        <button className="btn btn-icon btn-ghost" onClick={close} aria-label="닫기"><X /></button>
         <b>{title}</b>
         <span className="vb-study__n">{mode === 'learn' ? `${setAt + 1} / ${sets.length}` : mode && !done ? `${total - new Set(queue.map((w) => w.id)).size + 1} / ${total}` : `${total}단어`}</span>
       </div>
@@ -569,7 +614,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
         <div className="vb-stage">
           <button className={`vb-card${flipped ? ' is-flipped' : ''}`} onClick={() => setFlipped((f) => !f)}>
             <span className="vb-card__face">{kind && <span className="vb-tag">{KIND[kind]}</span>}<b className="vb-word">{cur.word}</b></span>
-            <span className="vb-card__face vb-card__back"><b className="vb-word sm">{cur.word}</b><span className="vb-mean">{cur.meaning}</span><Rel w={cur} groups={groups} parts={parts} />{cur.example && <small>{cur.example}</small>}</span>
+            <span className="vb-card__face vb-card__back"><b className="vb-word sm">{cur.word}</b><Meaning text={cur.meaning} className={`vb-mean${kind === 'multi' ? ' is-multi' : ''}`} /><Rel w={cur} groups={groups} parts={parts} />{cur.example && <small>{cur.example}</small>}</span>
           </button>
           <div className="vb-actions">
             <button className="btn btn-icon btn-lg" onClick={() => say(cur.word)} aria-label="발음"><Volume2 /></button>
@@ -583,7 +628,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
         <div className="vb-stage">
           <div className="vb-q">
             {q.tag && <span className="vb-tag">{q.tag}</span>}
-            {q.ask === 'word' ? <b className="vb-word">{q.prompt}</b> : <span className="vb-mean big">{q.prompt}</span>}
+            {q.ask === 'word' ? <b className="vb-word">{q.prompt}</b> : <Meaning text={q.prompt} className="vb-mean big" />}
           </div>
           <div className="vb-opts">
             {q.opts.map((o) => {
@@ -593,16 +638,16 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
                   setPicked(o.id);
                   if (q.ask === 'meaning') say(cur.word);
                   if (o.id === q.answer) window.setTimeout(() => answer(true), 600);
-                }}>{o.label}</button>
+                }}>{q.ask === 'word' && q.tag == null ? <Meaning text={o.label} className={kind === 'multi' ? 'is-multi' : undefined} /> : o.label}</button>
               );
             })}
           </div>
           {picked && picked !== q.answer && (
             <div className="vb-reveal">
               <GroupCard list={cur.grp != null ? groups.get(cur.grp) ?? [cur] : [cur]} kind={kind} />
-              <button className="btn btn-lg btn-primary" onClick={() => answer(false)}>다음</button>
             </div>
           )}
+          {picked && picked !== q.answer && <div className="vb-actions"><button className="btn btn-lg btn-primary" onClick={() => answer(false)}>다음</button></div>}
         </div>
       )}
 
@@ -617,7 +662,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
           <div className="vb-q">
             {kind && <span className="vb-tag">{KIND[kind]}</span>}
             {kind === 'ant' && mates[0] && <b className="vb-pair">{mates[0].word} <i>↔</i></b>}
-            <span className="vb-mean big">{cur.meaning}</span>
+            <Meaning text={cur.meaning} className="vb-mean big" />
             {kind !== 'ant' && mates.length > 0 && <span className="vb-shape" aria-hidden>{shapeOf(cur.word)}</span>}
             {cur.example && <small className="vb-ex">{cur.example.replace(new RegExp(cur.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '____')}</small>}
           </div>
@@ -638,13 +683,13 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
           <span className="muted">처음에 맞힌 단어</span>
           {!!missed.length && (
             <ul className="vb-preview">
-              {missed.map((w) => <li key={w.id}><b>{w.word}</b><span>{w.meaning}</span></li>)}
+              {missed.map((w) => <li key={w.id}><b>{w.word}</b><span>{plainMeaning(w.meaning)}</span></li>)}
             </ul>
           )}
           <div className="vb-actions">
             {!!missed.length && <button className="btn btn-lg" onClick={() => { setQueue(shuffle(missed)); setFirst(new Map()); setPractice(true); }}>틀린 것 다시</button>}
-            {today && handIn === 'failed' && <button className="btn btn-lg" onClick={() => void submit()}>제출</button>}
-            <button className="btn btn-lg btn-primary" disabled={handIn === 'busy'} onClick={onClose}>끝</button>
+            {today && handIn === 'failed' && <button className="btn btn-lg" onClick={() => void retry()}>제출</button>}
+            <button className="btn btn-lg btn-primary" disabled={handIn === 'busy'} onClick={close}>끝</button>
           </div>
         </div>
       )}
