@@ -1,0 +1,148 @@
+// @ts-check
+/**
+ * 단어장: a word book split into Days (as vocabulary books are), every word learnt by spaced repetition.
+ * The words are the student's own (typed or pasted from the book they bought); nothing is fetched from anywhere.
+ */
+import { Router } from 'express';
+import { exec, many, one } from '../db/pool.js';
+import { uuid } from '../lib/crypto.js';
+import { addDays, todayKST } from '../lib/dates.js';
+import { notFound } from '../lib/errors.js';
+import { parse, z, zInt, zText } from '../lib/validate.js';
+import { getUser, userSettings } from '../lib/accounts.js';
+import { withDefaults } from './me.js';
+
+const router = Router();
+
+/** Days until the next look at a word, by its box (0 = new). Box 6 counts as learnt for good. */
+export const VOCAB_GAPS = [0, 1, 2, 4, 7, 15, 30];
+export const MASTERED = 6;
+
+const today = async (/** @type {string} */ userId) => todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
+
+async function myBook(/** @type {string} */ userId, /** @type {string} */ id) {
+  const b = await one('SELECT * FROM vocab_books WHERE id=$1 AND user_id=$2', [id, userId]);
+  if (!b) throw notFound('단어장을 찾을 수 없어요.');
+  return b;
+}
+
+router.get('/books', async (req, res) => {
+  const userId = req.session.userId;
+  const day = await today(userId);
+  const rows = await many(
+    `SELECT b.id, b.title, b.daily_days, b.created_at,
+       COUNT(w.id)::int AS total,
+       COUNT(w.id) FILTER (WHERE w.box > 0)::int AS learning,
+       COUNT(w.id) FILTER (WHERE w.box >= $3)::int AS mastered,
+       COUNT(w.id) FILTER (WHERE w.box > 0 AND w.due <= $2::date)::int AS due,
+       COALESCE(MAX(w.day), 0)::int AS days
+     FROM vocab_books b LEFT JOIN vocab_words w ON w.book_id=b.id
+     WHERE b.user_id=$1 GROUP BY b.id ORDER BY b.created_at`,
+    [userId, day, MASTERED],
+  );
+  res.json(rows);
+});
+
+const zBook = z.object({ title: zText(80).min(1, '이름을 적어 주세요.'), daily_days: zInt(1, 5).default(1) });
+router.post('/books', async (req, res) => {
+  const b = parse(zBook, req.body);
+  const id = uuid();
+  await exec('INSERT INTO vocab_books(id, user_id, title, daily_days) VALUES($1,$2,$3,$4)', [id, req.session.userId, b.title, b.daily_days]);
+  res.status(201).json({ id, ...b });
+});
+router.patch('/books/:id', async (req, res) => {
+  await myBook(req.session.userId, req.params.id);
+  const b = parse(zBook.partial(), req.body);
+  if (b.title !== undefined) await exec('UPDATE vocab_books SET title=$2 WHERE id=$1', [req.params.id, b.title]);
+  if (b.daily_days !== undefined) await exec('UPDATE vocab_books SET daily_days=$2 WHERE id=$1', [req.params.id, b.daily_days]);
+  res.json({ ok: true });
+});
+router.delete('/books/:id', async (req, res) => {
+  await myBook(req.session.userId, req.params.id);
+  await exec('DELETE FROM vocab_books WHERE id=$1', [req.params.id]);
+  res.json({ ok: true });
+});
+
+/** Every word of a book (or one Day), with how far each one is. */
+router.get('/books/:id/words', async (req, res) => {
+  await myBook(req.session.userId, req.params.id);
+  const day = req.query.day ? Number(req.query.day) : null;
+  const rows = await many(
+    `SELECT id, day, no, word, meaning, example, box, due::text AS due, seen, wrong FROM vocab_words
+     WHERE book_id=$1 AND ($2::int IS NULL OR day=$2) ORDER BY day, no, created_at`,
+    [req.params.id, day],
+  );
+  res.json(rows);
+});
+
+const zWord = z.object({ word: zText(120).min(1), meaning: zText(400).default(''), example: zText(600).default('') });
+router.post('/books/:id/words', async (req, res) => {
+  const userId = req.session.userId;
+  await myBook(userId, req.params.id);
+  const b = parse(z.object({ day: zInt(1, 999), words: z.array(zWord).min(1).max(600) }), req.body);
+  const last = await one('SELECT COALESCE(MAX(no), 0)::int AS n FROM vocab_words WHERE book_id=$1 AND day=$2', [req.params.id, b.day]);
+  // a word already in this Day is not added twice (pasting the same page again)
+  const have = new Set((await many('SELECT lower(word) AS w FROM vocab_words WHERE book_id=$1 AND day=$2', [req.params.id, b.day])).map((r) => r.w));
+  let n = Number(last?.n ?? 0), added = 0;
+  for (const w of b.words) {
+    if (have.has(w.word.toLowerCase())) continue;
+    have.add(w.word.toLowerCase());
+    await exec('INSERT INTO vocab_words(id, user_id, book_id, day, no, word, meaning, example) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [uuid(), userId, req.params.id, b.day, ++n, w.word, w.meaning, w.example]);
+    added++;
+  }
+  res.status(201).json({ added, skipped: b.words.length - added });
+});
+router.patch('/words/:id', async (req, res) => {
+  const w = parse(zWord.partial().extend({ day: zInt(1, 999).optional() }), req.body);
+  const row = await one('SELECT id FROM vocab_words WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  if (!row) throw notFound('단어를 찾을 수 없어요.');
+  for (const k of /** @type {const} */ (['word', 'meaning', 'example', 'day'])) if (w[k] !== undefined) await exec(`UPDATE vocab_words SET ${k}=$2 WHERE id=$1`, [req.params.id, w[k]]);
+  res.json({ ok: true });
+});
+router.delete('/words/:id', async (req, res) => {
+  await exec('DELETE FROM vocab_words WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  res.json({ ok: true });
+});
+
+/**
+ * Today's words: everything due again, then the next Day(s) not started yet (as many Days as the book's daily pace).
+ * `day` asks for one Day as it is (all its words), `wrong` for the words missed most.
+ */
+router.get('/books/:id/study', async (req, res) => {
+  const userId = req.session.userId;
+  const book = await myBook(userId, req.params.id);
+  const d = await today(userId);
+  const cols = 'id, day, no, word, meaning, example, box, wrong';
+  if (req.query.day) {
+    return res.json({ words: await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND day=$2 ORDER BY no`, [book.id, Number(req.query.day)]), fresh: [] });
+  }
+  if (req.query.wrong) {
+    return res.json({ words: await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND wrong > 0 AND box < $2 ORDER BY wrong DESC, last_at DESC NULLS LAST LIMIT 60`, [book.id, MASTERED]), fresh: [] });
+  }
+  const due = await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND box > 0 AND due <= $2::date ORDER BY due, box, day, no LIMIT 300`, [book.id, d]);
+  // the Days started today count towards today's pace
+  const startedToday = await one(`SELECT COUNT(DISTINCT day)::int AS n FROM vocab_words WHERE book_id=$1 AND seen > 0 AND (last_at AT TIME ZONE 'Asia/Seoul')::date = $2::date
+    AND day NOT IN (SELECT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND (last_at AT TIME ZONE 'Asia/Seoul')::date < $2::date)`, [book.id, d]);
+  const left = Math.max(0, Number(book.daily_days) - Number(startedToday?.n ?? 0));
+  const newDays = left ? (await many('SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND box = 0 ORDER BY day LIMIT $2', [book.id, left])).map((r) => r.day) : [];
+  const fresh = newDays.length ? await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND box = 0 AND day = ANY($2::int[]) ORDER BY day, no`, [book.id, newDays]) : [];
+  res.json({ words: due, fresh, newDays });
+});
+
+/** A finished round: each word's first answer moves it up a box (or back to the start). */
+router.post('/grades', async (req, res) => {
+  const userId = req.session.userId;
+  const b = parse(z.object({ results: z.array(z.object({ id: z.string().uuid(), correct: z.boolean() })).min(1).max(600) }), req.body);
+  const d = await today(userId);
+  let moved = 0;
+  for (const r of b.results) {
+    const w = await one('SELECT box FROM vocab_words WHERE id=$1 AND user_id=$2', [r.id, userId]);
+    if (!w) continue;
+    const box = r.correct ? Math.min(MASTERED, Number(w.box) + 1) : 1;
+    await exec(`UPDATE vocab_words SET box=$2, due=$3::date, seen=seen+1, wrong=wrong+$4, last_at=now() WHERE id=$1`, [r.id, box, addDays(d, VOCAB_GAPS[box]), r.correct ? 0 : 1]);
+    moved++;
+  }
+  res.json({ ok: true, moved });
+});
+
+export default router;

@@ -49,6 +49,7 @@ const Lectures = lazyPage(() => import('./pages/Lectures'));
 const Grades = lazyPage(() => import('./pages/Grades'));
 const GradebookPage = lazyPage(() => import('./pages/Gradebook'));
 const Memos = lazyPage(() => import('./pages/Memos'));
+const Vocab = lazyPage(() => import('./pages/Vocab'));
 const Files = lazyPage(() => import('./pages/Files'));
 const Mail = lazyPage(() => import('./pages/Mail'));
 const School = lazyPage(() => import('./pages/School'));
@@ -252,6 +253,8 @@ export function App() {
             <Route path="/grades" element={<Grades />} />
             <Route path="/grades/:id" element={<GradebookPage />} />
             <Route path="/memos" element={<Memos />} />
+            <Route path="/vocab" element={<Vocab />} />
+            <Route path="/vocab/:id" element={<Vocab />} />
             <Route path="/files" element={<Files />} />
             <Route path="/mail" element={<Mail />} />
             <Route path="/school" element={<School />} />

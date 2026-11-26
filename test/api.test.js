@@ -2617,3 +2617,25 @@ test('usage counts per menu (new account: nothing used yet)', async () => {
   await c.post('/api/memos', { title: '메모', body: '' });
   assert.ok((await c.get('/api/me/usage')).data['/memos'] >= 0);
 });
+
+test('vocab: a word book in Days, today brings the next Day, answers move words through the boxes', async () => {
+  const c = new Client(base);
+  await c.login();
+  const book = (await c.post('/api/vocab/books', { title: '블랙라벨 커넥티드 VOCA' })).data;
+  const d1 = await c.post(`/api/vocab/books/${book.id}/words`, { day: 1, words: [{ word: 'abandon', meaning: '버리다' }, { word: 'abstract', meaning: '추상적인' }, { word: 'abandon', meaning: '버리다' }] });
+  assert.equal(d1.data.added, 2); assert.equal(d1.data.skipped, 1);
+  await c.post(`/api/vocab/books/${book.id}/words`, { day: 2, words: [{ word: 'accurate', meaning: '정확한' }] });
+  const s = (await c.get(`/api/vocab/books/${book.id}/study`)).data;
+  assert.equal(s.fresh.length, 2, "today: Day 1's new words"); assert.deepEqual(s.newDays, [1]);
+  const [a, b] = s.fresh;
+  await c.post('/api/vocab/grades', { results: [{ id: a.id, correct: true }, { id: b.id, correct: false }] });
+  const words = (await c.get(`/api/vocab/books/${book.id}/words?day=1`)).data;
+  assert.equal(words.find((w) => w.id === a.id).box, 1);
+  assert.equal(words.find((w) => w.id === b.id).wrong, 1);
+  const list = (await c.get('/api/vocab/books')).data.find((x) => x.id === book.id);
+  assert.equal(list.total, 3); assert.equal(list.learning, 2); assert.equal(list.days, 2);
+  // Day 1 started today fills today's pace: Day 2 waits for tomorrow (the missed word comes back tomorrow too)
+  const again = (await c.get(`/api/vocab/books/${book.id}/study`)).data;
+  assert.equal(again.fresh.length, 0);
+  assert.equal((await c.get(`/api/vocab/books/${book.id}/study?wrong=1`)).data.words[0].id, b.id);
+});

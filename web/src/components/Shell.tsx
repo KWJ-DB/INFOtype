@@ -2,7 +2,7 @@ import { forwardRef, Fragment, useCallback, useEffect, useMemo, useRef, useState
 import { CORE_NAV, useHiddenNav, useShownNav } from '../lib/navPrefs';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
+import { Languages,
   Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
 } from 'lucide-react';
@@ -38,6 +38,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       items: [
         { to: '/study', label: '공부', icon: <Timer /> },
         { to: '/materials', label: '책·프린트', icon: <BookOpenCheck /> },
+        { to: '/vocab', label: '단어', icon: <Languages /> },
         { to: '/lectures', label: '강의', icon: <PlayCircle /> },
         { to: '/mock-exams', label: '모의고사', icon: <ClipboardCheck /> },
       ],
