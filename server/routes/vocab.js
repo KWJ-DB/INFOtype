@@ -1,7 +1,9 @@
 // @ts-check
 /**
  * 단어장: a word book split into Days (as vocabulary books are), every word learnt by spaced repetition.
- * The words are the student's own (typed or pasted from the book they bought); nothing is fetched from anywhere.
+ * The words come from the student's own copy of the book (its PDF). A book keeps its structure: which Days are 유의어,
+ * 반의어, 혼동어, 다의어 or 파생어 (`parts`), and which words belong together (`grp`: a synonym set, an antonym pair,
+ * a confusable pair, a word family), so a round can ask what really tells them apart.
  */
 import { Router } from 'express';
 import fs from 'node:fs';
@@ -34,7 +36,9 @@ router.get('/books', async (req, res) => {
   const userId = req.session.userId;
   const day = await today(userId);
   const rows = await many(
-    `SELECT b.id, b.title, b.daily_days, b.created_at,
+    `SELECT b.id, b.title, b.daily_days, b.created_at, b.parts,
+       (SELECT COUNT(*)::int FROM tasks t WHERE t.user_id=b.user_id AND t.vocab_book_id=b.id AND NOT t.completed AND t.due_date <= $2::date) AS homework,
+       (SELECT COUNT(*)::int FROM task_routines r WHERE r.vocab_book_id=b.id) AS routines,
        COUNT(w.id)::int AS total,
        COUNT(w.id) FILTER (WHERE w.box > 0)::int AS learning,
        COUNT(w.id) FILTER (WHERE w.box >= $3)::int AS mastered,
@@ -44,6 +48,7 @@ router.get('/books', async (req, res) => {
      WHERE b.user_id=$1 GROUP BY b.id ORDER BY b.created_at`,
     [userId, day, MASTERED],
   );
+  for (const b of rows) if (!(b.parts ?? []).length && b.total) b.parts = await fillStructure(b.id, b.title).catch(() => []);
   res.json(rows);
 });
 
@@ -72,7 +77,7 @@ router.get('/books/:id/words', async (req, res) => {
   await myBook(req.session.userId, req.params.id);
   const day = req.query.day ? Number(req.query.day) : null;
   const rows = await many(
-    `SELECT id, day, no, word, meaning, example, box, due::text AS due, seen, wrong FROM vocab_words
+    `SELECT id, day, no, grp, word, meaning, example, box, due::text AS due, seen, wrong FROM vocab_words
      WHERE book_id=$1 AND ($2::int IS NULL OR day=$2) ORDER BY day, no, created_at`,
     [req.params.id, day],
   );
@@ -113,11 +118,29 @@ router.delete('/words/:id', async (req, res) => {
  * heavy for a phone). Kept by the PDF file's SHA-256: only someone who has that very file gets its words.
  */
 const BOOKS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vocab-books');
+/** @typedef {{ title: string, parts?: { from: number, to: number, kind: string }[], words: { day: number, word: string, meaning: string, example?: string, grp?: number }[] }} KnownBook */
 function knownBook(/** @type {string} */ sha) {
   if (!/^[0-9a-f]{64}$/.test(sha)) return null;
   const f = path.join(BOOKS_DIR, `${sha}.json.gz`);
   if (!fs.existsSync(f)) return null;
-  return /** @type {{ title: string, words: { day: number, word: string, meaning: string, example?: string }[] }} */ (JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString('utf8')));
+  return /** @type {KnownBook} */ (JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString('utf8')));
+}
+/**
+ * A book brought in before its structure was kept: matched to the known book of the same title, its words get their
+ * groups (by Day and spelling; words the student fixed by hand keep no group) and the book its parts.
+ */
+async function fillStructure(/** @type {string} */ bookId, /** @type {string} */ title) {
+  if (!fs.existsSync(BOOKS_DIR)) return [];
+  for (const f of fs.readdirSync(BOOKS_DIR)) {
+    const k = knownBook(f.replace(/\.json\.gz$/, ''));
+    if (!k || k.title !== title || !k.parts?.length) continue;
+    const ws = k.words.filter((w) => w.grp != null);
+    await exec(`UPDATE vocab_words v SET grp=u.grp FROM unnest($2::int[], $3::text[], $4::int[]) AS u(day, word, grp)
+      WHERE v.book_id=$1 AND v.day=u.day AND lower(v.word)=u.word AND v.grp IS NULL`, [bookId, ws.map((w) => w.day), ws.map((w) => w.word.toLowerCase()), ws.map((w) => Number(w.grp))]);
+    await exec('UPDATE vocab_books SET parts=$2::jsonb WHERE id=$1', [bookId, JSON.stringify(k.parts)]);
+    return k.parts;
+  }
+  return [];
 }
 router.post('/pdf', async (req, res) => {
   const userId = req.session.userId;
@@ -128,26 +151,27 @@ router.post('/pdf', async (req, res) => {
   if (bookId) await myBook(userId, bookId);
   else {
     bookId = uuid();
-    await exec('INSERT INTO vocab_books(id, user_id, title) VALUES($1,$2,$3)', [bookId, userId, known.title]);
+    await exec('INSERT INTO vocab_books(id, user_id, title, parts) VALUES($1,$2,$3,$4::jsonb)', [bookId, userId, known.title, JSON.stringify(known.parts ?? [])]);
   }
+  if (known.parts?.length) await exec(`UPDATE vocab_books SET parts=$2::jsonb WHERE id=$1 AND parts='[]'::jsonb`, [bookId, JSON.stringify(known.parts)]);
   const have = new Set((await many('SELECT day, lower(word) AS w FROM vocab_words WHERE book_id=$1', [bookId])).map((r) => `${r.day}|${r.w}`));
   const nos = new Map();
-  /** @type {{ id: string, day: number, no: number, word: string, meaning: string, example: string }[]} */
+  /** @type {{ id: string, day: number, no: number, word: string, meaning: string, example: string, grp: number | null }[]} */
   const rows = [];
   for (const w of known.words) {
     const key = `${w.day}|${w.word.toLowerCase()}`;
     if (have.has(key)) continue;
     have.add(key);
     const no = (nos.get(w.day) ?? 0) + 1; nos.set(w.day, no);
-    rows.push({ id: uuid(), day: w.day, no, word: w.word, meaning: w.meaning, example: w.example ?? '' });
+    rows.push({ id: uuid(), day: w.day, no, word: w.word, meaning: w.meaning, example: w.example ?? '', grp: w.grp ?? null });
   }
   // all at once (a whole book is a couple of thousand words)
   for (let i = 0; i < rows.length; i += 1000) {
     const part = rows.slice(i, i + 1000);
-    await exec(`INSERT INTO vocab_words(id, user_id, book_id, day, no, word, meaning, example)
-      SELECT u.id, $1, $2, u.day, u.no, u.word, u.meaning, u.example
-      FROM unnest($3::uuid[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[]) AS u(id, day, no, word, meaning, example)`,
-      [userId, bookId, part.map((r) => r.id), part.map((r) => r.day), part.map((r) => r.no), part.map((r) => r.word), part.map((r) => r.meaning), part.map((r) => r.example)]);
+    await exec(`INSERT INTO vocab_words(id, user_id, book_id, day, no, word, meaning, example, grp)
+      SELECT u.id, $1, $2, u.day, u.no, u.word, u.meaning, u.example, u.grp
+      FROM unnest($3::uuid[], $4::int[], $5::int[], $6::text[], $7::text[], $8::text[], $9::int[]) AS u(id, day, no, word, meaning, example, grp)`,
+      [userId, bookId, part.map((r) => r.id), part.map((r) => r.day), part.map((r) => r.no), part.map((r) => r.word), part.map((r) => r.meaning), part.map((r) => r.example), part.map((r) => r.grp)]);
   }
   const added = rows.length;
   res.status(201).json({ book_id: bookId, title: known.title, added, days: new Set(known.words.map((w) => w.day)).size });
@@ -161,7 +185,7 @@ router.get('/books/:id/study', async (req, res) => {
   const userId = req.session.userId;
   const book = await myBook(userId, req.params.id);
   const d = await today(userId);
-  const cols = 'id, day, no, word, meaning, example, box, wrong';
+  const cols = 'id, day, no, grp, word, meaning, example, box, wrong';
   if (req.query.day) {
     return res.json({ words: await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND day=$2 ORDER BY no`, [book.id, Number(req.query.day)]), fresh: [] });
   }
@@ -184,14 +208,42 @@ router.post('/grades', async (req, res) => {
   const b = parse(z.object({ results: z.array(z.object({ id: z.string().uuid(), correct: z.boolean() })).min(1).max(600) }), req.body);
   const d = await today(userId);
   let moved = 0;
+  /** @type {string[]} */
+  const missed = [];
   for (const r of b.results) {
     const w = await one('SELECT box FROM vocab_words WHERE id=$1 AND user_id=$2', [r.id, userId]);
     if (!w) continue;
     const box = r.correct ? Math.min(MASTERED, Number(w.box) + 1) : 1;
     await exec(`UPDATE vocab_words SET box=$2, due=$3::date, seen=seen+1, wrong=wrong+$4, last_at=now() WHERE id=$1`, [r.id, box, addDays(d, VOCAB_GAPS[box]), r.correct ? 0 : 1]);
     moved++;
+    if (!r.correct) missed.push(r.id);
+  }
+  // a missed word brings its partners back tomorrow too (adapt with adopt, include with exclude): they are learnt apart
+  if (missed.length) {
+    await exec(`UPDATE vocab_words p SET due=$3::date FROM vocab_words w
+      WHERE w.id = ANY($2::uuid[]) AND w.user_id=$1 AND w.grp IS NOT NULL AND p.book_id=w.book_id AND p.grp=w.grp AND p.id <> w.id
+        AND p.box > 0 AND p.due > $3::date AND NOT (p.id = ANY($2::uuid[]))`, [userId, missed, addDays(d, 1)]);
   }
   res.json({ ok: true, moved });
+});
+
+/** Today's round of a book finished: its 단어 homework (a 반복 숙제 day, and any left from earlier days) is done. */
+router.post('/books/:id/done', async (req, res) => {
+  const userId = req.session.userId;
+  const book = await myBook(userId, req.params.id);
+  const d = await today(userId);
+  const b = parse(z.object({ started_at: z.string().datetime().optional(), ended_at: z.string().datetime().optional() }), req.body ?? {});
+  const tasks = await many(`UPDATE tasks SET completed=true, updated_at=now() WHERE user_id=$1 AND vocab_book_id=$2 AND NOT completed AND due_date <= $3::date RETURNING id, title`, [userId, book.id, d]);
+  // the time it took goes into 공부 기록 as 영어 (a minute or more)
+  let minutes = 0;
+  if (b.started_at && b.ended_at) {
+    const m = Math.round((Date.parse(b.ended_at) - Date.parse(b.started_at)) / 60000);
+    if (m >= 1 && m <= 300) {
+      const { recordStudySession } = await import('./study.js');
+      await recordStudySession(userId, { subject: '영어', task_id: tasks[0]?.id ?? null, started_at: b.started_at, ended_at: b.ended_at, mode: 'stopwatch' }).then(() => { minutes = m; }, () => undefined);
+    }
+  }
+  res.json({ done: tasks.length, task_id: tasks[0]?.id ?? null, title: tasks[0]?.title ?? book.title, minutes });
 });
 
 export default router;

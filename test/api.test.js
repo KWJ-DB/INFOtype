@@ -2646,3 +2646,35 @@ test('vocab: a word book PDF that was not read ahead is refused plainly', async 
   const r = await c.post('/api/vocab/pdf', { sha256: 'a'.repeat(64) });
   assert.equal(r.status, 404);
 });
+
+test('vocab: the book PDF keeps its parts and groups; a missed word brings its partner back; a 단어 반복 숙제 is handed in by the round', async () => {
+  const c = new Client(base);
+  await c.login();
+  const imp = await c.post('/api/vocab/pdf', { sha256: '18a5edae2c816924c43023012fbbc08fdaead659adcf591e7dce1c41c763fd6d' });
+  assert.equal(imp.status, 201);
+  const id = imp.data.book_id;
+  const book = (await c.get('/api/vocab/books')).data.find((/** @type {any} */ b) => b.id === id);
+  assert.deepEqual(book.parts.map((/** @type {any} */ p) => p.kind), ['syn', 'ant', 'conf', 'multi', 'deriv']);
+  const d12 = (await c.get(`/api/vocab/books/${id}/words?day=12`)).data;
+  const inc = d12.find((/** @type {any} */ w) => w.word === 'include'), exc = d12.find((/** @type {any} */ w) => w.word === 'exclude');
+  assert.ok(inc.grp != null && inc.grp === exc.grp, 'include and exclude are one pair');
+  // both learnt, then include missed: exclude comes back tomorrow with it
+  await c.post('/api/vocab/grades', { results: [{ id: inc.id, correct: true }, { id: exc.id, correct: true }] });
+  await c.post('/api/vocab/grades', { results: [{ id: exc.id, correct: true }] });
+  await c.post('/api/vocab/grades', { results: [{ id: inc.id, correct: false }] });
+  const after = (await c.get(`/api/vocab/books/${id}/words?day=12`)).data;
+  const inc2 = after.find((/** @type {any} */ w) => w.id === inc.id), exc2 = after.find((/** @type {any} */ w) => w.id === exc.id);
+  assert.equal(exc2.box, 2); assert.equal(exc2.due, inc2.due);
+
+  const r = await c.post('/api/tasks/routines', { title: '단어 · VOCA', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 20, vocab_book_id: id });
+  assert.equal(r.status, 201); assert.equal(r.data.vocab_book_id, id);
+  const today = todayKST(4);
+  const tasks = (await c.get(`/api/tasks?from=${today}&to=${today}`)).data.filter((/** @type {any} */ t) => t.vocab_book_id === id);
+  assert.equal(tasks.length, 1);
+  assert.equal((await c.get('/api/vocab/books')).data.find((/** @type {any} */ b) => b.id === id).homework, 1);
+  const end = Date.now(), start = end - 12 * 60_000;
+  const done = await c.post(`/api/vocab/books/${id}/done`, { started_at: new Date(start).toISOString(), ended_at: new Date(end).toISOString() });
+  assert.equal(done.data.done, 1); assert.equal(done.data.minutes, 12);
+  const t2 = (await c.get(`/api/tasks?from=${today}&to=${today}`)).data.find((/** @type {any} */ t) => t.id === tasks[0].id);
+  assert.equal(t2.completed, true);
+});

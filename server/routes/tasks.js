@@ -165,10 +165,11 @@ const routineSchema = z.object({
   category: zText(30).default('숙제'),
   material_id: z.string().uuid().nullable().optional(),
   material_ids: z.array(z.string().uuid()).max(20).optional(),
+  vocab_book_id: z.string().uuid().nullable().optional(),
 });
 
 router.get('/routines', async (req, res) => {
-  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids,
+  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id,
       COALESCE((SELECT array_agg(m.title ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '{}') AS material_titles
     FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
 });
@@ -177,10 +178,12 @@ router.post('/routines', async (req, res) => {
   const b = parse(routineSchema, req.body);
   const n = Number((await one('SELECT count(*)::int AS c FROM task_routines WHERE user_id=$1', [req.session.userId]))?.c || 0);
   if (n >= 30) throw badRequest('반복 숙제는 30개까지 만들 수 있어요.');
-  const books = await ownBooks(req.session.userId, [...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])]);
+  // a 단어장's homework is its daily round (no book pages)
+  if (b.vocab_book_id && !(await one('SELECT 1 FROM vocab_books WHERE id=$1 AND user_id=$2', [b.vocab_book_id, req.session.userId]))) throw badRequest('단어장을 찾을 수 없어요.');
+  const books = b.vocab_book_id ? [] : await ownBooks(req.session.userId, [...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])]);
   const row = await one(
-    'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category,material_id,material_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, title, weekdays, duration_minutes, category, material_ids',
-    [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제', books[0] ?? null, books],
+    'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category,material_id,material_ids,vocab_book_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, title, weekdays, duration_minutes, category, material_ids, vocab_book_id',
+    [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제', books[0] ?? null, books, b.vocab_book_id ?? null],
   );
   const made = await ensureRoutineTasks(req.session.userId);
   res.status(201).json({ ...row, made });

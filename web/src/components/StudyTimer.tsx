@@ -67,7 +67,13 @@ export function StudyTimerBar() {
 }
 
 /** Start the stopwatch for a subject (or for one task). */
-export function startStudy(subject: string, title = '', taskId: string | null = null, materialId: string | null = null) {
+export function startStudy(subject: string, title = '', taskId: string | null = null, materialId: string | null = null, vocabBookId: string | null = null) {
+  // a 단어장's homework is its round: open the book and start today's words
+  if (vocabBookId) {
+    window.history.pushState({}, '', `/vocab/${vocabBookId}?go=1`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    return;
+  }
   // a to-do tied to a book or print starts just as a scan does: the sitting, its finish (pages, 단원, answer key) and the animations
   if (materialId) {
     void post<{ material?: { title?: string } }>(`/api/materials/${materialId}/start`, {}).then((r) => {
@@ -87,7 +93,7 @@ export function StartStudyDialog({ onClose }: { onClose: () => void }) {
   const tasks = useQuery({ queryKey: ['tasks', 'study-pick', today], queryFn: () => get<Task[]>(`/api/tasks?from=${addDays(today, -7)}&to=${today}&open=1`) });
   const open = (tasks.data ?? []).filter((t) => !t.completed && !/ 숙제 없음$/.test(t.title)).sort((a, b) => (a.due_date === b.due_date ? 0 : a.due_date > b.due_date ? -1 : 1)).slice(0, 30);
   const subjectOf = (t: Task) => settings.subjects.find((s) => s === t.category) ?? settings.subjects.find((s) => t.title.includes(s)) ?? t.category ?? '';
-  const pick = (t: Task) => { startStudy(subjectOf(t), t.title, t.id, t.material_id ?? null); onClose(); };
+  const pick = (t: Task) => { startStudy(subjectOf(t), t.title, t.id, t.material_id ?? null, t.vocab_book_id ?? null); onClose(); };
   return (
     <Dialog title="공부 시작" onClose={onClose}>
       <div className="stack">

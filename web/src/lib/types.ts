@@ -78,6 +78,8 @@ export interface Task {
   recurrence: Recurrence | null;
   subtasks: { title: string; done: boolean }[];
   material_id?: string | null;
+  /** A 단어장's daily round (a 반복 숙제 tied to a word book). */
+  vocab_book_id?: string | null;
   /** Multiple 자료함 books linked to this task. */
   material_ids?: string[];
   material_page_from?: number | null;

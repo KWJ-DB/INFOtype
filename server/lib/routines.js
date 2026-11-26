@@ -47,14 +47,15 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
           if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid', [userId, r.id, date, b?.id ?? null])) continue;
           const id = uuid();
           await exec(
-            `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,created_at,updated_at)
-             VALUES($1,$2,$3,'',$4,$4,NULL,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,now(),now())`,
-            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, r.duration_minutes, r.category || '숙제', r.id, b?.id ?? null],
+            `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,created_at,updated_at)
+             VALUES($1,$2,$3,'',$4,$4,NULL,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,now(),now())`,
+            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, r.duration_minutes, r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null],
           );
           made.push(id);
         }
       }
     }
+    await foldVocabHomework(userId, today);
     if (made.length) {
       const { autoPlaceTasks } = await import('../routes/tasks.js');
       await autoPlaceTasks(userId, { from: today, to: addDays(today, ROUTINE_DAYS - 1), ids: made }).catch((e) => logger.warn({ userId, err: e.message }, 'routine placement failed'));
@@ -62,6 +63,23 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
     return made.length;
   } finally {
     busy.delete(userId);
+  }
+}
+
+/**
+ * 단어 homework left undone does not pile up as separate tasks: an earlier day's open round joins the next one
+ * (one task, its time added), since finishing today's round covers the words of both.
+ */
+async function foldVocabHomework(/** @type {string} */ userId, /** @type {string} */ today) {
+  const old = await many(`SELECT id, routine_id, vocab_book_id, due_date::text AS due_date, duration_minutes FROM tasks
+    WHERE user_id=$1 AND vocab_book_id IS NOT NULL AND routine_id IS NOT NULL AND NOT completed AND due_date < $2 ORDER BY due_date`, [userId, today]);
+  for (const t of old) {
+    const next = await one(`SELECT id, duration_minutes FROM tasks WHERE user_id=$1 AND routine_id=$2 AND vocab_book_id=$3 AND NOT completed AND due_date >= $4
+      ORDER BY due_date LIMIT 1`, [userId, t.routine_id, t.vocab_book_id, today]);
+    if (!next) continue;
+    await exec('UPDATE tasks SET duration_minutes=LEAST(600, duration_minutes + $2), updated_at=now() WHERE id=$1', [next.id, Number(t.duration_minutes)]);
+    await exec(`INSERT INTO routine_task_skips(routine_id, due_date, material_key) VALUES($1,$2,'') ON CONFLICT DO NOTHING`, [t.routine_id, t.due_date]);
+    await exec('DELETE FROM tasks WHERE id=$1 AND user_id=$2', [t.id, userId]);
   }
 }
 

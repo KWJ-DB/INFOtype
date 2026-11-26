@@ -381,7 +381,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             <button type="button" className="btn" onClick={() => postpone('tomorrow')}>내일로</button>
           )}
           {task && !task.completed && (
-            <button type="button" className="btn" onClick={() => { startStudy(task.category && !['할 일', '숙제', '개인'].includes(task.category) ? task.category : '', task.title, task.id, task.material_id ?? null); onClose(); }}><Play size={16} /> 공부 시작</button>
+            <button type="button" className="btn" onClick={() => { startStudy(task.category && !['할 일', '숙제', '개인'].includes(task.category) ? task.category : '', task.title, task.id, task.material_id ?? null, task.vocab_book_id ?? null); onClose(); }}><Play size={16} /> 공부 시작</button>
           )}
           <button type="button" className="btn" onClick={onClose}>
             <ArrowLeft size={16} /> 이전으로
