@@ -430,6 +430,9 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       for (let i = timetableChanges.length - 1; i >= 0; i--) if (timetableChanges[i].type !== 'changed' && dayOverrides.some((o) => !o.periods?.length || o.periods.includes(timetableChanges[i].period))) timetableChanges.splice(i, 1);
     }
     timetableChanges.sort((a, b) => a.period - b.period);
+    // 방학 (and other days the school is closed): no classes, no lunch, whatever timetable would otherwise fill the day
+    const schoolOff = academic.some((/** @type {any} */ e) => e.date === date && ((/방학/.test(e.title) && !/방학식/.test(e.title)) || e.holiday));
+    if (schoolOff) { dayLessons = []; timetableChanges.length = 0; }
     for (const l of dayLessons) {
       const p = periodTimes.get(l.period);
       const start = l.start_time || p?.start;
