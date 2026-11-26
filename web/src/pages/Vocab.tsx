@@ -95,7 +95,7 @@ function PdfPick({ bookId, onDone, children, className }: { bookId?: string; onD
 
 function Books() {
   const nav = useNavigate();
-  const { data, isLoading, refetch } = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<Book[]>('/api/vocab/books') });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<Book[]>('/api/vocab/books') });
   const done = async (r: { book_id: string; added: number }) => { await refetch(); nav(`/vocab/${r.book_id}`); };
 
   return (
@@ -104,7 +104,9 @@ function Books() {
         <div><h1>단어</h1></div>
         <PdfPick onDone={(r) => void done(r)}><Plus /> 단어장 PDF 추가</PdfPick>
       </div>
-      {isLoading ? <Skeleton h={120} /> : !data?.length ? (
+      {isLoading ? <Skeleton h={120} /> : isError ? (
+        <Empty icon={<Languages />} title="단어장을 불러오지 못했어요" action={<button className="btn" onClick={() => void refetch()}>다시 불러오기</button>}>{(error as Error)?.message}</Empty>
+      ) : !data?.length ? (
         <Empty icon={<Languages />} title="단어장이 없어요" action={<PdfPick onDone={(r) => void done(r)}><Plus /> 단어장 PDF 추가</PdfPick>} />
       ) : (
         <div className="vb-list">
