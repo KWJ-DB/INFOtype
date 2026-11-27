@@ -32,7 +32,7 @@ function qrStepUp() {
 
 let stepUp: Promise<void> | null = null;
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
-function verifyPasskey(keychainOnly = false, faceTried = false) {
+function verifyPasskey() {
   stepUp ??= (async () => {
     // A computer signed in by QR has no passkey of its own: the phone confirms the save the same way.
     if (qrSession()) return qrStepUp();
@@ -45,9 +45,7 @@ function verifyPasskey(keychainOnly = false, faceTried = false) {
       await api('/api/auth/native-step-up-exchange', { method: 'POST', body: { ticket: returnTicket }, stepUp: false });
       return;
     }
-    // Signed in with the passkey on this visit: the face check on the page stands in for the keychain prompt.
-    // (the face check sends my face's numbers to be matched; registering the face itself takes the keychain)
-    if (!keychainOnly && !faceTried && await import('./faceCheck').then((m) => m.faceCheck()).catch(() => false)) return;
+    // Sensitive saves always use the device passkey. No intermittent camera/face checks.
     const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });
@@ -68,19 +66,6 @@ function remember(p: string) {
   guarded.add(p);
   try { localStorage.setItem(GUARD_KEY, JSON.stringify([...guarded].slice(-200))); } catch { /* storage off */ }
 }
-/** The face check, with the save itself carrying the face (the island shows the real answer). */
-async function withFace<T>(path: string, opts: Options): Promise<{ done: true; data: T } | { done: false }> {
-  let data: T | undefined, err: unknown = null, sent = false;
-  const ok = await import('./faceCheck').then((m) => m.faceWith(async (samples) => {
-    sent = true;
-    try { data = await request<T>(path, { ...opts, face: JSON.stringify(samples) }, true); return true; } catch (e) { err = e; return false; }
-  })).catch(() => false);
-  if (ok) return { done: true, data: data as T };
-  // a real error from the save (not about the check): show it
-  if (sent && err && !(err instanceof ApiError && (err.code === 'PASSKEY_REQUIRED' || err.code === 'KEYCHAIN_REQUIRED'))) throw err;
-  return { done: false };
-}
-
 /** An identical save that is still on its way (a double tap, a second Enter) shares the first request instead of creating a duplicate. */
 export function api<T = unknown>(path: string, opts: Options = {}, retried = false): Promise<T> {
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
@@ -107,11 +92,6 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
     headers['X-CSRF-Token'] = csrfToken;
   }
   if (opts.face) headers['X-Face'] = opts.face;
-  // a kind of save that asked for the check before: the face is read first and goes along with it (one trip)
-  if (!retried && !opts.face && opts.stepUp !== false && guarded.has(patternOf(method, path)) && !qrSession() && !isNativeApp && (await import('./faceCheck').then((m) => m.knownEnrolled() !== false))) {
-    const r = await withFace<T>(path, opts);
-    if (r.done) return r.data as T;
-  }
   let res: Response;
   let data: unknown;
   // While the server restarts (a deploy, or waking up) the proxy answers for it. Those requests never
@@ -143,13 +123,9 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
     if (res.status === 403 && (code === 'PASSKEY_REQUIRED' || code === 'KEYCHAIN_REQUIRED') && !retried && opts.stepUp !== false) {
       if (code === 'PASSKEY_REQUIRED') {
         remember(patternOf(method, path));
-        if (!qrSession() && !isNativeApp) {
-          const r = await withFace<T>(path, opts);
-          if (r.done) return r.data as T;
-        }
       }
       try {
-        await verifyPasskey(code === 'KEYCHAIN_REQUIRED', code === 'PASSKEY_REQUIRED');
+        await verifyPasskey();
       } catch (error) {
         const name = (error as { name?: string })?.name;
         const inApp = /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
