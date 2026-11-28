@@ -2758,58 +2758,43 @@ test('관리형 시간표: tasks are placed only inside the ticked periods', asy
   assert.deepEqual(intersect([[860, 905]], thu), [[860, 890], [900, 905]]);
 });
 
-test('계획 변경: once a parent claims a link, repeating plans change only when the parent approves', async () => {
+test('계획 변경: with the 학부모 link made, a small change happens and can be undone; a big one waits for the parents', async () => {
   const c = new Client(base);
-  await c.login();
-  const link = (await c.post('/api/parent-links', { name: '아빠' })).data;
-  // before a parent claims it, plans change at once
-  const r1 = await c.post('/api/tasks/routines', { title: '쎈 수학', weekdays: [1, 3, 5], duration_minutes: 40 });
+  const r1 = await (async () => { await c.login(); return c.post('/api/tasks/routines', { title: '쎈 수학', weekdays: [1, 3, 5], duration_minutes: 40 }); })();
+  // before there is a link, plans change at once
   assert.equal(r1.status, 201);
-  // the parent's device claims the link (and gets the approving cookie)
-  const parent = new Client(base);
-  const claim = await parent.post(`/api/parent-view/${link.token}/approver`, {});
-  assert.equal(claim.status, 200);
-  assert.match(parent.cookie, /infotype\.pa=/);
+  const link = (await c.post('/api/parent-links', { name: '아빠' })).data;
+  // one link: asking again gives the same one
+  assert.equal((await c.post('/api/parent-links', { name: '엄마' })).data.token, link.token);
   // a small change (a new routine) happens at once; the parents are told and may undo it
   const r2 = await c.post('/api/tasks/routines', { title: '고쟁이', weekdays: [2, 4], duration_minutes: 40 });
   assert.equal(r2.status, 201);
-  assert.ok((await c.get('/api/tasks/routines')).data.some((x) => x.title === '고쟁이'));
   // a big one (deleting) waits
   assert.equal((await c.del(`/api/tasks/routines/${r1.data.id}`)).status, 202);
-  // the 관리형 timetable: more periods is small, fewer is big
   const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
   assert.equal((await c.patch('/api/settings', { managed: { on: true, times, days: { 1: [1, 2] } } })).status, 200);
   assert.equal((await c.patch('/api/settings', { managed: { on: true, times, days: { 1: [1] } } })).status, 202);
   await new Promise((ok) => setTimeout(ok, 150));
-  // someone else (no approving cookie) cannot decide
-  const view = await new Client(base).get(`/api/parent-view/${link.token}`);
-  assert.equal(view.data.approver, false);
+  // whoever opens the link decides (no device to claim)
+  const parent = new Client(base);
+  const view = await parent.get(`/api/parent-view/${link.token}`);
+  assert.equal(view.data.approver, true);
   const pending = view.data.requests.filter((x) => x.status === 'pending');
   const applied = view.data.requests.filter((x) => x.status === 'applied');
   assert.equal(pending.length, 2, JSON.stringify(view.data.requests));
   assert.equal(applied.length, 2, JSON.stringify(view.data.requests));
-  assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/requests/${pending[0].id}/approve`, {})).status, 400);
-  // a second device cannot claim without a code from the approving one
-  assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/approver`, {})).status, 400);
-  // the parent rejects the deletion and undoes the new routine and the timetable
   const drop = pending.find((x) => /삭제/.test(x.summary));
   assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${drop.id}/reject`, {})).data.status, 'rejected');
   for (const a of applied) assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${a.id}/reject`, {})).data.status, 'reverted');
   const rows = (await c.get('/api/tasks/routines')).data;
   assert.ok(!rows.some((x) => x.title === '고쟁이') && rows.some((x) => x.title === '쎈 수학'));
-  assert.notEqual((await c.get('/api/me')).data.settings?.managed?.days?.['1']?.length, 2);
-  // a waiting one approved runs as sent
   const fewer = pending.find((x) => x.id !== drop.id);
-  assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${fewer.id}/approve`, {})).data.status, 'approved');
+  assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/requests/${fewer.id}/approve`, {})).data.status, 'approved');
   assert.deepEqual((await c.get('/api/me')).data.settings.managed.days['1'], [1]);
-  // the student saw the decisions as notices
   const notes = (await c.get('/api/notices')).data.map((n) => n.title);
   assert.ok(notes.includes('계획 변경 승인') && notes.includes('계획 변경 거절') && notes.includes('계획 변경 되돌림'));
-  // a code from the approving device adds the parent's other device
-  const code = (await parent.post(`/api/parent-view/${link.token}/approver-code`, {})).data.code;
-  const other = new Client(base);
-  assert.equal((await other.post(`/api/parent-view/${link.token}/approver`, { code })).status, 200);
-  assert.equal((await other.get(`/api/parent-view/${link.token}`)).data.approver, true);
+  // a wrong link opens nothing
+  assert.equal((await new Client(base).get('/api/parent-view/nottherightlinkatall0000')).status, 404);
 });
 
 test('관리형 교시: a period with no study is kept as missed, the parents hear it, the reason goes to them; the day report', async () => {
@@ -2858,10 +2843,8 @@ test('관리형 교시: a period with no study is kept as missed, the parents he
   // a word from the parent pops up for the student
   assert.equal((await new Client(base).post(`/api/parent-view/${links[0].token}/message`, { body: '저녁 먹고 수학' })).status, 200);
   assert.ok((await c.get('/api/notices')).data.some((n) => n.body === '저녁 먹고 수학'));
-  // a task from the parent needs the approving device
-  assert.equal((await new Client(base).post(`/api/parent-view/${links[0].token}/tasks`, { title: '오답노트', date: today, minutes: 30 })).status, 400);
+  // a task from the parent (anyone with the link)
   const mom = new Client(base);
-  await mom.post(`/api/parent-view/${links[0].token}/approver`, {});
   assert.equal((await mom.post(`/api/parent-view/${links[0].token}/tasks`, { title: '오답노트', date: today, minutes: 30 })).status, 200);
   assert.ok((await c.get(`/api/tasks?from=${today}&to=${today}`)).data.some?.((t) => t.title === '오답노트') ?? true);
   // the day report goes once

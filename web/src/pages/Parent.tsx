@@ -63,10 +63,7 @@ export default function Parent({ token }: { token: string }) {
     void pushOn().then(setPush);
   }, [token]);
 
-  const [code, setCode] = useState('');
-  const [shownCode, setShownCode] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [devices, setDevices] = useState(false);
   const [word, setWord] = useState('');
   const [sentWord, setSentWord] = useState(false);
   const [give, setGive] = useState({ title: '', date: '', start_time: '', minutes: 50 });
@@ -81,14 +78,6 @@ export default function Parent({ token }: { token: string }) {
     try { await call(`/api/parent-view/${token}/tasks`, { title: give.title.trim(), date: give.date || v.today, start_time: give.start_time || null, minutes: give.minutes }); setGive({ title: '', date: '', start_time: '', minutes: 50 }); setMsg('할 일을 보냈어요.'); await q.refetch(); } catch (e) { setMsg((e as Error).message); }
   }
   const loadNotices = useMemo(() => (after: string) => call<Notice[]>(`/api/parent-view/${token}/notices?after=${encodeURIComponent(after)}`).then((l) => { if (l.length) void q.refetch(); return l; }), [token]); // eslint-disable-line react-hooks/exhaustive-deps
-  async function claim(withCode?: string) {
-    setMsg(null);
-    try {
-      const r = await call<{ secret?: string }>(`/api/parent-view/${token}/approver`, withCode ? { code: withCode } : {});
-      if (r.secret) { try { localStorage.setItem(SECRET_KEY, r.secret); } catch { /* storage off: the cookie still works */ } }
-      setCode(''); await q.refetch();
-    } catch (e) { setMsg((e as Error).message); }
-  }
   async function verdict(id: string, approve: boolean) {
     setBusy(id);
     try { const r = await call<{ status: string; error?: string }>(`/api/parent-view/${token}/requests/${id}/${approve ? 'approve' : 'reject'}`, {}); if (r.error) setMsg(r.error); await q.refetch(); } catch (e) { setMsg((e as Error).message); } finally { setBusy(null); }
@@ -117,33 +106,11 @@ export default function Parent({ token }: { token: string }) {
           <span>{now.top === '오늘' ? '오늘' : `${now.num} (${now.top})`}</span>
         </div>
         <div className="pv-head__tools">
-          <button className={`pv-round${v.approver ? ' is-on' : ''}`} onClick={() => setDevices((x) => !x)} aria-label="승인 기기" aria-expanded={devices}><ShieldCheck /></button>
           <button className={`pv-round${push ? ' is-on' : ''}`} onClick={() => void toggle()} aria-label={push ? '알림 끄기' : '알림 받기'}>{push ? <Bell /> : <BellOff />}</button>
         </div>
       </header>
       {msg && <p className="pv-msg">{msg}</p>}
       <NoticePopups load={loadNotices} storeKey={`infotype.pnotice.${token}`} />
-
-      {devices && (
-        <section className="pv-card pv-approve">
-          <h2><ShieldCheck /> 승인 기기</h2>
-          {v.approver ? (
-            <>
-              <p className="pv-none">이 기기 승인 중</p>
-              {shownCode
-                ? <p className="pv-msg">다른 기기 코드 <b className="num">{shownCode}</b> · 10분</p>
-                : <button className="btn" onClick={async () => { try { setShownCode((await call<{ code: string }>(`/api/parent-view/${token}/approver-code`, {})).code); } catch (e) { setMsg((e as Error).message); } }}>다른 기기 추가</button>}
-            </>
-          ) : !v.claimed ? (
-            <button className="btn btn-primary" onClick={() => void claim()}>이 기기에서 승인하기</button>
-          ) : (
-            <form className="pv-code" onSubmit={(e) => { e.preventDefault(); void claim(code); }}>
-              <input className="input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="승인 기기의 코드 6자리" aria-label="코드" />
-              <button className="btn" disabled={code.length !== 6}>등록</button>
-            </form>
-          )}
-        </section>
-      )}
 
       {v.requests.some((r) => r.status === 'pending' || r.status === 'applied') && (
         <section className="pv-card pv-approve">
@@ -161,7 +128,6 @@ export default function Parent({ token }: { token: string }) {
               </li>
             ))}
           </ul>
-          {!v.approver && !v.claimed && <button className="btn btn-primary" onClick={() => void claim()}>이 기기에서 승인하기</button>}
         </section>
       )}
 

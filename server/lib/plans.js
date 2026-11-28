@@ -28,7 +28,8 @@ export function isPlanChange(/** @type {string} */ method, /** @type {string} */
 
 /** Whether this student's plans need a parent's approval now (a link claimed by a parent's device). */
 export async function needsApproval(/** @type {string} */ userId) {
-  return Boolean(await one(`SELECT 1 FROM parent_links WHERE user_id=$1 AND cardinality(approvers) > 0 LIMIT 1`, [userId]));
+  // whoever has the 학부모 link decides (the link is the parents' alone): once a link exists, plans need them
+  return Boolean(await one(`SELECT 1 FROM parent_links WHERE user_id=$1 LIMIT 1`, [userId]));
 }
 
 /** A line for the parent to read: what would change. */
@@ -243,7 +244,8 @@ export async function decide(/** @type {any} */ link, /** @type {string} */ requ
 /* the parent's approving devices ---------------------------------------------------------- */
 export const APPROVER_COOKIE = 'infotype.pa';
 const hash = (/** @type {string} */ s) => crypto.createHash('sha256').update(s).digest('hex');
-export const isApprover = (/** @type {any} */ link, /** @type {string | undefined} */ secret) => Boolean(secret && (link.approvers ?? []).includes(hash(secret)));
+// the link itself is the key: anyone opening it can approve (no device to claim)
+export const isApprover = (/** @type {any} */ _link, /** @type {string | undefined} */ _secret) => true;
 /** A new approving device: its secret (for the cookie). Only the first device, or one bringing a code from an approving device. */
 export async function addApprover(/** @type {any} */ link) {
   const secret = crypto.randomBytes(24).toString('base64url');

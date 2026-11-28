@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Copy, MonitorSmartphone, Trash2 } from 'lucide-react';
-import { del, get, patch, post } from '../lib/api';
+import { Bell, Copy, MonitorSmartphone } from 'lucide-react';
+import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { pushOn, studentPush } from '../lib/push';
 import { SwitchRow, useAction, useToast } from '../components/ui';
@@ -103,40 +103,30 @@ export function PlanRequests() {
   );
 }
 
-/** 학부모 확인 links: a page the parents open without signing in (and turn notifications on there). */
+/** 학부모 링크: one link the parents open without signing in; whoever has it sees everything and approves plan changes. */
 export function ParentLinks() {
   const run = useAction();
   const toast = useToast();
   const links = useQuery({ queryKey: ['parent-links'], queryFn: () => get<Link[]>('/api/parent-links') });
-  const [name, setName] = useState('');
-  const url = (l: Link) => `${window.location.origin}/parent/${l.token}`;
-  async function copy(l: Link) {
-    try { await navigator.clipboard.writeText(url(l)); toast('링크를 복사했어요.'); } catch { toast(url(l)); }
-  }
-  async function share(l: Link) {
-    if (navigator.share) { await navigator.share({ title: '공부 확인', url: url(l) }).catch(() => undefined); return; }
-    await copy(l);
+  const l = links.data?.[0];
+  const url = (x: Link) => `${window.location.origin}/parent/${x.token}`;
+  async function share(x: Link) {
+    if (navigator.share) { await navigator.share({ title: '공부 확인', url: url(x) }).catch(() => undefined); return; }
+    try { await navigator.clipboard.writeText(url(x)); toast('링크를 복사했어요.'); } catch { toast(url(x)); }
   }
   return (
     <section className="panel">
-      <div className="panel-head"><div><h2>학부모 확인</h2></div></div>
+      <div className="panel-head"><div><h2>학부모 링크</h2></div></div>
       <div className="panel-body stack">
-        {!!links.data?.length && (
-          <div className="list" style={{ margin: '0 -16px' }}>
-            {links.data.map((l) => (
-              <div key={l.id} className="list-row">
-                <Bell size={16} />
-                <div className="grow"><div className="title">{l.name}</div><div className="meta">{l.approvers ? `승인 기기 ${l.approvers}대` : '승인 기기 없음'} · {l.devices ? `알림 ${l.devices}대` : '알림 꺼짐'}</div></div>
-                <button className="btn btn-sm" onClick={() => void share(l)}><Copy size={15} /> 링크</button>
-                <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/parent-links/${l.id}`), '링크를 지웠어요. 그 링크로는 더 열리지 않아요.')) void links.refetch(); }}><Trash2 /></button>
-              </div>
-            ))}
+        {l ? (
+          <div className="row">
+            <Bell size={16} />
+            <div className="grow"><div className="title">{url(l).replace(/^https?:\/\//, '').slice(0, 34)}…</div><div className="meta">{l.devices ? `알림 ${l.devices}대` : '알림 꺼짐'}</div></div>
+            <button className="btn btn-sm btn-primary" onClick={() => void share(l)}><Copy size={15} /> 보내기</button>
           </div>
+        ) : (
+          <button className="btn btn-primary" onClick={async () => { const r = await run(() => post<Link>('/api/parent-links', {}), '링크를 만들었어요.'); if (r) { await links.refetch(); void share(r); } }}>링크 만들기</button>
         )}
-        <form className="row" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => post<Link>('/api/parent-links', { name: name.trim() || '학부모' })); if (r) { setName(''); await links.refetch(); void share(r); } }}>
-          <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="엄마, 아빠" maxLength={20} aria-label="이름" />
-          <button className="btn btn-primary">링크 만들기</button>
-        </form>
       </div>
     </section>
   );

@@ -67,11 +67,13 @@ studentRoutes.post('/plan-requests/:id/cancel', async (req, res) => {
 });
 studentRoutes.get('/parent-links', async (req, res) => {
   res.json(await many(`SELECT l.id, l.name, l.token, l.created_at, cardinality(l.approvers) AS approvers, (SELECT count(*)::int FROM push_subscriptions s WHERE s.parent_link_id=l.id) AS devices
-    FROM parent_links l WHERE l.user_id=$1 ORDER BY l.created_at`, [req.session.userId]));
+    FROM parent_links l WHERE l.user_id=$1 ORDER BY l.created_at DESC`, [req.session.userId]));
 });
 studentRoutes.post('/parent-links', async (req, res) => {
   const b = parse(z.object({ name: zText(20).default('학부모') }), req.body ?? {});
-  if (Number((await one('SELECT count(*)::int AS n FROM parent_links WHERE user_id=$1', [req.session.userId]))?.n) >= 5) throw badRequest('링크는 5개까지 만들 수 있어요.');
+  // one link for the parents: asking again gives the same one
+  const have = await one('SELECT id, name, token, created_at FROM parent_links WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1', [req.session.userId]);
+  if (have) return res.json(have);
   const row = await one('INSERT INTO parent_links(id, user_id, token, name) VALUES($1,$2,$3,$4) RETURNING id, name, token, created_at', [uuid(), req.session.userId, randomToken(24), b.name || '학부모']);
   res.status(201).json(row);
 });
@@ -215,7 +217,7 @@ publicRoutes.get('/:token', async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const approver = isApprover(l, secretOf(req));
   const requests = await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '7 days') ORDER BY created_at DESC LIMIT 30`, [l.user_id]);
-  res.json({ ...(await parentView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey, approver, claimed: (l.approvers ?? []).length > 0, requests });
+  res.json({ ...(await parentView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey, approver, claimed: true, requests });
 });
 publicRoutes.get('/:token/notices', async (req, res) => {
   const l = await linkOf(String(req.params.token));
