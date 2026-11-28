@@ -178,7 +178,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <NoticePopups load={loadNotices} storeKey="infotype.notice-at" onOpen={(n) => { if (n.url) routerNav(n.url); }} />
       <aside className="sidebar" aria-label="주 메뉴">
         <Link to="/" className="brand brand-link" aria-label="CheckIn 홈으로">
-          <img className="brand-mark" src="/favicon.svg?v=16" alt="" />
+          <img className="brand-mark" src="/favicon.svg?v=17" alt="" />
           <span className="brand-name">CheckIn</span>
         </Link>
         <button className="search-trigger" onClick={() => setPalette(true)} aria-label="검색하거나 이동">
@@ -215,7 +215,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="mobile-top">
         <Glass className="chrome-glass" aria-hidden />
         <Link to="/" className="brand brand-link" style={{ padding: 0 }} aria-label="CheckIn 홈으로">
-          <img className="brand-mark" src="/favicon.svg?v=16" alt="" />
+          <img className="brand-mark" src="/favicon.svg?v=17" alt="" />
           CheckIn
         </Link>
         <div className="row">
