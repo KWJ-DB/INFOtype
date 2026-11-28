@@ -1,0 +1,18 @@
+// @ts-check
+import cron from 'node-cron';
+import { many } from '../db/pool.js';
+import { watchUser } from '../lib/watch.js';
+import { logger } from '../lib/logger.js';
+
+/** Users who plan with tasks (anyone with a task in the last two weeks). */
+async function users() {
+  return (await many(`SELECT DISTINCT user_id FROM tasks WHERE due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date - 14`)).map((r) => r.user_id);
+}
+
+/** 관리형: planned times checked (X kept), starts announced, the day's leftovers moved on — every 5 minutes. */
+export function startTaskWatch() {
+  const job = cron.schedule('*/5 * * * *', async () => {
+    for (const userId of await users().catch(() => [])) await watchUser(userId).catch((err) => logger.warn({ userId, err: err.message }, 'task watch failed'));
+  }, { timezone: 'Asia/Seoul' });
+  return { stop: () => job.stop() };
+}

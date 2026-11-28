@@ -1,0 +1,67 @@
+// @ts-check
+/**
+ * Web push to the student's devices and to the parents' (학부모 페이지) devices.
+ * The VAPID keys are made once and kept in the database, so nothing has to be set up on the server.
+ */
+import { createRequire } from 'node:module';
+import { exec, many, one } from '../db/pool.js';
+import { uuid } from './crypto.js';
+import { logger } from './logger.js';
+
+// loaded untyped (its own JSDoc does not type-check)
+const webpush = /** @type {any} */ (createRequire(import.meta.url)('web-push'));
+
+/** @type {{ publicKey: string, privateKey: string } | null} */
+let keys = null;
+export async function vapid() {
+  if (keys) return keys;
+  const row = await one("SELECT value FROM app_secrets WHERE key='vapid'");
+  if (row) keys = row.value;
+  else {
+    const made = webpush.generateVAPIDKeys();
+    await exec("INSERT INTO app_secrets(key, value) VALUES('vapid', $1) ON CONFLICT (key) DO NOTHING", [JSON.stringify(made)]);
+    keys = (await one("SELECT value FROM app_secrets WHERE key='vapid'"))?.value ?? made;
+  }
+  return /** @type {{ publicKey: string, privateKey: string }} */ (keys);
+}
+
+/** Keep a browser's subscription (for the student, or for one parent link). */
+export async function subscribe(/** @type {string} */ userId, /** @type {string | null} */ parentLinkId, /** @type {{ endpoint: string, keys: { p256dh: string, auth: string } }} */ sub) {
+  await exec(`INSERT INTO push_subscriptions(id, user_id, parent_link_id, endpoint, keys) VALUES($1,$2,$3,$4,$5)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, parent_link_id=EXCLUDED.parent_link_id, keys=EXCLUDED.keys`,
+  [uuid(), userId, parentLinkId, sub.endpoint, JSON.stringify(sub.keys)]);
+}
+export async function unsubscribe(/** @type {string} */ endpoint) {
+  await exec('DELETE FROM push_subscriptions WHERE endpoint=$1', [endpoint]);
+}
+
+/**
+ * Send one notification. `to` picks who gets it: the student, the parents, or both.
+ * @param {string} userId
+ * @param {'student' | 'parents' | 'both'} to
+ * @param {{ title: string, body: string, tag?: string, url?: string }} msg
+ */
+export async function notify(userId, to, msg) {
+  if (process.env.NODE_ENV === 'test') { sent.push({ userId, to, ...msg }); return 0; }
+  const where = to === 'student' ? 'parent_link_id IS NULL' : to === 'parents' ? 'parent_link_id IS NOT NULL' : 'TRUE';
+  const subs = await many(`SELECT s.id, s.endpoint, s.keys, s.parent_link_id, p.token FROM push_subscriptions s LEFT JOIN parent_links p ON p.id = s.parent_link_id WHERE s.user_id=$1 AND ${where}`, [userId]);
+  if (!subs.length) return 0;
+  const k = await vapid();
+  webpush.setVapidDetails('mailto:infotype@infotype.pages.dev', k.publicKey, k.privateKey);
+  let n = 0;
+  for (const s of subs) {
+    const url = s.parent_link_id ? `/parent/${s.token}` : (msg.url ?? '/');
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ ...msg, url }), { TTL: 3600, urgency: 'high' });
+      n++;
+    } catch (err) {
+      const code = /** @type {any} */ (err).statusCode;
+      // gone for good: the browser dropped it
+      if (code === 404 || code === 410) await exec('DELETE FROM push_subscriptions WHERE id=$1', [s.id]);
+      else logger.warn({ userId, code, err: /** @type {Error} */ (err).message }, 'push failed');
+    }
+  }
+  return n;
+}
+/** What would have gone out, in the test suite. */
+export const sent = /** @type {any[]} */ ([]);

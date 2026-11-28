@@ -1,3 +1,4 @@
+import { useTaskChecks } from '../components/tasks';
 import { classifyStroke, isChevron, isCross } from '../lib/inkShapes';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -926,7 +927,10 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
   const refresh = () => { for (const k of ['planner', 'tasks', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] }); };
 
   /* Tasks: tap the box to step ○ → △ → × → → (carry to tomorrow) → empty */
-  const taskMark = (t: PTask): Mark => (t.completed ? 'done' : d.marks[t.id] ?? '');
+  const checks = useTaskChecks();
+  const missedHere = new Set((checks.data ?? []).filter((c) => c.date === date && c.result === 'missed' && c.task_id).map((c) => c.task_id!));
+  // a planned time that passed undone shows its X here unless a mark was written by hand
+  const taskMark = (t: PTask): Mark => (t.completed ? 'done' : d.marks[t.id] ?? (missedHere.has(t.id) ? 'no' : ''));
   // Quick taps one after another: each reads what the last one left, not what the page showed before.
   const latest = () => qc.getQueryData<Day>(['planner', date]) ?? d;
   const listTimer = useRef(0);

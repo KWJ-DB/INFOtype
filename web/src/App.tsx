@@ -50,6 +50,7 @@ const Grades = lazyPage(() => import('./pages/Grades'));
 const GradebookPage = lazyPage(() => import('./pages/Gradebook'));
 const Memos = lazyPage(() => import('./pages/Memos'));
 const Vocab = lazyPage(() => import('./pages/Vocab'));
+const Parent = lazyPage(() => import('./pages/Parent'), false);
 const Files = lazyPage(() => import('./pages/Files'));
 const Mail = lazyPage(() => import('./pages/Mail'));
 const School = lazyPage(() => import('./pages/School'));
@@ -163,6 +164,9 @@ export function App() {
   if (window.location.pathname === '/open') return <OpenInBrowser />;
   // Answer card printing (opened in Safari from the home-screen app): no sign-in, nothing private on it.
   if (window.location.pathname === '/omr-print') return <Suspense fallback={<PageFallback />}><OmrPrint /></Suspense>;
+  // 학부모 확인 by link: read only, no sign-in.
+  const parentLink = /^\/parent\/([A-Za-z0-9_-]{16,80})\/?$/.exec(window.location.pathname);
+  if (parentLink) return <Suspense fallback={<PageFallback />}><Parent token={parentLink[1]} /></Suspense>;
   // A project shared by link: anyone with the address can read it, so no sign-in.
   if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
   // A class timetable shared by link: read only, no sign-in.

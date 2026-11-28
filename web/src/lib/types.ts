@@ -5,6 +5,8 @@ export interface Period {
 }
 
 export interface Settings {
+  /** 관리형 시간표: bell times of the periods and the periods ticked per weekday (0 = Sunday). */
+  managed?: { on: boolean; times: [string, string][]; days: Record<string, number[]> };
   schoolName?: string;
   schoolLevel: 'els' | 'mis' | 'his';
   schoolOfficeCode?: string;
@@ -80,6 +82,8 @@ export interface Task {
   material_id?: string | null;
   /** A 단어장's daily round (a 반복 숙제 tied to a word book). */
   vocab_book_id?: string | null;
+  /** Homework to finish before this one. */
+  after_ids?: string[];
   /** Multiple 자료함 books linked to this task. */
   material_ids?: string[];
   material_page_from?: number | null;

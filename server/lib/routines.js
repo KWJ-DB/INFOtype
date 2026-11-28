@@ -56,6 +56,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
       }
     }
     await foldVocabHomework(userId, today);
+    await linkRoutineOrder(userId, today);
     if (made.length) {
       const { autoPlaceTasks } = await import('../routes/tasks.js');
       await autoPlaceTasks(userId, { from: today, to: addDays(today, ROUTINE_DAYS - 1), ids: made }).catch((e) => logger.warn({ userId, err: e.message }, 'routine placement failed'));
@@ -64,6 +65,16 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
   } finally {
     busy.delete(userId);
   }
+}
+
+/** A 반복 숙제 that comes after others: each of its days waits for their tasks of the same day. */
+async function linkRoutineOrder(/** @type {string} */ userId, /** @type {string} */ today) {
+  await exec(`UPDATE tasks t SET after_ids = sub.ids FROM (
+      SELECT t2.id, array_agg(DISTINCT p.id) AS ids FROM tasks t2
+        JOIN task_routines r ON r.id = t2.routine_id AND cardinality(r.after_routine_ids) > 0
+        JOIN tasks p ON p.user_id = t2.user_id AND p.routine_id = ANY(r.after_routine_ids) AND p.due_date = t2.due_date
+      WHERE t2.user_id=$1 AND t2.due_date >= $2::date AND NOT t2.completed GROUP BY t2.id) sub
+    WHERE t.id = sub.id AND NOT (t.after_ids @> sub.ids)`, [userId, today]);
 }
 
 /**

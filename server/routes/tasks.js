@@ -4,7 +4,7 @@ import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, todayKST } from '../lib/dates.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
 import { ensureRoutineTasks, setRoutineBooks } from '../lib/routines.js';
@@ -37,8 +37,26 @@ const taskSchema = z.object({
   material_page_from: z.number().int().min(0).max(5000).nullable().default(null),
   material_page_to: z.number().int().min(0).max(5000).nullable().default(null),
   material_range: zText(120).default(''),
+  // homework to finish before this one
+  after_ids: z.array(z.string().uuid()).max(20).default([]),
 });
 const patchSchema = taskSchema.partial();
+
+/** The tasks this one waits for must be the user's own, and not lead back to it. */
+async function checkOrder(/** @type {string} */ userId, /** @type {string | null} */ id, /** @type {string[]} */ after) {
+  if (!after.length) return;
+  if (id && after.includes(id)) throw badRequest('자기 자신을 먼저 할 일로 정할 수 없어요.');
+  const rows = await many('SELECT id, after_ids FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, after]);
+  if (rows.length !== new Set(after).size) throw badRequest('먼저 할 일을 찾을 수 없어요.');
+  if (!id) return;
+  // walking back from the chosen ones must not reach this task
+  const seen = new Set(after); let todo = [...after];
+  while (todo.length) {
+    const next = (await many('SELECT after_ids FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, todo])).flatMap((r) => r.after_ids ?? []);
+    if (next.includes(id)) throw badRequest('서로를 먼저 할 일로 정할 수 없어요.');
+    todo = next.filter((x) => !seen.has(x)); todo.forEach((x) => seen.add(x));
+  }
+}
 
 /** Ensure linked project/assessment belong to the user. */
 async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?: string | null, assessment_id?: string | null, material_id?: string | null, material_ids?: string[], material_page_from?: number | null, material_page_to?: number | null, material_range?: string }} */ b) {
@@ -58,6 +76,9 @@ async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?
 
 router.get('/', async (req, res) => {
   // 반복 숙제: make the coming days' tasks before listing (cheap when nothing is due).
+  // a new day: yesterday's leftovers get their X and move to today first (before today's tasks are made)
+  const { rollOver } = await import('../lib/watch.js');
+  await rollOver(req.session.userId).catch(() => 0);
   await ensureRoutineTasks(req.session.userId).catch(() => 0);
   await ensureMaterialTasks(req.session.userId).catch(() => 0);
   const from = isValidDate(req.query.from) ? String(req.query.from) : null;
@@ -72,6 +93,14 @@ router.get('/', async (req, res) => {
   res.json(await many(`SELECT * FROM tasks WHERE ${where} ORDER BY abs(due_date - (now() AT TIME ZONE 'Asia/Seoul')::date), due_date, start_time NULLS LAST, created_at LIMIT 1000`, params));
 });
 
+/** What happened at each planned time (done, X, moved, late), newest first. */
+router.get('/checks', async (req, res) => {
+  const from = isValidDate(req.query.from) ? String(req.query.from) : addDays(todayKST(), -13);
+  const to = isValidDate(req.query.to) ? String(req.query.to) : todayKST();
+  res.json(await many(`SELECT id, task_id, title, date::text AS date, start_time, end_time, result, note, created_at FROM task_checks
+    WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date DESC, start_time NULLS LAST, created_at`, [req.session.userId, from, to]));
+});
+
 // Other open devices (planner, pad, phone) refresh as soon as something here changes.
 router.use((req, res, next) => {
   if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400 && req.session?.userId) emit(req.session.userId, { type: 'changed' }); });
@@ -81,6 +110,7 @@ router.use((req, res, next) => {
 router.post('/', async (req, res) => {
   const b = parse(taskSchema, req.body);
   await checkLinks(req.session.userId, b);
+  await checkOrder(req.session.userId, null, b.after_ids);
   const duplicate = await one(
     `SELECT * FROM tasks WHERE user_id=$1 AND title=$2 AND description=$3 AND due_date=$4
       AND start_time IS NOT DISTINCT FROM $5::text AND duration_minutes=$6 AND category=$7 AND completed=$8 AND priority=$9
@@ -93,11 +123,12 @@ router.post('/', async (req, res) => {
     [req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_page_from, b.material_page_to, b.material_id, [...new Set([...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])])], b.material_range],
   );
   if (duplicate) return res.json(duplicate);
-  const row = await one(
+  let row = await one(
     `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,material_id,material_page_from,material_page_to,material_ids,material_range,created_at,updated_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,now(),now()) RETURNING *`,
     [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id, b.material_page_from, b.material_page_to, [...new Set([...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])])], b.material_range],
   );
+  if (row && b.after_ids.length) row = await one('UPDATE tasks SET after_ids=$2 WHERE id=$1 RETURNING *', [row.id, [...new Set(b.after_ids)]]);
   // Undoing the deletion of a repeating-homework day puts it back as that day of the routine.
   const rid = typeof req.body?.routine_id === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.routine_id) ? req.body.routine_id : null;
   if (rid && row && await one('SELECT 1 FROM task_routines WHERE id=$1 AND user_id=$2', [rid, req.session.userId])) {
@@ -113,8 +144,14 @@ router.patch('/:id', async (req, res) => {
   const before = await one('SELECT * FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!before) throw notFound('할 일을 찾을 수 없어요.');
   await checkLinks(req.session.userId, { ...before, ...patch });
+  if (patch.after_ids) { patch.after_ids = [...new Set(patch.after_ids)]; await checkOrder(req.session.userId, req.params.id, patch.after_ids); }
+  // homework in order: what comes first must be done before this one is
+  if (patch.completed && !before.completed) {
+    const wait = await many('SELECT title FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT completed ORDER BY due_date, start_time NULLS LAST', [req.session.userId, patch.after_ids ?? before.after_ids ?? []]);
+    if (wait.length) throw conflict(`먼저 끝낼 일이 있어요: ${wait.map((w) => w.title).join(', ')}`);
+  }
   if (patch.all_day) patch.start_time = null;
-  const { sql, values, count } = buildSet(patch, 3, ['material_ids']);
+  const { sql, values, count } = buildSet(patch, 3, ['material_ids', 'after_ids']);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
   if (!row) throw notFound('할 일을 찾을 수 없어요.');
@@ -166,10 +203,11 @@ const routineSchema = z.object({
   material_id: z.string().uuid().nullable().optional(),
   material_ids: z.array(z.string().uuid()).max(20).optional(),
   vocab_book_id: z.string().uuid().nullable().optional(),
+  after_routine_ids: z.array(z.string().uuid()).max(10).optional(),
 });
 
 router.get('/routines', async (req, res) => {
-  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id,
+  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids,
       COALESCE((SELECT array_agg(m.title ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '{}') AS material_titles
     FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
 });
@@ -185,6 +223,11 @@ router.post('/routines', async (req, res) => {
     'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category,material_id,material_ids,vocab_book_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, title, weekdays, duration_minutes, category, material_ids, vocab_book_id',
     [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제', books[0] ?? null, books, b.vocab_book_id ?? null],
   );
+  if (row && b.after_routine_ids?.length) {
+    const own = await many('SELECT id FROM task_routines WHERE user_id=$1 AND id = ANY($2::uuid[])', [req.session.userId, b.after_routine_ids]);
+    await exec('UPDATE task_routines SET after_routine_ids=$2 WHERE id=$1', [row.id, own.map((r) => r.id)]);
+    row.after_routine_ids = own.map((r) => r.id);
+  }
   const made = await ensureRoutineTasks(req.session.userId);
   res.status(201).json({ ...row, made });
 });
@@ -199,7 +242,19 @@ async function ownBooks(/** @type {string} */ userId, /** @type {string[]} */ id
 }
 router.patch('/routines/:id', async (req, res) => {
   const userId = req.session.userId;
-  const b = parse(z.object({ material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional() }), req.body);
+  const b = parse(z.object({ material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional() }), req.body);
+  // which 반복 숙제 come first (not itself, and not one that already waits for this one)
+  if (b.after_routine_ids) {
+    const mine = await one('SELECT id FROM task_routines WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+    if (!mine) throw notFound('반복 숙제를 찾을 수 없어요.');
+    const own = await many('SELECT id, after_routine_ids FROM task_routines WHERE user_id=$1 AND id = ANY($2::uuid[]) AND id <> $3', [userId, b.after_routine_ids, req.params.id]);
+    if (own.some((r) => (r.after_routine_ids ?? []).includes(req.params.id))) throw badRequest('서로를 먼저 할 숙제로 정할 수 없어요.');
+    await exec('UPDATE task_routines SET after_routine_ids=$2 WHERE id=$1', [req.params.id, own.map((r) => r.id)]);
+    // days already made follow the new order
+    await exec(`UPDATE tasks SET after_ids='{}' WHERE user_id=$1 AND routine_id=$2 AND NOT completed`, [userId, req.params.id]);
+    await ensureRoutineTasks(userId);
+    if (b.material_ids === undefined && b.material_id === undefined) return res.json({ id: req.params.id, after_routine_ids: own.map((r) => r.id) });
+  }
   const books = await ownBooks(userId, b.material_ids ?? (b.material_id ? [b.material_id] : []));
   const row = await setRoutineBooks(userId, req.params.id, books);
   if (!row) throw notFound('반복 숙제를 찾을 수 없어요.');
@@ -223,6 +278,10 @@ router.post('/postpone', async (req, res) => {
   if (to <= today) throw badRequest('오늘 이후 날짜로만 미룰 수 있어요.');
   const params = /** @type {unknown[]} */ ([req.session.userId, to, today]);
   const which = body.ids?.length ? `id = ANY($${params.push(body.ids)}::uuid[])` : 'due_date <= $3::date';
+  // moving by hand is kept on record too (never a quiet delay)
+  await exec(`INSERT INTO task_checks(id, user_id, task_id, title, date, start_time, end_time, result, note)
+    SELECT gen_random_uuid(), user_id, id, title, due_date, start_time, NULL, 'moved', $${params.length + 1}
+    FROM tasks WHERE user_id=$1 AND completed=false AND ${which} AND due_date < $2::date ON CONFLICT DO NOTHING`, [...params, `${to}로 미룸`]);
   const n = await exec(
     `UPDATE tasks SET due_date=$2, start_time=NULL, updated_at=now() WHERE user_id=$1 AND completed=false AND ${which} AND due_date < $2::date`,
     params,
@@ -237,7 +296,7 @@ router.post('/postpone', async (req, res) => {
 /**
  * Put untimed open tasks into free time. Routine tasks (반복 숙제) only ever go on their own day.
  * @param {string} userId
- * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean }} body
+ * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean }} body
  */
 export async function autoPlaceTasks(userId, body) {
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
@@ -307,8 +366,18 @@ export async function autoPlaceTasks(userId, body) {
   // Tasks keep the same 15 minutes between them as other plans do.
   // By default nothing is planned for today: work goes from tomorrow on (what is due today still lands today).
   const settings = withDefaults(userSettings(await getUser(userId)));
-  const notBefore = settings.autoPlaceNextDay === false ? undefined : addDays(today, 1);
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15, notBefore, afterByDate });
+  const notBefore = settings.autoPlaceNextDay === false || body.fromToday ? undefined : addDays(today, 1);
+  // homework that needs other homework first: where the already-timed open ones end
+  const needs = [...new Set(tasks.flatMap((/** @type {any} */ t) => t.after_ids ?? []))];
+  /** @type {Record<string, { date: string, end: number }>} */
+  const doneBy = {};
+  if (needs.length) {
+    for (const p of await many(`SELECT id, due_date::text AS d, start_time, duration_minutes FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT completed AND start_time IS NOT NULL`, [userId, needs])) {
+      const [h, m] = String(p.start_time).split(':').map(Number);
+      doneBy[p.id] = { date: p.d, end: h * 60 + m + Number(p.duration_minutes || 0) };
+    }
+  }
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15, notBefore, afterByDate, doneBy });
   // Sittings of one task that ended up back to back on the same day are one sitting.
   {
     const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));

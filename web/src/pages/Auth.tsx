@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import qrcode from 'qrcode-generator';
-import { Fingerprint, Info, KeyRound, ScanFace } from 'lucide-react';
+import { Fingerprint, Info, KeyRound } from 'lucide-react';
 import { get, markQrSession, post, setCsrf } from '../lib/api';
 import { Field, useToast } from '../components/ui';
 import { DateInput } from '../components/DateTimeInput';
@@ -84,28 +84,13 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     void login();
   }, [status, nativeHandoff]);
 
-  // 얼굴로 로그인 on a device that signed in with the passkey before
-  const { data: faceOk } = useQuery({ queryKey: ['face-login'], queryFn: () => get<{ available: boolean }>('/api/auth/face-login').then((r) => r.available, () => false), enabled: mode === 'login' && !needsPasskey && !nativeHandoff && !hasNativeAuthBridge() });
-  const faceBtn = useRef<HTMLButtonElement>(null);
-  async function loginFace() {
-    setBusy(true);
-    try {
-      const { faceLogin } = await import('../lib/faceCheck');
-      const r = await faceLogin();
-      if (!r) { toast('얼굴을 확인하지 못했어요. 패스키로 로그인해 주세요.', 'error'); return; }
-      setCsrf(r.csrfToken);
-      await onSignedIn(originOf(faceBtn.current), r.name, r.avatar);
-    } finally { setBusy(false); }
-  }
-
   // Opening the site asks for the passkey right away. Browsers that only allow it after a tap
   // turn the attempt down quietly, and the button is there as before.
   useEffect(() => {
-    if (nativeHandoff || hasNativeAuthBridge() || !status || mode !== 'login' || needsPasskey || !supported || autoLoginStarted.current || faceOk === undefined) return;
+    if (nativeHandoff || hasNativeAuthBridge() || !status || mode !== 'login' || needsPasskey || !supported || autoLoginStarted.current) return;
     autoLoginStarted.current = true;
-    // with the face there as a choice, nothing pops up by itself
-    if (!faceOk) void login(true);
-  }, [status, nativeHandoff, mode, needsPasskey, supported, faceOk]);
+    void login(true);
+  }, [status, nativeHandoff, mode, needsPasskey, supported]);
 
   async function login(auto = false) {
     setBusy(true);
@@ -191,11 +176,6 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 {busy && <span className="key-pulse" />}
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
-              {faceOk && (
-                <button ref={faceBtn} type="button" className="btn btn-lg btn-block passkey-btn" onClick={() => void loginFace()} disabled={busy}>
-                  <ScanFace /> 얼굴로 로그인
-                </button>
-              )}
               <QrLogin onSignedIn={onSignedIn} />
             </>
           ) : (

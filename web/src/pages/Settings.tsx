@@ -4,7 +4,7 @@ import { CORE_NAV, setHiddenNav, setShownNav, useHiddenNav, useShownNav } from '
 import { isTouch } from '../lib/device';
 import { Link, NavLink, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, CalendarDays, CalendarSync, Copy, Download, HardDrive, KeyRound, Lamp, LogOut, Mail, MessageCircle, Pencil, RefreshCw, ScanFace, Trash2, Upload } from 'lucide-react';
+import { AtSign, CalendarDays, CalendarSync, Copy, Download, HardDrive, KeyRound, Lamp, LogOut, Mail, MessageCircle, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { api, del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { relativeTime } from '../lib/format';
@@ -12,15 +12,14 @@ import type { IntegrationKey, Passkey } from '../lib/types';
 import { CATEGORY_COLORS } from '../components/timeline';
 import { Dialog, Field, Skeleton, useAction, useConfirm, useToast, SwitchRow } from '../components/ui';
 import { createPasskey, passkeyError } from './Auth';
-import { FaceEnroll } from '../components/FaceEnroll';
 import { PoseTrain } from '../components/PoseTrain';
 import { WatchDiag } from '../components/WatchDiag';
 import { readPoses, savePoses } from '../lib/studyWatch';
-import { faceTest, setFaceEnrolled } from '../lib/faceCheck';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { chime, customSound, setCustomSound, syncCustomSound } from '../components/ScanBurst';
 import { TimeInput } from '../components/DateTimeInput';
+import { ManagedTimetable, ParentLinks, SitePush } from './settings-managed';
 
 export default function SettingsPage() {
   const links = [
@@ -28,6 +27,7 @@ export default function SettingsPage() {
     { to: '/settings/preferences', label: '공부 설정' },
     { to: '/settings/connections', label: '앱 연결' },
     { to: '/settings/notifications', label: '알림' },
+    { to: '/settings/managed', label: '관리형·학부모' },
     { to: '/settings/school', label: '학교' },
     { to: '/settings/tools', label: '기기·소리' },
     { to: '/settings/mock-exams', label: '실전 모의고사' },
@@ -47,7 +47,8 @@ export default function SettingsPage() {
             <Route index element={<Profile />} />
             <Route path="preferences" element={<><Preferences /><MenuPrefs /></>} />
             <Route path="connections" element={<Connections />} />
-            <Route path="notifications" element={<Notifications />} />
+            <Route path="notifications" element={<><SitePush /><Notifications /></>} />
+            <Route path="managed" element={<><ManagedTimetable /><ParentLinks /><SitePush /></>} />
             <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
             <Route path="tools" element={<Tools />} />
             <Route path="mock-exams" element={<MockExamSettings />} />
@@ -607,35 +608,7 @@ function CalendarFeed() {
 
 /* Camera ----------------------------------------------------------------------------------- */
 function CameraSettings() {
-  const toast = useToast();
-  const run = useAction();
-  // My face, for the check before saving (instead of the keychain, after the passkey sign-in)
-  const face = useQuery({ queryKey: ['face-enrolled'], queryFn: () => get<{ enrolled: boolean; looks?: number }>('/api/auth/face') });
-  const [enrolling, setEnrolling] = useState(false);
-  const [fresh, setFresh] = useState(false);
-  return (
-    <>
-      <PoseSection />
-      <Section title="얼굴 등록" action={
-        <span className="row">
-          {face.data?.enrolled && <button className="btn btn-sm" onClick={async () => {
-            const r = await faceTest();
-            if ('error' in r) toast(r.error, 'error');
-            else toast(r.match ? `본인이에요 · 일치 ${r.score}%` : !r.live ? `살아 있는 얼굴로 확인되지 않았어요 · 일치 ${r.score}%` : `본인이 아니에요 · 일치 ${r.score}%`, r.match ? undefined : 'error');
-          }}>본인 확인 테스트</button>}
-          {face.data?.enrolled && <button className="btn btn-sm" onClick={async () => { if (await run(() => del('/api/auth/face'), '얼굴을 지웠어요.')) { setFaceEnrolled(false); void face.refetch(); } }}>지우기</button>}
-          {face.data?.enrolled && <button className="btn btn-sm" onClick={() => { setFresh(true); setEnrolling(true); }}>처음부터</button>}
-          <button className="btn btn-sm btn-primary" onClick={() => { setFresh(false); setEnrolling(true); }}><ScanFace /> {face.data?.enrolled ? '더 등록' : '얼굴 등록'}</button>
-        </span>
-      }>
-        <p className="small muted num">{face.data?.enrolled ? `등록됨 · ${face.data.looks ?? 0}장` : '등록 안 됨'}</p>
-      </Section>
-      {enrolling && <FaceEnroll onClose={() => setEnrolling(false)} onDone={async (samples) => {
-        setEnrolling(false);
-        if (await run(() => api('/api/auth/face', { method: 'PUT', body: { samples, fresh } }), fresh ? '얼굴을 새로 등록했어요.' : '얼굴을 더 등록했어요.')) { setFaceEnrolled(true); void face.refetch(); }
-      }} />}
-    </>
-  );
+  return <PoseSection />;
 }
 
 /* Security -------------------------------------------------------------------------------- */

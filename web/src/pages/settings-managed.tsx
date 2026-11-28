@@ -1,0 +1,120 @@
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Bell, Copy, Trash2 } from 'lucide-react';
+import { del, get, patch, post } from '../lib/api';
+import { useSession } from '../lib/session';
+import { pushOn, studentPush } from '../lib/push';
+import { SwitchRow, useAction, useToast } from '../components/ui';
+
+type Managed = { on: boolean; times: [string, string][]; days: Record<string, number[]> };
+const WD = [1, 2, 3, 4, 5, 6, 0];
+const WD_NAME = ['일', '월', '화', '수', '목', '금', '토'];
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/** 관리형 시간표: the periods (rows) ticked for each weekday (columns), as on the paper timetable. */
+export function ManagedTimetable() {
+  const { settings, refresh } = useSession();
+  const run = useAction();
+  const [m, setM] = useState<Managed>(settings.managed as Managed);
+  useEffect(() => { setM(settings.managed as Managed); }, [settings.managed]);
+  const has = (wd: number, n: number) => (m.days[String(wd)] ?? []).includes(n);
+  const flip = (wd: number, n: number) => setM((x) => {
+    const cur = x.days[String(wd)] ?? [];
+    return { ...x, days: { ...x.days, [String(wd)]: cur.includes(n) ? cur.filter((y) => y !== n) : [...cur, n].sort((a, b) => a - b) } };
+  });
+  const changed = JSON.stringify(m) !== JSON.stringify(settings.managed);
+  const save = async (next: Managed) => { if (await run(() => patch('/api/settings', { managed: next }), '저장했어요.')) refresh(); };
+  const total = WD.reduce((a, wd) => a + (m.days[String(wd)]?.length ?? 0), 0);
+  return (
+    <section className="panel">
+      <div className="panel-head"><div><h2>관리형 시간표</h2></div>
+        <div className="row">{changed && <button className="btn btn-sm btn-primary" onClick={() => void save(m)}>저장</button>}</div>
+      </div>
+      <div className="panel-body stack">
+        <SwitchRow checked={m.on} onChange={(v) => { const next = { ...m, on: v }; setM(next); void save(next); }}>할 일은 체크한 시간에만 넣기</SwitchRow>
+        <div className="mg-wrap" aria-disabled={!m.on}>
+          <table className="mg">
+            <thead><tr><th scope="col" /><th scope="col" className="mg-time" />{WD.map((wd) => <th key={wd} scope="col" className={wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : ''}>{WD_NAME[wd]}</th>)}</tr></thead>
+            <tbody>
+              {m.times.map(([s, e], i) => (
+                <tr key={i} className={i > 0 && mins(s) - mins(m.times[i - 1][1]) >= 30 ? 'mg-gap' : ''}>
+                  <th scope="row">{i + 1}</th>
+                  <td className="mg-time">{s}<small>{e}</small></td>
+                  {WD.map((wd) => (
+                    <td key={wd}>
+                      <button type="button" className={`mg-cell${has(wd, i + 1) ? ' is-on' : ''}`} aria-pressed={has(wd, i + 1)} aria-label={`${WD_NAME[wd]} ${i + 1}교시`} onClick={() => flip(wd, i + 1)} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="small muted num">일주일 {total}교시 · {Math.round((total * 50) / 60)}시간</p>
+      </div>
+    </section>
+  );
+}
+
+/** This browser's notifications (할 일 시간, X, 독서실 입퇴실). */
+export function SitePush() {
+  const toast = useToast();
+  const run = useAction();
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { void pushOn().then(setOn); }, []);
+  async function toggle(v: boolean) {
+    if (!v) { await studentPush.off(); setOn(false); return; }
+    const { key } = await get<{ key: string }>('/api/push/key');
+    const err = await studentPush.on(key).catch((e: Error) => e.message);
+    if (err) toast(err, 'error'); else { setOn(true); void run(() => post('/api/push/test')); }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head"><div><h2>사이트 알림</h2></div></div>
+      <div className="panel-body stack">
+        <SwitchRow checked={Boolean(on)} onChange={(v) => void toggle(v)}>이 기기에서 알림 받기</SwitchRow>
+      </div>
+    </section>
+  );
+}
+
+type Link = { id: string; name: string; token: string; devices: number };
+
+/** 학부모 확인 links: a page the parents open without signing in (and turn notifications on there). */
+export function ParentLinks() {
+  const run = useAction();
+  const toast = useToast();
+  const links = useQuery({ queryKey: ['parent-links'], queryFn: () => get<Link[]>('/api/parent-links') });
+  const [name, setName] = useState('');
+  const url = (l: Link) => `${window.location.origin}/parent/${l.token}`;
+  async function copy(l: Link) {
+    try { await navigator.clipboard.writeText(url(l)); toast('링크를 복사했어요.'); } catch { toast(url(l)); }
+  }
+  async function share(l: Link) {
+    if (navigator.share) { await navigator.share({ title: '공부 확인', url: url(l) }).catch(() => undefined); return; }
+    await copy(l);
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head"><div><h2>학부모 확인</h2></div></div>
+      <div className="panel-body stack">
+        {!!links.data?.length && (
+          <div className="list" style={{ margin: '0 -16px' }}>
+            {links.data.map((l) => (
+              <div key={l.id} className="list-row">
+                <Bell size={16} />
+                <div className="grow"><div className="title">{l.name}</div><div className="meta">{l.devices ? `알림 기기 ${l.devices}대` : '알림 꺼짐'}</div></div>
+                <button className="btn btn-sm" onClick={() => void share(l)}><Copy size={15} /> 링크</button>
+                <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/parent-links/${l.id}`), '링크를 지웠어요. 그 링크로는 더 열리지 않아요.')) void links.refetch(); }}><Trash2 /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        <form className="row" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => post<Link>('/api/parent-links', { name: name.trim() || '학부모' })); if (r) { setName(''); await links.refetch(); void share(r); } }}>
+          <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="엄마, 아빠" maxLength={20} aria-label="이름" />
+          <button className="btn btn-primary">링크 만들기</button>
+        </form>
+      </div>
+    </section>
+  );
+}

@@ -2678,3 +2678,74 @@ test('vocab: the book PDF keeps its parts and groups; a missed word brings its p
   const t2 = (await c.get(`/api/tasks?from=${today}&to=${today}`)).data.find((/** @type {any} */ t) => t.id === tasks[0].id);
   assert.equal(t2.completed, true);
 });
+
+test('관리형: homework in order, each planned time checked (X kept), the day\'s leftovers move on, 학부모 page', async () => {
+  const c = new Client(base);
+  await c.login();
+  const me = (await c.get('/api/me')).data;
+  const userId = me.id ?? me.user?.id;
+  const { checkSlots, rollOver } = await import('../server/lib/watch.js');
+  const { autoPlace } = await import('../server/lib/scheduler.js');
+  const today = todayKST(4);
+  // order: B waits for A, so B is never placed first and cannot be ticked before A
+  const placed = autoPlace([{ id: 'B', due_date: today, duration_minutes: 30, after_ids: ['A'] }, { id: 'A', due_date: today, duration_minutes: 30 }], { [today]: [[600, 720]] }, { breakMinutes: 0 });
+  const at = Object.fromEntries(placed.placed.map((p) => [p.id, p.start_time]));
+  assert.ok(at.A < at.B, `A ${at.A} before B ${at.B}`);
+  const A = (await c.post('/api/tasks', { title: '단어 외우기', due_date: today })).data;
+  const B = (await c.post('/api/tasks', { title: '단어 시험', due_date: today, after_ids: [A.id] })).data;
+  assert.deepEqual(B.after_ids, [A.id]);
+  const blocked = await c.patch(`/api/tasks/${B.id}`, { completed: true });
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.data.error ?? blocked.data.message ?? JSON.stringify(blocked.data), /단어 외우기/);
+  assert.equal((await c.patch(`/api/tasks/${A.id}`, { after_ids: [B.id] })).status, 400, 'no loop');
+  // a planned time that passed with nothing done gets an X; one done gets a tick
+  await pool.query(`UPDATE tasks SET start_time='10:00', duration_minutes=30 WHERE id=$1`, [A.id]);
+  await pool.query(`UPDATE tasks SET start_time='11:00', duration_minutes=30, completed=true WHERE id=$1`, [B.id]);
+  const late = new Date(`${today}T12:00:00+09:00`).getTime();
+  assert.equal(await checkSlots(userId, late), 1);
+  let checks = (await c.get(`/api/tasks/checks?from=${today}&to=${today}`)).data;
+  assert.deepEqual(checks.map((x) => `${x.title}:${x.result}`).sort(), ['단어 시험:done', '단어 외우기:missed']);
+  // left from yesterday: an X for yesterday and it moves to today (record of the move kept)
+  const y = addDays(today, -1);
+  const old = (await c.post('/api/tasks', { title: '수학 숙제', due_date: y })).data;
+  assert.equal(await rollOver(userId), 1);
+  const moved = (await pool.query('SELECT due_date::text AS d FROM tasks WHERE id=$1', [old.id])).rows[0];
+  assert.equal(moved.d, today);
+  checks = (await c.get(`/api/tasks/checks?from=${y}&to=${y}`)).data;
+  assert.deepEqual(checks.map((x) => x.result).sort(), ['missed', 'moved']);
+  // done after its X: kept as late, the X stays
+  await c.patch(`/api/tasks/${A.id}`, { completed: true });
+  await checkSlots(userId, late);
+  checks = (await c.get(`/api/tasks/checks?from=${today}&to=${today}`)).data;
+  assert.ok(checks.some((x) => x.title === '단어 외우기' && x.result === 'late') && checks.some((x) => x.title === '단어 외우기' && x.result === 'missed'));
+  // the parent's page by link, no sign-in
+  const link = (await c.post('/api/parent-links', { name: '엄마' })).data;
+  const view = await new Client(base).get(`/api/parent-view/${link.token}`);
+  assert.equal(view.status, 200);
+  const day = view.data.days.find((d) => d.date === today);
+  assert.ok(day.tasks.some((t) => t.title === '단어 외우기' && t.status === 'late'));
+  assert.equal((await new Client(base).get('/api/parent-view/nottherightlinkatall0000')).status, 404);
+});
+
+test('그린램프: a total that grew between two looks is a visit that ended between them', async () => {
+  const { visitFrom } = await import('../server/lib/greenlamp.js');
+  const t0 = Date.parse('2026-12-01T20:00:00+09:00');
+  const v = visitFrom({ syncedAt: new Date(t0).toISOString(), total: 300, periodStart: '2026-11-01' }, { total: 390, periodStart: '2026-11-01' }, t0 + 6 * 60_000);
+  assert.ok(v);
+  assert.equal(v.minutes, 90);
+  assert.equal(v.error, 3);
+  assert.equal(v.left.toISOString(), new Date(t0 + 3 * 60_000).toISOString());
+  assert.equal(v.entered.toISOString(), new Date(t0 + 3 * 60_000 - 90 * 60_000).toISOString());
+  assert.equal(visitFrom({ syncedAt: new Date(t0).toISOString(), total: 300, periodStart: '2026-11-01' }, { total: 300, periodStart: '2026-11-01' }, t0 + 5 * 60_000), null);
+  assert.equal(visitFrom({ syncedAt: new Date(t0).toISOString(), total: 300, periodStart: '2026-10-01' }, { total: 390, periodStart: '2026-11-01' }, t0 + 5 * 60_000), null);
+});
+
+test('관리형 시간표: tasks are placed only inside the ticked periods', async () => {
+  const { intersect, managedFor } = await import('../server/routes/schedule.js');
+  const { MANAGED_DEFAULT } = await import('../server/routes/me.js');
+  // Thursday: 5·6교시 and 12·13교시
+  const thu = managedFor(MANAGED_DEFAULT, 4);
+  assert.deepEqual(thu, [[840, 890], [900, 950], [1320, 1370], [1380, 1430]]);
+  assert.deepEqual(intersect([[800, 1000], [1300, 1440]], thu), thu);
+  assert.deepEqual(intersect([[860, 905]], thu), [[860, 890], [900, 905]]);
+});

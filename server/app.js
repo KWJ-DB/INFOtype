@@ -39,6 +39,7 @@ import lectureRoutes from './routes/lectures.js';
 import dailyRoutes from './routes/daily.js';
 import materialRoutes from './routes/materials.js';
 import greenlampRoutes from './routes/greenlamp.js';
+import { publicRoutes as parentPublic, studentRoutes as parentStudent } from './routes/parent.js';
 import homeCameraRoutes from './routes/home-camera.js';
 import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
@@ -137,6 +138,8 @@ export function createApp() {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.json(await sharedWeek(String(req.params.token), Number(req.query.w) || 0));
   });
+  // 학부모 확인 page (read-only, by link)
+  app.use('/api/parent-view', shareLimiter, parentPublic);
   app.use('/api/auth', authRoutes);
   // OAuth providers redirect back with GET; they authenticate via session + state.
   app.use('/api/integrations', googleCallbacks, kakaoCallback);
@@ -146,7 +149,10 @@ export function createApp() {
   // Camera-pairing messages contain no saved user data; keep this ephemeral transport
   // session/CSRF protected without triggering a passkey prompt every polling cycle.
   app.use('/api/home-camera', homeCameraRoutes);
+  // turning notifications on (and the parent links list) needs no keychain prompt; making or deleting links does
+  app.use('/api', (req, res, next) => (req.method === 'GET' || req.path.startsWith('/push/') ? parentStudent(req, res, next) : next()));
   app.use('/api', requireRecentPasskey);
+  app.use('/api', parentStudent);
   // Apple Calendar is no longer written to automatically: the site's own schedule is the calendar.
   app.use('/api', passkeyAccountRoutes);
   app.use('/api', meRoutes);

@@ -143,7 +143,7 @@ export default function Tasks() {
   );
 }
 
-type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; vocab_book_id?: string | null };
+type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; vocab_book_id?: string | null; after_routine_ids?: string[] };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 반복 숙제: the same homework on fixed weekdays. Each day's task is made a week ahead and placed into that day's free time. */
@@ -192,6 +192,13 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
                 <Repeat size={16} />
                 <div className="grow"><div className="title">{r.title}</div><div className="meta">매주 {[1, 2, 3, 4, 5, 6, 0].filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('·')} · {r.duration_minutes}분</div>
                   {!r.vocab_book_id && <button type="button" className="routine-books" onClick={() => setBooksFor(booksFor === r.id ? null : r.id)}>{r.material_titles?.length ? r.material_titles.join(', ') : '책 연결'}</button>}
+                  {(data?.length ?? 0) > 1 && (
+                    <select className="routine-after" aria-label={`${r.title} 먼저 할 숙제`} value={r.after_routine_ids?.[0] ?? ''}
+                      onChange={async (e) => { const v = e.target.value; if (await run(() => patch(`/api/tasks/routines/${r.id}`, { after_routine_ids: v ? [v] : [] }), v ? '순서를 정했어요.' : '순서를 풀었어요.')) { refetch(); invalidate(); } }}>
+                      <option value="">먼저 할 숙제 없음</option>
+                      {data!.filter((x) => x.id !== r.id && !(x.after_routine_ids ?? []).includes(r.id)).map((x) => <option key={x.id} value={x.id}>먼저 {x.title}</option>)}
+                    </select>
+                  )}
                   {booksFor === r.id && <BookPicks list={bookList} value={r.material_ids ?? []} onChange={async (ids) => { if (await run(() => patch(`/api/tasks/routines/${r.id}`, { material_ids: ids }), ids.length ? `책 ${ids.length}권 연결했어요. 책을 찍으면 그 책 숙제 범위를 적어요.` : '연결을 풀었어요.')) { refetch(); invalidate(); } }} />}
                 </div>
                 <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/tasks/routines/${r.id}`), '삭제했어요. 앞으로의 숙제도 같이 지웠어요.')) { refetch(); invalidate(); } }}><Trash2 /></button>

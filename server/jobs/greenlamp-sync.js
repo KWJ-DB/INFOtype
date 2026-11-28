@@ -8,8 +8,11 @@ async function run() {
   for (const userId of users) await syncGreenlamp(userId).catch((err) => logger.warn({ userId, err: err.message }, 'greenlamp sync failed'));
 }
 
-/** Study café time (그린램프), refreshed every 30 minutes. */
+/**
+ * Study café time (그린램프), looked at every 5 minutes from 7 in the morning to 2 at night: the total only grows when
+ * a seat is left, so frequent looks tell when each visit ended (and so when it began). Every 30 minutes otherwise.
+ */
 export function startGreenlampSync() {
-  const jobs = ['*/30 * * * *'].map((when) => cron.schedule(when, run, { timezone: 'Asia/Seoul' }));
+  const jobs = ['*/5 0-1,7-23 * * *', '*/30 2-6 * * *'].map((when) => cron.schedule(when, run, { timezone: 'Asia/Seoul' }));
   return { stop: () => jobs.forEach((j) => j.stop()) };
 }

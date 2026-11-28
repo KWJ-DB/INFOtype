@@ -32,7 +32,7 @@ function qrStepUp() {
 
 let stepUp: Promise<void> | null = null;
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
-function verifyPasskey() {
+export function verifyPasskey() {
   stepUp ??= (async () => {
     // A computer signed in by QR has no passkey of its own: the phone confirms the save the same way.
     if (qrSession()) return qrStepUp();

@@ -19,6 +19,18 @@ export const DEFAULT_PERIODS = [
   { period: 7, start: '14:50', end: '15:35' },
 ];
 
+/**
+ * 관리형 독서실 timetable (방학 학습 계획): the bell times of its 13 periods and, for each weekday (0 = Sunday),
+ * the periods the student is there to study. Tasks are only placed inside these periods while it is on.
+ */
+export const MANAGED_DEFAULT = {
+  // off in the test suite, whose free-time checks predate it (its own test turns it on)
+  on: process.env.NODE_ENV !== 'test',
+  times: [['09:00', '09:50'], ['10:00', '10:50'], ['11:00', '11:50'], ['13:00', '13:50'], ['14:00', '14:50'], ['15:00', '15:50'], ['16:00', '16:50'],
+    ['17:00', '17:50'], ['19:00', '19:50'], ['20:00', '20:50'], ['21:00', '21:50'], ['22:00', '22:50'], ['23:00', '23:50']],
+  days: { 0: [1, 2, 3, 10, 11, 12, 13], 1: [1, 2, 3, 4, 5, 6, 12, 13], 2: [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13], 3: [1, 2, 3, 4, 5, 6, 10, 11, 12, 13], 4: [5, 6, 12, 13], 5: [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13], 6: [12, 13] },
+};
+
 /** @returns {Record<string, any>} */
 export function withDefaults(/** @type {Record<string, any>} */ s) {
   const { role: _role, ...rest } = s;
@@ -51,6 +63,7 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     dailyStudyGoal: 180,
     subjectAliases: {},
     subjects: ['국어', '수학', '영어', '과학', '사회', '정보'],
+    managed: MANAGED_DEFAULT,
     ...rest,
   };
 }
@@ -130,6 +143,11 @@ const settingsSchema = z
     homeTripAt: z.union([z.literal(''), zTime]),
     homeTripMinutes: zInt(0, 180),
     subjects: z.array(zText(20).min(1)).max(20),
+    managed: z.object({
+      on: zBool,
+      times: z.array(z.tuple([zTime, zTime])).min(1).max(16),
+      days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(zInt(1, 16)).max(16)),
+    }),
     subjectAliases: z.record(zText(30).min(1), zText(30).min(1)).refine((o) => Object.keys(o).length <= 40, '너무 많아요.'),
   })
   .partial()

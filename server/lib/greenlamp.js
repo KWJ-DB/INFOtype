@@ -159,8 +159,40 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
     await putDay(client, userId, today, now.minutes);
   });
+  await noteVisit(userId, saved, info).catch(() => undefined);
   await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: new Date().toISOString() });
   return { ...info, days: days.length };
+}
+
+/**
+ * greenlamp.kr adds a visit to the total only when the seat is left (외출 or 퇴실). So a total that grew by N minutes
+ * between two looks means a visit of N minutes ended in between: it ended about halfway between the looks, and began
+ * N minutes before that. The looks are a few minutes apart, so the times are off by at most half of that.
+ * @returns {{ entered: Date, left: Date, minutes: number, error: number } | null}
+ */
+export function visitFrom(/** @type {any} */ saved, /** @type {{ total: number, periodStart: string | null }} */ info, now = Date.now()) {
+  if (!saved?.syncedAt || saved.periodStart !== info.periodStart) return null;
+  const grew = info.total - Number(saved.total ?? 0);
+  if (grew < 1 || grew > 720) return null;
+  const last = Date.parse(saved.syncedAt);
+  const gap = Math.max(0, now - last);
+  // a long gap (the server slept) cannot place the end: it is taken as now, with that much doubt
+  const left = gap <= 90 * 60_000 ? last + gap / 2 : now;
+  return { entered: new Date(left - grew * 60_000), left: new Date(left), minutes: grew, error: Math.round((gap <= 90 * 60_000 ? gap / 2 : gap) / 60_000) };
+}
+
+const hmKST = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+
+async function noteVisit(/** @type {string} */ userId, /** @type {any} */ saved, /** @type {any} */ info) {
+  const v = visitFrom(saved, info);
+  if (!v) return;
+  const { userSettings, getUser } = await import('./accounts.js');
+  const reset = Number(userSettings(await getUser(userId)).dayResetHour ?? 4);
+  const day = new Date(v.entered.getTime() + 9 * 3600e3 - reset * 3600e3).toISOString().slice(0, 10);
+  await exec('INSERT INTO cafe_visits(id, user_id, date, entered_at, left_at, minutes, error_minutes) VALUES($1,$2,$3,$4,$5,$6,$7)', [uuid(), userId, day, v.entered, v.left, v.minutes, v.error]);
+  const { notify } = await import('./push.js');
+  const h = Math.floor(v.minutes / 60), m = v.minutes % 60;
+  await notify(userId, 'both', { title: `독서실 나감 ${hmKST(v.left)}`, body: `${hmKST(v.entered)} 입실 · ${h ? `${h}시간 ` : ''}${m}분 있었어요.`, tag: `cafe-${v.left.getTime()}` });
 }
 
 export async function greenlampUsers() {

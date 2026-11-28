@@ -44,6 +44,7 @@
     "pino": "^9.7.0",
     "qrcode": "^1.5.4",
     "tsdav": "^2.1.5",
+    "web-push": "^3.6.7",
     "zod": "^3.25.76"
   },
   "devDependencies": {

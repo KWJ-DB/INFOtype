@@ -18,7 +18,7 @@ export function useInvalidateTime() {
   const qc = useQueryClient();
   // Refreshing the lists happens in the background: a save closes its dialog right away instead of waiting for the big week view to reload.
   return () => {
-    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'materials', 'materials-today', 'material-tasks', 'homework-overview', 'planner'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'materials', 'materials-today', 'material-tasks', 'homework-overview', 'planner', 'task-checks'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
     return Promise.resolve();
   };
 }
@@ -38,8 +38,25 @@ export function useToggleTask() {
   };
 }
 
+export type TaskCheck = { id: string; task_id: string | null; title: string; date: string; start_time: string | null; end_time: string | null; result: 'done' | 'missed' | 'moved' | 'late'; note: string };
+/** What happened at each planned time (the last two weeks), shared by every row. */
+export function useTaskChecks() {
+  return useQuery({ queryKey: ['task-checks'], queryFn: () => get<TaskCheck[]>('/api/tasks/checks'), staleTime: 60_000 });
+}
+/** The open tasks a task waits for. */
+export function useWaiting(task: Task) {
+  const qc = useQueryClient();
+  if (!task.after_ids?.length || task.completed) return [];
+  const all = qc.getQueriesData<Task[]>({ queryKey: ['tasks'] }).flatMap(([, d]) => (Array.isArray(d) ? d : []));
+  const seen = new Set<string>();
+  return all.filter((t) => task.after_ids!.includes(t.id) && !t.completed && !seen.has(t.id) && seen.add(t.id));
+}
+
 export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Task) => void; showDate?: boolean }) {
   const invalidate = useInvalidateTime();
+  const checks = useTaskChecks();
+  const misses = (checks.data ?? []).filter((c) => c.task_id === task.id && c.result === 'missed');
+  const waiting = useWaiting(task);
   const toast = useToast();
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const done = optimistic ?? task.completed;
@@ -198,8 +215,9 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
         {done && <Check strokeWidth={3} />}
       </button>
       <button className="task-main" onClick={() => onOpen(task)}>
-        <span className="task-title">{task.title}</span>
+        <span className="task-title">{misses.length > 0 && <span className="task-x" aria-label={`안 함 ${misses.length}번`}><X size={12} strokeWidth={3} />{misses.length > 1 ? misses.length : ''}</span>}{task.title}</span>
         <span className="task-meta">
+          {waiting.length > 0 && <span className="task-wait">먼저 {waiting.map((w) => w.title).join(', ')}</span>}
           <span className={`task-countdown ${!done && daysLeft < 0 ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>
           {taskProgress !== null && taskProgress > 0 && taskProgress < 100 && <span className="task-countdown-track"><i style={{ width: `${taskProgress}%` }} /></span>}
           {showDate && !overdue && <span>{shortDate(task.due_date)}</span>}
@@ -243,6 +261,34 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
               <span className="task-subcheck-box">{sub.done && <Check size={11} strokeWidth={2.6} />}</span>
               <span>{sub.title}</span>
             </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 먼저 할 일: open tasks of the coming days this one waits for, and (shown) the ones that wait for this one. */
+function OrderPicker({ task, value, onChange, date }: { task: Task | null; value: string[]; onChange: (v: string[]) => void; date: string }) {
+  const from = addDays(date < todayKST() ? date : todayKST(), -1);
+  const { data } = useQuery({ queryKey: ['tasks', 'order', from], queryFn: () => get<Task[]>(`/api/tasks?from=${from}&to=${addDays(from, 14)}&open=1`) });
+  const options = (data ?? []).filter((t) => t.id !== task?.id && !t.completed && !(t.after_ids ?? []).includes(task?.id ?? '-'));
+  const after = (data ?? []).filter((t) => task && (t.after_ids ?? []).includes(task.id));
+  const [open, setOpen] = useState(value.length > 0);
+  if (!options.length && !value.length && !after.length) return null;
+  return (
+    <div className="field">
+      <span className="label">순서</span>
+      {after.length > 0 && <p className="small muted">다음에 할 일 · {after.map((t) => t.title).join(', ')}</p>}
+      {!open ? (
+        <button type="button" className="btn btn-sm" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)}><Plus size={14} /> 먼저 할 일</button>
+      ) : (
+        <div className="list" style={{ maxHeight: 200, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 12 }}>
+          {options.map((t) => (
+            <label key={t.id} className="list-row" style={{ cursor: 'pointer' }}>
+              <input type="checkbox" checked={value.includes(t.id)} onChange={() => onChange(value.includes(t.id) ? value.filter((x) => x !== t.id) : [...value, t.id])} />
+              <span className="grow">{t.title}<br /><span className="small muted">{shortDate(t.due_date)}{t.start_time ? ` · ${t.start_time}` : ''}</span></span>
+            </label>
           ))}
         </div>
       )}
@@ -317,6 +363,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       recurrence: d.recurrence ?? null,
       subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
       all_day: Boolean(d.all_day),
+      after_ids: d.after_ids ?? [],
     };
     if (body.all_day) body.start_time = null;
     if (!task && !body.all_day && !body.start_time && !body.deadline) {
@@ -445,6 +492,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
         </div>
         </>
         )}
+        <OrderPicker task={task ?? null} value={d.after_ids ?? []} onChange={(v) => set('after_ids', v)} date={d.due_date ?? todayKST()} />
         <div className="stack-sm">
           <div className="field">
             <span className="label">자료함 자료 연결</span>

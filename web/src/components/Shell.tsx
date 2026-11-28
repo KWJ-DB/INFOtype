@@ -96,15 +96,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const { me } = useSession();
   // On a pad (or computer) the camera is asked for right after signing in, so a sitting started from the phone is watched at once.
   useEffect(() => { if (me && watchesHere() && window.matchMedia?.('(pointer: coarse)').matches) primeWatch(); }, [me]);
-  // the face check models are made ready in the background, so the check itself does not wait for them
-  useEffect(() => {
-    if (!me) return;
-    const t = window.setTimeout(() => { void import('../lib/api').then(({ get }) => get<{ enrolled: boolean }>('/api/auth/face')).then((r) => {
-      void import('../lib/faceCheck').then((f) => f.noteEnrolled(r.enrolled)); void import('../lib/confirmMe').then((f) => f.noteEnrolledMe(r.enrolled));
-      if (r.enrolled) void import('../lib/faceId').then((f) => f.preloadFaceId());
-    }).catch(() => undefined); }, 1500);
-    return () => window.clearTimeout(t);
-  }, [me]);
   const nav = useVisibleNav();
   const [palette, setPalette] = useState(false);
   const [keysHelp, setKeysHelp] = useState(false);

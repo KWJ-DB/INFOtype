@@ -83,14 +83,9 @@ export async function requireFreshPasskey(req, keychainOnly = false) {
   const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);
   if (!row?.c) return;
   const at = req.session.freshAt ?? 0;
-  // approving another device's sign-in takes the keychain itself, not the face check
-  const ok = at > 0 && Date.now() - at < FRESH_PASSKEY_MS && !(keychainOnly && req.session.freshVia === 'face');
+  // only the passkey counts (the camera face check is retired)
+  const ok = at > 0 && Date.now() - at < FRESH_PASSKEY_MS && req.session.freshVia !== 'face';
   req.session.freshAt = 0;
-  // the face came with this very save: checked here, no extra trip
-  if (!ok && !keychainOnly && req.headers['x-face']) {
-    const { faceProof } = await import('./routes/auth.js');
-    if (await faceProof(req)) return;
-  }
   if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: keychainOnly ? 'KEYCHAIN_REQUIRED' : 'PASSKEY_REQUIRED' });
 }
 

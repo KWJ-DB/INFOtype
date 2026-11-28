@@ -194,7 +194,6 @@ export function primeWatch() {
   void openCamera().then((st) => { st.getTracks().forEach((t) => t.stop()); camera = null; }).catch(() => { primed = false; });
   void loadModels().catch(() => undefined);
   // the face matching model too, so the save check does not wait for it
-  void import('./faceId').then((f) => f.preloadFaceId()).catch(() => undefined);
 }
 /** A pad or a computer (a phone lies face down instead of being watched). */
 /** What the camera saw during a scan sitting, kept until that sitting is handed in (wherever it is finished). */
@@ -650,31 +649,6 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
         // a short calibration first (the posture of this sitting), then counting
         current = 'calibrating'; since = performance.now(); lastTick = since; lastFace = lastPerson = since; setState('calibrating');
         raf = requestAnimationFrame(frame);
-        const idCheck = async () => {
-          if (stopped) return;
-          const enrolled = await import('./api').then(({ get }) => get<{ enrolled: boolean }>('/api/auth/face')).then((r) => r.enrolled, () => false);
-          if (!enrolled || stopped) return;
-          const { describeFace } = await import('./faceId');
-          const looks: number[][] = [];
-          for (let i = 0; i < 8 && looks.length < 4 && !stopped; i++) {
-            const d = await describeFace(video).catch(() => null);
-            if (d) looks.push(d);
-            await new Promise((r) => setTimeout(r, 120));
-          }
-          if (looks.length >= 2) {
-            const { api } = await import('./api');
-            const r = await api<{ match: boolean; live: boolean }>('/api/auth/face-test', { method: 'POST', body: { samples: looks, renew: true }, stepUp: false }).catch(() => null);
-            if (r) {
-              if (!r.match && r.live) { if (!stranger) { stranger = true; s.strangerTimes = (s.strangerTimes ?? 0) + 1; } }
-              else if (r.match) {
-                // it is me (and the save check stays fresh, so the keychain does not need to ask)
-                if (stranger) { stranger = false; enter('focus', performance.now()); }
-              }
-            }
-          }
-          if (!stopped) idTimer = window.setTimeout(() => void idCheck(), stranger ? 3000 : 8000);
-        };
-        idTimer = window.setTimeout(() => void idCheck(), 3000);
       } catch {
         setState('error');
       }

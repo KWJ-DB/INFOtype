@@ -285,14 +285,18 @@ function faceDevice(/** @type {import('express').Request} */ req) {
 }
 /** Wrong faces on a device: three in a row and that device needs the passkey again. */
 const faceLoginFails = new Map();
+// 얼굴로 로그인 is retired: sign-in is the passkey only
+const FACE_RETIRED = true;
 router.get('/face-login', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  if (FACE_RETIRED) return res.json({ available: false });
   const d = faceDevice(req);
   if (!d || (faceLoginFails.get(d.userId) ?? 0) >= FACE_TRIES) return res.json({ available: false });
   const row = await one('SELECT face_descriptor IS NOT NULL AS has FROM users WHERE id=$1', [d.userId]);
   res.json({ available: Boolean(row?.has) });
 });
 router.post('/face-login', authLimiter, async (req, res) => {
+  if (FACE_RETIRED) throw unauthorized('패스키로 로그인해 주세요.');
   const d = faceDevice(req);
   if (!d) throw unauthorized('이 기기에서는 패스키로 먼저 로그인해 주세요.');
   if ((faceLoginFails.get(d.userId) ?? 0) >= FACE_TRIES) throw unauthorized('패스키로 로그인해 주세요.');

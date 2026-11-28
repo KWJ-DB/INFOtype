@@ -266,6 +266,19 @@ export const baseSubject = (/** @type {string} */ name) =>
  * @param {string} to
  * @param {{ external?: boolean }} [opts]
  */
+/** The ticked periods of a weekday as minute ranges. */
+export function managedFor(/** @type {any} */ managed, /** @type {number} */ wd) {
+  const picks = (managed?.days?.[wd] ?? managed?.days?.[String(wd)] ?? []).map(Number);
+  return picks.map((/** @type {number} */ n) => managed.times[n - 1]).filter(Boolean).map((/** @type {[string, string]} */ t) => interval(t[0], t[1]));
+}
+/** Where two sets of ranges overlap. */
+export function intersect(/** @type {[number, number][]} */ a, /** @type {[number, number][]} */ b) {
+  /** @type {[number, number][]} */
+  const out = [];
+  for (const [s1, e1] of a) for (const [s2, e2] of b) { const s = Math.max(s1, s2), e = Math.min(e1, e2); if (e > s) out.push([s, e]); }
+  return out.sort((x, y) => x[0] - y[0]);
+}
+
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
@@ -308,6 +321,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
   /** @param {[number, number]} iv */
   const late = ([s, e]) => (s < lateCut ? /** @type {[number, number]} */ ([s + 1440, e + 1440]) : [s, e]);
 
+  const managedOn = Boolean(settings.managed?.on && settings.managed?.times?.length);
+  const managedEnd = managedOn ? Math.max(...settings.managed.times.map((/** @type {[string, string]} */ t) => interval(t[0], t[1])[1])) : 0;
   /** @type {Record<string, [number, number][]>} */
   const free = {};
   const days = [];
@@ -569,7 +584,9 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       if (nowMin < settings.dayResetHour * 60) nowMin += 1440; // still "today" after midnight
       windowStart = Math.max(dayStart, Math.ceil(nowMin / 5) * 5);
     }
-    const slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd, minMinutes: 20 });
+    let slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd: managedOn ? Math.max(dayEnd, managedEnd) : dayEnd, minMinutes: 20 });
+    // 관리형: study time is only the periods ticked for this weekday (school lessons still win on school days)
+    if (managedOn) slots = intersect(slots, managedFor(settings.managed, wd)).filter(([a, b]) => b - a >= 20);
     free[date] = slots;
     days.push({ date, weekday: wd, blocks, allDay, timetableChanges, overrides: dayOverrides.map((/** @type {any} */ o) => ({ label: o.label, periods: o.periods })), free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
   }
