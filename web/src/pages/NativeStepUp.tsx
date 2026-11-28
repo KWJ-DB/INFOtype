@@ -39,13 +39,13 @@ export default function NativeStepUp() {
   return (
     <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'linear-gradient(160deg, #f7f8ff 0%, #eef2ff 100%)', color: '#20243a' }}>
       <section style={{ width: '100%', maxWidth: 360, padding: '34px 26px 28px', borderRadius: 28, background: '#fff', boxShadow: '0 18px 55px rgba(43,54,100,.10)', textAlign: 'center', border: '1px solid rgba(130,145,190,.16)' }}>
-        <img src="/favicon.svg?v=12" alt="체크인" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
-        <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>체크인</div>
+        <img src="/favicon.svg?v=15" alt="CheckIn" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
+        <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>CheckIn</div>
         <h1 style={{ margin: '22px 0 8px', fontSize: 21, fontWeight: 720 }}>앱 저장 확인</h1>
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: '#737b91' }}>{message}</p>
         {error && <p role="alert" style={{ margin: '15px 0 0', padding: 12, borderRadius: 12, background: '#fff1f1', color: '#b42318', fontSize: 13, lineHeight: 1.5 }}>{error}</p>}
         {error && <button type="button" onClick={() => void authenticate()} style={{ marginTop: 18, minHeight: 46, width: '100%', border: 0, borderRadius: 14, background: '#2f6feb', color: '#fff', fontWeight: 700 }}>다시 인증</button>}
-        <p style={{ margin: '22px 0 0', color: '#9aa1b2', fontSize: 11 }}>인증이 끝나면 체크인 앱으로 자동으로 돌아가요.</p>
+        <p style={{ margin: '22px 0 0', color: '#9aa1b2', fontSize: 11 }}>인증이 끝나면 CheckIn 앱으로 자동으로 돌아가요.</p>
       </section>
     </main>
   );

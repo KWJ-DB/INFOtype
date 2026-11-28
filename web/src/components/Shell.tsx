@@ -3,7 +3,7 @@ import { CORE_NAV, useHiddenNav, useShownNav } from '../lib/navPrefs';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages,
-  Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, FolderKanban, Folder, Home, Lightbulb, Mail, Menu as MenuIcon,
+  Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Folder, Home, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
 } from 'lucide-react';
 import { api, get } from '../lib/api';
@@ -16,7 +16,6 @@ import { CommandPalette } from './CommandPalette';
 import { StudyTimerBar } from './StudyTimer';
 import { PageIcon } from './PageIcon';
 import { NoticePopups, type Notice } from './NoticePopups';
-import { ReasonPrompt } from './ReasonPrompt';
 import { get as apiGet } from '../lib/api';
 
 const loadNotices = (after: string) => apiGet<Notice[]>(`/api/notices?after=${encodeURIComponent(after)}`);
@@ -60,10 +59,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
     {
       group: '기타',
       items: [
-        { to: '/projects', label: '프로젝트', icon: <FolderKanban /> },
-        { to: '/memos', label: '메모', icon: <Lightbulb /> },
         { to: '/files', label: '파일', icon: <Folder /> },
-        { to: '/mail', label: '메일', icon: <Mail /> },
       ],
     },
   ];
@@ -179,12 +175,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`shell${location.pathname.startsWith('/planner') ? ' is-planner' : ''}`}>
-      <ReasonPrompt />
       <NoticePopups load={loadNotices} storeKey="infotype.notice-at" onOpen={(n) => { if (n.url) routerNav(n.url); }} />
       <aside className="sidebar" aria-label="주 메뉴">
-        <Link to="/" className="brand brand-link" aria-label="체크인 홈으로">
-          <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
-          <span className="brand-name">체크인</span>
+        <Link to="/" className="brand brand-link" aria-label="CheckIn 홈으로">
+          <img className="brand-mark" src="/favicon.svg?v=15" alt="" />
+          <span className="brand-name">CheckIn</span>
         </Link>
         <button className="search-trigger" onClick={() => setPalette(true)} aria-label="검색하거나 이동">
           <Search size={16} /> <span className="search-label">검색하거나 이동</span>
@@ -219,9 +214,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="mobile-top">
         <Glass className="chrome-glass" aria-hidden />
-        <Link to="/" className="brand brand-link" style={{ padding: 0 }} aria-label="체크인 홈으로">
-          <img className="brand-mark" src="/favicon.svg?v=14" alt="" />
-          체크인
+        <Link to="/" className="brand brand-link" style={{ padding: 0 }} aria-label="CheckIn 홈으로">
+          <img className="brand-mark" src="/favicon.svg?v=15" alt="" />
+          CheckIn
         </Link>
         <div className="row">
           <button className="icon-btn" onClick={() => setPalette(true)} aria-label="검색">

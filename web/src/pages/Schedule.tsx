@@ -183,7 +183,7 @@ function WeekView() {
             <h1>주간 일정표</h1>
             <p>{shortDate(from)} – {shortDate(to)}</p>
           </div>
-          <span>체크인</span>
+          <span>CheckIn</span>
         </header>
         <div className="week-print-grid" style={{ '--days': visible.length } as React.CSSProperties}>
           <div className="week-print-corner">시간</div>

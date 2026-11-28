@@ -8,8 +8,8 @@ type Row = { title: string; start: string | null; end: string | null; minutes: n
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
-type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
-const PSTAT: Record<Period['status'], string> = { done: '공부함', missed: '안 함', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자유' };
+type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
+const PSTAT: Record<Period['status'], string> = { done: '스카 있음', missed: '스카 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자율' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
 type View = {
@@ -200,8 +200,8 @@ export default function Parent({ token }: { token: string }) {
                   <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}–{p.end}</span></div>
                   <div className="pv-period__m">
                     {p.status === 'school' || p.status === 'away' ? <span>{p.note || '학교'}</span> : p.status === 'upcoming' || (p.status === 'free' && !p.studied && !p.cafe) ? null : <>
-                      <span className={p.studied ? 'is-on' : ''}>공부 <b className="num">{p.studied}분</b></span>
                       <span className={p.cafe ? 'is-on' : ''}>스카 <b className="num">{p.cafe}분</b></span>
+                      <span className={p.studied ? 'is-on' : ''}>공부 <b className="num">{p.studied}분</b></span>
                     </>}
                   </div>
                   <span className="pv-period__s">{PSTAT[p.status]}</span>

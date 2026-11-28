@@ -7,6 +7,9 @@ import { useTaskChecks } from '../components/tasks';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { useAction } from '../components/ui';
 import { ReasonPrompt } from '../components/ReasonPrompt';
+import { Scanner } from './Materials';
+import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
+import type { Active, Material } from './Materials';
 import { useSession } from '../lib/session';
 import type { Block, Day } from '../lib/types';
 
@@ -143,6 +146,56 @@ export default function Kiosk() {
       if (b) await done(b);
     }
   }
+  // a book's sitting (scanned with the front camera), the same as anywhere on the site
+  const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 10_000, refetchIntervalInBackground: true });
+  const [scanning, setScanning] = useState(false);
+  const [scanMsg, setScanMsg] = useState('');
+  const [scanKey, setScanKey] = useState(0);
+  async function scanned(code: string) {
+    try {
+      const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
+      if (await run(() => post(`/api/materials/${item.id}/start`, {}))) {
+        if (sit.data) await post('/api/kiosk/sitting/end', {}).catch(() => undefined);
+        setScanning(false); setPop(null); setScanMsg('');
+        void active.refetch(); void sit.refetch();
+      } else setScanKey((k) => k + 1);
+    } catch (e) { setScanMsg((e as Error).message || '등록된 책이 아니에요.'); setScanKey((k) => k + 1); }
+  }
+  async function endBook(done = false) {
+    const a = active.data;
+    if (!a) return;
+    await run(() => post(`/api/materials/sessions/${a.id}/finish`, { done }), '기록했어요.');
+    void active.refetch();
+    void qc.invalidateQueries({ queryKey: ['managed-day'] });
+  }
+
+  // no face in front of it for a minute: the screen goes dark; a face brings it back
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [asleep, setAsleep] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    let last = Date.now();
+    const video = document.createElement('video');
+    video.muted = true; video.playsInline = true;
+    void (async () => {
+      const st = await openCamera(true);
+      if (stop) return;
+      setStream(st);
+      video.srcObject = st;
+      await video.play().catch(() => undefined);
+      const m = await loadModels();
+      const tick = () => {
+        if (stop) return;
+        const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return true; } })();
+        if (seen) { last = Date.now(); setAsleep(false); } else if (Date.now() - last > 60_000) setAsleep(true);
+        window.setTimeout(tick, 1200);
+      };
+      tick();
+    })().catch(() => undefined);
+    return () => { stop = true; releaseCameraIfIdle(true); };
+  }, []);
+  useEffect(() => { if (pop) setAsleep(false); }, [pop]);
+
   // its time is up: it ends by itself
   useEffect(() => {
     const s = sit.data;
@@ -179,19 +232,24 @@ export default function Kiosk() {
       </div>
 
       <div className="focus-hw num">{period ? `${period.n}교시 ${period.start}–${period.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
-      <div className="focus-title kio-title">{sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
+      <div className="focus-title kio-title">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       <div className="focus-clock num" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
-      {(sit.data || currentTask) && <div className="focus-sub">{sit.data ? <span className="kio-sit num">공부 중 {clock(sitSec)}</span> : null}{currentTask ? `${sit.data ? ' · ' : ''}${left(currentTask.end! - nowMin)} 남음` : ''}</div>}
+      {(active.data || sit.data || currentTask) && <div className="focus-sub">{active.data ? <span className="kio-sit num">공부 중 {clock(Math.max(0, Math.floor((now.getTime() - Date.parse(active.data.started_at)) / 1000) - (active.data.paused_seconds ?? 0)))}</span> : sit.data ? <span className="kio-sit num">공부 중 {clock(sitSec)}</span> : null}{currentTask ? `${sit.data ? ' · ' : ''}${left(currentTask.end! - nowMin)} 남음` : ''}</div>}
       <div className="kio-actions">
-        {sit.data ? (
+        {active.data ? (
+          <>
+            <button className="focus-done kio-done" onClick={() => void endBook(false)}><Square /> 끝내기</button>
+            <button className="focus-done kio-done is-primary" onClick={() => void endBook(true)}><Check /> 숙제 끝</button>
+          </>
+        ) : sit.data ? (
           <>
             <button className="focus-done kio-done" onClick={() => void endSitting(false)}><Square /> 끝내기</button>
             {sit.data.task_id && <button className="focus-done kio-done is-primary" onClick={() => void endSitting(true)}><Check /> 완료</button>}
           </>
         ) : (
           <>
-            {(currentTask?.kind === 'task' ? !currentTask.completed : true) && <button className="focus-done kio-done is-primary" onClick={() => void startSitting(currentTask)}><Play /> 공부 시작</button>}
+            {(currentTask?.kind === 'task' ? !currentTask.completed : true) && <button className="focus-done kio-done is-primary" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부 시작</button>}
             {currentTask?.kind === 'task' && !currentTask.completed && <button className="focus-done kio-done" onClick={() => void done(currentTask)}><Check /> 완료</button>}
             {currentTask?.kind === 'task' && currentTask.completed && <span className="kio-ok"><Check /> 완료함</span>}
           </>
@@ -216,12 +274,25 @@ export default function Kiosk() {
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
             <h2>{pop.kind === 'lesson' && pop.period ? `${pop.period}교시 ` : ''}{pop.title}</h2>
             <div className="kio-pop__go">
-              <button className="kio-pop__btn" onClick={() => void startSitting(pop)}>시작</button>
+              <button className="kio-pop__btn" onClick={() => { setScanMsg(''); setScanning(true); }}>시작</button>
               {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => void done(pop)}>이미 함</button>}
             </div>
           </div>
         </div>
       )}
+      {scanning && (
+        <div className="kio-pop kio-scan" role="dialog" aria-modal="true" aria-label="책 스캔">
+          <div className="kio-scan__card">
+            <div className="kio-scan__cam"><Scanner key={scanKey} manualEntry={false} scanSound sourceStream={stream} hint="" onCode={(code) => { void scanned(code); }} /></div>
+            {scanMsg && <p className="kio-scan__msg">{scanMsg}</p>}
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setScanning(false)}>닫기</button>
+              <button className="kio-pop__btn" onClick={() => { setScanning(false); void startSitting(currentTask ?? pop); }}>책 없이 시작</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
       <ReasonPrompt dark />
       <NoticePopups load={loadNotices} storeKey="infotype.notice-at" />
     </div>

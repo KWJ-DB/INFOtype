@@ -3,8 +3,9 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
-import { CalendarClock, ClipboardList, Moon, Sun } from 'lucide-react';
+import { CalendarClock, Moon, Sun } from 'lucide-react';
 import { get, post } from '../lib/api';
+import { ReasonPrompt } from '../components/ReasonPrompt';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
 import { blockTitle, type Block, type Dashboard, type Day, type StudyStats, type Task } from '../lib/types';
 import { DailyWrapUp, DdayDialog, QuickLinks, useDdays } from '../components/study';
@@ -13,7 +14,6 @@ import { useSession } from '../lib/session';
 import { useAllDoneCelebration } from '../components/Confetti';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { AdjustDialog, blockColor, useNowMinutes } from '../components/timeline';
-import { MemoThumb } from '../components/drawing';
 import { TimetableChanges } from '../components/neis';
 
 export default function Today() {
@@ -142,6 +142,7 @@ export default function Today() {
 
       <div className="layout-2">
         <div className="stack-lg">
+        <ReasonPrompt inline />
         <TodayManaged today={today} />
         <section className="panel" aria-labelledby="tl-title" ref={daySwipe}>
           <div className="panel-head">
@@ -287,51 +288,7 @@ export default function Today() {
           </section>
         )}
 
-        {d && d.projects.length > 0 && (
-          <section className="panel">
-            <div className="panel-head">
-              <h2>진행 중인 프로젝트</h2>
-              <Link to="/projects" className="btn btn-sm btn-ghost">전체</Link>
-            </div>
-            <div className="list">
-              {d.projects.slice(0, 4).map((p) => (
-                <Link key={p.id} to={`/projects/${p.id}`} className="list-row">
-                  <div className="grow stack-sm" style={{ gap: 4 }}>
-                    <div className="between">
-                      <span className="title ellipsis">{p.title}</span>
-                      <span className="tiny muted num">{p.progress}%</span>
-                    </div>
-                    <Progress value={p.progress} label={`${p.title} 진행률`} />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {d && d.memos.length > 0 && (
-          <section className="panel">
-            <div className="panel-head">
-              <h2>최근 메모</h2>
-              <Link to="/memos" className="btn btn-sm btn-ghost">전체</Link>
-            </div>
-            <div className="panel-body grid-2">
-              {d.memos.map((m) => (
-                <Link key={m.id} to={`/memos?open=${m.id}`} className={`memo memo-${m.color}`} style={{ marginBottom: 0 }}>
-                  {m.title && <h3 className="ellipsis">{m.title}</h3>}
-                  {m.drawing ? <MemoThumb drawing={m.drawing} /> : <p style={{ WebkitLineClamp: 3 }}>{m.body}</p>}
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
         <QuickLinks />
-        {d && d.upcoming.length === 0 && d.projects.length === 0 && (
-          <Link to="/assessments" className="notice">
-            <ClipboardList />
-            <span>평가 일정을 등록하면 마감일까지 남은 날과 준비 단계가 여기에 보여요.</span>
-          </Link>
-        )}
       </div>
 
       {ddayOpen && <DdayDialog onClose={() => setDdayOpen(false)} />}
@@ -448,8 +405,8 @@ function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
   );
 }
 
-type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
-const MSTAT: Record<ManagedPeriod['status'], string> = { done: '공부함', missed: '안 함', school: '학교', away: '일정', upcoming: '', now: '지금', free: '' };
+type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
+const MSTAT: Record<ManagedPeriod['status'], string> = { done: '스카 있음', missed: '스카 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '' };
 /** 관리형: today's periods at a glance (and the iPad's kiosk screen). */
 function TodayManaged({ today }: { today: string }) {
   const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 120_000, staleTime: 60_000 });
@@ -468,7 +425,7 @@ function TodayManaged({ today }: { today: string }) {
             <li key={p.n} className={`is-${p.status}`}>
               <b>{p.n}교시</b>
               <span className="num">{p.start}</span>
-              <em>{MSTAT[p.status] || (p.status === 'upcoming' ? '예정' : '')}</em>
+              <em>{MSTAT[p.status]}</em>
             </li>
           ))}
         </ul>

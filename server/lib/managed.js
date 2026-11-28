@@ -1,8 +1,8 @@
 // @ts-check
 /**
  * 관리형 교시: each ticked period of the 관리형 timetable is checked once it is over.
- *  - studied: sittings during it cover at least half of it;
- *  - the study café: minutes 그린램프 says the student was in during it (shown, not judged);
+ *  - the duty is being at the study café for it (그린램프 visits cover at least half of it); other times are free;
+ *  - studied: minutes of sittings during it (shown, not judged);
  *  - school: a period during school hours (that day's classes) does not count;
  *  - missed: parents hear at once; the student is asked for a reason, and the parents hear the reason too.
  * After the day turns, the parents get the day's report.
@@ -54,7 +54,7 @@ function awayBlocks(/** @type {any[]} */ blocks) {
 
 /**
  * Every period of that day as it stands (ticked or not): kept checks as they were; the others worked out now.
- * Status: done · missed · school (classes) · away (학원 or another plan) · upcoming · now · free (not ticked).
+ * Status: done (at the study café) · missed (not there) · pending (not known yet) · school (classes) · away (학원 or another plan) · upcoming · now · free (not ticked).
  * @param {{ blocks?: any[], settings?: any, now?: number }} [opts]
  */
 export async function managedDay(/** @type {string} */ userId, /** @type {string} */ date, opts = {}) {
@@ -90,8 +90,13 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);
     if (other) { out.push({ ...base, status: 'away', note: String(other.title || other.category || '') }); continue; }
     if (!past) { out.push({ ...base, status: 'upcoming' }); continue; }
-    const enough = studied * 2 >= p.e - p.s;
-    out.push({ ...base, status: enough ? 'done' : now < e + GRACE * 60_000 ? 'now' : 'missed' });
+    // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
+    // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
+    if (cafe * 2 >= p.e - p.s) { out.push({ ...base, status: 'done' }); continue; }
+    if (now < e + GRACE * 60_000) { out.push({ ...base, status: 'now' }); continue; }
+    const later = visits.some((v) => new Date(v.left_at).getTime() > e);
+    const dayOver = now >= at(date, 1440 + Number(settings.dayResetHour ?? 4) * 60);
+    out.push({ ...base, status: later || dayOver ? 'missed' : 'pending' });
   }
   return out;
 }
@@ -123,8 +128,8 @@ export async function checkManaged(/** @type {string} */ userId, now = Date.now(
         ON CONFLICT DO NOTHING RETURNING period`, [userId, date, p.n, p.start, p.end, p.studied, p.cafe, p.status === 'away' ? 'school' : p.status, p.status === 'away' ? p.note : '']);
       if (row && p.status === 'missed') {
         missed++;
-        await notify(userId, 'parents', { title: `${p.n}교시 공부 안 함`, body: `${line(p)} · 공부 ${p.studied}분 · 스카 ${p.cafe}분`, tag: `mg-${date}-${p.n}` });
-        await notify(userId, 'student', { title: `${p.n}교시 사유`, body: `${line(p)} 공부 기록이 없어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
+        await notify(userId, 'parents', { title: `${p.n}교시 스카 없음`, body: `${line(p)} · 스카 ${p.cafe}분 · 공부 ${p.studied}분`, tag: `mg-${date}-${p.n}` });
+        await notify(userId, 'student', { title: `${p.n}교시 사유`, body: `${line(p)} 스카에 없었어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
       }
     }
   }

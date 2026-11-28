@@ -21,8 +21,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: '전체' },
   { value: 'task', label: '할 일' },
   { value: 'assessment', label: '평가·시험' },
-  { value: 'project', label: '프로젝트' },
-  { value: 'memo', label: '메모' },
   { value: 'file', label: '파일' },
   { value: 'gradebook', label: '성적표' },
 ];
@@ -61,7 +59,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       setSearching(true);
       setSearchError(false);
       api<SearchResult[]>(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal })
-        .then((next) => { if (!ctrl.signal.aborted) setResults(next); })
+        .then((next) => { if (!ctrl.signal.aborted) setResults(next.filter((r) => r.type !== 'project' && r.type !== 'memo')); })
         .catch((error: unknown) => {
           if (!ctrl.signal.aborted && (error as { name?: string })?.name !== 'AbortError') {
             setResults([]);

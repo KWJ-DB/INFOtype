@@ -6,7 +6,7 @@ import { useAction } from './ui';
 type Pending = { date: string; n: number; start: string; end: string; studied: number; cafe: number };
 
 /** A 관리형 period that went by without study: the student writes why (the parents read it). */
-export function ReasonPrompt({ dark = false }: { dark?: boolean }) {
+export function ReasonPrompt({ dark = false, inline = false }: { dark?: boolean; inline?: boolean }) {
   const run = useAction();
   const q = useQuery({ queryKey: ['managed-pending'], queryFn: () => get<Pending[]>('/api/managed/pending'), refetchInterval: 60_000, staleTime: 30_000 });
   const [text, setText] = useState('');
@@ -18,10 +18,10 @@ export function ReasonPrompt({ dark = false }: { dark?: boolean }) {
     if (await run(() => post('/api/managed/reason', { date: p.date, n: p.n, reason: text.trim() }), '보냈어요.')) { setText(''); void q.refetch(); }
   }
   return (
-    <div className={`reason-prompt${dark ? ' is-dark' : ''}`} role="dialog" aria-label={`${p.n}교시 사유`}>
+    <div className={`reason-prompt${dark ? ' is-dark' : ''}${inline ? ' is-inline' : ''}`} role="dialog" aria-label={`${p.n}교시 사유`}>
       <div className="reason-prompt__head">
         <b>{p.n}교시 사유</b>
-        <span className="num">{m}/{d} {p.start}–{p.end} · 공부 {p.studied}분 · 스카 {p.cafe}분</span>
+        <span className="num">{m}/{d} {p.start}–{p.end} · 스카에 없었어요</span>
         {(q.data?.length ?? 0) > 1 && <em className="num">{q.data!.length}</em>}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>

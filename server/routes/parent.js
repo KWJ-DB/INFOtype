@@ -36,7 +36,7 @@ studentRoutes.post('/push/unsubscribe', async (req, res) => {
 });
 studentRoutes.post('/push/test', async (req, res) => {
   const { notify } = await import('../lib/push.js');
-  res.json({ sent: await notify(req.session.userId, 'student', { title: '체크인', body: '알림이 켜졌어요.', tag: 'test' }) });
+  res.json({ sent: await notify(req.session.userId, 'student', { title: 'CheckIn', body: '알림이 켜졌어요.', tag: 'test' }) });
 });
 
 studentRoutes.get('/notices', async (req, res) => {

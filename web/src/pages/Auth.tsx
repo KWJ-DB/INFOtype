@@ -118,8 +118,8 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
     return (
       <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'linear-gradient(160deg, #f7f8ff 0%, #eef2ff 100%)', color: '#20243a', fontFamily: 'inherit' }}>
         <section style={{ width: '100%', maxWidth: 360, padding: '34px 26px 28px', borderRadius: 28, background: '#fff', boxShadow: '0 18px 55px rgba(43, 54, 100, .10)', textAlign: 'center', border: '1px solid rgba(130, 145, 190, .16)' }}>
-          <img src="/favicon.svg?v=12" alt="체크인" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
-          <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>체크인</div>
+          <img src="/favicon.svg?v=15" alt="CheckIn" width="58" height="58" style={{ display: 'block', margin: '0 auto 18px', borderRadius: 16 }} />
+          <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-.04em' }}>CheckIn</div>
           <h1 style={{ margin: '22px 0 8px', fontSize: 21, fontWeight: 720, letterSpacing: '-.035em' }}>패스키로 안전하게 로그인</h1>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: '#737b91' }}>Face ID 또는 기기의 잠금 방식으로 본인 확인을 진행해요.</p>
           <button type="button" onClick={() => { setNativeError(''); void login(); }} disabled={busy || !supported} style={{ marginTop: 24, width: '100%', minHeight: 50, border: 0, borderRadius: 15, background: '#2f6feb', color: '#fff', fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, opacity: busy ? .7 : 1 }}>
@@ -128,7 +128,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
           </button>
           {nativeError && <p role="alert" style={{ margin: '15px 0 0', padding: 12, borderRadius: 12, background: '#fff1f1', color: '#b42318', fontSize: 13, lineHeight: 1.5 }}>{nativeError}</p>}
           {!supported && <p style={{ margin: '14px 0 0', color: '#b42318', fontSize: 13 }}>이 기기에서 패스키를 사용할 수 없어요.</p>}
-          <p style={{ margin: '22px 0 0', color: '#9aa1b2', fontSize: 11 }}>인증이 완료되면 체크인 앱으로 자동으로 돌아가요.</p>
+          <p style={{ margin: '22px 0 0', color: '#9aa1b2', fontSize: 11 }}>인증이 완료되면 CheckIn 앱으로 자동으로 돌아가요.</p>
         </section>
       </main>
     );
@@ -139,8 +139,8 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       <section className="auth-art" aria-hidden="true">
         <div>
           <div className="brand" style={{ padding: 0, color: 'inherit' }}>
-            <img className="brand-mark" src="/favicon.svg?v=12" alt="" />
-            체크인
+            <img className="brand-mark" src="/favicon.svg?v=15" alt="" />
+            CheckIn
           </div>
         </div>
         <div>

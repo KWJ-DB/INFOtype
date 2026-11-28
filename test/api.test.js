@@ -2824,19 +2824,24 @@ test('관리형 교시: a period with no study is kept as missed, the parents he
   const settings = (await c.get('/api/me')).data.settings ?? {};
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
-  // 1교시 studied (a sitting 09:05–09:45), 2교시 not
+  // 1교시 at the study café (in 08:55–09:45), 2교시 not known until a later visit ends without covering it
   await pool.query(`INSERT INTO study_sessions(id,user_id,started_at,ended_at,minutes,date) VALUES(gen_random_uuid(),$1,$2,$3,40,$4)`, [userId, new Date(at(9, 5)), new Date(at(9, 45)), today]);
-  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,110,2)`, [userId, today, new Date(at(8, 55)), new Date(at(10, 45))]);
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,50,2)`, [userId, today, new Date(at(8, 55)), new Date(at(9, 45))]);
   const before = sent.length;
   // the first run only starts the watch (nothing earlier is judged)
   assert.equal(await checkManaged(userId, at(8, 0)), 0);
-  assert.ok(await checkManaged(userId, at(11, 5)) >= 1);
-  const day = await managedDay(userId, today, { now: at(11, 5) });
-  assert.deepEqual(day.slice(0, 3).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'missed'], [3, 'free']]);
-  assert.equal(day[1].cafe, 45);
-  assert.ok(sent.slice(before).some((x) => x.to === 'parents' && x.title === '2교시 공부 안 함'));
+  let day = await managedDay(userId, today, { now: at(11, 5) });
+  assert.deepEqual(day.slice(0, 3).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'pending'], [3, 'free']]);
+  assert.equal(day[0].cafe, 45);
+  assert.equal(day[0].studied, 40);
+  // a later visit (11:30–12:40) shows 2교시 was missed
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,70,2)`, [userId, today, new Date(at(11, 30)), new Date(at(12, 40))]);
+  assert.ok(await checkManaged(userId, at(12, 45)) >= 1);
+  day = await managedDay(userId, today, { now: at(12, 45) });
+  assert.deepEqual(day.slice(0, 2).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'missed']]);
+  assert.ok(sent.slice(before).some((x) => x.to === 'parents' && x.title === '2교시 스카 없음'));
   // checked once only
-  assert.equal(await checkManaged(userId, at(11, 30)), 0);
+  assert.equal(await checkManaged(userId, at(13, 30)), 0);
   // the student gives the reason; the parents hear it and see it on their page
   const pending = (await c.get('/api/managed/pending')).data;
   assert.ok(pending.some((x) => x.date === today && x.n === 2) && !pending.some((x) => x.date === today && x.n === 1));
