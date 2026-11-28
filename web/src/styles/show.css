@@ -4039,3 +4039,13 @@ html body .panel-head h2 { font-size: 17px; letter-spacing: -.01em; }
 html body .list-row .title, html body .task .title { font-size: 15.5px; }
 html body .meta, html body .tiny { font-size: 13px !important; }
 @media (max-width: 899px) { html body .tasks-side { display: none !important; } }
+html body .study-summary .study-figs { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+html body .study-summary .study-figs b { font-size: 20px !important; }
+@media (max-width: 899px) {
+  html body .settings-nav { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; }
+  html body .settings-nav a { font-size: 14px !important; padding: 10px 2px !important; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html body .materials-page .materials-actions { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html body .materials-page .materials-actions .materials-scan-button { grid-column: 1 / -1; }
+  html body .materials-page .materials-actions .btn { justify-content: center; padding: 0 6px; }
+}
+@media (max-width: 899px) { html body .settings-nav a { white-space: normal !important; line-height: 1.25; } }

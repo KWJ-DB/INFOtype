@@ -35,29 +35,7 @@ export default function Study() {
   for (const x of sessions.data ?? []) byDay.set(x.date, [...(byDay.get(x.date) ?? []), x]);
   const total = (d: string) => (byDay.get(d) ?? []).reduce((a, x) => a + x.minutes, 0);
   const monthTotal = Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month)).reduce((a, d) => a + total(d), 0);
-  const studiedDays = Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month) && total(d) > 0).length;
   const shift = (n: number) => { const d = new Date(`${first}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); setMonth(d.toISOString().slice(0, 7)); };
-  const [span, setSpan] = useState<'day' | 'week' | 'month'>('day');
-  const hms = (m: number) => `${hm(m)}:00`;
-  const spanDays = span === 'day' ? [picked] : span === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(mondayOf(picked), i)) : Array.from({ length: cells }, (_, i) => addDays(gridStart, i)).filter((d) => d.startsWith(month));
-  const spanSessions = spanDays.flatMap((d) => byDay.get(d) ?? []);
-  const spanTotal = spanSessions.reduce((a, x) => a + x.minutes, 0);
-  const spanTitle = span === 'day' ? longDate(picked) : span === 'week' ? `${shortDate(spanDays[0])} – ${shortDate(spanDays[6])}` : `${Number(month.slice(5))}월`;
-  const spanStats: [string, string][] = span === 'day'
-    ? [
-        ['총 공부 시간', hms(spanTotal)],
-        ['최대 집중 시간', hms(Math.max(0, ...spanSessions.map((x) => x.minutes)))],
-      ]
-    : (() => {
-        const per = spanDays.map((d) => total(d));
-        const studied = per.filter((m) => m > 0).length;
-        return [
-          ['총 공부 시간', hms(spanTotal)],
-          ['하루 평균', hms(studied ? Math.round(spanTotal / studied) : 0)],
-          ['공부한 날', `${studied}일`],
-          ['가장 많이 한 날', hms(Math.max(0, ...per))],
-        ];
-      })();
   const dayList = (byDay.get(picked) ?? []).slice().sort((a, b) => a.started_at.localeCompare(b.started_at));
 
   const s = stats.data;
@@ -87,12 +65,64 @@ export default function Study() {
         <div className="study-figs">
           <div><span>이번 주</span><b className="num">{hm(s?.weekMinutes ?? 0)}</b></div>
           <div><span>{Number(month.slice(5))}월</span><b className="num">{hm(monthTotal)}</b></div>
-          <div><span>공부한 날</span><b className="num">{studiedDays}일</b></div>
           <div><span>연속</span><b className="num">{s?.streak ?? 0}일</b></div>
         </div>
       </section>
 
       <div className="study-layout">
+        <div className="stack-lg">
+          <section className="panel panel-flush">
+            <div className="panel-head"><h2>{picked === today ? '오늘' : longDate(picked)} 기록</h2><span className="small muted num">{durationLabel(total(picked)) || '0분'}</span></div>
+            {!dayList.length ? <p className="muted small" style={{ padding: '0 16px 16px' }}>이 날은 기록이 없어요.</p> : (
+              <div className="sl-list">
+                {dayList.map((x) => {
+                  const hm = (v: string) => new Date(v).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
+                  return (
+                    <div key={x.id} className="sl-row">
+                      <span className="sl-bar" style={{ background: subjectColor(settings.subjects, x.subject) }} />
+                      <div className="sl-main">
+                        <div className="sl-top">
+                          <b className="sl-subject">{x.subject === '그린램프' ? '그린램프' : x.subject || '기타'}</b>
+                          <span className="sl-dur num">{durationLabel(x.minutes)}</span>
+                        </div>
+                        <span className="sl-time num">{hm(x.started_at)} – {hm(x.ended_at)}</span>
+                        {x.focus && <SessionFocus f={x.focus} start={x.started_at} end={x.ended_at} />}
+                      </div>
+                      <button className="icon-btn sm sl-del" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) { qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['planner'] }); } }}><Trash2 /></button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+            <section className="panel">
+              <div className="panel-head"><h2>최근 2주</h2><span className="small muted">이번 주 {durationLabel(s?.weekMinutes ?? 0)}</span></div>
+              <div className="panel-body">
+                {!s ? <Skeleton h={160} /> : (
+                  <div className="bars" role="img" aria-label="최근 2주 일별 공부 시간">
+                    <div className="bar-goal" style={{ bottom: `calc(20px + (100% - 36px) * ${goal / maxDay})` }}><span>목표</span></div>
+                    {s.days.map((d) => (
+                      <div key={d.date} className={`bar ${d.date === today ? 'is-today' : ''}`} title={`${shortDate(d.date)} ${durationLabel(d.minutes)}`}>
+                        <i style={{ height: `${(d.minutes / maxDay) * 100}%`, background: d.minutes >= goal ? 'var(--ok)' : undefined }} />
+                        <span>{WEEKDAYS[weekdayOf(d.date)]}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel-head"><h2>이번 주 과목별</h2></div>
+              <div className="panel-body stack-sm">
+                {!s?.weekSubjects.length ? <p className="muted small">아직 기록이 없어요.</p> : s.weekSubjects.map((x) => (
+                  <div key={x.subject} className="stack-sm" style={{ gap: 4 }}>
+                    <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
+                    <div className="progress"><i style={{ width: `${(x.minutes / s.weekSubjects[0].minutes) * 100}%`, background: subjectColor(settings.subjects, x.subject) }} /></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+        </div>
         <div className="stack-lg">
             <section className="panel">
               <div className="panel-head">
@@ -119,74 +149,11 @@ export default function Study() {
                     );
                   })}
                 </div>
-                <div className="segmented study-span" role="tablist" aria-label="기간">
-                  {(['day', 'week', 'month'] as const).map((k) => (
-                    <button key={k} role="tab" aria-selected={span === k} onClick={() => setSpan(k)}>{{ day: '일', week: '주', month: '월' }[k]}</button>
-                  ))}
-                </div>
-                <p className="study-span-title">{spanTitle}</p>
-                <div className="study-stats">
-                  {spanStats.map(([k, v]) => <div key={k}><span>{k}</span><b className="num">{v}</b></div>)}
-                </div>
               </div>
             </section>
-            <section className="panel">
-              <div className="panel-head"><h2>이번 주 과목별</h2></div>
-              <div className="panel-body stack-sm">
-                {!s?.weekSubjects.length ? <p className="muted small">아직 기록이 없어요.</p> : s.weekSubjects.map((x) => (
-                  <div key={x.subject} className="stack-sm" style={{ gap: 4 }}>
-                    <div className="between small"><span className="row"><i className="dot" style={{ background: subjectColor(settings.subjects, x.subject) }} />{x.subject === '그린램프' ? '그린램프 (과목 미정)' : x.subject}</span><span className="num muted">{durationLabel(x.minutes)}</span></div>
-                    <div className="progress"><i style={{ width: `${(x.minutes / s.weekSubjects[0].minutes) * 100}%`, background: subjectColor(settings.subjects, x.subject) }} /></div>
-                  </div>
-                ))}
-              </div>
-            </section>
-            <section className="panel">
-              <div className="panel-head"><h2>최근 2주</h2><span className="small muted">이번 주 {durationLabel(s?.weekMinutes ?? 0)}</span></div>
-              <div className="panel-body">
-                {!s ? <Skeleton h={160} /> : (
-                  <div className="bars" role="img" aria-label="최근 2주 일별 공부 시간">
-                    <div className="bar-goal" style={{ bottom: `calc(20px + (100% - 36px) * ${goal / maxDay})` }}><span>목표</span></div>
-                    {s.days.map((d) => (
-                      <div key={d.date} className={`bar ${d.date === today ? 'is-today' : ''}`} title={`${shortDate(d.date)} ${durationLabel(d.minutes)}`}>
-                        <i style={{ height: `${(d.minutes / maxDay) * 100}%`, background: d.minutes >= goal ? 'var(--ok)' : undefined }} />
-                        <span>{WEEKDAYS[weekdayOf(d.date)]}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
-        </div>
-        <div className="stack-lg">
-          <section className="panel panel-flush">
-            <div className="panel-head"><h2>{picked === today ? '오늘' : longDate(picked)} 기록</h2><span className="small muted num">{durationLabel(total(picked)) || '0분'}</span></div>
-            {!dayList.length ? <p className="muted small" style={{ padding: '0 16px 16px' }}>이 날은 기록이 없어요.</p> : (
-              <div className="sl-list">
-                {dayList.map((x) => {
-                  const hm = (v: string) => new Date(v).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
-                  return (
-                    <div key={x.id} className="sl-row">
-                      <span className="sl-bar" style={{ background: subjectColor(settings.subjects, x.subject) }} />
-                      <div className="sl-main">
-                        <div className="sl-top">
-                          <b className="sl-subject">{x.subject === '그린램프' ? '그린램프' : x.subject || '기타'}</b>
-                          <span className="sl-dur num">{durationLabel(x.minutes)}</span>
-                        </div>
-                        <span className="sl-time num">{hm(x.started_at)} – {hm(x.ended_at)}</span>
-                        {x.focus && <SessionFocus f={x.focus} start={x.started_at} end={x.ended_at} />}
-                      </div>
-                      <button className="icon-btn sm sl-del" aria-label="기록 삭제" onClick={async () => { if (await run(() => del(`/api/study/sessions/${x.id}`), '삭제했어요.')) { qc.invalidateQueries({ queryKey: ['study'] }); qc.invalidateQueries({ queryKey: ['planner'] }); } }}><Trash2 /></button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
           <FocusStats sessions={sessions.data ?? []} />
         </div>
       </div>
-      <StudyRecap />
       <BookStats />
     </div>
   );
@@ -212,51 +179,6 @@ function StreakBadge({ days }: { days: number }) {
       <span><b>{days}일 연속</b><small>{hit >= 7 ? `${hit}일 배지를 얻었어요` : '이어서 공부하는 중'}</small></span>
       {burst && <ConfettiBurst x={burst.x} y={burst.y} onDone={() => setBurst(null)} />}
     </div>
-  );
-}
-
-type Recap = { today: string; monday: string; heat: { date: string; minutes: number }[]; week: { date: string; minutes: number | null; done: number }[]; weekMinutes: number; lastWeekMinutes: number; tasksDone: number; homeworkDone: number; best: { date: string; minutes: number } | null; maxDay: number };
-
-/** 이번 주 정리 + 공부 잔디(26주): how this week went against last week, and every day's study as a square. */
-function StudyRecap() {
-  const { data } = useQuery({ queryKey: ['study', 'recap'], queryFn: () => get<Recap>('/api/study/recap') });
-  if (!data) return null;
-  const diff = data.weekMinutes - data.lastWeekMinutes;
-  const maxWeek = Math.max(60, ...data.week.map((w) => w.minutes ?? 0));
-  const level = (m: number) => (m <= 0 ? 0 : m < 30 ? 1 : m < 90 ? 2 : m < 180 ? 3 : 4);
-  // Columns are weeks (Monday on top), like a contribution graph.
-  const cols: { date: string; minutes: number }[][] = [];
-  data.heat.forEach((h, i) => { const c = Math.floor(i / 7); (cols[c] ??= []).push(h); });
-  return (
-    <section className="panel recap">
-      <div className="panel-head"><h2>이번 주 정리</h2><span className="small muted">{shortDate(data.monday)}부터</span></div>
-      <div className="panel-pad">
-        <div className="recap-top">
-          <div><b className="num">{durationLabel(data.weekMinutes)}</b><span>공부</span></div>
-          <div><b className={`num ${diff >= 0 ? 'is-up' : 'is-down'}`}>{diff >= 0 ? '+' : '−'}{durationLabel(Math.abs(diff))}</b><span>지난주보다</span></div>
-          <div><b className="num">{data.tasksDone}</b><span>끝낸 할 일</span></div>
-          <div><b className="num">{data.homeworkDone}</b><span>끝낸 숙제</span></div>
-        </div>
-        <div className="recap-bars" aria-label="요일별 공부 시간">
-          {data.week.map((w) => (
-            <div key={w.date} className={`recap-bar ${w.date === data.today ? 'is-today' : ''} ${w.minutes == null ? 'is-future' : ''}`}>
-              <i style={{ height: `${w.minutes ? Math.max(6, (w.minutes / maxWeek) * 100) : 4}%` }} title={w.minutes != null ? durationLabel(w.minutes) : ''} />
-              <span>{WEEKDAYS[weekdayOf(w.date)]}</span>
-            </div>
-          ))}
-        </div>
-        {data.best && <p className="small muted recap-best">가장 많이 한 날 · {shortDate(data.best.date)} {durationLabel(data.best.minutes)}</p>}
-        <h3 className="recap-h">공부 잔디</h3>
-        <div className="heat" role="img" aria-label="지난 26주 공부 기록" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth; }}>
-          {cols.map((col, ci) => (
-            <div className="heat-col" key={ci}>
-              {col.map((h) => <i key={h.date} className={`heat-cell l${level(h.minutes)} ${h.date === data.today ? 'is-today' : ''}`} title={`${shortDate(h.date)} ${durationLabel(h.minutes)}`} />)}
-            </div>
-          ))}
-        </div>
-        <div className="heat-legend"><span>적게</span>{[0, 1, 2, 3, 4].map((l) => <i key={l} className={`heat-cell l${l}`} />)}<span>많이</span></div>
-      </div>
-    </section>
   );
 }
 

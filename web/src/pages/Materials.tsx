@@ -449,6 +449,7 @@ export default function Materials() {
   }, [omrCode]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheetBusy, setSheetBusy] = useState(false);
   const [sheetCam, setSheetCam] = useState(false);
+  const [moreActions, setMoreActions] = useState(false);
   const sheetMaterial = async (b: Blob) => { const code = codeFromSheet(await readSheetQr(b).catch(() => null)); return code ? bookForSheet(code) : null; };
   async function gradeSheet(f: Blob) {
     setSheetBusy(true);
@@ -585,11 +586,14 @@ export default function Materials() {
         </div>
         <div className="page-actions materials-actions">
           <button className="btn btn-primary materials-scan-button" onClick={() => setScanning(true)}><Camera /> 찍기</button>
-          <button className={`btn${sheetBusy ? ' is-busy' : ''}`} onClick={() => setSheetCam(true)}><ClipboardCheck /> {sheetBusy ? '읽는 중' : 'OMR 채점'}</button>
-          <Link className="btn" to="/scan?pad=1"><Tablet /> 패드로 공부</Link>
-          <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
           <button className="btn" onClick={() => setEditing({ kind: 'book', title: '' })}><BookOpen /> 책 추가</button>
-          <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 다른 자료 추가</button>
+          <button className="btn" onClick={() => setEditing({ kind: 'print', title: '' })}><FileText /> 프린트 추가</button>
+          <button className="btn" aria-expanded={moreActions} onClick={() => setMoreActions((x) => !x)}>{moreActions ? '접기' : '더보기'}</button>
+          {moreActions && <>
+            <button className={`btn${sheetBusy ? ' is-busy' : ''}`} onClick={() => setSheetCam(true)}><ClipboardCheck /> {sheetBusy ? '읽는 중' : 'OMR 채점'}</button>
+            <Link className="btn" to="/scan?pad=1"><Tablet /> 패드로 공부</Link>
+            <button className="btn" onClick={() => setEditing({ kind: 'other', title: '' })}><FileText /> 다른 자료 추가</button>
+          </>}
         </div>
       </div>
 
@@ -603,7 +607,7 @@ export default function Materials() {
       <Segmented<'all' | 'print' | 'book' | 'folders'> label="자료함" value={activeTab} onChange={setActiveTab} options={[{ value: 'all', label: '전체' }, { value: 'print', label: '프린트' }, { value: 'book', label: '책' }, { value: 'folders', label: 'L자파일' }]} />
       {activeTab === 'folders' ? <MaterialFoldersDialog materials={data ?? []} initialFolderId={initialFolderId} printIds={folderPrintIds} onClose={() => { setActiveTab('all'); setInitialFolderId(''); setFolderPrintIds([]); }} /> : <>
       <div className="row-wrap" style={{ margin: '10px 0' }}>
-        <SearchField className="g-search grow" value={q} onValueChange={setQ} placeholder="이름, 과목, 코드, 위치, 첫 장 글자로 찾기" aria-label="자료 찾기" />
+        <SearchField className="g-search grow" value={q} onValueChange={setQ} placeholder="찾기" aria-label="자료 찾기" />
         <button type="button" className="icon-btn" aria-label={grid ? '목록으로 보기' : '표지로 보기'} onClick={() => { const v = !grid; setGrid(v); try { localStorage.setItem('mat.grid', v ? '1' : '0'); } catch { /* private mode */ } }}>{grid ? <List /> : <LayoutGrid />}</button>
       </div>
       <div className="mat-chips">

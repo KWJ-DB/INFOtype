@@ -24,16 +24,13 @@ import { KioskLink, ManagedTimetable, ParentLinks, PlanRequests, SitePush } from
 export default function SettingsPage() {
   const links = [
     { to: '/settings', label: '내 정보', end: true },
-    { to: '/settings/preferences', label: '공부 설정' },
-    { to: '/settings/connections', label: '앱 연결' },
+    { to: '/settings/managed', label: '관리·학부모' },
     { to: '/settings/notifications', label: '알림' },
-    { to: '/settings/managed', label: '관리형·학부모' },
+    { to: '/settings/preferences', label: '공부 설정' },
     { to: '/settings/school', label: '학교' },
-    { to: '/settings/tools', label: '기기·소리' },
-    { to: '/settings/mock-exams', label: '실전 모의고사' },
-    { to: '/settings/import', label: '가져오기' },
-    { to: '/settings/camera', label: '카메라' },
-    { to: '/settings/security', label: '로그인·보안' },
+    { to: '/settings/connections', label: '앱 연결' },
+    { to: '/settings/tools', label: '기기' },
+    { to: '/settings/security', label: '보안' },
   ];
   return (
     <div className="page">
@@ -45,12 +42,12 @@ export default function SettingsPage() {
         <div className="stack-lg">
           <Routes>
             <Route index element={<Profile />} />
-            <Route path="preferences" element={<><Preferences /><MenuPrefs /></>} />
-            <Route path="connections" element={<Connections />} />
+            <Route path="preferences" element={<><Preferences /><MenuPrefs /><MockExamSettings /></>} />
+            <Route path="connections" element={<><Connections /><ImportData /></>} />
             <Route path="notifications" element={<><SitePush /><Notifications /></>} />
             <Route path="managed" element={<><PlanRequests /><KioskLink /><ManagedTimetable /><ParentLinks /><SitePush /></>} />
             <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
-            <Route path="tools" element={<Tools />} />
+            <Route path="tools" element={<><Tools /><CameraSettings /></>} />
             <Route path="mock-exams" element={<MockExamSettings />} />
             <Route path="import" element={<ImportData />} />
             <Route path="camera" element={<CameraSettings />} />
