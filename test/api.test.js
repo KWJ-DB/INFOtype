@@ -2927,3 +2927,18 @@ test('할 일: a reason for not doing a task at its time is kept with its X and 
   assert.ok(checks.some((x) => x.task_id === t.id && x.result === 'missed' && x.note === '배 아팠음'));
   assert.ok(sent.some((x) => x.to === 'parents' && x.title === '할 일 못 함' && /배 아팠음/.test(x.body)));
 });
+
+test('반복 숙제: each book of one 학원 homework can take its own time', async () => {
+  const c = new Client(base);
+  await c.login();
+  const a = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학' })).data;
+  const b = (await c.post('/api/materials', { kind: 'book', title: '블랙라벨' })).data;
+  const r = (await c.post('/api/tasks/routines', { title: '손샘 숙제', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 40, material_ids: [a.id, b.id] })).data;
+  assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { book_minutes: { [b.id]: 90 } })).status, 200);
+  const row = (await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id);
+  assert.equal(row.book_minutes[b.id], 90);
+  assert.equal(row.books.length, 2);
+  const tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
+  assert.ok(tasks.some((t) => t.material_id === b.id && t.duration_minutes === 90));
+  assert.ok(tasks.some((t) => t.material_id === a.id && t.duration_minutes === 40));
+});

@@ -230,7 +230,8 @@ const routineSchema = z.object({
 });
 
 router.get('/routines', async (req, res) => {
-  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids,
+  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids, r.book_minutes,
+      COALESCE((SELECT json_agg(json_build_object('id', m.id, 'title', m.title) ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '[]') AS books,
       COALESCE((SELECT array_agg(m.title ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '{}') AS material_titles
     FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
 });
@@ -265,7 +266,16 @@ async function ownBooks(/** @type {string} */ userId, /** @type {string[]} */ id
 }
 router.patch('/routines/:id', async (req, res) => {
   const userId = req.session.userId;
-  const b = parse(z.object({ material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional() }), req.body);
+  const b = parse(z.object({ material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional() }), req.body);
+  // each book's own time (one 학원, several homeworks of different lengths): the coming days follow
+  if (b.book_minutes) {
+    const r = await one('UPDATE task_routines SET book_minutes=$3 WHERE id=$1 AND user_id=$2 RETURNING id, duration_minutes', [req.params.id, userId, JSON.stringify(b.book_minutes)]);
+    if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
+    for (const [mid, m] of Object.entries(b.book_minutes)) {
+      await exec(`UPDATE tasks SET duration_minutes=$4, start_time=NULL, updated_at=now() WHERE user_id=$1 AND routine_id=$2 AND material_id=$3 AND NOT completed AND due_date >= $5::date AND duration_minutes <> $4`, [userId, req.params.id, mid, m, todayKST()]);
+    }
+    if (b.material_ids === undefined && b.material_id === undefined && !b.after_routine_ids) return res.json({ id: req.params.id, book_minutes: b.book_minutes });
+  }
   // which 반복 숙제 come first (not itself, and not one that already waits for this one)
   if (b.after_routine_ids) {
     const mine = await one('SELECT id FROM task_routines WHERE id=$1 AND user_id=$2', [req.params.id, userId]);

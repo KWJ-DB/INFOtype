@@ -143,7 +143,7 @@ export default function Tasks() {
   );
 }
 
-type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; vocab_book_id?: string | null; after_routine_ids?: string[] };
+type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; books?: { id: string; title: string }[]; book_minutes?: Record<string, number>; vocab_book_id?: string | null; after_routine_ids?: string[] };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 반복 숙제: the same homework on fixed weekdays. Each day's task is made a week ahead and placed into that day's free time. */
@@ -198,6 +198,19 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
                       <option value="">먼저 할 숙제 없음</option>
                       {data!.filter((x) => x.id !== r.id && !(x.after_routine_ids ?? []).includes(r.id)).map((x) => <option key={x.id} value={x.id}>먼저 {x.title}</option>)}
                     </select>
+                  )}
+                  {(r.books?.length ?? 0) > 1 && (
+                    <div className="routine-times">
+                      {r.books!.map((bk) => (
+                        <label key={bk.id} className="routine-time">
+                          <span className="ellipsis">{bk.title}</span>
+                          <select value={r.book_minutes?.[bk.id] ?? r.duration_minutes} aria-label={`${bk.title} 시간`}
+                            onChange={async (e) => { const next = { ...(r.book_minutes ?? {}), [bk.id]: Number(e.target.value) }; if (await run(() => patch(`/api/tasks/routines/${r.id}`, { book_minutes: next }), '시간을 바꿨어요.')) { refetch(); invalidate(); } }}>
+                            {[10, 15, 20, 30, 40, 50, 60, 80, 90, 100, 120, 150, 180].map((m) => <option key={m} value={m}>{m}분</option>)}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
                   )}
                   {booksFor === r.id && <BookPicks list={bookList} value={r.material_ids ?? []} onChange={async (ids) => { if (await run(() => patch(`/api/tasks/routines/${r.id}`, { material_ids: ids }), ids.length ? `책 ${ids.length}권 연결했어요. 책을 찍으면 그 책 숙제 범위를 적어요.` : '연결을 풀었어요.')) { refetch(); invalidate(); } }} />}
                 </div>

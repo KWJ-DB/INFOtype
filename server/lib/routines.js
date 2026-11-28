@@ -49,7 +49,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
           await exec(
             `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,created_at,updated_at)
              VALUES($1,$2,$3,'',$4,$4,NULL,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,now(),now())`,
-            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, r.duration_minutes, r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null],
+            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, (b && Number(r.book_minutes?.[b.id])) || r.duration_minutes, r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null],
           );
           made.push(id);
         }
