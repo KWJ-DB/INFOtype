@@ -4023,3 +4023,19 @@ html body .kio-pop__why .input { width: 100%; height: 52px; font-size: 17px; bac
 .kio-day div { display: grid; gap: 2px; justify-items: center; }
 .kio-day b { font-size: 40px; font-weight: 800; }
 .kio-day span { font-size: 15px; color: rgba(255, 255, 255, .6); }
+
+/* 읽기 쉽게: plain canvas, hairline cards, darker secondary text, steady line height */
+html body .main { background-image: none !important; }
+:root:not([data-theme='dark']) { --muted: #5d636d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --muted: #a4aab4; } }
+:root[data-theme='dark'] { --muted: #a4aab4; }
+html body .panel, html body .card, html body .box, html body .hello, html body .materials-hero {
+  border-radius: 16px !important;
+  box-shadow: 0 0 0 1px var(--line) !important;
+}
+html body { line-height: 1.5; -webkit-text-size-adjust: 100%; }
+html body .small, html body small { line-height: 1.45; }
+html body .panel-head h2 { font-size: 17px; letter-spacing: -.01em; }
+html body .list-row .title, html body .task .title { font-size: 15.5px; }
+html body .meta, html body .tiny { font-size: 13px !important; }
+@media (max-width: 899px) { html body .tasks-side { display: none !important; } }

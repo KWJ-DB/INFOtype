@@ -153,6 +153,12 @@ router.post('/', async (req, res) => {
     await exec('DELETE FROM routine_task_skips WHERE routine_id=$1 AND due_date=$2 AND material_key=$3', [rid, b.due_date, b.material_id ?? '']);
     row.routine_id = rid;
   }
+  // 관리형: a new task without a time gets one at once, in the next free period before it is due
+  if (row && !row.start_time && !row.all_day && withDefaults(userSettings(await getUser(req.session.userId))).managed?.on) {
+    await autoPlaceTasks(req.session.userId, { from: todayKST(), to: b.due_date && b.due_date > todayKST() ? b.due_date : todayKST(), ids: [row.id], fromToday: true }).catch(() => undefined);
+    const fresh = await one('SELECT * FROM tasks WHERE id=$1', [row.id]);
+    if (fresh) return res.status(201).json(fresh);
+  }
   res.status(201).json(row);
 });
 

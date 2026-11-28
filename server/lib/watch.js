@@ -126,6 +126,14 @@ export async function watchUser(/** @type {string} */ userId, now = Date.now()) 
   await rollOver(userId);
   await noticeStarts(userId, now);
   await checkSlots(userId, now);
+  // 관리형: a task without a time gets one by itself (nobody has to lay out the timetable)
+  const st = userSettings(await getUser(userId));
+  if (st.managed?.on !== false) {
+    const { autoPlaceTasks } = await import('../routes/tasks.js');
+    const today = todayKST(Number(st.dayResetHour ?? 4));
+    const open = await one(`SELECT 1 FROM tasks WHERE user_id=$1 AND NOT completed AND NOT dropped AND NOT all_day AND start_time IS NULL AND due_date BETWEEN $2::date AND $2::date + 6 LIMIT 1`, [userId, today]);
+    if (open) await autoPlaceTasks(userId, { from: today, to: addDays(today, 6), fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'auto placing failed'));
+  }
   const { checkManaged, dailyReport } = await import('./managed.js');
   await checkManaged(userId, now);
   await dailyReport(userId, now);
