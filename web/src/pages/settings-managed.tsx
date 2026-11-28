@@ -78,7 +78,30 @@ export function SitePush() {
   );
 }
 
-type Link = { id: string; name: string; token: string; devices: number };
+type Link = { id: string; name: string; token: string; devices: number; approvers: number };
+type Req = { id: string; summary: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'failed'; result: string; created_at: string };
+
+/** Plan changes waiting for (or decided by) a parent. */
+export function PlanRequests() {
+  const run = useAction();
+  const q = useQuery({ queryKey: ['plan-requests'], queryFn: () => get<Req[]>('/api/plan-requests'), refetchInterval: 30_000 });
+  useEffect(() => { const on = () => void q.refetch(); window.addEventListener('infotype:plan-pending', on); return () => window.removeEventListener('infotype:plan-pending', on); }, [q]);
+  if (!q.data?.length) return null;
+  const label = { pending: '승인 대기', approved: '승인됨', rejected: '거절됨', cancelled: '취소함', failed: '실패' } as const;
+  return (
+    <section className="panel">
+      <div className="panel-head"><div><h2>계획 변경 요청</h2></div></div>
+      <div className="list">
+        {q.data.map((r) => (
+          <div key={r.id} className={`list-row plan-req is-${r.status}`}>
+            <div className="grow"><div className="title">{r.summary}</div><div className="meta">{label[r.status]}{r.status === 'failed' && r.result ? ` · ${r.result}` : ''}</div></div>
+            {r.status === 'pending' && <button className="btn btn-sm" onClick={async () => { if (await run(() => post(`/api/plan-requests/${r.id}/cancel`), '요청을 취소했어요.')) void q.refetch(); }}>취소</button>}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** 학부모 확인 links: a page the parents open without signing in (and turn notifications on there). */
 export function ParentLinks() {
@@ -103,7 +126,7 @@ export function ParentLinks() {
             {links.data.map((l) => (
               <div key={l.id} className="list-row">
                 <Bell size={16} />
-                <div className="grow"><div className="title">{l.name}</div><div className="meta">{l.devices ? `알림 기기 ${l.devices}대` : '알림 꺼짐'}</div></div>
+                <div className="grow"><div className="title">{l.name}</div><div className="meta">{l.approvers ? `승인 기기 ${l.approvers}대` : '승인 기기 없음'} · {l.devices ? `알림 ${l.devices}대` : '알림 꺼짐'}</div></div>
                 <button className="btn btn-sm" onClick={() => void share(l)}><Copy size={15} /> 링크</button>
                 <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/parent-links/${l.id}`), '링크를 지웠어요. 그 링크로는 더 열리지 않아요.')) void links.refetch(); }}><Trash2 /></button>
               </div>

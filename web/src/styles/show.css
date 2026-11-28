@@ -3733,3 +3733,29 @@ html body .study-figs b { font-size: 26px; }
 .task-x { display: inline-flex; align-items: center; gap: 1px; margin-right: 6px; padding: 1px 5px 1px 4px; border-radius: 6px; background: var(--danger-soft); color: var(--danger); font-size: 11.5px; font-weight: 700; vertical-align: .1em; }
 .task-wait { color: var(--blue); font-weight: 600; }
 .routine-after { display: block; margin-top: 4px; max-width: 100%; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--blue); appearance: none; -webkit-appearance: none; text-overflow: ellipsis; }
+
+/* popups for notifications on the open site */
+.np { position: fixed; z-index: 3200; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: grid; gap: 8px; pointer-events: none; }
+.np-card { pointer-events: auto; display: flex; align-items: stretch; border-radius: 20px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 12px 34px -14px rgba(15, 20, 30, .35), 0 0 0 1px var(--line); animation: npIn .42s cubic-bezier(.2, 1.2, .35, 1) both; }
+.np-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 12px 6px 12px 14px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.np-ico { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--blue); color: #fff; }
+.np-text { min-width: 0; display: grid; gap: 1px; }
+.np-text b { font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; word-break: keep-all; }
+.np-text span { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; overflow-wrap: anywhere; word-break: keep-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.np-x { flex: none; width: 40px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+@keyframes npIn { from { opacity: 0; transform: translateY(-14px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .np-card { animation: none; } }
+.pv-approve .btn { justify-content: center; }
+.pv-code { display: flex; gap: 8px; }
+.pv-code .input { flex: 1; min-width: 0; }
+.pv-reqs { list-style: none; margin: 0; padding: 0; display: grid; }
+.pv-reqs li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+.pv-reqs li:first-child { border-top: 0; }
+.pv-req__t { flex: 1; min-width: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; display: grid; gap: 2px; }
+.pv-req__t small { color: var(--danger); font-size: 12.5px; }
+.pv-req__go { flex: none; display: flex; gap: 6px; }
+.pv-req__s { flex: none; font-size: 13px; color: var(--muted); }
+.pv-reqs li.is-pending .pv-req__s { color: var(--blue); font-weight: 600; }
+.pv-reqs li.is-rejected .pv-req__s, .pv-reqs li.is-failed .pv-req__s { color: var(--danger); }
+.plan-req.is-pending .meta { color: var(--blue); font-weight: 600; }
+.plan-req.is-rejected .meta, .plan-req.is-failed .meta { color: var(--danger); }

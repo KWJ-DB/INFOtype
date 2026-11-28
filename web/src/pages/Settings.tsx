@@ -19,7 +19,7 @@ import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { chime, customSound, setCustomSound, syncCustomSound } from '../components/ScanBurst';
 import { TimeInput } from '../components/DateTimeInput';
-import { ManagedTimetable, ParentLinks, SitePush } from './settings-managed';
+import { ManagedTimetable, ParentLinks, PlanRequests, SitePush } from './settings-managed';
 
 export default function SettingsPage() {
   const links = [
@@ -48,7 +48,7 @@ export default function SettingsPage() {
             <Route path="preferences" element={<><Preferences /><MenuPrefs /></>} />
             <Route path="connections" element={<Connections />} />
             <Route path="notifications" element={<><SitePush /><Notifications /></>} />
-            <Route path="managed" element={<><ManagedTimetable /><ParentLinks /><SitePush /></>} />
+            <Route path="managed" element={<><PlanRequests /><ManagedTimetable /><ParentLinks /><SitePush /></>} />
             <Route path="school" element={<section className="panel panel-pad stack"><h2>학교 연결</h2><SchoolConnect /></section>} />
             <Route path="tools" element={<Tools />} />
             <Route path="mock-exams" element={<MockExamSettings />} />

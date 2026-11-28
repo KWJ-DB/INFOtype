@@ -13,6 +13,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zText } from '../lib/validate.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { subscribe, unsubscribe, vapid } from '../lib/push.js';
+import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
 import { managedFor } from './schedule.js';
 import { withDefaults } from './me.js';
 import { weekdayOf } from '../lib/dates.js';
@@ -36,8 +37,20 @@ studentRoutes.post('/push/test', async (req, res) => {
   res.json({ sent: await notify(req.session.userId, 'student', { title: 'INFOtype', body: '알림이 켜졌어요.', tag: 'test' }) });
 });
 
+studentRoutes.get('/notices', async (req, res) => {
+  const { noticesSince } = await import('../lib/push.js');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await noticesSince(req.session.userId, 'student', typeof req.query.after === 'string' ? req.query.after : undefined));
+});
+studentRoutes.get('/plan-requests', async (req, res) => {
+  res.json(await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status='pending' OR decided_at > now() - interval '14 days') ORDER BY created_at DESC LIMIT 50`, [req.session.userId]));
+});
+studentRoutes.post('/plan-requests/:id/cancel', async (req, res) => {
+  await exec(`UPDATE plan_requests SET status='cancelled', decided_at=now() WHERE id=$1 AND user_id=$2 AND status='pending'`, [req.params.id, req.session.userId]);
+  res.json({ ok: true });
+});
 studentRoutes.get('/parent-links', async (req, res) => {
-  res.json(await many(`SELECT l.id, l.name, l.token, l.created_at, (SELECT count(*)::int FROM push_subscriptions s WHERE s.parent_link_id=l.id) AS devices
+  res.json(await many(`SELECT l.id, l.name, l.token, l.created_at, cardinality(l.approvers) AS approvers, (SELECT count(*)::int FROM push_subscriptions s WHERE s.parent_link_id=l.id) AS devices
     FROM parent_links l WHERE l.user_id=$1 ORDER BY l.created_at`, [req.session.userId]));
 });
 studentRoutes.post('/parent-links', async (req, res) => {
@@ -56,7 +69,7 @@ export const publicRoutes = Router();
 
 async function linkOf(/** @type {string} */ token) {
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(token)) throw notFound('링크를 찾을 수 없어요.');
-  const l = await one('SELECT id, user_id, name FROM parent_links WHERE token=$1', [token]);
+  const l = await one('SELECT id, user_id, name, approvers FROM parent_links WHERE token=$1', [token]);
   if (!l) throw notFound('링크를 찾을 수 없어요.');
   return l;
 }
@@ -110,11 +123,53 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   return { name: user?.name ?? '학생', today, days: out };
 }
 
+const secretOf = (/** @type {import('express').Request} */ req) => {
+  const raw = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${APPROVER_COOKIE}=`));
+  return raw ? decodeURIComponent(raw.slice(APPROVER_COOKIE.length + 1)) : undefined;
+};
+const keepSecret = (/** @type {import('express').Response} */ res, /** @type {string} */ secret) =>
+  res.cookie(APPROVER_COOKIE, secret, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 400 * 86400e3, path: '/api/parent-view' });
+
 publicRoutes.get('/:token', async (req, res) => {
   const l = await linkOf(String(req.params.token));
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  res.json({ ...(await parentView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey });
+  const approver = isApprover(l, secretOf(req));
+  const requests = await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status='pending' OR decided_at > now() - interval '7 days') ORDER BY created_at DESC LIMIT 30`, [l.user_id]);
+  res.json({ ...(await parentView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey, approver, claimed: (l.approvers ?? []).length > 0, requests });
+});
+publicRoutes.get('/:token/notices', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  const { noticesSince } = await import('../lib/push.js');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await noticesSince(l.user_id, 'parents', typeof req.query.after === 'string' ? req.query.after : undefined));
+});
+/** This device approves plan changes: the first device to ask, or one with a code from an approving device. */
+publicRoutes.post('/:token/approver', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  const b = parse(z.object({ code: z.string().regex(/^\d{6}$/).optional() }), req.body ?? {});
+  if (isApprover(l, secretOf(req))) return res.json({ ok: true });
+  if ((l.approvers ?? []).length && !(b.code && await codeMatches(l, b.code))) throw badRequest('승인하는 기기에서 받은 코드를 넣어 주세요.');
+  const existing = secretOf(req);
+  if (existing && existing.length >= 20) {
+    const { createHash } = await import('node:crypto');
+    await exec('UPDATE parent_links SET approvers = array_append(approvers, $2), move_code=NULL, move_code_until=NULL WHERE id=$1', [l.id, createHash('sha256').update(existing).digest('hex')]);
+  } else keepSecret(res, await addApprover(l));
+  res.json({ ok: true });
+});
+/** An approving device makes a code for the parent's other device. */
+publicRoutes.post('/:token/approver-code', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  if (!isApprover(l, secretOf(req))) throw badRequest('승인하는 기기에서만 만들 수 있어요.');
+  res.json({ code: await makeMoveCode(l) });
+});
+publicRoutes.post('/:token/requests/:id/:verdict', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  if (!isApprover(l, secretOf(req))) throw badRequest('승인하는 기기에서만 할 수 있어요.');
+  if (!['approve', 'reject'].includes(String(req.params.verdict))) throw notFound('알 수 없는 요청이에요.');
+  const r = await decide(l, String(req.params.id), req.params.verdict === 'approve');
+  if (!r) throw notFound('이미 처리된 요청이에요.');
+  res.json(r);
 });
 publicRoutes.post('/:token/subscribe', async (req, res) => {
   const l = await linkOf(String(req.params.token));

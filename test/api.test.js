@@ -2750,3 +2750,47 @@ test('관리형 시간표: tasks are placed only inside the ticked periods', asy
   assert.deepEqual(intersect([[800, 1000], [1300, 1440]], thu), thu);
   assert.deepEqual(intersect([[860, 905]], thu), [[860, 890], [900, 905]]);
 });
+
+test('계획 변경: once a parent claims a link, repeating plans change only when the parent approves', async () => {
+  const c = new Client(base);
+  await c.login();
+  const link = (await c.post('/api/parent-links', { name: '아빠' })).data;
+  // before a parent claims it, plans change at once
+  const r1 = await c.post('/api/tasks/routines', { title: '쎈 수학', weekdays: [1, 3, 5], duration_minutes: 40 });
+  assert.equal(r1.status, 201);
+  // the parent's device claims the link (and gets the approving cookie)
+  const parent = new Client(base);
+  const claim = await parent.post(`/api/parent-view/${link.token}/approver`, {});
+  assert.equal(claim.status, 200);
+  assert.match(parent.cookie, /infotype\.pa=/);
+  // now a new routine waits
+  const r2 = await c.post('/api/tasks/routines', { title: '고쟁이', weekdays: [2, 4], duration_minutes: 40 });
+  assert.equal(r2.status, 202);
+  assert.equal(r2.data.code, 'PENDING');
+  assert.ok(!(await c.get('/api/tasks/routines')).data.some((x) => x.title === '고쟁이'));
+  // deleting needs it too
+  assert.equal((await c.del(`/api/tasks/routines/${r1.data.id}`)).status, 202);
+  // someone else (no approving cookie) cannot approve
+  const view = await new Client(base).get(`/api/parent-view/${link.token}`);
+  assert.equal(view.data.approver, false);
+  const pending = view.data.requests.filter((x) => x.status === 'pending');
+  assert.equal(pending.length, 2);
+  assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/requests/${pending[0].id}/approve`, {})).status, 400);
+  // a second device cannot claim without a code from the approving one
+  assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/approver`, {})).status, 400);
+  // the parent approves the new routine and rejects the deletion
+  const add = pending.find((x) => /고쟁이/.test(x.summary));
+  const drop = pending.find((x) => /삭제/.test(x.summary));
+  assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${add.id}/approve`, {})).data.status, 'approved');
+  assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${drop.id}/reject`, {})).data.status, 'rejected');
+  const titles = (await c.get('/api/tasks/routines')).data.map((x) => x.title);
+  assert.ok(titles.includes('고쟁이') && titles.includes('쎈 수학'));
+  // the student saw both decisions as notices
+  const notes = (await c.get('/api/notices')).data.map((n) => n.title);
+  assert.ok(notes.includes('계획 변경 승인') && notes.includes('계획 변경 거절'));
+  // a code from the approving device adds the parent's other device
+  const code = (await parent.post(`/api/parent-view/${link.token}/approver-code`, {})).data.code;
+  const other = new Client(base);
+  assert.equal((await other.post(`/api/parent-view/${link.token}/approver`, { code })).status, 200);
+  assert.equal((await other.get(`/api/parent-view/${link.token}`)).data.approver, true);
+});

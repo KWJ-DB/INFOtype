@@ -42,6 +42,10 @@ export async function unsubscribe(/** @type {string} */ endpoint) {
  * @param {{ title: string, body: string, tag?: string, url?: string }} msg
  */
 export async function notify(userId, to, msg) {
+  // kept for the popups on the open site (and the 학부모 page)
+  for (const a of to === 'both' ? ['student', 'parents'] : [to]) {
+    await exec('INSERT INTO notices(id, user_id, audience, title, body, url) VALUES($1,$2,$3,$4,$5,$6)', [uuid(), userId, a, msg.title, msg.body ?? '', msg.url ?? null]).catch(() => undefined);
+  }
   if (process.env.NODE_ENV === 'test') { sent.push({ userId, to, ...msg }); return 0; }
   const where = to === 'student' ? 'parent_link_id IS NULL' : to === 'parents' ? 'parent_link_id IS NOT NULL' : 'TRUE';
   const subs = await many(`SELECT s.id, s.endpoint, s.keys, s.parent_link_id, p.token FROM push_subscriptions s LEFT JOIN parent_links p ON p.id = s.parent_link_id WHERE s.user_id=$1 AND ${where}`, [userId]);
@@ -65,3 +69,9 @@ export async function notify(userId, to, msg) {
 }
 /** What would have gone out, in the test suite. */
 export const sent = /** @type {any[]} */ ([]);
+
+/** Notices newer than `after` (at most a day back), oldest first. */
+export async function noticesSince(/** @type {string} */ userId, /** @type {'student' | 'parents'} */ audience, /** @type {string | undefined} */ after) {
+  const since = after && !Number.isNaN(Date.parse(after)) ? new Date(Math.max(Date.parse(after), Date.now() - 86400e3)) : new Date(Date.now() - 86400e3);
+  return many(`SELECT id, title, body, url, created_at FROM notices WHERE user_id=$1 AND audience=$2 AND created_at > $3 ORDER BY created_at LIMIT 20`, [userId, audience, since]);
+}

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, Check, Clock, DoorOpen, X } from 'lucide-react';
+import { Bell, BellOff, Check, Clock, DoorOpen, ShieldCheck, X } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
+import { NoticePopups, type Notice } from '../components/NoticePopups';
 
 type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: [string, string][] };
-type View = { name: string; today: string; days: Day[]; viewer: string; key: string };
+type Req = { id: string; summary: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'failed'; result: string; created_at: string };
+type View = { name: string; today: string; days: Day[]; viewer: string; key: string; approver: boolean; claimed: boolean; requests: Req[] };
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dayLabel = (d: string, today: string) => {
@@ -39,6 +41,18 @@ export default function Parent({ token }: { token: string }) {
     void pushOn().then(setPush);
   }, [token]);
 
+  const [code, setCode] = useState('');
+  const [shownCode, setShownCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const loadNotices = useMemo(() => (after: string) => call<Notice[]>(`/api/parent-view/${token}/notices?after=${encodeURIComponent(after)}`).then((l) => { if (l.length) void q.refetch(); return l; }), [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function claim(withCode?: string) {
+    setMsg(null);
+    try { await call(`/api/parent-view/${token}/approver`, withCode ? { code: withCode } : {}); setCode(''); await q.refetch(); } catch (e) { setMsg((e as Error).message); }
+  }
+  async function verdict(id: string, approve: boolean) {
+    setBusy(id);
+    try { const r = await call<{ status: string; error?: string }>(`/api/parent-view/${token}/requests/${id}/${approve ? 'approve' : 'reject'}`, {}); if (r.error) setMsg(r.error); await q.refetch(); } catch (e) { setMsg((e as Error).message); } finally { setBusy(null); }
+  }
   const v = q.data;
   const day = useMemo(() => v?.days.find((d) => d.date === (pick ?? v.today)) ?? v?.days[0], [v, pick]);
 
@@ -66,6 +80,39 @@ export default function Parent({ token }: { token: string }) {
         </button>
       </header>
       {msg && <p className="pv-msg">{msg}</p>}
+      <NoticePopups load={loadNotices} storeKey={`infotype.pnotice.${token}`} />
+
+      {(v.requests.some((r) => r.status === 'pending') || !v.claimed || v.approver) && (
+        <section className="pv-card pv-approve">
+          <h2><ShieldCheck /> 계획 변경</h2>
+          {!v.approver && (!v.claimed ? (
+            <button className="btn btn-primary" onClick={() => void claim()}>이 기기에서 승인하기</button>
+          ) : (
+            <form className="pv-code" onSubmit={(e) => { e.preventDefault(); void claim(code); }}>
+              <input className="input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="승인 기기의 코드 6자리" aria-label="코드" />
+              <button className="btn" disabled={code.length !== 6}>등록</button>
+            </form>
+          ))}
+          {v.requests.length ? (
+            <ul className="pv-reqs">
+              {v.requests.map((r) => (
+                <li key={r.id} className={`is-${r.status}`}>
+                  <span className="pv-req__t">{r.summary}{r.status === 'failed' && r.result ? <small>{r.result}</small> : null}</span>
+                  {r.status === 'pending' && v.approver ? (
+                    <span className="pv-req__go">
+                      <button className="btn btn-sm" disabled={busy === r.id} onClick={() => void verdict(r.id, false)}>거절</button>
+                      <button className="btn btn-sm btn-primary" disabled={busy === r.id} onClick={() => void verdict(r.id, true)}>승인</button>
+                    </span>
+                  ) : <span className="pv-req__s">{{ pending: '대기', approved: '승인', rejected: '거절', cancelled: '취소', failed: '실패' }[r.status]}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : v.approver ? <p className="pv-none">요청 없음</p> : null}
+          {v.approver && (shownCode
+            ? <p className="pv-msg">다른 기기 코드 <b className="num">{shownCode}</b> · 10분</p>
+            : <button className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }} onClick={async () => { try { setShownCode((await call<{ code: string }>(`/api/parent-view/${token}/approver-code`, {})).code); } catch (e) { setMsg((e as Error).message); } }}>다른 기기 추가</button>)}
+        </section>
+      )}
 
       <nav className="pv-days" aria-label="날짜">
         {[...v.days].reverse().map((d) => {

@@ -56,7 +56,9 @@ export function useAction() {
         if (success) toast(success);
         return result;
       } catch (error) {
-        toast((error as Error).message || '요청을 처리하지 못했어요.', 'error');
+        // waiting for a parent's approval is not a failure
+        if ((error as { code?: string }).code === 'PENDING') toast((error as Error).message);
+        else toast((error as Error).message || '요청을 처리하지 못했어요.', 'error');
         return undefined;
       }
     },

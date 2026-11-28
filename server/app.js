@@ -40,6 +40,7 @@ import dailyRoutes from './routes/daily.js';
 import materialRoutes from './routes/materials.js';
 import greenlampRoutes from './routes/greenlamp.js';
 import { publicRoutes as parentPublic, studentRoutes as parentStudent } from './routes/parent.js';
+import { planGate, replayRoutes, setReplayRoutes } from './lib/plans.js';
 import homeCameraRoutes from './routes/home-camera.js';
 import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
@@ -152,6 +153,9 @@ export function createApp() {
   // turning notifications on (and the parent links list) needs no keychain prompt; making or deleting links does
   app.use('/api', (req, res, next) => (req.method === 'GET' || req.path.startsWith('/push/') ? parentStudent(req, res, next) : next()));
   app.use('/api', requireRecentPasskey);
+  // a repeating plan changes only with a parent's approval (once a parent has claimed a link)
+  app.use('/api', planGate);
+  setReplayRoutes(replayRoutes({ tasks: taskRoutes, schedule: scheduleRoutes, me: meRoutes, parent: parentStudent }));
   app.use('/api', parentStudent);
   // Apple Calendar is no longer written to automatically: the site's own schedule is the calendar.
   app.use('/api', passkeyAccountRoutes);
