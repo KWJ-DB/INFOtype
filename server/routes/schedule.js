@@ -296,6 +296,9 @@ export function intersect(/** @type {[number, number][]} */ a, /** @type {[numbe
 export async function busyForRange(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
+  // a task not done at its time keeps an X there, even after it moved on to another day
+  const missedChecks = await many(`SELECT task_id, title, date::text AS date, start_time, end_time, note FROM task_checks
+    WHERE user_id=$1 AND result='missed' AND start_time IS NOT NULL AND date BETWEEN $2::date AND $3::date`, [userId, from, to]).catch(() => /** @type {any[]} */ ([]));
   const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied, academic, overrides] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
@@ -554,6 +557,13 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
       const [s0, e0] = interval(x.time, x.endTime || null, x.duration);
       const [s, e] = x.date === next ? [s0 + 1440, e0 + 1440] : [s0, e0];
       blocks.push({ kind: 'external', id: x.uid, title: x.title, start: s, end: e, source: x.source, color: x.color, category, dayIndex: x.dayIndex, dayCount: x.dayCount });
+    }
+    for (const c of missedChecks.filter((/** @type {any} */ c) => c.date === date)) {
+      const [ms, me] = interval(c.start_time, c.end_time || null, 30);
+      const s = ms < Number(settings.dayResetHour ?? 4) * 60 ? ms + 1440 : ms;
+      const e = me <= ms ? me + 1440 : me + (s - ms);
+      if (blocks.some((b) => b.kind === 'task' && b.id === c.task_id && b.start === s)) continue;
+      blocks.push({ kind: 'missed', id: `x-${c.task_id}-${c.start_time}`, taskId: c.task_id, title: c.title, start: s, end: e, note: c.note || '' });
     }
 
     blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));

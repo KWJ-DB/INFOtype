@@ -4076,3 +4076,54 @@ html body .study-summary .study-figs b { font-size: 20px !important; }
 .pv-seg.pv-seg--sm { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 .pv-skel { min-height: 60vh; border-radius: 18px; background: linear-gradient(90deg, var(--line) 0%, color-mix(in srgb, var(--line) 50%, transparent) 50%, var(--line) 100%); background-size: 200% 100%; animation: pvShine 1.2s linear infinite; }
 @keyframes pvShine { to { background-position: -200% 0; } }
+
+/* 그 시간에 안 한 할 일: X 기록 (할 일은 다음 날로 넘어감) */
+html body .tl-block.is-missed, html body .week-scroll > .week > .week-col .tl-block.is-missed {
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--danger) 9%, var(--surface)) 0 6px, var(--surface) 6px 12px) !important;
+  border: 1.5px dashed color-mix(in srgb, var(--danger) 55%, transparent) !important;
+  box-shadow: none !important; color: var(--danger) !important; cursor: default; z-index: 2;
+}
+html body .tl-block.is-missed strong { color: var(--danger) !important; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+html body .tl-block.is-missed small { color: color-mix(in srgb, var(--danger) 80%, var(--muted)) !important; }
+.tl-x { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 4px; border-radius: 4px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 800; text-decoration: none; vertical-align: 1px; }
+
+/* 누른 버튼: 저장되는 동안 안에서 돌아가고, 다시 눌리지 않음 */
+html body button.is-busy { position: relative !important; color: transparent !important; pointer-events: none !important; }
+html body button.is-busy > * { visibility: hidden; }
+html body button.is-busy::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  border: 2.2px solid var(--blue); border-right-color: transparent; animation: btnSpin .7s linear infinite; visibility: visible;
+}
+html body .btn-primary.is-busy::after, html body .kio-pop__btn.is-busy::after, html body .kio-done.is-primary.is-busy::after { border-color: #fff; border-right-color: transparent; }
+html body .kio-pop__btn:not(.is-quiet).is-busy::after, html body .kio-actions .focus-done.is-primary.is-busy::after { border-color: #12141c; border-right-color: transparent; }
+@keyframes btnSpin { to { transform: rotate(360deg); } }
+
+/* 완료·시작·로그인: 하나의 파란 원, 안에 또렷한 선 그림 */
+html body .done-pop { --pc: var(--blue) !important; background: rgba(10, 12, 18, .55); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+html body .done-pop.is-pack .pg-draw { stroke: #fff; }
+html body .done-pop__glyph { width: 132px; height: 132px; margin-bottom: 10px; }
+html body .pg-ring { fill: var(--pc); filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--pc) 45%, transparent)); }
+html body .pg-draw { stroke-width: 5.5; }
+.pg-pulse { fill: none; stroke: var(--pc); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: pgPulse 700ms 120ms cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes pgPulse { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.45); } }
+html body .done-pop__label { font-size: 24px; letter-spacing: -.02em; }
+@media (prefers-reduced-motion: reduce) { .pg-pulse { animation: none; } }
+
+/* 통일: 곡률(카드 16 · 안쪽 칸·버튼·입력 12 · 칩 둥글게), 자간·행간, 탭 글자 가운데 */
+:root { --r-card: 16px; --r-item: 12px; }
+html body .btn, html body .input, html body select.input, html body textarea.input, html body .icon-btn:not(.sm) { border-radius: var(--r-item) !important; }
+html body .btn-lg { border-radius: 14px !important; }
+html body .panel, html body .pv-card, html body .pv-stats > div, html body .pv-seg, html body .card, html body .dialog { border-radius: var(--r-card) !important; }
+html body .list-row, html body .pv-tl li, html body .tm-periods li, html body .routine-time, html body .reason-prompt { border-radius: var(--r-item) !important; }
+html body .segmented, html body .pv-seg { border-radius: var(--r-item) !important; }
+html body .segmented > button, html body .pv-seg button { border-radius: 9px !important; display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.2; letter-spacing: -.01em; }
+html body .chip, html body .pv-chips span, html body .pv-tl__s, html body .pv-period__s { border-radius: 999px !important; }
+html body h1, html body h2, html body h3 { letter-spacing: -.02em; line-height: 1.25; }
+html body p, html body li { line-height: 1.5; }
+html body .settings-nav a, html body .tabs a, html body .tabs button, html body .nav-tabs a { display: flex; align-items: center; justify-content: center; text-align: center; letter-spacing: -.01em; }
+html:root body .btn:not(.btn-primary):not(.btn-danger):not(.btn-ghost), html:root body .btn, html:root body .input { border-radius: var(--r-item) !important; }
+html:root body .btn-lg { border-radius: 14px !important; }
+html:root body .segmented { border-radius: var(--r-item) !important; }
+html:root body .segmented > button, html:root body .segmented > a { border-radius: 9px !important; }
+html:root body .tabs { border-radius: var(--r-item) !important; }
+html:root body .tabs > a, html:root body .tabs > button { border-radius: 9px !important; }

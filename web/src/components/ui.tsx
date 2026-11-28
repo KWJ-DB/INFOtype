@@ -47,19 +47,34 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 /** Wrap an async action with error toasts. */
+/* The button just pressed: while what it started is saving, it shows a spinner and cannot be pressed again. */
+let lastButton: { el: HTMLButtonElement; at: number } | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const b = (e.target as Element | null)?.closest?.('button');
+    if (b) lastButton = { el: b as HTMLButtonElement, at: Date.now() };
+  }, true);
+}
+
 export function useAction() {
   const toast = useToast();
   return useCallback(
     async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
+      const btn = lastButton && Date.now() - lastButton.at < 1000 && lastButton.el.isConnected ? lastButton.el : null;
+      if (btn?.dataset.busy) return undefined;
+      const wasDisabled = btn?.disabled ?? false;
+      if (btn) { btn.dataset.busy = '1'; btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true'); btn.disabled = true; }
       try {
         const result = await fn();
-        if (success) toast(success);
+        toast(success || '완료했어요.');
         return result;
       } catch (error) {
         // waiting for a parent's approval is not a failure
         if ((error as { code?: string }).code === 'PENDING') toast((error as Error).message);
         else toast((error as Error).message || '요청을 처리하지 못했어요.', 'error');
         return undefined;
+      } finally {
+        if (btn) { delete btn.dataset.busy; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); btn.disabled = wasDisabled; }
       }
     },
     [toast],

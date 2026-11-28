@@ -220,6 +220,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           b.cancelled ? 'is-cancelled' : '',
           b.kind === 'external' ? 'is-external' : '',
           b.kind === 'lunch' ? 'is-lunch' : '',
+          b.kind === 'missed' ? 'is-missed' : '',
           b.changed ? 'is-changed' : '',
           b.note && !b.sessionDone ? 'has-session' : '',
           onMove && canDrag(b) ? 'is-draggable' : '',
@@ -229,7 +230,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
         if (b.kind === 'external') style['--ec'] = color;
         if (b.kind === 'task' && color) style.borderLeftColor = color;
         return (
-          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} style={style} onPointerDown={(e) => drag.begin(e, b, day.date)} onClick={() => { if (!drag.justDragged.current) onBlock?.(b); }} onContextMenu={(e) => { if (onMove && canDrag(b)) e.preventDefault(); }} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
+          <button key={`${b.kind}-${b.id}-${b.start}`} className={cls} style={style} onPointerDown={(e) => drag.begin(e, b, day.date)} onClick={() => { if (!drag.justDragged.current && b.kind !== 'missed') onBlock?.(b); }} onContextMenu={(e) => { if (onMove && canDrag(b)) e.preventDefault(); }} title={`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)} ${b.title}`}>
             {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : (
               <strong className="ellipsis">{b.kind === 'task' && (
                   <span
@@ -241,7 +242,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
                     onClick={(e) => { if (!onToggleTask) return; e.stopPropagation(); onToggleTask(b); }}
                     onKeyDown={(e) => { if (onToggleTask && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); onToggleTask(b); } }}
                   >{b.completed ? <Check size={11} strokeWidth={3.5} /> : null}</span>
-                )}{blockTitle(b)}{b.note && compact ? ' · 수행' : ''}
+                )}{b.kind === 'missed' && <span className="tl-x" aria-label="안 함">X</span>}{blockTitle(b)}{b.note && compact && b.kind !== 'missed' ? ' · 수행' : ''}
                 {/* Short blocks: the time range sits on the title line so every plan shows when it runs. */}
                 {h < 34 && <span className="tl-time">{fromMinutes(b.start as number)}–{fromMinutes(b.end as number)}</span>}
               </strong>
@@ -249,7 +250,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
             {h >= 34 && !b.cancelled && (
               <small className="ellipsis">
                 {`${fromMinutes(b.start as number)}–${fromMinutes(b.end as number)}`}
-                {!compact && blockLabel(b) ? ` · ${blockLabel(b)}` : ''}
+                {b.kind === 'missed' ? (b.note ? ` · ${b.note}` : ' · 안 함, 다음 날로') : !compact && blockLabel(b) ? ` · ${blockLabel(b)}` : ''}
               </small>
             )}
           </button>

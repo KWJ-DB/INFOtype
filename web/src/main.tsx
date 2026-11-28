@@ -5,7 +5,6 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
-import { isNativeApp } from './lib/native';
 import { installDirectApi } from './lib/direct';
 import { ConfirmProvider, ToastProvider } from './components/ui';
 import { App } from './App';
@@ -117,9 +116,9 @@ const tree = (
  * appear at once on the next open and refresh in the background. Browsers (which may be shared, e.g. at a
  * print shop) keep nothing. Who is signed in is never kept: it is always asked fresh.
  */
-const persister = isNativeApp
-  ? (() => { try { return createSyncStoragePersister({ storage: window.localStorage, key: 'infotype.cache', throttleTime: 2000 }); } catch { return null; } })()
-  : null;
+// The last data is kept on this device (the student's own iPad and phone) so every screen shows at once and
+// refreshes behind; signing out on purpose clears it.
+const persister = (() => { try { return createSyncStoragePersister({ storage: window.localStorage, key: 'infotype.cache', throttleTime: 2000 }); } catch { return null; } })();
 
 // No pinch zoom (Safari ignores user-scalable=no, so the gesture itself is stopped).
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
@@ -146,5 +145,6 @@ if (!(window as { __infotypeFeed?: boolean }).__infotypeFeed) createRoot(documen
 );
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister()));
+  // old caching workers go; the push worker (/sw.js, notifications only) stays
+  navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => { if (!(r.active?.scriptURL ?? r.installing?.scriptURL ?? '').endsWith('/sw.js')) void r.unregister(); }));
 }

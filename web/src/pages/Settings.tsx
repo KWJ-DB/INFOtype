@@ -650,7 +650,7 @@ function Security() {
         <a className="btn" href="/api/export.json" download><Download /> 백업 파일 받기</a>
       </Section>
       <Section title="로그아웃">
-        <button className="btn" onClick={async () => { await post('/api/auth/logout').catch(() => {}); window.location.href = '/'; }}><LogOut /> 이 기기에서 로그아웃</button>
+        <button className="btn" onClick={async () => { await post('/api/auth/logout').catch(() => {}); try { localStorage.removeItem('infotype.cache'); } catch { /* ignore */ } window.location.href = '/'; }}><LogOut /> 이 기기에서 로그아웃</button>
       </Section>
       {renaming && (
         <Dialog title="패스키 이름" onClose={() => setRenaming(null)} footer={<><button className="btn" onClick={() => setRenaming(null)}>취소</button><button className="btn btn-primary" form="pk-form">저장</button></>}>

@@ -40,7 +40,7 @@ export async function checkSlots(/** @type {string} */ userId, now = Date.now())
   const settings = userSettings(await getUser(userId));
   const reset = Number(settings.dayResetHour ?? 4);
   const today = todayKST(reset);
-  const tasks = await many(`SELECT t.id, t.title, t.due_date::text AS due_date, t.start_time, t.duration_minutes, t.completed, t.updated_at
+  const tasks = await many(`SELECT t.id, t.title, t.due_date::text AS due_date, t.start_time, t.duration_minutes, t.completed, t.updated_at, t.vocab_book_id
     FROM tasks t WHERE t.user_id=$1 AND t.start_time IS NOT NULL AND NOT t.all_day AND NOT t.dropped AND t.due_date BETWEEN $2::date AND $3::date
       AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id AND c.date=t.due_date AND c.start_time IS NOT DISTINCT FROM t.start_time AND c.result IN ('done','missed'))`,
   [userId, addDays(today, -1), today]);
@@ -61,6 +61,11 @@ export async function checkSlots(/** @type {string} */ userId, now = Date.now())
       missed++;
       await notify(userId, 'parents', { title: `X ${t.title}`, body: `${s.startHm}–${s.endHm}에 하지 않았어요.`, tag: `miss-${t.id}` });
       await notify(userId, 'student', { title: `X ${t.title}`, body: `${s.startHm}–${s.endHm} · 못 한 사유를 적어 주세요.`, tag: `miss-${t.id}`, url: '/kiosk' });
+      // the X stays at that time; the task itself goes on to the next day's free time (단어 is caught up by its own pace)
+      if (!t.vocab_book_id) {
+        await record(userId, t, t.due_date, t.start_time, s.endHm, 'moved', '다음 날로');
+        await exec(`UPDATE tasks SET due_date=$2, start_time=NULL, notified_at=NULL, updated_at=now() WHERE id=$1 AND NOT completed`, [t.id, addDays(t.due_date > today ? t.due_date : today, 1)]);
+      }
     }
   }
   // done after its time was missed: kept as late, the X stays

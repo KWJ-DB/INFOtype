@@ -216,36 +216,27 @@ function DoneSheet({ kind, title, onClose }: { kind: AnimationKind; title: strin
   );
 }
 
-/** The drawn symbol of each moment (lines draw themselves in). */
+/** The drawn symbol of each moment: one blue disc, a crisp white line icon drawing itself in, a soft ring going out. */
 export function PopGlyph({ kind }: { kind: AnimationKind | 'login' }) {
-  const ring = <circle className="pg-ring" cx="50" cy="50" r="40" pathLength="1" />;
+  const d = (path: string, late = false, fill = false) => <path className={`pg-draw${late ? ' pg-late' : ''}${fill ? ' pg-fill' : ''}`} d={path} pathLength="1" />;
   const inner = (() => {
     switch (kind) {
-      case 'start': return <path className="pg-draw pg-fill" d="M42 34 L66 50 L42 66 Z" pathLength="1" />;
-      case 'done': return <path className="pg-draw" d="M31 52 L44 64 L70 37" pathLength="1" />;
-      case 'homework': return <>
-        <path className="pg-draw" d="M26 34c8-3 16-3 24 2 8-5 16-5 24-2v32c-8-3-16-3-24 2-8-5-16-5-24-2Z" pathLength="1" />
-        <path className="pg-draw pg-late" d="M50 36v32" pathLength="1" />
-      </>;
-      case 'assign': return <>
-        <path className="pg-draw" d="M32 66 L34 58 L60 32 L68 40 L42 66 Z" pathLength="1" />
-        <path className="pg-draw pg-late" d="M30 74h40" pathLength="1" />
-      </>;
-      case 'pack': return <>
-        <path className="pg-draw" d="M32 42h36l-3 30H35Z" pathLength="1" />
-        <path className="pg-draw pg-late" d="M42 42v-4a8 8 0 0 1 16 0v4" pathLength="1" />
-      </>;
-      case 'submit': return <>
-        <path className="pg-draw" d="M30 50 L70 32 L58 70 L48 54 Z" pathLength="1" />
-        <path className="pg-draw pg-late" d="M48 54 L70 32" pathLength="1" />
-      </>;
-      default: return <>
-        <circle className="pg-draw" cx="50" cy="42" r="10" pathLength="1" />
-        <path className="pg-draw pg-late" d="M32 70c3-9 10-13 18-13s15 4 18 13" pathLength="1" />
-      </>;
+      case 'start': return d('M42 35.5v29a2.5 2.5 0 0 0 3.8 2.1l22.4-14.5a2.5 2.5 0 0 0 0-4.2L45.8 33.4A2.5 2.5 0 0 0 42 35.5Z', false, true);
+      case 'done': return d('M33 51.5l11 11 23-25');
+      case 'homework': return <>{d('M28 35h13a9 9 0 0 1 9 9v25a6 6 0 0 0-6-6H28Z')}{d('M72 35H59a9 9 0 0 0-9 9v25a6 6 0 0 1 6-6h16Z', true)}</>;
+      case 'assign': return <>{d('M60 31l9 9-25 25H35v-9Z')}{d('M54 37l9 9', true)}</>;
+      case 'pack': return <>{d('M34 47a7 7 0 0 1 7-7h18a7 7 0 0 1 7 7v19a5 5 0 0 1-5 5H39a5 5 0 0 1-5-5Z')}{d('M42 40v-3a8 8 0 0 1 16 0v3', true)}{d('M43 56h14', true)}</>;
+      case 'submit': return <>{d('M70 30 31 46l15 7 7 15Z')}{d('M70 30 46 53', true)}</>;
+      default: return <>{d('M44 50a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z')}{d('M28 69c2.5-8 9-12 16-12 3 0 6 .7 8.5 2', true)}{d('M58 61l5 5 10-10', true)}</>;
     }
   })();
-  return <svg className="done-pop__glyph" viewBox="0 0 100 100" aria-hidden>{ring}{inner}</svg>;
+  return (
+    <svg className="done-pop__glyph" viewBox="0 0 100 100" aria-hidden>
+      <circle className="pg-pulse" cx="50" cy="50" r="40" />
+      <circle className="pg-ring" cx="50" cy="50" r="40" />
+      {inner}
+    </svg>
+  );
 }
 
 const DONE_META: Record<AnimationKind, { label: string }> = {

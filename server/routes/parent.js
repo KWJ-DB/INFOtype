@@ -200,6 +200,9 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
 }
 
 const secretOf = (/** @type {import('express').Request} */ req) => {
+  // kept by the page too (some phones drop the cookie: in-app browsers, the home-screen app)
+  const h = req.headers['x-parent-approver'];
+  if (typeof h === 'string' && h.length >= 20) return h;
   const raw = String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${APPROVER_COOKIE}=`));
   return raw ? decodeURIComponent(raw.slice(APPROVER_COOKIE.length + 1)) : undefined;
 };
@@ -224,14 +227,16 @@ publicRoutes.get('/:token/notices', async (req, res) => {
 publicRoutes.post('/:token/approver', async (req, res) => {
   const l = await linkOf(String(req.params.token));
   const b = parse(z.object({ code: z.string().regex(/^\d{6}$/).optional() }), req.body ?? {});
-  if (isApprover(l, secretOf(req))) return res.json({ ok: true });
+  if (isApprover(l, secretOf(req))) return res.json({ ok: true, secret: secretOf(req) });
   if ((l.approvers ?? []).length && !(b.code && await codeMatches(l, b.code))) throw badRequest('승인하는 기기에서 받은 코드를 넣어 주세요.');
   const existing = secretOf(req);
+  let secret = existing;
   if (existing && existing.length >= 20) {
     const { createHash } = await import('node:crypto');
     await exec('UPDATE parent_links SET approvers = array_append(approvers, $2), move_code=NULL, move_code_until=NULL WHERE id=$1', [l.id, createHash('sha256').update(existing).digest('hex')]);
-  } else keepSecret(res, await addApprover(l));
-  res.json({ ok: true });
+  } else secret = await addApprover(l);
+  if (secret) keepSecret(res, secret);
+  res.json({ ok: true, secret });
 });
 /** An approving device makes a code for the parent's other device. */
 publicRoutes.post('/:token/approver-code', async (req, res) => {

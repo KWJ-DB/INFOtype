@@ -2705,7 +2705,9 @@ test('관리형: homework in order, each planned time checked (X kept), the day\
   const late = new Date(`${today}T12:00:00+09:00`).getTime();
   assert.equal(await checkSlots(userId, late), 1);
   let checks = (await c.get(`/api/tasks/checks?from=${today}&to=${today}`)).data;
-  assert.deepEqual(checks.map((x) => `${x.title}:${x.result}`).sort(), ['단어 시험:done', '단어 외우기:missed']);
+  assert.deepEqual(checks.map((x) => `${x.title}:${x.result}`).sort(), ['단어 시험:done', '단어 외우기:missed', '단어 외우기:moved']);
+  // the X stays at that time; the task itself goes on to the next day
+  assert.equal((await pool.query('SELECT due_date::text AS d, start_time FROM tasks WHERE id=$1', [A.id])).rows[0].d, addDays(today, 1));
   // left from yesterday: an X for yesterday and it moves to today (record of the move kept)
   const y = addDays(today, -1);
   const old = (await c.post('/api/tasks', { title: '수학 숙제', due_date: y })).data;
@@ -2724,7 +2726,7 @@ test('관리형: homework in order, each planned time checked (X kept), the day\
   const view = await new Client(base).get(`/api/parent-view/${link.token}`);
   assert.equal(view.status, 200);
   const day = view.data.days.find((d) => d.date === today);
-  assert.ok(day.tasks.some((t) => t.title === '단어 외우기' && t.status === 'late'));
+  assert.ok(day.tasks.some((t) => t.title === '단어 외우기' && (t.status === 'late' || t.status === 'missed')));
   // the whole picture: the coming week, each day's timetable, 반복 숙제 and fixed plans, what is coming up
   assert.equal(view.data.days.length, 14);
   assert.ok(view.data.days.every((d, i, l) => i === 0 || l[i - 1].date < d.date));

@@ -77,7 +77,9 @@ export async function notify(userId, to, msg) {
 export const sent = /** @type {any[]} */ ([]);
 
 /** Notices newer than `after` (at most a day back), oldest first. */
+// (created_at is compared to the millisecond: the page gets the time back in milliseconds, and with the database's
+// microseconds the last notice would come again and again)
 export async function noticesSince(/** @type {string} */ userId, /** @type {'student' | 'parents'} */ audience, /** @type {string | undefined} */ after) {
   const since = after && !Number.isNaN(Date.parse(after)) ? new Date(Math.max(Date.parse(after), Date.now() - 86400e3)) : new Date(Date.now() - 86400e3);
-  return many(`SELECT id, title, body, url, created_at FROM notices WHERE user_id=$1 AND audience=$2 AND created_at > $3 ORDER BY created_at LIMIT 20`, [userId, audience, since]);
+  return many(`SELECT id, title, body, url, created_at FROM notices WHERE user_id=$1 AND audience=$2 AND date_trunc('milliseconds', created_at) > $3 ORDER BY created_at LIMIT 20`, [userId, audience, since]);
 }

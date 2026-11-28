@@ -33,8 +33,12 @@ const dayLabel = (d: string, today: string) => {
 };
 const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
+const SECRET_KEY = 'infotype.pa';
+const secret = () => { try { return localStorage.getItem(SECRET_KEY) ?? ''; } catch { return ''; } };
 async function call<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const s = secret();
+  const headers: Record<string, string> = s ? { 'x-parent-approver': s } : {};
+  const r = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data?.error ?? data?.message ?? '불러오지 못했어요.');
   return data as T;
@@ -79,7 +83,11 @@ export default function Parent({ token }: { token: string }) {
   const loadNotices = useMemo(() => (after: string) => call<Notice[]>(`/api/parent-view/${token}/notices?after=${encodeURIComponent(after)}`).then((l) => { if (l.length) void q.refetch(); return l; }), [token]); // eslint-disable-line react-hooks/exhaustive-deps
   async function claim(withCode?: string) {
     setMsg(null);
-    try { await call(`/api/parent-view/${token}/approver`, withCode ? { code: withCode } : {}); setCode(''); await q.refetch(); } catch (e) { setMsg((e as Error).message); }
+    try {
+      const r = await call<{ secret?: string }>(`/api/parent-view/${token}/approver`, withCode ? { code: withCode } : {});
+      if (r.secret) { try { localStorage.setItem(SECRET_KEY, r.secret); } catch { /* storage off: the cookie still works */ } }
+      setCode(''); await q.refetch();
+    } catch (e) { setMsg((e as Error).message); }
   }
   async function verdict(id: string, approve: boolean) {
     setBusy(id);

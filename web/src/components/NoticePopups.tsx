@@ -18,10 +18,14 @@ export function NoticePopups({ load, storeKey, onOpen }: { load: (after: string)
     let stop = false;
     const tick = async () => {
       if (document.visibilityState !== 'visible') return;
-      const list = await load(cursor.current).catch(() => [] as Notice[]);
+      const got = await load(cursor.current).catch(() => [] as Notice[]);
+      // each notice pops up once, whatever the clock says
+      let seen: string[] = [];
+      try { seen = JSON.parse(localStorage.getItem(`${storeKey}.seen`) || '[]'); } catch { seen = []; }
+      const list = got.filter((n) => !seen.includes(n.id));
+      if (got.length) { cursor.current = got[got.length - 1].created_at; try { localStorage.setItem(storeKey, cursor.current); } catch { /* storage off */ } }
+      try { localStorage.setItem(`${storeKey}.seen`, JSON.stringify([...seen, ...list.map((n) => n.id)].slice(-200))); } catch { /* storage off */ }
       if (stop || !list.length) return;
-      cursor.current = list[list.length - 1].created_at;
-      try { localStorage.setItem(storeKey, cursor.current); } catch { /* storage off */ }
       setShown((s) => [...s, ...list].slice(-3));
       for (const n of list) window.setTimeout(() => setShown((s) => s.filter((x) => x.id !== n.id)), 9000);
     };
