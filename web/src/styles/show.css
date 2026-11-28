@@ -4054,3 +4054,25 @@ html body .study-summary .study-figs b { font-size: 20px !important; }
 .routine-time { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--bg); font-size: 14px; }
 .routine-time span { min-width: 0; }
 .routine-time select { flex: none; border: 0; background: transparent; font: inherit; font-weight: 700; color: var(--blue); }
+
+/* 학부모 홈: 할 일 */
+.pv-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pv-tl li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 12px; border-radius: 14px; background: var(--bg); }
+.pv-tl__time { display: grid; font-size: 16px; font-weight: 700; line-height: 1.2; }
+.pv-tl__time small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.pv-tl__what { display: grid; gap: 3px; min-width: 0; }
+.pv-tl__what b { font-size: 16.5px; font-weight: 600; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.pv-tl__what small { font-size: 13.5px; color: var(--muted); }
+.pv-tl__s { display: inline-flex; align-items: center; gap: 3px; padding: 6px 10px; border-radius: 999px; font-size: 14px; font-weight: 700; white-space: nowrap; background: var(--surface); color: var(--muted); }
+.pv-tl__s svg { width: 16px; height: 16px; }
+.pv-tl .is-done .pv-tl__s { background: var(--blue); color: #fff; }
+.pv-tl .is-done .pv-tl__what b { color: var(--ink-2); }
+.pv-tl .is-missed { background: color-mix(in srgb, var(--danger) 8%, var(--bg)); }
+.pv-tl .is-missed .pv-tl__s { background: var(--danger); color: #fff; }
+.pv-tl .is-late .pv-tl__s { background: #f08c2e; color: #fff; }
+.pv-tl .is-now { box-shadow: inset 0 0 0 2px var(--blue); }
+.pv-tl .is-now .pv-tl__s { background: var(--blue-soft); color: var(--blue); }
+.pv-seg { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+.pv-seg.pv-seg--sm { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.pv-skel { min-height: 60vh; border-radius: 18px; background: linear-gradient(90deg, var(--line) 0%, color-mix(in srgb, var(--line) 50%, transparent) 50%, var(--line) 100%); background-size: 200% 100%; animation: pvShine 1.2s linear infinite; }
+@keyframes pvShine { to { background-position: -200% 0; } }

@@ -15,6 +15,7 @@ import { getUser, userSettings } from '../lib/accounts.js';
 import { notify, subscribe, unsubscribe, vapid } from '../lib/push.js';
 import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
 import { busyForRange } from './schedule.js';
+import { academicEvents } from './school.js';
 import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
@@ -164,12 +165,15 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
       .map((/** @type {any} */ b) => ({ start: hm(b.start % 1440), end: hm(b.end % 1440), title: b.kind === 'lesson' && b.period ? b.title : String(b.title || ''), period: b.kind === 'lesson' ? b.period ?? null : null, group: groupOf(b), changed: Boolean(b.changed), meal: b.kind === 'meal' || b.kind === 'lunch' }))
       .sort((/** @type {any} */ a, /** @type {any} */ b) => a.start.localeCompare(b.start));
-    /** @type {any} */ (day).managed = await managedDay(userId, day.date, { blocks: s?.blocks ?? [], settings });
+    /** @type {any} */ (day).managed = [];
     /** @type {any} */ (day).cafe = /** @type {any[]} */ (day.visits).reduce((/** @type {number} */ a, /** @type {any} */ v) => a + Number(v.minutes || 0), 0);
     /** @type {any} */ (day).allDay = (s?.allDay ?? [])
       .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && !b.holiday && b.category !== '휴강' && !/방학/.test(String(b.title || '')))
       .map((/** @type {any} */ b) => ({ title: String(b.title || ''), group: groupOf(b) }));
   }
+  // every day's 관리 교시 at once
+  const mgs = await Promise.all(out.map((day) => managedDay(userId, day.date, { blocks: sched.days.find((/** @type {any} */ x) => x.date === day.date)?.blocks ?? [], settings }).catch(() => [])));
+  out.forEach((day, i) => { /** @type {any} */ (day).managed = mgs[i]; });
   const [assess, routines, recurring, vocab] = await Promise.all([
     many(`SELECT kind, title, subject, deadline::text AS deadline, status FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 60)]),
     many(`SELECT title, weekdays, duration_minutes FROM task_routines WHERE user_id=$1 ORDER BY created_at`, [userId]),
@@ -179,10 +183,9 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   ]);
   // exams from the school calendar (지필고사, 모의고사 …) in the next two months
   const exams = [];
-  const later = await busyForRange(userId, addDays(today, 8), addDays(today, 60), { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) }));
-  for (const d of [...sched.days.filter((/** @type {any} */ x) => x.date >= today), ...later.days]) {
-    for (const b of d.allDay ?? []) if (b.kind === 'academic' && !b.holiday && /고사|시험|평가/.test(String(b.title))) exams.push({ date: d.date, title: String(b.title) });
-  }
+  // straight from the school calendar (not the whole timetable of two months: that made the page slow to open)
+  const later = await academicEvents(userId, today, addDays(today, 60)).catch(() => /** @type {any[]} */ ([]));
+  for (const e of later) if (!e.holiday && /고사|시험|평가/.test(String(e.title))) exams.push({ date: String(e.date), title: String(e.title) });
   const upcoming = [
     ...assess.map((a) => ({ date: a.deadline, title: a.subject && !String(a.title).includes(a.subject) ? `${a.subject} ${a.title}` : a.title, kind: a.kind === 'exam' ? 'exam' : a.kind === 'performance' ? 'performance' : 'other', done: a.status === 'submitted' })),
     ...exams.filter((e, i) => exams.findIndex((x) => x.title === e.title && x.date === e.date) === i).map((e) => ({ ...e, kind: /수능|모의|학력평가/.test(e.title) ? 'national' : 'exam', done: false })),

@@ -19,7 +19,7 @@ type View = {
   vocab: { title: string; total: number; mastered: number; learning: number }[];
   managed: { times: [string, string][]; days: Record<string, number[]> } | null;
 };
-type Tab = 'day' | 'week' | 'plan';
+type Tab = 'day' | 'time' | 'week' | 'plan';
 const GROUP: Record<Group, string> = { school: '학교', academy: '학원', home: '집' };
 const KIND: Record<Upcoming['kind'], string> = { exam: '지필고사', performance: '수행평가', national: '국가시험', other: '일정' };
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -158,13 +158,12 @@ export default function Parent({ token }: { token: string }) {
       )}
 
       <div className="pv-seg" role="tablist">
-        {([['day', '하루'], ['week', '일주일'], ['plan', '계획']] as const).map(([k, l]) => (
+        {([['day', '할 일'], ['time', '시간표'], ['week', '일주일'], ['plan', '계획']] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
 
-      {tab === 'day' && <>
-        <nav className="pv-days" aria-label="날짜" ref={strip}>
+      {(tab === 'day' || tab === 'time') && <nav className="pv-days" aria-label="날짜" ref={strip}>
           {v.days.map((d) => {
             const l = dayLabel(d.date, v.today);
             const ahead = d.date > v.today;
@@ -175,22 +174,27 @@ export default function Parent({ token }: { token: string }) {
               </button>
             );
           })}
-        </nav>
+        </nav>}
 
-        {day.date <= v.today && (() => {
-          const counted = day.managed.filter((p) => p.status === 'done' || p.status === 'missed' || p.status === 'now');
-          const ok = counted.filter((p) => p.status === 'done').length;
-          const bad = counted.filter((p) => p.status === 'missed').length;
-          return (
-            <section className="pv-stats">
-              {day.managed.length > 0 && <div className={bad ? 'is-x' : ''}><b>{ok}<small>/{counted.length}</small></b><span>관리 교시</span></div>}
-              <div><b><Dur m={day.studied} /></b><span>공부</span></div>
-              <div><b><Dur m={day.cafe} /></b><span>스카</span></div>
-              <div className={day.missed ? 'is-x' : ''}><b>{day.done}<small>/{day.tasks.length}</small></b><span>할 일</span></div>
-            </section>
-          );
-        })()}
+      {tab === 'day' && <>
+        {day.date <= v.today && (
+          <section className="pv-stats">
+            <div><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
+            <div className={day.missed ? 'is-x' : ''}><b>{day.missed}</b><span>안 함</span></div>
+            <div><b><Dur m={day.studied} /></b><span>공부</span></div>
+          </section>
+        )}
+        <TaskList day={day} today={v.today} />
+        <section className="pv-card">
+          <h2><MessageCircle /> 한마디</h2>
+          <form className="pv-code" onSubmit={(e) => { e.preventDefault(); void sendWord(); }}>
+            <input className="input" value={word} onChange={(e) => setWord(e.target.value)} maxLength={300} placeholder="한마디" aria-label="한마디" />
+            <button className="btn btn-primary" disabled={!word.trim()} aria-label="보내기">{sentWord ? <Check size={18} /> : <Send size={18} />}</button>
+          </form>
+        </section>
+      </>}
 
+      {tab === 'time' && <>
         <section className="pv-card">
           <h2><CalendarDays /> 하루 일정</h2>
           <Agenda day={day} today={v.today} />
@@ -232,13 +236,6 @@ export default function Parent({ token }: { token: string }) {
           </section>
         )}
 
-        <section className="pv-card">
-          <h2><MessageCircle /> 한마디</h2>
-          <form className="pv-code" onSubmit={(e) => { e.preventDefault(); void sendWord(); }}>
-            <input className="input" value={word} onChange={(e) => setWord(e.target.value)} maxLength={300} placeholder="한마디" aria-label="한마디" />
-            <button className="btn btn-primary" disabled={!word.trim()} aria-label="보내기">{sentWord ? <Check size={18} /> : <Send size={18} />}</button>
-          </form>
-        </section>
       </>}
 
       {tab === 'week' && <>
@@ -423,5 +420,34 @@ function WeekAgenda({ days, today }: { days: Day[]; today: string }) {
         );
       })}
     </div>
+  );
+}
+
+const TSTAT: Record<Row['status'], string> = { done: '완료', missed: '안 함', late: '늦게 완료', open: '예정' };
+/** The day's tasks, one per line, with whether each was done at its time. */
+function TaskList({ day, today }: { day: Day; today: string }) {
+  const nowM = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+  const m = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : -1);
+  const list = [...day.tasks].sort((a, b) => String(a.start ?? '99').localeCompare(String(b.start ?? '99')));
+  return (
+    <section className="pv-card">
+      <h2><Clock /> 할 일</h2>
+      {!list.length ? <p className="pv-none">할 일 없음</p> : (
+        <ul className="pv-tl">
+          {list.map((t, i) => {
+            const now = day.date === today && t.status === 'open' && t.start && m(t.start) <= nowM && nowM < m(t.end);
+            const label = now ? '지금' : TSTAT[t.status];
+            const sub = (t.status === 'missed' || t.status === 'late') && t.note ? `사유 · ${t.note}` : t.status !== 'open' && t.start ? `그 시간 공부 ${t.studied ?? 0}분` : '';
+            return (
+              <li key={i} className={`is-${now ? 'now' : t.status}`}>
+                <span className="pv-tl__time num">{t.start ?? '—'}{t.end ? <small>{t.end}</small> : null}</span>
+                <span className="pv-tl__what"><b>{t.title}</b>{sub && <small>{sub}</small>}</span>
+                <span className="pv-tl__s">{t.status === 'done' ? <Check /> : t.status === 'missed' || t.status === 'late' ? <X /> : null}{label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
