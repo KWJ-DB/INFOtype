@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Copy, Trash2 } from 'lucide-react';
+import { Bell, Copy, MonitorSmartphone, Trash2 } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { pushOn, studentPush } from '../lib/push';
@@ -79,7 +79,7 @@ export function SitePush() {
 }
 
 type Link = { id: string; name: string; token: string; devices: number; approvers: number };
-type Req = { id: string; summary: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'failed'; result: string; created_at: string };
+type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
 
 /** Plan changes waiting for (or decided by) a parent. */
 export function PlanRequests() {
@@ -87,7 +87,7 @@ export function PlanRequests() {
   const q = useQuery({ queryKey: ['plan-requests'], queryFn: () => get<Req[]>('/api/plan-requests'), refetchInterval: 30_000 });
   useEffect(() => { const on = () => void q.refetch(); window.addEventListener('infotype:plan-pending', on); return () => window.removeEventListener('infotype:plan-pending', on); }, [q]);
   if (!q.data?.length) return null;
-  const label = { pending: '승인 대기', approved: '승인됨', rejected: '거절됨', cancelled: '취소함', failed: '실패' } as const;
+  const label = { pending: '승인 대기', applied: '바뀜 · 학부모 확인 전', approved: '승인됨', rejected: '거절됨', cancelled: '취소함', failed: '실패', reverted: '학부모가 되돌림' } as const;
   return (
     <section className="panel">
       <div className="panel-head"><div><h2>계획 변경 요청</h2></div></div>
@@ -138,6 +138,18 @@ export function ParentLinks() {
           <button className="btn btn-primary">링크 만들기</button>
         </form>
       </div>
+    </section>
+  );
+}
+
+/** 키오스크: the iPad left on the study café desk. */
+export function KioskLink() {
+  return (
+    <section className="panel">
+      <a className="list-row" href="/kiosk" style={{ textDecoration: 'none', color: 'inherit' }}>
+        <MonitorSmartphone size={18} />
+        <div className="grow"><div className="title">키오스크</div></div>
+      </a>
     </section>
   );
 }

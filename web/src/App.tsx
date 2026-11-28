@@ -35,6 +35,7 @@ const Habits = lazyPage(() => import('./pages/Habits'));
 const Materials = lazyPage(() => import('./pages/Materials'));
 const HomeStation = lazyPage(() => import('./pages/HomeStation'), false);
 const HomeCamera = lazyPage(() => import('./pages/HomeCamera'), false);
+const Kiosk = lazyPage(() => import('./pages/Kiosk'), false);
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const OmrPrint = lazyPage(() => import('./pages/OmrPrint'), false);
 const Schedule = lazyPage(() => import('./pages/Schedule'));
@@ -211,6 +212,18 @@ export function App() {
         <QrStepUpHost />
         <Suspense fallback={<PageFallback />}>
           <HomeStation />
+        </Suspense>
+      </SessionProvider>
+    );
+  }
+
+  // 키오스크: the iPad on the study café desk (signed in on this visit like any other; no navigation)
+  if (window.location.pathname === '/kiosk') {
+    return (
+      <SessionProvider me={me}>
+        <QrStepUpHost />
+        <Suspense fallback={<PageFallback />}>
+          <Kiosk />
         </Suspense>
       </SessionProvider>
     );

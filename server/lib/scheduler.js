@@ -57,7 +57,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, after_ids?: string[] | null }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }> }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
@@ -96,7 +96,12 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   /** `after`: ignore free time before this minute (e.g. homework goes after school). */
   const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least, after = 0) => {
     for (const slot of slots[date] ?? []) {
-      const start = Math.ceil(Math.max(slot[0], after) / step) * step;
+      let start = Math.ceil(Math.max(slot[0], after) / step) * step;
+      // 관리형: what fits in one period does not straddle a break (it starts after it instead); longer work runs through
+      if (opts.breaks?.[date] && want <= (opts.periodLen || 50)) {
+        const br = opts.breaks[date].find(([a, b]) => start < b && start + Math.min(want, slot[1] - start) > a);
+        if (br) start = Math.max(start, br[1]);
+      }
       const room = Math.floor((slot[1] - start) / step) * step;
       if (room >= least) {
         const len = Math.min(want, room);

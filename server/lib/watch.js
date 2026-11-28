@@ -123,4 +123,7 @@ export async function watchUser(/** @type {string} */ userId, now = Date.now()) 
   await rollOver(userId);
   await noticeStarts(userId, now);
   await checkSlots(userId, now);
+  const { checkManaged, dailyReport } = await import('./managed.js');
+  await checkManaged(userId, now);
+  await dailyReport(userId, now);
 }

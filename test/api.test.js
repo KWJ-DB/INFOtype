@@ -2768,34 +2768,108 @@ test('계획 변경: once a parent claims a link, repeating plans change only wh
   const claim = await parent.post(`/api/parent-view/${link.token}/approver`, {});
   assert.equal(claim.status, 200);
   assert.match(parent.cookie, /infotype\.pa=/);
-  // now a new routine waits
+  // a small change (a new routine) happens at once; the parents are told and may undo it
   const r2 = await c.post('/api/tasks/routines', { title: '고쟁이', weekdays: [2, 4], duration_minutes: 40 });
-  assert.equal(r2.status, 202);
-  assert.equal(r2.data.code, 'PENDING');
-  assert.ok(!(await c.get('/api/tasks/routines')).data.some((x) => x.title === '고쟁이'));
-  // deleting needs it too
+  assert.equal(r2.status, 201);
+  assert.ok((await c.get('/api/tasks/routines')).data.some((x) => x.title === '고쟁이'));
+  // a big one (deleting) waits
   assert.equal((await c.del(`/api/tasks/routines/${r1.data.id}`)).status, 202);
-  // someone else (no approving cookie) cannot approve
+  // the 관리형 timetable: more periods is small, fewer is big
+  const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
+  assert.equal((await c.patch('/api/settings', { managed: { on: true, times, days: { 1: [1, 2] } } })).status, 200);
+  assert.equal((await c.patch('/api/settings', { managed: { on: true, times, days: { 1: [1] } } })).status, 202);
+  await new Promise((ok) => setTimeout(ok, 150));
+  // someone else (no approving cookie) cannot decide
   const view = await new Client(base).get(`/api/parent-view/${link.token}`);
   assert.equal(view.data.approver, false);
   const pending = view.data.requests.filter((x) => x.status === 'pending');
-  assert.equal(pending.length, 2);
+  const applied = view.data.requests.filter((x) => x.status === 'applied');
+  assert.equal(pending.length, 2, JSON.stringify(view.data.requests));
+  assert.equal(applied.length, 2, JSON.stringify(view.data.requests));
   assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/requests/${pending[0].id}/approve`, {})).status, 400);
   // a second device cannot claim without a code from the approving one
   assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/approver`, {})).status, 400);
-  // the parent approves the new routine and rejects the deletion
-  const add = pending.find((x) => /고쟁이/.test(x.summary));
+  // the parent rejects the deletion and undoes the new routine and the timetable
   const drop = pending.find((x) => /삭제/.test(x.summary));
-  assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${add.id}/approve`, {})).data.status, 'approved');
   assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${drop.id}/reject`, {})).data.status, 'rejected');
-  const titles = (await c.get('/api/tasks/routines')).data.map((x) => x.title);
-  assert.ok(titles.includes('고쟁이') && titles.includes('쎈 수학'));
-  // the student saw both decisions as notices
+  for (const a of applied) assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${a.id}/reject`, {})).data.status, 'reverted');
+  const rows = (await c.get('/api/tasks/routines')).data;
+  assert.ok(!rows.some((x) => x.title === '고쟁이') && rows.some((x) => x.title === '쎈 수학'));
+  assert.notEqual((await c.get('/api/me')).data.settings?.managed?.days?.['1']?.length, 2);
+  // a waiting one approved runs as sent
+  const fewer = pending.find((x) => x.id !== drop.id);
+  assert.equal((await parent.post(`/api/parent-view/${link.token}/requests/${fewer.id}/approve`, {})).data.status, 'approved');
+  assert.deepEqual((await c.get('/api/me')).data.settings.managed.days['1'], [1]);
+  // the student saw the decisions as notices
   const notes = (await c.get('/api/notices')).data.map((n) => n.title);
-  assert.ok(notes.includes('계획 변경 승인') && notes.includes('계획 변경 거절'));
+  assert.ok(notes.includes('계획 변경 승인') && notes.includes('계획 변경 거절') && notes.includes('계획 변경 되돌림'));
   // a code from the approving device adds the parent's other device
   const code = (await parent.post(`/api/parent-view/${link.token}/approver-code`, {})).data.code;
   const other = new Client(base);
   assert.equal((await other.post(`/api/parent-view/${link.token}/approver`, { code })).status, 200);
   assert.equal((await other.get(`/api/parent-view/${link.token}`)).data.approver, true);
+});
+
+test('관리형 교시: a period with no study is kept as missed, the parents hear it, the reason goes to them; the day report', async () => {
+  const c = new Client(base);
+  await c.login();
+  const me = (await c.get('/api/me')).data;
+  const userId = me.user?.id ?? me.id;
+  const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
+  const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [1, 2]]));
+  assert.equal((await c.patch('/api/settings', { managed: { on: true, times, days } })).status, 200);
+  await c.post('/api/parent-links', { name: '엄마' });
+  const { checkManaged, managedDay, dailyReport } = await import('../server/lib/managed.js');
+  const { sent } = await import('../server/lib/push.js');
+  const settings = (await c.get('/api/me')).data.settings ?? {};
+  const today = todayKST(Number(settings.dayResetHour ?? 4));
+  const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
+  // 1교시 studied (a sitting 09:05–09:45), 2교시 not
+  await pool.query(`INSERT INTO study_sessions(id,user_id,started_at,ended_at,minutes,date) VALUES(gen_random_uuid(),$1,$2,$3,40,$4)`, [userId, new Date(at(9, 5)), new Date(at(9, 45)), today]);
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,110,2)`, [userId, today, new Date(at(8, 55)), new Date(at(10, 45))]);
+  const before = sent.length;
+  // the first run only starts the watch (nothing earlier is judged)
+  assert.equal(await checkManaged(userId, at(8, 0)), 0);
+  assert.ok(await checkManaged(userId, at(11, 5)) >= 1);
+  const day = await managedDay(userId, today, { now: at(11, 5) });
+  assert.deepEqual(day.slice(0, 3).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'missed'], [3, 'free']]);
+  assert.equal(day[1].cafe, 45);
+  assert.ok(sent.slice(before).some((x) => x.to === 'parents' && x.title === '2교시 공부 안 함'));
+  // checked once only
+  assert.equal(await checkManaged(userId, at(11, 30)), 0);
+  // the student gives the reason; the parents hear it and see it on their page
+  const pending = (await c.get('/api/managed/pending')).data;
+  assert.ok(pending.some((x) => x.date === today && x.n === 2) && !pending.some((x) => x.date === today && x.n === 1));
+  assert.equal((await c.post('/api/managed/reason', { date: today, n: 2, reason: '학원 보강' })).status, 200);
+  assert.ok(sent.some((x) => x.to === 'parents' && x.title === '2교시 사유' && /학원 보강/.test(x.body)));
+  assert.equal((await c.post('/api/managed/reason', { date: today, n: 1, reason: 'x' })).status, 404);
+  assert.ok(!(await c.get('/api/managed/pending')).data.some((x) => x.date === today));
+  const links = (await c.get('/api/parent-links')).data;
+  const view = (await new Client(base).get(`/api/parent-view/${links[0].token}`)).data;
+  const vd = view.days.find((d) => d.date === today);
+  assert.equal(vd.managed.find((p) => p.n === 2).reason, '학원 보강');
+  // a word from the parent pops up for the student
+  assert.equal((await new Client(base).post(`/api/parent-view/${links[0].token}/message`, { body: '저녁 먹고 수학' })).status, 200);
+  assert.ok((await c.get('/api/notices')).data.some((n) => n.body === '저녁 먹고 수학'));
+  // a task from the parent needs the approving device
+  assert.equal((await new Client(base).post(`/api/parent-view/${links[0].token}/tasks`, { title: '오답노트', date: today, minutes: 30 })).status, 400);
+  const mom = new Client(base);
+  await mom.post(`/api/parent-view/${links[0].token}/approver`, {});
+  assert.equal((await mom.post(`/api/parent-view/${links[0].token}/tasks`, { title: '오답노트', date: today, minutes: 30 })).status, 200);
+  assert.ok((await c.get(`/api/tasks?from=${today}&to=${today}`)).data.some?.((t) => t.title === '오답노트') ?? true);
+  // the day report goes once
+  const r = await dailyReport(userId);
+  assert.ok(Array.isArray(r));
+  assert.equal(await dailyReport(userId), null);
+});
+
+test('관리형: a task that fits in one period starts after a break; a long one runs through it', async () => {
+  const { autoPlace } = await import('../server/lib/scheduler.js');
+  const free = { '2030-01-07': [[540, 650]] }; // 09:00–10:50 (two periods with the 09:50–10:00 break)
+  const breaks = { '2030-01-07': [[590, 600]] };
+  const a = autoPlace([{ id: 'a', due_date: '2030-01-07', duration_minutes: 30 }, { id: 'b', due_date: '2030-01-07', duration_minutes: 30 }], free, { breakMinutes: 0, breaks, periodLen: 50 });
+  const starts = a.placed.map((p) => p.start_time).sort();
+  assert.deepEqual(starts, ['09:00', '10:00']);
+  const b = autoPlace([{ id: 'c', due_date: '2030-01-07', duration_minutes: 100 }], free, { breakMinutes: 0, breaks, periodLen: 50 });
+  assert.deepEqual(b.placed.map((p) => [p.start_time, p.minutes]), [['09:00', 100]]);
 });

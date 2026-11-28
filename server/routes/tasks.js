@@ -355,7 +355,7 @@ export async function autoPlaceTasks(userId, body) {
     params,
   );
   if (!tasks.length) return { placed: [], unplaced: [], remaining: {}, message: '시간을 정할 할 일이 없어요.' };
-  const { free, days } = await busyForRange(userId, from, to);
+  const { free, days, breaks } = await busyForRange(userId, from, to);
   // End of each day's classes (homework is placed after it when it can be).
   /** @type {Record<string, number>} */
   const afterByDate = {};
@@ -377,7 +377,10 @@ export async function autoPlaceTasks(userId, body) {
       doneBy[p.id] = { date: p.d, end: h * 60 + m + Number(p.duration_minutes || 0) };
     }
   }
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: 15, notBefore, afterByDate, doneBy });
+  // 관리형: the periods' own breaks (and travel time around other plans) are the rest; tasks run on from one to the next
+  const managedOn = Boolean(settings.managed?.on);
+  const periodLen = managedOn ? Math.max(20, ...(settings.managed.times ?? []).map((/** @type {[string, string]} */ [a, b]) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))))) : 0;
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 0 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen });
   // Sittings of one task that ended up back to back on the same day are one sitting.
   {
     const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));

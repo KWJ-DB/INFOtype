@@ -16,6 +16,7 @@ import { CommandPalette } from './CommandPalette';
 import { StudyTimerBar } from './StudyTimer';
 import { PageIcon } from './PageIcon';
 import { NoticePopups, type Notice } from './NoticePopups';
+import { ReasonPrompt } from './ReasonPrompt';
 import { get as apiGet } from '../lib/api';
 
 const loadNotices = (after: string) => apiGet<Notice[]>(`/api/notices?after=${encodeURIComponent(after)}`);
@@ -178,6 +179,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`shell${location.pathname.startsWith('/planner') ? ' is-planner' : ''}`}>
+      <ReasonPrompt />
       <NoticePopups load={loadNotices} storeKey="infotype.notice-at" onOpen={(n) => { if (n.url) routerNav(n.url); }} />
       <aside className="sidebar" aria-label="주 메뉴">
         <Link to="/" className="brand brand-link" aria-label="INFOtype 홈으로">

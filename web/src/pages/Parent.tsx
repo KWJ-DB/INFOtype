@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, Repeat, ShieldCheck, X } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, MessageCircle, Repeat, Send, ShieldCheck, Timer, X } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 
 type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string };
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean };
-type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: [string, string][]; schedule: Block[]; allDay: { title: string; group: Group }[] };
+type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
+type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
+const PSTAT: Record<Period['status'], string> = { done: '공부함', missed: '안 함', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자유' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
-type Req = { id: string; summary: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'failed'; result: string; created_at: string };
+type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
 type View = {
   name: string; today: string; days: Day[]; viewer: string; key: string; approver: boolean; claimed: boolean; requests: Req[];
   upcoming: Upcoming[]; routines: { title: string; weekdays: number[]; minutes: number }[];
@@ -60,6 +62,20 @@ export default function Parent({ token }: { token: string }) {
   const [code, setCode] = useState('');
   const [shownCode, setShownCode] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [devices, setDevices] = useState(false);
+  const [word, setWord] = useState('');
+  const [sentWord, setSentWord] = useState(false);
+  const [give, setGive] = useState({ title: '', date: '', start_time: '', minutes: 50 });
+  async function sendWord() {
+    if (!word.trim()) return;
+    setMsg(null);
+    try { await call(`/api/parent-view/${token}/message`, { body: word.trim() }); setWord(''); setSentWord(true); setTimeout(() => setSentWord(false), 2500); } catch (e) { setMsg((e as Error).message); }
+  }
+  async function giveTask() {
+    if (!give.title.trim() || !v) return;
+    setMsg(null);
+    try { await call(`/api/parent-view/${token}/tasks`, { title: give.title.trim(), date: give.date || v.today, start_time: give.start_time || null, minutes: give.minutes }); setGive({ title: '', date: '', start_time: '', minutes: 50 }); setMsg('할 일을 보냈어요.'); await q.refetch(); } catch (e) { setMsg((e as Error).message); }
+  }
   const loadNotices = useMemo(() => (after: string) => call<Notice[]>(`/api/parent-view/${token}/notices?after=${encodeURIComponent(after)}`).then((l) => { if (l.length) void q.refetch(); return l; }), [token]); // eslint-disable-line react-hooks/exhaustive-deps
   async function claim(withCode?: string) {
     setMsg(null);
@@ -89,45 +105,55 @@ export default function Parent({ token }: { token: string }) {
     <div className="pv">
       <header className="pv-head">
         <div>
-          <h1>{v.name}</h1>
+          <h1>{v.name || '공부 확인'}</h1>
           <span>{now.top === '오늘' ? '오늘' : `${now.num} (${now.top})`}</span>
         </div>
-        <button className={`pv-bell${push ? ' is-on' : ''}`} onClick={() => void toggle()} aria-label={push ? '알림 끄기' : '알림 받기'}>
-          {push ? <Bell /> : <BellOff />}<span>{push ? '알림 켜짐' : '알림 받기'}</span>
-        </button>
+        <div className="pv-head__tools">
+          <button className={`pv-round${v.approver ? ' is-on' : ''}`} onClick={() => setDevices((x) => !x)} aria-label="승인 기기" aria-expanded={devices}><ShieldCheck /></button>
+          <button className={`pv-round${push ? ' is-on' : ''}`} onClick={() => void toggle()} aria-label={push ? '알림 끄기' : '알림 받기'}>{push ? <Bell /> : <BellOff />}</button>
+        </div>
       </header>
       {msg && <p className="pv-msg">{msg}</p>}
       <NoticePopups load={loadNotices} storeKey={`infotype.pnotice.${token}`} />
 
-      {(v.requests.some((r) => r.status === 'pending') || !v.claimed || v.approver) && (
+      {devices && (
         <section className="pv-card pv-approve">
-          <h2><ShieldCheck /> 계획 변경</h2>
-          {!v.approver && (!v.claimed ? (
+          <h2><ShieldCheck /> 승인 기기</h2>
+          {v.approver ? (
+            <>
+              <p className="pv-none">이 기기 승인 중</p>
+              {shownCode
+                ? <p className="pv-msg">다른 기기 코드 <b className="num">{shownCode}</b> · 10분</p>
+                : <button className="btn" onClick={async () => { try { setShownCode((await call<{ code: string }>(`/api/parent-view/${token}/approver-code`, {})).code); } catch (e) { setMsg((e as Error).message); } }}>다른 기기 추가</button>}
+            </>
+          ) : !v.claimed ? (
             <button className="btn btn-primary" onClick={() => void claim()}>이 기기에서 승인하기</button>
           ) : (
             <form className="pv-code" onSubmit={(e) => { e.preventDefault(); void claim(code); }}>
               <input className="input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="승인 기기의 코드 6자리" aria-label="코드" />
               <button className="btn" disabled={code.length !== 6}>등록</button>
             </form>
-          ))}
-          {v.requests.length ? (
-            <ul className="pv-reqs">
-              {v.requests.map((r) => (
-                <li key={r.id} className={`is-${r.status}`}>
-                  <span className="pv-req__t">{r.summary}{r.status === 'failed' && r.result ? <small>{r.result}</small> : null}</span>
-                  {r.status === 'pending' && v.approver ? (
-                    <span className="pv-req__go">
-                      <button className="btn btn-sm" disabled={busy === r.id} onClick={() => void verdict(r.id, false)}>거절</button>
-                      <button className="btn btn-sm btn-primary" disabled={busy === r.id} onClick={() => void verdict(r.id, true)}>승인</button>
-                    </span>
-                  ) : <span className="pv-req__s">{{ pending: '대기', approved: '승인', rejected: '거절', cancelled: '취소', failed: '실패' }[r.status]}</span>}
-                </li>
-              ))}
-            </ul>
-          ) : v.approver ? <p className="pv-none">요청 없음</p> : null}
-          {v.approver && (shownCode
-            ? <p className="pv-msg">다른 기기 코드 <b className="num">{shownCode}</b> · 10분</p>
-            : <button className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }} onClick={async () => { try { setShownCode((await call<{ code: string }>(`/api/parent-view/${token}/approver-code`, {})).code); } catch (e) { setMsg((e as Error).message); } }}>다른 기기 추가</button>)}
+          )}
+        </section>
+      )}
+
+      {v.requests.some((r) => r.status === 'pending' || r.status === 'applied') && (
+        <section className="pv-card pv-approve">
+          <h2><ShieldCheck /> 계획 변경</h2>
+          <ul className="pv-reqs">
+            {v.requests.filter((r) => r.status === 'pending' || r.status === 'applied').map((r) => (
+              <li key={r.id} className={`is-${r.status}`}>
+                <span className="pv-req__t">{r.summary}<small>{r.status === 'applied' ? '바뀜' : '승인 대기'}</small></span>
+                {v.approver ? (
+                  <span className="pv-req__go">
+                    <button className="btn btn-sm" disabled={busy === r.id} onClick={() => void verdict(r.id, false)}>{r.status === 'applied' ? '되돌리기' : '거절'}</button>
+                    <button className="btn btn-sm btn-primary" disabled={busy === r.id} onClick={() => void verdict(r.id, true)}>{r.status === 'applied' ? '확인' : '승인'}</button>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {!v.approver && !v.claimed && <button className="btn btn-primary" onClick={() => void claim()}>이 기기에서 승인하기</button>}
         </section>
       )}
 
@@ -151,11 +177,38 @@ export default function Parent({ token }: { token: string }) {
           })}
         </nav>
 
-        {day.date <= v.today && (
-          <section className="pv-stats">
-            <div><b>{day.done}</b><span>완료</span></div>
-            <div className={day.missed ? 'is-x' : ''}><b>{day.missed}</b><span>안 함</span></div>
-            <div><b>{dur(day.studied)}</b><span>공부</span></div>
+        {day.date <= v.today && (() => {
+          const counted = day.managed.filter((p) => p.status === 'done' || p.status === 'missed' || p.status === 'now');
+          const ok = counted.filter((p) => p.status === 'done').length;
+          const bad = counted.filter((p) => p.status === 'missed').length;
+          return (
+            <section className="pv-stats">
+              {day.managed.length > 0 && <div className={bad ? 'is-x' : ''}><b>{ok}<small>/{counted.length}</small></b><span>관리 교시</span></div>}
+              <div><b><Dur m={day.studied} /></b><span>공부</span></div>
+              <div><b><Dur m={day.cafe} /></b><span>스카</span></div>
+              <div className={day.missed ? 'is-x' : ''}><b>{day.done}<small>/{day.tasks.length}</small></b><span>할 일</span></div>
+            </section>
+          );
+        })()}
+
+        {day.managed.length > 0 && (
+          <section className="pv-card">
+            <h2><Timer /> 관리 시간</h2>
+            <ul className="pv-periods">
+              {day.managed.map((p) => (
+                <li key={p.n} className={`is-${p.status}`}>
+                  <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}–{p.end}</span></div>
+                  <div className="pv-period__m">
+                    {p.status === 'school' || p.status === 'away' ? <span>{p.note || '학교'}</span> : p.status === 'upcoming' || (p.status === 'free' && !p.studied && !p.cafe) ? null : <>
+                      <span className={p.studied ? 'is-on' : ''}>공부 <b className="num">{p.studied}분</b></span>
+                      <span className={p.cafe ? 'is-on' : ''}>스카 <b className="num">{p.cafe}분</b></span>
+                    </>}
+                  </div>
+                  <span className="pv-period__s">{PSTAT[p.status]}</span>
+                  {p.status === 'missed' && <p className={`pv-reason${p.reason ? '' : ' is-none'}`}>{p.reason ? <>사유 · {p.reason}</> : '사유 아직 없음'}</p>}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 
@@ -203,12 +256,13 @@ export default function Parent({ token }: { token: string }) {
           </section>
         )}
 
-        {day.managed.length > 0 && (
-          <section className="pv-card">
-            <h2>관리 시간</h2>
-            <div className="pv-slots">{day.managed.map(([s, e], i) => <span key={i}>{s}–{e}</span>)}</div>
-          </section>
-        )}
+        <section className="pv-card">
+          <h2><MessageCircle /> 한마디</h2>
+          <form className="pv-code" onSubmit={(e) => { e.preventDefault(); void sendWord(); }}>
+            <input className="input" value={word} onChange={(e) => setWord(e.target.value)} maxLength={300} placeholder="한마디" aria-label="한마디" />
+            <button className="btn btn-primary" disabled={!word.trim()} aria-label="보내기">{sentWord ? <Check size={18} /> : <Send size={18} />}</button>
+          </form>
+        </section>
       </>}
 
       {tab === 'week' && <>
@@ -241,6 +295,22 @@ export default function Parent({ token }: { token: string }) {
       </>}
 
       {tab === 'plan' && <>
+        {v.approver && (
+          <section className="pv-card">
+            <h2><ListPlus /> 할 일 주기</h2>
+            <form className="pv-give" onSubmit={(e) => { e.preventDefault(); void giveTask(); }}>
+              <input className="input" value={give.title} onChange={(e) => setGive({ ...give, title: e.target.value })} maxLength={80} placeholder="할 일" aria-label="할 일" />
+              <div className="pv-give__row">
+                <input className="input" type="date" value={give.date || v.today} min={v.today} onChange={(e) => setGive({ ...give, date: e.target.value })} aria-label="날짜" />
+                <input className="input" type="time" value={give.start_time} onChange={(e) => setGive({ ...give, start_time: e.target.value })} aria-label="시간" />
+                <select className="input" value={give.minutes} onChange={(e) => setGive({ ...give, minutes: Number(e.target.value) })} aria-label="걸리는 시간">
+                  {[20, 30, 50, 60, 90, 100, 120].map((m) => <option key={m} value={m}>{m}분</option>)}
+                </select>
+              </div>
+              <button className="btn btn-primary" disabled={!give.title.trim()}>보내기</button>
+            </form>
+          </section>
+        )}
         <section className="pv-card">
           <h2><Flag /> 다가오는 시험·평가</h2>
           {v.upcoming.length ? (
@@ -324,7 +394,7 @@ function ManagedGrid({ m }: { m: NonNullable<View['managed']> }) {
         <tbody>
           {m.times.map(([s], i) => (
             <tr key={i}>
-              <th className="num">{s}</th>
+              <th><b className="num">{i + 1}</b><span className="num">{s}</span></th>
               {WEEK.map((wd) => <td key={wd}><i className={(m.days[String(wd)] ?? []).includes(i + 1) ? 'is-on' : ''} /></td>)}
             </tr>
           ))}
@@ -332,4 +402,9 @@ function ManagedGrid({ m }: { m: NonNullable<View['managed']> }) {
       </table>
     </section>
   );
+}
+
+function Dur({ m }: { m: number }) {
+  if (m < 60) return <>{m}<small>분</small></>;
+  return <>{Math.floor(m / 60)}<small>시간</small>{m % 60 ? <>{m % 60}<small>분</small></> : null}</>;
 }

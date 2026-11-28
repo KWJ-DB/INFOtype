@@ -63,9 +63,62 @@ export async function summarize(/** @type {string} */ userId, /** @type {string}
   return `${method} ${path}`;
 }
 
+/** The tables a plan change touches (by path). */
+function tablesFor(/** @type {string} */ path) {
+  if (path.startsWith('/tasks/routines')) return ['task_routines'];
+  if (path.startsWith('/recurring-events')) return ['recurring_events'];
+  if (path.startsWith('/parent-links')) return ['parent_links'];
+  return [];
+}
+/** The student's rows of those tables, and the 관리형 timetable. */
+async function snapshot(/** @type {string} */ userId, /** @type {string} */ path) {
+  /** @type {Record<string, any[]>} */
+  const tables = {};
+  for (const t of tablesFor(path)) tables[t] = (await many(`SELECT to_jsonb(x) AS r FROM ${t} x WHERE user_id=$1`, [userId])).map((r) => r.r);
+  const managed = path === '/settings' ? (await one('SELECT settings_json->\'managed\' AS m FROM users WHERE id=$1', [userId]))?.m ?? null : undefined;
+  return { tables, managed };
+}
+/** What changed between two snapshots: each touched row as it was before (null: it is new). */
+function changes(/** @type {any} */ a, /** @type {any} */ b) {
+  /** @type {Record<string, { id: string, row: any }[]>} */
+  const tables = {};
+  for (const t of Object.keys(a.tables)) {
+    const before = new Map(a.tables[t].map((/** @type {any} */ r) => [r.id, r]));
+    const after = new Map(b.tables[t].map((/** @type {any} */ r) => [r.id, r]));
+    const list = [];
+    for (const [id, r] of before) if (!after.has(id) || JSON.stringify(after.get(id)) !== JSON.stringify(r)) list.push({ id, row: r });
+    for (const id of after.keys()) if (!before.has(id)) list.push({ id, row: null });
+    if (list.length) tables[t] = list;
+  }
+  const managedChanged = a.managed !== undefined && JSON.stringify(a.managed) !== JSON.stringify(b.managed);
+  return Object.keys(tables).length || managedChanged ? { tables, managed: managedChanged ? a.managed : undefined } : null;
+}
+
 /**
- * The gate, in front of the routes that change plans: with a parent's approval needed, the save is kept as a request
- * (202, code PENDING) instead of being done.
+ * A big change waits for a parent's approval: deleting a repeating plan or a 학부모 link, fewer days or less time
+ * for 반복 숙제, fewer 관리형 periods or turning it off. Anything else happens at once and the parents may undo it.
+ */
+export async function isMajor(/** @type {string} */ userId, /** @type {string} */ method, /** @type {string} */ path, /** @type {any} */ body) {
+  if (method === 'DELETE') return true;
+  if (path === '/settings') {
+    const cur = (await one('SELECT settings_json->\'managed\' AS m FROM users WHERE id=$1', [userId]))?.m;
+    const count = (/** @type {any} */ m) => Object.values(m?.days ?? {}).reduce((/** @type {number} */ a, /** @type {any} */ l) => a + (l?.length ?? 0), 0);
+    if (body?.managed?.on === false && cur?.on !== false) return true;
+    return Boolean(cur && count(body?.managed) < count(cur));
+  }
+  const m = /^\/tasks\/routines\/([0-9a-f-]{36})$/.exec(path);
+  if (m && method === 'PATCH') {
+    const r = await one('SELECT weekdays, duration_minutes FROM task_routines WHERE id=$1 AND user_id=$2', [m[1], userId]);
+    if (!r) return false;
+    if (Array.isArray(body?.weekdays) && r.weekdays.some((/** @type {number} */ d) => !body.weekdays.includes(d))) return true;
+    if (body?.duration_minutes != null && Number(body.duration_minutes) < Number(r.duration_minutes)) return true;
+  }
+  return false;
+}
+
+/**
+ * The gate, in front of the routes that change plans (once a parent has claimed a link): a big change is kept as a
+ * request (202, code PENDING); a small one happens and the parents are told, with a way to undo it.
  * @type {import('express').RequestHandler}
  */
 export async function planGate(req, res, next) {
@@ -74,11 +127,56 @@ export async function planGate(req, res, next) {
     const userId = req.session?.userId;
     if (!userId || !(await needsApproval(userId))) return next();
     const summary = await summarize(userId, req.method, req.path, req.body);
-    const id = uuid();
-    await exec('INSERT INTO plan_requests(id, user_id, method, path, body, summary) VALUES($1,$2,$3,$4,$5,$6)', [id, userId, req.method, req.path, JSON.stringify(req.body ?? {}), summary]);
-    await notify(userId, 'parents', { title: '계획 변경 승인 요청', body: summary, tag: `plan-${id}` });
-    res.status(202).json({ pending: true, id, summary, code: 'PENDING', error: '학부모 승인을 기다려요. 승인되면 바뀌어요.' });
+    if (await isMajor(userId, req.method, req.path, req.body)) {
+      const id = uuid();
+      await exec('INSERT INTO plan_requests(id, user_id, method, path, body, summary) VALUES($1,$2,$3,$4,$5,$6)', [id, userId, req.method, req.path, JSON.stringify(req.body ?? {}), summary]);
+      await notify(userId, 'parents', { title: '계획 변경 승인 요청', body: summary, tag: `plan-${id}` });
+      return void res.status(202).json({ pending: true, id, summary, code: 'PENDING', error: '학부모 승인을 기다려요. 승인되면 바뀌어요.' });
+    }
+    const before = await snapshot(userId, req.path);
+    const { method, path } = req;
+    const body = req.body;
+    res.on('finish', () => {
+      if (res.statusCode >= 400) return;
+      void (async () => {
+        const diff = changes(before, await snapshot(userId, path));
+        if (!diff) return;
+        const id = uuid();
+        await exec(`INSERT INTO plan_requests(id, user_id, method, path, body, summary, status, before) VALUES($1,$2,$3,$4,$5,$6,'applied',$7)`, [id, userId, method, path, JSON.stringify(body ?? {}), summary, JSON.stringify(diff)]);
+        await notify(userId, 'parents', { title: '계획 바뀜', body: summary, tag: `plan-${id}` });
+      })().catch(() => undefined);
+    });
+    next();
   } catch (e) { next(e); }
+}
+
+/** Columns of a table (for putting a row back as it was). */
+/** @type {Map<string, string[]>} */
+const columns = new Map();
+async function colsOf(/** @type {string} */ t) {
+  if (!columns.has(t)) columns.set(t, (await many(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position`, [t])).map((r) => r.column_name));
+  return /** @type {string[]} */ (columns.get(t));
+}
+/** Undo a change that happened: each touched row back as it was (a new one removed). */
+async function revert(/** @type {any} */ r) {
+  const d = r.before ?? {};
+  for (const [t, list] of Object.entries(d.tables ?? {})) {
+    if (!['task_routines', 'recurring_events', 'parent_links'].includes(t)) continue;
+    const cols = (await colsOf(t)).map((c) => `"${c}"`).join(',');
+    for (const { id, row } of /** @type {any[]} */ (list)) {
+      if (!row) {
+        if (t === 'task_routines') await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed`, [r.user_id, id]);
+        await exec(`DELETE FROM ${t} WHERE id=$1 AND user_id=$2`, [id, r.user_id]);
+      } else if (await one(`SELECT 1 FROM ${t} WHERE id=$1 AND user_id=$2`, [id, r.user_id])) {
+        await exec(`UPDATE ${t} SET (${cols}) = (SELECT ${cols} FROM jsonb_populate_record(NULL::${t}, $1)) WHERE id=$2 AND user_id=$3`, [JSON.stringify(row), id, r.user_id]);
+      } else {
+        await exec(`INSERT INTO ${t} (${cols}) SELECT ${cols} FROM jsonb_populate_record(NULL::${t}, $1)`, [JSON.stringify(row)]);
+      }
+    }
+  }
+  if ('managed' in d && d.managed !== undefined) {
+    await exec(`UPDATE users SET settings_json = CASE WHEN $2::jsonb IS NULL THEN settings_json - 'managed' ELSE jsonb_set(settings_json, '{managed}', $2::jsonb) END WHERE id=$1`, [r.user_id, d.managed == null ? null : JSON.stringify(d.managed)]);
+  }
 }
 
 /** @type {Router | null} */
@@ -113,10 +211,23 @@ function replay(/** @type {any} */ reqRow) {
   });
 }
 
-/** A parent decides. Approving runs the change; the student hears either way. */
+/** A parent decides. Approving runs a waiting change; rejecting one that already happened undoes it. The student hears either way. */
 export async function decide(/** @type {any} */ link, /** @type {string} */ requestId, /** @type {boolean} */ approve) {
-  const r = await one(`SELECT * FROM plan_requests WHERE id=$1 AND user_id=$2 AND status='pending'`, [requestId, link.user_id]);
+  const r = await one(`SELECT * FROM plan_requests WHERE id=$1 AND user_id=$2 AND status IN ('pending','applied')`, [requestId, link.user_id]);
   if (!r) return null;
+  if (r.status === 'applied') {
+    if (approve) {
+      await exec(`UPDATE plan_requests SET status='approved', decided_by=$2, decided_at=now() WHERE id=$1`, [r.id, link.id]);
+      return { status: 'approved' };
+    }
+    try { await revert(r); } catch (e) {
+      await exec(`UPDATE plan_requests SET result=$2 WHERE id=$1`, [r.id, String(/** @type {Error} */ (e).message)]);
+      return { status: 'failed', error: '되돌리지 못했어요.' };
+    }
+    await exec(`UPDATE plan_requests SET status='reverted', decided_by=$2, decided_at=now() WHERE id=$1`, [r.id, link.id]);
+    await notify(link.user_id, 'student', { title: '계획 변경 되돌림', body: r.summary, tag: `plan-${r.id}` });
+    return { status: 'reverted' };
+  }
   if (!approve) {
     await exec(`UPDATE plan_requests SET status='rejected', decided_by=$2, decided_at=now() WHERE id=$1`, [r.id, link.id]);
     await notify(link.user_id, 'student', { title: '계획 변경 거절', body: r.summary, tag: `plan-${r.id}` });

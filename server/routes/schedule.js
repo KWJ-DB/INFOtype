@@ -271,6 +271,20 @@ export function managedFor(/** @type {any} */ managed, /** @type {number} */ wd)
   const picks = (managed?.days?.[wd] ?? managed?.days?.[String(wd)] ?? []).map(Number);
   return picks.map((/** @type {number} */ n) => managed.times[n - 1]).filter(Boolean).map((/** @type {[string, string]} */ t) => interval(t[0], t[1]));
 }
+/**
+ * 관리형 periods joined where only a short break (≤ 20 minutes) lies between them, so a long task can run through
+ * the break; the breaks inside are returned too (a task that fits in one period does not straddle one).
+ */
+export function managedWindows(/** @type {any} */ managed, /** @type {number} */ wd) {
+  const p = managedFor(managed, wd).sort((a, b) => a[0] - b[0]);
+  /** @type {[number, number][]} */ const windows = [];
+  /** @type {[number, number][]} */ const breaks = [];
+  for (const [a, b] of p) {
+    const last = windows[windows.length - 1];
+    if (last && a - last[1] <= 20) { if (a > last[1]) breaks.push([last[1], a]); last[1] = Math.max(last[1], b); } else windows.push([a, b]);
+  }
+  return { windows, breaks };
+}
 /** Where two sets of ranges overlap. */
 export function intersect(/** @type {[number, number][]} */ a, /** @type {[number, number][]} */ b) {
   /** @type {[number, number][]} */
@@ -325,6 +339,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
   const managedEnd = managedOn ? Math.max(...settings.managed.times.map((/** @type {[string, string]} */ t) => interval(t[0], t[1])[1])) : 0;
   /** @type {Record<string, [number, number][]>} */
   const free = {};
+  /** @type {Record<string, [number, number][]>} */
+  const breaks = {};
   const days = [];
   for (const date of dateRange(from, to)) {
     const wd = weekdayOf(date);
@@ -586,11 +602,15 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     }
     let slots = date < todayKST(settings.dayResetHour) ? [] : freeSlots(busy, { dayStart: windowStart, dayEnd: managedOn ? Math.max(dayEnd, managedEnd) : dayEnd, minMinutes: 20 });
     // 관리형: study time is only the periods ticked for this weekday (school lessons still win on school days)
-    if (managedOn) slots = intersect(slots, managedFor(settings.managed, wd)).filter(([a, b]) => b - a >= 20);
+    if (managedOn) {
+      const mw = managedWindows(settings.managed, wd);
+      slots = intersect(slots, mw.windows).filter(([a, b]) => b - a >= 20);
+      breaks[date] = mw.breaks;
+    }
     free[date] = slots;
     days.push({ date, weekday: wd, blocks, allDay, timetableChanges, overrides: dayOverrides.map((/** @type {any} */ o) => ({ label: o.label, periods: o.periods })), free: slots, freeMinutes: slots.reduce((sum, [s, e]) => sum + (e - s), 0) });
   }
-  return { days, free, settings };
+  return { days, free, settings, breaks };
 }
 
 /**

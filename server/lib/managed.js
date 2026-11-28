@@ -1,0 +1,177 @@
+// @ts-check
+/**
+ * 관리형 교시: each ticked period of the 관리형 timetable is checked once it is over.
+ *  - studied: sittings during it cover at least half of it;
+ *  - the study café: minutes 그린램프 says the student was in during it (shown, not judged);
+ *  - school: a period during school hours (that day's classes) does not count;
+ *  - missed: parents hear at once; the student is asked for a reason, and the parents hear the reason too.
+ * After the day turns, the parents get the day's report.
+ */
+import { exec, many, one } from '../db/pool.js';
+import { addDays, todayKST, weekdayOf } from './dates.js';
+import { getUser, userSettings } from './accounts.js';
+import { notify } from './push.js';
+
+export const GRACE = 10;
+const minutesOf = (/** @type {string} */ t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const at = (/** @type {string} */ date, /** @type {number} */ m) => new Date(`${date}T00:00:00+09:00`).getTime() + m * 60_000;
+
+/** The ticked periods of that date: number (교시), minutes, and the clock times. */
+export function periodsOf(/** @type {any} */ settings, /** @type {string} */ date) {
+  const m = settings?.managed;
+  if (!m?.on || !m.times?.length) return [];
+  const wd = weekdayOf(date);
+  const picks = (m.days?.[wd] ?? m.days?.[String(wd)] ?? []).map(Number).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
+  return picks.filter((/** @type {number} */ n) => m.times[n - 1]).map((/** @type {number} */ n) => {
+    const [st, en] = m.times[n - 1];
+    return { n, start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
+  });
+}
+
+/** School hours of a day from its blocks (first class to last class, lunch included). */
+export function schoolSpan(/** @type {any[]} */ blocks) {
+  const l = (blocks ?? []).filter((b) => (b.kind === 'lesson' || b.kind === 'lunch') && !b.cancelled && b.start != null && b.end != null);
+  if (!l.some((b) => b.kind === 'lesson')) return null;
+  return [Math.min(...l.map((b) => b.start)), Math.max(...l.map((b) => b.end))];
+}
+async function blocksOf(/** @type {string} */ userId, /** @type {string} */ date) {
+  const { busyForRange } = await import('../routes/schedule.js');
+  const r = await busyForRange(userId, date, date, { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) }));
+  return r.days[0]?.blocks ?? [];
+}
+
+async function overlap(/** @type {string} */ userId, /** @type {'study_sessions' | 'cafe_visits'} */ table, /** @type {number} */ s, /** @type {number} */ e) {
+  const [a, b] = table === 'study_sessions' ? ['started_at', 'ended_at'] : ['entered_at', 'left_at'];
+  const r = await one(`SELECT COALESCE(sum(EXTRACT(EPOCH FROM (LEAST(${b}, $3::timestamptz) - GREATEST(${a}, $2::timestamptz))) / 60), 0)::int AS m
+    FROM ${table} WHERE user_id=$1 AND ${b} > $2::timestamptz AND ${a} < $3::timestamptz`, [userId, new Date(s), new Date(e)]);
+  return Math.max(0, Number(r?.m ?? 0));
+}
+
+/** Other plans of the day that take a period away (학원, fixed plans …), from its blocks. */
+function awayBlocks(/** @type {any[]} */ blocks) {
+  return (blocks ?? []).filter((b) => (b.kind === 'recurring' || b.kind === 'change') && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null);
+}
+
+/**
+ * Every period of that day as it stands (ticked or not): kept checks as they were; the others worked out now.
+ * Status: done · missed · school (classes) · away (학원 or another plan) · upcoming · now · free (not ticked).
+ * @param {{ blocks?: any[], settings?: any, now?: number }} [opts]
+ */
+export async function managedDay(/** @type {string} */ userId, /** @type {string} */ date, opts = {}) {
+  const settings = opts.settings ?? userSettings(await getUser(userId));
+  const m = settings?.managed;
+  if (!m?.on || !m.times?.length) return [];
+  const ticked = new Set(periodsOf(settings, date).map((p) => p.n));
+  const now = opts.now ?? Date.now();
+  const kept = await many('SELECT period, studied, cafe, result, reason FROM managed_checks WHERE user_id=$1 AND date=$2 AND period > 0', [userId, date]);
+  const blocks = opts.blocks ?? await blocksOf(userId, date);
+  const school = schoolSpan(blocks);
+  const away = awayBlocks(blocks);
+  const dayStart = at(date, 0), dayEnd = at(date, 1440);
+  const [sessions, visits] = await Promise.all([
+    many('SELECT started_at, ended_at FROM study_sessions WHERE user_id=$1 AND ended_at > $2 AND started_at < $3', [userId, new Date(dayStart), new Date(dayEnd)]),
+    many('SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND entered_at < $3', [userId, new Date(dayStart), new Date(dayEnd)]),
+  ]);
+  const cover = (/** @type {any[]} */ rows, /** @type {string} */ a, /** @type {string} */ b, /** @type {number} */ s, /** @type {number} */ e) =>
+    Math.round(rows.reduce((sum, r) => sum + Math.max(0, Math.min(new Date(r[b]).getTime(), e) - Math.max(new Date(r[a]).getTime(), s)), 0) / 60_000);
+  const out = [];
+  for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
+    const p = { n: i + 1, start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
+    const k = kept.find((x) => x.period === p.n);
+    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
+    const s = at(date, p.s), e = at(date, p.e);
+    const half = (p.e - p.s) / 2;
+    const past = now >= s;
+    const studied = past ? cover(sessions, 'started_at', 'ended_at', s, Math.min(e, now)) : 0;
+    const cafe = past ? cover(visits, 'entered_at', 'left_at', s, Math.min(e, now)) : 0;
+    const base = { ...p, studied, cafe, reason: '', note: '' };
+    if (!ticked.has(p.n)) { out.push({ ...base, status: 'free' }); continue; }
+    if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
+    const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);
+    if (other) { out.push({ ...base, status: 'away', note: String(other.title || other.category || '') }); continue; }
+    if (!past) { out.push({ ...base, status: 'upcoming' }); continue; }
+    const enough = studied * 2 >= p.e - p.s;
+    out.push({ ...base, status: enough ? 'done' : now < e + GRACE * 60_000 ? 'now' : 'missed' });
+  }
+  return out;
+}
+
+const line = (/** @type {any} */ p) => `${p.n}교시 ${p.start}–${p.end}`;
+
+/** Keep the checks of the periods that are over; tell the parents of a missed one and ask the student why. */
+export async function checkManaged(/** @type {string} */ userId, now = Date.now()) {
+  const settings = userSettings(await getUser(userId));
+  if (!settings.managed?.on) return 0;
+  const today = todayKST(Number(settings.dayResetHour ?? 4));
+  // watched from the first run on (period 0 marks it): nothing before that is judged
+  let since = await one(`SELECT created_at FROM managed_checks WHERE user_id=$1 AND period=0 ORDER BY created_at LIMIT 1`, [userId]);
+  if (!since) {
+    await exec(`INSERT INTO managed_checks(user_id, date, period, start_time, end_time, result, created_at) VALUES($1,$2,0,'','','school',$3) ON CONFLICT DO NOTHING`, [userId, today, new Date(now)]);
+    return 0;
+  }
+  const from = new Date(since.created_at).getTime();
+  let missed = 0;
+  for (const date of [addDays(today, -1), today]) {
+    const periods = periodsOf(settings, date).filter((p) => now >= at(date, p.e) + GRACE * 60_000 && at(date, p.e) > from);
+    if (!periods.length) continue;
+    const kept = new Set((await many('SELECT period FROM managed_checks WHERE user_id=$1 AND date=$2', [userId, date])).map((r) => r.period));
+    if (periods.every((p) => kept.has(p.n))) continue;
+    const day = await managedDay(userId, date, { settings, now });
+    for (const p of day) {
+      if (kept.has(p.n) || !['done', 'missed', 'school', 'away'].includes(p.status) || at(date, p.e) <= from || now < at(date, p.e) + GRACE * 60_000) continue;
+      const row = await one(`INSERT INTO managed_checks(user_id, date, period, start_time, end_time, studied, cafe, result, reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        ON CONFLICT DO NOTHING RETURNING period`, [userId, date, p.n, p.start, p.end, p.studied, p.cafe, p.status === 'away' ? 'school' : p.status, p.status === 'away' ? p.note : '']);
+      if (row && p.status === 'missed') {
+        missed++;
+        await notify(userId, 'parents', { title: `${p.n}교시 공부 안 함`, body: `${line(p)} · 공부 ${p.studied}분 · 스카 ${p.cafe}분`, tag: `mg-${date}-${p.n}` });
+        await notify(userId, 'student', { title: `${p.n}교시 사유`, body: `${line(p)} 공부 기록이 없어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
+      }
+    }
+  }
+  return missed;
+}
+
+/** Missed periods (today and yesterday) still without a reason. */
+export async function pendingReasons(/** @type {string} */ userId) {
+  const settings = userSettings(await getUser(userId));
+  const today = todayKST(Number(settings.dayResetHour ?? 4));
+  return many(`SELECT date::text AS date, period AS n, start_time AS start, end_time AS "end", studied, cafe FROM managed_checks
+    WHERE user_id=$1 AND result='missed' AND reason='' AND date >= $2 ORDER BY date, period`, [userId, addDays(today, -1)]);
+}
+
+/** The student's reason for a missed period; the parents hear it. */
+export async function setReason(/** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ n, /** @type {string} */ reason) {
+  const row = await one(`UPDATE managed_checks SET reason=$4, reason_at=now() WHERE user_id=$1 AND date=$2 AND period=$3 AND result='missed' RETURNING start_time, end_time`, [userId, date, n, reason]);
+  if (!row) return false;
+  await notify(userId, 'parents', { title: `${n}교시 사유`, body: `${row.start_time}–${row.end_time} · ${reason}`, tag: `mg-${date}-${n}` });
+  return true;
+}
+
+/** Once the day has turned: the day's report for the parents. */
+export async function dailyReport(/** @type {string} */ userId, now = Date.now()) {
+  const settings = userSettings(await getUser(userId));
+  const today = todayKST(Number(settings.dayResetHour ?? 4));
+  const date = addDays(today, -1);
+  if (await one('SELECT 1 FROM daily_reports WHERE user_id=$1 AND date=$2', [userId, date])) return null;
+  if (!(await one('SELECT 1 FROM parent_links WHERE user_id=$1 LIMIT 1', [userId]))) return null;
+  const [day, tasks, study, cafe] = await Promise.all([
+    managedDay(userId, date, { settings, now }),
+    one(`SELECT count(*) FILTER (WHERE completed)::int AS done, count(*)::int AS total FROM tasks WHERE user_id=$1 AND due_date=$2 AND NOT dropped AND title NOT LIKE '% 숙제 없음'`, [userId, date]),
+    one('SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2', [userId, date]),
+    one('SELECT COALESCE(sum(minutes),0)::int AS m FROM cafe_visits WHERE user_id=$1 AND date=$2', [userId, date]),
+  ]);
+  const x = await one(`SELECT count(*)::int AS n FROM task_checks WHERE user_id=$1 AND date=$2 AND result='missed'`, [userId, date]);
+  const counted = day.filter((p) => p.status === 'done' || p.status === 'missed');
+  const dur = (/** @type {number} */ m) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
+  const parts = [
+    counted.length ? `관리 ${counted.filter((p) => p.status === 'done').length}/${counted.length}교시` : '',
+    `할 일 ${tasks?.done ?? 0}/${tasks?.total ?? 0}`,
+    `공부 ${dur(Number(study?.m ?? 0))}`,
+    `스카 ${dur(Number(cafe?.m ?? 0))}`,
+    Number(x?.n) ? `X ${x?.n}` : '',
+  ].filter(Boolean);
+  await exec('INSERT INTO daily_reports(user_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING', [userId, date]);
+  const [, mo, dd] = date.split('-').map(Number);
+  await notify(userId, 'parents', { title: `${mo}/${dd} 하루 기록`, body: parts.join(' · '), tag: `day-${date}` });
+  return parts;
+}

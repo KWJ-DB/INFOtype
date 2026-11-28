@@ -10,15 +10,15 @@ import { exec, many, one } from '../db/pool.js';
 import { randomToken, uuid } from '../lib/crypto.js';
 import { addDays, todayKST } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { parse, z, zText } from '../lib/validate.js';
+import { parse, z, zDate, zInt, zText, zTimeOrNull } from '../lib/validate.js';
 import { getUser, userSettings } from '../lib/accounts.js';
-import { subscribe, unsubscribe, vapid } from '../lib/push.js';
+import { notify, subscribe, unsubscribe, vapid } from '../lib/push.js';
 import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
-import { busyForRange, managedFor } from './schedule.js';
+import { busyForRange } from './schedule.js';
+import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
 import { withDefaults } from './me.js';
-import { weekdayOf } from '../lib/dates.js';
 
 const zSub = z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }) });
 
@@ -44,8 +44,21 @@ studentRoutes.get('/notices', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(await noticesSince(req.session.userId, 'student', typeof req.query.after === 'string' ? req.query.after : undefined));
 });
+/* 관리형 교시: today's periods, the missed ones still waiting for a reason, and giving one */
+studentRoutes.get('/managed/day', async (req, res) => {
+  const user = await getUser(req.session.userId);
+  const settings = withDefaults(userSettings(user));
+  const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : todayKST(Number(settings.dayResetHour ?? 4));
+  res.json(await managedDay(req.session.userId, date, { settings }));
+});
+studentRoutes.get('/managed/pending', async (req, res) => { res.json(await pendingReasons(req.session.userId)); });
+studentRoutes.post('/managed/reason', async (req, res) => {
+  const b = parse(z.object({ date: zDate, n: zInt(1, 30), reason: zText(200).min(1, '사유를 적어 주세요.') }), req.body);
+  if (!(await setReason(req.session.userId, b.date, b.n, b.reason.trim()))) throw notFound('사유를 적을 교시가 아니에요.');
+  res.json({ ok: true });
+});
 studentRoutes.get('/plan-requests', async (req, res) => {
-  res.json(await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status='pending' OR decided_at > now() - interval '14 days') ORDER BY created_at DESC LIMIT 50`, [req.session.userId]));
+  res.json(await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '14 days') ORDER BY created_at DESC LIMIT 50`, [req.session.userId]));
 });
 studentRoutes.post('/plan-requests/:id/cancel', async (req, res) => {
   await exec(`UPDATE plan_requests SET status='cancelled', decided_at=now() WHERE id=$1 AND user_id=$2 AND status='pending'`, [req.params.id, req.session.userId]);
@@ -111,7 +124,6 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       if (c.result === 'missed') rows.push({ title: c.title, start: c.start_time, end: c.end_time, minutes: 0, status: 'missed', note: c.note });
     }
     rows.sort((a, b) => String(a.start ?? '99').localeCompare(String(b.start ?? '99')));
-    const managed = settings.managed?.on ? managedFor(settings.managed, weekdayOf(d)).map(([s, e]) => [hm(s), hm(e)]) : [];
     out.push({
       date: d,
       tasks: rows,
@@ -119,7 +131,6 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       missed: rows.filter((r) => r.status === 'missed' || r.status === 'late').length,
       visits: visits.filter((v) => v.date === d).map((v) => ({ in: hmKST(new Date(v.entered_at)), out: hmKST(new Date(v.left_at)), minutes: v.minutes, error: v.error_minutes })),
       studied: Number(study.find((s) => s.date === d)?.minutes ?? 0),
-      managed,
     });
   }
   out.reverse();
@@ -133,8 +144,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); end = hm(h * 60 + m + Number(t.duration_minutes || 0)); }
       return { title: t.title, start: t.start_time, end, minutes: Number(t.duration_minutes || 0), status: t.completed ? 'done' : 'open', note: '' };
     });
-    const managed = settings.managed?.on ? managedFor(settings.managed, weekdayOf(d)).map(([s, e]) => [hm(s), hm(e)]) : [];
-    out.push({ date: d, tasks: rows, done: rows.filter((r) => r.status === 'done').length, missed: 0, visits: [], studied: 0, managed });
+    out.push({ date: d, tasks: rows, done: rows.filter((r) => r.status === 'done').length, missed: 0, visits: [], studied: 0 });
   }
   // the day's timetable: classes, 학원, fixed plans, 수행평가 … (tasks are listed above; meals and the trip home left out)
   const sched = await busyForRange(userId, from, ahead, { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) }));
@@ -145,6 +155,8 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
       .map((/** @type {any} */ b) => ({ start: hm(b.start % 1440), end: hm(b.end % 1440), title: b.kind === 'lesson' && b.period ? b.title : String(b.title || ''), period: b.kind === 'lesson' ? b.period ?? null : null, group: groupOf(b), changed: Boolean(b.changed) }))
       .sort((/** @type {any} */ a, /** @type {any} */ b) => a.start.localeCompare(b.start));
+    /** @type {any} */ (day).managed = await managedDay(userId, day.date, { blocks: s?.blocks ?? [], settings });
+    /** @type {any} */ (day).cafe = day.visits.reduce((/** @type {number} */ a, /** @type {any} */ v) => a + Number(v.minutes || 0), 0);
     /** @type {any} */ (day).allDay = (s?.allDay ?? [])
       .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && !b.holiday && b.category !== '휴강' && !/방학/.test(String(b.title || '')))
       .map((/** @type {any} */ b) => ({ title: String(b.title || ''), group: groupOf(b) }));
@@ -167,7 +179,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     ...exams.filter((e, i) => exams.findIndex((x) => x.title === e.title && x.date === e.date) === i).map((e) => ({ ...e, kind: /수능|모의|학력평가/.test(e.title) ? 'national' : 'exam', done: false })),
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 30);
   return {
-    name: user?.name ?? '학생', today, days: out, upcoming,
+    name: user?.display_name || '', today, days: out, upcoming,
     routines: routines.map((r) => ({ title: r.title, weekdays: r.weekdays, minutes: r.duration_minutes })),
     recurring: recurring.map((r) => ({ title: r.title, category: r.category, weekday: r.weekday, start: r.start_time, end: r.end_time })),
     vocab: vocab.filter((v) => v.total > 0),
@@ -187,7 +199,7 @@ publicRoutes.get('/:token', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const approver = isApprover(l, secretOf(req));
-  const requests = await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status='pending' OR decided_at > now() - interval '7 days') ORDER BY created_at DESC LIMIT 30`, [l.user_id]);
+  const requests = await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '7 days') ORDER BY created_at DESC LIMIT 30`, [l.user_id]);
   res.json({ ...(await parentView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey, approver, claimed: (l.approvers ?? []).length > 0, requests });
 });
 publicRoutes.get('/:token/notices', async (req, res) => {
@@ -222,6 +234,25 @@ publicRoutes.post('/:token/requests/:id/:verdict', async (req, res) => {
   const r = await decide(l, String(req.params.id), req.params.verdict === 'approve');
   if (!r) throw notFound('이미 처리된 요청이에요.');
   res.json(r);
+});
+/** A word to the student: it pops up on their site (and kiosk) and their phone. */
+publicRoutes.post('/:token/message', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  const b = parse(z.object({ body: zText(300).min(1, '내용을 적어 주세요.') }), req.body);
+  await notify(l.user_id, 'student', { title: l.name || '학부모', body: b.body.trim(), tag: `pm-${Date.now()}`, url: '/' });
+  res.json({ ok: true });
+});
+/** A task from the parent (an approving device): it goes straight onto the student's day. */
+publicRoutes.post('/:token/tasks', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  if (!isApprover(l, secretOf(req))) throw badRequest('승인하는 기기에서만 할 수 있어요.');
+  const b = parse(z.object({ title: zText(80).min(1, '할 일을 적어 주세요.'), date: zDate, start_time: zTimeOrNull.optional(), minutes: zInt(5, 300).default(50) }), req.body);
+  const id = uuid();
+  await exec(`INSERT INTO tasks(id, user_id, title, due_date, start_time, duration_minutes, category, completed, created_at, updated_at) VALUES($1,$2,$3,$4,$5,$6,'숙제',false,now(),now())`,
+    [id, l.user_id, b.title.trim(), b.date, b.start_time ?? null, b.minutes]);
+  const [, mo, dd] = b.date.split('-').map(Number);
+  await notify(l.user_id, 'student', { title: `${l.name || '학부모'}가 준 할 일`, body: `${mo}/${dd}${b.start_time ? ` ${b.start_time}` : ''} · ${b.title.trim()} · ${b.minutes}분`, tag: `pt-${id}`, url: '/tasks' });
+  res.json({ ok: true, id });
 });
 publicRoutes.post('/:token/subscribe', async (req, res) => {
   const l = await linkOf(String(req.params.token));
