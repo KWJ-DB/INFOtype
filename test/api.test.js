@@ -2212,10 +2212,11 @@ test('학원 숙제는 한 회차에 한 번만 입력하고, 완료해도 같�
   assert.equal(next.ask, false, 'completing homework does not reopen entry for the same class');
 });
 
-test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', async () => {
+// Between midnight and 4 a.m. (KST) the class day and the app's day differ; this flow is checked in the daytime.
+test('반복 숙제 요일이 학원 수업 요일보다 하루 빠르면 해당 회차의 숙제 항목을 찾아 입력한다', { skip: new Date(Date.now() + 9 * 3600e3).getUTCHours() < 4 && '자정–새벽 4시' }, async () => {
   const c = new Client(base);
   await c.login();
-  const today = todayKST();
+  const today = todayKST(4);
   const yday = addDays(today, -1);
   const academy = (await c.post('/api/recurring-events', {
     title: '오늘 영어학원', category: '학원', weekday: weekdayOf(today), start_time: '00:00', end_time: '23:59',

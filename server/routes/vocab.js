@@ -217,6 +217,8 @@ router.get('/books/:id/study', async (req, res) => {
   const userId = req.session.userId;
   const book = await myBook(userId, req.params.id);
   const d = await today(userId);
+  // the day turns at the set hour (4 a.m.), not at midnight
+  const reset = Number(withDefaults(userSettings(await getUser(userId))).dayResetHour ?? 4);
   const cols = 'id, day, no, grp, word, meaning, example, box, wrong';
   if (req.query.day) {
     return res.json({ words: await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND day=$2 ORDER BY no`, [book.id, Number(req.query.day)]), fresh: [] });
@@ -231,8 +233,8 @@ router.get('/books/:id/study', async (req, res) => {
   }
   const due = await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND box > 0 AND due <= $2::date ORDER BY due, box, day, no LIMIT 300`, [book.id, d]);
   // the Days started today count towards today's pace
-  const startedToday = await one(`SELECT COUNT(DISTINCT day)::int AS n FROM vocab_words WHERE book_id=$1 AND seen > 0 AND (last_at AT TIME ZONE 'Asia/Seoul')::date = $2::date
-    AND day NOT IN (SELECT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND (last_at AT TIME ZONE 'Asia/Seoul')::date < $2::date)`, [book.id, d]);
+  const startedToday = await one(`SELECT COUNT(DISTINCT day)::int AS n FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date = $2::date
+    AND day NOT IN (SELECT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date < $2::date)`, [book.id, d, reset]);
   const left = Math.max(0, Number(book.daily_days) - Number(startedToday?.n ?? 0));
   const newDays = left ? (await many('SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND box = 0 ORDER BY day LIMIT $2', [book.id, left])).map((r) => r.day) : [];
   const fresh = newDays.length ? await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND box = 0 AND day = ANY($2::int[]) ORDER BY day, no`, [book.id, newDays]) : [];
