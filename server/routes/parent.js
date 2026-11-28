@@ -14,7 +14,9 @@ import { parse, z, zText } from '../lib/validate.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 import { subscribe, unsubscribe, vapid } from '../lib/push.js';
 import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
-import { managedFor } from './schedule.js';
+import { busyForRange, managedFor } from './schedule.js';
+import { groupOf } from './calendar.js';
+import { MASTERED } from './vocab.js';
 import { withDefaults } from './me.js';
 import { weekdayOf } from '../lib/dates.js';
 
@@ -120,7 +122,57 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       managed,
     });
   }
-  return { name: user?.name ?? '학생', today, days: out };
+  out.reverse();
+  // the coming week too (planned, nothing checked yet)
+  const ahead = addDays(today, 7);
+  const future = await many(`SELECT title, due_date::text AS date, start_time, duration_minutes, completed FROM tasks
+    WHERE user_id=$1 AND due_date > $2 AND due_date <= $3 AND NOT dropped AND title NOT LIKE '% 숙제 없음' ORDER BY due_date, start_time NULLS LAST`, [userId, today, ahead]);
+  for (let d = addDays(today, 1); d <= ahead; d = addDays(d, 1)) {
+    const rows = future.filter((t) => t.date === d).map((t) => {
+      let end = null;
+      if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); end = hm(h * 60 + m + Number(t.duration_minutes || 0)); }
+      return { title: t.title, start: t.start_time, end, minutes: Number(t.duration_minutes || 0), status: t.completed ? 'done' : 'open', note: '' };
+    });
+    const managed = settings.managed?.on ? managedFor(settings.managed, weekdayOf(d)).map(([s, e]) => [hm(s), hm(e)]) : [];
+    out.push({ date: d, tasks: rows, done: rows.filter((r) => r.status === 'done').length, missed: 0, visits: [], studied: 0, managed });
+  }
+  // the day's timetable: classes, 학원, fixed plans, 수행평가 … (tasks are listed above; meals and the trip home left out)
+  const sched = await busyForRange(userId, from, ahead, { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) }));
+  const SKIP = new Set(['task', 'meal', 'trip', 'lunch', 'external']);
+  for (const day of out) {
+    const s = sched.days.find((/** @type {any} */ x) => x.date === day.date);
+    /** @type {any} */ (day).schedule = (s?.blocks ?? [])
+      .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
+      .map((/** @type {any} */ b) => ({ start: hm(b.start % 1440), end: hm(b.end % 1440), title: b.kind === 'lesson' && b.period ? b.title : String(b.title || ''), period: b.kind === 'lesson' ? b.period ?? null : null, group: groupOf(b), changed: Boolean(b.changed) }))
+      .sort((/** @type {any} */ a, /** @type {any} */ b) => a.start.localeCompare(b.start));
+    /** @type {any} */ (day).allDay = (s?.allDay ?? [])
+      .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && !b.holiday && b.category !== '휴강' && !/방학/.test(String(b.title || '')))
+      .map((/** @type {any} */ b) => ({ title: String(b.title || ''), group: groupOf(b) }));
+  }
+  const [assess, routines, recurring, vocab] = await Promise.all([
+    many(`SELECT kind, title, subject, deadline::text AS deadline, status FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 60)]),
+    many(`SELECT title, weekdays, duration_minutes FROM task_routines WHERE user_id=$1 ORDER BY created_at`, [userId]),
+    many(`SELECT title, category, weekday, start_time, end_time FROM recurring_events WHERE user_id=$1 ORDER BY weekday, start_time`, [userId]),
+    many(`SELECT b.title, COUNT(w.id)::int AS total, COUNT(w.id) FILTER (WHERE w.box >= $2)::int AS mastered, COUNT(w.id) FILTER (WHERE w.box > 0)::int AS learning
+      FROM vocab_books b LEFT JOIN vocab_words w ON w.book_id=b.id WHERE b.user_id=$1 GROUP BY b.id ORDER BY b.created_at`, [userId, MASTERED]),
+  ]);
+  // exams from the school calendar (지필고사, 모의고사 …) in the next two months
+  const exams = [];
+  const later = await busyForRange(userId, addDays(today, 8), addDays(today, 60), { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) }));
+  for (const d of [...sched.days.filter((/** @type {any} */ x) => x.date >= today), ...later.days]) {
+    for (const b of d.allDay ?? []) if (b.kind === 'academic' && !b.holiday && /고사|시험|평가/.test(String(b.title))) exams.push({ date: d.date, title: String(b.title) });
+  }
+  const upcoming = [
+    ...assess.map((a) => ({ date: a.deadline, title: a.subject && !String(a.title).includes(a.subject) ? `${a.subject} ${a.title}` : a.title, kind: a.kind === 'exam' ? 'exam' : a.kind === 'performance' ? 'performance' : 'other', done: a.status === 'submitted' })),
+    ...exams.filter((e, i) => exams.findIndex((x) => x.title === e.title && x.date === e.date) === i).map((e) => ({ ...e, kind: /수능|모의|학력평가/.test(e.title) ? 'national' : 'exam', done: false })),
+  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 30);
+  return {
+    name: user?.name ?? '학생', today, days: out, upcoming,
+    routines: routines.map((r) => ({ title: r.title, weekdays: r.weekdays, minutes: r.duration_minutes })),
+    recurring: recurring.map((r) => ({ title: r.title, category: r.category, weekday: r.weekday, start: r.start_time, end: r.end_time })),
+    vocab: vocab.filter((v) => v.total > 0),
+    managed: settings.managed?.on ? { times: settings.managed.times, days: settings.managed.days } : null,
+  };
 }
 
 const secretOf = (/** @type {import('express').Request} */ req) => {

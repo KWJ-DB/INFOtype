@@ -2725,6 +2725,11 @@ test('관리형: homework in order, each planned time checked (X kept), the day\
   assert.equal(view.status, 200);
   const day = view.data.days.find((d) => d.date === today);
   assert.ok(day.tasks.some((t) => t.title === '단어 외우기' && t.status === 'late'));
+  // the whole picture: the coming week, each day's timetable, 반복 숙제 and fixed plans, what is coming up
+  assert.equal(view.data.days.length, 14);
+  assert.ok(view.data.days.every((d, i, l) => i === 0 || l[i - 1].date < d.date));
+  assert.ok(view.data.days.every((d) => Array.isArray(d.schedule) && Array.isArray(d.allDay)));
+  assert.ok(Array.isArray(view.data.routines) && Array.isArray(view.data.recurring) && Array.isArray(view.data.upcoming) && Array.isArray(view.data.vocab));
   assert.equal((await new Client(base).get('/api/parent-view/nottherightlinkatall0000')).status, 404);
 });
 

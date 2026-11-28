@@ -130,7 +130,7 @@ export function Dialog({
   }, []);
   const overlayRef = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
-  const close = () => { if (closing) return; setClosing(true); setTimeout(() => closeRef.current(), 200); };
+  const close = () => { if (closing) return; setClosing(true); setTimeout(() => closeRef.current(), 110); };
   softClose.current = close;
   const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
   useSheetDrag(ref, onClose, { enabled: dismissable && isPhone, dim: overlayRef });
