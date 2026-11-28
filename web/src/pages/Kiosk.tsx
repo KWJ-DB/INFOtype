@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Maximize, Minimize, X } from 'lucide-react';
-import { get, patch } from '../lib/api';
+import { Check, Maximize, Minimize, Play, Square, X } from 'lucide-react';
+import { get, patch, post } from '../lib/api';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
@@ -120,6 +120,37 @@ export default function Kiosk() {
       void qc.invalidateQueries({ queryKey: ['task-checks'] });
     }
   }
+  // the sitting (the phone is handed in at the study café: the iPad starts and ends it)
+  type Sitting = { task_id: string | null; subject: string; title: string; started_at: string; until: string | null };
+  const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 30_000, refetchIntervalInBackground: true });
+  type MP = { n: number; start: string; end: string; s: number; e: number; status: string };
+  const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 120_000, staleTime: 60_000 });
+  const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
+  const instant = (mins: number) => new Date(Date.parse(`${date}T00:00:00+09:00`) + mins * 60_000).toISOString();
+  async function startSitting(b?: Block | null) {
+    const target = b && b.kind === 'task' ? b : null;
+    const until = target ? instant(target.end!) : period ? instant(period.e) : null;
+    const ok = await run(() => post('/api/kiosk/sitting', { task_id: target?.id ?? null, subject: target?.category ?? '', title: target ? target.title : period ? `${period.n}교시 자습` : '자습', until }));
+    if (ok) { setPop(null); void sit.refetch(); }
+  }
+  async function endSitting(complete = false) {
+    const s = sit.data;
+    await post('/api/kiosk/sitting/end', {}).catch(() => undefined);
+    void sit.refetch();
+    void qc.invalidateQueries({ queryKey: ['managed-day'] });
+    if (complete && s?.task_id) {
+      const b = blocks.find((x) => x.kind === 'task' && x.id === s.task_id);
+      if (b) await done(b);
+    }
+  }
+  // its time is up: it ends by itself
+  useEffect(() => {
+    const s = sit.data;
+    if (s?.until && now.getTime() >= Date.parse(s.until)) void endSitting();
+  }, [now, sit.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sitSec = sit.data ? Math.max(0, Math.floor((now.getTime() - Date.parse(sit.data.started_at)) / 1000)) : 0;
+  const clock = (x: number) => `${Math.floor(x / 3600) ? `${Math.floor(x / 3600)}:` : ''}${String(Math.floor((x % 3600) / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+
   function arm() {
     if (armed) return;
     try { audio.current = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.current.resume(); } catch { audio.current = null; }
@@ -147,13 +178,25 @@ export default function Kiosk() {
         <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>
       </div>
 
-      <div className="focus-hw num">{currentTask ? `${hm(currentTask.start!)} – ${hm(currentTask.end!)}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · {doneCount}/{openTasks.length}</span> : null}</div>
-      <div className="focus-title kio-title">{currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
+      <div className="focus-hw num">{period ? `${period.n}교시 ${period.start}–${period.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
+      <div className="focus-title kio-title">{sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       <div className="focus-clock num" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
-      {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
-      {currentTask?.kind === 'task' && !currentTask.completed && <button className="focus-done kio-done" onClick={() => void done(currentTask)}><Check /> 완료</button>}
-      {currentTask?.kind === 'task' && currentTask.completed && <span className="kio-ok"><Check /> 완료함</span>}
+      {(sit.data || currentTask) && <div className="focus-sub">{sit.data ? <span className="kio-sit num">공부 중 {clock(sitSec)}</span> : null}{currentTask ? `${sit.data ? ' · ' : ''}${left(currentTask.end! - nowMin)} 남음` : ''}</div>}
+      <div className="kio-actions">
+        {sit.data ? (
+          <>
+            <button className="focus-done kio-done" onClick={() => void endSitting(false)}><Square /> 끝내기</button>
+            {sit.data.task_id && <button className="focus-done kio-done is-primary" onClick={() => void endSitting(true)}><Check /> 완료</button>}
+          </>
+        ) : (
+          <>
+            {(currentTask?.kind === 'task' ? !currentTask.completed : true) && <button className="focus-done kio-done is-primary" onClick={() => void startSitting(currentTask)}><Play /> 공부 시작</button>}
+            {currentTask?.kind === 'task' && !currentTask.completed && <button className="focus-done kio-done" onClick={() => void done(currentTask)}><Check /> 완료</button>}
+            {currentTask?.kind === 'task' && currentTask.completed && <span className="kio-ok"><Check /> 완료함</span>}
+          </>
+        )}
+      </div>
 
       {next.length > (currentTask ? 0 : 1) && (
         <ul className="kio-next">
@@ -173,7 +216,7 @@ export default function Kiosk() {
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
             <h2>{pop.kind === 'lesson' && pop.period ? `${pop.period}교시 ` : ''}{pop.title}</h2>
             <div className="kio-pop__go">
-              <button className="kio-pop__btn" onClick={() => setPop(null)}>시작</button>
+              <button className="kio-pop__btn" onClick={() => void startSitting(pop)}>시작</button>
               {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => void done(pop)}>이미 함</button>}
             </div>
           </div>

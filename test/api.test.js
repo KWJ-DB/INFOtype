@@ -2873,3 +2873,23 @@ test('관리형: a task that fits in one period starts after a break; a long one
   const b = autoPlace([{ id: 'c', due_date: '2030-01-07', duration_minutes: 100 }], free, { breakMinutes: 0, breaks, periodLen: 50 });
   assert.deepEqual(b.placed.map((p) => [p.start_time, p.minutes]), [['09:00', 100]]);
 });
+
+test('키오스크: a sitting started on the iPad ends there (or by itself at its end time) and counts as study', async () => {
+  const c = new Client(base);
+  await c.login();
+  const me = (await c.get('/api/me')).data;
+  const userId = me.user?.id ?? me.id;
+  const s = await c.post('/api/kiosk/sitting', { subject: '수학', title: '쎈 B' });
+  assert.equal(s.status, 201);
+  assert.equal((await c.get('/api/kiosk/sitting')).data.sitting.title, '쎈 B');
+  await pool.query(`UPDATE open_sittings SET started_at = now() - interval '30 minutes' WHERE user_id=$1`, [userId]);
+  const end = await c.post('/api/kiosk/sitting/end', {});
+  assert.equal(end.status, 200);
+  assert.equal(end.data.minutes, 30);
+  assert.equal((await c.get('/api/kiosk/sitting')).data.sitting, null);
+  // one with an end time ends by itself there
+  await c.post('/api/kiosk/sitting', { title: '자습', until: new Date(Date.now() - 60_000).toISOString() });
+  await pool.query(`UPDATE open_sittings SET started_at = now() - interval '50 minutes' WHERE user_id=$1`, [userId]);
+  const { endDueSittings } = await import('../server/routes/kiosk.js');
+  assert.equal(await endDueSittings(userId), 49);
+});

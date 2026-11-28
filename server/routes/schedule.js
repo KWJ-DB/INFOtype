@@ -529,7 +529,12 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);
     // 학사일정 (the school's academic calendar) is what the all-day row is for.
-    for (const [i, e] of academic.filter((/** @type {any} */ e) => e.date === date).entries()) allDay.push({ kind: 'academic', id: `${date}-${i}`, title: e.title, category: '학교', holiday: e.holiday });
+    // 방학 itself is not shown (방학식 is); each event says what it is: 국가시험 · 지필고사 · 수행평가 · 대회 · 학사일정
+    for (const [i, e] of academic.filter((/** @type {any} */ e) => e.date === date && !(/방학/.test(e.title) && !/방학식/.test(e.title))).entries()) {
+      const t = String(e.title);
+      const category = /수능|모의고사|모의평가|학력평가/.test(t) ? '국가시험' : /고사|시험/.test(t) ? '지필고사' : /수행/.test(t) ? '수행평가' : /대회/.test(t) ? '대회' : '학사일정';
+      allDay.push({ kind: 'academic', id: `${date}-${i}`, title: e.title, category, holiday: e.holiday });
+    }
     const dupOfDue = (/** @type {string} */ title) => due.some((/** @type {any} */ a) => matchesAssessment(title, a));
     for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i].kind === 'change' && dupOfDue(blocks[i].title)) blocks.splice(i, 1);
     for (let i = allDay.length - 1; i >= 0; i--) if (allDay[i].kind === 'change' && dupOfDue(allDay[i].title)) allDay.splice(i, 1);

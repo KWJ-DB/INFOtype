@@ -171,10 +171,8 @@ function WeekView() {
       <div className="between week-legend" style={{ flexWrap: 'wrap' }}>
         <div className="legend">
           {MAIN_CATEGORIES.map((c) => <span key={c}><i className="dot" style={{ background: CATEGORY_COLORS[c] }} />{c}</span>)}
-          <span><i className="dot" style={{ background: 'var(--ink)' }} />할 일</span>
           {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
           <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간</span>
-          <span className="faint">할 일·변동·식사·귀가는 끌어서 옮겨요 (폰은 꾹 누른 뒤)</span>
         </div>
         <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 캘린더 일정 보기</label>
       </div>
@@ -185,7 +183,7 @@ function WeekView() {
             <h1>주간 일정표</h1>
             <p>{shortDate(from)} – {shortDate(to)}</p>
           </div>
-          <span>INFOtype</span>
+          <span>체크인</span>
         </header>
         <div className="week-print-grid" style={{ '--days': visible.length } as React.CSSProperties}>
           <div className="week-print-corner">시간</div>

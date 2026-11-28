@@ -60,6 +60,8 @@ export async function requireRecentPasskey(req, _res, next) {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || req.path.startsWith('/auth/')) return next();
     // Looking a scanned code up is a read even though it is sent as POST; starting with it is a save like any other.
     if (req.path === '/materials/resolve' && req.body?.autostart !== true) return next();
+    // ending the sitting already started on the kiosk only closes it (it may end itself when its time is up)
+    if (req.path === '/kiosk/sitting/end') return next();
     if (req.session.verifiedAt && Date.now() - req.session.verifiedAt < PASSKEY_WINDOW_MS) return next();
     const { one } = await import('./db/pool.js');
     const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);

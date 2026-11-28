@@ -23,7 +23,7 @@ export default function SharedProject() {
       .then((r) => (r.ok ? (r.json() as Promise<Shared>) : Promise.reject(new Error('gone'))))
       .then((d) => {
         if (!alive) return;
-        document.title = `${d.project.title} · INFOtype`;
+        document.title = `${d.project.title} · 체크인`;
         setState(d);
       })
       .catch(() => alive && setState('gone'));

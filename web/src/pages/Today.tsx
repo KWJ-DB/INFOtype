@@ -142,6 +142,7 @@ export default function Today() {
 
       <div className="layout-2">
         <div className="stack-lg">
+        <TodayManaged today={today} />
         <section className="panel" aria-labelledby="tl-title" ref={daySwipe}>
           <div className="panel-head">
             <h2 id="tl-title">{selectedDate === today ? '오늘 시간표' : selectedDayOffset === 1 ? '내일 시간표' : `${longDate(selectedDate)} 시간표`}</h2>
@@ -442,6 +443,35 @@ function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
             ))}
           </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
+const MSTAT: Record<ManagedPeriod['status'], string> = { done: '공부함', missed: '안 함', school: '학교', away: '일정', upcoming: '', now: '지금', free: '' };
+/** 관리형: today's periods at a glance (and the iPad's kiosk screen). */
+function TodayManaged({ today }: { today: string }) {
+  const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 120_000, staleTime: 60_000 });
+  const list = (q.data ?? []).filter((p) => p.status !== 'free');
+  if (!list.length) return null;
+  const counted = list.filter((p) => p.status === 'done' || p.status === 'missed');
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>관리 교시 <span className="muted num" style={{ fontWeight: 600 }}>{counted.filter((p) => p.status === 'done').length}/{counted.length}</span></h2>
+        <a href="/kiosk" className="btn btn-sm">키오스크</a>
+      </div>
+      <div className="panel-body">
+        <ul className="tm-periods">
+          {list.map((p) => (
+            <li key={p.n} className={`is-${p.status}`}>
+              <b>{p.n}교시</b>
+              <span className="num">{p.start}</span>
+              <em>{MSTAT[p.status] || (p.status === 'upcoming' ? '예정' : '')}</em>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 {
-  "name": "INFOtype",
-  "short_name": "INFOtype",
+  "name": "체크인",
+  "short_name": "체크인",
   "description": "시간표·할 일·공부·평가를 한곳에서 관리하는 개인 워크스페이스",
   "start_url": "/",
   "scope": "/",

@@ -11,19 +11,20 @@ import { TimeInput } from './DateTimeInput';
 /** Muted property colours in a Notion-like palette; imported calendar colours remain source-owned. */
 export const CATEGORY_COLORS: Record<string, string> = {
   학교: '#cfe2f8',
-  학사일정: '#dce8fb',
-  국가시험: '#f8e7ad',
-  지필고사: '#f8e7ad',
-  수행평가: '#f6e5a8',
-  학원: '#f6dc8a',
-  집: '#dcebdd',
+  학사일정: '#e2dcf6',
+  국가시험: '#f7cfd4',
+  지필고사: '#fbdcb5',
+  수행평가: '#c9ecef',
+  학원: '#f6e39a',
+  집: '#d6ecd8',
   개인: '#e8e5f2',
-  대회: '#f4dfd5',
+  대회: '#f3d6ea',
   수업: '#d8e7f7',
+  '할 일': '#dfe3ea',
 };
 /** Same words the server uses to recognise a 학원 item from its name. */
 const ACADEMY_WORDS = /학원|샘|쌤|선생님|과외|강의|인강|ET\b|틀잡|지대연|김채원|손샘|릴라|클리닉|특강/;
-export const MAIN_CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회'] as const;
+export const MAIN_CATEGORIES = ['학교', '학사일정', '국가시험', '지필고사', '수행평가', '학원', '집', '대회', '할 일'] as const;
 
 /** 학원 keeps its yellow family; each academy gets its own shade of it. */
 const ACADEMY_SHADES = ['#f6dc8a', '#f5c98e', '#e9dc92', '#f7d3ae', '#efe2a4', '#f3c09c'];
@@ -37,7 +38,7 @@ export function academyColor(title: string) {
 export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'external') return b.color || CATEGORY_COLORS[b.category ?? ''] || '#8e8e93';
   if (b.kind === 'assessment') return CATEGORY_COLORS['학교'];
-  if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS['학교'];
+  if (b.kind === 'academic') return (b as { holiday?: boolean }).holiday ? '#e5484d' : CATEGORY_COLORS[b.category ?? ''] ?? CATEGORY_COLORS['학사일정'];
   if (b.kind === 'lunch') return '#8e8e93';
   if (b.kind === 'meal') return '#8fc5bf';
   if (b.kind === 'trip') return '#8b939e';
@@ -45,7 +46,7 @@ export function blockColor(b: Block, settings: Settings) {
   if (b.kind === 'lesson') return subjectColor(settings.subjects, b.title);
   if (b.kind === 'task') {
     const s = settings.subjects.find((x) => b.title.includes(x) || (b.category ?? '').includes(x));
-    return s ? subjectColor(settings.subjects, s) : '';
+    return s ? subjectColor(settings.subjects, s) : CATEGORY_COLORS['할 일'];
   }
   if (b.color) return b.color;
   if (b.category === '학원' || (b.category !== '학교' && ACADEMY_WORDS.test(b.title))) return academyColor(b.title);

@@ -25,3 +25,13 @@ CREATE TABLE IF NOT EXISTS public.daily_reports (
 ALTER TABLE public.plan_requests ADD COLUMN IF NOT EXISTS before jsonb;
 ALTER TABLE public.plan_requests DROP CONSTRAINT IF EXISTS plan_requests_status_check;
 ALTER TABLE public.plan_requests ADD CONSTRAINT plan_requests_status_check CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled', 'failed', 'applied', 'reverted'));
+
+-- 키오스크 (the iPad at the study café; the phone is handed in): a sitting started there, ended there or when its time is up.
+CREATE TABLE IF NOT EXISTS public.open_sittings (
+  user_id uuid PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+  task_id uuid REFERENCES public.tasks(id) ON DELETE SET NULL,
+  subject text NOT NULL DEFAULT '',
+  title text NOT NULL DEFAULT '',
+  started_at timestamptz NOT NULL DEFAULT now(),
+  until timestamptz
+);

@@ -120,6 +120,8 @@ export async function rollOver(/** @type {string} */ userId) {
 
 /** One pass for one student (the job runs it every few minutes). */
 export async function watchUser(/** @type {string} */ userId, now = Date.now()) {
+  const { endDueSittings } = await import('../routes/kiosk.js');
+  await endDueSittings(userId, now);
   await rollOver(userId);
   await noticeStarts(userId, now);
   await checkSlots(userId, now);
