@@ -98,12 +98,13 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   const settings = withDefaults(userSettings(user));
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const from = addDays(today, -(days - 1));
-  const [tasks, checks, visits, study] = await Promise.all([
+  const [tasks, checks, visits, study, sessions] = await Promise.all([
     many(`SELECT id, title, due_date::text AS date, start_time, duration_minutes, completed, category FROM tasks
       WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped AND title NOT LIKE '% 숙제 없음' ORDER BY due_date, start_time NULLS LAST`, [userId, from, today]),
     many(`SELECT task_id, title, date::text AS date, start_time, end_time, result, note FROM task_checks WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time NULLS LAST, created_at`, [userId, from, today]),
     many(`SELECT date::text AS date, entered_at, left_at, minutes, error_minutes FROM cafe_visits WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY entered_at`, [userId, from, today]),
     many(`SELECT date::text AS date, COALESCE(sum(minutes),0)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 GROUP BY date`, [userId, from, today]),
+    many(`SELECT task_id, started_at, ended_at FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2::date - 1 AND $3::date + 1`, [userId, from, today]),
   ]);
   const out = [];
   for (let d = today; d >= from; d = addDays(d, -1)) {
@@ -116,12 +117,20 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       const status = t.completed ? (missed ? 'late' : 'done') : missed ? 'missed' : 'open';
       let end = null;
       if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); end = hm(h * 60 + m + Number(t.duration_minutes || 0)); }
-      return { title: t.title, start: t.start_time, end, minutes: Number(t.duration_minutes || 0), status, note: '' };
+      // how long the student studied in its planned time (sittings for it, or not tied to a task)
+      let studied = 0;
+      if (t.start_time) {
+        const [h, m] = String(t.start_time).split(':').map(Number);
+        let sm = h * 60 + m; if (sm < Number(settings.dayResetHour ?? 4) * 60) sm += 1440;
+        const s0 = new Date(`${d}T00:00:00+09:00`).getTime() + sm * 60_000, e0 = s0 + Number(t.duration_minutes || 0) * 60_000;
+        studied = Math.round(sessions.filter((x) => (x.task_id === t.id || !x.task_id)).reduce((a, x) => a + Math.max(0, Math.min(new Date(x.ended_at).getTime(), e0) - Math.max(new Date(x.started_at).getTime(), s0)), 0) / 60_000);
+      }
+      return { title: t.title, start: t.start_time, end, minutes: Number(t.duration_minutes || 0), status, note: c.find((x) => x.result === 'missed' && x.note)?.note ?? '', studied };
     });
     const gone = dayChecks.filter((c) => (c.result === 'missed' || c.result === 'moved') && !dayTasks.some((t) => t.id === c.task_id));
     for (const c of gone) {
       if (rows.some((r) => r.title === c.title && r.status === 'missed')) continue;
-      if (c.result === 'missed') rows.push({ title: c.title, start: c.start_time, end: c.end_time, minutes: 0, status: 'missed', note: c.note });
+      if (c.result === 'missed') rows.push({ title: c.title, start: c.start_time, end: c.end_time, minutes: 0, status: 'missed', note: c.note, studied: 0 });
     }
     rows.sort((a, b) => String(a.start ?? '99').localeCompare(String(b.start ?? '99')));
     out.push({
@@ -148,15 +157,15 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   }
   // the day's timetable: classes, 학원, fixed plans, 수행평가 … (tasks are listed above; meals and the trip home left out)
   const sched = await busyForRange(userId, from, ahead, { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) }));
-  const SKIP = new Set(['task', 'meal', 'trip', 'lunch', 'external']);
+  const SKIP = new Set(['task', 'trip', 'external']);
   for (const day of out) {
     const s = sched.days.find((/** @type {any} */ x) => x.date === day.date);
     /** @type {any} */ (day).schedule = (s?.blocks ?? [])
       .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
-      .map((/** @type {any} */ b) => ({ start: hm(b.start % 1440), end: hm(b.end % 1440), title: b.kind === 'lesson' && b.period ? b.title : String(b.title || ''), period: b.kind === 'lesson' ? b.period ?? null : null, group: groupOf(b), changed: Boolean(b.changed) }))
+      .map((/** @type {any} */ b) => ({ start: hm(b.start % 1440), end: hm(b.end % 1440), title: b.kind === 'lesson' && b.period ? b.title : String(b.title || ''), period: b.kind === 'lesson' ? b.period ?? null : null, group: groupOf(b), changed: Boolean(b.changed), meal: b.kind === 'meal' || b.kind === 'lunch' }))
       .sort((/** @type {any} */ a, /** @type {any} */ b) => a.start.localeCompare(b.start));
     /** @type {any} */ (day).managed = await managedDay(userId, day.date, { blocks: s?.blocks ?? [], settings });
-    /** @type {any} */ (day).cafe = day.visits.reduce((/** @type {number} */ a, /** @type {any} */ v) => a + Number(v.minutes || 0), 0);
+    /** @type {any} */ (day).cafe = /** @type {any[]} */ (day.visits).reduce((/** @type {number} */ a, /** @type {any} */ v) => a + Number(v.minutes || 0), 0);
     /** @type {any} */ (day).allDay = (s?.allDay ?? [])
       .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && !b.holiday && b.category !== '휴강' && !/방학/.test(String(b.title || '')))
       .map((/** @type {any} */ b) => ({ title: String(b.title || ''), group: groupOf(b) }));

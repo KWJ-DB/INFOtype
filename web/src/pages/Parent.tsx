@@ -4,9 +4,9 @@ import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, Li
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 
-type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string };
+type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string; studied?: number };
 type Group = 'school' | 'academy' | 'home';
-type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean };
+type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
 type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
 const PSTAT: Record<Period['status'], string> = { done: '스카 있음', missed: '스카 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자율' };
@@ -32,7 +32,6 @@ const dayLabel = (d: string, today: string) => {
   return { top: d === today ? '오늘' : wd, num: `${m}/${dd}` };
 };
 const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
-const STATUS: Record<Row['status'], string> = { done: '완료', missed: '안 함', late: '늦게 완료', open: '예정' };
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -46,6 +45,7 @@ export default function Parent({ token }: { token: string }) {
   const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 60_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
+  const [past, setPast] = useState(false);
   const strip = useRef<HTMLElement>(null);
   const [push, setPush] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -191,11 +191,16 @@ export default function Parent({ token }: { token: string }) {
           );
         })()}
 
+        <section className="pv-card">
+          <h2><CalendarDays /> 하루 일정</h2>
+          <Agenda day={day} today={v.today} />
+        </section>
+
         {day.managed.length > 0 && (
           <section className="pv-card">
             <h2><Timer /> 관리 시간</h2>
             <ul className="pv-periods">
-              {day.managed.map((p) => (
+              {day.managed.filter((p) => p.status !== 'free' || p.cafe > 0 || p.studied > 0).map((p) => (
                 <li key={p.n} className={`is-${p.status}`}>
                   <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}–{p.end}</span></div>
                   <div className="pv-period__m">
@@ -209,39 +214,10 @@ export default function Parent({ token }: { token: string }) {
                 </li>
               ))}
             </ul>
+            {day.managed.some((p) => p.status === 'free' && !p.cafe && !p.studied) && <p className="pv-none small">자율 {day.managed.filter((p) => p.status === 'free' && !p.cafe && !p.studied).map((p) => p.n).join('·')}교시</p>}
           </section>
         )}
 
-        <section className="pv-card">
-          <h2><CalendarDays /> 시간표</h2>
-          {day.allDay.length > 0 && <div className="pv-chips">{day.allDay.map((a, i) => <span key={i} className={`g-${a.group}`}>{a.title}</span>)}</div>}
-          {day.schedule.length ? (
-            <ul className="pv-sched">
-              {day.schedule.map((b, i) => (
-                <li key={i} className={`g-${b.group}`}>
-                  <span className="pv-time">{b.start}<small>{b.end}</small></span>
-                  <span className="pv-title">{b.period ? <em className="num">{b.period}교시</em> : null}{b.title}{b.changed ? <small className="pv-changed">변경</small> : null}</span>
-                  <span className="pv-tag">{GROUP[b.group]}</span>
-                </li>
-              ))}
-            </ul>
-          ) : !day.allDay.length ? <p className="pv-none">일정 없음</p> : null}
-        </section>
-
-        <section className="pv-card">
-          <h2><Clock /> 할 일</h2>
-          {day.tasks.length ? (
-            <ul className="pv-tasks">
-              {day.tasks.map((t, i) => (
-                <li key={i} className={`is-${t.status}`}>
-                  <span className="pv-time">{t.start ? <>{t.start}<small>{t.end}</small></> : <small>시간 없음</small>}</span>
-                  <span className="pv-title">{t.title}</span>
-                  <span className="pv-mark" aria-label={STATUS[t.status]}>{t.status === 'done' ? <Check /> : t.status === 'missed' ? <X /> : t.status === 'late' ? <><X /><small>늦게</small></> : <small>예정</small>}</span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="pv-none">할 일 없음</p>}
-        </section>
 
         {day.date <= v.today && (
           <section className="pv-card">
@@ -266,31 +242,17 @@ export default function Parent({ token }: { token: string }) {
       </>}
 
       {tab === 'week' && <>
-        <section className="pv-card">
-          <h2><Clock /> 최근 7일 공부</h2>
-          <Bars days={v.days.filter((d) => d.date <= v.today).slice(-7)} today={v.today} />
-        </section>
-        <section className="pv-card">
-          <h2><Repeat /> 요일별 고정 일정</h2>
-          {v.recurring.length || v.routines.length ? (
-            <ul className="pv-week">
-              {WEEK.map((wd) => {
-                const fixed = v.recurring.filter((r) => r.weekday === wd);
-                const hw = v.routines.filter((r) => r.weekdays.includes(wd));
-                return (
-                  <li key={wd}>
-                    <b className={wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : ''}>{WD[wd]}</b>
-                    <div>
-                      {fixed.map((r, i) => <span key={`f${i}`} className={`pv-fix g-${r.category === '학원' ? 'academy' : r.category === '학교' ? 'school' : 'home'}`}><em className="num">{r.start}–{r.end}</em>{r.title}</span>)}
-                      {hw.map((r, i) => <span key={`h${i}`} className="pv-hw">{r.title}<em className="num">{r.minutes}분</em></span>)}
-                      {!fixed.length && !hw.length && <span className="pv-none">없음</span>}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : <p className="pv-none">고정 일정 없음</p>}
-        </section>
+        <div className="pv-seg pv-seg--sm" role="tablist">
+          <button role="tab" aria-selected={!past} className={!past ? 'is-on' : ''} onClick={() => setPast(false)}>앞으로 7일</button>
+          <button role="tab" aria-selected={past} className={past ? 'is-on' : ''} onClick={() => setPast(true)}>지난 7일</button>
+        </div>
+        {past && (
+          <section className="pv-card">
+            <h2><Clock /> 공부 시간</h2>
+            <Bars days={v.days.filter((d) => d.date <= v.today).slice(-7)} today={v.today} />
+          </section>
+        )}
+        <WeekAgenda days={past ? v.days.filter((d) => d.date <= v.today).slice(-7).reverse() : v.days.filter((d) => d.date >= v.today).slice(0, 7)} today={v.today} />
         {v.managed && <ManagedGrid m={v.managed} />}
       </>}
 
@@ -407,4 +369,59 @@ function ManagedGrid({ m }: { m: NonNullable<View['managed']> }) {
 function Dur({ m }: { m: number }) {
   if (m < 60) return <>{m}<small>분</small></>;
   return <>{Math.floor(m / 60)}<small>시간</small>{m % 60 ? <>{m % 60}<small>분</small></> : null}</>;
+}
+
+type Item = { start: string | null; end: string | null; title: string; tag: string; tone: string; mark?: React.ReactNode; sub?: string };
+/** One day as "몇 시 · 무엇": classes, 학원, meals, tasks (with whether they were done then). */
+function itemsOf(day: Day, today: string): Item[] {
+  const out: Item[] = [];
+  for (const b of day.schedule) {
+    out.push({ start: b.start, end: b.end, title: `${b.period ? `${b.period}교시 ` : ''}${b.title}`, tag: b.meal ? '밥' : GROUP[b.group], tone: b.meal ? 'meal' : b.group, sub: b.changed ? '시간표 변경' : undefined });
+  }
+  for (const t of day.tasks) {
+    const past = day.date <= today && t.status !== 'open';
+    out.push({
+      start: t.start, end: t.end, title: t.title, tag: '할 일', tone: `task is-${t.status}`,
+      mark: t.status === 'done' ? <Check /> : t.status === 'missed' ? <X /> : t.status === 'late' ? <><X /><small>늦게</small></> : null,
+      sub: (t.status === 'missed' || t.status === 'late') && t.note ? `사유 · ${t.note}` : past && t.start ? `그 시간 공부 ${t.studied ?? 0}분` : !t.start ? '시간 없음' : undefined,
+    });
+  }
+  return out.sort((a, b) => String(a.start ?? '99').localeCompare(String(b.start ?? '99')));
+}
+function Agenda({ day, today }: { day: Day; today: string }) {
+  const items = itemsOf(day, today);
+  if (!items.length && !day.allDay.length) return <p className="pv-none">일정 없음</p>;
+  return (
+    <>
+      {day.allDay.length > 0 && <div className="pv-chips">{day.allDay.map((a, i) => <span key={i} className={`g-${a.group}`}>{a.title}</span>)}</div>}
+      <ul className="pv-agenda">
+        {items.map((it, i) => (
+          <li key={i} className={`t-${it.tone}`}>
+            <span className="pv-agenda__time num">{it.start ?? ''}<small>{it.end ?? ''}</small></span>
+            <span className="pv-agenda__what"><b>{it.title}</b>{it.sub && <small>{it.sub}</small>}</span>
+            <span className="pv-agenda__tag">{it.mark ?? it.tag}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+function WeekAgenda({ days, today }: { days: Day[]; today: string }) {
+  return (
+    <div className="pv-week2">
+      {days.map((d) => {
+        const l = dayLabel(d.date, today);
+        const mg = d.managed.filter((p) => p.status !== 'free' && p.status !== 'school' && p.status !== 'away');
+        const bad = mg.filter((p) => p.status === 'missed').length;
+        return (
+          <section key={d.date} className={`pv-card pv-wday${d.date === today ? ' is-today' : ''}`}>
+            <h2><span className="pv-wday__d">{l.top === '오늘' ? '오늘' : l.top}</span><span className="num pv-wday__n">{l.num}</span>
+              {mg.length > 0 && <span className={`pv-wday__mg${bad ? ' is-x' : ''}`}>스카 {mg.map((p) => p.n).join('·')}교시{bad ? ` · 없음 ${bad}` : ''}</span>}
+            </h2>
+            <Agenda day={d} today={today} />
+          </section>
+        );
+      })}
+    </div>
+  );
 }

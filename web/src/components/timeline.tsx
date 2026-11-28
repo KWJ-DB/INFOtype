@@ -272,7 +272,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
             onClick={() => onFree?.(day.date, s, e)}
             title={`${fromMinutes(s)}–${fromMinutes(e)} 빈 시간`}
           >
-            {(e - s) * scale >= 22 && (compact ? durationLabel(e - s) : `빈 시간 ${durationLabel(e - s)} · 할 일 넣기`)}
+            {(e - s) * scale >= 22 && (compact ? durationLabel(e - s) : `빈 시간 ${durationLabel(e - s)}`)}
           </button>
         ))}
       {visible.filter((b) => !b.cancelled).map(renderBlock)}

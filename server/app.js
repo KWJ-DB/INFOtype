@@ -116,7 +116,7 @@ export function createApp() {
       saveUninitialized: false,
       rolling: true,
       store: new PgStore({ pool, tableName: 'user_sessions', createTableIfMissing: true, pruneSessionInterval: config.isTest ? false : 60 * 15 }),
-      cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 2 },
+      cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 12 },
     }),
   );
 

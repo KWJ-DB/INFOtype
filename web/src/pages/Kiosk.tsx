@@ -194,7 +194,44 @@ export default function Kiosk() {
     })().catch(() => undefined);
     return () => { stop = true; releaseCameraIfIdle(true); };
   }, []);
-  useEffect(() => { if (pop) setAsleep(false); }, [pop]);
+  // when a task's time ends: was it done? when a period starts with nothing planned: study time. when the day's last period ends: the day.
+  const [ask, setAsk] = useState<Block | null>(null);
+  const [askWhy, setAskWhy] = useState('');
+  const [periodPop, setPeriodPop] = useState<MP | null>(null);
+  const [dayPop, setDayPop] = useState(false);
+  const seenEnd = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!day.data) return;
+    for (const b of blocks) {
+      if (b.kind !== 'task' || b.completed) continue;
+      const key = `${date}|end|${b.id}|${b.end}`;
+      if (seenEnd.current.has(key) || nowMin < b.end!) continue;
+      seenEnd.current.add(key);
+      if (nowMin - b.end! <= 2) { setAsk(b); setAskWhy(''); chime(audio.current); }
+    }
+    const mine = (periods.data ?? []).filter((p) => !['free', 'school', 'away'].includes(p.status));
+    const m1 = nowMin % 1440;
+    for (const p of mine) {
+      const key = `${date}|p|${p.n}`;
+      if (seenEnd.current.has(key) || m1 < p.s) continue;
+      seenEnd.current.add(key);
+      const hasTask = blocks.some((b) => b.kind === 'task' && b.start! % 1440 <= p.s + 2 && b.end! % 1440 > p.s);
+      if (m1 - p.s <= 2 && !hasTask && !active.data && !sit.data) { setPeriodPop(p); chime(audio.current); }
+    }
+    const last = mine[mine.length - 1];
+    if (last) {
+      const key = `${date}|day`;
+      if (!seenEnd.current.has(key) && m1 >= last.e) { seenEnd.current.add(key); if (m1 - last.e <= 2) setDayPop(true); }
+    }
+  }, [nowMin, blocks, periods.data, date, day.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pop || ask || periodPop || dayPop) setAsleep(false); }, [pop, ask, periodPop, dayPop]);
+  async function askAnswer(doneIt: boolean) {
+    const b = ask;
+    if (!b) return;
+    if (doneIt) { await done(b); setAsk(null); return; }
+    if (!askWhy.trim()) return;
+    if (await run(() => post('/api/tasks/checks/reason', { task_id: b.id, reason: askWhy.trim() }), '보냈어요.')) { setAsk(null); void qc.invalidateQueries({ queryKey: ['task-checks'] }); }
+  }
 
   // its time is up: it ends by itself
   useEffect(() => {
@@ -268,6 +305,51 @@ export default function Kiosk() {
         </ul>
       )}
 
+      {ask && !pop && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
+          <div className="kio-pop__card">
+            <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
+            <h2>{ask.title}</h2>
+            <p className="kio-pop__q">다 했어요?</p>
+            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void askAnswer(false); }}>
+              <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="못 했으면 사유" aria-label="사유" />
+            </form>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setAsk(null)}>조금 더 할게요</button>
+              <button className="kio-pop__btn is-quiet" disabled={!askWhy.trim()} onClick={() => void askAnswer(false)}>못 했어요</button>
+              <button className="kio-pop__btn" onClick={() => void askAnswer(true)}>다 했어요</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {periodPop && !pop && !ask && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${periodPop.n}교시`}>
+          <div className="kio-pop__card">
+            <span className="kio-pop__time num">{periodPop.start} – {periodPop.end}</span>
+            <h2>{periodPop.n}교시</h2>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setPeriodPop(null)}>닫기</button>
+              <button className="kio-pop__btn" onClick={() => { setPeriodPop(null); setScanMsg(''); setScanning(true); }}>공부 시작</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {dayPop && !pop && !ask && !periodPop && (() => {
+        const mine = (periods.data ?? []).filter((p) => p.status === 'done' || p.status === 'missed' || p.status === 'pending');
+        return (
+          <div className="kio-pop" role="dialog" aria-modal="true" aria-label="오늘 끝">
+            <div className="kio-pop__card">
+              <span className="kio-pop__time num">{mo}월 {dd}일</span>
+              <h2>오늘 끝</h2>
+              <div className="kio-day">
+                <div><b className="num">{doneCount}/{openTasks.length}</b><span>할 일</span></div>
+                <div><b className="num">{mine.filter((p) => p.status === 'done').length}/{mine.length}</b><span>스카 교시</span></div>
+              </div>
+              <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => setDayPop(false)}>확인</button></div>
+            </div>
+          </div>
+        );
+      })()}
       {pop && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={pop.title}>
           <div className="kio-pop__card">

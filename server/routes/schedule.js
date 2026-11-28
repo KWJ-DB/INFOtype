@@ -565,7 +565,8 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
     // Meals: 30 minutes each, at the first clear time in their window. Weekends get lunch too (school has its own).
     if (settings.autoDinner !== false) {
       const meals = /** @type {[string, string, number, number][]} */ ([['dinner', '저녁', 17 * 60 + 30, 22 * 60 + 30]]);
-      if (wd === 0 || wd === 6) meals.unshift(['lunch', '점심', 12 * 60, 14 * 60 + 30]);
+      const hasSchool = blocks.some((b) => b.kind === 'lesson' && !b.cancelled);
+      if (wd === 0 || wd === 6 || (managedOn && !hasSchool)) meals.unshift(['lunch', '점심', 12 * 60, 14 * 60 + 30]);
       for (const [key, title, from0, until] of meals) {
         const moved = adjusted.get(`${date}:${key}`);
         if (moved != null) {
@@ -576,6 +577,29 @@ export async function busyForRange(userId, from, to, opts = { external: true }) 
         // A plan that already is a meal (외식, 점심 약속 …) in that window counts as the meal.
         if (blocks.some((b) => b.start != null && b.start < until && b.end > from0 && /외식|식사|밥|점심|저녁|브런치|회식/.test(String(b.title || '')))) continue;
         const len = 30;
+        if (managedOn) {
+          // 관리형: meals only in the timetable's lunch or dinner break; when that is taken, right after a 학원 class
+          // (when it ends, or between two)
+          const times = /** @type {[string, string][]} */ (settings.managed.times).map((t) => interval(t[0], t[1])).sort((a, b) => a[0] - b[0]);
+          const gaps = times.slice(1).map((t, i) => /** @type {[number, number]} */ ([times[i][1], t[0]])).filter(([a, b]) => b - a >= 30);
+          const gap = gaps.find(([a]) => (key === 'lunch' ? a >= 11 * 60 && a <= 14 * 60 + 30 : a >= 16 * 60 + 30 && a <= 20 * 60 + 30));
+          const raw = blocks.filter((b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'meal' && b.kind !== 'trip');
+          let at = null;
+          if (gap) for (let t = gap[0]; t + len <= gap[1]; t += 5) if (!raw.some((b) => t < b.end && t + len > b.start)) { at = t; break; }
+          if (at == null) {
+            const academy = raw.filter((b) => b.kind !== 'task' && b.kind !== 'lesson' && (b.category === '학원' || /학원|샘|쌤|선생님|과외|특강|클리닉/.test(String(b.title || '')))).sort((a, b) => a.end - b.end);
+            for (const a of academy) {
+              const t = a.end;
+              if (t < from0 - 60 || t + len > until + 60) continue;
+              if (!raw.some((b) => t < b.end && t + len > b.start)) { at = t; break; }
+            }
+          }
+          if (at != null) {
+            blocks.push({ kind: 'meal', id: `${key}-${date}`, title, category: '집', start: at, end: at + len });
+            taken.push([at, at + len]);
+          }
+          continue;
+        }
         for (let t = from0; t + len <= until; t += 5) {
           if (!taken.some(([a, b]) => t < b && t + len > a)) {
             blocks.push({ kind: 'meal', id: `${key}-${date}`, title, category: '집', start: t, end: t + len });

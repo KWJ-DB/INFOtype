@@ -2898,3 +2898,32 @@ test('키오스크: a sitting started on the iPad ends there (or by itself at it
   const { endDueSittings } = await import('../server/routes/kiosk.js');
   assert.equal(await endDueSittings(userId), 49);
 });
+
+test('관리형: meals go in the timetable\'s lunch or dinner break, or right after a 학원 class when the break is taken', async () => {
+  const c = new Client(base);
+  await c.login();
+  const times = [['09:00', '09:50'], ['10:00', '10:50'], ['11:00', '11:50'], ['13:00', '13:50'], ['14:00', '14:50'], ['15:00', '15:50'], ['16:00', '16:50'],
+    ['17:00', '17:50'], ['19:00', '19:50'], ['20:00', '20:50'], ['21:00', '21:50'], ['22:00', '22:50'], ['23:00', '23:50']];
+  assert.equal((await c.patch('/api/settings', { managed: { on: true, times, days: {} }, autoDinner: true })).status, 200);
+  const monday = addDays(mondayOf(todayKST()), 14);
+  const tuesday = addDays(monday, 1);
+  await c.post('/api/recurring-events', { title: '손샘 수학', category: '학원', weekday: 2, start_time: '18:00', end_time: '21:00' });
+  const days = (await c.get(`/api/schedule/week?from=${monday}&days=2&external=0`)).data.days;
+  const meal = (d, t) => d.blocks.find((b) => b.kind === 'meal' && b.title === t);
+  const mon = days.find((d) => d.date === monday), tue = days.find((d) => d.date === tuesday);
+  assert.equal(meal(mon, '저녁')?.start, 17 * 60 + 50);
+  assert.equal(meal(mon, '점심')?.start, 11 * 60 + 50);
+  assert.equal(meal(tue, '저녁')?.start, 21 * 60);
+});
+
+test('할 일: a reason for not doing a task at its time is kept with its X and the parents hear it', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const t = (await c.post('/api/tasks', { title: '사유 테스트', due_date: today, start_time: '09:00', duration_minutes: 30 })).data;
+  const { sent } = await import('../server/lib/push.js');
+  assert.equal((await c.post('/api/tasks/checks/reason', { task_id: t.id, reason: '배 아팠음' })).status, 200);
+  const checks = (await c.get(`/api/tasks/checks?from=${today}&to=${today}`)).data;
+  assert.ok(checks.some((x) => x.task_id === t.id && x.result === 'missed' && x.note === '배 아팠음'));
+  assert.ok(sent.some((x) => x.to === 'parents' && x.title === '할 일 못 함' && /배 아팠음/.test(x.body)));
+});

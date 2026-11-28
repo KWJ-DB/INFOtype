@@ -50,16 +50,17 @@ export async function checkSlots(/** @type {string} */ userId, now = Date.now())
     if (now < s.end + GRACE * 60_000) continue;
     let done = Boolean(t.completed);
     if (!done) {
-      // a sitting for this task during its time, at least half of it
+      // a sitting for this task (or one not tied to any task, e.g. a book scanned on the kiosk) during its time, at least half of it
       const cover = await one(`SELECT COALESCE(sum(EXTRACT(EPOCH FROM (LEAST(ended_at, $3::timestamptz) - GREATEST(started_at, $2::timestamptz))) / 60), 0)::int AS m
-        FROM study_sessions WHERE user_id=$1 AND task_id=$4 AND ended_at > $2::timestamptz AND started_at < $3::timestamptz`,
+        FROM study_sessions WHERE user_id=$1 AND (task_id=$4 OR task_id IS NULL) AND ended_at > $2::timestamptz AND started_at < $3::timestamptz`,
       [userId, new Date(s.start), new Date(s.end), t.id]);
       done = Number(cover?.m ?? 0) * 2 >= Number(t.duration_minutes);
     }
     const fresh = await record(userId, t, t.due_date, t.start_time, s.endHm, done ? 'done' : 'missed');
     if (fresh && !done) {
       missed++;
-      await notify(userId, 'both', { title: `X ${t.title}`, body: `${s.startHm}–${s.endHm}에 하지 않았어요.`, tag: `miss-${t.id}`, url: '/planner' });
+      await notify(userId, 'parents', { title: `X ${t.title}`, body: `${s.startHm}–${s.endHm}에 하지 않았어요.`, tag: `miss-${t.id}` });
+      await notify(userId, 'student', { title: `X ${t.title}`, body: `${s.startHm}–${s.endHm} · 못 한 사유를 적어 주세요.`, tag: `miss-${t.id}`, url: '/kiosk' });
     }
   }
   // done after its time was missed: kept as late, the X stays
@@ -113,7 +114,7 @@ export async function rollOver(/** @type {string} */ userId) {
   if (moved.length) {
     const { autoPlaceTasks } = await import('../routes/tasks.js');
     await autoPlaceTasks(userId, { from: today, to: today, ids: moved, fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'roll over placing failed'));
-    await notify(userId, 'both', { title: `못 끝낸 할 일 ${moved.length}개`, body: `${left.filter((t) => moved.includes(t.id)).map((t) => t.title).slice(0, 4).join(', ')} · 오늘 빈 시간으로 옮겼어요.`, tag: `roll-${today}`, url: '/planner' });
+    await notify(userId, 'student', { title: `못 끝낸 할 일 ${moved.length}개`, body: `${left.filter((t) => moved.includes(t.id)).map((t) => t.title).slice(0, 4).join(', ')} · 오늘 빈 시간으로 옮겼어요.`, tag: `roll-${today}`, url: '/planner' });
   }
   return moved.length;
 }

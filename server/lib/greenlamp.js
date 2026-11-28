@@ -192,7 +192,7 @@ async function noteVisit(/** @type {string} */ userId, /** @type {any} */ saved,
   await exec('INSERT INTO cafe_visits(id, user_id, date, entered_at, left_at, minutes, error_minutes) VALUES($1,$2,$3,$4,$5,$6,$7)', [uuid(), userId, day, v.entered, v.left, v.minutes, v.error]);
   const { notify } = await import('./push.js');
   const h = Math.floor(v.minutes / 60), m = v.minutes % 60;
-  await notify(userId, 'both', { title: `독서실 나감 ${hmKST(v.left)}`, body: `${hmKST(v.entered)} 입실 · ${h ? `${h}시간 ` : ''}${m}분 있었어요.`, tag: `cafe-${v.left.getTime()}` });
+  await notify(userId, 'parents', { title: `독서실 나감 ${hmKST(v.left)}`, body: `${hmKST(v.entered)} 입실 · ${h ? `${h}시간 ` : ''}${m}분 있었어요.`, tag: `cafe-${v.left.getTime()}` });
 }
 
 export async function greenlampUsers() {

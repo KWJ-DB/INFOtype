@@ -3951,3 +3951,75 @@ html body .reason-prompt.is-inline { position: static; transform: none; width: a
 .kio-scan__cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .kio-scan__msg { margin: 0; color: #ffb4ad; font-size: 16px; text-align: center; }
 .kio-sleep { position: fixed; inset: 0; z-index: 990; border: 0; background: #000; cursor: default; animation: kioIn 600ms ease both; }
+
+.pv-tasks .pv-title { display: grid; gap: 2px; }
+.pv-did { font-size: 13.5px; color: var(--blue); font-weight: 600; }
+.pv-did.is-none { color: var(--muted); font-weight: 500; }
+
+/* 시간표: 할 일이 한눈에 (진한 파랑), 다른 일정은 옅게 */
+html body .schedule-page .week-col .tl-block.is-task,
+html body .tl-block.is-task {
+  background: var(--blue) !important;
+  border: 0 !important;
+  border-left: 0 !important;
+  color: #fff !important;
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--blue) 55%, transparent) !important;
+  z-index: 3;
+}
+html body .schedule-page .week-col .tl-block.is-task strong,
+html body .schedule-page .week-col .tl-block.is-task small,
+html body .schedule-page .week-col .tl-block.is-task .tl-time,
+html body .tl-block.is-task strong, html body .tl-block.is-task small { color: #fff !important; }
+html body .tl-block.is-task small, html body .schedule-page .week-col .tl-block.is-task small { opacity: .85; }
+html body .tl-block.is-task .task-mark { border-color: rgba(255, 255, 255, .9) !important; background: transparent !important; color: #fff !important; }
+html body .schedule-page .week-col .tl-block.is-task.is-done,
+html body .tl-block.is-task.is-done { background: var(--blue-soft) !important; box-shadow: none !important; opacity: 1 !important; }
+html body .tl-block.is-task.is-done strong, html body .tl-block.is-task.is-done small,
+html body .schedule-page .week-col .tl-block.is-task.is-done strong, html body .schedule-page .week-col .tl-block.is-task.is-done small { color: var(--blue) !important; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+html body .tl-block.is-task.is-done .task-mark { background: var(--blue) !important; border-color: var(--blue) !important; }
+html body .schedule-page .week-col .tl-block:not(.is-task):not(.is-lesson) { opacity: .92; }
+
+html body .week-scroll > .week > .week-col .tl-block.is-task:not(.is-done) { background: var(--blue) !important; color: #fff !important; box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--blue) 55%, transparent) !important; border: 0 !important; }
+html body .week-scroll > .week > .week-col .tl-block.is-task:not(.is-done) strong,
+html body .week-scroll > .week > .week-col .tl-block.is-task:not(.is-done) small,
+html body .week-scroll > .week > .week-col .tl-block.is-task:not(.is-done) .tl-time { color: #fff !important; }
+html body .week-scroll > .week > .week-col .tl-block.is-task.is-done { background: var(--blue-soft) !important; box-shadow: none !important; border: 0 !important; }
+
+/* 학부모: 몇 시 · 무엇 */
+.pv-agenda { list-style: none; margin: 0; padding: 0; display: grid; }
+.pv-agenda li { position: relative; display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0 10px 12px; border-top: 1px solid var(--line); }
+.pv-agenda li:first-child { border-top: 0; }
+.pv-agenda li::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--tc, var(--line-strong)); }
+.pv-agenda__time { display: grid; font-size: 15.5px; font-weight: 700; line-height: 1.2; }
+.pv-agenda__time small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.pv-agenda__what { display: grid; gap: 2px; min-width: 0; }
+.pv-agenda__what b { font-size: 16px; font-weight: 600; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.pv-agenda__what small { font-size: 13px; color: var(--muted); }
+.pv-agenda__tag { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 700; color: var(--tc, var(--muted)); white-space: nowrap; }
+.pv-agenda__tag svg { width: 20px; height: 20px; }
+.pv-agenda .t-school { --tc: var(--blue); }
+.pv-agenda .t-academy { --tc: #e07d1a; }
+.pv-agenda .t-home { --tc: #2f9a5a; }
+.pv-agenda .t-meal { --tc: #8e8e93; }
+.pv-agenda .t-meal b { font-weight: 500; color: var(--ink-2); }
+.pv-agenda li[class*="t-task"] { --tc: var(--blue); background: color-mix(in srgb, var(--blue) 6%, transparent); border-radius: 12px; border-top-color: transparent; margin: 2px 0; padding-right: 10px; }
+.pv-agenda li[class*="t-task"] + li { border-top-color: transparent; }
+.pv-agenda li.is-missed, .pv-agenda li.is-late { --tc: var(--danger); background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.pv-agenda li.is-done .pv-agenda__what b { color: var(--ink-2); }
+.pv-seg--sm button { height: 30px; font-size: 14px; }
+.pv-week2 { display: grid; gap: 10px; }
+.pv-wday h2 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.pv-wday__d { font-size: 17px; }
+.pv-wday__n { font-size: 14px; color: var(--muted); font-weight: 600; }
+.pv-wday__mg { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--blue); background: var(--blue-soft); padding: 3px 8px; border-radius: 999px; }
+.pv-wday__mg.is-x { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.pv-wday.is-today { box-shadow: inset 0 0 0 2px var(--blue); }
+
+.kio-pop__q { margin: 0; font-size: 22px; font-weight: 700; color: rgba(255, 255, 255, .85); }
+.kio-pop__why { width: min(460px, 100%); }
+html body .kio-pop__why .input { width: 100%; height: 52px; font-size: 17px; background: rgba(255, 255, 255, .1) !important; color: #fff !important; border-color: transparent !important; text-align: center; }
+.kio-pop__btn:disabled { opacity: .4; }
+.kio-day { display: flex; gap: 28px; justify-content: center; margin-top: 6px; }
+.kio-day div { display: grid; gap: 2px; justify-items: center; }
+.kio-day b { font-size: 40px; font-weight: 800; }
+.kio-day span { font-size: 15px; color: rgba(255, 255, 255, .6); }

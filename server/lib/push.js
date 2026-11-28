@@ -42,6 +42,12 @@ export async function unsubscribe(/** @type {string} */ endpoint) {
  * @param {{ title: string, body: string, tag?: string, url?: string }} msg
  */
 export async function notify(userId, to, msg) {
+  // the same message twice in a short time is sent once
+  if (process.env.NODE_ENV !== 'test') {
+    const auds = to === 'both' ? ['student', 'parents'] : [to];
+    const dup = await one(`SELECT 1 FROM notices WHERE user_id=$1 AND audience = ANY($2::text[]) AND title=$3 AND body=$4 AND created_at > now() - interval '30 minutes' LIMIT 1`, [userId, auds, msg.title, msg.body ?? '']).catch(() => null);
+    if (dup) return 0;
+  }
   // kept for the popups on the open site (and the 학부모 page)
   for (const a of to === 'both' ? ['student', 'parents'] : [to]) {
     await exec('INSERT INTO notices(id, user_id, audience, title, body, url) VALUES($1,$2,$3,$4,$5,$6)', [uuid(), userId, a, msg.title, msg.body ?? '', msg.url ?? null]).catch(() => undefined);

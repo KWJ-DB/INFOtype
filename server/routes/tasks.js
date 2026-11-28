@@ -101,6 +101,23 @@ router.get('/checks', async (req, res) => {
     WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date DESC, start_time NULLS LAST, created_at`, [req.session.userId, from, to]));
 });
 
+/** Why a task was not done at its time (asked on the kiosk when its time ends): kept with its X, and the parents hear it. */
+router.post('/checks/reason', async (req, res) => {
+  const b = parse(z.object({ task_id: z.string().uuid(), reason: zText(200).min(1, '사유를 적어 주세요.') }), req.body);
+  const t = await one(`SELECT id, title, due_date::text AS date, start_time, duration_minutes FROM tasks WHERE id=$1 AND user_id=$2`, [b.task_id, req.session.userId]);
+  if (!t) throw notFound('할 일을 찾을 수 없어요.');
+  const reason = b.reason.trim();
+  const kept = await one(`UPDATE task_checks SET note=$3 WHERE id = (SELECT id FROM task_checks WHERE user_id=$1 AND task_id=$2 AND result='missed' ORDER BY created_at DESC LIMIT 1) RETURNING id`, [req.session.userId, t.id, reason]);
+  if (!kept) {
+    let end = null;
+    if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); const e = h * 60 + m + Number(t.duration_minutes || 0); end = `${String(Math.floor((e % 1440) / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; }
+    await exec(`INSERT INTO task_checks(id, user_id, task_id, title, date, start_time, end_time, result, note) VALUES($1,$2,$3,$4,$5,$6,$7,'missed',$8) ON CONFLICT DO NOTHING`, [uuid(), req.session.userId, t.id, t.title, t.date, t.start_time, end, reason]);
+  }
+  const { notify } = await import('../lib/push.js');
+  await notify(req.session.userId, 'parents', { title: '할 일 못 함', body: `${t.start_time ?? ''} ${t.title} · ${reason}`.trim(), tag: `tr-${t.id}` });
+  res.json({ ok: true });
+});
+
 // Other open devices (planner, pad, phone) refresh as soon as something here changes.
 router.use((req, res, next) => {
   if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400 && req.session?.userId) emit(req.session.userId, { type: 'changed' }); });

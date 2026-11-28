@@ -63,20 +63,34 @@ const UNLOCK_KEY = 'infotype.unlocked';
 // The native iOS shell uses its own explicit passkey flow. It must not run the
 // browser-tab auto-lock effect, because WKWebView has a separate sessionStorage.
 
+/** Back within half an hour (the app was closed for a moment, the iPad slept, a new version loaded): still signed in. */
+const SEEN_KEY = 'infotype.seen-at';
+const BACK_WITHIN = 30 * 60 * 1000;
 const isUnlocked = () => {
   try {
-    return sessionStorage.getItem(UNLOCK_KEY) === '1';
+    if (sessionStorage.getItem(UNLOCK_KEY) === '1') return true;
+    const seen = Number(localStorage.getItem(SEEN_KEY) || 0);
+    return seen > 0 && Date.now() - seen < BACK_WITHIN;
   } catch {
     return false;
   }
 };
+const markSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* private mode */ } };
 const markUnlocked = () => {
   try {
     sessionStorage.setItem(UNLOCK_KEY, '1');
   } catch {
     /* private mode: sign-in still works, it is just asked again on reload */
   }
+  markSeen();
 };
+if (typeof window !== 'undefined') {
+  // while signed in and using it, the time is kept fresh
+  const keep = () => { try { if (sessionStorage.getItem(UNLOCK_KEY) === '1') markSeen(); } catch { /* ignore */ } };
+  document.addEventListener('visibilitychange', keep);
+  window.addEventListener('pagehide', keep);
+  window.setInterval(keep, 60_000);
+}
 
 /**
  * 빠릿빠릿: once signed in and idle, every screen's code is fetched in the background (one after another),
@@ -130,7 +144,7 @@ export function App() {
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
   // The dedicated, physically controlled home station keeps its signed-in kiosk
   // session across browser restarts; all normal browser visits retain the usual lock.
-  const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname) && !isUnlocked());
+  const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname) && !(isUnlocked() && (markUnlocked(), true)));
 
   useEffect(() => {
     if (isNativeApp || !locking || isLoading) return;
