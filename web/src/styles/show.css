@@ -4484,3 +4484,7 @@ html body .kio-page .input { flex: 0 0 140px; font-size: 28px; font-weight: 700;
 /* student app: the check is a true circle; a past one not done shows X */
 html:root body .sa-check { flex: 0 0 36px; width: 36px !important; height: 36px !important; min-width: 36px; min-height: 36px; max-height: 36px; aspect-ratio: 1; align-self: center; box-sizing: border-box; border-radius: 50% !important; }
 html:root body .sa-check.is-miss { border-color: var(--danger); background: var(--danger); color: #fff; }
+/* circle buttons stay circles (a global button min-height made them taller than wide) */
+html:root body .chat-send, html:root body .chat-icon { width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important; max-height: 44px; padding: 0 !important; aspect-ratio: 1; box-sizing: border-box; border-radius: 50% !important; align-self: flex-end; }
+html:root body .round-send { min-width: 46px !important; min-height: 46px !important; max-height: 46px; padding: 0 !important; aspect-ratio: 1; box-sizing: border-box; align-self: center; }
+html:root body .kio-pop .round-send { min-width: 56px !important; min-height: 56px !important; max-height: 56px; }
