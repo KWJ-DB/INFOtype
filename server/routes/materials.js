@@ -637,7 +637,7 @@ export const scanActions = {
     const rows = await many(`SELECT location, count(*)::int AS n FROM (
         SELECT location FROM materials WHERE user_id=$1 AND location<>'' UNION ALL SELECT location FROM material_folders WHERE user_id=$1 AND location<>''
       ) t GROUP BY location ORDER BY n DESC, location LIMIT 12`, [userId]);
-    return [...new Set(['가방', '스카 사물함', ...rows.map((r) => String(r.location))])];
+    return [...new Set(['가방', '독서실 사물함', ...rows.map((r) => String(r.location))])];
   },
   /** Move what a label stands for to `location`. */
   async move(/** @type {string} */ userId, /** @type {string} */ code, /** @type {unknown} */ location) {

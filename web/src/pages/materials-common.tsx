@@ -224,7 +224,7 @@ export function TodayPlanList({ data, onOpen }: { data: TodayPlan | undefined; o
 }
 
 
-/** 밤에 위치를 묻는 창은 쓰지 않아요: 밤 10시가 지나면 가방에 있던 건 알아서 '스카 사물함'으로 바뀌어요 (서버). */
+/** 밤에 위치를 묻는 창은 쓰지 않아요: 밤 10시가 지나면 가방에 있던 건 알아서 '독서실 사물함'으로 바뀌어요 (서버). */
 export function isMoveNight(_d = new Date()) {
   return false;
 }

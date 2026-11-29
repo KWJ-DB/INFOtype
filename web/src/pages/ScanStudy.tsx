@@ -289,7 +289,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
   async function askNight(code: string) {
     const info = await client.where(code).catch(() => null);
     if (!info) return false;
-    const places = await client.places().catch(() => ['가방', '스카 사물함']);
+    const places = await client.places().catch(() => ['가방', '독서실 사물함']);
     setNight({ code, info, places });
     return true;
   }

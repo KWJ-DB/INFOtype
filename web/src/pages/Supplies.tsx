@@ -87,9 +87,9 @@ export default function Supplies() {
         </div>
       </div>
 
-      {/* 스카에서 한 번에: 오늘 이따 쓸 것(밤 10시 전까지만)과 다음 등교일 것을 같이 챙겨요 */}
+      {/* 독서실에서 한 번에: 오늘 이따 쓸 것(밤 10시 전까지만)과 다음 등교일 것을 같이 챙겨요 */}
       <section className="panel panel-flush">
-        <div className="panel-head"><h2>스카에서 챙길 것</h2></div>
+        <div className="panel-head"><h2>독서실에서 챙길 것</h2></div>
         {isLoading ? <div className="panel-pad"><Skeleton h={90} /></div> : !data?.next.length && !data?.today?.items.length ? (
           <Empty icon={<Backpack />} title="챙길 게 없어요">오늘 남은 일정과 다음 등교일 수업·학원에 맞는 준비물이 없어요.</Empty>
         ) : (

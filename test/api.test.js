@@ -2093,10 +2093,10 @@ test('night move: a label tells what it is and where it is, and can be moved any
   const f = (await c.post('/api/materials/folders', { name: '영어 L자파일', location: '가방' })).data;
   assert.equal((await c.get(`/api/materials/where/${m.code}`)).data.location, '책상');
   const places = (await c.get('/api/materials/places')).data;
-  assert.ok(places.includes('가방') && places.includes('스카 사물함') && places.includes('책상'));
-  const moved = await c.post('/api/materials/move', { code: `https://x.test/s/t?c=${m.code}`, location: '스카 사물함' });
+  assert.ok(places.includes('가방') && places.includes('독서실 사물함') && places.includes('책상'));
+  const moved = await c.post('/api/materials/move', { code: `https://x.test/s/t?c=${m.code}`, location: '독서실 사물함' });
   assert.equal(moved.status, 200);
-  assert.equal((await c.get(`/api/materials/where/${m.code}`)).data.location, '스카 사물함');
+  assert.equal((await c.get(`/api/materials/where/${m.code}`)).data.location, '독서실 사물함');
   const fm = await c.post('/api/materials/move', { code: f.code, location: '책장' });
   assert.equal(fm.data.kind, 'folder');
   assert.equal((await c.post('/api/materials/move', { code: m.code, location: ' ' })).status, 400);
@@ -2843,7 +2843,7 @@ test('관리형 교시: a period with no study is kept as missed, the parents he
   assert.ok(await checkManaged(userId, at(12, 45)) >= 1);
   day = await managedDay(userId, today, { now: at(12, 45) });
   assert.deepEqual(day.slice(0, 2).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'missed']]);
-  assert.ok(sent.slice(before).some((x) => x.to === 'parents' && x.title === '2교시 스카 없음'));
+  assert.ok(sent.slice(before).some((x) => x.to === 'parents' && x.title === '2교시 독서실 없음'));
   // checked once only
   assert.equal(await checkManaged(userId, at(13, 30)), 0);
   // the student gives the reason; the parents hear it and see it on their page
@@ -3049,7 +3049,7 @@ test('관리형 교시: studying in the period counts as being there even withou
   assert.equal(day.find((p) => p.n === 8).status, 'done');
 });
 
-test('키오스크: a face in front of the kiosk iPad (at 스카) is kept as one stretch, no passkey needed', async () => {
+test('키오스크: a face in front of the kiosk iPad (at 독서실) is kept as one stretch, no passkey needed', async () => {
   const c = new Client(base);
   await c.login();
   assert.equal((await c.post('/api/kiosk/seen', {})).status, 200);

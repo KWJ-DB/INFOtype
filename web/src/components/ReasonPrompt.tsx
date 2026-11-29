@@ -21,7 +21,7 @@ export function ReasonPrompt({ dark = false, inline = false }: { dark?: boolean;
     <div className={`reason-prompt${dark ? ' is-dark' : ''}${inline ? ' is-inline' : ''}`} role="dialog" aria-label={`${p.n}교시 사유`}>
       <div className="reason-prompt__head">
         <b>{p.n}교시 사유</b>
-        <span className="num">{m}/{d} {p.start}–{p.end} · 스카에 없었어요</span>
+        <span className="num">{m}/{d} {p.start}–{p.end} · 독서실에 없었어요</span>
         {(q.data?.length ?? 0) > 1 && <em className="num">{q.data!.length}</em>}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>

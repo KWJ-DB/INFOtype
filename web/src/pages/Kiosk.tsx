@@ -59,7 +59,7 @@ export default function Kiosk() {
     const t = setInterval(() => { setNow(new Date()); setDate(todayKST()); }, 1000);
     return () => clearInterval(t);
   }, []);
-  // left at 스카 for days: a new version of the site is picked up by itself when nothing is going on
+  // left at 독서실 for days: a new version of the site is picked up by itself when nothing is going on
   const idleRef = useRef(true);
   useEffect(() => {
     const mine = [...document.scripts].map((x) => x.src).find((x) => /\/assets\/index-/.test(x)) ?? '';
@@ -214,7 +214,7 @@ export default function Kiosk() {
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return true; } })();
         if (seen) {
           last = Date.now(); setAsleep(false);
-          // the iPad stays at 스카: a face in front of it is being there (counted for the 관리 교시)
+          // the iPad stays at 독서실: a face in front of it is being there (counted for the 관리 교시)
           if (last - told > 60_000) { told = last; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (Date.now() - last > 60_000) setAsleep(true);
         window.setTimeout(tick, 1200);
@@ -226,7 +226,7 @@ export default function Kiosk() {
   // when a task's time ends: was it done? when a period starts with nothing planned: study time. when the day's last period ends: the day.
   const [ask, setAsk] = useState<Block | null>(null);
   const [askWhy, setAskWhy] = useState('');
-  // a 관리 교시 that went by away from 스카: the kiosk asks why (the parents read it)
+  // a 관리 교시 that went by away from 독서실: the kiosk asks why (the parents read it)
   const absent = useQuery({ queryKey: ['managed-pending'], queryFn: () => get<{ date: string; n: number; start: string; end: string }[]>('/api/managed/pending'), refetchInterval: 60_000, staleTime: 30_000 });
   const miss = absent.data?.[0] ?? null;
   const missKey = miss ? `${miss.date}-${miss.n}` : '';
@@ -404,7 +404,7 @@ export default function Kiosk() {
               <h2>오늘 끝</h2>
               <div className="kio-day">
                 <div><b className="num">{doneCount}/{openTasks.length}</b><span>할 일</span></div>
-                <div><b className="num">{mine.filter((p) => p.status === 'done').length}/{mine.length}</b><span>스카 교시</span></div>
+                <div><b className="num">{mine.filter((p) => p.status === 'done').length}/{mine.length}</b><span>독서실 교시</span></div>
               </div>
               <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => setDayPop(false)}>확인</button></div>
             </div>
@@ -440,7 +440,7 @@ export default function Kiosk() {
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
-            <h2>{miss.n}교시에 스카에 없었어요</h2>
+            <h2>{miss.n}교시에 독서실에 없었어요</h2>
             <p className="kio-pop__q">사유를 적어 주세요</p>
             <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendMiss(); }}>
               <input className="input" value={missWhy} onChange={(e) => setMissWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />

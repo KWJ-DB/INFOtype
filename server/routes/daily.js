@@ -23,11 +23,11 @@ export function nextSchoolDay(/** @type {string} */ today) {
 const LINK_COLS = `l.id, l.supply_id, l.material_id, l.folder_id, l.packed_date::text AS packed_date, l.sort,
   coalesce(m.title, f.name) AS name, coalesce(m.code, f.code) AS code, coalesce(m.location, f.location) AS location`;
 /**
- * 하루가 끝나면(밤 10시) 가방에 있던 자료는 '스카 사물함'으로 돌아간다. 10시 넘어 내일 것으로 미리 챙긴 건 가방에 남는다.
+ * 하루가 끝나면(밤 10시) 가방에 있던 자료는 '독서실 사물함'으로 돌아간다. 10시 넘어 내일 것으로 미리 챙긴 건 가방에 남는다.
  * Runs lazily when 준비물 or 자료함 is opened, so no scheduler is needed.
  */
 export const BAG = '가방';
-export const LOCKER = '스카 사물함';
+export const LOCKER = '독서실 사물함';
 export async function settleBag(/** @type {string} */ userId) {
   // The latest 10 pm that has passed: today's after 22:00, otherwise yesterday's.
   const cutoff = toMinutes(kstTime()) >= 22 * 60 ? todayKST() : addDays(todayKST(), -1);

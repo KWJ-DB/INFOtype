@@ -73,7 +73,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     many('SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND entered_at < $3', [userId, new Date(dayStart), new Date(dayEnd)]),
   ]);
   // studying (a sitting, the kiosk, a scan) counts as being there too: the 그린램프 count can be late or missing.
-  // A kiosk sitting still open runs up to now (also one of an active book sitting); a face seen by the kiosk iPad (it stays at 스카).
+  // A kiosk sitting still open runs up to now (also one of an active book sitting); a face seen by the kiosk iPad (it stays at 독서실).
   const open = await many(`SELECT started_at, now() AS ended_at FROM open_sittings WHERE user_id=$1 AND started_at < $2
     UNION ALL SELECT started_at, now() AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2
     UNION ALL SELECT started_at, last_at + interval '1 minute' AS ended_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3`, [userId, new Date(dayEnd), new Date(dayStart)]);
@@ -143,8 +143,8 @@ export async function checkManaged(/** @type {string} */ userId, now = Date.now(
         ON CONFLICT DO NOTHING RETURNING period`, [userId, date, p.n, p.start, p.end, p.studied, p.cafe, p.status === 'away' ? 'school' : p.status, p.status === 'away' ? p.note : '']);
       if (row && p.status === 'missed') {
         missed++;
-        await notify(userId, 'parents', { title: `${p.n}교시 스카 없음`, body: `${line(p)} · 스카 ${p.cafe}분 · 공부 ${p.studied}분`, tag: `mg-${date}-${p.n}` });
-        await notify(userId, 'student', { title: `${p.n}교시 사유`, body: `${line(p)} 스카에 없었어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
+        await notify(userId, 'parents', { title: `${p.n}교시 독서실 없음`, body: `${line(p)} · 독서실 ${p.cafe}분 · 공부 ${p.studied}분`, tag: `mg-${date}-${p.n}` });
+        await notify(userId, 'student', { title: `${p.n}교시 사유`, body: `${line(p)} 독서실에 없었어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
       }
     }
   }
@@ -187,7 +187,7 @@ export async function dailyReport(/** @type {string} */ userId, now = Date.now()
     counted.length ? `관리 ${counted.filter((p) => p.status === 'done').length}/${counted.length}교시` : '',
     `할 일 ${tasks?.done ?? 0}/${tasks?.total ?? 0}`,
     `공부 ${dur(Number(study?.m ?? 0))}`,
-    `스카 ${dur(Number(cafe?.m ?? 0))}`,
+    `독서실 ${dur(Number(cafe?.m ?? 0))}`,
     Number(x?.n) ? `X ${x?.n}` : '',
   ].filter(Boolean);
   await exec('INSERT INTO daily_reports(user_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING', [userId, date]);

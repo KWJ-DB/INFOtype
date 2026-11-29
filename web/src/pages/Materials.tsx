@@ -534,7 +534,7 @@ export default function Materials() {
     if (!skipNight && isMoveNight()) {
       const info = await get<WhereInfo>(`/api/materials/where/${encodeURIComponent(code)}`).catch(() => null);
       if (info) {
-        const places = await get<string[]>('/api/materials/places').catch(() => ['가방', '스카 사물함']);
+        const places = await get<string[]>('/api/materials/places').catch(() => ['가방', '독서실 사물함']);
         setNightMove({ code, info, places });
         setScanning(false);
         return;
