@@ -4680,3 +4680,6 @@ html body .cur-table .cur-note, html body .cur-table .cur-name, html body .cur-o
 html body .cur-table .cur-name { min-height: 0; font-weight: 700 !important; font-size: 15px !important; }
 html body .cur-table .cur-note:focus, html body .cur-one .cur-note:focus, html body .cur-table .cur-name:focus { background: var(--bg) !important; outline: none !important; }
 html body .cur-one .cur-note { background: var(--bg) !important; min-height: 64px; }
+html body .focus-mode.kio .kio-timer.is-limit { color: #fff; }
+html body .focus-mode.kio .kio-timer.is-near { color: #ffb547; }
+html body .focus-mode.kio .kio-timer.is-over { color: var(--danger, #e5484d); }

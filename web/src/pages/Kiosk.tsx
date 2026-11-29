@@ -224,7 +224,7 @@ export default function Kiosk() {
   async function scanned(code: string) {
     try {
       const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
-      if (await run(() => post(`/api/materials/${item.id}/start`, {}))) {
+      if (await run(() => post(`/api/materials/${item.id}/start`, { use_time_limit: Boolean(item.time_limit_minutes) }))) {
         if (sit.data) await post('/api/kiosk/sitting/end', {}).catch(() => undefined);
         setScanning(false); setPop(null); setScanMsg('');
         void active.refetch(); void sit.refetch();
@@ -239,7 +239,7 @@ export default function Kiosk() {
     select: (l) => l.filter((m) => m.kind !== 'print' && !['done', 'filed'].includes(String(m.status))).sort((a, b) => String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at))),
   });
   async function pickBook(m: Material) {
-    if (await run(() => post(`/api/materials/${m.id}/start`, {}))) {
+    if (await run(() => post(`/api/materials/${m.id}/start`, { use_time_limit: Boolean(m.time_limit_minutes) }))) {
       if (sit.data) await post('/api/kiosk/sitting/end', {}).catch(() => undefined);
       setPicking(false); setPop(null);
       void active.refetch(); void sit.refetch();
@@ -306,16 +306,34 @@ export default function Kiosk() {
   // 자료가 든 준비물: its labels read with the back camera, one after another
   const [supplyScan, setSupplyScan] = useState(false);
   if (supplyScan) omrRef.current = true; // the back camera is in use: the face camera waits
-  async function packByScan(code: string) {
-    const day = supplies.data?.day;
+  async function packByScan(code: string, dayIn?: string, listIn?: SupplyItem[]) {
+    const day = dayIn ?? supplies.data?.day;
     if (!day) return;
-    for (const it of (supplies.data?.next ?? []).filter((x) => !x.packed && !x.skipped && x.items?.length)) {
+    for (const it of (listIn ?? supplies.data?.next ?? []).filter((x) => !x.packed && !x.skipped && x.items?.length)) {
       try {
         const r = await post<{ name?: string }>(`/api/supplies/${it.id}/pack-scan`, { day, code });
         setScanMsg(`${r.name ?? '자료'} 챙겼어요`); setScanKey((k) => k + 1); void supplies.refetch(); return;
       } catch { /* not this one: try the next */ }
     }
     setScanMsg('챙길 준비물의 라벨이 아니에요'); setScanKey((k) => k + 1);
+  }
+  // going out to the 학원 (at the break told on the screen): its 준비물 asked right then
+  const leaveSoon = academyNext != null && leaveAt != null && leaveAt - (nowMin % 1440) <= 10 && (nowMin % 1440) - leaveAt <= 15;
+  const todaySupplies = useQuery({
+    queryKey: ['supplies-today', date], enabled: leaveSoon, staleTime: 30_000, refetchInterval: leaveSoon ? 30_000 : false,
+    queryFn: () => get<{ today: { day: string; items: SupplyItem[] } }>('/api/supplies').then((r) => r.today),
+  });
+  const leaveKey = academyNext ? `${date}|${academyNext.id}` : '';
+  const [leaveAsked, setLeaveAsked] = useState('');
+  const norm = (t: string) => t.replace(/\s+/g, '').toLowerCase();
+  const forAcademy = (todaySupplies.data?.items ?? []).filter((x) => x.academy && academyNext && (norm(academyNext.title).includes(norm(x.academy)) || norm(x.academy).includes(norm(academyNext.title))));
+  const showAcademySupplies = leaveSoon && leaveAsked !== leaveKey && forAcademy.length > 0;
+  async function packToday(it: SupplyItem, skip = false) {
+    const day = todaySupplies.data?.day;
+    if (!day) return;
+    if (skip) { if (await run(() => post(`/api/supplies/${it.id}/skip`, { day, skip: !it.skipped }))) void todaySupplies.refetch(); return; }
+    if (it.items?.length) { setScanMsg(''); setSupplyScan(true); return; }
+    if (await run(() => post(`/api/supplies/${it.id}/pack`, { day, packed: !it.packed }))) void todaySupplies.refetch();
   }
   async function skipSupply(it: SupplyItem) {
     if (!supplies.data) return;
@@ -568,6 +586,7 @@ export default function Kiosk() {
   const activeSec = active.data ? Math.max(0, Math.floor(((active.data.paused_at ? Date.parse(active.data.paused_at) : now.getTime()) - Date.parse(active.data.started_at)) / 1000) - (active.data.paused_seconds ?? 0)) : null;
   // studying: the study timer takes the clock's place
   const studySec = activeSec ?? (sit.data ? sitSec : null);
+  const limitSec = active.data?.time_limit_minutes && activeSec != null ? active.data.time_limit_minutes * 60 - activeSec : null;
   const clock = (x: number) => `${Math.floor(x / 3600) ? `${Math.floor(x / 3600)}:` : ''}${String(Math.floor((x % 3600) / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
 
   function arm() {
@@ -614,7 +633,12 @@ export default function Kiosk() {
       <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
-          <div key="study" className={`focus-clock num kio-timer kio-swap${active.data?.paused_at ? ' is-paused' : ''}`} aria-label="공부한 시간">{clock(studySec)}</div>
+          {limitSec != null ? (
+            // a book with a time limit counts down (and past the limit, counts over in red)
+            <div key="limit" className={`focus-clock num kio-timer kio-swap is-limit${limitSec < 0 ? ' is-over' : limitSec <= 300 ? ' is-near' : ''}`} aria-label={limitSec >= 0 ? '남은 시간' : '시간 초과'}>{limitSec < 0 ? '+' : ''}{clock(Math.abs(limitSec))}</div>
+          ) : (
+            <div key="study" className={`focus-clock num kio-timer kio-swap${active.data?.paused_at ? ' is-paused' : ''}`} aria-label="공부한 시간">{clock(studySec)}</div>
+          )}
           <div className="kio-now num" aria-label={`지금 ${h}시 ${m}분`}>{h}:{m}</div>
         </>
       ) : (
@@ -771,6 +795,36 @@ export default function Kiosk() {
       {showMorning && !asleep && !scanning && !pop && !ask && !back && !chatOpen && <MorningBrief onClose={closeMorning} />}
       {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
+      )}
+      {showAcademySupplies && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
+        <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="학원 준비물">
+          <div className="kio-pick__card">
+            <span className="kio-pop__time">{academyNext.title} {hm(academyNext.start!)}</span>
+            <h2>학원 준비물 챙겼어요?</h2>
+            <ul className="kio-pick__list">
+              {forAcademy.map((it) => (
+                <li key={it.id} className={`${it.packed ? 'is-packed' : ''}${it.skipped ? ' is-skipped' : ''}`}>
+                  <div className="kio-supply-row">
+                    <button onClick={() => void packToday(it)} disabled={it.skipped}>
+                      <i className="kio-tick">{it.packed && !it.skipped ? <Check size={18} strokeWidth={3} /> : null}</i>
+                      <b>{it.title}</b>
+                      <span>{it.skipped ? '안 챙김' : it.items?.length ? `${it.items.filter((x) => x.packed).length}/${it.items.length}` : ''}</span>
+                    </button>
+                    <button className={`kio-skip${it.skipped ? ' is-on' : ''}`} onClick={() => void packToday(it, true)}>{it.skipped ? '챙길래요' : '안 챙겨요'}</button>
+                  </div>
+                  {it.items?.length && !it.skipped ? (
+                    <div className="kio-supply-items">{it.items.map((x, i) => <span key={i} className={x.packed ? 'is-packed' : ''}>{x.packed ? <Check size={14} strokeWidth={3} /> : null}{x.name}{x.location ? <em>{x.location}</em> : null}</span>)}</div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {supplyScan && <div className="kio-scan__cam kio-supply-cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void packByScan(code, todaySupplies.data?.day, forAcademy).then(() => void todaySupplies.refetch()); }} /></div>}
+            {scanMsg && supplyScan && <p className="kio-scan__msg">{scanMsg}</p>}
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setLeaveAsked(leaveKey); }}>{forAcademy.every((x) => x.packed) ? '다 챙겼어요' : '확인'}</button>
+            </div>
+          </div>
+        </div>
       )}
       {showSupplies && supplies.data && !asleep && !pop && !scanning && !back && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="준비물">
