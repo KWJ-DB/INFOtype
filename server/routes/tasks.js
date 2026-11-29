@@ -271,9 +271,22 @@ router.patch('/routines/:id', async (req, res) => {
   const b = parse(z.object({
     material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional(),
     title: zText(120).optional(), duration_minutes: zInt(5, 600).optional(), start_time: hm.nullable().optional(),
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1, '요일을 하나 이상 골라 주세요.').max(7).optional(),
     items: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{4,40}$/i), title: zText(60).min(1, '숙제 이름을 적어 주세요.'), minutes: zInt(5, 600), after: z.string().nullable().optional(), pos: z.enum(['first', 'last']).nullable().optional() })).max(15).optional(),
     start_times: z.record(z.string().regex(/^[0-6]$/), hm).optional(), day_minutes: z.record(z.string().regex(/^[0-6]$/), zInt(5, 600)).optional(),
   }), req.body);
+  // the days of a 반복 숙제: a day taken off loses its coming (untouched) homework; a day added gets it
+  if (b.weekdays) {
+    const days = [...new Set(b.weekdays)].sort();
+    const r = await one('UPDATE task_routines SET weekdays=$3 WHERE id=$1 AND user_id=$2 RETURNING *', [req.params.id, userId, days]);
+    if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
+    await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date AND material_page_to IS NULL
+      AND NOT (EXTRACT(DOW FROM due_date)::int = ANY($4::int[]))
+      AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, r.id, todayKST(), days]);
+    const { ensureRoutineTasks } = await import('../lib/routines.js');
+    await ensureRoutineTasks(userId);
+    if (!b.items && b.title === undefined && b.duration_minutes === undefined && b.start_time === undefined && !b.start_times && !b.day_minutes && !b.book_minutes && b.material_ids === undefined && !b.after_routine_ids) return res.json(r);
+  }
   // homeworks by name inside one 반복 숙제 (학원 숙제 여러 개): the coming days follow
   if (b.items) {
     const r = await one('UPDATE task_routines SET items=$3 WHERE id=$1 AND user_id=$2 RETURNING *', [req.params.id, userId, JSON.stringify(b.items)]);

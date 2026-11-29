@@ -2748,6 +2748,23 @@ test('그린램프: a total that grew between two looks is a visit that ended be
   assert.equal(visitFrom({ syncedAt: new Date(t0).toISOString(), total: 300, periodStart: '2026-10-01' }, { total: 390, periodStart: '2026-11-01' }, t0 + 5 * 60_000), null);
 });
 
+test('그린램프: visits read from the looks, whether the total grows only on leaving or while sitting', async () => {
+  const { visitFromLooks } = await import('../server/lib/greenlamp.js');
+  const t = (min) => new Date(Date.parse('2026-12-01T18:00:00+09:00') + min * 60_000).toISOString();
+  // grows only when the seat is left: one jump of 90 between 18:05 and 18:10, then nothing
+  const a = visitFromLooks([{ t: t(0), total: 300 }, { t: t(5), total: 300 }, { t: t(10), total: 390 }, { t: t(15), total: 390 }]);
+  assert.equal(a.minutes, 90);
+  assert.equal(a.left.toISOString(), t(7.5));
+  assert.equal(a.entered.toISOString(), t(7.5 - 90));
+  // not known before a look shows no more growth
+  assert.equal(visitFromLooks([{ t: t(0), total: 300 }, { t: t(5), total: 300 }, { t: t(10), total: 390 }]), null);
+  // grows while sitting: 18:05–18:20 growing, then still
+  const b = visitFromLooks([{ t: t(0), total: 300 }, { t: t(5), total: 305 }, { t: t(10), total: 310 }, { t: t(15), total: 315 }, { t: t(20), total: 320 }, { t: t(25), total: 320 }]);
+  assert.equal(b.minutes, 20);
+  assert.equal(b.left.toISOString(), t(20));
+  assert.equal(b.entered.toISOString(), t(0));
+});
+
 test('관리형 시간표: tasks are placed only inside the ticked periods', async () => {
   const { intersect, managedFor } = await import('../server/routes/schedule.js');
   const { MANAGED_DEFAULT } = await import('../server/routes/me.js');
@@ -2976,4 +2993,16 @@ test('반복 숙제: order between the homeworks of one 학원 (one after anothe
   assert.deepEqual(by['문제'].after_ids, [by['개념'].id]);
   assert.deepEqual([...by['오답'].after_ids].sort(), [by['개념'].id, by['문제'].id].sort());
   assert.deepEqual(by['개념'].after_ids, []);
+});
+
+test('반복 숙제: its days can be changed (a day taken off loses its coming homework, a new day gets it)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = (await c.post('/api/tasks/routines', { title: '요일 숙제', weekdays: [1, 3], duration_minutes: 30 })).data;
+  assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { weekdays: [2, 3, 5] })).status, 200);
+  const wd = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
+  const tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date >= todayKST());
+  assert.ok(tasks.length > 0);
+  assert.ok(tasks.every((t) => [2, 3, 5].includes(wd(t.due_date))), JSON.stringify(tasks.map((t) => t.due_date)));
+  assert.deepEqual((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).weekdays, [2, 3, 5]);
 });

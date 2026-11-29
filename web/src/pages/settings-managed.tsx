@@ -86,13 +86,15 @@ export function PlanRequests() {
   const run = useAction();
   const q = useQuery({ queryKey: ['plan-requests'], queryFn: () => get<Req[]>('/api/plan-requests'), refetchInterval: 30_000 });
   useEffect(() => { const on = () => void q.refetch(); window.addEventListener('infotype:plan-pending', on); return () => window.removeEventListener('infotype:plan-pending', on); }, [q]);
-  if (!q.data?.length) return null;
+  // only what is still open (processed ones are not kept on screen)
+  const open = (q.data ?? []).filter((r) => r.status === 'pending' || r.status === 'applied');
+  if (!open.length) return null;
   const label = { pending: '승인 대기', applied: '바뀜 · 학부모 확인 전', approved: '승인됨', rejected: '거절됨', cancelled: '취소함', failed: '실패', reverted: '학부모가 되돌림' } as const;
   return (
     <section className="panel">
       <div className="panel-head"><div><h2>계획 변경 요청</h2></div></div>
       <div className="list">
-        {q.data.map((r) => (
+        {open.map((r) => (
           <div key={r.id} className={`list-row plan-req is-${r.status}`}>
             <div className="grow"><div className="title">{r.summary}</div><div className="meta">{label[r.status]}{r.status === 'failed' && r.result ? ` · ${r.result}` : ''}</div></div>
             {r.status === 'pending' && <button className="btn btn-sm" onClick={async () => { if (await run(() => post(`/api/plan-requests/${r.id}/cancel`), '요청을 취소했어요.')) void q.refetch(); }}>취소</button>}

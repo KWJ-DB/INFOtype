@@ -1,4 +1,5 @@
 // @ts-check
+import { logger } from './logger.js';
 import { exec, many, one, tx } from '../db/pool.js';
 import { getIntegration, saveIntegration } from './accounts.js';
 import { addDays, todayKST } from './dates.js';
@@ -159,8 +160,12 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
     for (const [date, minutes] of days) await putDay(client, userId, date, minutes);
     await putDay(client, userId, today, now.minutes);
   });
-  await noteVisit(userId, saved, info).catch(() => undefined);
-  await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: new Date().toISOString() });
+  // every look is kept for a day (a new membership period starts over), and the visits are read from them
+  const at = new Date().toISOString();
+  const looks = [...(saved.periodStart === info.periodStart && Array.isArray(saved.looks) ? saved.looks : []), { t: at, total: info.total }]
+    .filter((x) => Date.now() - Date.parse(x.t) < 36 * 3600e3).slice(-400);
+  await noteVisit(userId, looks).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp visit failed'));
+  await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: at, looks, error: null });
   return { ...info, days: days.length };
 }
 
@@ -183,12 +188,40 @@ export function visitFrom(/** @type {any} */ saved, /** @type {{ total: number, 
 
 const hmKST = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 
-async function noteVisit(/** @type {string} */ userId, /** @type {any} */ saved, /** @type {any} */ info) {
-  const v = visitFrom(saved, info);
+/**
+ * The visit that just ended, read from the looks so far (time, total), whichever way greenlamp.kr counts:
+ *  - if the total grows only when the seat is left, one jump between two looks is one visit, ended between them;
+ *  - if it grows while the student sits, the looks that keep growing are one visit, ended at the last growing look.
+ * A visit is known once a look shows no more growth after it.
+ * @param {{ t: string, total: number }[]} looks oldest first, the last is now
+ * @returns {{ entered: Date, left: Date, minutes: number, error: number } | null}
+ */
+export function visitFromLooks(looks) {
+  const n = looks.length;
+  if (n < 3) return null;
+  const grow = (/** @type {number} */ i) => Number(looks[i].total) - Number(looks[i - 1].total);
+  if (grow(n - 1) !== 0 || grow(n - 2) <= 0) return null; // the last look shows nothing new, the one before did
+  let k = n - 2;
+  let minutes = 0;
+  while (k >= 1 && grow(k) > 0) { minutes += grow(k); k--; }
+  const first = k + 1, last = n - 2;
+  if (minutes < 1 || minutes > 720) return null;
+  const tPrev = Date.parse(looks[first - 1].t), tLast = Date.parse(looks[last].t);
+  const gap = Math.max(0, Date.parse(looks[last].t) - Date.parse(looks[last - 1].t));
+  // one jump: it ended between the two looks; several growing looks: it ended at the last of them
+  const left = first === last ? (gap <= 90 * 60_000 ? tPrev + gap / 2 : tLast) : tLast;
+  const error = Math.round((first === last ? (gap <= 90 * 60_000 ? gap / 2 : gap) : Math.max(0, Date.parse(looks[n - 1].t) - tLast) / 2) / 60_000);
+  return { entered: new Date(left - minutes * 60_000), left: new Date(left), minutes, error };
+}
+
+async function noteVisit(/** @type {string} */ userId, /** @type {{ t: string, total: number }[]} */ looks) {
+  const v = visitFromLooks(looks);
   if (!v) return;
   const { userSettings, getUser } = await import('./accounts.js');
   const reset = Number(userSettings(await getUser(userId)).dayResetHour ?? 4);
   const day = new Date(v.entered.getTime() + 9 * 3600e3 - reset * 3600e3).toISOString().slice(0, 10);
+  // the same visit is kept once
+  if (await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND abs(EXTRACT(EPOCH FROM (left_at - $2::timestamptz))) < 600 AND minutes=$3`, [userId, v.left, v.minutes])) return;
   await exec('INSERT INTO cafe_visits(id, user_id, date, entered_at, left_at, minutes, error_minutes) VALUES($1,$2,$3,$4,$5,$6,$7)', [uuid(), userId, day, v.entered, v.left, v.minutes, v.error]);
   const { notify } = await import('./push.js');
   const h = Math.floor(v.minutes / 60), m = v.minutes % 60;

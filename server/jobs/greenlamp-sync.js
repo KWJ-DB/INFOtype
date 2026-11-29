@@ -2,10 +2,18 @@
 import cron from 'node-cron';
 import { greenlampUsers, syncGreenlamp } from '../lib/greenlamp.js';
 import { logger } from '../lib/logger.js';
+import { getIntegration, saveIntegration } from '../lib/accounts.js';
 
 async function run() {
   const users = await greenlampUsers().catch(() => []);
-  for (const userId of users) await syncGreenlamp(userId).catch((err) => logger.warn({ userId, err: err.message }, 'greenlamp sync failed'));
+  for (const userId of users) {
+    await syncGreenlamp(userId).catch(async (err) => {
+      logger.warn({ userId, err: err.message }, 'greenlamp sync failed');
+      // kept so the settings page can say why
+      const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
+      if (saved) await saveIntegration(userId, 'greenlamp', { ...saved, error: String(err.message || err), errorAt: new Date().toISOString() }).catch(() => undefined);
+    });
+  }
 }
 
 /**

@@ -4191,3 +4191,10 @@ html body .list-row .routine-books { display: inline-flex !important; width: aut
   .ri-row { grid-template-columns: minmax(0, 1.3fr) 190px minmax(0, 1fr) auto; grid-template-areas: "name dur ord del"; }
   .ri-add { grid-template-columns: minmax(0, 1.3fr) 190px auto; grid-template-areas: "name dur add"; }
 }
+
+.rt-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.rt-days .btn { min-width: 0; padding: 0; }
+
+.gl-visits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gl-visits li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; font-size: 14px; padding: 6px 10px; border-radius: 10px; background: var(--bg); }
+.gl-visits small { color: var(--muted); }

@@ -499,13 +499,25 @@ function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav
 function GreenlampPanel() {
   const run = useAction();
   const qc = useQueryClient();
+  type Log = { syncedAt: string | null; total: number | null; error: string | null; errorAt: string | null; looks: { t: string; total: number }[]; visits: { entered_at: string; left_at: string; minutes: number; error_minutes: number }[] };
+  const log = useQuery({ queryKey: ['greenlamp-log'], queryFn: () => get<Log | null>('/api/integrations/greenlamp/log'), refetchInterval: 60_000 });
+  const hm = (v: string) => new Date(v).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
+  const md = (v: string) => new Date(v).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
+  const d = log.data;
   return (
-    <div className="row-wrap">
-      <span className="tiny muted">30분마다 새로 가져와요. 사이트에 들어올 때도 하루 한 번 확인해요.</span>
-      <button className="btn btn-sm" onClick={async () => {
-        const r = await run(() => post<{ yesterday: number; total: number; days: number } | null>('/api/integrations/greenlamp/sync'));
-        if (r) { qc.invalidateQueries(); run(async () => r, `어제 ${Math.floor(r.yesterday / 60)}시간 ${r.yesterday % 60}분 · 이번 이용기간 총 ${Math.floor(r.total / 60)}시간 ${r.total % 60}분`); }
-      }}><RefreshCw /> 지금 가져오기</button>
+    <div className="stack-sm gl-panel">
+      <div className="row-wrap">
+        <span className="small muted num">{d?.syncedAt ? `마지막 확인 ${md(d.syncedAt)} ${hm(d.syncedAt)} · 총 ${Math.floor((d.total ?? 0) / 60)}시간 ${(d.total ?? 0) % 60}분` : '아직 확인 전'}</span>
+        <button className="btn btn-sm" onClick={async () => {
+          if (await run(() => post('/api/integrations/greenlamp/sync'), '가져왔어요.')) { qc.invalidateQueries(); void log.refetch(); }
+        }}><RefreshCw /> 지금 가져오기</button>
+      </div>
+      {d?.error && (!d.syncedAt || (d.errorAt && d.errorAt > d.syncedAt)) && <p className="small danger-text">{d.error}</p>}
+      {!!d?.visits.length && (
+        <ul className="gl-visits">
+          {d.visits.map((v, i) => <li key={i} className="num"><span>{md(v.left_at)}</span><b>{hm(v.entered_at)} – {hm(v.left_at)}</b><small>{v.minutes}분 · ±{v.error_minutes}분</small></li>)}
+        </ul>
+      )}
     </div>
   );
 }

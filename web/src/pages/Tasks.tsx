@@ -197,7 +197,7 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
                 <Repeat size={16} />
                 <div className="grow"><div className="title">{r.title}</div><div className="meta">매주 {[1, 2, 3, 4, 5, 6, 0].filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('·')} · {r.duration_minutes}분 · {r.start_time ? `${r.start_time} 시작` : '빈 시간에'}</div>
                   <button type="button" className="routine-books" onClick={() => { setItemsFor(itemsFor === r.id ? null : r.id); setTimesFor(null); }}>{r.items?.length ? `숙제 ${r.items.length}개` : '숙제 추가'}</button>
-                  <button type="button" className="routine-books" onClick={() => { setTimesFor(timesFor === r.id ? null : r.id); setItemsFor(null); }}>시간 설정</button>
+                  <button type="button" className="routine-books" onClick={() => { setTimesFor(timesFor === r.id ? null : r.id); setItemsFor(null); }}>요일·시간</button>
                   {!r.vocab_book_id && <button type="button" className="routine-books" onClick={() => setBooksFor(booksFor === r.id ? null : r.id)}>{r.material_titles?.length ? r.material_titles.join(', ') : '책 연결'}</button>}
                   {(data?.length ?? 0) > 1 && (
                     <select className="routine-after" aria-label={`${r.title} 먼저 할 숙제`} value={r.after_routine_ids?.[0] ?? ''}
@@ -297,16 +297,24 @@ function RoutineTimes({ r, onSaved }: { r: Routine; onSaved: () => void }) {
   const run = useAction();
   const [min, setMin] = useState(r.duration_minutes);
   const [start, setStart] = useState(r.start_time ?? '');
-  const [perDay, setPerDay] = useState<Record<string, { start: string; min: number | null }>>(() => Object.fromEntries(r.weekdays.map((d) => [String(d), { start: r.start_times?.[String(d)] ?? '', min: r.day_minutes?.[String(d)] ?? null }])));
-  const days = [1, 2, 3, 4, 5, 6, 0].filter((d) => r.weekdays.includes(d));
+  const [perDay, setPerDay] = useState<Record<string, { start: string; min: number | null }>>(() => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), { start: r.start_times?.[String(d)] ?? '', min: r.day_minutes?.[String(d)] ?? null }])));
+  const [wds, setWds] = useState<number[]>(r.weekdays);
+  const days = [1, 2, 3, 4, 5, 6, 0].filter((d) => wds.includes(d));
   async function save() {
     const start_times: Record<string, string> = {};
     const day_minutes: Record<string, number> = {};
-    for (const [d, v] of Object.entries(perDay)) { if (v.start) start_times[d] = v.start; if (v.min) day_minutes[d] = v.min; }
-    if (await run(() => patch(`/api/tasks/routines/${r.id}`, { duration_minutes: min, start_time: start || null, start_times, day_minutes }), '시간을 바꿨어요.')) onSaved();
+    for (const [d, v] of Object.entries(perDay)) { if (!wds.includes(Number(d))) continue; if (v.start) start_times[d] = v.start; if (v.min) day_minutes[d] = v.min; }
+    const sameDays = [...wds].sort().join() === [...r.weekdays].sort().join();
+    if (await run(() => patch(`/api/tasks/routines/${r.id}`, { ...(sameDays ? {} : { weekdays: wds }), duration_minutes: min, start_time: start || null, start_times, day_minutes }), '저장했어요.')) onSaved();
   }
   return (
     <div className="routine-times-edit">
+      <div className="rt-days" role="group" aria-label="요일">
+        {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+          <button type="button" key={d} className={`btn btn-sm ${wds.includes(d) ? 'btn-primary' : ''}`} aria-pressed={wds.includes(d)}
+            onClick={() => setWds((x) => (x.includes(d) ? (x.length > 1 ? x.filter((y) => y !== d) : x) : [...x, d]))}>{WD[d]}</button>
+        ))}
+      </div>
       <div className="rt-row rt-row--all">
         <b>기본</b>
         <DurationInput value={min} onChange={setMin} />
