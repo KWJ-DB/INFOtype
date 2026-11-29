@@ -91,13 +91,15 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
     const p = { n: i + 1, start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
     const k = kept.find((x) => x.period === p.n);
-    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
+    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
     const s = at(date, p.s), e = at(date, p.e);
     const half = (p.e - p.s) / 2;
     const past = now >= s;
     const studied = past ? cover(sessions, 'started_at', 'ended_at', s, Math.min(e, now)) : 0;
     const cafe = past ? cover(visits, 'entered_at', 'left_at', s, Math.min(e, now)) : 0;
-    const base = { ...p, studied, cafe, reason: '', note: '' };
+    // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
+    const present = past ? there(s, Math.min(e, now)) : 0;
+    const base = { ...p, studied, cafe, present, reason: '', note: '' };
     if (!ticked.has(p.n)) { out.push({ ...base, status: 'free' }); continue; }
     if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
     const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);
@@ -105,7 +107,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     if (!past) { out.push({ ...base, status: 'upcoming' }); continue; }
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
-    if (there(s, Math.min(e, now)) * 2 >= p.e - p.s) { out.push({ ...base, status: 'done' }); continue; }
+    if (present * 2 >= p.e - p.s) { out.push({ ...base, status: 'done' }); continue; }
     if (now < e + GRACE * 60_000) { out.push({ ...base, status: 'now' }); continue; }
     const later = visits.some((v) => new Date(v.left_at).getTime() > e) || sessions.some((v) => new Date(v.started_at).getTime() >= e);
     const dayOver = now >= at(date, 1440 + Number(settings.dayResetHour ?? 4) * 60);
