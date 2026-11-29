@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Copy, MonitorSmartphone } from 'lucide-react';
+import { Bell, Copy, MonitorSmartphone, Smartphone } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { pushOn, studentPush } from '../lib/push';
@@ -136,12 +136,23 @@ export function ParentLinks() {
 
 /** 키오스크: the iPad left on the study café desk. */
 export function KioskLink() {
+  const toast = useToast();
+  const rows = [
+    { href: '/kiosk', title: '키오스크', icon: <MonitorSmartphone size={18} /> },
+    { href: '/s', title: '학생 앱', icon: <Smartphone size={18} /> },
+  ];
   return (
     <section className="panel">
-      <a className="list-row" href="/kiosk" style={{ textDecoration: 'none', color: 'inherit' }}>
-        <MonitorSmartphone size={18} />
-        <div className="grow"><div className="title">키오스크</div></div>
-      </a>
+      {rows.map((r) => (
+        <div key={r.href} className="list-row">
+          {r.icon}
+          <a className="grow" href={r.href} style={{ textDecoration: 'none', color: 'inherit' }}>
+            <div className="title">{r.title}</div>
+            <div className="meta num">{window.location.host}{r.href}</div>
+          </a>
+          <button className="btn btn-sm" onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}${r.href}`).then(() => toast('주소를 복사했어요.')).catch(() => toast('복사하지 못했어요.', 'error')); }}>복사</button>
+        </div>
+      ))}
     </section>
   );
 }
