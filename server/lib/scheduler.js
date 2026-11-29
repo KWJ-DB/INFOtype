@@ -135,29 +135,44 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       const t = take(/** @type {string} */ (task.only_on), need, need, after);
       if (t) got.push({ date: /** @type {string} */ (task.only_on), ...t });
     }
-    // First choice: the whole task in one free gap, the earliest one before it is due.
-    for (const d of got.length ? [] : days) {
-      const t = take(d, need, need, floor(d));
-      if (t) { got.push({ date: d, ...t }); break; }
-    }
-    if (!got.length) {
-      // No single gap is long enough: fill the earliest gaps before the deadline, in pieces of at least `minPart`.
-      let left = need;
-      for (const d of days) {
-        while (left > 0) {
-          const t = take(d, left, Math.min(left, minPart), floor(d));
-          if (!t) break;
-          got.push({ date: d, ...t });
-          left -= t.len;
+    /** @returns {boolean} false when nothing of it could be placed in `list` */
+    const fill = (/** @type {string[]} */ list) => {
+      // First choice: the whole task in one free gap, the earliest one before it is due.
+      for (const d of got.length ? [] : list) {
+        const t = take(d, need, need, floor(d));
+        if (t) { got.push({ date: d, ...t }); break; }
+      }
+      if (!got.length) {
+        // No single gap is long enough: fill the earliest gaps before the deadline, in pieces of at least `minPart`.
+        let left = need;
+        for (const d of list) {
+          while (left > 0) {
+            const t = take(d, left, Math.min(left, minPart), floor(d));
+            if (!t) break;
+            got.push({ date: d, ...t });
+            left -= t.len;
+          }
+          if (left <= 0) break;
         }
-        if (left <= 0) break;
+        if (left > 0) {
+          if (!got.length) return false;
+          remaining[task.id] = left;
+        }
       }
-      if (left > 0) {
-        // Not enough room before it is due: keep what fits and report the rest so it stays on the list.
-        if (!got.length) { unplaced.push(task.id); continue; }
-        remaining[task.id] = left;
+      return true;
+    };
+    let ok;
+    if (task.only_on && !got.length) {
+      // a day's homework: whole on its own day, else whole in another free time before its deadline,
+      // else in pieces (its own day first) — never left untimed while there is room before it is due
+      const other = dates.filter((d) => d !== task.only_on && d <= task.due_date && (!opts.notBefore || d >= opts.notBefore) && (!first || d >= first.date));
+      for (const d of [...days, ...other]) {
+        const t = take(d, need, need, floor(d));
+        if (t) { got.push({ date: d, ...t }); break; }
       }
-    }
+      ok = got.length > 0 || fill([...days, ...other]);
+    } else ok = fill(days);
+    if (!ok) { unplaced.push(task.id); continue; }
     got.sort((x, y) => x.date.localeCompare(y.date) || x.start - y.start);
     const last = got[got.length - 1];
     if (last) ends[task.id] = { date: last.date, end: last.start + last.len };
