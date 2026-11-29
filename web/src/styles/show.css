@@ -4528,3 +4528,7 @@ html body .kio-page__n, html body .kio-page__n.num { color: #fff !important; }
 html body .focus-mode > .kio-next { margin-inline: auto; justify-self: center; align-self: center; }
 @media (prefers-reduced-motion: reduce) { .kio-swap, html body .kio-pop__card { animation: none !important; } }
 html body .focus-mode > .kio-next { width: fit-content; min-width: min(360px, calc(100vw - 40px)); max-width: min(560px, calc(100vw - 40px)); }
+/* kiosk reason chips: one line, never wrapped (slides sideways if they do not fit) */
+html body .kio-chips { display: flex; flex-wrap: nowrap !important; justify-content: safe center; gap: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 4px; }
+html body .kio-chips::-webkit-scrollbar { display: none; }
+html body .kio-chips .kio-chip { flex: none; white-space: nowrap; height: 46px; padding: 0 16px; font-size: 16px; }
