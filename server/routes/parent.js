@@ -16,6 +16,7 @@ import { notify, subscribe, unsubscribe, vapid } from '../lib/push.js';
 import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
 import { busyForRange } from './schedule.js';
 import { academicEvents } from './school.js';
+import { seatLog } from './kiosk.js';
 import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
@@ -201,6 +202,11 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     recurring: recurring.map((r) => ({ title: r.title, category: r.category, weekday: r.weekday, start: r.start_time, end: r.end_time })),
     vocab: vocab.filter((v) => v.total > 0),
     managed: settings.managed?.on ? { times: settings.managed.times, days: settings.managed.days } : null,
+    // 자리 착석 / 비움 today, from the kiosk
+    seat: await (async () => {
+      const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;
+      return seatLog(userId, start, start + 86400e3).catch(() => []);
+    })(),
   };
 }
 

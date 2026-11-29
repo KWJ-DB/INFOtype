@@ -2,7 +2,7 @@ import { showWelcome } from './components/WelcomeHost';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { SkeletonSuspense } from 'skullet/react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { get } from './lib/api';
+import { get, readKioskToken } from './lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { isNativeApp } from './lib/native';
@@ -146,7 +146,9 @@ export function App() {
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
   // The dedicated, physically controlled home station keeps its signed-in kiosk
   // session across browser restarts; all normal browser visits retain the usual lock.
-  const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname) && !(isUnlocked() && (markUnlocked(), true)));
+  // the kiosk iPad (set up once with the passkey) opens straight to the kiosk without the passkey sign-in
+  const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname)
+    && !(window.location.pathname === '/kiosk' && readKioskToken()) && !(isUnlocked() && (markUnlocked(), true)));
 
   useEffect(() => {
     if (isNativeApp || !locking || isLoading) return;

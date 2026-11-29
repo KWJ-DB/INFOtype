@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut, Armchair } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
@@ -10,7 +10,7 @@ type Row = { title: string; start: string | null; end: string | null; minutes: n
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
-type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; reason: string; note: string; error?: string };
+type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; left?: string; came?: string; reason: string; note: string; error?: string };
 const PSTAT: Record<Period['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '자율' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
@@ -20,6 +20,7 @@ type View = {
   recurring: { title: string; category: string; weekday: number; start: string; end: string }[];
   vocab: { title: string; total: number; mastered: number; learning: number }[];
   managed: { times: [string, string][]; days: Record<string, number[]> } | null;
+  seat?: { kind: 'seated' | 'away' | 'academy'; at: string; reason: string; detail: string }[];
 };
 type Tab = 'day' | 'time' | 'week' | 'plan' | 'chat';
 const GROUP: Record<Group, string> = { school: '학교', academy: '학원', home: '집' };
@@ -173,6 +174,7 @@ export default function Parent({ token }: { token: string }) {
             <div><b><Dur m={day.studied} /></b><span>공부</span></div>
           </section>
         )}
+        {day.date === v.today && (v.seat?.length ?? 0) > 0 && <SeatCard log={v.seat!} />}
         {day.managed.length > 0 && (
           <section className="pv-card">
             <h2><DoorOpen /> 독서실</h2>
@@ -182,7 +184,7 @@ export default function Parent({ token }: { token: string }) {
                 <li key={p.n} className={`is-${p.status}`}>
                   <b>{p.n}교시</b>
                   <span className="num">{p.start}</span>
-                  <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : PSTAT[p.status]}</em>
+                  <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? `중간 퇴실 ${p.left}` : p.status === 'missed' && p.came ? `늦게 옴 ${p.came}` : PSTAT[p.status]}</em>
                   {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{x.kind === 'in' ? '입실' : '퇴실'}</b><span className="num">{x.at}</span></i>)}
                 </li>
               ))}
@@ -422,3 +424,29 @@ function AcademyWeek({ days, today, recurring }: { days: Day[]; today: string; r
     </section>
   );
 }
+
+/** 자리: what the kiosk saw today — sitting at the desk or away (and why), and 학원 ending early. */
+function SeatCard({ log }: { log: NonNullable<View['seat']> }) {
+  const state = [...log].reverse().find((x) => x.kind !== 'academy');
+  return (
+    <section className="pv-card">
+      <h2><Armchair /> 자리</h2>
+      {state && (
+        <div className={`pv-seat is-${state.kind}`}>
+          <b>{state.kind === 'seated' ? '착석 중' : '자리 비움'}</b>
+          <span className="num">{state.at}부터</span>
+        </div>
+      )}
+      <ul className="pv-seat-log">
+        {[...log].reverse().map((x, i) => (
+          <li key={i} className={`is-${x.kind}`}>
+            <span className="num">{x.at}</span>
+            <b>{x.kind === 'seated' ? '자리 착석' : x.kind === 'away' ? '자리 비움' : x.detail}</b>
+            {x.kind === 'away' && x.reason && <em>{x.reason}</em>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+

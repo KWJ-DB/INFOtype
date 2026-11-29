@@ -4295,3 +4295,30 @@ html body .vb-stage small { text-wrap: balance; overflow-wrap: anywhere; }
 .pv-acad__c b { font-size: 15px; font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; }
 .pv-acad__c.is-changed { box-shadow: inset 0 0 0 1.5px var(--g-academy, #f08c2e); }
 .pv-acad__none { align-self: center; color: var(--muted); font-size: 14px; }
+/* 키오스크 얼굴 등록 */
+.kface { position: relative; width: min(280px, 70vw); aspect-ratio: 1; margin: 4px auto 0; border-radius: 999px; overflow: hidden; background: var(--bg); }
+.kface__v { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.kface__ring { position: absolute; inset: 0; border-radius: 999px; box-shadow: inset 0 0 0 4px var(--line); }
+.kface__ring.is-on { background: conic-gradient(var(--blue) var(--p), transparent 0); -webkit-mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px)); mask: radial-gradient(circle, transparent calc(50% - 6px), #000 calc(50% - 5px)); box-shadow: none; }
+.kface__err { margin: 12px 0 0; text-align: center; color: var(--red, #d33); font-size: 14px; }
+.kface-row { padding: 10px 0; gap: 8px; }
+/* kiosk: away-reason choices, three answers, the setup screen */
+.kio-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 560px; }
+.kio-chip { height: 52px; padding: 0 22px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
+.kio-chip:active { background: #fff; color: #12141c; }
+.kio-pop__go.is-three .kio-pop__btn { min-width: 0; flex: 1 1 140px; }
+.kio-pair { z-index: 1500; }
+/* 학부모: 자리 (kiosk) */
+.pv-seat { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px; border-radius: var(--r-item, 14px); background: var(--bg); }
+.pv-seat b { font-size: 20px; font-weight: 700; }
+.pv-seat span { font-size: 15px; color: var(--muted); }
+.pv-seat.is-seated { background: color-mix(in srgb, var(--blue) 12%, transparent); }
+.pv-seat.is-seated b { color: var(--blue); }
+.pv-seat.is-away b { color: var(--red, #d33); }
+.pv-seat-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; max-height: 260px; overflow-y: auto; }
+.pv-seat-log li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 15px; }
+.pv-seat-log li:first-child { border-top: 0; }
+.pv-seat-log span { color: var(--muted); font-size: 14px; }
+.pv-seat-log b { font-weight: 600; word-break: keep-all; }
+.pv-seat-log li.is-away b { color: var(--red, #d33); }
+.pv-seat-log em { font-style: normal; font-size: 14px; color: var(--ink); padding: 2px 8px; border-radius: 999px; background: var(--bg); }

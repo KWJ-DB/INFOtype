@@ -2828,17 +2828,17 @@ test('관리형 교시: a period with no study is kept as missed, the parents he
   const settings = (await c.get('/api/me')).data.settings ?? {};
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
-  // 1교시 at the study café (in 08:55–09:45), 2교시 not known until a later visit ends without covering it
+  // 1교시 at the study café (in 08:55–09:52), 2교시 not known until a later visit ends without covering it
   await pool.query(`INSERT INTO study_sessions(id,user_id,started_at,ended_at,minutes,date) VALUES(gen_random_uuid(),$1,$2,$3,40,$4)`, [userId, new Date(at(9, 5)), new Date(at(9, 45)), today]);
-  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,50,2)`, [userId, today, new Date(at(8, 55)), new Date(at(9, 45))]);
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,57,2)`, [userId, today, new Date(at(8, 55)), new Date(at(9, 52))]);
   const before = sent.length;
   // the first run only starts the watch (nothing earlier is judged)
   assert.equal(await checkManaged(userId, at(8, 0)), 0);
   let day = await managedDay(userId, today, { now: at(11, 5) });
   assert.deepEqual(day.slice(0, 3).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'pending'], [3, 'free']]);
-  assert.equal(day[0].cafe, 45);
+  assert.equal(day[0].cafe, 50);
   assert.equal(day[0].studied, 40);
-  assert.deepEqual(day[0].moves, [{ kind: 'in', at: '08:55' }, { kind: 'out', at: '09:45' }]);
+  assert.deepEqual(day[0].moves, [{ kind: 'in', at: '08:55' }, { kind: 'out', at: '09:52' }]);
   // a later visit (11:30–12:40) shows 2교시 was missed
   await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,70,2)`, [userId, today, new Date(at(11, 30)), new Date(at(12, 40))]);
   assert.ok(await checkManaged(userId, at(12, 45)) >= 1);
@@ -3045,7 +3045,7 @@ test('관리형 교시: studying in the period counts as being there even withou
   const { managedDay } = await import('../server/lib/managed.js');
   const today = todayKST(Number((await c.get('/api/me')).data.settings?.dayResetHour ?? 4));
   const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
-  await pool.query(`INSERT INTO study_sessions(id,user_id,started_at,ended_at,minutes,date) VALUES(gen_random_uuid(),$1,$2,$3,45,$4)`, [userId, new Date(at(16, 2)), new Date(at(16, 47)), today]);
+  await pool.query(`INSERT INTO study_sessions(id,user_id,started_at,ended_at,minutes,date) VALUES(gen_random_uuid(),$1,$2,$3,45,$4)`, [userId, new Date(at(16, 0)), new Date(at(16, 50)), today]);
   const day = await managedDay(userId, today, { now: at(17, 30) });
   assert.equal(day.find((p) => p.n === 8).status, 'done');
 });
@@ -3124,4 +3124,51 @@ test('반복 숙제: pieces of one homework on different days join back (no full
   const left = (await pool.query(`SELECT title, duration_minutes FROM tasks WHERE routine_id=$1 AND routine_item='z9z9' AND COALESCE(deadline,due_date)=$2 AND NOT completed AND NOT dropped`, [r.id, day])).rows;
   assert.equal(left.filter((x) => x.title === '이샘 · 개념 암기').length <= 1, true);
   assert.equal(left.reduce((a, x) => a + x.duration_minutes, 0), 60);
+});
+
+test('관리형 교시: going out in the middle of a ticked period (or coming late) breaks it, even with most of it there', async () => {
+  const c = new Client(base);
+  await c.login();
+  const me = (await c.get('/api/me')).data;
+  const userId = me.user?.id ?? me.id;
+  const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
+  await c.patch('/api/settings', { managed: { on: true, times, days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [5, 6]])) } });
+  const { managedDay } = await import('../server/lib/managed.js');
+  const today = todayKST(Number(me.settings?.dayResetHour ?? 4));
+  const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
+  // 5교시 13:00–13:50: out 13:30–13:38 (8 minutes away); 6교시 14:00–14:50: in at 14:12
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,30,1),(gen_random_uuid(),$1,$2,$5,$6,12,1),(gen_random_uuid(),$1,$2,$7,$8,40,1)`,
+    [userId, today, new Date(at(12, 55)), new Date(at(13, 30)), new Date(at(13, 38)), new Date(at(13, 52)), new Date(at(14, 12)), new Date(at(14, 55))]);
+  const day = await managedDay(userId, today, { now: at(15, 30) });
+  const p5 = day.find((p) => p.n === 5), p6 = day.find((p) => p.n === 6);
+  assert.equal(p5.status, 'missed');
+  assert.equal(p5.left, '13:30');
+  assert.equal(p6.status, 'missed');
+  assert.equal(p6.came, '14:12');
+});
+
+
+test('키오스크: set up once with the passkey, then its saves need none; 자리 착석/비움 and the reason reach the parents', async () => {
+  const c = new Client(base);
+  await c.login();
+  const userId = (await pool.query('SELECT id FROM users ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+  const { token } = (await c.post('/api/kiosk/pair', {})).data;
+  assert.ok(token && token.length > 20);
+  const row = (await pool.query('SELECT count(*)::int AS n FROM kiosk_devices WHERE user_id=$1', [userId])).rows[0];
+  assert.equal(row.n, 1);
+  // seated → away → seated (the away one gets a reason)
+  assert.equal((await c.post('/api/kiosk/seat', { state: 'seated' })).status, 200);
+  assert.equal((await c.post('/api/kiosk/seat', { state: 'seated' })).data.same, true);
+  await c.post('/api/kiosk/seat', { state: 'away' });
+  await pool.query(`UPDATE kiosk_seat SET at = now() - interval '10 minutes' WHERE user_id=$1 AND kind='seated'`, [userId]);
+  await pool.query(`UPDATE kiosk_seat SET at = now() - interval '6 minutes' WHERE user_id=$1 AND kind='away'`, [userId]);
+  const back = (await c.post('/api/kiosk/seat', { state: 'seated' })).data;
+  assert.equal(back.away, 6);
+  assert.ok(back.awayId);
+  assert.equal((await c.post('/api/kiosk/seat/reason', { id: back.awayId, reason: '화장실' })).status, 200);
+  assert.equal((await c.post('/api/kiosk/academy', { title: '손샘 수학', end: '21:00', answer: 'early' })).status, 200);
+  const { seatLog } = await import('../server/routes/kiosk.js');
+  const log = await seatLog(userId, Date.now() - 3600e3, Date.now() + 60e3);
+  assert.deepEqual(log.map((x) => x.kind), ['seated', 'away', 'seated', 'academy']);
+  assert.equal(log[1].reason, '화장실');
 });

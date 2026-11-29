@@ -132,8 +132,15 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     if (!past) { out.push({ ...base, status: 'upcoming' }); continue; }
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
-    if (present * 2 >= p.e - p.s) { out.push({ ...base, status: 'done' }); continue; }
-    if (now < e + GRACE * 60_000) { out.push({ ...base, status: 'now' }); continue; }
+    // a ticked period is spent there whole: no going out in it (only in the breaks), no coming late.
+    // A few minutes are allowed for the count (그린램프 is looked at once a minute).
+    const edge = 3 * 60_000;
+    const out1 = visits.map((v) => new Date(v.left_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now);
+    const in1 = visits.map((v) => new Date(v.entered_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now);
+    const broke = { ...(out1 ? { left: hmOf(out1) } : {}), ...(in1 ? { came: hmOf(in1) } : {}) };
+    if (!out1 && !in1 && present >= p.e - p.s - 3) { out.push({ ...base, status: 'done' }); continue; }
+    if (now < e + GRACE * 60_000) { out.push({ ...base, ...broke, status: 'now' }); continue; }
+    if (out1 || in1) { out.push({ ...base, ...broke, status: 'missed' }); continue; }
     const later = visits.some((v) => new Date(v.left_at).getTime() > e) || sessions.some((v) => new Date(v.started_at).getTime() >= e);
     const dayOver = now >= at(date, 1440 + Number(settings.dayResetHour ?? 4) * 60);
     out.push({ ...base, status: later || dayOver ? 'missed' : 'pending' });

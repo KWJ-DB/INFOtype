@@ -37,6 +37,12 @@ let stepUp: Promise<void> | null = null;
  */
 type AuthOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];
 let verifiedAt = 0;
+/** The kiosk iPad's own token: while the kiosk screen is open its saves need no passkey. */
+const KIOSK_KEY = 'infotype.kiosk-token';
+let kioskToken: string | null = null;
+export const readKioskToken = () => { try { return localStorage.getItem(KIOSK_KEY); } catch { return null; } };
+export const saveKioskToken = (t: string | null) => { try { t ? localStorage.setItem(KIOSK_KEY, t) : localStorage.removeItem(KIOSK_KEY); } catch { /* storage off */ } };
+export const setKioskToken = (t: string | null) => { kioskToken = t; };
 let primed: { options: AuthOptions; at: number } | null = null;
 let priming: Promise<void> | null = null;
 const PRIME_MS = 4 * 60_000;
@@ -115,10 +121,11 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
   // a save known to need the check, with no check in the last minutes: ask now, on the tap, not after a round trip
   if (method !== 'GET' && !retried && opts.stepUp !== false && !isNativeApp && !qrSession()
-    && guarded.has(patternOf(method, path)) && Date.now() - verifiedAt > 9 * 60_000) {
+    && !kioskToken && guarded.has(patternOf(method, path)) && Date.now() - verifiedAt > 9 * 60_000) {
     try { await verifyPasskey(); } catch (error) { throw new ApiError(403, passkeyFailure(error), 'PASSKEY_REQUIRED'); }
   }
   const headers: Record<string, string> = { Accept: 'application/json' };
+  if (kioskToken) headers['x-kiosk-token'] = kioskToken;
   let body: BodyInit | undefined;
   if (opts.body instanceof FormData) body = opts.body;
   else if (opts.body !== undefined) {

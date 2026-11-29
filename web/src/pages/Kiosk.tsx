@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Maximize, Minimize, Play, Square, X } from 'lucide-react';
-import { get, patch, post, primePasskey } from '../lib/api';
+import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
+import { describeFace, enrolledFaces, isMe, loadFaceId } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
@@ -73,12 +74,17 @@ export default function Kiosk() {
     }, 10 * 60_000);
     return () => clearInterval(t);
   }, []);
-  // the passkey challenge is fetched ahead so the prompt opens right on the tap
+  // set up once with the passkey; after that the kiosk saves with its own token and never asks
+  const [paired, setPaired] = useState(() => Boolean(readKioskToken()));
   useEffect(() => {
-    primePasskey();
-    const t = setInterval(primePasskey, 3 * 60_000);
-    return () => clearInterval(t);
-  }, []);
+    setKioskToken(readKioskToken());
+    if (!paired) { primePasskey(); }
+    return () => setKioskToken(null);
+  }, [paired]);
+  async function pair() {
+    const r = await run(() => post<{ token: string }>('/api/kiosk/pair', {}));
+    if (r) { saveKioskToken(r.token); setKioskToken(r.token); setPaired(true); }
+  }
 
   const day = useQuery({
     queryKey: ['week', date, 1, false],
@@ -190,16 +196,24 @@ export default function Kiosk() {
     void qc.invalidateQueries({ queryKey: ['managed-day'] });
   }
 
-  // no face in front of it for a minute: the screen goes dark; a face brings it back
+  // the camera is always on. Any face wakes the screen (when not studying, no face for a minute darkens it);
+  // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
-  // always on, except while studying (on the iPad the face may be looking down at the book or the screen)
   const faceSleep = !(active.data || sit.data);
+  const sleepRef = useRef(faceSleep);
+  sleepRef.current = faceSleep;
+  useEffect(() => { if (!faceSleep) setAsleep(false); }, [faceSleep]);
+  const [meAt, setMeAt] = useState(0);
+  const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
+  const [back, setBack] = useState<{ id: string; away: number } | null>(null);
   useEffect(() => {
-    if (!faceSleep) { setAsleep(false); return; }
     let stop = false;
     let last = Date.now();
     let told = 0;
+    let lastId = 0;
+    let me = 0;
+    const kept = enrolledFaces();
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true;
     void (async () => {
@@ -209,20 +223,61 @@ export default function Kiosk() {
       video.srcObject = st;
       await video.play().catch(() => undefined);
       const m = await loadModels();
-      const tick = () => {
+      if (kept.length) void loadFaceId().catch(() => undefined);
+      const tick = async () => {
         if (stop) return;
-        const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return true; } })();
+        const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
         if (seen) {
           last = Date.now(); setAsleep(false);
-          // the iPad stays at 독서실: a face in front of it is being there (counted for the 관리 교시)
-          if (last - told > 60_000) { told = last; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (Date.now() - last > 60_000) setAsleep(true);
-        window.setTimeout(tick, 1200);
+          // whose face: checked every few seconds (no faces kept: every face counts)
+          if (!kept.length) me = Date.now();
+          else if (Date.now() - lastId > 2500) {
+            lastId = Date.now();
+            const d = await describeFace(video).catch(() => null);
+            if (d && isMe(d, kept)) me = Date.now();
+          }
+          setMeAt(me);
+          // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
+          if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
+        } else if (sleepRef.current && Date.now() - last > 60_000) setAsleep(true);
+        window.setTimeout(() => void tick(), 1200);
       };
-      tick();
+      void tick();
     })().catch(() => undefined);
     return () => { stop = true; releaseCameraIfIdle(true); };
-  }, [faceSleep]);
+  }, []);
+  // 자리 착석 when the student's face was seen in the last minute and a half; 자리 비움 after two minutes without it
+  useEffect(() => {
+    const gap = Date.now() - meAt;
+    const next = meAt && gap < 90_000 ? 'seated' : !meAt || gap > 120_000 ? 'away' : seat;
+    if (!next || next === seat) return;
+    if (next === 'away' && seat === null) { setSeat('away'); return; }
+    setSeat(next);
+    void post<{ away: number | null; awayId: string | null }>('/api/kiosk/seat', { state: next }).then((r) => {
+      if (next === 'seated' && r.awayId && r.away != null && r.away >= 1) setBack({ id: r.awayId, away: r.away });
+    }).catch(() => undefined);
+  }, [meAt, now, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [backWhy, setBackWhy] = useState('');
+  async function sendBack(reason: string) {
+    if (!back || !reason.trim()) return;
+    if (await run(() => post('/api/kiosk/seat/reason', { id: back.id, reason: reason.trim() }), '보냈어요.')) { setBack(null); setBackWhy(''); }
+  }
+  // 학원 time, yet the student is here: did the class end early?
+  const [academyAsked, setAcademyAsked] = useState<Set<string>>(() => new Set());
+  const academyNow = useMemo(() => {
+    const nm = nowMinutesKST();
+    return (day.data?.days?.[0]?.blocks ?? []).find((b) => !b.cancelled && b.start != null && b.end != null && b.start <= nm && nm < b.end - 5
+      && (b.category === '학원' || /학원/.test(String(b.category ?? ''))) && (b.kind === 'recurring' || b.kind === 'external' || b.kind === 'change')) ?? null;
+  }, [day.data, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const academyKey = academyNow ? `${date}-${academyNow.id}` : '';
+  const askAcademy = Boolean(academyNow) && seat === 'seated' && !academyAsked.has(academyKey) && !asleep;
+  async function answerAcademy(answer: 'early' | 'cancelled' | null) {
+    const b = academyNow;
+    setAcademyAsked((s) => new Set(s).add(academyKey));
+    if (!b || !answer) return;
+    const end = `${String(Math.floor((b.end! % 1440) / 60)).padStart(2, '0')}:${String(b.end! % 60).padStart(2, '0')}`;
+    await run(() => post('/api/kiosk/academy', { title: b.title, end, answer }), '엄마한테 알렸어요.');
+  }
   // when a task's time ends: was it done? when a period starts with nothing planned: study time. when the day's last period ends: the day.
   const [ask, setAsk] = useState<Block | null>(null);
   const [askWhy, setAskWhy] = useState('');
@@ -337,13 +392,13 @@ export default function Kiosk() {
       <div className="kio-actions">
         {active.data ? (
           <>
-            <button className="focus-done kio-done" onClick={() => void endBook(false)}><Square /> 끝내기</button>
-            <button className="focus-done kio-done is-primary" onClick={() => void endBook(true)}><Check /> 숙제 끝</button>
+            <button className="focus-done kio-done" onClick={() => void endBook(false)}><Square /> 여기까지</button>
+            <button className="focus-done kio-done is-primary" onClick={() => void endBook(true)}><Check /> 숙제 완료</button>
           </>
         ) : sit.data ? (
           <>
-            <button className="focus-done kio-done" onClick={() => void endSitting(false)}><Square /> 끝내기</button>
-            {sit.data.task_id && <button className="focus-done kio-done is-primary" onClick={() => void endSitting(true)}><Check /> 완료</button>}
+            <button className="focus-done kio-done" onClick={() => void endSitting(false)}><Square /> 여기까지</button>
+            {sit.data.task_id && <button className="focus-done kio-done is-primary" onClick={() => void endSitting(true)}><Check /> 숙제 완료</button>}
           </>
         ) : (
           <>
@@ -452,6 +507,55 @@ export default function Kiosk() {
           </div>
         </div>
       )}
+
+      {back && !asleep && !pop && !scanning && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="자리 비움 사유">
+          <div className="kio-pop__card">
+            <span className="kio-pop__time num">{back.away}분 자리 비움</span>
+            <h2>어디 다녀왔어요?</h2>
+            {back.away <= 20 ? (
+              <div className="kio-chips">
+                {['화장실', '물·간식', '선생님 질문', '전화', '관리실'].map((r) => (
+                  <button key={r} className="kio-chip" onClick={() => void sendBack(r)}>{r}</button>
+                ))}
+              </div>
+            ) : null}
+            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendBack(backWhy); }}>
+              <input className="input" value={backWhy} onChange={(e) => setBackWhy(e.target.value)} maxLength={100} placeholder={back.away <= 20 ? '기타' : '사유'} aria-label="사유" />
+            </form>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn" disabled={!backWhy.trim()} onClick={() => void sendBack(backWhy)}>보내기</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {askAcademy && academyNow && !back && !pop && !ask && !scanning && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="학원">
+          <div className="kio-pop__card">
+            <span className="kio-pop__time num">{academyNow.title} · {clockOf(academyNow.start!)} – {clockOf(academyNow.end!)}</span>
+            <h2>학원 일찍 끝났어요?</h2>
+            <div className="kio-pop__go is-three">
+              <button className="kio-pop__btn is-quiet" onClick={() => void answerAcademy(null)}>닫기</button>
+              <button className="kio-pop__btn is-quiet" onClick={() => void answerAcademy('cancelled')}>휴강이에요</button>
+              <button className="kio-pop__btn" onClick={() => void answerAcademy('early')}>일찍 끝났어요</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!paired && (
+        <div className="kio-pop kio-pair" role="dialog" aria-modal="true" aria-label="키오스크 시작">
+          <div className="kio-pop__card">
+            <h2>이 아이패드를 키오스크로 쓸까요?</h2>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn" onClick={() => void pair()}>시작</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+const clockOf = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

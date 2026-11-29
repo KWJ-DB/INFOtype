@@ -53,10 +53,12 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: INFOtype
+        CFBundleDisplayName: CheckIn
         CFBundleName: INFOtype
         UILaunchScreen: {}
-        NSCameraUsageDescription: 자료함에서 책과 프린트의 바코드·QR을 찍고, 표지와 첫 장 사진을 찍을 때 카메라를 써요.
+        NSCameraUsageDescription: 책 바코드를 찍고, 키오스크에서 자리에 앉아 있는지 얼굴로 확인할 때 카메라를 써요.
+        UIRequiresFullScreen~ipad: true
+        UIStatusBarHidden~ipad: true
         CFBundleURLTypes:
           - CFBundleURLName: com.infotype.auth
             CFBundleURLSchemes: [infotype]

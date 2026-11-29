@@ -16,7 +16,7 @@ struct INFOtypeApp: App {
                         Color(hex: 0xF5F6FC).ignoresSafeArea()
                         VStack(spacing: 14) {
                             SiteLogo(size: 76)
-                            Text("INFOtype")
+                            Text("CheckIn")
                                 .font(.system(size: 25, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x20243A))
                         }
@@ -26,6 +26,9 @@ struct INFOtypeApp: App {
                 }
             }
             .animation(.easeOut(duration: 0.2), value: isLoading)
+            // the iPad is the kiosk at the study café: the whole screen, no clock or bar on top, no home bar
+            .statusBarHidden(UIDevice.current.userInterfaceIdiom == .pad)
+            .persistentSystemOverlays(UIDevice.current.userInterfaceIdiom == .pad ? .hidden : .automatic)
             .preferredColorScheme(.light)
             .onOpenURL { url in
                 guard url.scheme == "infotype",

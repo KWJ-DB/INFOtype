@@ -61,7 +61,15 @@ export async function requireRecentPasskey(req, _res, next) {
     // Looking a scanned code up is a read even though it is sent as POST; starting with it is a save like any other.
     if (req.path === '/materials/resolve' && req.body?.autostart !== true) return next();
     // ending the sitting already started on the kiosk only closes it (it may end itself when its time is up)
-    if (req.path === '/kiosk/sitting/end' || req.path === '/kiosk/seen') return next();
+    if (req.path === '/kiosk/sitting/end' || req.path === '/kiosk/seen' || req.path.startsWith('/kiosk/seat') || req.path === '/kiosk/academy') return next();
+    // the kiosk iPad (set up once with the passkey) saves without asking
+    const kiosk = req.get('x-kiosk-token');
+    if (kiosk) {
+      const { one } = await import('./db/pool.js');
+      const { kioskHash } = await import('./routes/kiosk.js');
+      const dev = await one('UPDATE kiosk_devices SET last_at=now() WHERE token_hash=$1 AND user_id=$2 RETURNING id', [kioskHash(kiosk), req.session.userId]);
+      if (dev) return next();
+    }
     if (req.session.verifiedAt && Date.now() - req.session.verifiedAt < PASSKEY_WINDOW_MS) return next();
     const { one } = await import('./db/pool.js');
     const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);

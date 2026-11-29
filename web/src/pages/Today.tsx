@@ -393,7 +393,7 @@ function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
   );
 }
 
-type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; reason: string; note: string };
+type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; left?: string; came?: string; reason: string; note: string };
 const MSTAT: Record<ManagedPeriod['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '' };
 /** 관리형: today's periods at a glance (and the iPad's kiosk screen). */
 function TodayManaged({ today }: { today: string }) {
@@ -420,7 +420,7 @@ function TodayManaged({ today }: { today: string }) {
             <li key={p.n} className={`is-${p.status}`}>
               <b>{p.n}교시</b>
               <span className="num">{p.start}</span>
-              <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : MSTAT[p.status]}</em>
+              <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? `중간 퇴실 ${p.left}` : p.status === 'missed' && p.came ? `늦게 옴 ${p.came}` : MSTAT[p.status]}</em>
               {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{x.kind === 'in' ? '입실' : '퇴실'}</b><span className="num">{x.at}</span></i>)}
             </li>
           ))}

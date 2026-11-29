@@ -4,10 +4,13 @@
  * save like any other (passkey); ending only closes the open one (no prompt, so it can end itself when the time is up).
  */
 import { Router } from 'express';
-import { exec, one } from '../db/pool.js';
+import { exec, many, one } from '../db/pool.js';
 import { parse, z, zText } from '../lib/validate.js';
 import { badRequest } from '../lib/errors.js';
 import { recordStudySession } from './study.js';
+import { randomToken, uuid } from '../lib/crypto.js';
+import { notify } from '../lib/push.js';
+import crypto from 'node:crypto';
 
 const router = Router();
 
@@ -23,6 +26,63 @@ router.post('/kiosk/sitting', async (req, res) => {
   [req.session.userId, b.task_id ?? null, b.subject, b.title, b.until ?? null]);
   res.status(201).json({ sitting: await one(`SELECT task_id, subject, title, started_at, until FROM open_sittings WHERE user_id=$1`, [req.session.userId]) });
 });
+export const kioskHash = (/** @type {string} */ t) => crypto.createHash('sha256').update(t).digest('hex');
+
+/** Set the iPad up as the kiosk (this save asks for the passkey); from then on its saves carry the token instead. */
+router.post('/kiosk/pair', async (req, res) => {
+  const token = randomToken(32);
+  await exec(`INSERT INTO kiosk_devices(id, user_id, token_hash) VALUES($1,$2,$3)`, [uuid(), req.session.userId, kioskHash(token)]);
+  res.status(201).json({ token });
+});
+
+const hm = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+
+/**
+ * 자리 착석 / 자리 비움 from the kiosk (only the student's own face counts). The parents hear each change; coming back
+ * after being away returns how long it was, so the kiosk can ask why.
+ */
+router.post('/kiosk/seat', async (req, res) => {
+  const userId = req.session.userId;
+  const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
+  const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
+  if (last?.kind === state) return res.json({ ok: true, same: true });
+  const id = uuid();
+  const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind) VALUES($1,$2,$3) RETURNING at`, [id, userId, state]);
+  const at = new Date(row?.at ?? Date.now());
+  const away = state === 'seated' && last?.kind === 'away' ? Math.max(0, Math.round((at.getTime() - new Date(last.at).getTime()) / 60_000)) : null;
+  await notify(userId, 'parents', state === 'seated'
+    ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
+    : { title: '자리 비움', body: hm(at), tag: 'seat' });
+  res.json({ ok: true, away, awayId: away != null ? last?.id : null });
+});
+
+/** Why the student was away (picked on the kiosk when coming back). */
+router.post('/kiosk/seat/reason', async (req, res) => {
+  const userId = req.session.userId;
+  const b = parse(z.object({ id: z.string().uuid(), reason: zText(100).min(1, '사유를 골라 주세요.') }), req.body);
+  const row = await one(`UPDATE kiosk_seat SET reason=$3 WHERE id=$1 AND user_id=$2 AND kind='away' RETURNING at`, [b.id, userId, b.reason.trim()]);
+  if (!row) throw badRequest('그 기록을 찾을 수 없어요.');
+  await notify(userId, 'parents', { title: '자리 비움 사유', body: `${hm(new Date(row.at))} · ${b.reason.trim()}`, tag: `seat-why-${b.id}` });
+  res.json({ ok: true });
+});
+
+/** 학원 time, yet the student is at the kiosk: the class ended early, or there was none. */
+router.post('/kiosk/academy', async (req, res) => {
+  const userId = req.session.userId;
+  const b = parse(z.object({ title: zText(120), end: zText(5), answer: z.enum(['early', 'cancelled']) }), req.body);
+  const now = new Date();
+  const text = b.answer === 'early' ? `${b.title} 일찍 끝남 (${b.end} → ${hm(now)})` : `${b.title} 휴강`;
+  await exec(`INSERT INTO kiosk_seat(id, user_id, kind, detail, reason) VALUES($1,$2,'academy',$3,$4)`, [uuid(), userId, text, b.answer]);
+  await notify(userId, 'parents', { title: b.answer === 'early' ? '학원 일찍 끝남' : '학원 휴강', body: `${text} · 독서실 도착 ${hm(now)}`, tag: `academy-${Date.now()}` });
+  res.json({ ok: true });
+});
+
+/** Today's seat log, for the parents' page. */
+export async function seatLog(/** @type {string} */ userId, /** @type {number} */ dayStart, /** @type {number} */ dayEnd) {
+  const rows = await many(`SELECT id, kind, at, reason, detail FROM kiosk_seat WHERE user_id=$1 AND at >= $2 AND at < $3 ORDER BY at`, [userId, new Date(dayStart), new Date(dayEnd)]);
+  return rows.map((r) => ({ kind: r.kind, at: hm(new Date(r.at)), reason: r.reason, detail: r.detail }));
+}
+
 /** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
 router.post('/kiosk/seen', async (req, res) => {
   const userId = req.session.userId;
