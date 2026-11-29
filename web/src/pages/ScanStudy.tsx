@@ -165,13 +165,13 @@ const dayLabel = (d: string) => { const t = new Date(d + 'T00:00:00+09:00'); ret
  * 빠른 스캔 — the fast lane for 자료함: the camera is on as soon as the page opens.
  * Scan a book or printout → see where it was left → start → (study) → enter the page reached → back to scanning.
  */
-export default function ScanStudy({ token }: { token?: string }) {
+export default function ScanStudy({ token, bare = false }: { token?: string; bare?: boolean }) {
   const client = useMemo(() => makeClient(token), [token]);
   // ?pad=1 — this device shows the timer. Otherwise the scan screen (a phone's own camera opens it with ?c=CODE).
   const mode: 'normal' | 'pad' = new URLSearchParams(window.location.search).get('pad') === '1' ? 'pad' : 'normal';
   return (
     <ClientContext.Provider value={client}>
-      {mode === 'pad' ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} />}
+      {mode === 'pad' ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} bare={bare} />}
     </ClientContext.Provider>
   );
 }
@@ -219,7 +219,7 @@ function PadView({ token }: { token?: string }) {
   );
 }
 
-function ScanFlow({ linked }: { linked: boolean }) {
+function ScanFlow({ linked, bare = false }: { linked: boolean; bare?: boolean }) {
   const [camOn, setCamOn] = useState(() => !(EMBED && new URLSearchParams(window.location.search).get('idle') === '1'));
   useEffect(() => {
     if (!EMBED) return;
@@ -375,7 +375,7 @@ function ScanFlow({ linked }: { linked: boolean }) {
     <div className="scan-page">
       <div className="scan-top">
         <h1>{linked ? '스캔' : '스캔'}</h1>
-        {linked ? (EMBED ? null : <a href="/" className="btn btn-sm btn-ghost">사이트</a>) : <Link to="/materials" className="btn btn-sm btn-ghost">책·프린트</Link>}
+        {bare ? null : linked ? (EMBED ? null : <a href="/" className="btn btn-sm btn-ghost">사이트</a>) : <Link to="/materials" className="btn btn-sm btn-ghost">책·프린트</Link>}
       </div>
       {night ? (
         <NightMove info={night.info} places={night.places} busy={moving}
@@ -489,7 +489,7 @@ function Ready({ item, viaCamera, onStart, onBack }: { item: Material; viaCamera
           {pct != null && <><span className="mat-progress" style={{ maxWidth: 'none', height: 8, width: '100%' }}><i style={{ width: `${pct}%` }} /></span><small>{item.pages_total}{unitWord(item)} 중 {pct}%</small></>}
         </div>
       ) : null}
-      <HomeworkBlock item={item} enabled={viaCamera} />
+      <HomeworkBlock item={item} />
       <InsightView data={insight} />
       {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
       {item.note && <p className="mat-last-note">메모 · {item.note}</p>}

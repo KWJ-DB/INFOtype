@@ -227,7 +227,8 @@ export async function publicFeed(req, res) {
   // A cover photo taken in the app, for the quick-scan page opened by link (no sign-in there).
   const cover = /^([A-Za-z0-9_-]{20,})\.cover-([0-9a-f-]{36})$/.exec(file);
   if (cover) {
-    const row = await one('SELECT m.cover_image FROM materials m JOIN users u ON u.id=m.user_id WHERE u.calendar_token=$1 AND m.id=$2 AND m.cover_image IS NOT NULL', [cover[1], cover[2]]);
+    const row = await one(`SELECT m.cover_image FROM materials m JOIN users u ON u.id=m.user_id
+      WHERE (u.calendar_token=$1 OR u.id=(SELECT user_id FROM student_links WHERE token=$1)) AND m.id=$2 AND m.cover_image IS NOT NULL`, [cover[1], cover[2]]);
     if (!row) return res.status(404).send('Not found');
     res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
     return res.type('image/jpeg').send(row.cover_image);
@@ -428,7 +429,8 @@ export async function publicScan(/** @type {import('express').Request} */ req, /
   const file = String(req.params.file || '');
   const m = /^([A-Za-z0-9_-]{20,})\.scan$/.exec(file);
   if (!m) return res.status(404).json({ error: 'Not found' });
-  const user = await one('SELECT id FROM users WHERE calendar_token=$1', [m[1]]);
+  // the quick-scan link, or the 학생 앱's own address
+  const user = await one('SELECT id FROM users WHERE calendar_token=$1 UNION ALL SELECT user_id FROM student_links WHERE token=$1 LIMIT 1', [m[1]]);
   if (!user) return res.status(404).json({ error: 'Not found' });
   res.setHeader('Cache-Control', 'no-store');
   const b = req.body ?? {};
