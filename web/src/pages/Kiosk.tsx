@@ -5,7 +5,6 @@ import { get, patch, post, primePasskey } from '../lib/api';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { useAction } from '../components/ui';
-import { ReasonPrompt } from '../components/ReasonPrompt';
 import { Scanner } from './Materials';
 import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
 import type { Active, Material } from './Materials';
@@ -204,6 +203,18 @@ export default function Kiosk() {
   // when a task's time ends: was it done? when a period starts with nothing planned: study time. when the day's last period ends: the day.
   const [ask, setAsk] = useState<Block | null>(null);
   const [askWhy, setAskWhy] = useState('');
+  // a 관리 교시 that went by away from 스카: the kiosk asks why (the parents read it)
+  const absent = useQuery({ queryKey: ['managed-pending'], queryFn: () => get<{ date: string; n: number; start: string; end: string }[]>('/api/managed/pending'), refetchInterval: 60_000, staleTime: 30_000 });
+  const miss = absent.data?.[0] ?? null;
+  const missKey = miss ? `${miss.date}-${miss.n}` : '';
+  const [laterKey, setLaterKey] = useState<{ key: string; until: number } | null>(null);
+  const [missWhy, setMissWhy] = useState('');
+  const showMiss = Boolean(miss) && !(laterKey && laterKey.key === missKey && Date.now() < laterKey.until);
+  useEffect(() => { if (missKey) { setMissWhy(''); setAsleep(false); chime(audio.current); } }, [missKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function sendMiss() {
+    if (!miss || !missWhy.trim()) return;
+    if (await run(() => post('/api/managed/reason', { date: miss.date, n: miss.n, reason: missWhy.trim() }), '보냈어요.')) { setMissWhy(''); void absent.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); }
+  }
   const [periodPop, setPeriodPop] = useState<MP | null>(null);
   const [dayPop, setDayPop] = useState(false);
   const seenEnd = useRef<Set<string>>(new Set());
@@ -387,7 +398,22 @@ export default function Kiosk() {
         </div>
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
-      <ReasonPrompt dark />
+      {showMiss && miss && !pop && !ask && !scanning && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
+          <div className="kio-pop__card">
+            <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
+            <h2>{miss.n}교시에 스카에 없었어요</h2>
+            <p className="kio-pop__q">사유를 적어 주세요</p>
+            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendMiss(); }}>
+              <input className="input" value={missWhy} onChange={(e) => setMissWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
+            </form>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setLaterKey({ key: missKey, until: Date.now() + 10 * 60_000 })}>나중에</button>
+              <button className="kio-pop__btn" disabled={!missWhy.trim()} onClick={() => void sendMiss()}>보내기</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
