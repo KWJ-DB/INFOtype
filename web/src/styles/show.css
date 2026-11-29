@@ -4454,3 +4454,16 @@ html body .tm-periods li.is-tap { cursor: pointer; }
 .tm-more { order: 4; flex: none; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); font-style: normal; font-size: 12.5px; font-weight: 700; }
 .tm-moves { order: 8; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
 html body .tm-periods li .tm-moves .tm-move { order: 0; }
+/* 학부모: done/not done as round checks; the send button round */
+html body .pv-tl__s { background: none !important; padding: 0 !important; box-shadow: none !important; }
+.pv-dot { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line); color: #fff; font-style: normal; }
+.pv-tl li.is-done .pv-dot { background: var(--blue); box-shadow: none; }
+.pv-tl li.is-missed .pv-dot, .pv-tl li.is-late .pv-dot { background: var(--red, #e5484d); box-shadow: none; }
+.pv-tl li.is-now .pv-dot { box-shadow: inset 0 0 0 3px var(--blue); }
+html body .pv-tl__what { text-align: left; justify-self: start; }
+.pv-give__top { display: flex; gap: 8px; align-items: center; }
+.pv-give__top .input { flex: 1; min-width: 0; }
+.pv-send { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--blue); color: #fff; cursor: pointer; }
+.pv-send:disabled { opacity: .4; cursor: default; }
+html body .pv-tl li { grid-template-columns: 52px minmax(0, 1fr) auto !important; }
+html body .pv-tl__time { text-align: left; }

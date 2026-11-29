@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, X, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, X, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle, ArrowUp } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
@@ -220,7 +220,10 @@ export default function Parent({ token }: { token: string }) {
           <section className="pv-card">
             <h2><ListPlus /> 할 일 주기</h2>
             <form className="pv-give" onSubmit={(e) => { e.preventDefault(); void giveTask(); }}>
-              <input className="input" value={give.title} onChange={(e) => setGive({ ...give, title: e.target.value })} maxLength={80} placeholder="할 일" aria-label="할 일" />
+              <div className="pv-give__top">
+                <input className="input" value={give.title} onChange={(e) => setGive({ ...give, title: e.target.value })} maxLength={80} placeholder="할 일" aria-label="할 일" />
+                <button className="pv-send" disabled={!give.title.trim()} aria-label="보내기"><ArrowUp size={20} strokeWidth={2.6} /></button>
+              </div>
               <div className="pv-give__row">
                 <input className="input" type="date" value={give.date || v.today} min={v.today} onChange={(e) => setGive({ ...give, date: e.target.value })} aria-label="날짜" />
                 <input className="input" type="time" value={give.start_time} onChange={(e) => setGive({ ...give, start_time: e.target.value })} aria-label="시간" />
@@ -228,7 +231,6 @@ export default function Parent({ token }: { token: string }) {
                   {[20, 30, 50, 60, 90, 100, 120].map((m) => <option key={m} value={m}>{m}분</option>)}
                 </select>
               </div>
-              <button className="btn btn-primary" disabled={!give.title.trim()}>보내기</button>
             </form>
           </section>
         )}
@@ -356,7 +358,7 @@ function TaskList({ day, today }: { day: Day; today: string }) {
               <li key={i} className={`is-${now ? 'now' : t.status}`}>
                 <span className="pv-tl__time num">{t.start ?? '—'}{t.end ? <small>{t.end}</small> : null}</span>
                 <span className="pv-tl__what"><b>{t.title}</b>{sub && <small>{sub}</small>}</span>
-                <span className="pv-tl__s">{t.status === 'done' ? <Check /> : t.status === 'missed' || t.status === 'late' ? <X /> : null}{label}</span>
+                <span className="pv-tl__s" title={label} aria-label={label}><i className="pv-dot">{t.status === 'done' ? <Check size={16} strokeWidth={3} /> : t.status === 'missed' || t.status === 'late' ? <X size={16} strokeWidth={3} /> : null}</i></span>
               </li>
             );
           })}
