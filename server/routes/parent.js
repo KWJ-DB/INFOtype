@@ -20,6 +20,8 @@ import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
 import { withDefaults } from './me.js';
+import { chatList, chatPhoto, chatSend } from './chat.js';
+import { smallUpload } from '../middleware.js';
 
 const zSub = z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }) });
 
@@ -258,8 +260,23 @@ publicRoutes.post('/:token/requests/:id/:verdict', async (req, res) => {
 publicRoutes.post('/:token/message', async (req, res) => {
   const l = await linkOf(String(req.params.token));
   const b = parse(z.object({ body: zText(300).min(1, '내용을 적어 주세요.') }), req.body);
-  await notify(l.user_id, 'student', { title: l.name || '학부모', body: b.body.trim(), tag: `pm-${Date.now()}`, url: '/' });
+  // a word from the parent is a chat message too
+  await chatSend(l.user_id, 'parent', { body: b.body, linkId: l.id, name: l.name || '엄마' });
   res.json({ ok: true });
+});
+/* 채팅 with the student (anyone with the link) */
+publicRoutes.get('/:token/chat', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await chatList(l.user_id, 'parent', typeof req.query.after === 'string' ? req.query.after : undefined));
+});
+publicRoutes.get('/:token/chat/photo/:id', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  await chatPhoto(l.user_id, String(req.params.id), res);
+});
+publicRoutes.post('/:token/chat', smallUpload.single('photo'), async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  res.status(201).json(await chatSend(l.user_id, 'parent', { body: req.body?.body, file: req.file, linkId: l.id, name: l.name || '엄마' }));
 });
 /** A task from the parent (an approving device): it goes straight onto the student's day. */
 publicRoutes.post('/:token/tasks', async (req, res) => {

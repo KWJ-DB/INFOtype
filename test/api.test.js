@@ -3057,3 +3057,32 @@ test('키오스크: a face in front of the kiosk iPad (at 스카) is kept as one
   const rows = (await pool.query(`SELECT count(*)::int AS n FROM kiosk_seen`)).rows[0].n;
   assert.equal(rows, 1);
 });
+
+test('채팅: the student and the parent (by the link) send text and photos to each other', async () => {
+  const c = new Client(base);
+  await c.login();
+  const link = (await c.post('/api/parent-links', { name: '엄마' })).data;
+  const token = link.token ?? (await c.get('/api/parent-links')).data[0].token;
+  const mom = new Client(base);
+  assert.equal((await mom.post(`/api/parent-view/${token}/chat`, { body: '밥 먹었어?' })).status, 201);
+  assert.equal((await c.get('/api/chat/unread')).data.n >= 1, true);
+  const fd = new FormData();
+  fd.append('body', '');
+  fd.append('photo', new Blob([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')], { type: 'image/png' }), 'a.png');
+  const sent = await c.post('/api/chat', fd);
+  assert.equal(sent.status, 201);
+  assert.equal(sent.data.photo, true);
+  const list = (await c.get('/api/chat')).data;
+  assert.ok(list.some((m) => m.sender === 'parent' && m.body === '밥 먹었어?'));
+  assert.equal((await c.get('/api/chat/unread')).data.n, 0);
+  const seen = (await mom.get(`/api/parent-view/${token}/chat`)).data;
+  const photo = seen.find((m) => m.photo);
+  assert.ok(photo);
+  const img = await fetch(`${base}/api/parent-view/${token}/chat/photo/${photo.id}`);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/png');
+  // newer than the last one: nothing
+  assert.equal((await c.get(`/api/chat?after=${encodeURIComponent(list[list.length - 1].created_at)}`)).data.length, 0);
+  // empty is refused
+  assert.equal((await mom.post(`/api/parent-view/${token}/chat`, { body: ' ' })).status, 400);
+});

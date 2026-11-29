@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, MessageCircle, Repeat, Send, ShieldCheck, Timer, X } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
+import { Chat, type ChatMessage } from '../components/Chat';
 
 type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string; studied?: number };
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
-type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; reason: string; note: string };
+type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; reason: string; note: string };
 const PSTAT: Record<Period['status'], string> = { done: '스카 있음', missed: '스카 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자율' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
@@ -20,7 +21,7 @@ type View = {
   vocab: { title: string; total: number; mastered: number; learning: number }[];
   managed: { times: [string, string][]; days: Record<string, number[]> } | null;
 };
-type Tab = 'day' | 'time' | 'week' | 'plan';
+type Tab = 'day' | 'time' | 'week' | 'plan' | 'chat';
 const GROUP: Record<Group, string> = { school: '학교', academy: '학원', home: '집' };
 const KIND: Record<Upcoming['kind'], string> = { exam: '지필고사', performance: '수행평가', national: '국가시험', other: '일정' };
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -65,14 +66,14 @@ export default function Parent({ token }: { token: string }) {
   }, [token]);
 
   const [busy, setBusy] = useState<string | null>(null);
-  const [word, setWord] = useState('');
-  const [sentWord, setSentWord] = useState(false);
   const [give, setGive] = useState({ title: '', date: '', start_time: '', minutes: 50 });
-  async function sendWord() {
-    if (!word.trim()) return;
-    setMsg(null);
-    try { await call(`/api/parent-view/${token}/message`, { body: word.trim() }); setWord(''); setSentWord(true); setTimeout(() => setSentWord(false), 2500); } catch (e) { setMsg((e as Error).message); }
-  }
+  const chatLoad = useCallback((after?: string) => call<ChatMessage[]>(`/api/parent-view/${token}/chat${after ? `?after=${encodeURIComponent(after)}` : ''}`), [token]);
+  const chatSend = useCallback(async (fd: FormData) => {
+    const r = await fetch(`/api/parent-view/${token}/chat`, { method: 'POST', body: fd });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data?.error ?? '보내지 못했어요.');
+    return data as ChatMessage;
+  }, [token]);
   async function giveTask() {
     if (!give.title.trim() || !v) return;
     setMsg(null);
@@ -147,7 +148,7 @@ export default function Parent({ token }: { token: string }) {
       )}
 
       <div className="pv-seg" role="tablist">
-        {([['day', '할 일'], ['time', '시간표'], ['week', '일주일'], ['plan', '계획']] as const).map(([k, l]) => (
+        {([['day', '할 일'], ['time', '시간표'], ['week', '일주일'], ['plan', '계획'], ['chat', '채팅']] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -173,14 +174,21 @@ export default function Parent({ token }: { token: string }) {
             <div><b><Dur m={day.studied} /></b><span>공부</span></div>
           </section>
         )}
+        {day.managed.length > 0 && (
+          <section className="pv-card">
+            <h2><DoorOpen /> 스카</h2>
+            <ul className="tm-periods pv-cafe">
+              {day.managed.map((p) => (
+                <li key={p.n} className={`is-${p.status}`}>
+                  <b>{p.n}교시</b>
+                  <span className="num">{p.start}</span>
+                  <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : PSTAT[p.status]}</em>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <TaskList day={day} today={v.today} />
-        <section className="pv-card">
-          <h2><MessageCircle /> 한마디</h2>
-          <form className="pv-code" onSubmit={(e) => { e.preventDefault(); void sendWord(); }}>
-            <input className="input" value={word} onChange={(e) => setWord(e.target.value)} maxLength={300} placeholder="한마디" aria-label="한마디" />
-            <button className="btn btn-primary" disabled={!word.trim()} aria-label="보내기">{sentWord ? <Check size={18} /> : <Send size={18} />}</button>
-          </form>
-        </section>
       </>}
 
       {tab === 'time' && <>
@@ -307,6 +315,16 @@ export default function Parent({ token }: { token: string }) {
           </section>
         )}
       </>}
+
+      {tab === 'chat' && (
+        <Chat
+          me="parent"
+          load={chatLoad}
+          send={chatSend}
+          photoUrl={(id) => `/api/parent-view/${token}/chat/photo/${id}`}
+          onError={(m) => setMsg(m)}
+        />
+      )}
     </div>
   );
 }

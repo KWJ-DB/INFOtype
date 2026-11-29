@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages,
   Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Folder, Home, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
+  MessageCircle,
 } from 'lucide-react';
 import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -32,6 +33,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/schedule', label: '시간표', icon: <CalendarRange /> },
         { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
         { to: '/planner', label: '플래너', icon: <NotebookPen /> },
+        { to: '/chat', label: '엄마', icon: <MessageCircle /> },
       ],
     },
     {
@@ -114,6 +116,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const goBack = useCallback(() => navigate(-1), [navigate]);
   useEdgeSwipeBack(mainRef, canBack, goBack);
   const today = todayKST();
+  const unread = useQuery({ queryKey: ['chat-unread'], queryFn: () => get<{ n: number }>('/api/chat/unread'), refetchInterval: 30_000, enabled: Boolean(me) });
   const { data: openToday } = useQuery({
     queryKey: ['tasks', 'badge', today],
     queryFn: () => get<Task[]>(`/api/tasks?from=${today}&to=${today}&open=1`),
@@ -198,6 +201,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   {item.icon}
                   <span className="nav-label">{item.label}</span>
                   {item.to === '/tasks' && openToday && openToday.length > 0 && <span className="nav-badge">{openToday.length}</span>}
+                  {item.to === '/chat' && (unread.data?.n ?? 0) > 0 && <span className="nav-badge">{unread.data!.n}</span>}
                 </NavLink>
                 {item.to === '/projects' && <ProjectTree />}
               </Fragment>
