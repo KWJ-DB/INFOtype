@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
@@ -184,7 +184,7 @@ export default function Parent({ token }: { token: string }) {
                   <b>{p.n}교시</b>
                   <span className="num">{p.start}</span>
                   <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : PSTAT[p.status]}</em>
-                  {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? '입실' : '퇴실'} <span className="num">{x.at}</span></i>)}
+                  {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{x.kind === 'in' ? '입실' : '퇴실'}</b><span className="num">{x.at}</span></i>)}
                 </li>
               ))}
             </ul>

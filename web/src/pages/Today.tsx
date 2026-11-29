@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
-import { CalendarClock, Moon, Sun } from 'lucide-react';
+import { CalendarClock, Moon, Sun, LogIn, LogOut } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -421,7 +421,7 @@ function TodayManaged({ today }: { today: string }) {
               <b>{p.n}교시</b>
               <span className="num">{p.start}</span>
               <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : MSTAT[p.status]}</em>
-              {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? '입실' : '퇴실'} <span className="num">{x.at}</span></i>)}
+              {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{x.kind === 'in' ? '입실' : '퇴실'}</b><span className="num">{x.at}</span></i>)}
             </li>
           ))}
         </ul>

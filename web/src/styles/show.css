@@ -4259,3 +4259,14 @@ html body .pv-seg:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax
 .tm-move.is-out::before { background: var(--muted); }
 .tm-move span { color: var(--muted); font-weight: 500; }
 .tm-periods li { align-content: start; }
+/* 입실 / 퇴실: a filled blue pill in, an outlined grey pill out */
+html body .tm-move { display: inline-flex; align-items: center; gap: 4px; justify-self: start; margin-top: 4px; padding: 3px 9px 3px 7px; border-radius: 999px; font-style: normal; font-size: 13px; line-height: 1.2; }
+html body .tm-move::before { content: none; }
+html body .tm-move b { font-weight: 700; }
+html body .tm-move span { font-weight: 600; color: inherit; }
+html body .tm-move.is-in { background: var(--blue); color: #fff; }
+html body .tm-move.is-out { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 35%, transparent); }
+html body .tm-move { white-space: nowrap; gap: 3px; padding: 3px 8px 3px 6px; font-size: 12.5px; max-width: 100%; }
+html body .tm-move.is-in::before, html body .tm-move.is-out::before { content: none; display: none; }
+html body .tm-periods .tm-move b, html body .tm-periods .tm-move span { display: inline; font-size: inherit; line-height: inherit; }
+html body .tm-move svg { flex: none; width: 12px; height: 12px; }
