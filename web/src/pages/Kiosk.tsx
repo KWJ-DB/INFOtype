@@ -15,6 +15,7 @@ import { useSession } from '../lib/session';
 import type { Block, Day } from '../lib/types';
 
 const ChatPage = lazy(() => import('./ChatPage'));
+const BookOmr = lazy(() => import('../components/BookOmr').then((m) => ({ default: m.BookOmr })));
 
 type MP = { n: number; start: string; end: string; s: number; e: number; status: string };
 const NO_SOUND = true;
@@ -226,6 +227,14 @@ export default function Kiosk() {
       void active.refetch(); void sit.refetch();
     }
   }
+  // how much was studied today, always in sight
+  const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
+  // OMR 채점 for a book with an answer key (the sheet photographed with the back camera)
+  const [omrOpen, setOmrOpen] = useState(false);
+  const omrRef = useRef(false);
+  omrRef.current = omrOpen;
+  const answerKeys = useQuery({ queryKey: ['material-answers', active.data?.material_id], queryFn: () => get<{ items: unknown[] }>(`/api/materials/${active.data!.material_id}/answers`), enabled: Boolean(active.data?.material_id), staleTime: 60_000, retry: 1 });
+  const hasKey = (answerKeys.data?.items.length ?? 0) > 0;
   // 채팅 with the parents, answered right here
   const [chatOpen, setChatOpen] = useState(false);
   const unread = useQuery({ queryKey: ['chat-unread'], queryFn: () => get<{ n: number }>('/api/chat/unread'), refetchInterval: 15_000 });
@@ -292,7 +301,7 @@ export default function Kiosk() {
 
   // the camera is always on. The student's face wakes the screen (when not studying, a minute without it darkens it);
   // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
   // nobody in front (a minute without the student's face): the screen goes dark, studying or not
   const sleepRef = useRef(true);
@@ -352,6 +361,14 @@ export default function Kiosk() {
       if (kept.length) void loadFaceId().catch(() => undefined);
       const tick = async () => {
         if (stop) return;
+        // the back camera took the picture (a book scan, the OMR): the front one is opened again once it is done
+        const live = (video.srcObject as MediaStream | null)?.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
+        if (!live && !scanningRef.current && !omrRef.current) {
+          const st = await openCamera(true).catch(() => null);
+          if (st && !stop) { video.srcObject = st; setStream(st); await video.play().catch(() => undefined); }
+          window.setTimeout(() => void tick(), 1500);
+          return;
+        }
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student
@@ -476,8 +493,7 @@ export default function Kiosk() {
       const key = `${date}|p|${p.n}`;
       if (seenEnd.current.has(key) || m1 < p.s) continue;
       seenEnd.current.add(key);
-      const hasTask = blocks.some((b) => b.kind === 'task' && b.start! % 1440 <= p.s + 2 && b.end! % 1440 > p.s);
-      if (m1 - p.s <= 2 && !hasTask && !active.data && !sit.data) { setPeriodPop(p); chime(audio.current); }
+      // a period starting is not asked about (the day's tasks already say what to do)
     }
     const last = mine[mine.length - 1];
     if (last) {
@@ -485,12 +501,9 @@ export default function Kiosk() {
       if (!seenEnd.current.has(key) && m1 >= last.e) { seenEnd.current.add(key); if (m1 - last.e <= 2) setDayPop(true); }
     }
   }, [nowMin, blocks, periods.data, date, day.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (pop || ask || periodPop || dayPop) setAsleep(false); }, [pop, ask, periodPop, dayPop]);
-  // scanning a book uses the front camera even when the face check is off
-  useEffect(() => {
-    if (!scanning || stream) return;
-    void openCamera(true).then(setStream).catch(() => undefined);
-  }, [scanning, stream]);
+  // a book is scanned with the back camera (held up to the iPad's back); the face camera comes back after
+  const scanningRef = useRef(false);
+  scanningRef.current = scanning;
   async function askAnswer(doneIt: boolean) {
     const b = ask;
     if (!b) return;
@@ -543,7 +556,7 @@ export default function Kiosk() {
         {!/^\/k\//.test(window.location.pathname) && <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>}
       </div>
 
-      <div className="focus-hw num">{period ? `${period.n}교시 ${period.start}–${period.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
+      <div className="focus-hw num">{period ? `${period.n}교시 ${period.start}–${period.end}` : `${mo}월 ${dd}일 ${wd}요일`}{(todayStudy.data?.todayMinutes ?? 0) > 0 ? <span className="kio-count"> · 공부 {minutesWord(todayStudy.data!.todayMinutes)}</span> : null}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
       <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
@@ -558,6 +571,7 @@ export default function Kiosk() {
       <div className="kio-actions">
         {active.data ? (
           <>
+            {hasKey && <button className="focus-done kio-done" onClick={() => setOmrOpen(true)}>OMR 채점</button>}
             <button className="focus-done kio-done is-primary" onClick={submitBook}><Check /> 제출</button>
           </>
         ) : sit.data ? (
@@ -669,12 +683,23 @@ export default function Kiosk() {
       {scanning && (
         <div className="kio-pop kio-scan" role="dialog" aria-modal="true" aria-label="책 스캔">
           <div className="kio-scan__card">
-            <div className="kio-scan__cam"><Scanner key={scanKey} manualEntry={false} scanSound sourceStream={stream} hint="" onCode={(code) => { void scanned(code); }} /></div>
+            <div className="kio-scan__cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void scanned(code); }} /></div>
             {scanMsg && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setScanning(false)}>닫기</button>
               <button className="kio-pop__btn" onClick={() => { setScanning(false); setPicking(true); }}>책 없이 시작</button>
             </div>
+          </div>
+        </div>
+      )}
+      {omrOpen && active.data && (
+        <div className="kio-chat kio-omr" role="dialog" aria-modal="true" aria-label="OMR 채점">
+          <button className="focus-close kio-icon kio-chat__close" onClick={() => setOmrOpen(false)} aria-label="닫기"><X /></button>
+          <div className="kio-omr__body">
+            <h1>{active.data.title}</h1>
+            <Suspense fallback={null}>
+              <BookOmr api={{ keys: () => get(`/api/materials/${active.data!.material_id}/answers`), mark: (key, answers, seconds) => post(`/api/materials/${active.data!.material_id}/answers/${key}/mark`, { answers, seconds }) }} onChange={() => void answerKeys.refetch()} />
+            </Suspense>
           </div>
         </div>
       )}
@@ -684,7 +709,7 @@ export default function Kiosk() {
           <Suspense fallback={null}><ChatPage /></Suspense>
         </div>
       )}
-      {showReport && !asleep && !scanning && (
+      {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
       {showSupplies && supplies.data && !asleep && !pop && !scanning && !back && (
@@ -708,7 +733,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {hwNow && range && !asleep && !pop && !ask && !scanning && !back && !showSupplies && !showMove && Date.now() > hwLater && (
+      {hwNow && range && !showReport && !asleep && !pop && !ask && !scanning && !back && !showSupplies && !showMove && Date.now() > hwLater && (
         <div className="kio-pop" role="dialog" aria-modal="true" aria-label="학원 숙제">
           <div className="kio-pop__card">
             <span className="kio-pop__time">{hwNow.academy}</span>
@@ -846,6 +871,7 @@ const minutesWord = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 
 function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string; blocks: Block[]; missedIds: Set<string | null>; periods: MP[]; onClose: () => void }) {
   const stats = useQuery({ queryKey: ['study-stats-report', date], queryFn: () => get<{ todayMinutes: number; goalMinutes: number; todaySubjects: { subject: string; minutes: number }[] }>('/api/study/stats?days=7'), staleTime: 60_000 });
   const seat = useQuery({ queryKey: ['seat-log-report', date], queryFn: () => get<SeatEntry[]>('/api/kiosk/seat-log'), staleTime: 60_000 });
+  const sessions = useQuery({ queryKey: ['kiosk-day-log', date], queryFn: () => get<{ at: string; minutes: number; subject: string; title: string }[]>('/api/kiosk/day-log'), staleTime: 60_000 });
   const tomorrow = useQuery({ queryKey: ['week', addDays(date, 1), 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${addDays(date, 1)}&days=1&external=0`), staleTime: 60_000 });
   const tasks = blocks.filter((b) => b.kind === 'task');
   const done = tasks.filter((b) => b.completed);
@@ -878,9 +904,24 @@ function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string
         {(stats.data?.todaySubjects?.length ?? 0) > 0 && (
           <div className="kio-report__subjects">{stats.data!.todaySubjects.slice(0, 4).map((x) => <span key={x.subject}>{x.subject} <b className="num">{minutesWord(x.minutes)}</b></span>)}</div>
         )}
+        {ticked.length > 0 && (
+          <div className="kio-report__periods" aria-label="관리 교시">
+            {ticked.map((p) => <span key={p.n} className={`is-${p.status}`}><b className="num">{p.n}</b></span>)}
+          </div>
+        )}
+        {(sessions.data?.length ?? 0) > 0 && (
+          <ul className="kio-report__log" aria-label="공부 기록">
+            {sessions.data!.map((x, i) => <li key={i}><b className="num">{x.at}</b><span>{x.title || x.subject || '공부'}</span><em className="num">{minutesWord(x.minutes)}</em></li>)}
+          </ul>
+        )}
+        {done.length > 0 && (
+          <ul className="kio-report__list is-done">
+            {done.map((b) => <li key={b.id}><Check size={16} strokeWidth={3} /><span>{b.title}</span></li>)}
+          </ul>
+        )}
         {notDone.length > 0 && (
           <ul className="kio-report__list">
-            {notDone.slice(0, 4).map((b) => <li key={b.id} className={missedIds.has(b.id) ? 'is-x' : ''}><X size={16} strokeWidth={3} /><span>{b.title}</span></li>)}
+            {notDone.map((b) => <li key={b.id} className={missedIds.has(b.id) ? 'is-x' : ''}><X size={16} strokeWidth={3} /><span>{b.title}</span></li>)}
           </ul>
         )}
         {first.length > 0 && (

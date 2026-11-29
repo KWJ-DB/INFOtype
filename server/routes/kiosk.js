@@ -185,6 +185,23 @@ router.get('/kiosk/homework-due', async (req, res) => {
   res.json(out);
 });
 
+/* today's study, one line per sitting (what, from when, how long), for the kiosk's day report */
+router.get('/kiosk/day-log', async (req, res) => {
+  const { getUser, userSettings } = await import('../lib/accounts.js');
+  const { withDefaults } = await import('./me.js');
+  const { todayKST } = await import('../lib/dates.js');
+  const settings = withDefaults(userSettings(await getUser(req.session.userId)));
+  const today = todayKST(Number(settings.dayResetHour ?? 4));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await many(`SELECT to_char(s.started_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS at, s.minutes, coalesce(nullif(s.subject,''), '') AS subject,
+      coalesce(m.title, t.title, '') AS title
+      FROM study_sessions s
+      LEFT JOIN material_sessions ms ON ms.id = s.material_session_id
+      LEFT JOIN materials m ON m.id = ms.material_id
+      LEFT JOIN tasks t ON t.id = s.task_id
+     WHERE s.user_id=$1 AND s.date=$2 ORDER BY s.started_at`, [req.session.userId, today]));
+});
+
 /* today's seat log for the student's own app (the same one the parents see) */
 router.get('/kiosk/seat-log', async (req, res) => {
   const { getUser, userSettings } = await import('../lib/accounts.js');
