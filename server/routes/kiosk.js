@@ -74,7 +74,8 @@ const hm = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZon
 /** Away from and back within one break (:50 to the next hour, KST). */
 export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
   const k = (/** @type {Date} */ d) => new Date(d.getTime() + 9 * 3600e3);
-  const from = k(awayAt), to = k(backAt);
+  // 자리 비움 is written 30 seconds after the face was last seen: the student got up then (moving is allowed from :50)
+  const from = k(new Date(awayAt.getTime() - 30_000)), to = k(backAt);
   const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
   return from.getUTCMinutes() >= 50 && to <= end;
 }

@@ -23,7 +23,8 @@ test('away only inside the break (:50 to the hour) is 쉬는 시간', async () =
   const { inBreak } = await import('../server/routes/kiosk.js');
   const t = (/** @type {string} */ hm) => new Date(`2026-11-29T${hm}:00+09:00`);
   assert.equal(inBreak(t('13:52'), t('13:58')), true);
-  assert.equal(inBreak(t('13:50'), t('14:00')), true);
+  assert.equal(inBreak(new Date(t('13:50').getTime() + 30_000), t('14:00')), true);
+  assert.equal(inBreak(t('13:50'), t('13:55')), false);
   assert.equal(inBreak(t('13:52'), t('14:03')), false);
   assert.equal(inBreak(t('13:40'), t('13:55')), false);
 });
