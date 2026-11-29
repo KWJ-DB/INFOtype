@@ -105,20 +105,22 @@ export default function Kiosk() {
     // Safari does not always keep the wake lock (the home-screen app, older iPadOS): a tiny silent video playing on
     // a loop keeps the iPad from dimming too. It starts on a touch (Safari plays only then) and again when it stops.
     const keep = document.createElement('video');
-    keep.src = '/keep-awake.mp4'; keep.muted = true; keep.loop = true; keep.playsInline = true;
-    keep.setAttribute('playsinline', ''); keep.setAttribute('muted', '');
+    // with a sound track (kept far below hearing): iPadOS keeps the screen bright while media with sound plays
+    keep.src = '/keep-awake-sound.mp4'; keep.muted = false; keep.volume = 0.05; keep.loop = true; keep.playsInline = true;
+    keep.setAttribute('playsinline', '');
     Object.assign(keep.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0.01', pointerEvents: 'none', left: '0', top: '0' });
     document.body.appendChild(keep);
     const play = () => { if (keep.paused) void keep.play().catch(() => undefined); };
     const take = () => {
       if (document.visibilityState !== 'visible') return;
-      void nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined);
+      void nav.wakeLock?.request('screen').then((l) => { lock = l; (l as unknown as EventTarget).addEventListener?.('release', () => { lock = null; }); }).catch(() => undefined);
       play();
     };
     take();
     document.addEventListener('visibilitychange', take);
     document.addEventListener('pointerdown', play);
-    const again = setInterval(play, 30_000);
+    // said again every half minute: the video (Safari pauses it now and then) and the wake lock (dropped when lost)
+    const again = setInterval(() => { play(); if (!lock && document.visibilityState === 'visible') void nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); }, 30_000);
     return () => {
       document.removeEventListener('visibilitychange', take); document.removeEventListener('pointerdown', play); clearInterval(again);
       keep.remove(); void lock?.release().catch(() => undefined);
