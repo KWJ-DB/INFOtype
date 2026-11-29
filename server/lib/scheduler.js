@@ -55,7 +55,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * A task with `after_ids` (homework that needs other homework done first) goes after those: never on an earlier
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
- * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, after_ids?: string[] | null }[]} tasks
+ * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, after_ids?: string[] | null }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
  * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
@@ -162,10 +162,11 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       return true;
     };
     let ok;
-    if (task.only_on && !got.length) {
-      // a day's homework: whole on its own day, else whole in another free time before its deadline,
-      // else in pieces (its own day first) — never left untimed while there is room before it is due
-      const other = dates.filter((d) => d !== task.only_on && d <= task.due_date && (!opts.notBefore || d >= opts.notBefore) && (!first || d >= first.date));
+    if (task.only_on && task.move_by && !got.length) {
+      // 반복 숙제: whole on its own day, else whole on a later day up to the day before its 학원 class,
+      // else in pieces (its own day first). 분량 나누기 (no move_by) stays on its day.
+      const moveBy = /** @type {string} */ (task.move_by);
+      const other = dates.filter((d) => d > /** @type {string} */ (task.only_on) && d <= moveBy && (!opts.notBefore || d >= opts.notBefore) && (!first || d >= first.date));
       for (const d of [...days, ...other]) {
         const t = take(d, need, need, floor(d));
         if (t) { got.push({ date: d, ...t }); break; }

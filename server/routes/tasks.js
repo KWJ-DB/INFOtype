@@ -449,6 +449,22 @@ export async function autoPlaceTasks(userId, body) {
     params,
   );
   if (!tasks.length) return { placed: [], unplaced: [], remaining: {}, message: '시간을 정할 할 일이 없어요.' };
+  // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
+  if (tasks.some((/** @type {any} */ t) => t.routine_id && t.only_on)) {
+    const links = await many(`SELECT l.routine_id, e.weekday FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id WHERE l.user_id=$1`, [userId]).catch(() => []);
+    /** @type {Map<string, Set<number>>} */
+    const classDays = new Map();
+    for (const l of links) classDays.set(l.routine_id, (classDays.get(l.routine_id) ?? new Set()).add(Number(l.weekday)));
+    for (const t of /** @type {any[]} */ (tasks)) {
+      const days = t.routine_id && t.only_on ? classDays.get(t.routine_id) : null;
+      if (!days?.size) continue;
+      for (let i = 1; i <= 14; i++) {
+        const d = addDays(t.only_on, i);
+        if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_by = addDays(d, -1); break; }
+      }
+      if (t.move_by && t.move_by < t.only_on) t.move_by = null;
+    }
+  }
   const { free, days, breaks } = await busyForRange(userId, from, to);
   // End of each day's classes (homework is placed after it when it can be).
   /** @type {Record<string, number>} */

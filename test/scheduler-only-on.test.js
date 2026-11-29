@@ -3,12 +3,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoPlace } from '../server/lib/scheduler.js';
 
-test("a day's homework with no room on its own day goes to free time before its deadline", () => {
+test("반복 숙제 with no room on its day moves up to the day before its 학원; 분량 나누기 stays", () => {
   const free = { '2026-12-01': [[600, 620]], '2026-12-02': [[1320, 1425]] };
-  const r = autoPlace([{ id: 'a', due_date: '2026-12-03', duration_minutes: 60, only_on: '2026-12-01' }], /** @type {any} */ (free));
+  const r = autoPlace([{ id: 'a', due_date: '2026-12-03', duration_minutes: 60, only_on: '2026-12-01', move_by: '2026-12-02' }], /** @type {any} */ (free));
   assert.deepEqual(r.unplaced, []);
   assert.equal(r.placed.length, 1);
   assert.equal(r.placed[0].date, '2026-12-02');
+  // 분량 나누기 (no move_by) stays on its day
+  const r3 = autoPlace([{ id: 'c', due_date: '2026-12-03', duration_minutes: 60, only_on: '2026-12-01' }], /** @type {any} */ (free));
+  assert.ok(r3.placed.every((p) => p.date === '2026-12-01'));
   // never after its deadline: what fits on its day is placed, the rest is reported
   const r2 = autoPlace([{ id: 'b', due_date: '2026-12-01', duration_minutes: 60, only_on: '2026-12-01' }], /** @type {any} */ (free));
   assert.ok(r2.placed.every((p) => p.date === '2026-12-01'));

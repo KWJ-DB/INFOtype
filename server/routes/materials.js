@@ -929,7 +929,7 @@ export const scanActions = {
              FROM tasks
             WHERE user_id=$1 AND material_id=$2 AND routine_id=$3
               AND NOT completed AND ${HOMEWORK}
-              AND (due_date <= $4::date OR (material_page_to IS NOT NULL AND due_date <= $4::date + 7))
+              AND (LEAST(due_date, COALESCE(deadline, due_date)) <= $4::date OR (material_page_to IS NOT NULL AND due_date <= $4::date + 7))
             ORDER BY due_date DESC, created_at DESC LIMIT 10`,
           [userId, id, classRow.routine_id, classRow.academy_date],
         )
