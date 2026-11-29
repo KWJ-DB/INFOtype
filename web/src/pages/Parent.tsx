@@ -22,7 +22,7 @@ type View = {
   recurring: { title: string; category: string; weekday: number; start: string; end: string }[];
   vocab: { title: string; total: number; mastered: number; learning: number }[];
   managed: { times: [string, string][]; days: Record<string, number[]> } | null;
-  seat?: { kind: 'seated' | 'away' | 'academy'; at: string; reason: string; detail: string }[];
+  seat?: { kind: 'seated' | 'away' | 'academy' | 'left' | 'outing'; at: string; reason: string; detail: string }[];
 };
 type Tab = 'day' | 'seat' | 'time' | 'week' | 'plan' | 'chat';
 const GROUP: Record<Group, string> = { school: '학교', academy: '학원', home: '집' };
@@ -411,7 +411,7 @@ function SeatCard({ log, token }: { log: NonNullable<View['seat']>; token: strin
       <h2><Armchair /> 자리</h2>
       {state && (
         <div className={`pv-seat is-${state.kind}`}>
-          <b>{state.kind === 'seated' ? '착석 중' : '자리 비움'}</b>
+          <b>{state.kind === 'seated' ? '착석 중' : state.kind === 'left' ? '퇴실' : state.kind === 'outing' ? '외출' : '자리 비움'}</b>
           <span className="num">{state.at}부터</span>
           {state.kind === 'seated' && <button className="pv-cam-btn" onClick={() => setCam(true)}><Video size={16} /> 카메라 보기</button>}
         </div>
@@ -422,7 +422,7 @@ function SeatCard({ log, token }: { log: NonNullable<View['seat']>; token: strin
         {[...log].reverse().map((x, i) => (
           <li key={i} className={`is-${x.kind}`}>
             <span className="num">{x.at}</span>
-            <b>{x.kind === 'seated' ? '자리 착석' : x.kind === 'away' ? '자리 비움' : x.detail}</b>
+            <b>{x.kind === 'seated' ? '자리 착석' : x.kind === 'away' ? '자리 비움' : x.kind === 'left' ? '퇴실' : x.kind === 'outing' ? `외출 · ${x.detail}` : x.detail}</b>
             {x.kind === 'away' && x.reason && <em>{x.reason}</em>}
           </li>
         ))}

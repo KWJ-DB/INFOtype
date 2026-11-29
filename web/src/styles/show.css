@@ -4467,3 +4467,5 @@ html body .pv-tl__what { text-align: left; justify-self: start; }
 .pv-send:disabled { opacity: .4; cursor: default; }
 html body .pv-tl li { grid-template-columns: 52px minmax(0, 1fr) auto !important; }
 html body .pv-tl__time { text-align: left; }
+.pv-seat.is-left b, .pv-seat-log li.is-left b { color: var(--red, #d33); }
+.pv-seat.is-outing b, .pv-seat-log li.is-outing b { color: #c2410c; }

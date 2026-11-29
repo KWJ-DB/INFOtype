@@ -284,6 +284,8 @@ export default function Kiosk() {
     let lastId = 0;
     let me = 0;
     let anyAt = 0;
+    // the last time the face was actually told to be the student (the chain below lives on it for a minute at most)
+    let sure = 0;
     let kept = enrolledFaces();
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true;
@@ -301,16 +303,16 @@ export default function Kiosk() {
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student
-        if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000) me = Date.now();
+        if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000 && Date.now() - sure < 60_000) me = Date.now();
         if (seen) anyAt = Date.now();
         if (seen) {
           // whose face: checked every few seconds (no faces kept: every face counts)
-          if (!kept.length) me = Date.now();
+          if (!kept.length) { me = Date.now(); sure = me; }
           // not yet known to be the student: look again right away; already known: every few seconds
           else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 3000 : 600)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
-            if (d && isMe(d, kept)) { me = Date.now(); kept = learnFace(d, kept); }
+            if (d && isMe(d, kept)) { me = Date.now(); sure = me; kept = learnFace(d, kept); }
             // surely someone else (a manager in front of it): the chain of the student's face is broken
             else if (d && faceDistance(d, kept) > 0.75) me = Math.min(me, Date.now() - 25_000);
           }

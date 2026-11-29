@@ -123,8 +123,20 @@ router.post('/kiosk/frame', smallUpload.single('frame'), (req, res) => {
 
 /** Today's seat log, for the parents' page. */
 export async function seatLog(/** @type {string} */ userId, /** @type {number} */ dayStart, /** @type {number} */ dayEnd) {
-  const rows = await many(`SELECT id, kind, at, reason, detail FROM kiosk_seat WHERE user_id=$1 AND at >= $2 AND at < $3 ORDER BY at`, [userId, new Date(dayStart), new Date(dayEnd)]);
-  return rows.map((r) => ({ kind: r.kind, at: hm(new Date(r.at)), reason: r.reason, detail: r.detail }));
+  const rows = await many(`SELECT id, kind, at, reason, detail FROM kiosk_seat WHERE user_id=$1 AND at >= $2 AND at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]);
+  // leaving 독서실 by 그린램프's own count (퇴실, or 외출 when back within 2 hours) is part of the log too, so the
+  // parents see it even when the kiosk did not notice
+  const visits = await many(`SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at >= $2 AND left_at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]).catch(() => []);
+  const later = await many(`SELECT entered_at FROM cafe_visits WHERE user_id=$1 AND entered_at >= $2`, [userId, new Date(dayStart)]).catch(() => []);
+  const out = rows.map((r) => ({ t: new Date(r.at).getTime(), kind: r.kind, reason: r.reason, detail: r.detail }));
+  for (const v of visits) {
+    const b = new Date(v.left_at).getTime();
+    const back = later.map((w) => new Date(w.entered_at).getTime()).find((a) => a > b + 5 * 60_000 && a - b <= 2 * 3600e3);
+    const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
+    if (quick) continue;
+    out.push({ t: b, kind: back ? 'outing' : 'left', reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : '' });
+  }
+  return out.sort((a, b) => a.t - b.t).map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));
 }
 
 /** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
