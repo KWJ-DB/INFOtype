@@ -15,17 +15,18 @@ function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ defa
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
 }
 import { QrStepUpHost } from './components/QrStepUp';
-import { ActiveSittingBar } from './pages/materials-common';
-import { PadTimerHost } from './components/PadTimer';
-import { ScanBurstHost } from './components/ScanBurst';
+const ActiveSittingBar = lazy(() => import('./pages/materials-common').then((m) => ({ default: m.ActiveSittingBar })));
+const PadTimerHost = lazy(() => import('./components/PadTimer').then((m) => ({ default: m.PadTimerHost })));
+const ScanBurstHost = lazy(() => import('./components/ScanBurst').then((m) => ({ default: m.ScanBurstHost })));
 import { post } from './lib/api';
-import { Shell } from './components/Shell';
+// after sign-in only: the sign-in screen loads without the whole app behind it
+const Shell = lazy(() => import('./components/Shell').then((m) => ({ default: m.Shell })));
 import { AuthPage } from './pages/Auth';
 import { Skeleton } from './components/ui';
-import OpenInBrowser from './pages/OpenInBrowser';
-import NativeStepUp from './pages/NativeStepUp';
-import SharedProject from './pages/SharedProject';
-import SharedTimetable from './pages/SharedTimetable';
+const OpenInBrowser = lazy(() => import('./pages/OpenInBrowser'));
+const NativeStepUp = lazy(() => import('./pages/NativeStepUp'));
+const SharedProject = lazy(() => import('./pages/SharedProject'));
+const SharedTimetable = lazy(() => import('./pages/SharedTimetable'));
 
 const Today = lazyPage(() => import('./pages/Today'));
 const Planner = lazyPage(() => import('./pages/Planner'));
@@ -173,22 +174,22 @@ export function App() {
   }, [qc]);
 
   // A one-use app ticket authorizes passkey confirmation in Apple's system browser session.
-  if (window.location.pathname === '/native-step-up') return <NativeStepUp />;
+  if (window.location.pathname === '/native-step-up') return <Suspense fallback={<PageFallback />}><NativeStepUp /></Suspense>;
 
   // Opened from a KakaoTalk message: no sign-in needed to get there.
-  if (window.location.pathname === '/open') return <OpenInBrowser />;
+  if (window.location.pathname === '/open') return <Suspense fallback={<PageFallback />}><OpenInBrowser /></Suspense>;
   // Answer card printing (opened in Safari from the home-screen app): no sign-in, nothing private on it.
   if (window.location.pathname === '/omr-print') return <Suspense fallback={<PageFallback />}><OmrPrint /></Suspense>;
   // 학부모 확인 by link: read only, no sign-in.
   const parentLink = /^\/parent\/([A-Za-z0-9_-]{16,80})\/?$/.exec(window.location.pathname);
   if (parentLink) return <Suspense fallback={<PageFallback />}><Parent token={parentLink[1]} /></Suspense>;
   // A project shared by link: anyone with the address can read it, so no sign-in.
-  if (window.location.pathname.startsWith('/p/')) return <SharedProject />;
+  if (window.location.pathname.startsWith('/p/')) return <Suspense fallback={<PageFallback />}><SharedProject /></Suspense>;
   // A class timetable shared by link: read only, no sign-in.
-  if (window.location.pathname.startsWith('/t/')) return <SharedTimetable />;
+  if (window.location.pathname.startsWith('/t/')) return <Suspense fallback={<PageFallback />}><SharedTimetable /></Suspense>;
   // Quick scan by secret link (from the quick timetable): no sign-in, only the scan actions.
   const scanLink = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
-  if (scanLink) return <div className="main scan-public"><ScanBurstHost token={scanLink[1]} /><Suspense fallback={<PageFallback />}><ScanStudy token={scanLink[1]} /></Suspense></div>;
+  if (scanLink) return <div className="main scan-public"><Suspense fallback={<PageFallback />}><ScanBurstHost token={scanLink[1]} /><ScanStudy token={scanLink[1]} /></Suspense></div>;
 
   if (isLoading || locking) return <div className="main"><PageFallback /></div>;
   if (error) {
@@ -257,10 +258,13 @@ export function App() {
     <SessionProvider me={me}>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
       <QrStepUpHost />
-      <ActiveSittingBar />
-      <PadTimerHost />
-      <ScanBurstHost />
+      <Suspense fallback={null}>
+        <ActiveSittingBar />
+        <PadTimerHost />
+        <ScanBurstHost />
+      </Suspense>
       <Warmup />
+      <Suspense fallback={<PageFallback />}>
       <Shell>
         <RouteSuspense>
           <Routes>
@@ -294,6 +298,7 @@ export function App() {
           </Routes>
         </RouteSuspense>
       </Shell>
+      </Suspense>
     </SessionProvider>
   );
 }

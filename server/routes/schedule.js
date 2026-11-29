@@ -293,7 +293,29 @@ export function intersect(/** @type {[number, number][]} */ a, /** @type {[numbe
   return out.sort((x, y) => x[0] - y[0]);
 }
 
-export async function busyForRange(userId, from, to, opts = { external: true }) {
+/*
+ * The week's timetable is asked for by many screens at once (오늘, 시간표, 플래너, 키오스크, 학부모): the same answer is
+ * kept for a few seconds, and dropped as soon as anything of that student changes.
+ */
+const busyCache = new Map();
+const BUSY_TTL = process.env.NODE_ENV === 'test' ? 0 : 15_000;
+export function clearBusy(/** @type {string} */ userId) {
+  for (const k of busyCache.keys()) if (k.startsWith(`${userId}|`)) busyCache.delete(k);
+}
+/** @param {string} userId @param {string} from @param {string} to @param {{ external?: boolean }} [opts] */
+export function busyForRange(userId, from, to, opts = { external: true }) {
+  const key = `${userId}|${from}|${to}|${opts.external !== false}`;
+  const hit = busyCache.get(key);
+  if (hit && Date.now() - hit.at < BUSY_TTL) return hit.p;
+  const p = computeBusy(userId, from, to, opts);
+  busyCache.set(key, { at: Date.now(), p });
+  p.catch(() => busyCache.delete(key));
+  if (busyCache.size > 500) for (const [k, v] of busyCache) if (Date.now() - v.at > BUSY_TTL) busyCache.delete(k);
+  return p;
+}
+
+/** @param {string} userId @param {string} from @param {string} to @param {{ external?: boolean }} [opts] */
+async function computeBusy(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
   // a task not done at its time keeps an X there, even after it moved on to another day

@@ -42,6 +42,7 @@ import materialRoutes from './routes/materials.js';
 import greenlampRoutes from './routes/greenlamp.js';
 import { publicRoutes as parentPublic, studentRoutes as parentStudent } from './routes/parent.js';
 import { planGate, replayRoutes, setReplayRoutes } from './lib/plans.js';
+import { clearBusy } from './routes/schedule.js';
 import homeCameraRoutes from './routes/home-camera.js';
 import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
@@ -148,6 +149,12 @@ export function createApp() {
 
   // Everything else requires a signed-in session and a CSRF token on writes.
   app.use('/api', requireAuth, csrfGuard, carryOverMiddleware);
+  // any save drops the kept timetable answers of that student (before and after it runs)
+  app.use('/api', (req, res, next) => {
+    const uid = req.session?.userId;
+    if (uid && req.method !== 'GET') { clearBusy(uid); res.on('finish', () => clearBusy(uid)); }
+    next();
+  });
   // Camera-pairing messages contain no saved user data; keep this ephemeral transport
   // session/CSRF protected without triggering a passkey prompt every polling cycle.
   app.use('/api/home-camera', homeCameraRoutes);
