@@ -188,12 +188,12 @@ export default function Parent({ token }: { token: string }) {
             {day.managed[0]?.error ? <p className="pv-none small">불러오지 못했어요 · {day.managed[0].error}</p> : null}
             <ul className="tm-periods pv-cafe">
               {withMeals(day.managed.filter((p) => !p.error)).map((p) => isMeal(p) ? (
-                <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}–{p.end}</span></li>
+                <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></li>
               ) : (
                 <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
                   <b>{p.n}교시</b>
-                  <span className="num">{p.start}–{p.end}</span>
-                  <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? `중간 퇴실 ${p.left}` : p.status === 'missed' && p.came ? `늦게 옴 ${p.came}` : PSTAT[p.status]}</em>
+                  <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
+                  <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : PSTAT[p.status]}</em>
                   {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' || x.kind === 'back' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{MOVE[x.kind]}</b><span className="num">{x.at}{x.kind === 'outing' && x.minutes ? ` · ${x.minutes}분` : ''}</span></i>)}
                 </li>
               ))}
@@ -215,7 +215,7 @@ export default function Parent({ token }: { token: string }) {
             <ul className="pv-periods">
               {day.managed.filter((p) => !p.error && (p.status !== 'free' || p.cafe > 0 || p.studied > 0)).map((p) => (
                 <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
-                  <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}–{p.end}</span></div>
+                  <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></div>
                   <div className="pv-period__m">
                     {p.status === 'school' || p.status === 'away' ? <span>{p.note || '학교'}</span> : p.status === 'upcoming' || (p.status === 'free' && !p.studied && !p.cafe) ? null : <>
                       <span className={p.cafe ? 'is-on' : ''}>독서실 <b className="num">{p.cafe}분</b></span>

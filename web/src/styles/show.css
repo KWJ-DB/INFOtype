@@ -4427,3 +4427,23 @@ html body .tm-move.is-outing { background: transparent; color: #c2410c; box-shad
 /* 자율 period spent at 독서실: a light blue, like 독서실 있음 */
 html body .tm-periods li.is-free.has-present { background: color-mix(in srgb, var(--blue) 8%, transparent) !important; box-shadow: none !important; border-color: transparent !important; }
 html body .tm-periods li.is-free.has-present > em { color: var(--blue); }
+/* checks and icon buttons (send, close, play…) are perfect circles everywhere */
+html:root body input[type='checkbox'], html:root body input[type='radio'],
+html:root body .task-subcheck-box, html:root body .blk-check, html:root body .scan-result-check, html:root body .p-ring__check, html:root body .morph__check,
+html:root body .sa-check, html:root body .kio-tick, html:root body .tl-check, html:root body [class*='check-circle'] { border-radius: 50% !important; }
+html:root body .btn-icon, html:root body .icon-btn, html:root body .chat-send, html:root body .chat-icon, html:root body .kio-icon, html:root body .focus-close,
+html:root body .pv-cam__close, html:root body .chat-viewer__close, html:root body .chat-pending button { border-radius: 50% !important; aspect-ratio: 1; }
+html:root body .icon-btn:not(.sm), html:root body .icon-btn, html:root body .btn.btn-icon { border-radius: 50% !important; }
+/* one line per period, also on the phone: the end time and the pill's word give way first */
+html body .tm-periods { container-type: inline-size; }
+html body .tm-periods li { flex-wrap: nowrap !important; }
+html body .tm-periods li > em { white-space: nowrap; flex: none; }
+html body .tm-periods li .tm-end { font-style: normal; }
+@container (max-width: 520px) {
+  html body .tm-periods li .tm-end { display: none; }
+  html body .tm-periods li { gap: 8px; padding: 11px 12px !important; }
+  html body .tm-periods li > b { min-width: 46px; }
+}
+@container (max-width: 380px) {
+  html body .tm-periods li > .tm-move b { display: none !important; }
+}

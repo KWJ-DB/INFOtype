@@ -413,17 +413,16 @@ export function TodayManaged({ today }: { today: string }) {
     <section className="panel">
       <div className="panel-head">
         <h2>관리 교시 <span className="muted num" style={{ fontWeight: 600 }}>{counted.filter((p) => p.status === 'done').length}/{counted.length}</span></h2>
-        <a href="/kiosk" className="btn btn-sm">키오스크</a>
       </div>
       <div className="panel-body">
         <ul className="tm-periods">
           {withMeals(list).map((p) => isMeal(p) ? (
-            <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}–{p.end}</span></li>
+            <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></li>
           ) : (
             <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
               <b>{p.n}교시</b>
-              <span className="num">{p.start}–{p.end}</span>
-              <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? `중간 퇴실 ${p.left}` : p.status === 'missed' && p.came ? `늦게 옴 ${p.came}` : MSTAT[p.status]}</em>
+              <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
+              <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : MSTAT[p.status]}</em>
               {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' || x.kind === 'back' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{MOVE[x.kind]}</b><span className="num">{x.at}{x.kind === 'outing' && x.minutes ? ` · ${x.minutes}분` : ''}</span></i>)}
             </li>
           ))}
