@@ -647,8 +647,11 @@ export default function Kiosk() {
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
       {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
       {academyNext && leaveAt != null && (
-        <div className={`kio-leave num${leaveAt - (nowMin % 1440) <= 10 ? ' is-soon' : ''}`}>
-          {academyNext.title} {hm(academyNext.start!)} · {leaveAt - (nowMin % 1440) <= 0 ? '지금 나가요' : `${hm(leaveAt)} 쉬는 시간에 나가요`}
+        <div className={`kio-leave num${leaveAt - (nowMin % 1440) <= 10 ? ' is-soon' : ''}${leaveAt - (nowMin % 1440) <= 0 && seat === 'seated' ? ' is-now' : ''}`}>
+          {academyNext.title} {hm(academyNext.start!)} · {leaveAt - (nowMin % 1440) <= 0
+            // the break to go out in, still in the seat: straight to the 학원 when it is close, otherwise wait in the 라운지 (no coming back mid-period)
+            ? (academyNext.start! - (nowMin % 1440) < 15 ? '학원으로 이동해요' : '라운지로 이동해요')
+            : `${hm(leaveAt)} 쉬는 시간에 나가요`}
         </div>
       )}
       <div className="kio-actions">
