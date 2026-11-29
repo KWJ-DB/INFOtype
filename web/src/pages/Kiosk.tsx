@@ -530,18 +530,19 @@ export default function Kiosk() {
         {typeof document.documentElement.requestFullscreen === 'function' && (
           <button className="focus-close kio-icon" onClick={toggleFull} aria-label={full ? '전체 화면 끄기' : '전체 화면'}>{full ? <Minimize /> : <Maximize />}</button>
         )}
-        <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>
+        {/* the kiosk address (/k/…) is the iPad's only screen: no way out to the site (that would ask to sign in) */}
+        {!/^\/k\//.test(window.location.pathname) && <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>}
       </div>
 
       <div className="focus-hw num">{period ? `${period.n}교시 ${period.start}–${period.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
-      <div className="focus-title kio-title">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
+      <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
-          <div className={`focus-clock num kio-timer${active.data?.paused_at ? ' is-paused' : ''}`} aria-label="공부한 시간">{clock(studySec)}</div>
+          <div key="study" className={`focus-clock num kio-timer kio-swap${active.data?.paused_at ? ' is-paused' : ''}`} aria-label="공부한 시간">{clock(studySec)}</div>
           <div className="kio-now num" aria-label={`지금 ${h}시 ${m}분`}>{h}:{m}</div>
         </>
       ) : (
-        <div className="focus-clock num" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
+        <div key="clock" className="focus-clock num kio-swap" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
       )}
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
       {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}

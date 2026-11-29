@@ -4514,3 +4514,18 @@ html body .kio-step:active { background: rgba(255, 255, 255, .28); }
 .kio-page__n small { font-size: 20px; color: rgba(255, 255, 255, .6); font-weight: 600; }
 html body .kio-pop .kio-chip.is-on { background: #fff !important; color: var(--blue) !important; }
 html body .kio-pop .kio-send { display: grid; place-items: center; margin: 14px auto 0; width: 56px; height: 56px; }
+/* kiosk, smoother: no live blur behind popups (heavy on the iPad while the clock runs), soft swaps between states */
+html body .kio-pop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(14, 16, 22, .94) !important; animation: kioIn 220ms ease-out both; }
+html body .kio-pop__card { animation: kioCard 260ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes kioCard { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+.kio-swap { animation: kioSwap 420ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes kioSwap { from { opacity: 0; transform: translateY(6px); } }
+html body .focus-mode.kio .focus-clock { font-variant-numeric: tabular-nums; will-change: contents; }
+html body .kio-step, html body .kio-chip, html body .kio-pop__btn, html body .kio-done { transition: transform 120ms ease, background-color 160ms ease; touch-action: manipulation; }
+html body .kio-step:active, html body .kio-chip:active, html body .kio-pop__btn:active, html body .kio-done:active { transform: scale(.96); }
+html body .focus-mode.kio .focus-bar i { transition: width 1s linear; }
+html body .kio-page__n, html body .kio-page__n.num { color: #fff !important; }
+html body .focus-mode > .kio-next { margin-inline: auto; justify-self: center; align-self: center; }
+@media (prefers-reduced-motion: reduce) { .kio-swap, html body .kio-pop__card { animation: none !important; } }
+html body .kio-pop { background: rgba(14, 16, 22, .97) !important; }
+html body .focus-mode > .kio-next { width: fit-content; min-width: min(360px, calc(100vw - 40px)); max-width: min(560px, calc(100vw - 40px)); }
