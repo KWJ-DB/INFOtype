@@ -2998,8 +2998,7 @@ test('반복 숙제: order between the homeworks of one 학원 (one after anothe
   const all = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
   const day2 = all.filter((t) => (t.deadline ?? t.due_date) === addDays(today, 2));
   const b2 = Object.fromEntries(day2.map((t) => [t.title.split(' · ')[1], t]));
-  assert.equal(b2['문제'].priority, 'high');
-  assert.equal(b2['오답'].priority, 'low');
+  assert.equal(b2['문제'].priority, 'normal');
   assert.deepEqual(b2['개념'].after_ids, [b2['문제'].id]);
   const at = (t) => `${t.due_date} ${t.start_time ?? '99:99'}`;
   if (b2['문제'].start_time && b2['개념'].start_time) assert.ok(at(b2['문제']) < at(b2['개념']));

@@ -210,7 +210,10 @@ export default function Kiosk() {
   const [laterKey, setLaterKey] = useState<{ key: string; until: number } | null>(null);
   const [missWhy, setMissWhy] = useState('');
   const showMiss = Boolean(miss) && !(laterKey && laterKey.key === missKey && Date.now() < laterKey.until);
-  useEffect(() => { if (missKey) { setMissWhy(''); setAsleep(false); chime(audio.current); } }, [missKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a dark screen stays dark: the popup (and its chime) comes when a face turns the screen back on
+  const chimed = useRef('');
+  useEffect(() => { setMissWhy(''); }, [missKey]);
+  useEffect(() => { if (missKey && !asleep && chimed.current !== missKey) { chimed.current = missKey; chime(audio.current); } }, [missKey, asleep]);
   async function sendMiss() {
     if (!miss || !missWhy.trim()) return;
     if (await run(() => post('/api/managed/reason', { date: miss.date, n: miss.n, reason: missWhy.trim() }), '보냈어요.')) { setMissWhy(''); void absent.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); }
@@ -408,7 +411,7 @@ export default function Kiosk() {
         </div>
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
-      {showMiss && miss && !pop && !ask && !scanning && (
+      {showMiss && miss && !asleep && !pop && !ask && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>

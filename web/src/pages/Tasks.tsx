@@ -41,7 +41,9 @@ export default function Tasks() {
     const all = data ?? [];
     const day = (d: string) => Date.parse(d.slice(0, 10) + 'T00:00:00Z');
     const t0 = day(today);
-    const time = (a: Task, b: Task) => (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99');
+    // same time (or none): the homework that comes first (먼저 할 숙제) is listed above
+    const before = (a: Task, b: Task) => ((b.after_ids ?? []).includes(a.id) ? -1 : (a.after_ids ?? []).includes(b.id) ? 1 : (a.after_ids?.length ?? 0) - (b.after_ids?.length ?? 0));
+    const time = (a: Task, b: Task) => (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99') || before(a, b);
     const soonest = (a: Task, b: Task) => a.due_date.localeCompare(b.due_date) || time(a, b);
     const latestDone = (a: Task, b: Task) => b.due_date.localeCompare(a.due_date) || time(a, b);
     const nearest = (a: Task, b: Task) => Math.abs(day(a.due_date) - t0) - Math.abs(day(b.due_date) - t0) || (day(b.due_date) - day(a.due_date)) || time(a, b);
