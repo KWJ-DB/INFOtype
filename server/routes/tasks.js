@@ -407,7 +407,7 @@ export async function autoPlaceTasks(userId, body) {
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
   if (!body.ids?.length) {
     const parts = await many(
-      `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, category, project_id, assessment_id, routine_id, material_id, created_at
+      `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, category, project_id, assessment_id, routine_id, material_id, routine_item, created_at
          FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\(\\d+/\\d+\\)$'
           AND due_date >= $2::date - 14 ORDER BY created_at`, [userId, from]);
     /** @type {Map<string, any[]>} */
@@ -415,7 +415,7 @@ export async function autoPlaceTasks(userId, body) {
     for (const t of parts) {
       const base = String(t.title).replace(/\s*\(\d+\/\d+\)$/, '');
       // Pieces of a repeating homework belong to one day of it, so they are only joined within that day.
-      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? '', t.routine_id ? `${t.routine_id}|${t.material_id ?? ''}|${t.due_date}` : ''].join('|');
+      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? '', t.routine_id ? `${t.routine_id}|${t.material_id ?? ''}|${t.routine_item ?? ''}|${t.due_date}` : ''].join('|');
       groups.set(k, [...(groups.get(k) ?? []), { ...t, base }]);
     }
     for (const list of groups.values()) {

@@ -54,7 +54,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
         for (const { book: b, item } of parts) {
           const materialKey = item ? `item:${item.id}` : b?.id ?? '';
           if (await one('SELECT 1 FROM routine_task_skips WHERE routine_id=$1 AND due_date=$2 AND material_key=$3', [r.id, date, materialKey])) continue;
-          if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid AND routine_item IS NOT DISTINCT FROM $5', [userId, r.id, date, b?.id ?? null, item?.id ?? null])) continue;
+          if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND (due_date=$3 OR deadline=$3) AND material_id IS NOT DISTINCT FROM $4::uuid AND routine_item IS NOT DISTINCT FROM $5', [userId, r.id, date, b?.id ?? null, item?.id ?? null])) continue;
           const id = uuid();
           await exec(
             `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,routine_item,created_at,updated_at)

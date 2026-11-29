@@ -3006,3 +3006,20 @@ test('반복 숙제: its days can be changed (a day taken off loses its coming h
   assert.ok(tasks.every((t) => [2, 3, 5].includes(wd(t.due_date))), JSON.stringify(tasks.map((t) => t.due_date)));
   assert.deepEqual((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).weekdays, [2, 3, 5]);
 });
+
+test('반복 숙제: a homework placed on an earlier day (or moved on) is not made again for its own day', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = (await c.post('/api/tasks/routines', { title: '이샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 30 })).data;
+  await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'k1k1', title: '개념 암기', minutes: 30 }] });
+  const { ensureRoutineTasks } = await import('../server/lib/routines.js');
+  const userId = (await pool.query('SELECT user_id FROM task_routines WHERE id=$1', [r.id])).rows[0].user_id;
+  const target = addDays(todayKST(), 3);
+  // the placer pulls that day's homework to today, keeping its day as the deadline; the next day it is missed and moves on
+  await pool.query('UPDATE tasks SET due_date=$2 WHERE routine_id=$1 AND deadline=$3', [r.id, todayKST(), target]);
+  for (let i = 0; i < 3; i++) await ensureRoutineTasks(userId);
+  await pool.query('UPDATE tasks SET due_date=$2 WHERE routine_id=$1 AND deadline=$3', [r.id, addDays(todayKST(), 5), target]);
+  await ensureRoutineTasks(userId);
+  const n = (await pool.query('SELECT count(*)::int AS n FROM tasks WHERE routine_id=$1 AND deadline=$2', [r.id, target])).rows[0].n;
+  assert.equal(n, 1);
+});
