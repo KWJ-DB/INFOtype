@@ -100,6 +100,17 @@ async function feed(request, env, ctx, incoming) {
   }
 }
 
+function appOf(p) {
+  let m = /^\/s\/([A-Za-z0-9_-]{20,80})\/?$/.exec(p);
+  if (m) return { name: 'CheckIn 학생', icon: '/icon-student-180.png', manifest: `/api/auth/student-link/${m[1]}/manifest.webmanifest` };
+  m = /^\/k\/([A-Za-z0-9_-]{20,80})\/?$/.exec(p);
+  if (m) return { name: 'CheckIn 키오스크', icon: '/icon-kiosk-180.png', manifest: `/api/auth/student-link/${m[1]}/manifest.webmanifest?kiosk=1` };
+  m = /^\/parent\/([A-Za-z0-9_-]{16,80})\/?$/.exec(p);
+  if (m) return { name: 'CheckIn 학부모', icon: '/icon-parent-180.png', manifest: `/api/parent-view/${m[1]}/manifest.webmanifest` };
+  if (p === '/s') return { name: 'CheckIn 학생', icon: '/icon-student-180.png', manifest: '/manifest-student.webmanifest' };
+  return null;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const incoming = new URL(request.url);
@@ -107,6 +118,17 @@ export default {
     if (p === '/api' || p.startsWith('/api/')) return proxyApi(request, env, incoming);
     if (p.startsWith('/calendar/feed/')) return feed(request, env, ctx, incoming);
     const res = await env.ASSETS.fetch(request);
+    // The 학생 app, the kiosk and the parent page are added to the home screen as apps of their own: the page has
+    // to carry their name, icon and manifest from the start (Safari reads them when the page loads).
+    const app = appOf(p);
+    if (app && res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
+      return new HTMLRewriter()
+        .on('link[rel="manifest"]', { element: (e) => e.setAttribute('href', app.manifest) })
+        .on('link[rel="apple-touch-icon"]', { element: (e) => e.setAttribute('href', app.icon) })
+        .on('meta[name="apple-mobile-web-app-title"]', { element: (e) => e.setAttribute('content', app.name) })
+        .on('title', { element: (e) => e.setInnerContent(app.name) })
+        .transform(res);
+    }
     // Hashed build files never change: keep them for a year (the _headers rule, applied here too).
     if (p.startsWith('/assets/') && res.ok) {
       const h = new Headers(res.headers);

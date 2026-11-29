@@ -88,9 +88,13 @@ router.get('/student-link/:token/manifest.webmanifest', async (req, res) => {
   if (!row) throw notFound('링크를 찾을 수 없어요.');
   res.setHeader('Content-Type', 'application/manifest+json');
   res.json({
-    name: 'CheckIn 학생', short_name: '학생', start_url: `/s/${token}`, scope: '/', display: 'standalone',
-    background_color: '#F8FAFF', theme_color: '#E8EEFF', lang: 'ko',
-    icons: [{ src: '/icon-student-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-student-512.png', sizes: '512x512', type: 'image/png' }],
+    ...(req.query.kiosk
+      ? { name: 'CheckIn 키오스크', short_name: '키오스크', start_url: `/k/${token}`, id: `/k/${token}` }
+      : { name: 'CheckIn 학생', short_name: '학생', start_url: `/s/${token}`, id: `/s/${token}` }),
+    scope: '/', display: 'standalone', background_color: '#F8FAFF', theme_color: '#E8EEFF', lang: 'ko',
+    icons: req.query.kiosk
+      ? [{ src: '/icon-kiosk-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-kiosk-512.png', sizes: '512x512', type: 'image/png' }]
+      : [{ src: '/icon-student-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-student-512.png', sizes: '512x512', type: 'image/png' }],
   });
 });
 

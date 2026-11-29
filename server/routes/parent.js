@@ -277,7 +277,7 @@ publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
   await linkOf(token);
   res.setHeader('Content-Type', 'application/manifest+json');
   res.json({
-    name: 'CheckIn 학부모', short_name: '학부모', start_url: `/parent/${token}`, scope: `/parent/${token}`, display: 'standalone',
+    name: 'CheckIn 학부모', short_name: '학부모', start_url: `/parent/${token}`, id: `/parent/${token}`, scope: `/parent/${token}`, display: 'standalone',
     background_color: '#F8FAFF', theme_color: '#E8EEFF', lang: 'ko',
     icons: [{ src: '/icon-parent-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-parent-512.png', sizes: '512x512', type: 'image/png' }],
   });
