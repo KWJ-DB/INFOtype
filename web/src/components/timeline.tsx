@@ -219,6 +219,7 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
           b.kind === 'task' ? 'is-task' : '',
           b.kind === 'lesson' ? 'is-lesson' : '',
           b.completed ? 'is-done' : '',
+          miss ? 'is-miss' : '',
           b.cancelled ? 'is-cancelled' : '',
           b.kind === 'external' ? 'is-external' : '',
           b.kind === 'lunch' ? 'is-lunch' : '',

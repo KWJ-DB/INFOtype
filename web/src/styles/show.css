@@ -4494,3 +4494,8 @@ html:root body .kio-pop .round-send { min-width: 56px !important; min-height: 56
 html:root body .task-check.is-miss { background: var(--danger); border-color: var(--danger); color: #fff; }
 html:root body .task-check.is-miss svg { color: #fff; stroke: #fff; }
 html:root body .task-mark.is-miss { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* a task not done by its set time: red, with X */
+html body .tl-block.is-task.is-miss, html body .week-scroll > .week > .week-col .tl-block.is-task.is-miss:not(.is-done) { background: var(--danger) !important; box-shadow: none !important; }
+html body .tl-block.is-task .task-mark.is-miss { background: #fff !important; border-color: #fff !important; color: var(--danger) !important; }
+html body .tl-block.is-task .task-mark.is-miss svg { stroke: var(--danger); }
+html body .week-scroll > .week > .week-col .tl-block .task-mark.is-miss { display: inline-grid !important; width: 14px; height: 14px; margin-right: 3px; vertical-align: -2px; border-radius: 50% !important; }
