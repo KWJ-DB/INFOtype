@@ -195,7 +195,6 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
                 <Repeat size={16} />
                 <div className="grow"><div className="title">{r.title}</div><div className="meta">매주 {[1, 2, 3, 4, 5, 6, 0].filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('·')} · {r.duration_minutes}분 · {r.start_time ? `${r.start_time} 시작` : '빈 시간에'}</div>
                   <button type="button" className="routine-books" onClick={() => setTimesFor(timesFor === r.id ? null : r.id)}>시간 설정</button>
-                  {timesFor === r.id && <RoutineTimes r={r} onSaved={() => { refetch(); invalidate(); }} />}
                   {!r.vocab_book_id && <button type="button" className="routine-books" onClick={() => setBooksFor(booksFor === r.id ? null : r.id)}>{r.material_titles?.length ? r.material_titles.join(', ') : '책 연결'}</button>}
                   {(data?.length ?? 0) > 1 && (
                     <select className="routine-after" aria-label={`${r.title} 먼저 할 숙제`} value={r.after_routine_ids?.[0] ?? ''}
@@ -218,6 +217,7 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
                   {booksFor === r.id && <BookPicks list={bookList} value={r.material_ids ?? []} onChange={async (ids) => { if (await run(() => patch(`/api/tasks/routines/${r.id}`, { material_ids: ids }), ids.length ? `책 ${ids.length}권 연결했어요. 책을 찍으면 그 책 숙제 범위를 적어요.` : '연결을 풀었어요.')) { refetch(); invalidate(); } }} />}
                 </div>
                 <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/tasks/routines/${r.id}`), '삭제했어요. 앞으로의 숙제도 같이 지웠어요.')) { refetch(); invalidate(); } }}><Trash2 /></button>
+                {timesFor === r.id && <RoutineTimes r={r} onSaved={() => { refetch(); invalidate(); }} />}
               </div>
             ))}
           </div>
