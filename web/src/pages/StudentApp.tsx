@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun } from 'lucide-react';
-import { get, patch } from '../lib/api';
+import { get, patch, post, setKioskToken } from '../lib/api';
+import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useAppIdentity } from '../lib/appIdentity';
@@ -18,8 +19,10 @@ const SHOWN = new Set<Block['kind']>(['task', 'lesson', 'recurring', 'change', '
 const hm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 /** 학생: a light app of its own — today (what, when, the 관리 교시), the book scanner, and the chat. */
-export default function StudentApp() {
-  useAppIdentity('CheckIn 학생', '/icon-student-180.png', '/manifest-student.webmanifest');
+export default function StudentApp({ token }: { token?: string }) {
+  useAppIdentity('CheckIn 학생', '/icon-student-180.png', token ? `/api/auth/student-link/${token}/manifest.webmanifest` : '/manifest-student.webmanifest');
+  useEffect(() => { if (token) setKioskToken(token); return () => setKioskToken(null); }, [token]);
+  useAskPermissions(() => get<{ key: string }>('/api/push/key').then((r) => r.key), (sub) => post('/api/push/subscribe', sub), true);
   const [tab, setTab] = useState<Tab>('today');
   return (
     <div className="sa">

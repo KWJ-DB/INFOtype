@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut, Armchair, Video } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
 import { useAppIdentity } from '../lib/appIdentity';
+import { useAskPermissions } from '../lib/askPermissions';
 import { Chat, type ChatMessage } from '../components/Chat';
 
 type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string; studied?: number };
@@ -51,6 +52,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 /** 학부모 확인: read-only, opened by the link the student made. */
 export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
+  useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
   const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 60_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
@@ -149,11 +151,12 @@ export default function Parent({ token }: { token: string }) {
         </section>
       )}
 
-      <div className="pv-seg" role="tablist">
-        {([['day', '할 일'], ['seat', '자리'], ['time', '시간표'], ['week', '학원'], ['plan', '계획'], ['chat', '채팅']] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>
+      {/* the phone way: the tabs sit at the bottom, under the thumb */}
+      <nav className="pv-tabbar" role="tablist">
+        {([['day', '할 일', <ListChecks key="i" />], ['seat', '자리', <Armchair key="i" />], ['time', '시간표', <CalendarClock key="i" />], ['week', '학원', <School key="i" />], ['plan', '계획', <NotebookPen key="i" />], ['chat', '채팅', <MessageCircle key="i" />]] as const).map(([k, l, icon]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => { setTab(k); window.scrollTo({ top: 0 }); }}>{icon}<span>{l}</span></button>
         ))}
-      </div>
+      </nav>
 
       {(tab === 'day' || tab === 'time') && <nav className="pv-days" aria-label="날짜" ref={strip}>
           {v.days.map((d) => {

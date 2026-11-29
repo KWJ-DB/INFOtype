@@ -3195,3 +3195,17 @@ test('카메라로 보기: only while seated; the kiosk is told and sends pictur
   await mom.del('/api/parent-view/watchtoken0000000000000aa/watch');
   assert.equal((await c.get('/api/kiosk/watch')).data.watching, false);
 });
+
+test('학생 앱 / 키오스크 주소: the secret address signs a device in, and its saves need no passkey', async () => {
+  const c = new Client(base);
+  await c.login();
+  const { token } = (await c.post('/api/student-link', {})).data;
+  assert.equal((await c.get('/api/student-link')).data.token, token);
+  const phone = new Client(base);
+  const r = await phone.post('/api/auth/student-link', { token });
+  assert.equal(r.status, 200);
+  assert.ok(r.data.csrfToken);
+  assert.equal((await phone.post('/api/auth/student-link', { token: 'x'.repeat(30) })).status, 404);
+  const m = await fetch(`${base}/api/auth/student-link/${token}/manifest.webmanifest`);
+  assert.equal((await m.json()).start_url, `/s/${token}`);
+});

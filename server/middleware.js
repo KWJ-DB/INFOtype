@@ -69,6 +69,8 @@ export async function requireRecentPasskey(req, _res, next) {
       const { kioskHash } = await import('./routes/kiosk.js');
       const dev = await one('UPDATE kiosk_devices SET last_at=now() WHERE token_hash=$1 AND user_id=$2 RETURNING id', [kioskHash(kiosk), req.session.userId]);
       if (dev) return next();
+      const link = await one('SELECT 1 FROM student_links WHERE token=$1 AND user_id=$2', [kiosk, req.session.userId]);
+      if (link) return next();
     }
     if (req.session.verifiedAt && Date.now() - req.session.verifiedAt < PASSKEY_WINDOW_MS) return next();
     const { one } = await import('./db/pool.js');

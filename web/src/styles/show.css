@@ -4386,3 +4386,23 @@ html body .pv-seat-log { max-height: none; }
 .kface-test.is-other b { color: var(--red, #e5484d); }
 .kface-test.is-none b, .kface-test.is-loading b { color: var(--muted); }
 .kface-test span { font-size: 14px; color: var(--muted); }
+/* kiosk: pick a book (책 없이 시작), 기타 last */
+.kio-pick__card { width: min(640px, 100%); max-height: calc(100dvh - 48px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; }
+html body .kio-pick__card h2 { margin: 0; text-align: center; color: #fff !important; font-size: clamp(28px, 4vw, 44px); font-weight: 800; letter-spacing: -.03em; }
+.kio-pick__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.kio-pick__list button { width: 100%; display: flex; align-items: baseline; gap: 12px; padding: 16px 20px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.kio-pick__list button:active { background: rgba(255, 255, 255, .22); }
+.kio-pick__list b { font-size: 19px; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
+.kio-pick__list span { margin-left: auto; flex: none; font-size: 15px; color: rgba(255, 255, 255, .6); }
+.kio-pick__list .is-etc button { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .3); justify-content: center; }
+/* 학부모 on the phone: the grey page fills the screen (no white below), tabs at the bottom, nothing cut at the sides */
+html:has(.pv), html:has(.pv) body, html:has(.sa), html:has(.sa) body { background: var(--bg) !important; }
+html body .pv { min-height: 100dvh; padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+.pv-tabbar { position: fixed; z-index: 900; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); transform: translateX(-50%); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; width: min(520px, calc(100vw - 20px)); padding: 6px; border-radius: 26px; background: color-mix(in srgb, var(--surface) 90%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .28), 0 0 0 .5px var(--line); }
+.pv-tabbar button { display: grid; justify-items: center; gap: 2px; padding: 7px 0 5px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; letter-spacing: -.02em; cursor: pointer; }
+.pv-tabbar button svg { width: 22px; height: 22px; }
+.pv-tabbar button.is-on { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
+html body .pv-days { margin: 0 -16px; padding: 2px 16px; scroll-padding: 0 16px; }
+html body .pv-give__row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+html body .pv-give__row > :first-child { grid-column: 1 / -1; }
+html body .pv .chat { height: calc(100dvh - 300px - env(safe-area-inset-bottom, 0px)); }

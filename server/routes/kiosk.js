@@ -29,6 +29,18 @@ router.post('/kiosk/sitting', async (req, res) => {
 });
 export const kioskHash = (/** @type {string} */ t) => crypto.createHash('sha256').update(t).digest('hex');
 
+/** 학생 앱 address: shown in settings; making a new one (this save asks for the passkey) retires the old one. */
+router.get('/student-link', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const row = await one('SELECT token FROM student_links WHERE user_id=$1', [req.session.userId]);
+  res.json({ token: row?.token ?? null });
+});
+router.post('/student-link', async (req, res) => {
+  const token = randomToken(24);
+  await exec(`INSERT INTO student_links(user_id, token) VALUES($1,$2) ON CONFLICT (user_id) DO UPDATE SET token=EXCLUDED.token, created_at=now()`, [req.session.userId, token]);
+  res.status(201).json({ token });
+});
+
 /** Set the iPad up as the kiosk (this save asks for the passkey); from then on its saves carry the token instead. */
 router.post('/kiosk/pair', async (req, res) => {
   const token = randomToken(32);

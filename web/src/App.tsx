@@ -2,7 +2,7 @@ import { showWelcome } from './components/WelcomeHost';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { SkeletonSuspense } from 'skullet/react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { get, readKioskToken } from './lib/api';
+import { get, readKioskToken, saveKioskToken, saveStudentToken, setCsrf, setKioskToken } from './lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { isNativeApp } from './lib/native';
@@ -149,7 +149,7 @@ export function App() {
   // session across browser restarts; all normal browser visits retain the usual lock.
   // the kiosk iPad (set up once with the passkey) opens straight to the kiosk, and the 학생 app (/s) opens without it too
   const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname)
-    && !(window.location.pathname === '/kiosk' && readKioskToken()) && window.location.pathname !== '/s' && !(isUnlocked() && (markUnlocked(), true)));
+    && !(window.location.pathname === '/kiosk' && readKioskToken()) && !/^\/(s|k)(\/|$)/.test(window.location.pathname) && !(isUnlocked() && (markUnlocked(), true)));
 
   useEffect(() => {
     if (isNativeApp || !locking || isLoading) return;
@@ -171,6 +171,27 @@ export function App() {
     if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 1200);
   }, [me]);
 
+  const [studentLink, setStudentLink] = useState<'checking' | 'in' | 'scan'>('checking');
+  useEffect(() => {
+    const m = /^\/[sk]\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
+    if (!m) return;
+    const kiosk = window.location.pathname.startsWith('/k/');
+    void fetch('/api/auth/student-link', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: m[1] }) })
+      .then(async (r) => {
+        if (!r.ok) { setStudentLink('scan'); return; }
+        const d = await r.json();
+        setCsrf(d.csrfToken);
+        saveStudentToken(m[1]);
+        setKioskToken(m[1]);
+        // the kiosk address: this iPad is the kiosk from now on (no passkey for its saves)
+        if (kiosk) saveKioskToken(m[1]);
+        markUnlocked();
+        await refetch();
+        setStudentLink('in');
+      })
+      .catch(() => setStudentLink('scan'));
+  }, [refetch]);
+
   useEffect(() => {
     const onOut = () => qc.setQueryData(['me'], null);
     window.addEventListener('infotype:signed-out', onOut);
@@ -191,8 +212,22 @@ export function App() {
   if (window.location.pathname.startsWith('/p/')) return <Suspense fallback={<PageFallback />}><SharedProject /></Suspense>;
   // A class timetable shared by link: read only, no sign-in.
   if (window.location.pathname.startsWith('/t/')) return <Suspense fallback={<PageFallback />}><SharedTimetable /></Suspense>;
-  // Quick scan by secret link (from the quick timetable): no sign-in, only the scan actions.
+  // 학생 앱 by its own secret address: signs this device in (no passkey), then the light student app.
+  // (An older quick-scan address of the same shape still opens the scanner alone.)
   const scanLink = /^\/s\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
+  const kioskLink = /^\/k\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
+  if ((scanLink && studentLink !== 'scan') || kioskLink) {
+    if (studentLink === 'scan') return <div className="main"><div className="empty"><p>열 수 없는 링크예요</p></div></div>;
+    if (studentLink !== 'in' || !me) return <div className="main"><PageFallback /></div>;
+    return (
+      <SessionProvider me={me}>
+        <QrStepUpHost />
+        <Suspense fallback={<PageFallback />}>
+          {kioskLink ? <Kiosk /> : <StudentApp token={scanLink![1]} />}
+        </Suspense>
+      </SessionProvider>
+    );
+  }
   if (scanLink) return <div className="main scan-public"><Suspense fallback={<PageFallback />}><ScanBurstHost token={scanLink[1]} /><ScanStudy token={scanLink[1]} /></Suspense></div>;
 
   if (isLoading || locking) return <div className="main"><PageFallback /></div>;

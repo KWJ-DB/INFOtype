@@ -4,6 +4,7 @@ import { Check, Eye, Maximize, Minimize, Play, Square, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
+import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { useAction } from '../components/ui';
@@ -74,6 +75,7 @@ export default function Kiosk() {
     }, 10 * 60_000);
     return () => clearInterval(t);
   }, []);
+  useAskPermissions(() => get<{ key: string }>('/api/push/key').then((r) => r.key), (sub) => post('/api/push/subscribe', sub), true);
   // set up once with the passkey; after that the kiosk saves with its own token and never asks
   const [paired, setPaired] = useState(() => Boolean(readKioskToken()));
   useEffect(() => {
@@ -100,10 +102,27 @@ export default function Kiosk() {
   useEffect(() => {
     let lock: { release: () => Promise<void> } | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
-    const take = () => { if (document.visibilityState === 'visible') void nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); };
+    // Safari does not always keep the wake lock (the home-screen app, older iPadOS): a tiny silent video playing on
+    // a loop keeps the iPad from dimming too. It starts on a touch (Safari plays only then) and again when it stops.
+    const keep = document.createElement('video');
+    keep.src = '/keep-awake.mp4'; keep.muted = true; keep.loop = true; keep.playsInline = true;
+    keep.setAttribute('playsinline', ''); keep.setAttribute('muted', '');
+    Object.assign(keep.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0.01', pointerEvents: 'none', left: '0', top: '0' });
+    document.body.appendChild(keep);
+    const play = () => { if (keep.paused) void keep.play().catch(() => undefined); };
+    const take = () => {
+      if (document.visibilityState !== 'visible') return;
+      void nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined);
+      play();
+    };
     take();
     document.addEventListener('visibilitychange', take);
-    return () => { document.removeEventListener('visibilitychange', take); void lock?.release().catch(() => undefined); };
+    document.addEventListener('pointerdown', play);
+    const again = setInterval(play, 30_000);
+    return () => {
+      document.removeEventListener('visibilitychange', take); document.removeEventListener('pointerdown', play); clearInterval(again);
+      keep.remove(); void lock?.release().catch(() => undefined);
+    };
   }, []);
   useEffect(() => {
     const f = () => setFull(Boolean(document.fullscreenElement));
@@ -188,6 +207,20 @@ export default function Kiosk() {
       } else setScanKey((k) => k + 1);
     } catch (e) { setScanMsg((e as Error).message || '등록된 책이 아니에요.'); setScanKey((k) => k + 1); }
   }
+  // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
+  const [picking, setPicking] = useState(false);
+  const books = useQuery({
+    queryKey: ['materials'], enabled: picking, staleTime: 60_000,
+    queryFn: () => get<Material[]>('/api/materials'),
+    select: (l) => l.filter((m) => m.kind !== 'print' && !['done', 'filed'].includes(String(m.status))).sort((a, b) => String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at))),
+  });
+  async function pickBook(m: Material) {
+    if (await run(() => post(`/api/materials/${m.id}/start`, {}))) {
+      if (sit.data) await post('/api/kiosk/sitting/end', {}).catch(() => undefined);
+      setPicking(false); setPop(null);
+      void active.refetch(); void sit.refetch();
+    }
+  }
   async function endBook(done = false) {
     const a = active.data;
     if (!a) return;
@@ -269,6 +302,9 @@ export default function Kiosk() {
           }
           // with a face kept, only that face turns the screen on (a passing manager does not)
           if (Date.now() - me < 3000) { last = Date.now(); setAsleep(false); }
+          // already on and the student was here in the last two minutes: a face in front keeps it on (far or turned
+          // away, the face is not always told apart)
+          else if (Date.now() - me < 120_000) last = Date.now();
           setMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
@@ -281,9 +317,25 @@ export default function Kiosk() {
   }, []);
   // 자리 착석 as soon as the student's face is there; 자리 비움 after thirty seconds with no sign of them
   // (a moving or hidden face, or one too far for a moment, is still them while it stays in the picture)
+  // the kiosk not on screen (the iPad used for something else, studying on it) is not 자리 비움: nothing changes
+  // while it is hidden, and coming back gives the camera time to see the face again
+  const graceUntil = useRef(Date.now() + 45_000);
   useEffect(() => {
+    let hiddenAt = 0;
+    const vis = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      // away for long, the camera may have been taken back: start the kiosk afresh
+      if (hiddenAt && Date.now() - hiddenAt > 60_000) { window.location.reload(); return; }
+      graceUntil.current = Date.now() + 45_000;
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, []);
+  useEffect(() => {
+    if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    const next = meAt && gap < 10_000 ? 'seated' : !meAt || gap > 30_000 ? 'away' : seat;
+    const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
+    const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
     if (next === 'away' && seat === null) { setSeat('away'); return; }
     setSeat(next);
@@ -519,8 +571,22 @@ export default function Kiosk() {
             {scanMsg && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setScanning(false)}>닫기</button>
-              <button className="kio-pop__btn" onClick={() => { setScanning(false); void startSitting(currentTask ?? pop); }}>책 없이 시작</button>
+              <button className="kio-pop__btn" onClick={() => { setScanning(false); setPicking(true); }}>책 없이 시작</button>
             </div>
+          </div>
+        </div>
+      )}
+      {picking && (
+        <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="책 고르기">
+          <div className="kio-pick__card">
+            <h2>무엇을 공부해요?</h2>
+            <ul className="kio-pick__list">
+              {(books.data ?? []).map((m) => (
+                <li key={m.id}><button onClick={() => void pickBook(m)}><b>{m.title}</b>{m.subject && <span>{m.subject}</span>}</button></li>
+              ))}
+              <li className="is-etc"><button onClick={() => { setPicking(false); void startSitting(currentTask ?? pop); }}><b>기타</b></button></li>
+            </ul>
+            <div className="kio-pop__go"><button className="kio-pop__btn is-quiet" onClick={() => setPicking(false)}>닫기</button></div>
           </div>
         </div>
       )}

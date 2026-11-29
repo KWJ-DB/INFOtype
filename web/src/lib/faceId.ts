@@ -9,7 +9,8 @@ const KEY = 'infotype.kiosk-face';
 export const CORE = 40;
 const MODELS = '/models/face';
 /** how close a face must be to the kept ones (lower is stricter; 0.6 is the usual line) */
-const MATCH = 0.52;
+/** 닮은 정도 70% or more (distance 0.3 or less) is the student */
+export const MATCH = 0.3;
 /** faces kept: the ones from setting up, then more learnt while in use (newest replace the oldest learnt ones) */
 const MAX = 240;
 
@@ -60,7 +61,7 @@ export function faceDistance(d: Float32Array, kept: number[][]): number {
 /** Is this face the student's? (no faces kept yet: nobody is told apart, every face counts) */
 export function isMe(d: Float32Array, kept = enrolledFaces()): boolean {
   if (!kept.length) return true;
-  return faceDistance(d, kept) < MATCH;
+  return faceDistance(d, kept) <= MATCH;
 }
 
 /**
@@ -69,7 +70,7 @@ export function isMe(d: Float32Array, kept = enrolledFaces()): boolean {
  */
 export function learnFace(d: Float32Array, kept: number[][]): number[][] {
   const dist = faceDistance(d, kept);
-  if (!kept.length || dist >= 0.4 || dist < 0.18) return kept;
+  if (!kept.length || dist >= MATCH || dist < 0.12) return kept;
   const core = kept.slice(0, CORE);
   const learnt = [...kept.slice(CORE), Array.from(d, (x) => Math.round(x * 1e5) / 1e5)].slice(-(MAX - CORE));
   const next = [...core, ...learnt];

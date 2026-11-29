@@ -74,6 +74,26 @@ export async function signIn(/** @type {import('express').Request} */ req, /** @
 const passkeyRows = (/** @type {string} */ userId) =>
   many('SELECT id, name, credential_id, device_type, backed_up, created_at, last_used_at, transports_json FROM passkeys WHERE user_id=$1 ORDER BY created_at', [userId]);
 
+/** 학생 앱 by its secret address: this device is signed in as that student. */
+router.post('/student-link', authLimiter, async (req, res) => {
+  const token = String(req.body?.token ?? '');
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) throw notFound('링크를 찾을 수 없어요.');
+  const row = await one('SELECT user_id FROM student_links WHERE token=$1', [token]);
+  if (!row) throw notFound('링크를 찾을 수 없어요.');
+  res.json({ csrfToken: await signIn(req, row.user_id, false, 'link') });
+});
+router.get('/student-link/:token/manifest.webmanifest', async (req, res) => {
+  const token = String(req.params.token);
+  const row = /^[A-Za-z0-9_-]{20,80}$/.test(token) ? await one('SELECT 1 FROM student_links WHERE token=$1', [token]) : null;
+  if (!row) throw notFound('링크를 찾을 수 없어요.');
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.json({
+    name: 'CheckIn 학생', short_name: '학생', start_url: `/s/${token}`, scope: '/', display: 'standalone',
+    background_color: '#F8FAFF', theme_color: '#E8EEFF', lang: 'ko',
+    icons: [{ src: '/icon-student-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-student-512.png', sizes: '512x512', type: 'image/png' }],
+  });
+});
+
 router.get('/app-exchange', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';

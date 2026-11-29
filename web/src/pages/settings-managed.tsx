@@ -137,22 +137,33 @@ export function ParentLinks() {
 /** 키오스크: the iPad left on the study café desk. */
 export function KioskLink() {
   const toast = useToast();
+  const run = useAction();
+  const q = useQuery({ queryKey: ['student-link'], queryFn: () => get<{ token: string | null }>('/api/student-link') });
+  const token = q.data?.token ?? null;
+  // one secret for both: the 학생 app and the kiosk open signed in by their address (no passkey); a new one retires the old
   const rows = [
-    { href: '/kiosk', title: '키오스크', icon: <MonitorSmartphone size={18} /> },
-    { href: '/s', title: '학생 앱', icon: <Smartphone size={18} /> },
+    { path: 'k', title: '키오스크', icon: <MonitorSmartphone size={18} /> },
+    { path: 's', title: '학생 앱', icon: <Smartphone size={18} /> },
   ];
+  async function make() {
+    if (await run(() => post('/api/student-link', {}), token ? '새 주소를 만들었어요. 예전 주소는 이제 안 열려요.' : '주소를 만들었어요.')) void q.refetch();
+  }
   return (
     <section className="panel">
-      {rows.map((r) => (
-        <div key={r.href} className="list-row">
-          {r.icon}
-          <a className="grow" href={r.href} style={{ textDecoration: 'none', color: 'inherit' }}>
-            <div className="title">{r.title}</div>
-            <div className="meta num">{window.location.host}{r.href}</div>
-          </a>
-          <button className="btn btn-sm" onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}${r.href}`).then(() => toast('주소를 복사했어요.')).catch(() => toast('복사하지 못했어요.', 'error')); }}>복사</button>
-        </div>
-      ))}
+      <div className="panel-head"><h2>내 주소</h2><button className="btn btn-sm" onClick={() => void make()}>{token ? '새 주소' : '주소 만들기'}</button></div>
+      {token && rows.map((r) => {
+        const url = `${window.location.origin}/${r.path}/${token}`;
+        return (
+          <div key={r.path} className="list-row">
+            {r.icon}
+            <a className="grow" href={url} style={{ textDecoration: 'none', color: 'inherit', minWidth: 0 }}>
+              <div className="title">{r.title}</div>
+              <div className="meta num" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{url.replace(/^https?:\/\//, '')}</div>
+            </a>
+            <button className="btn btn-sm" onClick={() => { void navigator.clipboard?.writeText(url).then(() => toast('주소를 복사했어요.')).catch(() => toast('복사하지 못했어요.', 'error')); }}>복사</button>
+          </div>
+        );
+      })}
     </section>
   );
 }
