@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Eye, Maximize, Minimize, Play, Square, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
-import { describeFace, enrolledFaces, isMe, learnFace, loadFaceId } from '../lib/faceId';
+import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
@@ -237,6 +237,7 @@ export default function Kiosk() {
     let told = 0;
     let lastId = 0;
     let me = 0;
+    let anyAt = 0;
     let kept = enrolledFaces();
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true;
@@ -252,6 +253,10 @@ export default function Kiosk() {
       const tick = async () => {
         if (stop) return;
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
+        // the same face never left the picture since it was known to be the student (turning away, a hand in front,
+        // too far to tell for a moment): it is still the student
+        if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000) me = Date.now();
+        if (seen) anyAt = Date.now();
         if (seen) {
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) me = Date.now();
@@ -259,6 +264,8 @@ export default function Kiosk() {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             if (d && isMe(d, kept)) { me = Date.now(); kept = learnFace(d, kept); }
+            // surely someone else (a manager in front of it): the chain of the student's face is broken
+            else if (d && faceDistance(d, kept) > 0.75) me = Math.min(me, Date.now() - 25_000);
           }
           // with a face kept, only that face turns the screen on (a passing manager does not)
           if (Date.now() - me < 3000) { last = Date.now(); setAsleep(false); }
@@ -272,10 +279,11 @@ export default function Kiosk() {
     })().catch(() => undefined);
     return () => { stop = true; releaseCameraIfIdle(true); };
   }, []);
-  // 자리 착석 when the student's face was seen in the last minute and a half; 자리 비움 after two minutes without it
+  // 자리 착석 as soon as the student's face is there; 자리 비움 only after three minutes with no sign of them
+  // (a moving or hidden face, or one too far for a moment, does not count as leaving)
   useEffect(() => {
     const gap = Date.now() - meAt;
-    const next = meAt && gap < 90_000 ? 'seated' : !meAt || gap > 120_000 ? 'away' : seat;
+    const next = meAt && gap < 30_000 ? 'seated' : !meAt || gap > 180_000 ? 'away' : seat;
     if (!next || next === seat) return;
     if (next === 'away' && seat === null) { setSeat('away'); return; }
     setSeat(next);

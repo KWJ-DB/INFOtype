@@ -4349,3 +4349,6 @@ html body .kio-pop .kio-pop__btn { background: #fff !important; color: #12141c !
 html body .kio-pop .kio-pop__btn.is-quiet { background: rgba(255, 255, 255, .16) !important; color: #fff !important; }
 html body .kio-pop .kio-pop__btn:disabled { opacity: .45; }
 html body .kio-pop .kio-chip { color: #fff !important; background: rgba(255, 255, 255, .16) !important; }
+html body .pv-seg:has(> :nth-child(6)) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+html body .pv-seg:has(> :nth-child(6)) button { padding: 0 2px; font-size: 13.5px; letter-spacing: -.02em; }
+html body .pv-seat-log { max-height: none; }

@@ -22,7 +22,7 @@ type View = {
   managed: { times: [string, string][]; days: Record<string, number[]> } | null;
   seat?: { kind: 'seated' | 'away' | 'academy'; at: string; reason: string; detail: string }[];
 };
-type Tab = 'day' | 'time' | 'week' | 'plan' | 'chat';
+type Tab = 'day' | 'seat' | 'time' | 'week' | 'plan' | 'chat';
 const GROUP: Record<Group, string> = { school: '학교', academy: '학원', home: '집' };
 const KIND: Record<Upcoming['kind'], string> = { exam: '지필고사', performance: '수행평가', national: '국가시험', other: '일정' };
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -148,7 +148,7 @@ export default function Parent({ token }: { token: string }) {
       )}
 
       <div className="pv-seg" role="tablist">
-        {([['day', '할 일'], ['time', '시간표'], ['week', '학원'], ['plan', '계획'], ['chat', '채팅']] as const).map(([k, l]) => (
+        {([['day', '할 일'], ['seat', '자리'], ['time', '시간표'], ['week', '학원'], ['plan', '계획'], ['chat', '채팅']] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -174,7 +174,6 @@ export default function Parent({ token }: { token: string }) {
             <div><b><Dur m={day.studied} /></b><span>공부</span></div>
           </section>
         )}
-        {day.date === v.today && (v.seat?.length ?? 0) > 0 && <SeatCard log={v.seat!} token={token} />}
         {day.managed.length > 0 && (
           <section className="pv-card">
             <h2><DoorOpen /> 독서실</h2>
@@ -238,6 +237,7 @@ export default function Parent({ token }: { token: string }) {
 
       </>}
 
+      {tab === 'seat' && <SeatCard log={v.seat ?? []} token={token} />}
       {tab === 'week' && <AcademyWeek days={v.days} today={v.today} recurring={v.recurring} />}
 
       {tab === 'plan' && <>
@@ -440,6 +440,7 @@ function SeatCard({ log, token }: { log: NonNullable<View['seat']>; token: strin
         </div>
       )}
       {cam && <WatchCam token={token} onClose={() => setCam(false)} />}
+      {!log.length && <p className="pv-none">오늘 기록 없음</p>}
       <ul className="pv-seat-log">
         {[...log].reverse().map((x, i) => (
           <li key={i} className={`is-${x.kind}`}>
