@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 /**
  * 집중 모드: the whole screen is the clock (a time-limited book counts down), the screen kept on while it is open, and a note when you come back from another app.
  */
-export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel, finishPanel, subtitle, pausedAt = null, pausedSeconds = 0, onPause, pausing, timer = null, below, tools }: { below?: React.ReactNode; tools?: React.ReactNode; timer?: number | null; pausedAt?: string | null; pausedSeconds?: number; onPause?: () => void; pausing?: boolean; subtitle?: string; title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string; finishPanel?: React.ReactNode }) {
+export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLabel, finishPanel, subtitle, pausedAt = null, pausedSeconds = 0, timer = null, below, tools }: { below?: React.ReactNode; tools?: React.ReactNode; timer?: number | null; pausedAt?: string | null; pausedSeconds?: number; onPause?: () => void; pausing?: boolean; subtitle?: string; title: string; startedAt: string; onClose: () => void; onFinish?: () => void; limit?: number; finishLabel?: string; finishPanel?: React.ReactNode }) {
   const [ending, setEnding] = useState(false);
   const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
   const flip = useFlipFocus(isPhone);
@@ -133,7 +133,6 @@ export function FocusMode({ title, startedAt, onClose, onFinish, limit, finishLa
       <div className="focus-tools">
         {tools}
         {isPhone && <button type="button" className={flip.on ? 'on' : ''} onClick={() => (flip.on ? flip.stop() : void flip.start())}>{flip.on ? '뒤집기 끄기' : '폰 뒤집어 두기'}</button>}
-        {onPause && <button type="button" className={`focus-pause ${pausedAt ? 'on' : ''}`} disabled={pausing} onClick={onPause}>{pausedAt ? '다시 시작' : '일시정지'}</button>}
       </div>
       {(dist.awaySec > 0 || flip.pickups > 0) && <div className="focus-stats">{focusScore(sec, dist.awaySec) != null && <b>집중도 {focusScore(sec, dist.awaySec)}%</b>}<span>딴짓 {Math.ceil(dist.awaySec / 60)}분{flip.pickups ? ` · 폰 든 횟수 ${flip.pickups}` : ''}</span></div>}
       {flip.on && flip.flipped && <div className="focus-flipped" aria-live="polite"><b>{fmt(sec)}</b><span>뒤집어 둔 동안 공부 중</span></div>}

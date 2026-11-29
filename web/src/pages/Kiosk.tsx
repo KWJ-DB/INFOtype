@@ -261,7 +261,7 @@ export default function Kiosk() {
   function submitBook() {
     const a = active.data;
     if (!a) return;
-    if (a.kind === 'book') setPageAsk(a.pages_done ? String(a.pages_done) : '');
+    if (a.kind === 'book') setPageAsk(String(a.pages_done ?? 0));
     else void endBook();
   }
 
@@ -386,12 +386,19 @@ export default function Kiosk() {
     setSeat(next);
     void post<{ away: number | null; awayId: string | null }>('/api/kiosk/seat', { state: next }).then((r) => {
       if (next === 'seated' && r.awayId && r.away != null && r.away >= 1) setBack({ id: r.awayId, away: r.away });
-    }).catch(() => undefined);
+    }).catch(() => setSeat(null)); // not saved: tried again on the next second
   }, [meAt, now, seat]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [backWhy, setBackWhy] = useState('');
+  // while sitting, the state is said again every half minute (the server keeps one record; a 퇴실 in between makes it new)
+  const meAtRef = useRef(0);
+  meAtRef.current = meAt;
+  useEffect(() => {
+    if (seat !== 'seated') return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - meAtRef.current < 10_000) void post('/api/kiosk/seat', { state: 'seated' }).catch(() => undefined); }, 30_000);
+    return () => clearInterval(t);
+  }, [seat]);
   async function sendBack(reason: string) {
     if (!back || !reason.trim()) return;
-    if (await run(() => post('/api/kiosk/seat/reason', { id: back.id, reason: reason.trim() }), '보냈어요.')) { setBack(null); setBackWhy(''); }
+    if (await run(() => post('/api/kiosk/seat/reason', { id: back.id, reason: reason.trim() }), '보냈어요.')) setBack(null);
   }
   // 학원 time, yet the student is here: did the class end early?
   const [academyAsked, setAcademyAsked] = useState<Set<string>>(() => new Set());
@@ -556,9 +563,11 @@ export default function Kiosk() {
             <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
             <h2>{ask.title}</h2>
             <p className="kio-pop__q">다 했어요?</p>
-            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void askAnswer(false); }}>
-              <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="못 했으면 사유" aria-label="사유" />
-            </form>
+            <div className="kio-chips" role="group" aria-label="못 했으면 사유">
+              {['시간 부족', '어려웠어요', '다른 일 먼저', '몸이 안 좋아요', '기타'].map((r) => (
+                <button key={r} type="button" className={`kio-chip${askWhy === r ? ' is-on' : ''}`} aria-pressed={askWhy === r} onClick={() => setAskWhy(askWhy === r ? '' : r)}>{r}</button>
+              ))}
+            </div>
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setAsk(null)}>조금 더 할게요</button>
               <button className="kio-pop__btn is-quiet" disabled={!askWhy.trim()} onClick={() => void askAnswer(false)}>못 했어요</button>
@@ -572,13 +581,16 @@ export default function Kiosk() {
           <div className="kio-pop__card">
             <h2>{active.data.title}</h2>
             <p className="kio-pop__q">몇 쪽까지 했어요?</p>
-            <form className="kio-pop__why kio-page" onSubmit={(e) => { e.preventDefault(); const n = Number(pageAsk); if (pageAsk.trim() && Number.isFinite(n)) void endBook(Math.max(0, Math.round(n))); }}>
-              <input className="input num" inputMode="numeric" pattern="[0-9]*" autoFocus value={pageAsk} onChange={(e) => setPageAsk(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-label="쪽" />
-              {active.data.pages_total ? <span className="kio-page__of num">/ {active.data.pages_total}</span> : null}
-            </form>
+            <div className="kio-page" role="group" aria-label="쪽">
+              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.max(0, Number(pageAsk || 0) - 10)))} aria-label="10쪽 빼기">-10</button>
+              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.max(0, Number(pageAsk || 0) - 1)))} aria-label="1쪽 빼기">-1</button>
+              <b className="kio-page__n num" aria-live="polite">{pageAsk || 0}{active.data.pages_total ? <small> / {active.data.pages_total}</small> : null}</b>
+              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.min(active.data?.pages_total || 9999, Number(pageAsk || 0) + 1)))} aria-label="1쪽 더하기">+1</button>
+              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.min(active.data?.pages_total || 9999, Number(pageAsk || 0) + 10)))} aria-label="10쪽 더하기">+10</button>
+            </div>
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setPageAsk(null)}>취소</button>
-              <button className="kio-pop__btn" disabled={!pageAsk.trim()} onClick={() => void endBook(Math.max(0, Math.round(Number(pageAsk))))}>제출</button>
+              <button className="kio-pop__btn" onClick={() => void endBook(Math.max(0, Math.round(Number(pageAsk || 0))))}>제출</button>
             </div>
           </div>
         </div>
@@ -698,10 +710,12 @@ export default function Kiosk() {
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
             <h2>{miss.n}교시에 독서실에 없었어요</h2>
             <p className="kio-pop__q">사유를 적어 주세요</p>
-            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendMiss(); }}>
-              <input className="input" value={missWhy} onChange={(e) => setMissWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
-              <button className="round-send" disabled={!missWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
-            </form>
+            <div className="kio-chips" role="group" aria-label="사유">
+              {['학원', '학교', '병원', '집에서 공부', '이동 중', '기타'].map((r) => (
+                <button key={r} type="button" className={`kio-chip${missWhy === r ? ' is-on' : ''}`} aria-pressed={missWhy === r} onClick={() => setMissWhy(r)}>{r}</button>
+              ))}
+            </div>
+            {missWhy && <button className="round-send kio-send" onClick={() => void sendMiss()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>}
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setLaterKey({ key: missKey, until: Date.now() + 10 * 60_000 })}>나중에</button>
             </div>
@@ -714,17 +728,11 @@ export default function Kiosk() {
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{back.away}분 자리 비움</span>
             <h2>어디 다녀왔어요?</h2>
-            {back.away <= 20 ? (
-              <div className="kio-chips">
-                {['화장실', '물·간식', '선생님 질문', '전화', '관리실'].map((r) => (
-                  <button key={r} className="kio-chip" onClick={() => void sendBack(r)}>{r}</button>
-                ))}
-              </div>
-            ) : null}
-            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendBack(backWhy); }}>
-              <input className="input" value={backWhy} onChange={(e) => setBackWhy(e.target.value)} maxLength={100} placeholder={back.away <= 20 ? '기타' : '사유'} aria-label="사유" />
-              <button className="round-send" disabled={!backWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
-            </form>
+            <div className="kio-chips">
+              {(back.away <= 20 ? ['화장실', '물·간식', '선생님 질문', '전화', '관리실', '기타'] : ['식사', '외출', '학원', '쉬는 시간', '관리실', '기타']).map((r) => (
+                <button key={r} className="kio-chip" onClick={() => void sendBack(r)}>{r}</button>
+              ))}
+            </div>
           </div>
         </div>
       )}

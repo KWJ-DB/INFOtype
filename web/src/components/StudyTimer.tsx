@@ -53,7 +53,6 @@ export function StudyTimerBar() {
       <span className="sitting-dot" />
       <span className="sitting-title">{t.title || t.subject || '공부'}</span>
       <b className="sitting-clock">{clock(ms)}</b>
-      <button className="btn btn-sm" onClick={() => pauseStudyTimer(!t.pausedAt)}>{t.pausedAt ? '다시 시작' : '일시정지'}</button>
       <button className="btn btn-sm" onClick={() => setFull(true)}>집중</button>
       <button className="btn btn-sm btn-primary" onClick={stop}>끝내기</button>
       {full && (

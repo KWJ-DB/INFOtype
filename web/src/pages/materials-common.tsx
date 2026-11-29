@@ -122,7 +122,6 @@ export function ActiveSittingBar() {
         <span className="sitting-dot" />
         <span className="sitting-title">{active.title}{(active.kind === 'book' || (active.kind === 'print' && (active.pages_total ?? 0) > 1)) && active.page_from != null ? (byRound(active) ? ` · ${active.page_from + 1}회` : ` · p.${active.page_from}~`) : ''}</span>
         <b className="sitting-clock">{remaining == null ? clock : remaining > 0 ? limitClock : '시간 종료'}</b>
-        {!active.mock_exam && <button className="btn btn-sm" onClick={() => togglePauseNow(qc, active, (paused) => post('/api/materials/active/pause', { paused }))}>{active.paused_at ? '다시 시작' : '일시정지'}</button>}
         <Link className="btn btn-sm" to="/scan">집중</Link>
         <button className="btn btn-sm btn-primary" onClick={() => setFinishing(true)}>끝내기</button>
       </div>

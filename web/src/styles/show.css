@@ -4506,3 +4506,11 @@ html body .sa-seat .pv-seat { width: 100%; border: 0; text-align: left; font: in
 .sa-seat .pv-seat-log { margin-top: 8px; }
 html body .task-check.is-miss, html body .task-check.is-miss:hover { background: var(--danger) !important; box-shadow: none !important; color: #fff !important; }
 html body .task-check.is-miss svg { stroke: #fff !important; color: #fff !important; }
+/* kiosk page stepper: no keyboard */
+html body .kio-page { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 18px 0 6px; }
+html body .kio-step { width: 64px; height: 64px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font: 700 20px/1 inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+html body .kio-step:active { background: rgba(255, 255, 255, .28); }
+.kio-page__n { min-width: 150px; text-align: center; font-size: 48px; font-weight: 700; color: #fff; }
+.kio-page__n small { font-size: 20px; color: rgba(255, 255, 255, .6); font-weight: 600; }
+html body .kio-pop .kio-chip.is-on { background: #fff !important; color: var(--blue) !important; }
+html body .kio-pop .kio-send { display: grid; place-items: center; margin: 14px auto 0; width: 56px; height: 56px; }

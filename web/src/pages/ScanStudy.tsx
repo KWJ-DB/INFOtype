@@ -652,7 +652,6 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
       {hasKey && <button className="btn btn-block" onClick={() => setOmr(true)}>OMR 채점</button>}
       {submitOmr}
       {omr && <Dialog title={`${active.title} 채점`} onClose={() => setOmr(false)}><BookOmr api={{ keys: () => client.answers(active.material_id), mark: (key, answers, seconds) => client.answerMark(active.material_id, key, answers, seconds) }} /></Dialog>}
-      {!exam && <button className={`btn btn-block run-pause${paused ? ' is-paused' : ''}`} disabled={pausing} onClick={() => void togglePause()}>{paused ? '다시 시작' : '일시정지'}</button>}
       {isPhone && !exam && (
         <SwitchRow checked={flipOn} onChange={() => void toggleFlip()}>폰 엎어 두면 계속 재기</SwitchRow>
       )}

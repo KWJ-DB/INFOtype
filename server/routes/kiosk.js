@@ -73,10 +73,15 @@ const hm = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZon
 /** Keep a change of 자리 착석 / 자리 비움 and tell the parents (the kiosk, or the test buttons). */
 export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
-  if (last?.kind === state) return { ok: true, same: true, away: null, awayId: null };
+  // the same as the last kiosk record, unless the student left the 독서실 (그린램프 퇴실) after it: sitting down again is new
+  const leftSince = last ? await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND left_at <= now() LIMIT 1`, [userId, last.at]).catch(() => null) : null;
+  if (last?.kind === state && !leftSince) return { ok: true, same: true, away: null, awayId: null };
   const id = uuid();
   const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind, test) VALUES($1,$2,$3,$4) RETURNING at`, [id, userId, state, test]);
   const at = new Date(row?.at ?? Date.now());
+  // the study timer stops while away from the seat and runs again on sitting down (the only pause there is)
+  const { scanActions } = await import('./materials.js');
+  await scanActions.pause(userId, state === 'away').catch(() => null);
   const away = state === 'seated' && last?.kind === 'away' ? Math.max(0, Math.round((at.getTime() - new Date(last.at).getTime()) / 60_000)) : null;
   await notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
