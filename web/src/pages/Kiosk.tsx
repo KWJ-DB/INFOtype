@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Maximize, Minimize, Play, Square, X } from 'lucide-react';
-import { get, patch, post } from '../lib/api';
+import { get, patch, post, primePasskey } from '../lib/api';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
@@ -56,6 +56,12 @@ export default function Kiosk() {
 
   useEffect(() => {
     const t = setInterval(() => { setNow(new Date()); setDate(todayKST()); }, 1000);
+    return () => clearInterval(t);
+  }, []);
+  // the passkey challenge is fetched ahead so the prompt opens right on the tap
+  useEffect(() => {
+    primePasskey();
+    const t = setInterval(primePasskey, 3 * 60_000);
     return () => clearInterval(t);
   }, []);
 

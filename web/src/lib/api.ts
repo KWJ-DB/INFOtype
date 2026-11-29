@@ -31,8 +31,28 @@ function qrStepUp() {
 }
 
 let stepUp: Promise<void> | null = null;
+/**
+ * The passkey prompt has to open right on the tap (Safari drops it when the tap is followed by a network wait),
+ * so the challenge is fetched ahead of time and kept for a few minutes.
+ */
+type AuthOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];
+let verifiedAt = 0;
+let primed: { options: AuthOptions; at: number } | null = null;
+let priming: Promise<void> | null = null;
+const PRIME_MS = 4 * 60_000;
+export function primePasskey() {
+  if (isNativeApp || qrSession() || priming) return;
+  if (primed && Date.now() - primed.at < PRIME_MS) return;
+  priming = api<AuthOptions>('/api/auth/step-up/options', { method: 'POST', body: {}, stepUp: false })
+    .then((options) => { primed = { options, at: Date.now() }; })
+    .catch(() => { primed = null; })
+    .finally(() => { priming = null; });
+}
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
 export function verifyPasskey() {
+  // taken synchronously, before any await, so the prompt opens inside the tap
+  const ready = primed && Date.now() - primed.at < PRIME_MS ? primed.options : null;
+  if (ready) primed = null;
   stepUp ??= (async () => {
     // A computer signed in by QR has no passkey of its own: the phone confirms the save the same way.
     if (qrSession()) return qrStepUp();
@@ -46,13 +66,26 @@ export function verifyPasskey() {
       return;
     }
     // Sensitive saves always use the device passkey. No intermittent camera/face checks.
-    const options = await api<Parameters<typeof startAuthentication>[0]['optionsJSON']>('/api/auth/step-up/options', { method: 'POST', body: {} });
+    const options = ready ?? await api<AuthOptions>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });
+    verifiedAt = Date.now();
   })().finally(() => {
     stepUp = null;
+    // the next check is ready before the next tap
+    setTimeout(primePasskey, 300);
   });
   return stepUp;
+}
+
+/** What to tell the student when the passkey check did not go through. */
+export function passkeyFailure(error: unknown, action = '저장하지') {
+  const name = (error as { name?: string })?.name;
+  const inApp = /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
+  if (name === 'NotAllowedError' && inApp) return '카카오톡 안의 브라우저에서는 저장할 수 없어요. ⋯ 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.';
+  if (name === 'NotAllowedError') return `패스키 창이 닫혀서 ${action} 않았어요. 한 번 더 눌러 주세요.`;
+  if (error instanceof ApiError && error.message) return error.message;
+  return `패스키로 확인하지 못해서 ${action} 않았어요. 한 번 더 눌러 주세요.`;
 }
 
 const inFlight = new Map<string, Promise<unknown>>();
@@ -80,6 +113,11 @@ export function api<T = unknown>(path: string, opts: Options = {}, retried = fal
 
 async function request<T = unknown>(path: string, opts: Options = {}, retried = false): Promise<T> {
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
+  // a save known to need the check, with no check in the last minutes: ask now, on the tap, not after a round trip
+  if (method !== 'GET' && !retried && opts.stepUp !== false && !isNativeApp && !qrSession()
+    && guarded.has(patternOf(method, path)) && Date.now() - verifiedAt > 9 * 60_000) {
+    try { await verifyPasskey(); } catch (error) { throw new ApiError(403, passkeyFailure(error), 'PASSKEY_REQUIRED'); }
+  }
   const headers: Record<string, string> = { Accept: 'application/json' };
   let body: BodyInit | undefined;
   if (opts.body instanceof FormData) body = opts.body;
@@ -127,12 +165,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
       try {
         await verifyPasskey();
       } catch (error) {
-        const name = (error as { name?: string })?.name;
-        const inApp = /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
-        const msg = name === 'NotAllowedError' && inApp
-          ? '카카오톡 안의 브라우저에서는 저장할 수 없어요. ⋯ 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.'
-          : name === 'NotAllowedError' ? ((opts.method ?? 'GET') === 'GET' ? '키체인 확인이 취소되어 열지 않았어요.' : '키체인 확인이 취소되어 저장하지 않았어요.') : '키체인 확인을 하지 못했어요. 다시 시도해 주세요.';
-        throw new ApiError(403, msg, 'PASSKEY_REQUIRED');
+        throw new ApiError(403, passkeyFailure(error, (opts.method ?? 'GET') === 'GET' ? '열지' : '저장하지'), 'PASSKEY_REQUIRED');
       }
       return request<T>(path, opts, true);
     }

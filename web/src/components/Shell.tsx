@@ -6,7 +6,7 @@ import { Languages,
   Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Folder, Home, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
 } from 'lucide-react';
-import { api, get } from '../lib/api';
+import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
 import { primeWatch, watchesHere } from '../lib/studyWatch';
 import type { Project, Task } from '../lib/types';
@@ -96,6 +96,15 @@ function ProjectTree() {
 export function Shell({ children }: { children: ReactNode }) {
   const { me } = useSession();
   // On a pad (or computer) the camera is asked for right after signing in, so a sitting started from the phone is watched at once.
+  // the passkey challenge is fetched ahead so the prompt opens right on the tap
+  useEffect(() => {
+    if (!me) return;
+    primePasskey();
+    const t = setInterval(primePasskey, 3 * 60_000);
+    const vis = () => { if (document.visibilityState === 'visible') primePasskey(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  }, [me]);
   useEffect(() => { if (me && watchesHere() && window.matchMedia?.('(pointer: coarse)').matches) primeWatch(); }, [me]);
   const nav = useVisibleNav();
   const routerNav = useNavigate();
