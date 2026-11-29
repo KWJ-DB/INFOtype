@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Check } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
 import { put } from '../lib/api';
 import { Dialog, Field, useAction } from './ui';
@@ -212,6 +212,8 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
   const renderBlock = (b: Block) => {
         const h = Math.max(20, ((b.end as number) - (b.start as number)) * scale - 3);
         const color = blockColor(b, settings);
+        // a task whose time went by and is not done shows X
+        const miss = b.kind === 'task' && !b.completed && (day.date < todayKST() || (day.date === todayKST() && (b.end as number) <= now));
         const cls = [
           'tl-block',
           b.kind === 'task' ? 'is-task' : '',
@@ -234,14 +236,14 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
             {b.cancelled ? <span className="sr-only">{b.title} 휴강</span> : (
               <strong className="ellipsis">{b.kind === 'task' && (
                   <span
-                    className="task-mark"
+                    className={`task-mark${miss ? ' is-miss' : ''}`}
                     role="checkbox"
                     aria-checked={Boolean(b.completed)}
                     aria-label={`${b.title} ${b.completed ? '완료 취소' : '완료'}`}
                     tabIndex={onToggleTask ? 0 : -1}
                     onClick={(e) => { if (!onToggleTask) return; e.stopPropagation(); onToggleTask(b); }}
                     onKeyDown={(e) => { if (onToggleTask && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); onToggleTask(b); } }}
-                  >{b.completed ? <Check size={11} strokeWidth={3.5} /> : null}</span>
+                  >{b.completed ? <Check size={11} strokeWidth={3.5} /> : miss ? <X size={11} strokeWidth={3.5} /> : null}</span>
                 )}{b.kind === 'missed' && <span className="tl-x" aria-label="안 함">X</span>}{blockTitle(b)}{b.note && compact && b.kind !== 'missed' ? ' · 수행' : ''}
                 {/* Short blocks: the time range sits on the title line so every plan shows when it runs. */}
                 {h < 34 && <span className="tl-time">{fromMinutes(b.start as number)}–{fromMinutes(b.end as number)}</span>}

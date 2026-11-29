@@ -4493,3 +4493,4 @@ html:root body .kio-pop .round-send { min-width: 56px !important; min-height: 56
 /* a task whose time went by, not done: X */
 html:root body .task-check.is-miss { background: var(--danger); border-color: var(--danger); color: #fff; }
 html:root body .task-check.is-miss svg { color: #fff; stroke: #fff; }
+html:root body .task-mark.is-miss { background: var(--danger); border-color: var(--danger); color: #fff; }
