@@ -271,6 +271,16 @@ publicRoutes.post('/:token/message', async (req, res) => {
   await chatSend(l.user_id, 'parent', { body: b.body, linkId: l.id, name: l.name || '엄마' });
   res.json({ ok: true });
 });
+/* 자리, light and often (the page asks every few seconds while it is open) */
+publicRoutes.get('/:token/seat', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  const u = await getUser(l.user_id);
+  const settings = withDefaults(userSettings(u));
+  const today = todayKST(Number(settings.dayResetHour ?? 4));
+  const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await seatLog(l.user_id, start, start + 86400e3));
+});
 /* the parent page as its own app on the phone (name, icon, and the link it opens) */
 publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
   const token = String(req.params.token);

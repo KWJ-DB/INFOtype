@@ -4,6 +4,7 @@ import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, Li
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
+import { isMeal, withMeals } from '../lib/meals';
 import { useAppIdentity } from '../lib/appIdentity';
 import { useAskPermissions } from '../lib/askPermissions';
 import { Chat, type ChatMessage } from '../components/Chat';
@@ -12,7 +13,7 @@ type Row = { title: string; start: string | null; end: string | null; minutes: n
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
-type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; left?: string; came?: string; reason: string; note: string; error?: string };
+type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number }[]; left?: string; came?: string; reason: string; note: string; error?: string };
 const PSTAT: Record<Period['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '자율' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
@@ -53,9 +54,11 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
-  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 60_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
+  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 20_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
+  // 자리 is asked for every few seconds while its tab is open (the rest of the page every 20 seconds)
+  const seatLive = useQuery({ queryKey: ['parent-seat', token], queryFn: () => call<NonNullable<View['seat']>>(`/api/parent-view/${token}/seat`), refetchInterval: 4000, enabled: tab === 'seat' });
   const strip = useRef<HTMLElement>(null);
   const [push, setPush] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -184,12 +187,14 @@ export default function Parent({ token }: { token: string }) {
             <h2><DoorOpen /> 독서실</h2>
             {day.managed[0]?.error ? <p className="pv-none small">불러오지 못했어요 · {day.managed[0].error}</p> : null}
             <ul className="tm-periods pv-cafe">
-              {day.managed.filter((p) => !p.error).map((p) => (
-                <li key={p.n} className={`is-${p.status}`}>
+              {withMeals(day.managed.filter((p) => !p.error)).map((p) => isMeal(p) ? (
+                <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}–{p.end}</span></li>
+              ) : (
+                <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
                   <b>{p.n}교시</b>
                   <span className="num">{p.start}–{p.end}</span>
                   <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? `중간 퇴실 ${p.left}` : p.status === 'missed' && p.came ? `늦게 옴 ${p.came}` : PSTAT[p.status]}</em>
-                  {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{x.kind === 'in' ? '입실' : '퇴실'}</b><span className="num">{x.at}</span></i>)}
+                  {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' || x.kind === 'back' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{MOVE[x.kind]}</b><span className="num">{x.at}{x.kind === 'outing' && x.minutes ? ` · ${x.minutes}분` : ''}</span></i>)}
                 </li>
               ))}
             </ul>
@@ -209,7 +214,7 @@ export default function Parent({ token }: { token: string }) {
             <h2><Timer /> 관리 시간</h2>
             <ul className="pv-periods">
               {day.managed.filter((p) => !p.error && (p.status !== 'free' || p.cafe > 0 || p.studied > 0)).map((p) => (
-                <li key={p.n} className={`is-${p.status}`}>
+                <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
                   <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}–{p.end}</span></div>
                   <div className="pv-period__m">
                     {p.status === 'school' || p.status === 'away' ? <span>{p.note || '학교'}</span> : p.status === 'upcoming' || (p.status === 'free' && !p.studied && !p.cafe) ? null : <>
@@ -242,7 +247,7 @@ export default function Parent({ token }: { token: string }) {
 
       </>}
 
-      {tab === 'seat' && <SeatCard log={v.seat ?? []} token={token} />}
+      {tab === 'seat' && <SeatCard log={seatLive.data ?? v.seat ?? []} token={token} />}
       {tab === 'week' && <AcademyWeek days={v.days} today={v.today} recurring={v.recurring} />}
 
       {tab === 'plan' && <>
@@ -495,3 +500,4 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
   );
 }
 
+const MOVE = { in: '입실', out: '퇴실', outing: '외출', back: '복귀' } as const;

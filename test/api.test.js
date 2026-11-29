@@ -3132,17 +3132,20 @@ test('관리형 교시: going out in the middle of a ticked period (or coming la
   const me = (await c.get('/api/me')).data;
   const userId = me.user?.id ?? me.id;
   const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
-  await c.patch('/api/settings', { managed: { on: true, times, days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [5, 6]])) } });
+  await c.patch('/api/settings', { managed: { on: true, times, days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [5, 6, 7]])) } });
   const { managedDay } = await import('../server/lib/managed.js');
   const today = todayKST(Number(me.settings?.dayResetHour ?? 4));
   const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
-  // 5교시 13:00–13:50: out 13:30–13:38 (8 minutes away); 6교시 14:00–14:50: in at 14:12
-  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,30,1),(gen_random_uuid(),$1,$2,$5,$6,12,1),(gen_random_uuid(),$1,$2,$7,$8,40,1)`,
-    [userId, today, new Date(at(12, 55)), new Date(at(13, 30)), new Date(at(13, 38)), new Date(at(13, 52)), new Date(at(14, 12)), new Date(at(14, 55))]);
-  const day = await managedDay(userId, today, { now: at(15, 30) });
+  // 5교시 13:00–13:50: 외출 13:20–13:45 (25 minutes); 6교시 14:00–14:50: in at 14:12 (after leaving at 13:52, 20 min);
+  // 7교시 15:00–15:50: a short 외출 15:20–15:28 (8 minutes) does not break it
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,25,1),(gen_random_uuid(),$1,$2,$5,$6,7,1),(gen_random_uuid(),$1,$2,$7,$8,68,1),(gen_random_uuid(),$1,$2,$9,$10,30,1)`,
+    [userId, today, new Date(at(12, 55)), new Date(at(13, 20)), new Date(at(13, 45)), new Date(at(13, 52)), new Date(at(14, 12)), new Date(at(15, 20)), new Date(at(15, 28)), new Date(at(15, 58))]);
+  const day = await managedDay(userId, today, { now: at(16, 30) });
   const p5 = day.find((p) => p.n === 5), p6 = day.find((p) => p.n === 6);
   assert.equal(p5.status, 'missed');
-  assert.equal(p5.left, '13:30');
+  assert.equal(p5.left, '13:20');
+  assert.ok(p5.moves.some((m) => m.kind === 'outing' && m.at === '13:20'));
+  assert.equal(day.find((p) => p.n === 7).status, 'done');
   assert.equal(p6.status, 'missed');
   assert.equal(p6.came, '14:12');
 });

@@ -106,17 +106,29 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     for (let i = 0; i < times.length; i++) if (t >= at(date, minutesOf(times[i][0]))) k = i;
     return k + 1;
   };
-  /** @type {Record<number, { kind: 'in' | 'out', at: string }[]>} */
+  /** @type {Record<number, { kind: 'in' | 'out' | 'outing' | 'back', at: string, minutes?: number }[]>} */
   const moves = {};
-  // 입실: the first sign of being there (그린램프 or the kiosk seeing the face); 퇴실: only 그린램프's own count
-  for (const st of stays) {
-    if (st.a >= dayStart && st.a < dayEnd) (moves[slotOf(st.a)] ??= []).push({ kind: 'in', at: hmOf(st.a) });
+  // 독서실 lets the student step out (외출: 15 minutes, or up to 2 hours) and keeps the seat: going out and coming back
+  // within 2 hours is 외출 → 복귀; otherwise 퇴실 and the next 입실. 퇴실/외출 come only from 그린램프's own count;
+  // 입실 is the first sign of being there (그린램프 or the kiosk seeing the face).
+  const ends = visits.map((v) => new Date(v.left_at).getTime()).filter((t) => t <= now).sort((x, y) => x - y);
+  const starts = stays.map((st) => st.a);
+  /** @type {Map<number, number>} return time of each outing, by its start */
+  const outings = new Map();
+  for (const b of ends) {
+    const back = starts.find((a) => a > b - 60_000 && a - b <= 2 * 3600e3);
+    // back within 5 minutes is one stay (the count's own gap): nothing to show
+    if (back != null && back - b <= 5 * 60_000) continue;
+    if (back == null) {
+      if (b >= dayStart && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
+      continue;
+    }
+    outings.set(b, back);
+    if (b >= dayStart && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'outing', at: hmOf(b), minutes: Math.round((back - b) / 60_000) });
   }
-  for (const v of visits) {
-    const b = new Date(v.left_at).getTime();
-    // a visit followed within 5 minutes by the next one is one stay (no 퇴실 in between)
-    const next = visits.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000 && w !== v; });
-    if (!next && b >= dayStart && b < dayEnd && b <= now) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
+  const backs = new Set(outings.values());
+  for (const st of stays) {
+    if (st.a >= dayStart && st.a < dayEnd) (moves[slotOf(st.a)] ??= []).push({ kind: backs.has(st.a) ? 'back' : 'in', at: hmOf(st.a) });
   }
   for (const k of Object.keys(moves)) moves[Number(k)].sort((x, y) => x.at.localeCompare(y.at));
   const out = [];
@@ -142,10 +154,16 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // a ticked period is spent there whole: no going out in it (only in the breaks), no coming late.
     // A few minutes are allowed for the count (그린램프 is looked at once a minute).
     const edge = 3 * 60_000;
-    const out1 = visits.map((v) => new Date(v.left_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now);
-    const in1 = visits.map((v) => new Date(v.entered_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now);
+    // going out inside a ticked period breaks it, unless it is a short 외출 (back within 15 minutes)
+    const out1 = visits.map((v) => new Date(v.left_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
+      && !(outings.has(t) && /** @type {number} */ (outings.get(t)) - t <= 15 * 60_000));
+    const in1 = visits.map((v) => new Date(v.entered_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
+      && ![...outings].some(([o, back]) => back - o <= 15 * 60_000 && Math.abs(back - t) < 60_000));
     const broke = { ...(out1 ? { left: hmOf(out1) } : {}), ...(in1 ? { came: hmOf(in1) } : {}) };
-    if (!out1 && !in1 && present >= p.e - p.s - 3) { out.push({ ...base, status: 'done' }); continue; }
+    // minutes of short 외출 inside the period count as being there
+    let short = 0;
+    for (const [o, back] of outings) if (back - o <= 15 * 60_000) short += Math.max(0, Math.min(back, e) - Math.max(o, s)) / 60_000;
+    if (!out1 && !in1 && present + Math.round(short) >= p.e - p.s - 3) { out.push({ ...base, status: 'done' }); continue; }
     if (now < e + GRACE * 60_000) { out.push({ ...base, ...broke, status: 'now' }); continue; }
     if (out1 || in1) { out.push({ ...base, ...broke, status: 'missed' }); continue; }
     const later = visits.some((v) => new Date(v.left_at).getTime() > e) || sessions.some((v) => new Date(v.started_at).getTime() >= e);

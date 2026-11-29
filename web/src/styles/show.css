@@ -4419,3 +4419,11 @@ html body .tm-periods li > em { order: 5; margin-left: auto; font-size: 14.5px; 
 html body .tm-periods li > .tm-move { order: 4; display: inline-flex !important; margin-top: 0; padding: 3px 9px 3px 7px !important; border-radius: 999px !important; font-size: 12.5px; }
 html body .tm-periods li > .tm-move b, html body .tm-periods li > .tm-move span { display: inline !important; grid-column: auto; font-size: inherit !important; font-weight: 700; color: inherit; }
 html body .tm-periods li > .tm-move svg { display: block !important; }
+html body .tm-periods li.is-meal { background: transparent !important; box-shadow: none !important; border: 1.5px dashed var(--line) !important; padding: 7px 14px !important; }
+html body .tm-periods li.is-meal > b { color: var(--muted); font-size: 14px; }
+html body .tm-periods li.is-meal > span { font-size: 13px; }
+html body .tm-move.is-back { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+html body .tm-move.is-outing { background: transparent; color: #c2410c; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #ea580c 55%, transparent); }
+/* 자율 period spent at 독서실: a light blue, like 독서실 있음 */
+html body .tm-periods li.is-free.has-present { background: color-mix(in srgb, var(--blue) 8%, transparent) !important; box-shadow: none !important; border-color: transparent !important; }
+html body .tm-periods li.is-free.has-present > em { color: var(--blue); }
