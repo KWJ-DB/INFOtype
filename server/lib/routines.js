@@ -15,7 +15,7 @@ const busy = new Set();
  * Safe to call often: each (routine, day) is made once, even when called twice at the same moment.
  */
 /** How long a 반복 숙제 takes that day: the book's own time, else that weekday's, else the usual. */
-export const routineMinutes = (/** @type {any} */ r, /** @type {number} */ wd, /** @type {string | undefined} */ bookId) =>
+export const routineMinutes = (/** @type {any} */ r, /** @type {number} */ wd, /** @type {string | undefined} */ bookId = undefined) =>
   (bookId && Number(r.book_minutes?.[bookId])) || Number(r.day_minutes?.[wd] ?? r.day_minutes?.[String(wd)]) || Number(r.duration_minutes) || 30;
 /** When it starts that day, if the student set it (else it goes into free time). */
 export const routineStart = (/** @type {any} */ r, /** @type {number} */ wd) => r.start_times?.[wd] ?? r.start_times?.[String(wd)] ?? r.start_time ?? null;
@@ -43,25 +43,30 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
         await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
-        // One task per book (none tied: one plain task). A book that already has its task that day is skipped.
+        // One task per book and per named homework (none: one plain task). One that already has its task that day is skipped.
         const books = (r.material_ids || []).length
           ? await many('SELECT id, title FROM materials WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, r.material_ids])
-          : [null];
-        for (const b of books) {
-          const materialKey = b?.id ?? '';
+          : [];
+        const items = Array.isArray(r.items) ? r.items.filter((/** @type {any} */ x) => x && x.id && x.title) : [];
+        /** @type {{ book: any, item: any }[]} */
+        const parts = [...books.map((b) => ({ book: b, item: null })), ...items.map((/** @type {any} */ it) => ({ book: null, item: it }))];
+        if (!parts.length) parts.push({ book: null, item: null });
+        for (const { book: b, item } of parts) {
+          const materialKey = item ? `item:${item.id}` : b?.id ?? '';
           if (await one('SELECT 1 FROM routine_task_skips WHERE routine_id=$1 AND due_date=$2 AND material_key=$3', [r.id, date, materialKey])) continue;
-          if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid', [userId, r.id, date, b?.id ?? null])) continue;
+          if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date=$3 AND material_id IS NOT DISTINCT FROM $4::uuid AND routine_item IS NOT DISTINCT FROM $5', [userId, r.id, date, b?.id ?? null, item?.id ?? null])) continue;
           const id = uuid();
           await exec(
-            `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,created_at,updated_at)
-             VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,now(),now())`,
-            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, routineMinutes(r, wd, b?.id), r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null, books.length > 1 ? null : routineStart(r, wd)],
+            `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,routine_item,created_at,updated_at)
+             VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,$11,now(),now())`,
+            [id, userId, b ? `${r.title} · ${b.title}` : item ? `${r.title} · ${item.title}` : r.title, date, item ? Number(item.minutes) || routineMinutes(r, wd) : routineMinutes(r, wd, b?.id), r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null, parts.length > 1 ? null : routineStart(r, wd), item?.id ?? null],
           );
           made.push(id);
         }
       }
     }
     await foldVocabHomework(userId, today);
+    await linkItemOrder(userId, today);
     await linkRoutineOrder(userId, today);
     if (made.length) {
       const { autoPlaceTasks } = await import('../routes/tasks.js');
@@ -74,6 +79,34 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
 }
 
 /** A 반복 숙제 that comes after others: each of its days waits for their tasks of the same day. */
+/**
+ * The order inside one 학원's homework: a named homework can come after another one (먼저 할 숙제), be done first,
+ * or be done last (after every other homework of that 학원 that day).
+ */
+async function linkItemOrder(/** @type {string} */ userId, /** @type {string} */ today) {
+  const routines = await many(`SELECT id, items FROM task_routines WHERE user_id=$1 AND jsonb_array_length(items) > 0`, [userId]);
+  for (const r of routines) {
+    const items = /** @type {any[]} */ (r.items);
+    if (!items.some((x) => x.after || x.pos)) continue;
+    const tasks = await many(`SELECT id, due_date::text AS d, routine_item, completed FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date >= $3::date`, [userId, r.id, today]);
+    const byDay = new Map();
+    for (const t of tasks) byDay.set(t.d, [...(byDay.get(t.d) ?? []), t]);
+    for (const list of byDay.values()) {
+      const itemOf = (/** @type {any} */ t) => items.find((x) => x.id === t.routine_item);
+      for (const t of list) {
+        if (t.completed) continue;
+        const it = itemOf(t);
+        /** @type {Set<string>} */
+        const need = new Set();
+        if (it?.after) for (const p of list) if (p.routine_item === it.after) need.add(p.id);
+        if (it?.pos === 'last') for (const p of list) if (p.id !== t.id && itemOf(p)?.pos !== 'last') need.add(p.id);
+        if (it?.pos !== 'first') for (const p of list) if (p.id !== t.id && itemOf(p)?.pos === 'first' && it?.pos !== 'first') need.add(p.id);
+        await exec(`UPDATE tasks SET after_ids=$2::uuid[], updated_at=now() WHERE id=$1 AND after_ids IS DISTINCT FROM $2::uuid[]`, [t.id, [...need]]);
+      }
+    }
+  }
+}
+
 async function linkRoutineOrder(/** @type {string} */ userId, /** @type {string} */ today) {
   await exec(`UPDATE tasks t SET after_ids = sub.ids FROM (
       SELECT t2.id, array_agg(DISTINCT p.id) AS ids FROM tasks t2

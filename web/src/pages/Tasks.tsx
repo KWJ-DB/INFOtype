@@ -143,7 +143,8 @@ export default function Tasks() {
   );
 }
 
-type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; books?: { id: string; title: string }[]; book_minutes?: Record<string, number>; start_time?: string | null; start_times?: Record<string, string>; day_minutes?: Record<string, number>; vocab_book_id?: string | null; after_routine_ids?: string[] };
+type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; books?: { id: string; title: string }[]; book_minutes?: Record<string, number>; start_time?: string | null; start_times?: Record<string, string>; day_minutes?: Record<string, number>; items?: RItem[]; vocab_book_id?: string | null; after_routine_ids?: string[] };
+type RItem = { id: string; title: string; minutes: number; after?: string | null; pos?: 'first' | 'last' | null };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 반복 숙제: the same homework on fixed weekdays. Each day's task is made a week ahead and placed into that day's free time. */
@@ -161,6 +162,7 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
   const [minutes, setMinutes] = useState(30);
   const [startAt, setStartAt] = useState('');
   const [timesFor, setTimesFor] = useState<string | null>(null);
+  const [itemsFor, setItemsFor] = useState<string | null>(null);
   const toggle = (d: number) => setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]));
   return (
     <Dialog title="반복 숙제" onClose={onClose}>
@@ -194,7 +196,8 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
               <div key={r.id} className="list-row">
                 <Repeat size={16} />
                 <div className="grow"><div className="title">{r.title}</div><div className="meta">매주 {[1, 2, 3, 4, 5, 6, 0].filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('·')} · {r.duration_minutes}분 · {r.start_time ? `${r.start_time} 시작` : '빈 시간에'}</div>
-                  <button type="button" className="routine-books" onClick={() => setTimesFor(timesFor === r.id ? null : r.id)}>시간 설정</button>
+                  <button type="button" className="routine-books" onClick={() => { setItemsFor(itemsFor === r.id ? null : r.id); setTimesFor(null); }}>{r.items?.length ? `숙제 ${r.items.length}개` : '숙제 추가'}</button>
+                  <button type="button" className="routine-books" onClick={() => { setTimesFor(timesFor === r.id ? null : r.id); setItemsFor(null); }}>시간 설정</button>
                   {!r.vocab_book_id && <button type="button" className="routine-books" onClick={() => setBooksFor(booksFor === r.id ? null : r.id)}>{r.material_titles?.length ? r.material_titles.join(', ') : '책 연결'}</button>}
                   {(data?.length ?? 0) > 1 && (
                     <select className="routine-after" aria-label={`${r.title} 먼저 할 숙제`} value={r.after_routine_ids?.[0] ?? ''}
@@ -218,6 +221,7 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
                 </div>
                 <button className="icon-btn sm" aria-label="삭제" onClick={async () => { if (await run(() => del(`/api/tasks/routines/${r.id}`), '삭제했어요. 앞으로의 숙제도 같이 지웠어요.')) { refetch(); invalidate(); } }}><Trash2 /></button>
                 {timesFor === r.id && <RoutineTimes r={r} onSaved={() => { refetch(); invalidate(); }} />}
+                {itemsFor === r.id && <RoutineItems r={r} onSaved={() => { refetch(); invalidate(); }} />}
               </div>
             ))}
           </div>
@@ -318,6 +322,47 @@ function RoutineTimes({ r, onSaved }: { r: Routine; onSaved: () => void }) {
           </div>
         );
       })}
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()}>저장</button>
+    </div>
+  );
+}
+
+/** Homeworks by name inside one 학원's repeating homework: each its own time, and their order (after one, first, last). */
+function RoutineItems({ r, onSaved }: { r: Routine; onSaved: () => void }) {
+  const run = useAction();
+  const [items, setItems] = useState<RItem[]>(r.items ?? []);
+  const [name, setName] = useState('');
+  const [mins, setMins] = useState(30);
+  const upd = (id: string, patchIt: Partial<RItem>) => setItems((l) => l.map((x) => (x.id === id ? { ...x, ...patchIt } : x)));
+  const add = () => { if (!name.trim()) return; setItems((l) => [...l, { id: Math.random().toString(36).slice(2, 10), title: name.trim(), minutes: mins }]); setName(''); };
+  const order = (x: RItem) => (x.pos === 'first' ? 'first' : x.pos === 'last' ? 'last' : x.after ? `after:${x.after}` : '');
+  async function save() {
+    const clean = items.map((x) => ({ ...x, after: x.after && items.some((y) => y.id === x.after) ? x.after : null }));
+    if (await run(() => patch(`/api/tasks/routines/${r.id}`, { items: clean }), '숙제를 저장했어요.')) onSaved();
+  }
+  return (
+    <div className="routine-times-edit routine-items">
+      {items.map((x) => (
+        <div key={x.id} className="ri-row">
+          <input className="input" value={x.title} onChange={(e) => upd(x.id, { title: e.target.value })} maxLength={60} aria-label="숙제 이름" />
+          <DurationInput value={x.minutes} onChange={(m) => upd(x.id, { minutes: m })} />
+          <select className="select" value={order(x)} aria-label={`${x.title} 순서`} onChange={(e) => {
+            const v = e.target.value;
+            upd(x.id, v === 'first' ? { pos: 'first', after: null } : v === 'last' ? { pos: 'last', after: null } : v.startsWith('after:') ? { pos: null, after: v.slice(6) } : { pos: null, after: null });
+          }}>
+            <option value="">순서 없음</option>
+            <option value="first">맨 먼저</option>
+            <option value="last">맨 마지막</option>
+            {items.filter((y) => y.id !== x.id && y.after !== x.id).map((y) => <option key={y.id} value={`after:${y.id}`}>{y.title} 다음에</option>)}
+          </select>
+          <button type="button" className="icon-btn sm" aria-label={`${x.title} 빼기`} onClick={() => setItems((l) => l.filter((y) => y.id !== x.id).map((y) => (y.after === x.id ? { ...y, after: null } : y)))}><Trash2 /></button>
+        </div>
+      ))}
+      <form className="ri-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="숙제 이름" maxLength={60} aria-label="새 숙제 이름" />
+        <DurationInput value={mins} onChange={setMins} />
+        <button className="btn" disabled={!name.trim()}><Plus size={16} /> 추가</button>
+      </form>
       <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()}>저장</button>
     </div>
   );

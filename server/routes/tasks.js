@@ -202,7 +202,7 @@ router.patch('/:id', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   const userId = req.session.userId;
-  const task = await one('SELECT id, routine_id, due_date::text AS due_date, material_id FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
+  const task = await one('SELECT id, routine_id, due_date::text AS due_date, material_id, routine_item FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
   if (!task) throw notFound('할 일을 찾을 수 없어요.');
   if (task.routine_id) {
     // A deliberate deletion is different from an interrupted generation:
@@ -210,7 +210,7 @@ router.delete('/:id', async (req, res) => {
     await exec(
       `INSERT INTO routine_task_skips(routine_id, due_date, material_key)
        VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
-      [task.routine_id, task.due_date, task.material_id ?? ''],
+      [task.routine_id, task.due_date, task.routine_item ? `item:${task.routine_item}` : task.material_id ?? ''],
     );
   }
   await exec('DELETE FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, userId]);
@@ -231,7 +231,7 @@ const routineSchema = z.object({
 });
 
 router.get('/routines', async (req, res) => {
-  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids, r.book_minutes, r.start_time, r.start_times, r.day_minutes,
+  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids, r.book_minutes, r.start_time, r.start_times, r.day_minutes, r.items,
       COALESCE((SELECT json_agg(json_build_object('id', m.id, 'title', m.title) ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '[]') AS books,
       COALESCE((SELECT array_agg(m.title ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '{}') AS material_titles
     FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
@@ -271,8 +271,24 @@ router.patch('/routines/:id', async (req, res) => {
   const b = parse(z.object({
     material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional(),
     title: zText(120).optional(), duration_minutes: zInt(5, 600).optional(), start_time: hm.nullable().optional(),
+    items: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{4,40}$/i), title: zText(60).min(1, '숙제 이름을 적어 주세요.'), minutes: zInt(5, 600), after: z.string().nullable().optional(), pos: z.enum(['first', 'last']).nullable().optional() })).max(15).optional(),
     start_times: z.record(z.string().regex(/^[0-6]$/), hm).optional(), day_minutes: z.record(z.string().regex(/^[0-6]$/), zInt(5, 600)).optional(),
   }), req.body);
+  // homeworks by name inside one 반복 숙제 (학원 숙제 여러 개): the coming days follow
+  if (b.items) {
+    const r = await one('UPDATE task_routines SET items=$3 WHERE id=$1 AND user_id=$2 RETURNING *', [req.params.id, userId, JSON.stringify(b.items)]);
+    if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
+    const keep = b.items.map((x) => x.id);
+    await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT NULL AND NOT (routine_item = ANY($3::text[])) AND NOT completed AND due_date >= $4::date`, [userId, r.id, keep, todayKST()]);
+    for (const it of b.items) {
+      await exec(`UPDATE tasks SET title=$4, duration_minutes=$5, updated_at=now() WHERE user_id=$1 AND routine_id=$2 AND routine_item=$3 AND NOT completed AND due_date >= $6::date`, [userId, r.id, it.id, `${r.title} · ${it.title}`, it.minutes, todayKST()]);
+    }
+    // the plain task of the day (no books, no named homework) gives way to the named ones
+    if (b.items.length && !(r.material_ids ?? []).length) await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NULL AND material_id IS NULL AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
+    const { ensureRoutineTasks } = await import('../lib/routines.js');
+    await ensureRoutineTasks(userId);
+    if (b.title === undefined && b.duration_minutes === undefined && b.start_time === undefined && !b.start_times && !b.day_minutes && !b.book_minutes && b.material_ids === undefined && !b.after_routine_ids) return res.json(r);
+  }
   // the times of a 반복 숙제 (how long, when; per weekday): the coming days follow
   if (b.title !== undefined || b.duration_minutes !== undefined || b.start_time !== undefined || b.start_times || b.day_minutes) {
     const r = await one(`UPDATE task_routines SET title=COALESCE($3, title), duration_minutes=COALESCE($4, duration_minutes),
@@ -281,13 +297,13 @@ router.patch('/routines/:id', async (req, res) => {
     [req.params.id, userId, b.title?.trim() || null, b.duration_minutes ?? null, b.start_time !== undefined, b.start_time ?? null, b.start_times ? JSON.stringify(b.start_times) : null, b.day_minutes ? JSON.stringify(b.day_minutes) : null]);
     if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
     const { routineMinutes, routineStart } = await import('../lib/routines.js');
-    const open = await many(`SELECT id, due_date::text AS d, material_id FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
+    const open = await many(`SELECT id, due_date::text AS d, material_id, routine_item FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
     const perDay = new Map();
     for (const t of open) perDay.set(t.d, (perDay.get(t.d) ?? 0) + 1);
     for (const t of open) {
       const wd = new Date(`${t.d}T12:00:00Z`).getUTCDay();
       await exec(`UPDATE tasks SET duration_minutes=$2, start_time=$3, title=CASE WHEN $4::text IS NULL THEN title ELSE regexp_replace(title, '^[^·]*', $4 || ' ') END, updated_at=now() WHERE id=$1`,
-        [t.id, routineMinutes(r, wd, t.material_id ?? undefined), perDay.get(t.d) > 1 ? null : routineStart(r, wd), b.title?.trim() && b.title.trim() !== '' ? b.title.trim() : null]);
+        [t.id, t.routine_item ? (Number((r.items ?? []).find((/** @type {any} */ x) => x.id === t.routine_item)?.minutes) || routineMinutes(r, wd)) : routineMinutes(r, wd, t.material_id ?? undefined), perDay.get(t.d) > 1 ? null : routineStart(r, wd), b.title?.trim() && b.title.trim() !== '' ? b.title.trim() : null]);
     }
     if (!b.book_minutes && b.material_ids === undefined && b.material_id === undefined && !b.after_routine_ids) return res.json(r);
   }

@@ -4182,3 +4182,12 @@ html body .list-row:has(> .routine-times-edit), html body .list-row:has(.routine
 html body .list-row:has(.routine-books) > svg { margin-top: 3px; }
 html body .list-row .routine-books { display: inline-flex !important; width: auto !important; margin: 8px 14px 0 0 !important; padding: 0 !important; }
 .rt-row + .rt-row { padding-top: 8px; border-top: 1px solid var(--line); }
+
+.ri-row, .ri-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name del" "dur dur" "ord ord"; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.ri-row > input { grid-area: name; } .ri-row > .dur-input { grid-area: dur; } .ri-row > select { grid-area: ord; } .ri-row > .icon-btn { grid-area: del; align-self: center; }
+.ri-add { grid-template-areas: "name name" "dur add"; border-bottom: 0; }
+.ri-add > input { grid-area: name; } .ri-add > .dur-input { grid-area: dur; } .ri-add > .btn { grid-area: add; }
+@media (min-width: 620px) {
+  .ri-row { grid-template-columns: minmax(0, 1.3fr) 190px minmax(0, 1fr) auto; grid-template-areas: "name dur ord del"; }
+  .ri-add { grid-template-columns: minmax(0, 1.3fr) 190px auto; grid-template-areas: "name dur add"; }
+}

@@ -2948,3 +2948,32 @@ test('반복 숙제: the student sets its times in detail (length, start time, p
   const row = (await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id);
   assert.equal(row.day_minutes[mon], 75);
 });
+
+test('반복 숙제: homeworks by name (not books) inside one 학원 homework, each with its own time', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = (await c.post('/api/tasks/routines', { title: '손샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 40 })).data;
+  assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'a1b2', title: '오답노트', minutes: 30 }, { id: 'c3d4', title: '프린트', minutes: 70 }] })).status, 200);
+  let tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
+  const today = todayKST();
+  const day = tasks.filter((t) => t.due_date === today);
+  assert.deepEqual(day.map((t) => [t.title, t.duration_minutes]).sort(), [['손샘 · 오답노트', 30], ['손샘 · 프린트', 70]]);
+  // rename one, drop the other
+  await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'a1b2', title: '오답노트 2회', minutes: 45 }] });
+  tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date === today);
+  assert.deepEqual(tasks.map((t) => [t.title, t.duration_minutes]), [['손샘 · 오답노트 2회', 45]]);
+  assert.equal((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).items.length, 1);
+});
+
+test('반복 숙제: order between the homeworks of one 학원 (one after another, one last)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = (await c.post('/api/tasks/routines', { title: '손샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 40 })).data;
+  await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'aaaa', title: '개념', minutes: 30 }, { id: 'bbbb', title: '문제', minutes: 30, after: 'aaaa' }, { id: 'cccc', title: '오답', minutes: 20, pos: 'last' }] });
+  const today = todayKST();
+  const day = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && t.due_date === today);
+  const by = Object.fromEntries(day.map((t) => [t.title.split(' · ')[1], t]));
+  assert.deepEqual(by['문제'].after_ids, [by['개념'].id]);
+  assert.deepEqual([...by['오답'].after_ids].sort(), [by['개념'].id, by['문제'].id].sort());
+  assert.deepEqual(by['개념'].after_ids, []);
+});
