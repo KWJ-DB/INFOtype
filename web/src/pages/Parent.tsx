@@ -51,7 +51,6 @@ export default function Parent({ token }: { token: string }) {
   const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 60_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
-  const [past, setPast] = useState(false);
   const strip = useRef<HTMLElement>(null);
   const [push, setPush] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -148,7 +147,7 @@ export default function Parent({ token }: { token: string }) {
       )}
 
       <div className="pv-seg" role="tablist">
-        {([['day', '할 일'], ['time', '시간표'], ['week', '일주일'], ['plan', '계획'], ['chat', '채팅']] as const).map(([k, l]) => (
+        {([['day', '할 일'], ['time', '시간표'], ['week', '학원'], ['plan', '계획'], ['chat', '채팅']] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -237,20 +236,7 @@ export default function Parent({ token }: { token: string }) {
 
       </>}
 
-      {tab === 'week' && <>
-        <div className="pv-seg pv-seg--sm" role="tablist">
-          <button role="tab" aria-selected={!past} className={!past ? 'is-on' : ''} onClick={() => setPast(false)}>앞으로 7일</button>
-          <button role="tab" aria-selected={past} className={past ? 'is-on' : ''} onClick={() => setPast(true)}>지난 7일</button>
-        </div>
-        {past && (
-          <section className="pv-card">
-            <h2><Clock /> 공부 시간</h2>
-            <Bars days={v.days.filter((d) => d.date <= v.today).slice(-7)} today={v.today} />
-          </section>
-        )}
-        <WeekAgenda days={past ? v.days.filter((d) => d.date <= v.today).slice(-7).reverse() : v.days.filter((d) => d.date >= v.today).slice(0, 7)} today={v.today} />
-        {v.managed && <ManagedGrid m={v.managed} />}
-      </>}
+      {tab === 'week' && <AcademyWeek days={v.days} today={v.today} recurring={v.recurring} />}
 
       {tab === 'plan' && <>
         {v.approver && (
@@ -331,46 +317,7 @@ export default function Parent({ token }: { token: string }) {
   );
 }
 
-function Bars({ days, today }: { days: Day[]; today: string }) {
-  const max = Math.max(60, ...days.map((d) => d.studied));
-  const total = days.reduce((a, d) => a + d.studied, 0);
-  return (
-    <div className="pv-bars-wrap">
-      <div className="pv-bars">
-        {days.map((d) => {
-          const l = dayLabel(d.date, today);
-          return (
-            <div key={d.date} className={d.date === today ? 'is-today' : ''}>
-              <span className="num">{d.studied ? (d.studied >= 60 ? `${Math.round(d.studied / 6) / 10}h` : `${d.studied}m`) : ''}</span>
-              <i style={{ height: `${Math.max(2, (d.studied / max) * 100)}%` }} />
-              <small>{l.top}</small>
-            </div>
-          );
-        })}
-      </div>
-      <p className="small muted num">합계 {dur(total)} · 하루 평균 {dur(Math.round(total / Math.max(1, days.length)))}</p>
-    </div>
-  );
-}
 
-function ManagedGrid({ m }: { m: NonNullable<View['managed']> }) {
-  return (
-    <section className="pv-card">
-      <h2>관리형 시간표</h2>
-      <table className="pv-mg">
-        <thead><tr><th />{WEEK.map((wd) => <th key={wd} className={wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : ''}>{WD[wd]}</th>)}</tr></thead>
-        <tbody>
-          {m.times.map(([s], i) => (
-            <tr key={i}>
-              <th><b className="num">{i + 1}</b><span className="num">{s}</span></th>
-              {WEEK.map((wd) => <td key={wd}><i className={(m.days[String(wd)] ?? []).includes(i + 1) ? 'is-on' : ''} /></td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
 
 function Dur({ m }: { m: number }) {
   if (m < 60) return <>{m}<small>분</small></>;
@@ -412,25 +359,6 @@ function Agenda({ day, today }: { day: Day; today: string }) {
     </>
   );
 }
-function WeekAgenda({ days, today }: { days: Day[]; today: string }) {
-  return (
-    <div className="pv-week2">
-      {days.map((d) => {
-        const l = dayLabel(d.date, today);
-        const mg = d.managed.filter((p) => !p.error && p.status !== 'free' && p.status !== 'school' && p.status !== 'away');
-        const bad = mg.filter((p) => p.status === 'missed').length;
-        return (
-          <section key={d.date} className={`pv-card pv-wday${d.date === today ? ' is-today' : ''}`}>
-            <h2><span className="pv-wday__d">{l.top === '오늘' ? '오늘' : l.top}</span><span className="num pv-wday__n">{l.num}</span>
-              {mg.length > 0 && <span className={`pv-wday__mg${bad ? ' is-x' : ''}`}>독서실 {mg.map((p) => p.n).join('·')}교시{bad ? ` · 없음 ${bad}` : ''}</span>}
-            </h2>
-            <Agenda day={d} today={today} />
-          </section>
-        );
-      })}
-    </div>
-  );
-}
 
 const TSTAT: Record<Row['status'], string> = { done: '완료', missed: '안 함', late: '늦게 완료', open: '예정' };
 /** The day's tasks, one per line, with whether each was done at its time. */
@@ -457,6 +385,40 @@ function TaskList({ day, today }: { day: Day; today: string }) {
           })}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** 주간 학원 일정: the coming seven days, each day's 학원 classes with their times (휴강 left out, changes marked). */
+function AcademyWeek({ days, today, recurring }: { days: Day[]; today: string; recurring: View['recurring'] }) {
+  // the coming seven days, from today
+  const week = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(`${today}T00:00:00Z`) + i * 864e5).toISOString().slice(0, 10));
+  return (
+    <section className="pv-card">
+      <h2><CalendarDays /> 일주일 학원</h2>
+      <ul className="pv-acad">
+        {week.map((date) => {
+          const d = days.find((x) => x.date === date);
+          const w = new Date(`${date}T00:00:00Z`).getUTCDay();
+          // a day outside what the page holds falls back to the weekly plan
+          const list = d
+            ? d.schedule.filter((b) => b.group === 'academy' && !b.meal).map((b) => ({ start: b.start, end: b.end, title: b.title, changed: b.changed }))
+            : recurring.filter((r) => r.weekday === w && r.category === '학원').map((r) => ({ start: r.start.slice(0, 5), end: r.end.slice(0, 5), title: r.title, changed: false }));
+          return (
+            <li key={date} className={date === today ? 'is-today' : undefined}>
+              <div className="pv-acad__d"><b>{WD[w]}</b><span className="num">{Number(date.slice(5, 7))}/{Number(date.slice(8, 10))}</span></div>
+              <div className="pv-acad__l">
+                {list.length ? list.map((c, i) => (
+                  <div key={i} className={`pv-acad__c${c.changed ? ' is-changed' : ''}`}>
+                    <span className="num">{c.start}–{c.end}</span>
+                    <b>{c.title}</b>
+                  </div>
+                )) : <span className="pv-acad__none">없음</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
