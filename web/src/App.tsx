@@ -206,7 +206,7 @@ export function App() {
   }, [refetch]);
 
   useEffect(() => {
-    const onOut = () => qc.setQueryData(['me'], null);
+    const onOut = () => { try { localStorage.removeItem('infotype.me-last'); } catch { /* storage off */ } qc.setQueryData(['me'], null); };
     window.addEventListener('infotype:signed-out', onOut);
     return () => window.removeEventListener('infotype:signed-out', onOut);
   }, [qc]);

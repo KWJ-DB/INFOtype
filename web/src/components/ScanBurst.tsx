@@ -1,4 +1,4 @@
-import { pauseQuietUntil } from '../pages/materials-common';
+import { pauseQuiet } from '../lib/pauseQuiet';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { get, put } from '../lib/api';
@@ -141,7 +141,7 @@ export function ScanBurstHost({ token }: { token?: string } = {}) {
       es.onmessage = (m) => {
         let d: { type?: string; event?: { event_key: string; title: string; kind: AnimationKind; id?: number }; active?: unknown };
         try { d = JSON.parse(m.data); } catch { return; }
-        if (d.type === 'active' && Date.now() > pauseQuietUntil) qc.setQueryData(['material-active'], d.active ?? null);
+        if (d.type === 'active' && Date.now() > pauseQuiet.until) qc.setQueryData(['material-active'], d.active ?? null);
         if (d.type === 'animation' && d.event) {
           if (d.event.id) cursor = Math.max(cursor, d.event.id);
           if ((d.event.kind as string) !== 'pause') window.dispatchEvent(new CustomEvent('infotype:scan-burst', { detail: { title: d.event.title, kind: d.event.kind === 'pack' ? 'submit' : d.event.kind, event_key: d.event.event_key } }));

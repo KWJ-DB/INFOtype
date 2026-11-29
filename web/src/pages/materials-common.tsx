@@ -1,4 +1,5 @@
 import { BookOmr, type AnswerData } from '../components/BookOmr';
+import { pauseQuiet } from '../lib/pauseQuiet';
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -260,7 +261,6 @@ export function elapsedSec(a: { started_at: string; paused_at?: string | null; p
 /** Pause / resume shown at once on this device, then saved (other devices follow within a moment). */
 let pauseSeq = 0;
 /** Live pushes of the sitting are ignored this long after a tap, so an echo of an earlier tap cannot flip it back. */
-export let pauseQuietUntil = 0;
 /**
  * Pause or resume at once: the screen flips on the tap, a poll already on its way cannot flip it back,
  * and with quick taps only the answer to the last one is applied.
@@ -291,7 +291,7 @@ export async function pollActive<T>(qc: QueryClient, fetcher: () => Promise<T>):
     if (r === null) { emptyStreak += 1; if (emptyStreak < 2) return cached; }
   }
   if (r) emptyStreak = 0;
-  return Date.now() < pauseQuietUntil ? (cached ?? r) : r;
+  return Date.now() < pauseQuiet.until ? (cached ?? r) : r;
 }
 
 export function togglePauseNow(qc: QueryClient, fallback: Active, send: (paused: boolean) => Promise<unknown>) {
@@ -304,7 +304,7 @@ export function setPauseNow(qc: QueryClient, fallback: Active, send: (paused: bo
   const cur = qc.getQueryData<Active | null>(['material-active']) ?? fallback;
   if (Boolean(cur.paused_at) === next) return;
   const mine = ++pauseSeq;
-  pauseQuietUntil = Date.now() + 2000;
+  pauseQuiet.until = Date.now() + 2000;
   void qc.cancelQueries({ queryKey: ['material-active'] });
   qc.setQueryData(['material-active'], pausedLocally(cur, next));
   navigator.vibrate?.(10);

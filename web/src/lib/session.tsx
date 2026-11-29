@@ -27,6 +27,13 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   return <Ctx.Provider value={{ me, settings: me.settings, refresh: () => qc.invalidateQueries({ queryKey: ['me'] }) }}>{children}</Ctx.Provider>;
 }
 
+const ME_KEY = 'infotype.me-last';
+function keepMe(me: Me | null) {
+  try { if (me) { const { csrfToken: _c, ...rest } = me as Me & { csrfToken?: string }; void _c; localStorage.setItem(ME_KEY, JSON.stringify(rest)); } else localStorage.removeItem(ME_KEY); } catch { /* storage off */ }
+}
+function lastMe(): Me | undefined {
+  try { const v = localStorage.getItem(ME_KEY); return v ? (JSON.parse(v) as Me) : undefined; } catch { return undefined; }
+}
 export function useMeQuery() {
   return useQuery({
     queryKey: ['me'],
@@ -36,21 +43,24 @@ export function useMeQuery() {
       (window as { __infotypeMe?: Promise<Response> }).__infotypeMe = undefined;
       if (early) {
         const r = await early.catch(() => null);
-        if (r?.status === 401) return null;
+        if (r?.status === 401) { keepMe(null); return null; }
         if (r?.ok) {
           const me = (await r.json().catch(() => null)) as Me | null;
-          if (me?.csrfToken) { setCsrf(me.csrfToken); return me; }
+          if (me?.csrfToken) { setCsrf(me.csrfToken); keepMe(me); return me; }
         }
       }
       try {
         const me = await get<Me>('/api/me');
         setCsrf(me.csrfToken);
+        keepMe(me);
         return me;
       } catch (error) {
-        if ((error as { status?: number }).status === 401) return null;
+        if ((error as { status?: number }).status === 401) { keepMe(null); return null; }
         throw error;
       }
     },
+    // the account last seen on this device shows the app at once; the real answer replaces it a moment later
+    placeholderData: () => lastMe(),
     staleTime: 60_000,
   });
 }
