@@ -55,7 +55,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * A task with `after_ids` (homework that needs other homework done first) goes after those: never on an earlier
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
- * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, after_ids?: string[] | null }[]} tasks
+ * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
  * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
@@ -163,10 +163,14 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     };
     let ok;
     if (task.only_on && task.move_by && !got.length) {
-      // 반복 숙제: whole on its own day, else whole on a later day up to the day before its 학원 class,
+      // 반복 숙제: whole on its own day, else whole on an earlier day (from its class) or a later one up to the day before the next class,
       // else in pieces (its own day first). 분량 나누기 (no move_by) stays on its day.
       const moveBy = /** @type {string} */ (task.move_by);
-      const other = dates.filter((d) => d > /** @type {string} */ (task.only_on) && d <= moveBy && (!opts.notBefore || d >= opts.notBefore) && (!first || d >= first.date));
+      const own = /** @type {string} */ (task.only_on);
+      const ok2 = (/** @type {string} */ d) => (!opts.notBefore || d >= opts.notBefore) && (!first || d >= first.date);
+      // ahead first (from the class that gave it), then later up to the day before the next class
+      const ahead = task.move_from ? dates.filter((d) => d < own && d >= /** @type {string} */ (task.move_from) && ok2(d)) : [];
+      const other = [...ahead, ...dates.filter((d) => d > own && d <= moveBy && ok2(d))];
       for (const d of [...days, ...other]) {
         const t = take(d, need, need, floor(d));
         if (t) { got.push({ date: d, ...t }); break; }

@@ -463,6 +463,11 @@ export async function autoPlaceTasks(userId, body) {
         if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_by = addDays(d, -1); break; }
       }
       if (t.move_by && t.move_by < t.only_on) t.move_by = null;
+      // and earlier, from the class that gave it (a full day's homework can be done ahead)
+      for (let i = 0; i <= 14; i++) {
+        const d = addDays(t.only_on, -i);
+        if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_from = d; break; }
+      }
     }
   }
   const { free, days, breaks } = await busyForRange(userId, from, to);

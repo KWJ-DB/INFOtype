@@ -9,6 +9,9 @@ test("반복 숙제 with no room on its day moves up to the day before its 학�
   assert.deepEqual(r.unplaced, []);
   assert.equal(r.placed.length, 1);
   assert.equal(r.placed[0].date, '2026-12-02');
+  // a full day: done ahead (from the class that gave it)
+  const ahead = autoPlace([{ id: 'd', due_date: '2026-12-03', duration_minutes: 60, only_on: '2026-12-02', move_from: '2026-12-01', move_by: '2026-12-02' }], /** @type {any} */ ({ '2026-12-01': [[1200, 1300]], '2026-12-02': [[600, 620]] }));
+  assert.equal(ahead.placed[0].date, '2026-12-01');
   // 분량 나누기 (no move_by) stays on its day
   const r3 = autoPlace([{ id: 'c', due_date: '2026-12-03', duration_minutes: 60, only_on: '2026-12-01' }], /** @type {any} */ (free));
   assert.ok(r3.placed.every((p) => p.date === '2026-12-01'));
