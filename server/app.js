@@ -25,6 +25,7 @@ import timetableShareRoutes from './routes/timetableShare.js';
 import assessmentRoutes from './routes/assessments.js';
 import gradeRoutes from './routes/grades.js';
 import memoRoutes from './routes/memos.js';
+import curriculumRoutes from './routes/curriculum.js';
 import vocabRoutes from './routes/vocab.js';
 import fileRoutes from './routes/files.js';
 import schoolRoutes from './routes/school.js';
@@ -177,6 +178,7 @@ export function createApp() {
   app.use('/api/assessments', assessmentRoutes);
   app.use('/api/gradebooks', gradeRoutes);
   app.use('/api/memos', memoRoutes);
+  app.use('/api', curriculumRoutes);
   app.use('/api/vocab', vocabRoutes);
   app.use('/api/files', fileRoutes);
   app.use('/api/school', schoolRoutes);

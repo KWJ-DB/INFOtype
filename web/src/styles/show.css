@@ -4629,3 +4629,54 @@ html body .kio-pop .kio-report__coach h3 { color: #9fb4ff !important; font-size:
 .kio-report__changes li { font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, .88); padding-left: 14px; border-left: 3px solid rgba(159, 180, 255, .7); word-break: keep-all; }
 .kio-report__changes li.is-moved { border-left-color: #ffb547; }
 .kio-report__changes li.is-missed { border-left-color: var(--danger, #e5484d); }
+/* 커리큘럼 */
+.cur-actions { display: flex; align-items: center; gap: 10px; }
+.cur-saved { font-size: 13px; color: var(--muted); min-width: 40px; text-align: right; }
+.cur-filter { margin: 4px 0 14px; overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
+.cur-filter button { white-space: nowrap; }
+.cur-scroll { overflow-x: auto; border-radius: var(--r-card, 22px); background: var(--surface); box-shadow: 0 0 0 .5px var(--line); -webkit-overflow-scrolling: touch; }
+.cur-table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.cur-table th, .cur-table td { vertical-align: top; padding: 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 190px; width: 190px; }
+.cur-table th:last-child, .cur-table td:last-child { border-right: 0; min-width: 52px; width: 52px; }
+.cur-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 2; }
+.cur-table tbody th, .cur-table .cur-goals th { position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 104px; width: 104px; text-align: left; font-size: 14px; font-weight: 700; }
+.cur-table .cur-corner { left: 0; z-index: 3; min-width: 104px; width: 104px; }
+.cur-goals td, .cur-goals th { background: color-mix(in srgb, var(--blue) 6%, var(--surface)); }
+.cur-head { display: flex; align-items: center; gap: 4px; }
+.cur-name { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-weight: 700; font-size: 15px; color: var(--ink); padding: 4px 2px; border-radius: 6px; }
+.cur-name:focus { outline: 2px solid color-mix(in srgb, var(--blue) 40%, transparent); }
+.cur-x, .cur-add { width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+.cur-add { background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); width: 32px; height: 32px; }
+.cur-x:hover { background: var(--bg); color: var(--ink); }
+.cur-note { width: 100%; min-height: 44px; resize: none; border: 0; background: transparent; font: inherit; font-size: 14px; line-height: 1.5; color: var(--ink); padding: 4px; border-radius: 8px; overflow: hidden; }
+.cur-note:focus { outline: none; background: var(--bg); }
+.cur-academy { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.cur-academy > span, .cur-pair span { display: block; font-size: 12px; font-weight: 700; color: var(--blue); margin: 0 4px 2px; }
+.cur-one { display: grid; gap: 12px; }
+.cur-term { padding: 16px; border-radius: var(--r-card, 22px); background: var(--surface); box-shadow: 0 0 0 .5px var(--line); }
+.cur-term h2 { margin: 0 0 4px; font-size: 17px; }
+.cur-goal { margin: 0 0 8px; color: var(--muted); font-size: 14px; white-space: pre-wrap; }
+.cur-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .cur-pair { grid-template-columns: 1fr; } }
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  .cur-page .page-head .cur-actions, .cur-filter, .cur-x, .cur-add, .cur-add-col, .cur-add-row, .cur-table th:last-child, .cur-table td:last-child { display: none !important; }
+  .cur-scroll { overflow: visible; box-shadow: none; }
+  .cur-table { width: 100%; table-layout: fixed; }
+  .cur-table th, .cur-table td { min-width: 0; width: auto; position: static !important; font-size: 10.5px; padding: 5px; }
+  .cur-note { font-size: 10.5px; min-height: 0; }
+}
+.kio-supply-row { display: flex; align-items: center; gap: 8px; }
+.kio-supply-row > button:first-child { flex: 1; min-width: 0; }
+html body .kio-pick .kio-skip { flex: none; height: 40px; padding: 0 14px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .8); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+html body .kio-pick .kio-skip.is-on { background: #fff; color: #121420; }
+.kio-pick__list li.is-skipped b { text-decoration: line-through; opacity: .5; }
+.kio-supply-items em { font-style: normal; margin-left: 6px; color: rgba(255, 255, 255, .45); font-size: 12.5px; }
+html body .cur-table { table-layout: fixed; }
+html body .cur-table th, html body .cur-table td { min-width: 0 !important; width: auto !important; }
+html body .cur-table .cur-note, html body .cur-table .cur-name, html body .cur-one .cur-note {
+  border: 0 !important; box-shadow: none !important; background: transparent !important; min-height: 40px; height: auto; padding: 6px !important; border-radius: 8px !important; width: 100% !important; min-width: 0 !important;
+}
+html body .cur-table .cur-name { min-height: 0; font-weight: 700 !important; font-size: 15px !important; }
+html body .cur-table .cur-note:focus, html body .cur-one .cur-note:focus, html body .cur-table .cur-name:focus { background: var(--bg) !important; outline: none !important; }
+html body .cur-one .cur-note { background: var(--bg) !important; min-height: 64px; }

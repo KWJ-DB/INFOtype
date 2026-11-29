@@ -262,7 +262,7 @@ export default function Kiosk() {
   const showMorning = morningTime && morningSeen !== todayKST();
   const closeMorning = () => { const d = todayKST(); setMorningSeen(d); try { localStorage.setItem('infotype.kiosk-morning', d); } catch { /* storage off */ } };
   // 23:45: the day's report, then the next school day's 준비물, then what is left today
-  type SupplyItem = { id: string; title: string; packed?: boolean; items?: { name: string; packed: boolean }[] };
+  type SupplyItem = { id: string; title: string; subject?: string; academy?: string; packed?: boolean; skipped?: boolean; items?: { name: string; packed: boolean; location?: string }[] };
   const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
   const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
   const supplyTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
@@ -309,13 +309,17 @@ export default function Kiosk() {
   async function packByScan(code: string) {
     const day = supplies.data?.day;
     if (!day) return;
-    for (const it of (supplies.data?.next ?? []).filter((x) => !x.packed && x.items?.length)) {
+    for (const it of (supplies.data?.next ?? []).filter((x) => !x.packed && !x.skipped && x.items?.length)) {
       try {
         const r = await post<{ name?: string }>(`/api/supplies/${it.id}/pack-scan`, { day, code });
         setScanMsg(`${r.name ?? '자료'} 챙겼어요`); setScanKey((k) => k + 1); void supplies.refetch(); return;
       } catch { /* not this one: try the next */ }
     }
     setScanMsg('챙길 준비물의 라벨이 아니에요'); setScanKey((k) => k + 1);
+  }
+  async function skipSupply(it: SupplyItem) {
+    if (!supplies.data) return;
+    if (await run(() => post(`/api/supplies/${it.id}/skip`, { day: supplies.data!.day, skip: !it.skipped }))) void supplies.refetch();
   }
   async function packSupply(it: SupplyItem) {
     if (it.items?.length || !supplies.data) return;
@@ -774,14 +778,17 @@ export default function Kiosk() {
             <h2>준비물 챙겼어요?</h2>
             <ul className="kio-pick__list">
               {supplies.data.next.map((it) => (
-                <li key={it.id} className={it.packed ? 'is-packed' : ''}>
-                  <button onClick={() => void packSupply(it)}>
-                    <i className="kio-tick">{it.packed ? <Check size={18} strokeWidth={3} /> : null}</i>
-                    <b>{it.title}</b>
-                    {it.items?.length ? <span>{it.items.filter((x) => x.packed).length}/{it.items.length}</span> : null}
-                  </button>
-                  {it.items?.length ? (
-                    <div className="kio-supply-items">{it.items.map((x, i) => <span key={i} className={x.packed ? 'is-packed' : ''}>{x.packed ? <Check size={14} strokeWidth={3} /> : null}{x.name}</span>)}</div>
+                <li key={it.id} className={`${it.packed ? 'is-packed' : ''}${it.skipped ? ' is-skipped' : ''}`}>
+                  <div className="kio-supply-row">
+                    <button onClick={() => void packSupply(it)} disabled={it.skipped}>
+                      <i className="kio-tick">{it.packed && !it.skipped ? <Check size={18} strokeWidth={3} /> : null}</i>
+                      <b>{it.title}</b>
+                      <span>{it.skipped ? '안 챙김' : [it.subject, it.academy].filter(Boolean).join(' · ')}{!it.skipped && it.items?.length ? ` ${it.items.filter((x) => x.packed).length}/${it.items.length}` : ''}</span>
+                    </button>
+                    <button className={`kio-skip${it.skipped ? ' is-on' : ''}`} onClick={() => void skipSupply(it)}>{it.skipped ? '챙길래요' : '안 챙겨요'}</button>
+                  </div>
+                  {it.items?.length && !it.skipped ? (
+                    <div className="kio-supply-items">{it.items.map((x, i) => <span key={i} className={x.packed ? 'is-packed' : ''}>{x.packed ? <Check size={14} strokeWidth={3} /> : null}{x.name}{x.location ? <em>{x.location}</em> : null}</span>)}</div>
                   ) : null}
                 </li>
               ))}
@@ -789,7 +796,7 @@ export default function Kiosk() {
             {supplyScan && <div className="kio-scan__cam kio-supply-cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void packByScan(code); }} /></div>}
             {scanMsg && supplyScan && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
-              {supplies.data.next.some((x) => !x.packed && x.items?.length) && <button className="kio-pop__btn is-quiet" onClick={() => { setScanMsg(''); setSupplyScan((v) => !v); }}>{supplyScan ? '카메라 닫기' : '라벨 찍기'}</button>}
+              {supplies.data.next.some((x) => !x.packed && !x.skipped && x.items?.length) && <button className="kio-pop__btn is-quiet" onClick={() => { setScanMsg(''); setSupplyScan((v) => !v); }}>{supplyScan ? '카메라 닫기' : '라벨 찍기'}</button>}
               {supplies.data.next.every((x) => x.packed)
                 ? <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyAsked(date); }}>다 챙겼어요</button>
                 : <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyLater(Date.now() + 10 * 60_000); }}>10분 뒤에</button>}

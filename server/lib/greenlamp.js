@@ -8,6 +8,7 @@ import { uuid } from './crypto.js';
 
 const BASE = 'https://www.greenlamp.kr';
 export const GREENLAMP_SUBJECT = '그린램프';
+const STUDY_FROM_CAFE = /** @type {boolean} */ (false);
 
 /** Cookies from a response, merged into a jar. */
 function keep(/** @type {Map<string, string>} */ jar, /** @type {Response} */ res) {
@@ -72,6 +73,8 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
  */
 async function putDay(/** @type {any} */ client, /** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ minutes) {
   await client.query(`DELETE FROM study_sessions WHERE user_id=$1 AND date=$2 AND subject=$3 AND mode='manual'`, [userId, date, GREENLAMP_SUBJECT]);
+  // 그린램프 is the 독서실 (being there, not studying): it is kept out of the study totals (입실·퇴실 stay in cafe_visits)
+  if (STUDY_FROM_CAFE === false) return;
   const given = await client.query(`SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2`, [userId, date]);
   const m = Math.min(720, Math.round(minutes)) - Number(given.rows[0]?.m ?? 0);
   if (m < 1) return;

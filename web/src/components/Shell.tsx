@@ -6,6 +6,7 @@ import { Languages,
   Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Folder, Home, Menu as MenuIcon,
   PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
   MessageCircle,
+  Route as RouteIcon,
 } from 'lucide-react';
 import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -44,6 +45,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/vocab', label: '단어', icon: <Languages /> },
         { to: '/lectures', label: '강의', icon: <PlayCircle /> },
         { to: '/mock-exams', label: '모의고사', icon: <ClipboardCheck /> },
+        { to: '/curriculum', label: '커리큘럼', icon: <RouteIcon /> },
       ],
     },
     {

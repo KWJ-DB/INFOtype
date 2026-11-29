@@ -60,7 +60,7 @@ async function linksOf(/** @type {string} */ userId, /** @type {string[]} */ ids
  * have not ended yet, weekday and dated items. Subjects are left out (those were for this morning).
  */
 export async function suppliesFor(/** @type {string} */ userId, /** @type {string} */ day, /** @type {number | null} */ laterToday = null) {
-  const rows = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, packed_date::text AS packed_date FROM supplies WHERE user_id=$1 ORDER BY created_at', [userId]);
+  const rows = await many('SELECT id, title, subject, academy, weekdays, date::text AS date, packed_date::text AS packed_date, skip_date::text AS skip_date FROM supplies WHERE user_id=$1 ORDER BY created_at', [userId]);
   const blocks = ((await busyForRange(userId, day, day).catch(() => null))?.days[0]?.blocks ?? []).filter((b) => !b.cancelled);
   const lessons = blocks.filter((b) => b.kind === 'lesson').map((b) => String(b.title));
   // 학원 and other weekly events (recurring), by name.
@@ -77,7 +77,8 @@ export async function suppliesFor(/** @type {string} */ userId, /** @type {strin
   const links = await linksOf(userId, due.map((r) => r.id), day);
   return due.map((r) => {
     const items = links.get(r.id) ?? [];
-    return { id: r.id, title: r.title, subject: r.subject, academy: r.academy, weekdays: r.weekdays, items, packed: items.length ? items.every((x) => x.packed) : r.packed_date === day };
+    const skipped = r.skip_date === day;
+    return { id: r.id, title: r.title, subject: r.subject, academy: r.academy, weekdays: r.weekdays, items, skipped, packed: skipped || (items.length ? items.every((x) => x.packed) : r.packed_date === day) };
   });
 }
 
@@ -136,6 +137,14 @@ router.post('/supplies/:id/pack', async (req, res) => {
   if (b.packed && has) throw badRequest('자료 라벨을 하나씩 찍으면 챙겨져요.');
   if (!b.packed) await exec('UPDATE supply_links SET packed_date=NULL WHERE supply_id=$1 AND user_id=$2', [s.id, userId]);
   await exec('UPDATE supplies SET packed_date=$1 WHERE id=$2 AND user_id=$3', [b.packed ? b.day : null, s.id, userId]);
+  res.json({ ok: true });
+});
+
+/** 안 챙겨요: not needed this time (marked for that day only); sent again with false to undo. */
+router.post('/supplies/:id/skip', async (req, res) => {
+  const b = parse(z.object({ day: zDate, skip: z.boolean().default(true) }), req.body);
+  const row = await one('UPDATE supplies SET skip_date=$3 WHERE id=$1 AND user_id=$2 RETURNING id', [req.params.id, req.session.userId, b.skip ? b.day : null]);
+  if (!row) throw notFound('준비물을 찾을 수 없어요.');
   res.json({ ok: true });
 });
 
