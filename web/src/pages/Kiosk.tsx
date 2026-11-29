@@ -413,9 +413,10 @@ export default function Kiosk() {
     const t = setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - meAtRef.current < 10_000) void post('/api/kiosk/seat', { state: 'seated' }).catch(() => undefined); }, 30_000);
     return () => clearInterval(t);
   }, [seat]);
+  const [backWhy, setBackWhy] = useState('');
   async function sendBack(reason: string) {
     if (!back || !reason.trim()) return;
-    if (await run(() => post('/api/kiosk/seat/reason', { id: back.id, reason: reason.trim() }), '보냈어요.')) setBack(null);
+    if (await run(() => post('/api/kiosk/seat/reason', { id: back.id, reason: reason.trim() }), '보냈어요.')) { setBack(null); setBackWhy(''); }
   }
   // 학원 time, yet the student is here: did the class end early?
   const [academyAsked, setAcademyAsked] = useState<Set<string>>(() => new Set());
@@ -585,6 +586,9 @@ export default function Kiosk() {
                 <button key={r} type="button" className={`kio-chip${askWhy === r ? ' is-on' : ''}`} aria-pressed={askWhy === r} onClick={() => setAskWhy(askWhy === r ? '' : r)}>{r}</button>
               ))}
             </div>
+            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (askWhy.trim()) void askAnswer(false); }}>
+              <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
+            </form>
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setAsk(null)}>조금 더 할게요</button>
               <button className="kio-pop__btn is-quiet" disabled={!askWhy.trim()} onClick={() => void askAnswer(false)}>못 했어요</button>
@@ -753,7 +757,10 @@ export default function Kiosk() {
                 <button key={r} type="button" className={`kio-chip${missWhy === r ? ' is-on' : ''}`} aria-pressed={missWhy === r} onClick={() => setMissWhy(r)}>{r}</button>
               ))}
             </div>
-            {missWhy && <button className="round-send kio-send" onClick={() => void sendMiss()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>}
+            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendMiss(); }}>
+              <input className="input" value={missWhy} onChange={(e) => setMissWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
+              <button className="round-send" disabled={!missWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
+            </form>
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setLaterKey({ key: missKey, until: Date.now() + 10 * 60_000 })}>나중에</button>
             </div>
@@ -771,6 +778,10 @@ export default function Kiosk() {
                 <button key={r} className="kio-chip" onClick={() => void sendBack(r)}>{r}</button>
               ))}
             </div>
+            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (backWhy.trim()) void sendBack(backWhy); }}>
+              <input className="input" value={backWhy} onChange={(e) => setBackWhy(e.target.value)} maxLength={100} placeholder="사유" aria-label="사유" />
+              <button className="round-send" disabled={!backWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
+            </form>
           </div>
         </div>
       )}
