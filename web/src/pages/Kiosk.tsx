@@ -172,7 +172,9 @@ export default function Kiosk() {
   // no face in front of it for a minute: the screen goes dark; a face brings it back
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
+  const faceSleep = settings.kioskFaceSleep !== false;
   useEffect(() => {
+    if (!faceSleep) { setAsleep(false); return; }
     let stop = false;
     let last = Date.now();
     const video = document.createElement('video');
@@ -193,7 +195,7 @@ export default function Kiosk() {
       tick();
     })().catch(() => undefined);
     return () => { stop = true; releaseCameraIfIdle(true); };
-  }, []);
+  }, [faceSleep]);
   // when a task's time ends: was it done? when a period starts with nothing planned: study time. when the day's last period ends: the day.
   const [ask, setAsk] = useState<Block | null>(null);
   const [askWhy, setAskWhy] = useState('');
@@ -225,6 +227,11 @@ export default function Kiosk() {
     }
   }, [nowMin, blocks, periods.data, date, day.data]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (pop || ask || periodPop || dayPop) setAsleep(false); }, [pop, ask, periodPop, dayPop]);
+  // scanning a book uses the front camera even when the face check is off
+  useEffect(() => {
+    if (!scanning || stream) return;
+    void openCamera(true).then(setStream).catch(() => undefined);
+  }, [scanning, stream]);
   async function askAnswer(doneIt: boolean) {
     const b = ask;
     if (!b) return;

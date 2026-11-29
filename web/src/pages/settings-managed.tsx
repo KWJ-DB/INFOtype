@@ -132,14 +132,20 @@ export function ParentLinks() {
   );
 }
 
-/** 키오스크: the iPad left on the study café desk. */
+/** 키오스크: the iPad left on the study café desk (and whether its camera darkens the screen with no face in front). */
 export function KioskLink() {
+  const { settings, refresh } = useSession();
+  const run = useAction();
+  const on = settings.kioskFaceSleep !== false;
   return (
     <section className="panel">
       <a className="list-row" href="/kiosk" style={{ textDecoration: 'none', color: 'inherit' }}>
         <MonitorSmartphone size={18} />
         <div className="grow"><div className="title">키오스크</div></div>
       </a>
+      <div className="panel-body">
+        <SwitchRow checked={on} onChange={async (v) => { if (await run(() => patch('/api/settings', { kioskFaceSleep: v }), v ? '얼굴이 없으면 화면을 어둡게 해요.' : '화면이 계속 켜져 있어요.')) refresh(); }}>얼굴이 없으면 화면 어둡게</SwitchRow>
+      </div>
     </section>
   );
 }
