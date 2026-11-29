@@ -15,7 +15,6 @@ import { useSession } from '../lib/session';
 import { useAllDoneCelebration } from '../components/Confetti';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 import { AdjustDialog, blockColor, useNowMinutes } from '../components/timeline';
-import { TimetableChanges } from '../components/neis';
 
 export default function Today() {
 
@@ -139,7 +138,6 @@ export default function Today() {
         </div>
       </header>
 
-      <TimetableChanges limit={3} />
 
       <div className="layout-2">
         <div className="stack-lg">
