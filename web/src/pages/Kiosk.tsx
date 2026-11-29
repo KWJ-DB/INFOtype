@@ -196,7 +196,7 @@ export default function Kiosk() {
     void qc.invalidateQueries({ queryKey: ['managed-day'] });
   }
 
-  // the camera is always on. Any face wakes the screen (when not studying, no face for a minute darkens it);
+  // the camera is always on. The student's face wakes the screen (when not studying, a minute without it darkens it);
   // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
@@ -228,14 +228,15 @@ export default function Kiosk() {
         if (stop) return;
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
         if (seen) {
-          last = Date.now(); setAsleep(false);
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) me = Date.now();
-          else if (Date.now() - lastId > 2500) {
+          else if (Date.now() - lastId > 1500) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             if (d && isMe(d, kept)) me = Date.now();
           }
+          // with a face kept, only that face turns the screen on (a passing manager does not)
+          if (Date.now() - me < 3000) { last = Date.now(); setAsleep(false); }
           setMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
