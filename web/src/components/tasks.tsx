@@ -77,7 +77,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           return '오늘 일정 종료';
         })()
       : '오늘 마감';
-  // not done by its set time (or by its deadline; without a time, by 23:50 of that day)
+  // not done by its set time (or by its deadline; without a time, by 23:45 of that day)
   const missed = !done && (daysLeft < 0 || taskCountdown === '오늘 일정 종료' || (!task.start_time && dayClosed(task.deadline || task.due_date)));
   const taskProgress = !done && daysLeft === 0 && task.start_time
     ? (() => {

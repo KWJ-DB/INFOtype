@@ -135,8 +135,8 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       const c = dayChecks.filter((x) => x.task_id === t.id);
       let end = null, endMin = null;
       if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); endMin = h * 60 + m + Number(t.duration_minutes || 0); if (endMin < reset * 60) endMin += 1440; end = hm(endMin % 1440); }
-      // not done by its set time (without a time, by 23:50) is missed; done after a miss is late
-      const missed = c.some((x) => x.result === 'missed') || (!t.completed && (d < today || (d === today && nowMin >= (endMin ?? 23 * 60 + 50))));
+      // not done by its set time (without a time, by 23:45) is missed; done after a miss is late
+      const missed = c.some((x) => x.result === 'missed') || (!t.completed && (d < today || (d === today && nowMin >= (endMin ?? 23 * 60 + 45))));
       const status = t.completed ? (missed ? 'late' : 'done') : missed ? 'missed' : 'open';
       // how long the student studied in its planned time (sittings for it, or not tied to a task)
       let studied = 0;

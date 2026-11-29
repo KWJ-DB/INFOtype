@@ -4537,3 +4537,27 @@ html body .focus-mode.kio .kio-title, html body .kio-pop__card > h2, html body .
   display: block !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: min(92vw, 100%); -webkit-line-clamp: unset !important;
 }
 html body .kio-pop__card > h2 { font-size: clamp(26px, 3.4vw, 40px); }
+/* 23:45 오늘 리포트 */
+html body .kio-report { gap: 14px; }
+.kio-report__big { font-size: clamp(56px, 8vw, 88px); font-weight: 800; letter-spacing: -.02em; color: #fff; line-height: 1; }
+.kio-report__bar { width: min(420px, 80vw); height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.kio-report__bar i { display: block; height: 100%; border-radius: inherit; background: #9fb4ff; }
+.kio-report__goal { color: rgba(255, 255, 255, .55); font-size: 15px; margin-top: -6px; }
+.kio-report__stats { display: flex; gap: 10px; flex-wrap: nowrap; justify-content: center; margin-top: 4px; }
+.kio-report__stats > div { min-width: 120px; padding: 12px 16px; border-radius: 18px; background: rgba(255, 255, 255, .08); display: grid; gap: 2px; }
+.kio-report__stats b { font-size: 24px; color: #fff; font-weight: 700; }
+.kio-report__stats span { font-size: 14px; color: rgba(255, 255, 255, .6); white-space: nowrap; }
+.kio-report__subjects { display: flex; flex-wrap: nowrap; gap: 8px; justify-content: center; overflow-x: auto; max-width: 100%; }
+.kio-report__subjects span { white-space: nowrap; padding: 6px 12px; border-radius: 999px; background: rgba(159, 180, 255, .14); color: rgba(255, 255, 255, .8); font-size: 14px; }
+.kio-report__subjects b { color: #fff; font-weight: 700; }
+.kio-report__list { list-style: none; margin: 0; padding: 0; width: min(520px, 90vw); display: grid; gap: 6px; text-align: left; }
+.kio-report__list li { display: flex; align-items: center; gap: 10px; color: rgba(255, 255, 255, .85); font-size: 16px; }
+.kio-report__list li svg { flex: none; width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: var(--danger, #e5484d); color: #fff; }
+.kio-report__list li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kio-report__next { display: grid; gap: 4px; color: rgba(255, 255, 255, .7); font-size: 15px; }
+.kio-report__next small { color: rgba(255, 255, 255, .45); font-size: 13px; }
+.kio-report__next span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90vw; }
+.kio-report__next b { color: #9fb4ff; font-weight: 700; margin-right: 6px; }
+/* 완료함: a round check badge */
+html body .focus-mode > .kio-ok { gap: 10px !important; font-size: 20px; color: #fff !important; }
+html body .focus-mode > .kio-ok svg { width: 30px !important; height: 30px !important; padding: 6px; border-radius: 50%; background: var(--blue, #3866e6); color: #fff; stroke-width: 3.5; flex: none; }

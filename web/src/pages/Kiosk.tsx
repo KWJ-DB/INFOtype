@@ -13,6 +13,8 @@ import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from '../lib/
 import type { Active, Material } from './Materials';
 import { useSession } from '../lib/session';
 import type { Block, Day } from '../lib/types';
+
+type MP = { n: number; start: string; end: string; s: number; e: number; status: string };
 const NO_SOUND = true;
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -174,7 +176,6 @@ export default function Kiosk() {
   // the sitting (the phone is handed in at the study café: the iPad starts and ends it)
   type Sitting = { task_id: string | null; subject: string; title: string; started_at: string; until: string | null };
   const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 30_000, refetchIntervalInBackground: true });
-  type MP = { n: number; start: string; end: string; s: number; e: number; status: string };
   const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
   const instant = (mins: number) => new Date(Date.parse(`${date}T00:00:00+09:00`) + mins * 60_000).toISOString();
@@ -223,15 +224,17 @@ export default function Kiosk() {
       void active.refetch(); void sit.refetch();
     }
   }
-  // 23:50: before going home, are the next school day's 준비물 packed?
+  // 23:45: the day's report, then the next school day's 준비물, then what is left today
   type SupplyItem = { id: string; title: string; packed?: boolean; items?: { name: string; packed: boolean }[] };
   const [supplyAsked, setSupplyAsked] = useState('');
-  const supplyTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); return k.getUTCHours() === 23 && k.getUTCMinutes() >= 50; })();
+  const supplyTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); return k.getUTCHours() === 23 && k.getUTCMinutes() >= 45; })();
   const supplies = useQuery({
     queryKey: ['supplies'], enabled: supplyTime && supplyAsked !== date, staleTime: 30_000,
     queryFn: () => get<{ day: string; next: SupplyItem[] }>('/api/supplies'),
   });
-  const showSupplies = supplyTime && supplyAsked !== date && (supplies.data?.next.length ?? 0) > 0;
+  const [reportSeen, setReportSeen] = useState('');
+  const showReport = supplyTime && reportSeen !== date;
+  const showSupplies = supplyTime && !showReport && supplyAsked !== date && (supplies.data?.next.length ?? 0) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
   const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 5 * 60_000, staleTime: 60_000 });
@@ -250,7 +253,7 @@ export default function Kiosk() {
   // 23:50, after the 준비물: what is left today, moved to tomorrow or left (then it counts as not done)
   const [moveAsked, setMoveAsked] = useState('');
   const leftToday = blocks.filter((b) => b.kind === 'task' && !b.completed);
-  const showMove = supplyTime && !showSupplies && moveAsked !== date && leftToday.length > 0;
+  const showMove = supplyTime && !showReport && !showSupplies && moveAsked !== date && leftToday.length > 0;
   async function moveTomorrow(ids: string[]) {
     if (await run(() => post('/api/tasks/postpone', { ids, to: addDays(date, 1) }), '내일로 미뤘어요.')) {
       void qc.invalidateQueries({ queryKey: ['week'] });
@@ -286,10 +289,8 @@ export default function Kiosk() {
   // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
-  const faceSleep = !(active.data || sit.data);
-  const sleepRef = useRef(faceSleep);
-  sleepRef.current = faceSleep;
-  useEffect(() => { if (!faceSleep) setAsleep(false); }, [faceSleep]);
+  // nobody in front (a minute without the student's face): the screen goes dark, studying or not
+  const sleepRef = useRef(true);
   const camVideo = useRef<HTMLVideoElement | null>(null);
   // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
   const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: 3000, refetchIntervalInBackground: true, enabled: paired });
@@ -669,6 +670,9 @@ export default function Kiosk() {
           </div>
         </div>
       )}
+      {showReport && !asleep && !scanning && (
+        <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
+      )}
       {showSupplies && supplies.data && !asleep && !pop && !scanning && !back && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="준비물">
           <div className="kio-pick__card">
@@ -820,3 +824,56 @@ export default function Kiosk() {
 }
 
 const clockOf = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+type SeatEntry = { kind: 'seated' | 'away' | 'academy' | 'left' | 'outing'; at: string; reason: string; detail: string };
+const minutesWord = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
+
+/** 23:45 일일 리포트: the day at a glance before going home. */
+function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string; blocks: Block[]; missedIds: Set<string | null>; periods: MP[]; onClose: () => void }) {
+  const stats = useQuery({ queryKey: ['study-stats-report', date], queryFn: () => get<{ todayMinutes: number; goalMinutes: number; todaySubjects: { subject: string; minutes: number }[] }>('/api/study/stats?days=7'), staleTime: 60_000 });
+  const seat = useQuery({ queryKey: ['seat-log-report', date], queryFn: () => get<SeatEntry[]>('/api/kiosk/seat-log'), staleTime: 60_000 });
+  const tomorrow = useQuery({ queryKey: ['week', addDays(date, 1), 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${addDays(date, 1)}&days=1&external=0`), staleTime: 60_000 });
+  const tasks = blocks.filter((b) => b.kind === 'task');
+  const done = tasks.filter((b) => b.completed);
+  const notDone = tasks.filter((b) => !b.completed);
+  const ticked = periods.filter((p) => p.status === 'done' || p.status === 'missed' || p.status === 'pending');
+  const kept = ticked.filter((p) => p.status === 'done').length;
+  const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+  const log = seat.data ?? [];
+  let awayCount = 0; let awayMin = 0;
+  log.forEach((x, i) => {
+    if (x.kind !== 'away' || x.reason === '쉬는 시간') return;
+    const back = log.slice(i + 1).find((y) => y.kind === 'seated');
+    awayCount++; if (back) awayMin += Math.max(0, toMin(back.at) - toMin(x.at));
+  });
+  const study = stats.data?.todayMinutes ?? 0;
+  const goal = stats.data?.goalMinutes ?? 0;
+  const first = (tomorrow.data?.days?.[0]?.blocks ?? []).filter((b) => b.start != null && !b.cancelled && ['task', 'lesson', 'recurring', 'change'].includes(b.kind)).sort((a, b) => a.start! - b.start!).slice(0, 3);
+  return (
+    <div className="kio-pop" role="dialog" aria-modal="true" aria-label="오늘 리포트">
+      <div className="kio-pop__card kio-report">
+        <span className="kio-pop__time">오늘 리포트</span>
+        <div className="kio-report__big num">{minutesWord(study)}</div>
+        {goal > 0 && <div className="kio-report__bar"><i style={{ width: `${Math.min(100, Math.round((study / goal) * 100))}%` }} /></div>}
+        {goal > 0 && <small className="kio-report__goal num">목표 {minutesWord(goal)}</small>}
+        <div className="kio-report__stats">
+          <div><b className="num">{done.length}/{tasks.length}</b><span>할 일</span></div>
+          {ticked.length > 0 && <div><b className="num">{kept}/{ticked.length}</b><span>관리 교시</span></div>}
+          <div><b className="num">{awayCount ? minutesWord(awayMin) : '0분'}</b><span>자리 비움{awayCount ? ` ${awayCount}번` : ''}</span></div>
+        </div>
+        {(stats.data?.todaySubjects?.length ?? 0) > 0 && (
+          <div className="kio-report__subjects">{stats.data!.todaySubjects.slice(0, 4).map((x) => <span key={x.subject}>{x.subject} <b className="num">{minutesWord(x.minutes)}</b></span>)}</div>
+        )}
+        {notDone.length > 0 && (
+          <ul className="kio-report__list">
+            {notDone.slice(0, 4).map((b) => <li key={b.id} className={missedIds.has(b.id) ? 'is-x' : ''}><X size={16} strokeWidth={3} /><span>{b.title}</span></li>)}
+          </ul>
+        )}
+        {first.length > 0 && (
+          <div className="kio-report__next"><small>내일</small>{first.map((b) => <span key={`${b.kind}${b.id}`}><b className="num">{String(Math.floor(b.start! / 60)).padStart(2, '0')}:{String(b.start! % 60).padStart(2, '0')}</b> {b.title}</span>)}</div>
+        )}
+        <div className="kio-pop__go"><button className="kio-pop__btn" onClick={onClose}>확인</button></div>
+      </div>
+    </div>
+  );
+}

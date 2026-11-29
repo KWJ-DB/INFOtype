@@ -16,8 +16,8 @@ export const nowMinutesKST = () => {
   return (h < resetHour ? h + 24 : h) * 60 + m;
 };
 
-/** A day is closed at 23:50 (the kiosk asks then whether to move what is left): a task not done by then is missed. */
-export const dayClosed = (date: string) => { const t = todayKST(); return date < t || (date === t && nowMinutesKST() >= 23 * 60 + 50); };
+/** A day is closed at 23:45 (the kiosk asks then whether to move what is left): a task not done by then is missed. */
+export const dayClosed = (date: string) => { const t = todayKST(); return date < t || (date === t && nowMinutesKST() >= 23 * 60 + 45); };
 /** Not done by its set time (its end minute; without a time, by the day's close at 23:50). */
 export const pastDue = (date: string, end: number | null | undefined) => {
   if (end == null) return dayClosed(date);
