@@ -47,27 +47,27 @@ export async function advice(userId) {
   const out = [];
 
   // time against the goal
-  if (todayMin >= goal && met >= 5) out.push({ kind: 'good', text: `이번 주 ${met}일 목표를 넘겼어요. 목표를 ${j(words(Math.round((goal + 30) / 10) * 10), '으로')} 올려도 돼요.` });
-  else if (avg < goal) out.push({ kind: 'plan', text: `최근 7일 평균 ${j(words(avg), '으로')} 목표보다 ${words(goal - avg)} 적어요. 내일은 첫 공부를 30분 일찍 시작해요.` });
-  else if (todayMin < goal) out.push({ kind: 'more', text: `오늘은 목표보다 ${words(goal - todayMin)} 덜 했어요. 평소엔 잘 지키고 있으니 내일 다시 맞춰요.` });
+  if (todayMin >= goal && met >= 5) out.push({ kind: 'good', text: `이번 주 ${met}일 목표 달성, 목표를 ${j(words(Math.round((goal + 30) / 10) * 10), '으로')} 올려도 돼요.` });
+  else if (avg < goal) out.push({ kind: 'plan', text: `평균이 목표보다 ${words(goal - avg)} 적어요. 내일은 30분 일찍 시작해요.` });
+  else if (todayMin < goal) out.push({ kind: 'more', text: `오늘은 목표보다 ${words(goal - todayMin)} 덜 했어요.` });
 
   // subjects: the biggest drop against last week, and one taking too much of the time
   const prev = new Map(subjPrev.map((r) => [r.s, r.m]));
   const total = subjNow.reduce((a, r) => a + r.m, 0);
   const drops = subjPrev.map((r) => ({ s: r.s, d: r.m - (subjNow.find((x) => x.s === r.s)?.m ?? 0) })).filter((x) => x.s !== '기타' && x.d >= 30).sort((a, b) => b.d - a.d);
-  if (drops[0]) out.push({ kind: 'more', text: `${j(drops[0].s, '이')} 지난주보다 ${words(drops[0].d)} 줄었어요. 내일 ${j(drops[0].s, '을')} ${words(Math.min(60, Math.round(drops[0].d / 5 / 10) * 10 || 20))} 더 넣어요.` });
+  if (drops[0]) out.push({ kind: 'more', text: `${j(drops[0].s, '이')} 지난주보다 줄었어요. 내일 ${words(Math.min(60, Math.round(drops[0].d / 5 / 10) * 10 || 20))} 더.` });
   const top = [...subjNow].sort((a, b) => b.m - a.m)[0];
-  if (top && total >= 180 && top.m / total >= 0.55 && top.s !== '기타') out.push({ kind: 'less', text: `이번 주 공부의 ${Math.round((top.m / total) * 100)}%가 ${j(top.s, '이에요')}. ${j(top.s, '은')} 조금 줄이고 다른 과목에 나눠요.` });
+  if (top && total >= 180 && top.m / total >= 0.55 && top.s !== '기타') out.push({ kind: 'less', text: `${j(top.s, '이')} ${Math.round((top.m / total) * 100)}%로 많아요. 다른 과목도 챙겨요.` });
   const fresh = subjNow.filter((r) => !prev.has(r.s) && r.m >= 60 && r.s !== '기타')[0];
-  if (fresh && out.length < 4) out.push({ kind: 'good', text: `이번 주 ${j(fresh.s, '을')} ${words(fresh.m)} 새로 했어요. 꾸준히 이어가요.` });
+  if (fresh && out.length < 4) out.push({ kind: 'good', text: `${j(fresh.s, '을')} 새로 시작했어요. 이어가요.` });
 
   // what is left undone, and when
   const missByCat = new Map();
   let late = 0;
   for (const r of misses) { missByCat.set(r.c, (missByCat.get(r.c) ?? 0) + 1); if (r.st && Number(r.st.slice(0, 2)) >= 22) late++; }
   const worst = [...missByCat.entries()].sort((a, b) => b[1] - a[1])[0];
-  if (worst && worst[1] >= 3) out.push({ kind: 'plan', text: `2주 동안 ${worst[0] === '기타' ? '할 일' : `${worst[0]} 할 일`}을 ${worst[1]}번 못 끝냈어요. 시간을 넉넉히 잡거나 앞 시간에 넣어요.` });
-  if (late >= 3 && late >= misses.length / 2) out.push({ kind: 'plan', text: `못 끝낸 일의 대부분이 밤 10시 이후예요. 무거운 숙제는 저녁 먹기 전으로 옮겨요.` });
+  if (worst && worst[1] >= 3) out.push({ kind: 'plan', text: `${worst[0] === '기타' ? '할 일' : `${worst[0]} 할 일`}을 자주 못 끝내요. 시간을 넉넉히 잡아요.` });
+  if (late >= 3 && late >= misses.length / 2) out.push({ kind: 'plan', text: `밤 10시 이후 할 일을 자주 못 끝내요. 무거운 건 저녁 전으로.` });
 
   // away from the seat today
   let awayMin = 0;
@@ -76,11 +76,11 @@ export async function advice(userId) {
     const back = away.slice(i + 1).find((x) => x.kind === 'seated');
     if (back) awayMin += Math.round((new Date(back.at).getTime() - new Date(away[i].at).getTime()) / 60000);
   }
-  if (awayMin >= 40) out.push({ kind: 'less', text: `오늘 쉬는 시간 말고 자리를 비운 시간이 ${j(words(awayMin), '이에요')}. 50분 공부, 쉬는 시간에만 움직여요.` });
+  if (awayMin >= 40) out.push({ kind: 'less', text: `쉬는 시간 말고 ${words(awayMin)} 자리를 비웠어요.` });
 
   // tomorrow
   const t = tomorrowTasks[0];
-  if (t && t.m > Math.max(avg, 60) * 1.2) out.push({ kind: 'plan', text: `내일 할 일이 ${t.n}개, ${j(words(t.m), '으로')} 평소보다 많아요. 등교 전이나 점심에 짧은 것부터 끝내요.` });
+  if (t && t.m > Math.max(avg, 60) * 1.2) out.push({ kind: 'plan', text: `내일 할 일이 ${j(words(t.m), '으로')} 많아요. 짧은 것부터 끝내요.` });
 
   if (!out.length) out.push({ kind: 'good', text: '오늘 계획대로 잘 했어요. 내일도 같은 흐름으로 가요.' });
   const { paceToday } = await import('./pace.js');

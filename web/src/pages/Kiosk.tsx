@@ -180,6 +180,24 @@ export default function Kiosk() {
   type Sitting = { task_id: string | null; subject: string; title: string; started_at: string; until: string | null };
   const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 30_000, refetchIntervalInBackground: true });
   const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
+  // 쉬는 시간 gauge: inside a period, how long until the break; in the break, how much of it is left
+  const secNow = ((now.getUTCHours() + 9) % 24) * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds();
+  const allP = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
+  const inP = allP.find((p) => p.s * 60 <= secNow && secNow < p.e * 60);
+  const nextP = allP.find((p) => p.s * 60 > secNow);
+  const prevP = [...allP].reverse().find((p) => p.e * 60 <= secNow);
+  const gauge = inP
+    ? { kind: 'study' as const, frac: (secNow - inP.s * 60) / ((inP.e - inP.s) * 60), left: Math.ceil((inP.e * 60 - secNow) / 60) }
+    : prevP && nextP && nextP.s - prevP.e <= 20
+      ? { kind: 'break' as const, frac: (nextP.s * 60 - secNow) / ((nextP.s - prevP.e) * 60), left: Math.ceil((nextP.s * 60 - secNow) / 60) }
+      : null;
+  // 학원: periods cannot be left in the middle, so the break to go out in is told ahead (15분 travel)
+  const academyNext = blocks.filter((b) => b.kind !== 'task' && b.category === '학원' && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 120).sort((a, b) => a.start! - b.start!)[0];
+  const leaveAt = academyNext ? (() => {
+    const by = academyNext.start! - 15;
+    const exits = allP.map((p) => p.e).filter((e) => e <= by && e >= nowMin % 1440);
+    return exits.length ? Math.max(...exits) : by;
+  })() : null;
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
   const instant = (mins: number) => new Date(Date.parse(`${date}T00:00:00+09:00`) + mins * 60_000).toISOString();
   async function startSitting(b?: Block | null) {
@@ -254,10 +272,11 @@ export default function Kiosk() {
     queryFn: () => get<{ day: string; next: SupplyItem[] }>('/api/supplies'),
   });
   // kept on the iPad, so a reload (the kiosk restarts itself) does not show it again
+  const [supplyLater, setSupplyLater] = useState(0);
   const [reportSeen, setReportSeenState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-report') || ''; } catch { return ''; } });
   const setReportSeen = (d: string) => { setReportSeenState(d); try { localStorage.setItem('infotype.kiosk-report', d); } catch { /* storage off */ } };
   const showReport = supplyTime && reportSeen !== date;
-  const showSupplies = supplyTime && !showReport && supplyAsked !== date && (supplies.data?.next.length ?? 0) > 0;
+  const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && (supplies.data?.next.length ?? 0) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
   const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 5 * 60_000, staleTime: 60_000 });
@@ -283,6 +302,20 @@ export default function Kiosk() {
       void qc.invalidateQueries({ queryKey: ['week'] });
       void qc.invalidateQueries({ queryKey: ['tasks'] });
     }
+  }
+  // 자료가 든 준비물: its labels read with the back camera, one after another
+  const [supplyScan, setSupplyScan] = useState(false);
+  if (supplyScan) omrRef.current = true; // the back camera is in use: the face camera waits
+  async function packByScan(code: string) {
+    const day = supplies.data?.day;
+    if (!day) return;
+    for (const it of (supplies.data?.next ?? []).filter((x) => !x.packed && x.items?.length)) {
+      try {
+        const r = await post<{ name?: string }>(`/api/supplies/${it.id}/pack-scan`, { day, code });
+        setScanMsg(`${r.name ?? '자료'} 챙겼어요`); setScanKey((k) => k + 1); void supplies.refetch(); return;
+      } catch { /* not this one: try the next */ }
+    }
+    setScanMsg('챙길 준비물의 라벨이 아니에요'); setScanKey((k) => k + 1);
   }
   async function packSupply(it: SupplyItem) {
     if (it.items?.length || !supplies.data) return;
@@ -556,6 +589,12 @@ export default function Kiosk() {
   return (
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
       <AppStatus update={false} />
+      {gauge && (
+        <div className={`kio-gauge is-${gauge.kind}`} role="progressbar" aria-valuenow={Math.round(gauge.frac * 100)} aria-label={gauge.kind === 'study' ? `쉬는 시간까지 ${gauge.left}분` : `쉬는 시간 ${gauge.left}분 남음`}>
+          <span className="num">{gauge.kind === 'study' ? `쉬는 시간까지 ${gauge.left}분` : `쉬는 시간 ${gauge.left}분 남음`}</span>
+          <i><b style={{ width: `${Math.max(0, Math.min(100, gauge.frac * 100))}%` }} /></i>
+        </div>
+      )}
       <div className="kio-tools">
         <button className="focus-close kio-icon kio-chat-btn" onClick={() => setChatOpen(true)} aria-label={`채팅${(unread.data?.n ?? 0) > 0 ? ` 새 메시지 ${unread.data!.n}개` : ''}`}>
           <MessageCircle />{(unread.data?.n ?? 0) > 0 && <span className="kio-badge num">{unread.data!.n}</span>}
@@ -579,6 +618,11 @@ export default function Kiosk() {
       )}
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
       {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
+      {academyNext && leaveAt != null && (
+        <div className={`kio-leave num${leaveAt - (nowMin % 1440) <= 10 ? ' is-soon' : ''}`}>
+          {academyNext.title} {hm(academyNext.start!)} · {leaveAt - (nowMin % 1440) <= 0 ? '지금 나가요' : `${hm(leaveAt)} 쉬는 시간에 나가요`}
+        </div>
+      )}
       <div className="kio-actions">
         {active.data ? (
           <>
@@ -736,11 +780,19 @@ export default function Kiosk() {
                     <b>{it.title}</b>
                     {it.items?.length ? <span>{it.items.filter((x) => x.packed).length}/{it.items.length}</span> : null}
                   </button>
+                  {it.items?.length ? (
+                    <div className="kio-supply-items">{it.items.map((x, i) => <span key={i} className={x.packed ? 'is-packed' : ''}>{x.packed ? <Check size={14} strokeWidth={3} /> : null}{x.name}</span>)}</div>
+                  ) : null}
                 </li>
               ))}
             </ul>
+            {supplyScan && <div className="kio-scan__cam kio-supply-cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void packByScan(code); }} /></div>}
+            {scanMsg && supplyScan && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
-              <button className="kio-pop__btn" onClick={() => setSupplyAsked(date)}>{supplies.data.next.every((x) => x.packed) ? '다 챙겼어요' : '확인'}</button>
+              {supplies.data.next.some((x) => !x.packed && x.items?.length) && <button className="kio-pop__btn is-quiet" onClick={() => { setScanMsg(''); setSupplyScan((v) => !v); }}>{supplyScan ? '카메라 닫기' : '라벨 찍기'}</button>}
+              {supplies.data.next.every((x) => x.packed)
+                ? <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyAsked(date); }}>다 챙겼어요</button>
+                : <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyLater(Date.now() + 10 * 60_000); }}>10분 뒤에</button>}
             </div>
           </div>
         </div>
@@ -939,9 +991,9 @@ function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string
         )}
         {(coach.data?.lines.length ?? 0) > 0 && (
           <div className="kio-report__coach" aria-label="학습 조언">
-            <small>학습 조언 · 7일 평균 {minutesWord(coach.data!.avg)} · 목표 달성 {coach.data!.met}일</small>
-            {coach.data!.lines.map((l, i) => <p key={i} className={`is-${l.kind}`}><i>{l.kind === 'more' ? '더' : l.kind === 'less' ? '덜' : l.kind === 'good' ? '좋아요' : '계획'}</i>{l.text}</p>)}
-            {coach.data!.pace.map((x, i) => <p key={`p${i}`} className="is-plan"><i>자동 조정</i>{x.title} {x.from_min}분 → {x.to_min}분 ({x.reason})</p>)}
+            <h3>내일은 이렇게</h3>
+            <p>{coach.data!.lines.slice(0, 3).map((l) => l.text).join(' ')}</p>
+            {coach.data!.pace.length > 0 && <p className="kio-report__pace">{coach.data!.pace.map((x) => `${x.title} ${x.from_min}분에서 ${x.to_min}분으로`).join(', ')} 바꿔 뒀어요.</p>}
           </div>
         )}
         {first.length > 0 && (

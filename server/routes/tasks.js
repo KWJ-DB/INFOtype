@@ -471,10 +471,10 @@ export async function autoPlaceTasks(userId, body) {
       doneBy[p.id] = { date: p.d, end: h * 60 + m + Number(p.duration_minutes || 0) };
     }
   }
-  // 관리형: the periods' own breaks (and travel time around other plans) are the rest; tasks run on from one to the next
+  // 관리형: the periods' own breaks (and travel time around other plans) are the rest; 5 minutes between one task and the next
   const managedOn = Boolean(settings.managed?.on);
   const periodLen = managedOn ? Math.max(20, ...(settings.managed.times ?? []).map((/** @type {[string, string]} */ [a, b]) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))))) : 0;
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 0 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen });
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen });
   // Sittings of one task that ended up back to back on the same day are one sitting.
   {
     const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));

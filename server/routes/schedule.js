@@ -591,8 +591,9 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
     blocks.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
     // 15 minutes are kept clear around everything for getting from one place to the next.
     const buffer = Number.isFinite(Number(settings.travelBufferMinutes)) ? Number(settings.travelBufferMinutes) : 15;
-    const pad = (/** @type {[number, number]} */ [a, b]) => /** @type {[number, number]} */ ([a - buffer, b + buffer]);
-    const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end]));
+    const pad = (/** @type {[number, number]} */ [a, b], by = buffer) => /** @type {[number, number]} */ ([a - by, b + by]);
+    // 학원 and other plans keep the travel time (15분) around them; between tasks at the 독서실 a 5-minute rest is enough
+    const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end], b.kind === 'task' ? 5 : buffer));
     // Dinner: 30 minutes in the evening, at the first time from 17:30 that is clear of everything (with travel time).
     // Meals: 30 minutes each, at the first clear time in their window. Weekends get lunch too (school has its own).
     if (settings.autoDinner !== false) {
