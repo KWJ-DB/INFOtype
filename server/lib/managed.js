@@ -87,11 +87,35 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   };
   const cover = (/** @type {any[]} */ rows, /** @type {string} */ a, /** @type {string} */ b, /** @type {number} */ s, /** @type {number} */ e) =>
     Math.round(rows.reduce((sum, r) => sum + Math.max(0, Math.min(new Date(r[b]).getTime(), e) - Math.max(new Date(r[a]).getTime(), s)), 0) / 60_000);
+  // 독서실 in and out (그린램프 visits and the kiosk seeing the face), joined when the gap is under 5 minutes
+  const kiosk = await many(`SELECT started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3 ORDER BY started_at`, [userId, new Date(dayEnd), new Date(dayStart)]);
+  const raw = [...visits.map((r) => ({ a: new Date(r.entered_at).getTime(), b: new Date(r.left_at).getTime(), live: false })),
+    ...kiosk.map((r) => ({ a: new Date(r.started_at).getTime(), b: new Date(r.last_at).getTime() + 60_000, live: now - new Date(r.last_at).getTime() < 3 * 60_000 }))].sort((x, y) => x.a - y.a);
+  /** @type {{ a: number, b: number, live: boolean }[]} */
+  const stays = [];
+  for (const r of raw) {
+    const l = stays[stays.length - 1];
+    if (l && r.a - l.b <= 5 * 60_000) { if (r.b >= l.b) { l.b = r.b; l.live = r.live; } } else stays.push({ ...r });
+  }
+  const hmOf = (/** @type {number} */ t) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t));
+  // each in/out goes to the period whose stretch (its start up to the next one's start) holds it
+  const times = /** @type {[string, string][]} */ (m.times);
+  const slotOf = (/** @type {number} */ t) => {
+    let k = 0;
+    for (let i = 0; i < times.length; i++) if (t >= at(date, minutesOf(times[i][0]))) k = i;
+    return k + 1;
+  };
+  /** @type {Record<number, { kind: 'in' | 'out', at: string }[]>} */
+  const moves = {};
+  for (const st of stays) {
+    if (st.a >= dayStart && st.a < dayEnd) (moves[slotOf(st.a)] ??= []).push({ kind: 'in', at: hmOf(st.a) });
+    if (!st.live && st.b >= dayStart && st.b < dayEnd && st.b <= now) (moves[slotOf(st.b)] ??= []).push({ kind: 'out', at: hmOf(st.b) });
+  }
   const out = [];
   for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
     const p = { n: i + 1, start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
     const k = kept.find((x) => x.period === p.n);
-    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
+    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, moves: moves[p.n] ?? [], status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
     const s = at(date, p.s), e = at(date, p.e);
     const half = (p.e - p.s) / 2;
     const past = now >= s;
@@ -99,7 +123,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const cafe = past ? cover(visits, 'entered_at', 'left_at', s, Math.min(e, now)) : 0;
     // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
     const present = past ? there(s, Math.min(e, now)) : 0;
-    const base = { ...p, studied, cafe, present, reason: '', note: '' };
+    const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, reason: '', note: '' };
     if (!ticked.has(p.n)) { out.push({ ...base, status: 'free' }); continue; }
     if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
     const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);

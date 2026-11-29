@@ -4,7 +4,7 @@ import { get, post } from '../lib/api';
 import { Chat, type ChatMessage } from '../components/Chat';
 import { useToast } from '../components/ui';
 
-/** 엄마와 채팅 (the student's side). */
+/** 채팅 (the student's side). */
 export default function ChatPage() {
   const toast = useToast();
   const qc = useQueryClient();
@@ -16,7 +16,7 @@ export default function ChatPage() {
   const send = useCallback((fd: FormData) => post<ChatMessage>('/api/chat', fd), []);
   return (
     <div className="page chat-page">
-      <div className="page-head"><div><h1>엄마</h1></div></div>
+      <div className="page-head"><div><h1>채팅</h1></div></div>
       <Chat me="student" load={load} send={send} photoUrl={(id) => `/api/chat/photo/${id}`} onError={(m) => toast(m, 'error')} />
     </div>
   );

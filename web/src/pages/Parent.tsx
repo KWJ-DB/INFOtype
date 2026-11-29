@@ -10,7 +10,7 @@ type Row = { title: string; start: string | null; end: string | null; minutes: n
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
-type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; reason: string; note: string };
+type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; reason: string; note: string };
 const PSTAT: Record<Period['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자율' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
@@ -183,6 +183,7 @@ export default function Parent({ token }: { token: string }) {
                   <b>{p.n}교시</b>
                   <span className="num">{p.start}</span>
                   <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : PSTAT[p.status]}</em>
+                  {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? '입실' : '퇴실'} <span className="num">{x.at}</span></i>)}
                 </li>
               ))}
             </ul>

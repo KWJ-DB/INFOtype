@@ -363,15 +363,13 @@ function AcademyHomework({ today }: { today: string }) {
   );
 }
 
-/** Today's study at a glance: time against the goal, focus from the camera, the last seven days. */
+/** Today's study at a glance: time against the goal, focus from the camera. */
 function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
   const sessions = useQuery({ queryKey: ['study', 'sessions', today, 1], queryFn: () => get<{ focus?: { seconds: number; focused: number } | null }[]>(`/api/study/sessions?from=${today}&to=${today}`) });
   const watched = (sessions.data ?? []).filter((x) => x.focus && x.focus.seconds >= 60);
   const focusPct = watched.length ? Math.round((watched.reduce((a, x) => a + x.focus!.focused, 0) / Math.max(1, watched.reduce((a, x) => a + x.focus!.seconds, 0))) * 100) : null;
   const goal = stats?.goalMinutes || 180, done = stats?.todayMinutes ?? 0;
   const pct = Math.min(1, done / Math.max(1, goal));
-  const days = (stats?.days ?? []).slice(-7);
-  const max = Math.max(goal, ...days.map((d) => d.minutes), 1);
   const R = 34, C = 2 * Math.PI * R;
   return (
     <section className="panel today-study">
@@ -390,26 +388,16 @@ function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
           <div><dt>집중</dt><dd className="num">{focusPct == null ? '-' : `${focusPct}%`}</dd></div>
           <div><dt>연속</dt><dd className="num">{stats?.streak ?? 0}일</dd></div>
         </dl>
-        {days.length > 0 && (
-          <div className="ts-week" aria-label="최근 7일">
-            {days.map((d) => (
-              <div key={d.date} className={`ts-day${d.date === today ? ' is-today' : ''}`}>
-                <div className="ts-day__bar"><i style={{ height: `${Math.max(4, (d.minutes / max) * 100)}%` }} /></div>
-                <span>{['일', '월', '화', '수', '목', '금', '토'][new Date(`${d.date}T00:00:00+09:00`).getDay()]}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </section>
   );
 }
 
-type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; reason: string; note: string };
+type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; reason: string; note: string };
 const MSTAT: Record<ManagedPeriod['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '' };
 /** 관리형: today's periods at a glance (and the iPad's kiosk screen). */
 function TodayManaged({ today }: { today: string }) {
-  const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 120_000, staleTime: 60_000 });
+  const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
   // every period of the 관리형 timetable: the ticked ones judged, the others 자율 (with the minutes spent at 독서실)
   const list = q.data ?? [];
   if (!list.length) return null;
@@ -427,6 +415,7 @@ function TodayManaged({ today }: { today: string }) {
               <b>{p.n}교시</b>
               <span className="num">{p.start}</span>
               <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : MSTAT[p.status]}</em>
+              {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' ? '입실' : '퇴실'} <span className="num">{x.at}</span></i>)}
             </li>
           ))}
         </ul>

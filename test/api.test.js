@@ -2838,6 +2838,7 @@ test('관리형 교시: a period with no study is kept as missed, the parents he
   assert.deepEqual(day.slice(0, 3).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'pending'], [3, 'free']]);
   assert.equal(day[0].cafe, 45);
   assert.equal(day[0].studied, 40);
+  assert.deepEqual(day[0].moves, [{ kind: 'in', at: '08:55' }, { kind: 'out', at: '09:45' }]);
   // a later visit (11:30–12:40) shows 2교시 was missed
   await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,70,2)`, [userId, today, new Date(at(11, 30)), new Date(at(12, 40))]);
   assert.ok(await checkManaged(userId, at(12, 45)) >= 1);
@@ -3085,4 +3086,22 @@ test('채팅: the student and the parent (by the link) send text and photos to e
   assert.equal((await c.get(`/api/chat?after=${encodeURIComponent(list[list.length - 1].created_at)}`)).data.length, 0);
   // empty is refused
   assert.equal((await mom.post(`/api/parent-view/${token}/chat`, { body: ' ' })).status, 400);
+});
+
+test('반복 숙제: copies of one homework from missed days do not pile up (the newest stays)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = (await c.post('/api/tasks/routines', { title: '이샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 30 })).data;
+  await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'p1p1', title: '개념 암기', minutes: 30 }] });
+  const userId = (await pool.query('SELECT user_id FROM task_routines WHERE id=$1', [r.id])).rows[0].user_id;
+  const today = todayKST();
+  // three missed days rolled over onto today
+  for (const k of [1, 2, 3]) {
+    await pool.query(`INSERT INTO tasks(id,user_id,title,due_date,deadline,duration_minutes,category,routine_id,routine_item,created_at,updated_at)
+      VALUES(gen_random_uuid(),$1,'이샘 · 개념 암기',$2,$3,30,'숙제',$4,'p1p1',now(),now())`, [userId, today, addDays(today, -k), r.id]);
+  }
+  const { ensureRoutineTasks } = await import('../server/lib/routines.js');
+  await ensureRoutineTasks(userId);
+  const open = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date <= today);
+  assert.equal(open.length, 1);
 });
