@@ -4,7 +4,6 @@ import { Check, Maximize, Minimize, Play, Square, X } from 'lucide-react';
 import { get, patch, post, primePasskey } from '../lib/api';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
-import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { useAction } from '../components/ui';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { Scanner } from './Materials';
@@ -17,7 +16,6 @@ const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const SHOWN = new Set<Block['kind']>(['task', 'lesson', 'recurring', 'change', 'session']);
 const hm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const left = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`);
-const loadNotices = (after: string) => get<Notice[]>(`/api/notices?after=${encodeURIComponent(after)}`);
 
 /** A soft two-note chime (after the first tap, browsers allow sound). */
 function chime(ctx: AudioContext | null) {
@@ -390,7 +388,6 @@ export default function Kiosk() {
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
       <ReasonPrompt dark />
-      <NoticePopups load={loadNotices} storeKey="infotype.notice-at" />
     </div>
   );
 }

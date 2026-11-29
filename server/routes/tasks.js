@@ -300,6 +300,12 @@ router.patch('/routines/:id', async (req, res) => {
     if (b.items.length && !(r.material_ids ?? []).length) await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NULL AND material_id IS NULL AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
     const { ensureRoutineTasks } = await import('../lib/routines.js');
     await ensureRoutineTasks(userId);
+    // the order changed: the coming homeworks are placed again in that order
+    const open = await many(`SELECT id FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT NULL AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
+    if (open.length) {
+      await exec(`UPDATE tasks SET start_time=NULL, notified_at=NULL, updated_at=now() WHERE id = ANY($1::uuid[])`, [open.map((t) => t.id)]);
+      await autoPlaceTasks(userId, { from: todayKST(), to: addDays(todayKST(), 13), ids: open.map((t) => t.id), fromToday: true }).catch(() => undefined);
+    }
     if (b.title === undefined && b.duration_minutes === undefined && b.start_time === undefined && !b.start_times && !b.day_minutes && !b.book_minutes && b.material_ids === undefined && !b.after_routine_ids) return res.json(r);
   }
   // the times of a 반복 숙제 (how long, when; per weekday): the coming days follow

@@ -110,7 +110,8 @@ export default function Parent({ token }: { token: string }) {
         </div>
       </header>
       {msg && <p className="pv-msg">{msg}</p>}
-      <NoticePopups load={loadNotices} storeKey={`infotype.pnotice.${token}`} />
+      {/* the phone's own notifications already say it: popups only where they are off */}
+      {!(typeof Notification !== 'undefined' && Notification.permission === 'granted') && <NoticePopups load={loadNotices} storeKey={`infotype.pnotice.${token}`} />}
 
       {v.requests.some((r) => r.status === 'pending' || r.status === 'applied') && (
         <section className="pv-card pv-approve">

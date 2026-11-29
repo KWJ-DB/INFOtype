@@ -87,8 +87,12 @@ async function linkItemOrder(/** @type {string} */ userId, /** @type {string} */
   const routines = await many(`SELECT id, items FROM task_routines WHERE user_id=$1 AND jsonb_array_length(items) > 0`, [userId]);
   for (const r of routines) {
     const items = /** @type {any[]} */ (r.items);
-    if (!items.some((x) => x.after || x.pos)) continue;
-    const tasks = await many(`SELECT id, due_date::text AS d, routine_item, completed FROM tasks WHERE user_id=$1 AND routine_id=$2 AND due_date >= $3::date`, [userId, r.id, today]);
+    if (!items.some((x) => x.after || x.pos)) {
+      await exec(`UPDATE tasks SET priority='normal' WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT NULL AND NOT completed AND priority <> 'normal'`, [userId, r.id]);
+      continue;
+    }
+    // grouped by the homework's own day (the placer may have pulled one to an earlier day)
+    const tasks = await many(`SELECT id, COALESCE(deadline, due_date)::text AS d, routine_item, completed, priority FROM tasks WHERE user_id=$1 AND routine_id=$2 AND COALESCE(deadline, due_date) >= $3::date`, [userId, r.id, today]);
     const byDay = new Map();
     for (const t of tasks) byDay.set(t.d, [...(byDay.get(t.d) ?? []), t]);
     for (const list of byDay.values()) {
@@ -101,7 +105,9 @@ async function linkItemOrder(/** @type {string} */ userId, /** @type {string} */
         if (it?.after) for (const p of list) if (p.routine_item === it.after) need.add(p.id);
         if (it?.pos === 'last') for (const p of list) if (p.id !== t.id && itemOf(p)?.pos !== 'last') need.add(p.id);
         if (it?.pos !== 'first') for (const p of list) if (p.id !== t.id && itemOf(p)?.pos === 'first' && it?.pos !== 'first') need.add(p.id);
-        await exec(`UPDATE tasks SET after_ids=$2::uuid[], updated_at=now() WHERE id=$1 AND after_ids IS DISTINCT FROM $2::uuid[]`, [t.id, [...need]]);
+        // 맨 먼저: placed ahead of the day's other work too; 맨 마지막: behind it
+        const priority = it?.pos === 'first' ? 'high' : it?.pos === 'last' ? 'low' : 'normal';
+        await exec(`UPDATE tasks SET after_ids=$2::uuid[], priority=$3, updated_at=now() WHERE id=$1 AND (after_ids IS DISTINCT FROM $2::uuid[] OR priority <> $3)`, [t.id, [...need], priority]);
       }
     }
   }

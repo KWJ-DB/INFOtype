@@ -2993,6 +2993,16 @@ test('반복 숙제: order between the homeworks of one 학원 (one after anothe
   assert.deepEqual(by['문제'].after_ids, [by['개념'].id]);
   assert.deepEqual([...by['오답'].after_ids].sort(), [by['개념'].id, by['문제'].id].sort());
   assert.deepEqual(by['개념'].after_ids, []);
+  // 맨 먼저 goes ahead of the others, whichever day they end up on
+  await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'aaaa', title: '개념', minutes: 30 }, { id: 'bbbb', title: '문제', minutes: 30, pos: 'first' }, { id: 'cccc', title: '오답', minutes: 20, pos: 'last' }] });
+  const all = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
+  const day2 = all.filter((t) => (t.deadline ?? t.due_date) === addDays(today, 2));
+  const b2 = Object.fromEntries(day2.map((t) => [t.title.split(' · ')[1], t]));
+  assert.equal(b2['문제'].priority, 'high');
+  assert.equal(b2['오답'].priority, 'low');
+  assert.deepEqual(b2['개념'].after_ids, [b2['문제'].id]);
+  const at = (t) => `${t.due_date} ${t.start_time ?? '99:99'}`;
+  if (b2['문제'].start_time && b2['개념'].start_time) assert.ok(at(b2['문제']) < at(b2['개념']));
 });
 
 test('반복 숙제: its days can be changed (a day taken off loses its coming homework, a new day gets it)', async () => {

@@ -15,10 +15,6 @@ import { Dialog } from './ui';
 import { CommandPalette } from './CommandPalette';
 import { StudyTimerBar } from './StudyTimer';
 import { PageIcon } from './PageIcon';
-import { NoticePopups, type Notice } from './NoticePopups';
-import { get as apiGet } from '../lib/api';
-
-const loadNotices = (after: string) => apiGet<Notice[]>(`/api/notices?after=${encodeURIComponent(after)}`);
 import { PullToRefresh } from './PullToRefresh';
 import { Glass, TabBar } from 'glisse';
 import { useEdgeSwipeBack } from '../lib/gestures';
@@ -107,7 +103,6 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [me]);
   useEffect(() => { if (me && watchesHere() && window.matchMedia?.('(pointer: coarse)').matches) primeWatch(); }, [me]);
   const nav = useVisibleNav();
-  const routerNav = useNavigate();
   const [palette, setPalette] = useState(false);
   const [keysHelp, setKeysHelp] = useState(false);
   const [more, setMore] = useState(false);
@@ -184,7 +179,6 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`shell${location.pathname.startsWith('/planner') ? ' is-planner' : ''}`}>
-      <NoticePopups load={loadNotices} storeKey="infotype.notice-at" onOpen={(n) => { if (n.url) routerNav(n.url); }} />
       <aside className="sidebar" aria-label="주 메뉴">
         <Link to="/" className="brand brand-link" aria-label="CheckIn 홈으로">
           <img className="brand-mark" src="/favicon.svg?v=17" alt="" />
