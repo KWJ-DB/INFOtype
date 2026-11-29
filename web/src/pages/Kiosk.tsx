@@ -279,11 +279,11 @@ export default function Kiosk() {
     })().catch(() => undefined);
     return () => { stop = true; releaseCameraIfIdle(true); };
   }, []);
-  // 자리 착석 as soon as the student's face is there; 자리 비움 only after three minutes with no sign of them
-  // (a moving or hidden face, or one too far for a moment, does not count as leaving)
+  // 자리 착석 as soon as the student's face is there; 자리 비움 after thirty seconds with no sign of them
+  // (a moving or hidden face, or one too far for a moment, is still them while it stays in the picture)
   useEffect(() => {
     const gap = Date.now() - meAt;
-    const next = meAt && gap < 30_000 ? 'seated' : !meAt || gap > 180_000 ? 'away' : seat;
+    const next = meAt && gap < 10_000 ? 'seated' : !meAt || gap > 30_000 ? 'away' : seat;
     if (!next || next === seat) return;
     if (next === 'away' && seat === null) { setSeat('away'); return; }
     setSeat(next);

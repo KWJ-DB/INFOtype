@@ -4378,3 +4378,11 @@ html body .pv-seat-log { max-height: none; }
 .sa-tabs button svg { width: 22px; height: 22px; }
 .sa-tabs button.is-on { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
 .sa .chat-page .chat { height: calc(100dvh - 220px - env(safe-area-inset-bottom, 0px)); }
+.kface.is-me { box-shadow: 0 0 0 5px var(--blue); }
+.kface.is-other { box-shadow: 0 0 0 5px var(--red, #e5484d); }
+.kface-test { display: grid; justify-items: center; gap: 4px; margin-top: 16px; }
+.kface-test b { font-size: 26px; font-weight: 800; }
+.kface-test.is-me b { color: var(--blue); }
+.kface-test.is-other b { color: var(--red, #e5484d); }
+.kface-test.is-none b, .kface-test.is-loading b { color: var(--muted); }
+.kface-test span { font-size: 14px; color: var(--muted); }
