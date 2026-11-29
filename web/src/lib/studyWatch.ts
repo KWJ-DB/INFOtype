@@ -199,7 +199,11 @@ export function primeWatch() {
 /** A pad or a computer (a phone lies face down instead of being watched). */
 /** What the camera saw during a scan sitting, kept until that sitting is handed in (wherever it is finished). */
 export const sittingFocus = new Map<string, WatchReport>();
-export const watchesHere = () => typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
+const WATCH_OFF = 'infotype.watch-off';
+/** The camera during study can be turned off on this device (settings). */
+export const watchOff = () => { try { return localStorage.getItem(WATCH_OFF) === '1'; } catch { return false; } };
+export const setWatchOff = (off: boolean) => { try { off ? localStorage.setItem(WATCH_OFF, '1') : localStorage.removeItem(WATCH_OFF); } catch { /* storage off */ } };
+export const watchesHere = () => typeof window !== 'undefined' && !watchOff() && !window.matchMedia?.('(pointer: coarse) and (max-width: 640px)').matches;
 
 /**
  * How I sit while studying, learnt over every sitting on this device (head turn and tilt, how far the eyes look

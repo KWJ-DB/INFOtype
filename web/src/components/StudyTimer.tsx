@@ -11,7 +11,7 @@ import { FocusMode } from './FocusMode';
 import { confirmMe } from '../lib/confirmMe';
 import { publishAnimation } from '../lib/animations';
 import { WatchPanel } from './WatchPanel';
-import { useStudyWatch } from '../lib/studyWatch';
+import { useStudyWatch, watchOff } from '../lib/studyWatch';
 
 /** The running stopwatch, pinned over every page until it is stopped. */
 export function StudyTimerBar() {
@@ -29,7 +29,7 @@ export function StudyTimerBar() {
   useEffect(() => { if (t && Date.now() - t.start < 5000) setFull(true); if (!t) setFull(false); }, [t?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   // the clock runs only while focused: the camera pauses it and starts it again
   // the stopwatch is watched by the camera on every device, the phone too (propped up, its front camera sees the face)
-  const watch = useStudyWatch(Boolean(t), { onPause: pauseStudyTimer, isPaused: () => Boolean(getStudyTimer()?.pausedAt) });
+  const watch = useStudyWatch(Boolean(t) && !watchOff(), { onPause: pauseStudyTimer, isPaused: () => Boolean(getStudyTimer()?.pausedAt) });
   if (!t) return null;
   const ms = activeMs(t, now);
   const stop = async () => {

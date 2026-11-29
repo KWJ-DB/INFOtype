@@ -14,7 +14,7 @@ import { Dialog, Field, Skeleton, useAction, useConfirm, useToast, SwitchRow } f
 import { createPasskey, passkeyError } from './Auth';
 import { PoseTrain } from '../components/PoseTrain';
 import { WatchDiag } from '../components/WatchDiag';
-import { readPoses, savePoses } from '../lib/studyWatch';
+import { readPoses, savePoses, setWatchOff, watchOff } from '../lib/studyWatch';
 import { SchoolConnect } from './School';
 import { padTimerOn, setPadTimer } from '../components/PadTimer';
 import { TimeInput } from '../components/DateTimeInput';
@@ -195,6 +195,7 @@ function AppleMove() {
 /** Set-once tools moved out of the everyday pages. */
 function Tools() {
   const [pad, setPad] = useState(padTimerOn);
+  const [cam, setCam] = useState(() => !watchOff());
   const row = (to: string, label: string) => <Link className="btn tool-link" to={to}>{label}</Link>;
   return (
     <>
@@ -211,6 +212,7 @@ function Tools() {
       </Section>
       <Section title="이 기기">
         <SwitchRow checked={pad} onChange={(v) => { setPadTimer(v); setPad(v); }}>패드로 쓰기 (폰으로 라벨을 찍으면 여기 타이머가 떠요)</SwitchRow>
+        <SwitchRow checked={cam} onChange={(v) => { setWatchOff(!v); setCam(v); }}>공부 중 카메라</SwitchRow>
       </Section>
     </>
   );
