@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, MessageCircle, Repeat, Send, ShieldCheck, Timer, X } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
+import { AppStatus } from '../components/AppStatus';
 
 type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string; studied?: number };
 type Group = 'school' | 'academy' | 'home';
@@ -95,11 +96,24 @@ export default function Parent({ token }: { token: string }) {
   }
 
   if (q.isLoading) return <div className="pv"><div className="pv-skel" /></div>;
-  if (q.isError || !v || !day) return <div className="pv"><div className="pv-empty"><b>열 수 없는 링크예요</b><span>{(q.error as Error)?.message}</span></div></div>;
+  if (q.isError || !v || !day) {
+    const gone = /찾을 수 없/.test((q.error as Error)?.message ?? '');
+    return (
+      <div className="pv">
+        <AppStatus update={false} />
+        <div className="pv-empty">
+          <b>{gone ? '열 수 없는 링크예요' : '불러오지 못했어요'}</b>
+          <span>{gone ? '학생에게 새 링크를 받아 주세요.' : (q.error as Error)?.message}</span>
+          {!gone && <button className="pv-btn" onClick={() => void q.refetch()} disabled={q.isFetching}>다시 시도</button>}
+        </div>
+      </div>
+    );
+  }
 
   const now = dayLabel(day.date, v.today);
   return (
     <div className="pv">
+      <AppStatus />
       <header className="pv-head">
         <div>
           <h1>{v.name || '공부 확인'}</h1>

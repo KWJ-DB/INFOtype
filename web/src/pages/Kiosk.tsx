@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Maximize, Minimize, Play, Square, X } from 'lucide-react';
 import { get, patch, post, primePasskey } from '../lib/api';
+import { AppStatus } from '../components/AppStatus';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { useAction } from '../components/ui';
@@ -313,6 +314,7 @@ export default function Kiosk() {
   idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
+      <AppStatus update={false} />
       <div className="kio-tools">
         {typeof document.documentElement.requestFullscreen === 'function' && (
           <button className="focus-close kio-icon" onClick={toggleFull} aria-label={full ? '전체 화면 끄기' : '전체 화면'}>{full ? <Minimize /> : <Maximize />}</button>

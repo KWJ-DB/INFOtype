@@ -16,6 +16,7 @@ import { CommandPalette } from './CommandPalette';
 import { StudyTimerBar } from './StudyTimer';
 import { PageIcon } from './PageIcon';
 import { PullToRefresh } from './PullToRefresh';
+import { AppStatus } from './AppStatus';
 import { Glass, TabBar } from 'glisse';
 import { useEdgeSwipeBack } from '../lib/gestures';
 import 'glisse/styles.css';
@@ -232,6 +233,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <PullToRefresh />
+      <AppStatus />
       <main ref={mainRef} className="main" id="main" data-dir={dir}>{children}</main>
 
       <nav className="gtabbar" aria-label="하단 메뉴">

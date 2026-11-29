@@ -4202,3 +4202,10 @@ html body .list-row .routine-books { display: inline-flex !important; width: aut
 /* kiosk while studying: the study timer is the big number, the time of day small under it */
 html body .focus-mode .focus-clock.kio-timer { color: #9fb4ff; }
 .kio-now { margin-top: 10px; font-size: clamp(22px, 3.4vw, 34px); font-weight: 600; letter-spacing: -.01em; color: rgba(255, 255, 255, .55); font-variant-numeric: tabular-nums; }
+
+/* shared states: offline, new version */
+.app-status { position: fixed; z-index: 1200; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 999px; background: #1f2430; color: #fff; font-size: 14px; font-weight: 600; letter-spacing: -.01em; box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .45); white-space: nowrap; animation: sheetUp 240ms var(--ios-spring, ease) both; }
+.app-status.is-offline { padding: 8px 16px; background: #3a3f4b; }
+.app-status button { border: 0; border-radius: 999px; padding: 6px 12px; background: var(--blue, #3a6df0); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.pv-btn { justify-self: center; margin-top: 10px; height: 44px; padding: 0 20px; border: 0; border-radius: var(--r-item, 14px); background: var(--blue, #3a6df0); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.pv-btn:disabled { opacity: .5; }
