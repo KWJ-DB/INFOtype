@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { clearFaces, describeFace, enrolledFaces, loadFaceId, saveFaces } from '../lib/faceId';
+import { CORE, clearFaces, describeFace, enrolledFaces, loadFaceId, saveFaces } from '../lib/faceId';
 import { openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
 import { Dialog } from './ui';
 
@@ -17,7 +17,7 @@ export function KioskFace() {
   );
 }
 
-const SHOTS = 8;
+const SHOTS = CORE;
 
 function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -48,7 +48,7 @@ function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) 
     for (let tries = 0; list.length < SHOTS && tries < SHOTS * 4; tries++) {
       const d = await describeFace(video.current).catch(() => null);
       if (d) { list.push(d); setGot(list.length); }
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, 250));
     }
     if (list.length < SHOTS / 2) { setState('ready'); setError('얼굴이 잘 안 보여요. 화면 정면을 봐 주세요.'); return; }
     saveFaces(list);

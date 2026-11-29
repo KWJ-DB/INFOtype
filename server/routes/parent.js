@@ -16,7 +16,7 @@ import { notify, subscribe, unsubscribe, vapid } from '../lib/push.js';
 import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
 import { busyForRange } from './schedule.js';
 import { academicEvents } from './school.js';
-import { seatLog } from './kiosk.js';
+import { seatLog, seatedNow, startWatch, stopWatch, watchFrame } from './kiosk.js';
 import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
@@ -270,6 +270,27 @@ publicRoutes.post('/:token/message', async (req, res) => {
   // a word from the parent is a chat message too
   await chatSend(l.user_id, 'parent', { body: b.body, linkId: l.id, name: l.name || '엄마' });
   res.json({ ok: true });
+});
+/* 카메라로 보기: only while the student sits at the kiosk; the student is told (the picture is not shown to them) */
+publicRoutes.post('/:token/watch', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  if (!watchFrame(l.user_id) && !(await seatedNow(l.user_id))) throw badRequest('지금은 자리에 없어요.');
+  startWatch(l.user_id, l.name || '엄마');
+  res.json({ ok: true });
+});
+publicRoutes.delete('/:token/watch', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  stopWatch(l.user_id);
+  res.json({ ok: true });
+});
+publicRoutes.get('/:token/watch/frame', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  const w = watchFrame(l.user_id);
+  res.setHeader('Cache-Control', 'no-store');
+  if (!w?.frame) return res.status(204).end();
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('X-Frame-At', String(w.at));
+  res.send(w.frame);
 });
 /* 채팅 with the student (anyone with the link) */
 publicRoutes.get('/:token/chat', async (req, res) => {

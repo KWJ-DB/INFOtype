@@ -108,10 +108,17 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   };
   /** @type {Record<number, { kind: 'in' | 'out', at: string }[]>} */
   const moves = {};
+  // 입실: the first sign of being there (그린램프 or the kiosk seeing the face); 퇴실: only 그린램프's own count
   for (const st of stays) {
     if (st.a >= dayStart && st.a < dayEnd) (moves[slotOf(st.a)] ??= []).push({ kind: 'in', at: hmOf(st.a) });
-    if (!st.live && st.b >= dayStart && st.b < dayEnd && st.b <= now) (moves[slotOf(st.b)] ??= []).push({ kind: 'out', at: hmOf(st.b) });
   }
+  for (const v of visits) {
+    const b = new Date(v.left_at).getTime();
+    // a visit followed within 5 minutes by the next one is one stay (no 퇴실 in between)
+    const next = visits.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000 && w !== v; });
+    if (!next && b >= dayStart && b < dayEnd && b <= now) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
+  }
+  for (const k of Object.keys(moves)) moves[Number(k)].sort((x, y) => x.at.localeCompare(y.at));
   const out = [];
   for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
     const p = { n: i + 1, start: st, end: en, s: minutesOf(st), e: minutesOf(en) };

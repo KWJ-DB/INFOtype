@@ -4322,3 +4322,30 @@ html body .vb-stage small { text-wrap: balance; overflow-wrap: anywhere; }
 .pv-seat-log b { font-weight: 600; word-break: keep-all; }
 .pv-seat-log li.is-away b { color: var(--red, #d33); }
 .pv-seat-log em { font-style: normal; font-size: 14px; color: var(--ink); padding: 2px 8px; border-radius: 999px; background: var(--bg); }
+.kio-watch { position: fixed; z-index: 1400; top: calc(env(safe-area-inset-top, 0px) + 16px); left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 16px; font-weight: 700; white-space: nowrap; animation: sheetUp 240ms ease both; }
+.pv-seat { flex-wrap: wrap; }
+.pv-cam-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--blue); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.pv-cam { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .92); }
+.pv-cam__box { width: 100%; max-width: 720px; aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: 16px; overflow: hidden; background: #111; color: #fff; }
+.pv-cam__box img { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+.pv-cam__box p { margin: 0; font-size: 16px; }
+.pv-cam__close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); right: 14px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .16); color: #fff; }
+/* narrow period cards (the iPad grid): the in/out pill keeps its time whole */
+html body .tm-periods li { container-type: inline-size; min-width: 0; }
+html body .tm-move { overflow: hidden; }
+@container (max-width: 118px) { html body .tm-move b { display: none; } html body .tm-move { padding: 3px 7px 3px 6px; } }
+@container (max-width: 84px) { html body .tm-move svg { display: none; } }
+@container (max-width: 118px) { html body .tm-periods li .tm-move b { display: none; } }
+@container (max-width: 84px) { html body .tm-periods li .tm-move svg { display: none; } }
+@container (max-width: 118px) {
+  html body .tm-periods li .tm-move { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 3px; row-gap: 0; padding: 4px 9px 5px; border-radius: 10px; }
+  html body .tm-periods li .tm-move b { display: inline; grid-column: 2; font-size: 11.5px; }
+  html body .tm-periods li .tm-move svg { display: block; grid-column: 1; grid-row: 1; align-self: center; }
+  html body .tm-periods li .tm-move span { grid-column: 1 / -1; font-size: 13.5px; font-weight: 700; }
+}
+/* kiosk popups: white text on the dark glass, always (page-wide heading and button colours must not win) */
+html body .kio-pop .kio-pop__card h2, html body .kio-pop .kio-pop__card p, html body .kio-pop .kio-pop__time { color: #fff !important; }
+html body .kio-pop .kio-pop__btn { background: #fff !important; color: #12141c !important; border: 0 !important; box-shadow: none !important; }
+html body .kio-pop .kio-pop__btn.is-quiet { background: rgba(255, 255, 255, .16) !important; color: #fff !important; }
+html body .kio-pop .kio-pop__btn:disabled { opacity: .45; }
+html body .kio-pop .kio-chip { color: #fff !important; background: rgba(255, 255, 255, .16) !important; }

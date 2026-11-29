@@ -11,6 +11,7 @@ import { recordStudySession } from './study.js';
 import { randomToken, uuid } from '../lib/crypto.js';
 import { notify } from '../lib/push.js';
 import crypto from 'node:crypto';
+import { smallUpload } from '../middleware.js';
 
 const router = Router();
 
@@ -75,6 +76,37 @@ router.post('/kiosk/academy', async (req, res) => {
   await exec(`INSERT INTO kiosk_seat(id, user_id, kind, detail, reason) VALUES($1,$2,'academy',$3,$4)`, [uuid(), userId, text, b.answer]);
   await notify(userId, 'parents', { title: b.answer === 'early' ? '학원 일찍 끝남' : '학원 휴강', body: `${text} · 독서실 도착 ${hm(now)}`, tag: `academy-${Date.now()}` });
   res.json({ ok: true });
+});
+
+/*
+ * 엄마가 카메라로 보기: while the student sits at the kiosk, a parent can ask to look. The kiosk then sends a small
+ * picture every second (kept in memory only, the last one) and shows the student that they are being watched.
+ */
+/** @type {Map<string, { until: number, by: string, frame: Buffer | null, at: number }>} */
+const watches = new Map();
+export function startWatch(/** @type {string} */ userId, /** @type {string} */ by) {
+  const w = watches.get(userId);
+  watches.set(userId, { until: Date.now() + 45_000, by, frame: w && Date.now() < w.until ? w.frame : null, at: w?.at ?? 0 });
+}
+export function stopWatch(/** @type {string} */ userId) { watches.delete(userId); }
+export function watchFrame(/** @type {string} */ userId) {
+  const w = watches.get(userId);
+  return w && Date.now() < w.until ? w : null;
+}
+export async function seatedNow(/** @type {string} */ userId) {
+  const last = await one(`SELECT kind FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
+  return last?.kind === 'seated';
+}
+router.get('/kiosk/watch', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const w = watchFrame(req.session.userId);
+  res.json(w ? { watching: true, by: w.by } : { watching: false });
+});
+router.post('/kiosk/frame', smallUpload.single('frame'), (req, res) => {
+  const w = watchFrame(req.session.userId);
+  if (!w) return res.json({ watching: false });
+  if (req.file && /^image\/jpeg$/.test(req.file.mimetype) && req.file.size < 400_000) { w.frame = req.file.buffer; w.at = Date.now(); }
+  res.json({ watching: true });
 });
 
 /** Today's seat log, for the parents' page. */

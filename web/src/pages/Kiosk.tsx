@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Maximize, Minimize, Play, Square, X } from 'lucide-react';
+import { Check, Eye, Maximize, Minimize, Play, Square, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
-import { describeFace, enrolledFaces, isMe, loadFaceId } from '../lib/faceId';
+import { describeFace, enrolledFaces, isMe, learnFace, loadFaceId } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
@@ -204,8 +204,32 @@ export default function Kiosk() {
   const sleepRef = useRef(faceSleep);
   sleepRef.current = faceSleep;
   useEffect(() => { if (!faceSleep) setAsleep(false); }, [faceSleep]);
+  const camVideo = useRef<HTMLVideoElement | null>(null);
+  // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
+  const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: 3000, refetchIntervalInBackground: true, enabled: paired });
+  const watching = Boolean(watch.data?.watching);
+  useEffect(() => {
+    if (!watching) return;
+    const c = document.createElement('canvas');
+    const t = setInterval(() => {
+      const v = camVideo.current;
+      if (!v || !v.videoWidth || seatRef.current !== 'seated') return;
+      const k = Math.min(1, 640 / v.videoWidth);
+      c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+      c.toBlob((b) => {
+        if (!b) return;
+        const fd = new FormData();
+        fd.append('frame', b, 'f.jpg');
+        void post<{ watching: boolean }>('/api/kiosk/frame', fd).then((r) => { if (!r.watching) void watch.refetch(); }).catch(() => undefined);
+      }, 'image/jpeg', 0.6);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
+  const seatRef = useRef(seat);
+  seatRef.current = seat;
   const [back, setBack] = useState<{ id: string; away: number } | null>(null);
   useEffect(() => {
     let stop = false;
@@ -213,9 +237,10 @@ export default function Kiosk() {
     let told = 0;
     let lastId = 0;
     let me = 0;
-    const kept = enrolledFaces();
+    let kept = enrolledFaces();
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true;
+    camVideo.current = video;
     void (async () => {
       const st = await openCamera(true);
       if (stop) return;
@@ -233,7 +258,7 @@ export default function Kiosk() {
           else if (Date.now() - lastId > 1500) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
-            if (d && isMe(d, kept)) me = Date.now();
+            if (d && isMe(d, kept)) { me = Date.now(); kept = learnFace(d, kept); }
           }
           // with a face kept, only that face turns the screen on (a passing manager does not)
           if (Date.now() - me < 3000) { last = Date.now(); setAsleep(false); }
@@ -543,6 +568,10 @@ export default function Kiosk() {
             </div>
           </div>
         </div>
+      )}
+
+      {watching && (
+        <div className="kio-watch" role="status"><Eye size={18} /> {watch.data?.by || '엄마'}가 카메라로 보고 있어요</div>
       )}
 
       {!paired && (

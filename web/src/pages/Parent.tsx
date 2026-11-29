@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut, Armchair } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut, Armchair, Video } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
@@ -174,7 +174,7 @@ export default function Parent({ token }: { token: string }) {
             <div><b><Dur m={day.studied} /></b><span>공부</span></div>
           </section>
         )}
-        {day.date === v.today && (v.seat?.length ?? 0) > 0 && <SeatCard log={v.seat!} />}
+        {day.date === v.today && (v.seat?.length ?? 0) > 0 && <SeatCard log={v.seat!} token={token} />}
         {day.managed.length > 0 && (
           <section className="pv-card">
             <h2><DoorOpen /> 독서실</h2>
@@ -426,8 +426,9 @@ function AcademyWeek({ days, today, recurring }: { days: Day[]; today: string; r
 }
 
 /** 자리: what the kiosk saw today — sitting at the desk or away (and why), and 학원 ending early. */
-function SeatCard({ log }: { log: NonNullable<View['seat']> }) {
+function SeatCard({ log, token }: { log: NonNullable<View['seat']>; token: string }) {
   const state = [...log].reverse().find((x) => x.kind !== 'academy');
+  const [cam, setCam] = useState(false);
   return (
     <section className="pv-card">
       <h2><Armchair /> 자리</h2>
@@ -435,8 +436,10 @@ function SeatCard({ log }: { log: NonNullable<View['seat']> }) {
         <div className={`pv-seat is-${state.kind}`}>
           <b>{state.kind === 'seated' ? '착석 중' : '자리 비움'}</b>
           <span className="num">{state.at}부터</span>
+          {state.kind === 'seated' && <button className="pv-cam-btn" onClick={() => setCam(true)}><Video size={16} /> 카메라 보기</button>}
         </div>
       )}
+      {cam && <WatchCam token={token} onClose={() => setCam(false)} />}
       <ul className="pv-seat-log">
         {[...log].reverse().map((x, i) => (
           <li key={i} className={`is-${x.kind}`}>
@@ -447,6 +450,42 @@ function SeatCard({ log }: { log: NonNullable<View['seat']> }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The kiosk camera, a picture a second, while the student sits there (they are told it is on). */
+function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
+  const [src, setSrc] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let stop = false;
+    let url = '';
+    const ask = () => fetch(`/api/parent-view/${token}/watch`, { method: 'POST' }).then(async (r) => { if (!r.ok) { const d = await r.json().catch(() => ({})); if (!stop) setErr(d?.error ?? '볼 수 없어요.'); } });
+    void ask();
+    const keep = setInterval(() => void ask(), 20_000);
+    const pull = setInterval(() => {
+      void fetch(`/api/parent-view/${token}/watch/frame`, { cache: 'no-store' }).then(async (r) => {
+        if (r.status !== 200 || stop) return;
+        const b = await r.blob();
+        const next = URL.createObjectURL(b);
+        setSrc(next);
+        if (url) URL.revokeObjectURL(url);
+        url = next;
+      }).catch(() => undefined);
+    }, 1000);
+    return () => {
+      stop = true; clearInterval(keep); clearInterval(pull);
+      if (url) URL.revokeObjectURL(url);
+      void fetch(`/api/parent-view/${token}/watch`, { method: 'DELETE' }).catch(() => undefined);
+    };
+  }, [token]);
+  return (
+    <div className="pv-cam" role="dialog" aria-modal="true" aria-label="카메라">
+      <div className="pv-cam__box">
+        {err ? <p>{err}</p> : src ? <img src={src} alt="" /> : <span className="chat-spin" aria-label="불러오는 중" />}
+      </div>
+      <button className="pv-cam__close" onClick={onClose} aria-label="닫기"><X size={22} /></button>
+    </div>
   );
 }
 

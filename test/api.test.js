@@ -3172,3 +3172,26 @@ test('키오스크: set up once with the passkey, then its saves need none; 자�
   assert.deepEqual(log.map((x) => x.kind), ['seated', 'away', 'seated', 'academy']);
   assert.equal(log[1].reason, '화장실');
 });
+
+test('카메라로 보기: only while seated; the kiosk is told and sends pictures; the parent gets the last one', async () => {
+  const c = new Client(base);
+  await c.login();
+  const userId = (await pool.query('SELECT id FROM users ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+  await pool.query(`DELETE FROM kiosk_seat WHERE user_id=$1`, [userId]);
+  await pool.query(`INSERT INTO parent_links(id,user_id,token,name) VALUES(gen_random_uuid(),$1,'watchtoken0000000000000aa','엄마') ON CONFLICT DO NOTHING`, [userId]);
+  const mom = new Client(base);
+  await c.post('/api/kiosk/seat', { state: 'away' });
+  assert.equal((await mom.post('/api/parent-view/watchtoken0000000000000aa/watch', {})).status, 400);
+  await c.post('/api/kiosk/seat', { state: 'seated' });
+  assert.equal((await mom.post('/api/parent-view/watchtoken0000000000000aa/watch', {})).status, 200);
+  assert.equal((await c.get('/api/kiosk/watch')).data.watching, true);
+  assert.equal((await fetch(`${base}/api/parent-view/watchtoken0000000000000aa/watch/frame`)).status, 204);
+  const fd = new FormData();
+  fd.append('frame', new Blob([Buffer.from('ffd8ffe000104a464946', 'hex')], { type: 'image/jpeg' }), 'f.jpg');
+  assert.equal((await c.post('/api/kiosk/frame', fd)).data.watching, true);
+  const r = await fetch(`${base}/api/parent-view/watchtoken0000000000000aa/watch/frame`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  await mom.del('/api/parent-view/watchtoken0000000000000aa/watch');
+  assert.equal((await c.get('/api/kiosk/watch')).data.watching, false);
+});
