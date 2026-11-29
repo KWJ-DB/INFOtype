@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Eye, Maximize, Minimize, Play, Square, X } from 'lucide-react';
+import { ArrowUp, Check, Eye, Maximize, Minimize, Play, Square, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
@@ -642,10 +642,10 @@ export default function Kiosk() {
             <p className="kio-pop__q">사유를 적어 주세요</p>
             <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendMiss(); }}>
               <input className="input" value={missWhy} onChange={(e) => setMissWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
+              <button className="round-send" disabled={!missWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
             </form>
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setLaterKey({ key: missKey, until: Date.now() + 10 * 60_000 })}>나중에</button>
-              <button className="kio-pop__btn" disabled={!missWhy.trim()} onClick={() => void sendMiss()}>보내기</button>
             </div>
           </div>
         </div>
@@ -665,10 +665,8 @@ export default function Kiosk() {
             ) : null}
             <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void sendBack(backWhy); }}>
               <input className="input" value={backWhy} onChange={(e) => setBackWhy(e.target.value)} maxLength={100} placeholder={back.away <= 20 ? '기타' : '사유'} aria-label="사유" />
+              <button className="round-send" disabled={!backWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
             </form>
-            <div className="kio-pop__go">
-              <button className="kio-pop__btn" disabled={!backWhy.trim()} onClick={() => void sendBack(backWhy)}>보내기</button>
-            </div>
           </div>
         </div>
       )}

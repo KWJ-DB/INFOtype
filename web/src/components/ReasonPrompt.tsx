@@ -1,3 +1,4 @@
+import { ArrowUp } from 'lucide-react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
@@ -26,7 +27,7 @@ export function ReasonPrompt({ dark = false, inline = false }: { dark?: boolean;
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <input className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
-        <button className="btn btn-primary" disabled={!text.trim()}>보내기</button>
+        <button className="round-send" disabled={!text.trim()} aria-label="보내기"><ArrowUp size={20} strokeWidth={2.6} /></button>
       </form>
     </div>
   );

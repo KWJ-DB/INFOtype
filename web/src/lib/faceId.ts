@@ -9,8 +9,8 @@ const KEY = 'infotype.kiosk-face';
 export const CORE = 60;
 const MODELS = '/models/face';
 /** how close a face must be to the kept ones (lower is stricter; 0.6 is the usual line) */
-/** 닮은 정도 70% or more (distance 0.3 or less) is the student */
-export const MATCH = 0.3;
+/** 닮은 정도 60% or more (distance 0.4 or less) is the student */
+export const MATCH = 0.4;
 /** faces kept: the ones from setting up, then more learnt while in use (newest replace the oldest learnt ones) */
 const MAX = 240;
 

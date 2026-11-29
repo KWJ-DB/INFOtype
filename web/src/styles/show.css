@@ -4471,3 +4471,9 @@ html body .pv-tl__time { text-align: left; }
 .pv-seat.is-outing b, .pv-seat-log li.is-outing b { color: #c2410c; }
 .test-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .kface__dir { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .5)); animation: kioIn 200ms ease both; }
+/* 보내기 everywhere: a round arrow at the end of the field */
+.round-send { flex: none; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50% !important; background: var(--blue); color: #fff; cursor: pointer; }
+.round-send:disabled { opacity: .4; cursor: default; }
+.reason-prompt form, .kio-pop__why { display: flex; align-items: center; gap: 8px; }
+.reason-prompt form .input, .kio-pop__why .input { flex: 1; min-width: 0; }
+html body .kio-pop .round-send { width: 56px; height: 56px; background: #fff; color: #12141c; }

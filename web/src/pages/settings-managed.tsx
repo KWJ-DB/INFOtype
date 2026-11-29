@@ -187,6 +187,7 @@ export function TestMode() {
       <div className="panel-head"><h2>테스트</h2>{(q.data?.n ?? 0) > 0 && <button className="btn btn-sm" onClick={() => void go('clear')}>기록 지우기 {q.data!.n}</button>}</div>
       <div className="panel-body test-grid">
         {buttons.map(([k, l]) => <button key={k} className="btn" onClick={() => void go(k)}>{l}</button>)}
+        <button className="btn" onClick={() => void go('clear-kiosk-today')}>오늘 키오스크 입실 지우기</button>
       </div>
     </section>
   );

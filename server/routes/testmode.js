@@ -19,7 +19,7 @@ const hm = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZon
 
 router.post('/test/:action', async (req, res) => {
   const userId = req.session.userId;
-  const action = parse(z.enum(['enter', 'leave', 'outing', 'seated', 'away', 'academy', 'notify-me', 'notify-parents', 'missed', 'clear']), req.params.action);
+  const action = parse(z.enum(['enter', 'leave', 'outing', 'seated', 'away', 'academy', 'notify-me', 'notify-parents', 'missed', 'clear', 'clear-kiosk-today']), req.params.action);
   const settings = userSettings(await getUser(userId));
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const now = Date.now();
@@ -75,6 +75,13 @@ router.post('/test/:action', async (req, res) => {
       await exec(`INSERT INTO managed_checks(user_id,date,period,start_time,end_time,studied,cafe,result,reason) VALUES($1,$2,$3,$4,$5,-1,0,'missed','')
         ON CONFLICT (user_id, date, period) DO NOTHING`, [userId, today, n, st, en]);
       text = `${n}교시를 결석으로 만들었어요 (키오스크가 사유를 물어요)`;
+      break;
+    }
+    case 'clear-kiosk-today': {
+      // the kiosk's own 입실 records of today (a face it saw), e.g. one made by mistake
+      const start = new Date(Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3);
+      await exec(`DELETE FROM kiosk_seen WHERE user_id=$1 AND last_at >= $2`, [userId, start]);
+      text = '오늘 키오스크 입실 기록을 지웠어요';
       break;
     }
     case 'clear':
