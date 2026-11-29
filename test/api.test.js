@@ -3048,3 +3048,12 @@ test('관리형 교시: studying in the period counts as being there even withou
   const day = await managedDay(userId, today, { now: at(17, 30) });
   assert.equal(day.find((p) => p.n === 8).status, 'done');
 });
+
+test('키오스크: a face in front of the kiosk iPad (at 스카) is kept as one stretch, no passkey needed', async () => {
+  const c = new Client(base);
+  await c.login();
+  assert.equal((await c.post('/api/kiosk/seen', {})).status, 200);
+  assert.equal((await c.post('/api/kiosk/seen', {})).status, 200);
+  const rows = (await pool.query(`SELECT count(*)::int AS n FROM kiosk_seen`)).rows[0].n;
+  assert.equal(rows, 1);
+});

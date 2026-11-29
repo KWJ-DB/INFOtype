@@ -55,6 +55,20 @@ export default function Kiosk() {
     const t = setInterval(() => { setNow(new Date()); setDate(todayKST()); }, 1000);
     return () => clearInterval(t);
   }, []);
+  // left at 스카 for days: a new version of the site is picked up by itself when nothing is going on
+  const idleRef = useRef(true);
+  useEffect(() => {
+    const mine = [...document.scripts].map((x) => x.src).find((x) => /\/assets\/index-/.test(x)) ?? '';
+    if (!mine) return;
+    const t = setInterval(() => {
+      if (!idleRef.current || document.activeElement?.tagName === 'INPUT') return;
+      void fetch('/', { cache: 'no-store' }).then((r) => r.text()).then((html) => {
+        const now = html.match(/\/assets\/index-[^"']+\.js/)?.[0];
+        if (now && !mine.endsWith(now)) window.location.reload();
+      }).catch(() => undefined);
+    }, 10 * 60_000);
+    return () => clearInterval(t);
+  }, []);
   // the passkey challenge is fetched ahead so the prompt opens right on the tap
   useEffect(() => {
     primePasskey();
@@ -181,6 +195,7 @@ export default function Kiosk() {
     if (!faceSleep) { setAsleep(false); return; }
     let stop = false;
     let last = Date.now();
+    let told = 0;
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true;
     void (async () => {
@@ -193,7 +208,11 @@ export default function Kiosk() {
       const tick = () => {
         if (stop) return;
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return true; } })();
-        if (seen) { last = Date.now(); setAsleep(false); } else if (Date.now() - last > 60_000) setAsleep(true);
+        if (seen) {
+          last = Date.now(); setAsleep(false);
+          // the iPad stays at 스카: a face in front of it is being there (counted for the 관리 교시)
+          if (last - told > 60_000) { told = last; void post('/api/kiosk/seen', {}).catch(() => undefined); }
+        } else if (Date.now() - last > 60_000) setAsleep(true);
         window.setTimeout(tick, 1200);
       };
       tick();
@@ -288,6 +307,7 @@ export default function Kiosk() {
 
   const label = (b: Block) => `${b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}${b.title}`;
   const wd = WD[new Date(`${date}T12:00:00Z`).getUTCDay()];
+  idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
       <div className="kio-tools">

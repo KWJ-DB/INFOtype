@@ -73,9 +73,10 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     many('SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND entered_at < $3', [userId, new Date(dayStart), new Date(dayEnd)]),
   ]);
   // studying (a sitting, the kiosk, a scan) counts as being there too: the 그린램프 count can be late or missing.
-  // A kiosk sitting still open runs up to now (also one of an active book sitting).
+  // A kiosk sitting still open runs up to now (also one of an active book sitting); a face seen by the kiosk iPad (it stays at 스카).
   const open = await many(`SELECT started_at, now() AS ended_at FROM open_sittings WHERE user_id=$1 AND started_at < $2
-    UNION ALL SELECT started_at, now() AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2`, [userId, new Date(dayEnd)]);
+    UNION ALL SELECT started_at, now() AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2
+    UNION ALL SELECT started_at, last_at + interval '1 minute' AS ended_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3`, [userId, new Date(dayEnd), new Date(dayStart)]);
   const seen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]),
     ...visits.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])].sort((a, b) => a[0] - b[0]);
   /** minutes inside s–e covered by any of them (overlaps counted once) */

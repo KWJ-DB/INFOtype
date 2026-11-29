@@ -23,6 +23,13 @@ router.post('/kiosk/sitting', async (req, res) => {
   [req.session.userId, b.task_id ?? null, b.subject, b.title, b.until ?? null]);
   res.status(201).json({ sitting: await one(`SELECT task_id, subject, title, started_at, until FROM open_sittings WHERE user_id=$1`, [req.session.userId]) });
 });
+/** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
+router.post('/kiosk/seen', async (req, res) => {
+  const userId = req.session.userId;
+  const open = await one(`UPDATE kiosk_seen SET last_at=now() WHERE id = (SELECT id FROM kiosk_seen WHERE user_id=$1 AND last_at > now() - interval '3 minutes' ORDER BY last_at DESC LIMIT 1) RETURNING id`, [userId]);
+  if (!open) await exec(`INSERT INTO kiosk_seen(user_id, started_at, last_at) VALUES($1, now(), now())`, [userId]);
+  res.json({ ok: true });
+});
 router.post('/kiosk/sitting/end', async (req, res) => {
   res.json({ minutes: await endSitting(req.session.userId) });
 });
