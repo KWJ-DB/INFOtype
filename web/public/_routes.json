@@ -1,6 +1,13 @@
 {
   "version": 1,
-  "description": "Only the API and calendar feeds run the worker; every other file is served as a free static asset.",
-  "include": ["/api/*", "/calendar/feed/*"],
+  "description": "The API, calendar feeds and the home-screen app pages (their own manifest) run the worker; everything else is a free static asset.",
+  "include": [
+    "/api/*",
+    "/calendar/feed/*",
+    "/s",
+    "/s/*",
+    "/k/*",
+    "/parent/*"
+  ],
   "exclude": []
 }

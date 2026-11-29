@@ -221,6 +221,19 @@ export default function Kiosk() {
       void active.refetch(); void sit.refetch();
     }
   }
+  // 23:50: before going home, are the next school day's 준비물 packed?
+  type SupplyItem = { id: string; title: string; packed?: boolean; items?: { name: string; packed: boolean }[] };
+  const [supplyAsked, setSupplyAsked] = useState('');
+  const supplyTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); return k.getUTCHours() === 23 && k.getUTCMinutes() >= 50; })();
+  const supplies = useQuery({
+    queryKey: ['supplies'], enabled: supplyTime && supplyAsked !== date, staleTime: 30_000,
+    queryFn: () => get<{ day: string; next: SupplyItem[] }>('/api/supplies'),
+  });
+  const showSupplies = supplyTime && supplyAsked !== date && (supplies.data?.next.length ?? 0) > 0;
+  async function packSupply(it: SupplyItem) {
+    if (it.items?.length || !supplies.data) return;
+    if (await run(() => post(`/api/supplies/${it.id}/pack`, { day: supplies.data!.day, packed: !it.packed }))) void supplies.refetch();
+  }
   async function endBook(done = false) {
     const a = active.data;
     if (!a) return;
@@ -572,6 +585,27 @@ export default function Kiosk() {
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setScanning(false)}>닫기</button>
               <button className="kio-pop__btn" onClick={() => { setScanning(false); setPicking(true); }}>책 없이 시작</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showSupplies && supplies.data && !asleep && !pop && !scanning && !back && (
+        <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="준비물">
+          <div className="kio-pick__card">
+            <h2>준비물 챙겼어요?</h2>
+            <ul className="kio-pick__list">
+              {supplies.data.next.map((it) => (
+                <li key={it.id} className={it.packed ? 'is-packed' : ''}>
+                  <button onClick={() => void packSupply(it)}>
+                    <i className="kio-tick">{it.packed ? <Check size={18} strokeWidth={3} /> : null}</i>
+                    <b>{it.title}</b>
+                    {it.items?.length ? <span>{it.items.filter((x) => x.packed).length}/{it.items.length}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn" onClick={() => setSupplyAsked(date)}>{supplies.data.next.every((x) => x.packed) ? '다 챙겼어요' : '확인'}</button>
             </div>
           </div>
         </div>
