@@ -172,7 +172,8 @@ export default function Kiosk() {
   // no face in front of it for a minute: the screen goes dark; a face brings it back
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
-  const faceSleep = settings.kioskFaceSleep !== false;
+  // always on, except while studying (on the iPad the face may be looking down at the book or the screen)
+  const faceSleep = !(active.data || sit.data);
   useEffect(() => {
     if (!faceSleep) { setAsleep(false); return; }
     let stop = false;
