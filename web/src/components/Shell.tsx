@@ -177,7 +177,12 @@ export function Shell({ children }: { children: ReactNode }) {
     if (i >= 0) { setDir(i >= lastIdx.current ? 'next' : 'prev'); lastIdx.current = i; }
   }, [location.pathname, order]);
   const initials = (me.name || 'IT').slice(0, me.name && /[가-힣]/.test(me.name) ? 1 : 2);
-  const tabs = useMemo(() => nav.flatMap((g) => g.items).slice(0, 4), [nav]);
+  // the phone's bottom bar is always the same four (no jumping while the menu settles)
+  const tabs = useMemo(() => {
+    const all = nav.flatMap((g) => g.items);
+    const fixed = ['/', '/schedule', '/tasks', '/chat'].map((to) => all.find((i) => i.to === to)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+    return fixed.length === 4 ? fixed : all.slice(0, 4);
+  }, [nav]);
   const currentTab = tabs.find((t) => (t.end ? location.pathname === t.to : location.pathname.startsWith(t.to)))?.to ?? null;
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 

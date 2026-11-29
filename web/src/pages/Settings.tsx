@@ -403,7 +403,7 @@ function Connections() {
   };
 
   const rows: { key: IntegrationKey; icon: ReactNode; title: string; desc: string; connect: () => void; disconnect: string; extra?: ReactNode }[] = [
-    { key: 'google', icon: <HardDrive size={18} />, title: 'Google Drive', desc: '파일 저장소. 파일을 브라우저에서 내 드라이브(INFOtype 폴더)로 바로 올리고, 드라이브 앱에서 열어요', connect: () => oauth('google'), disconnect: '/api/integrations/google' },
+    { key: 'google', icon: <HardDrive size={18} />, title: 'Google Drive', desc: '파일 저장소. 파일을 브라우저에서 내 드라이브(CheckIn 폴더)로 바로 올리고, 드라이브 앱에서 열어요', connect: () => oauth('google'), disconnect: '/api/integrations/google' },
     { key: 'gmail', icon: <Mail size={18} />, title: 'Gmail', desc: '받은 메일 읽기 및 Gmail 보내기 (Google OAuth 승인 필요)', connect: () => oauth('gmail'), disconnect: '/api/integrations/gmail' },
     { key: 'icloud_mail', icon: <AtSign size={18} />, title: 'iCloud 메일', desc: 'Apple 앱 전용 암호로 받은 메일 읽기 (현재 발신은 미지원)', connect: () => setForm('icloud_mail'), disconnect: '/api/integrations/icloud-mail' },
     { key: 'apple_caldav', icon: <CalendarDays size={18} />, title: 'iCloud 캘린더', desc: '비공개 캘린더를 시간표에 겹쳐 보고, 할 일을 캘린더로 보내기', connect: () => setForm('apple_caldav'), disconnect: '/api/calendar/icloud', extra: c('apple_caldav') ? <IcloudCalendarPanel /> : null },
@@ -527,10 +527,10 @@ function IcloudCalendarPanel() {
       </div>
       <div className="stack-sm">
         <div><button className="btn btn-sm" onClick={async () => {
-          if (!(await confirm({ title: '예전에 보낸 일정을 지울까요?', body: 'INFOtype가 예전에 iCloud 캘린더에 직접 써 둔 일정만 지워요. 내가 Apple 캘린더에서 만든 일정은 그대로예요.', confirm: '지우기', danger: true }))) return;
+          if (!(await confirm({ title: '예전에 보낸 일정을 지울까요?', body: 'CheckIn가 예전에 iCloud 캘린더에 직접 써 둔 일정만 지워요. 내가 Apple 캘린더에서 만든 일정은 그대로예요.', confirm: '지우기', danger: true }))) return;
           const r = await run(() => post<{ message: string }>('/api/calendar/icloud/cleanup'));
           if (r) { run(async () => r, r.message); refetch(); }
-        }}><Trash2 /> 예전에 보낸 INFOtype 일정 지우기</button></div>
+        }}><Trash2 /> 예전에 보낸 CheckIn 일정 지우기</button></div>
       </div>
     </div>
   );

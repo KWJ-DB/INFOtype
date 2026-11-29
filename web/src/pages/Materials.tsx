@@ -61,7 +61,7 @@ function exportMaterialsCsv(items: Material[]) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `INFOtype-자료함-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `CheckIn-자료함-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -940,7 +940,7 @@ export function Scanner({ onCode, onSheet, hint = '라벨이나 책 뒤 바코�
             const permission = await permissions.query({ name: 'camera' as PermissionName });
             if (cancelled) return;
             if (permission.state === 'denied') {
-              setError('카메라 접근이 차단되어 있어요. iPhone 설정에서 Safari의 카메라를 허용한 뒤 홈 화면 INFOtype를 다시 열어 주세요.');
+              setError('카메라 접근이 차단되어 있어요. iPhone 설정에서 Safari의 카메라를 허용한 뒤 홈 화면 CheckIn을 다시 열어 주세요.');
               return;
             }
           }
@@ -974,7 +974,7 @@ export function Scanner({ onCode, onSheet, hint = '라벨이나 책 뒤 바코�
       } catch (e) {
         const name = (e as Error)?.name;
         if (name === 'NotAllowedError' || name === 'SecurityError') {
-          setError('카메라 권한이 필요해요. iPhone 설정 → 앱 → Safari → 카메라에서 허용한 뒤 INFOtype를 다시 열어 주세요.');
+          setError('카메라 권한이 필요해요. iPhone 설정 → 앱 → Safari → 카메라에서 허용한 뒤 CheckIn을 다시 열어 주세요.');
         } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
           setError('사용할 수 있는 카메라를 찾지 못했어요. 기기의 카메라를 확인해 주세요.');
         } else if (name === 'NotReadableError' || name === 'AbortError') {
@@ -1219,7 +1219,7 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
               </div>
-              <div className="label-qr-caption"><b>{code}</b><small>INFOtype</small></div>
+              <div className="label-qr-caption"><b>{code}</b><small>CheckIn</small></div>
             </div>
           ) : (
             <div key={code} className={`label label-${size} label-pool-item`}>
@@ -1231,7 +1231,7 @@ function LabelPoolDialog({ initialCodes, onClose }: { initialCodes?: string[]; o
                   readinessKey={code + ':barcode'}
                   onReady={(key) => setReady((old) => old.has(key) ? old : new Set(old).add(key))}
                   onError={(key) => setFailed((old) => old.has(key) ? old : new Set(old).add(key))} />
-                <div className="label-text"><b>{code}</b>{size === 'normal' && <small>INFOtype</small>}</div>
+                <div className="label-text"><b>{code}</b>{size === 'normal' && <small>CheckIn</small>}</div>
               </div>
             </div>
           ))}
@@ -1435,7 +1435,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                     setScanFolderCode(false);
                     const normalized = code.trim().toUpperCase();
                     if (!FOLDER_LABEL_CODE.test(normalized)) {
-                      toast('INFOtype 바코드 라벨을 스캔해 주세요.', 'error');
+                      toast('CheckIn 바코드 라벨을 스캔해 주세요.', 'error');
                       return;
                     }
                     setReservedCode(normalized);
@@ -1580,7 +1580,7 @@ function MaterialFoldersDialog({ materials, initialFolderId, printIds = [], onCl
                 <div className="lf-qr"><Qr value={qrValue(folder.code)} readinessKey={'lf-qr-' + folder.id} onReady={markFolderReady} onError={() => undefined} /></div>
               </div>
               <div className="lf-back">
-                <div className="lf-head"><span>L-FILE</span><em>{[folder.subject, folder.location].filter(Boolean).join(' · ') || 'INFOtype 자료함'}</em></div>
+                <div className="lf-head"><span>L-FILE</span><em>{[folder.subject, folder.location].filter(Boolean).join(' · ') || 'CheckIn 자료함'}</em></div>
                 <div className="lf-code"><Barcode value={folder.code} height={60} width={1.6} margin={4} readinessKey={'lf-bar-' + folder.id} onReady={markFolderReady} onError={() => undefined} /><code>{folder.code}</code></div>
               </div>
             </div>

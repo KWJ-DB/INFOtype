@@ -116,7 +116,7 @@ export function OmrSheet({ subject, year, month, grade, qr, measure, show, book 
             <div className="om-shorts c">{[29, 30].map((q) => <Short key={q} q={q} />)}</div></div>
           </div>}
         </div>
-        <p className="om-foot">{book !== undefined && qr ? `INFOtype · ${qr.code}` : 'INFOtype · 연습용 답안지'}</p>
+        <p className="om-foot">{book !== undefined && qr ? `CheckIn · ${qr.code}` : 'CheckIn · 연습용 답안지'}</p>
       </div>
     </div>
   );

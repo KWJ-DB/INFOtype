@@ -208,7 +208,7 @@ export default function HomeStation() {
   return (
     <main className="home-station">
       <header className="home-station-header">
-        <div className="home-station-brand"><span className="home-station-mark">I</span><div><b>INFOtype</b><small>HOME STATION</small></div></div>
+        <div className="home-station-brand"><span className="home-station-mark">I</span><div><b>CheckIn</b><small>HOME STATION</small></div></div>
         <div className="home-station-header-actions">
           <span className={'home-station-camera-state' + (cameraState === 'connected' ? ' is-connected' : '')}>
             {cameraState === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
@@ -296,7 +296,7 @@ export default function HomeStation() {
           <p className="home-station-status" role="status">{message}</p>
         </section>
       )}
-      <footer className="home-station-footer">INFOtype · 개인 자료함</footer>
+      <footer className="home-station-footer">CheckIn · 개인 자료함</footer>
     </main>
   );
 }

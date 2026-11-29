@@ -261,7 +261,7 @@ router.post('/passkey/verify', authLimiter, async (req, res) => {
   if (!pending || pending.mode !== 'authentication' || !response?.id) throw badRequest('인증 요청이 만료되었어요. 다시 시도해 주세요.');
   delete req.session.webauthn;
   const passkey = await one('SELECT * FROM passkeys WHERE credential_id=$1', [response.id]);
-  if (!passkey) throw unauthorized('이 기기의 패스키가 INFOtype에 등록되어 있지 않아요.');
+  if (!passkey) throw unauthorized('이 기기의 패스키가 CheckIn에 등록되어 있지 않아요.');
   let result;
   try {
     result = await verifyAuthenticationResponse({

@@ -191,7 +191,7 @@ export default function HomeCamera() {
       ) : (
         <>
           <div className="home-camera-top">
-            <span className="home-camera-brand">INFOtype <small>HOME CAMERA</small></span>
+            <span className="home-camera-brand">CheckIn <small>HOME CAMERA</small></span>
             <span className="home-camera-setup-state">{connecting ? '연결 중' : '연결 대기'}</span>
           </div>
 

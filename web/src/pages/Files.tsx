@@ -86,7 +86,7 @@ export default function Files() {
       ) : (
         <div className="panel">
           <Empty icon={<HardDrive />} title="Google Drive가 연결되지 않았어요" action={<Link to="/settings/connections" className="btn btn-primary btn-sm">연결하러 가기</Link>}>
-            연결하면 파일을 구글 드라이브에 바로 올리고, 드라이브 앱에서 열 수 있어요. 파일은 내 드라이브의 "INFOtype" 폴더에 저장돼요.
+            연결하면 파일을 구글 드라이브에 바로 올리고, 드라이브 앱에서 열 수 있어요. 파일은 내 드라이브의 "CheckIn" 폴더에 저장돼요.
           </Empty>
         </div>
       )}
