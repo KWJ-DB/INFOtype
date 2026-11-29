@@ -147,9 +147,9 @@ export function App() {
   const [reveal, setReveal] = useState<{ x: number; y: number } | null>(null);
   // The dedicated, physically controlled home station keeps its signed-in kiosk
   // session across browser restarts; all normal browser visits retain the usual lock.
-  // the kiosk iPad (set up once with the passkey) opens straight to the kiosk without the passkey sign-in
+  // the kiosk iPad (set up once with the passkey) opens straight to the kiosk, and the 학생 app (/s) opens without it too
   const [locking, setLocking] = useState(() => !isNativeApp && !['/home-station', '/home-camera'].includes(window.location.pathname)
-    && !(window.location.pathname === '/kiosk' && readKioskToken()) && !(isUnlocked() && (markUnlocked(), true)));
+    && !(window.location.pathname === '/kiosk' && readKioskToken()) && window.location.pathname !== '/s' && !(isUnlocked() && (markUnlocked(), true)));
 
   useEffect(() => {
     if (isNativeApp || !locking || isLoading) return;
