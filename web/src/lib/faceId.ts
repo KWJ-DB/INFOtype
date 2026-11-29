@@ -5,8 +5,8 @@
 type FaceApi = typeof import('@vladmandic/face-api');
 
 const KEY = 'infotype.kiosk-face';
-/** how many pictures setting up takes (they are never replaced by learnt ones) */
-export const CORE = 40;
+/** how many pictures setting up takes, over five directions (they are never replaced by learnt ones) */
+export const CORE = 60;
 const MODELS = '/models/face';
 /** how close a face must be to the kept ones (lower is stricter; 0.6 is the usual line) */
 /** 닮은 정도 70% or more (distance 0.3 or less) is the student */
@@ -37,16 +37,28 @@ export async function describeFace(video: HTMLVideoElement): Promise<Float32Arra
   return r?.descriptor ?? null;
 }
 
-export function enrolledFaces(): number[][] {
+const LEARN = 'infotype.kiosk-face-learned';
+const read = (k: string): number[][] => {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const v = JSON.parse(localStorage.getItem(k) ?? '[]');
     return Array.isArray(v) ? v.filter((x) => Array.isArray(x) && x.length === 128) : [];
   } catch { return []; }
+};
+const round = (d: ArrayLike<number>) => Array.from(d, (x) => Math.round(x * 1e5) / 1e5);
+/** The set-up faces (from the account) and the ones learnt on this device. */
+export function enrolledFaces(): number[][] { return [...read(KEY), ...read(LEARN)]; }
+export function saveFaces(list: (Float32Array | number[])[]) {
+  try { localStorage.setItem(KEY, JSON.stringify(list.map(round))); localStorage.removeItem(LEARN); } catch { /* storage off */ }
 }
-export function saveFaces(list: Float32Array[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(list.map((d) => Array.from(d, (x) => Math.round(x * 1e5) / 1e5)))); } catch { /* storage off */ }
+export function clearFaces() { try { localStorage.removeItem(KEY); localStorage.removeItem(LEARN); } catch { /* storage off */ } }
+/** The account's faces, fetched and kept here (any kiosk signed in as the student uses them at once). */
+export async function syncAccountFaces(get: (p: string) => Promise<{ descriptors: number[][] }>): Promise<number[][]> {
+  const r = await get('/api/face');
+  const list = (r.descriptors ?? []).filter((x) => Array.isArray(x) && x.length === 128);
+  const old = JSON.stringify(read(KEY));
+  if (JSON.stringify(list.map(round)) !== old) saveFaces(list);
+  return enrolledFaces();
 }
-export function clearFaces() { try { localStorage.removeItem(KEY); } catch { /* storage off */ } }
 
 export function faceDistance(d: Float32Array, kept: number[][]): number {
   let best = Infinity;
@@ -71,9 +83,7 @@ export function isMe(d: Float32Array, kept = enrolledFaces()): boolean {
 export function learnFace(d: Float32Array, kept: number[][]): number[][] {
   const dist = faceDistance(d, kept);
   if (!kept.length || dist >= MATCH || dist < 0.12) return kept;
-  const core = kept.slice(0, CORE);
-  const learnt = [...kept.slice(CORE), Array.from(d, (x) => Math.round(x * 1e5) / 1e5)].slice(-(MAX - CORE));
-  const next = [...core, ...learnt];
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage off */ }
-  return next;
+  const learnt = [...read(LEARN), round(d)].slice(-(MAX - read(KEY).length));
+  try { localStorage.setItem(LEARN, JSON.stringify(learnt)); } catch { /* storage off */ }
+  return [...read(KEY), ...learnt];
 }

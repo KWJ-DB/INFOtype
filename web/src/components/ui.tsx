@@ -59,14 +59,14 @@ if (typeof document !== 'undefined') {
 export function useAction() {
   const toast = useToast();
   return useCallback(
-    async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
+    async <T,>(fn: () => Promise<T>, success?: string | ((r: T) => string)): Promise<T | undefined> => {
       const btn = lastButton && Date.now() - lastButton.at < 1000 && lastButton.el.isConnected ? lastButton.el : null;
       if (btn?.dataset.busy) return undefined;
       const wasDisabled = btn?.disabled ?? false;
       if (btn) { btn.dataset.busy = '1'; btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true'); btn.disabled = true; }
       try {
         const result = await fn();
-        toast(success || '완료했어요.');
+        toast((typeof success === 'function' ? success(result) : success) || '완료했어요.');
         return result;
       } catch (error) {
         // waiting for a parent's approval is not a failure

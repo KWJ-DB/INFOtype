@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Copy, MonitorSmartphone, Smartphone } from 'lucide-react';
 import { get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -164,6 +164,30 @@ export function KioskLink() {
           </div>
         );
       })}
+    </section>
+  );
+}
+
+/** 테스트 모드: make 독서실 happenings now and watch the kiosk and the parents' page react; one button clears them. */
+export function TestMode() {
+  const run = useAction();
+  const q = useQuery({ queryKey: ['test-count'], queryFn: () => get<{ n: number }>('/api/test') });
+  const qc = useQueryClient();
+  const buttons: [string, string][] = [
+    ['enter', '입실'], ['leave', '퇴실'], ['outing', '외출 20분 → 복귀'],
+    ['seated', '자리 착석'], ['away', '자리 비움'], ['academy', '학원 일찍 끝남'],
+    ['missed', '관리 교시 결석'], ['notify-me', '학생 알림'], ['notify-parents', '학부모 알림'],
+  ];
+  async function go(action: string) {
+    const r = await run(() => post<{ text: string }>(`/api/test/${action}`, {}), (x) => x.text);
+    if (r) { void q.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); void qc.invalidateQueries({ queryKey: ['managed-pending'] }); }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>테스트</h2>{(q.data?.n ?? 0) > 0 && <button className="btn btn-sm" onClick={() => void go('clear')}>기록 지우기 {q.data!.n}</button>}</div>
+      <div className="panel-body test-grid">
+        {buttons.map(([k, l]) => <button key={k} className="btn" onClick={() => void go(k)}>{l}</button>)}
+      </div>
     </section>
   );
 }

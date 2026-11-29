@@ -4469,3 +4469,5 @@ html body .pv-tl li { grid-template-columns: 52px minmax(0, 1fr) auto !important
 html body .pv-tl__time { text-align: left; }
 .pv-seat.is-left b, .pv-seat-log li.is-left b { color: var(--red, #d33); }
 .pv-seat.is-outing b, .pv-seat-log li.is-outing b { color: #c2410c; }
+.test-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.kface__dir { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .5)); animation: kioIn 200ms ease both; }

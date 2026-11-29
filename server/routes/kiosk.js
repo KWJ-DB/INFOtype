@@ -29,6 +29,22 @@ router.post('/kiosk/sitting', async (req, res) => {
 });
 export const kioskHash = (/** @type {string} */ t) => crypto.createHash('sha256').update(t).digest('hex');
 
+/** 키오스크 얼굴 on the account: the setting-up pictures as numbers (128 each). */
+router.get('/face', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const row = await one('SELECT descriptors, updated_at FROM face_profiles WHERE user_id=$1', [req.session.userId]);
+  res.json({ descriptors: row?.descriptors ?? [], updated_at: row?.updated_at ?? null });
+});
+router.put('/face', async (req, res) => {
+  const { descriptors } = parse(z.object({ descriptors: z.array(z.array(z.number()).length(128)).min(4).max(120) }), req.body);
+  await exec(`INSERT INTO face_profiles(user_id, descriptors) VALUES($1,$2::jsonb) ON CONFLICT (user_id) DO UPDATE SET descriptors=EXCLUDED.descriptors, updated_at=now()`, [req.session.userId, JSON.stringify(descriptors)]);
+  res.json({ ok: true, n: descriptors.length });
+});
+router.delete('/face', async (req, res) => {
+  await exec('DELETE FROM face_profiles WHERE user_id=$1', [req.session.userId]);
+  res.json({ ok: true });
+});
+
 /** 학생 앱 address: shown in settings; making a new one (this save asks for the passkey) retires the old one. */
 router.get('/student-link', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -54,19 +70,22 @@ const hm = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZon
  * 자리 착석 / 자리 비움 from the kiosk (only the student's own face counts). The parents hear each change; coming back
  * after being away returns how long it was, so the kiosk can ask why.
  */
-router.post('/kiosk/seat', async (req, res) => {
-  const userId = req.session.userId;
-  const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
+/** Keep a change of 자리 착석 / 자리 비움 and tell the parents (the kiosk, or the test buttons). */
+export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
-  if (last?.kind === state) return res.json({ ok: true, same: true });
+  if (last?.kind === state) return { ok: true, same: true, away: null, awayId: null };
   const id = uuid();
-  const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind) VALUES($1,$2,$3) RETURNING at`, [id, userId, state]);
+  const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind, test) VALUES($1,$2,$3,$4) RETURNING at`, [id, userId, state, test]);
   const at = new Date(row?.at ?? Date.now());
   const away = state === 'seated' && last?.kind === 'away' ? Math.max(0, Math.round((at.getTime() - new Date(last.at).getTime()) / 60_000)) : null;
   await notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' });
-  res.json({ ok: true, away, awayId: away != null ? last?.id : null });
+  return { ok: true, away, awayId: away != null ? last?.id ?? null : null };
+}
+router.post('/kiosk/seat', async (req, res) => {
+  const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
+  res.json(await recordSeat(req.session.userId, state));
 });
 
 /** Why the student was away (picked on the kiosk when coming back). */

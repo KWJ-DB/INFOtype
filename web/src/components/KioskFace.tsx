@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { CORE, clearFaces, describeFace, enrolledFaces, faceDistance, isMe, loadFaceId, saveFaces } from '../lib/faceId';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ScanFace } from 'lucide-react';
+import { CORE, clearFaces, describeFace, enrolledFaces, faceDistance, isMe, loadFaceId, saveFaces, syncAccountFaces } from '../lib/faceId';
+import { del, get, put } from '../lib/api';
 import { openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
-import { Dialog } from './ui';
+import { Dialog, useAction } from './ui';
 
 /** 키오스크 얼굴: the student's face kept on this iPad, so the kiosk counts only them (not a passing manager). */
 export function KioskFace() {
   const [count, setCount] = useState(() => enrolledFaces().length);
+  useEffect(() => { void syncAccountFaces((p) => get(p)).then((l) => setCount(l.length)).catch(() => undefined); }, []);
   const [open, setOpen] = useState(false);
+  const run = useAction();
   const [testing, setTesting] = useState(false);
   return (
     <div className="list-row kface-row">
       <div className="grow"><div className="title">키오스크 얼굴</div><div className="meta">{count ? '등록됨' : '등록 안 됨'}</div></div>
       {count > 0 && <button className="btn btn-sm" onClick={() => setTesting(true)}>테스트</button>}
-      {count > 0 && <button className="btn btn-sm" onClick={() => { clearFaces(); setCount(0); }}>지우기</button>}
+      {count > 0 && <button className="btn btn-sm" onClick={async () => { if (await run(() => del('/api/face'), '지웠어요.')) { clearFaces(); setCount(0); } }}>지우기</button>}
       <button className="btn btn-sm btn-primary" onClick={() => setOpen(true)}>{count ? '다시 등록' : '등록'}</button>
       {open && <Enroll onClose={() => setOpen(false)} onDone={(n) => { setCount(n); setOpen(false); }} />}
       {testing && <FaceTest onClose={() => setTesting(false)} />}
@@ -21,8 +25,16 @@ export function KioskFace() {
 }
 
 const SHOTS = CORE;
+const STEPS = [
+  { label: '정면', icon: <ScanFace size={40} /> },
+  { label: '왼쪽', icon: <ArrowLeft size={40} /> },
+  { label: '오른쪽', icon: <ArrowRight size={40} /> },
+  { label: '위', icon: <ArrowUp size={40} /> },
+  { label: '아래', icon: <ArrowDown size={40} /> },
+];
 
 function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) => void }) {
+  const run = useAction();
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'taking' | 'error'>('loading');
   const [got, setGot] = useState(0);
@@ -44,16 +56,28 @@ function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) 
     return () => { stop = true; releaseCameraIfIdle(true); };
   }, []);
 
+  // five directions, a few seconds each: straight, left, right, up, down (the arrow shows which way)
+  const [step, setStep] = useState(-1);
   async function take() {
     if (!video.current) return;
-    setState('taking'); setGot(0);
+    setState('taking'); setGot(0); setError('');
     const list: Float32Array[] = [];
-    for (let tries = 0; list.length < SHOTS && tries < SHOTS * 4; tries++) {
-      const d = await describeFace(video.current).catch(() => null);
-      if (d) { list.push(d); setGot(list.length); }
-      await new Promise((r) => setTimeout(r, 250));
+    const per = SHOTS / STEPS.length;
+    for (let k = 0; k < STEPS.length; k++) {
+      setStep(k);
+      await new Promise((r) => setTimeout(r, 900));
+      let n = 0;
+      for (let tries = 0; n < per && tries < per * 4; tries++) {
+        const d = await describeFace(video.current).catch(() => null);
+        if (d) { list.push(d); n++; setGot(list.length); }
+        await new Promise((r) => setTimeout(r, 180));
+      }
     }
-    if (list.length < SHOTS / 2) { setState('ready'); setError('얼굴이 잘 안 보여요. 화면 정면을 봐 주세요.'); return; }
+    setStep(-1);
+    if (list.length < SHOTS / 3) { setState('ready'); setError('얼굴이 잘 안 보여요. 다시 해 주세요.'); return; }
+    // kept on the account: every kiosk signed in as the student uses it at once
+    const saved = await run(() => put('/api/face', { descriptors: list.map((d) => Array.from(d, (x) => Math.round(x * 1e5) / 1e5)) }), '얼굴을 등록했어요.');
+    if (!saved) { setState('ready'); return; }
     saveFaces(list);
     onDone(list.length);
   }
@@ -67,6 +91,7 @@ function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) 
       <div className="kface">
         <video ref={video} muted playsInline className="kface__v" />
         <div className={`kface__ring${state === 'taking' ? ' is-on' : ''}`} style={{ ['--p' as string]: `${(got / SHOTS) * 360}deg` }} />
+        {step >= 0 && <div className="kface__dir" aria-label={STEPS[step].label}>{STEPS[step].icon}</div>}
       </div>
       {error && <p className="kface__err">{error}</p>}
     </Dialog>

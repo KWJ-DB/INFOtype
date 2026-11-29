@@ -3212,3 +3212,21 @@ test('학생 앱 / 키오스크 주소: the secret address signs a device in, an
   const m = await fetch(`${base}/api/auth/student-link/${token}/manifest.webmanifest`);
   assert.equal((await m.json()).start_url, `/s/${token}`);
 });
+
+test('키오스크 얼굴 on the account, and the test buttons make and clear 독서실 happenings', async () => {
+  const c = new Client(base);
+  await c.login();
+  const v = Array.from({ length: 128 }, (_, i) => i / 1000);
+  assert.equal((await c.put('/api/face', { descriptors: [v, v, v, v] })).status, 200);
+  assert.equal((await c.get('/api/face')).data.descriptors.length, 4);
+  for (const a of ['enter', 'leave', 'outing', 'seated', 'away', 'academy', 'notify-me', 'notify-parents', 'missed']) {
+    const r = await c.post(`/api/test/${a}`, {});
+    assert.equal(r.status, 200, a);
+    assert.ok(r.data.text);
+  }
+  assert.ok((await c.get('/api/test')).data.n > 0);
+  await c.post('/api/test/clear', {});
+  assert.equal((await c.get('/api/test')).data.n, 0);
+  await c.del('/api/face');
+  assert.equal((await c.get('/api/face')).data.descriptors.length, 0);
+});

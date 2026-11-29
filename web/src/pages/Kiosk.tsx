@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Eye, Maximize, Minimize, Play, Square, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
-import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId } from '../lib/faceId';
+import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
 import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
@@ -287,6 +287,7 @@ export default function Kiosk() {
     // the last time the face was actually told to be the student (the chain below lives on it for a minute at most)
     let sure = 0;
     let kept = enrolledFaces();
+    const cleanups: (() => void)[] = [];
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true;
     camVideo.current = video;
@@ -297,6 +298,11 @@ export default function Kiosk() {
       video.srcObject = st;
       await video.play().catch(() => undefined);
       const m = await loadModels();
+      // the faces kept on the account (set up anywhere): used here at once, and checked again every 10 minutes
+      const sync = () => syncAccountFaces((p) => get(p)).then((l) => { kept = l; if (l.length) void loadFaceId().catch(() => undefined); }).catch(() => undefined);
+      void sync();
+      const resync = window.setInterval(() => void sync(), 10 * 60_000);
+      cleanups.push(() => window.clearInterval(resync));
       if (kept.length) void loadFaceId().catch(() => undefined);
       const tick = async () => {
         if (stop) return;
@@ -329,7 +335,7 @@ export default function Kiosk() {
       };
       void tick();
     })().catch(() => undefined);
-    return () => { stop = true; releaseCameraIfIdle(true); };
+    return () => { stop = true; cleanups.forEach((f) => f()); releaseCameraIfIdle(true); };
   }, []);
   // 자리 착석 as soon as the student's face is there; 자리 비움 after thirty seconds with no sign of them
   // (a moving or hidden face, or one too far for a moment, is still them while it stays in the picture)

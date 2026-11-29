@@ -36,6 +36,7 @@ import searchRoutes from './routes/search.js';
 import studyRoutes from './routes/study.js';
 import kioskRoutes from './routes/kiosk.js';
 import chatRoutes from './routes/chat.js';
+import testRoutes from './routes/testmode.js';
 import importRoutes from './routes/import.js';
 import lectureRoutes from './routes/lectures.js';
 import dailyRoutes from './routes/daily.js';
@@ -191,6 +192,7 @@ export function createApp() {
   app.use('/api', studyRoutes);
   app.use('/api', kioskRoutes);
   app.use('/api', chatRoutes);
+  app.use('/api', testRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, '알 수 없는 API 경로입니다.')));
 
   // Optional single-host mode: serve the built web app when present.
