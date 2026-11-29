@@ -4684,3 +4684,11 @@ html body .focus-mode.kio .kio-timer.is-limit { color: #fff; }
 html body .focus-mode.kio .kio-timer.is-near { color: #ffb547; }
 html body .focus-mode.kio .kio-timer.is-over { color: var(--danger, #e5484d); }
 html body .focus-mode > .kio-leave.is-now { font-size: 22px; padding: 14px 24px; background: #ffb547; color: #1d1400; animation: kioSwap 420ms cubic-bezier(.2, .8, .2, 1) both; }
+/* 준비물 rows: the name takes the room, 안 챙겨요 stays its own size */
+html body .kio-pick .kio-supply-row > button:first-child { flex: 1 1 auto; width: auto !important; min-width: 0; }
+html body .kio-pick .kio-supply-row > button:first-child b { flex: 1 1 auto; min-width: 0; max-width: none !important; }
+html body .kio-pick .kio-supply-row > button:first-child span { margin-left: 8px; }
+html body .kio-pick .kio-supply-row > .kio-skip { width: auto !important; flex: none; padding: 0 16px !important; height: 52px; border-radius: 16px !important; display: grid; place-items: center; }
+.kio-supply-items { padding: 8px 4px 2px 52px; }
+html body .kio-pick .kio-supply-items { justify-content: flex-start; text-align: left; }
+html body .kio-pick__card > .kio-pop__time { justify-self: center; width: auto; }
