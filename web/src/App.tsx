@@ -14,14 +14,17 @@ function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ defa
   if (preload) PRELOAD.push(() => load().catch(() => undefined));
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
 }
-import { QrStepUpHost } from './components/QrStepUp';
+// the QR step-up sheet loads after the first screen (it is only shown when a passkey is asked on another device)
+const QrStepUpLazy = lazy(() => import('./components/QrStepUp').then((m) => ({ default: m.QrStepUpHost })));
+const QrStepUpHost = () => <Suspense fallback={null}><QrStepUpLazy /></Suspense>;
 const ActiveSittingBar = lazy(() => import('./pages/materials-common').then((m) => ({ default: m.ActiveSittingBar })));
 const PadTimerHost = lazy(() => import('./components/PadTimer').then((m) => ({ default: m.PadTimerHost })));
 const ScanBurstHost = lazy(() => import('./components/ScanBurst').then((m) => ({ default: m.ScanBurstHost })));
 import { post } from './lib/api';
 // after sign-in only: the sign-in screen loads without the whole app behind it
 const Shell = lazy(() => import('./components/Shell').then((m) => ({ default: m.Shell })));
-import { AuthPage } from './pages/Auth';
+// sign-in is fetched only when it is needed (most opens are already signed in)
+const AuthPage = lazy(() => import('./pages/Auth').then((m) => ({ default: m.AuthPage })));
 import { Skeleton } from './components/ui';
 const OpenInBrowser = lazy(() => import('./pages/OpenInBrowser'));
 const NativeStepUp = lazy(() => import('./pages/NativeStepUp'));
@@ -260,7 +263,7 @@ export function App() {
   }
   if (!me || me.passkeyCount === 0) {
     return (
-      <>
+      <Suspense fallback={<div className="main"><PageFallback /></div>}>
         <AuthPage
           needsPasskey={Boolean(me && me.passkeyCount === 0)}
           onSignedIn={async (origin, name, avatar) => {
@@ -270,7 +273,7 @@ export function App() {
             await Promise.all([qc.invalidateQueries(), refetch()]);
           }}
         />
-      </>
+      </Suspense>
     );
   }
 

@@ -151,3 +151,12 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 // keeps the built files on the device (see sw.js), so the home-screen apps open without downloading them again
 if ('serviceWorker' in navigator) window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined); });
+
+// the first screen's own code is asked for at once, alongside the app (not after it has started)
+{
+  const p = window.location.pathname;
+  if (p === '/' || p === '/today') { void import('./components/Shell'); void import('./pages/Today'); }
+  else if (/^\/(s|k)\//.test(p) || p === '/s') void import('./pages/StudentApp');
+  else if (p.startsWith('/parent/')) void import('./pages/Parent');
+  else if (p === '/kiosk' || p.startsWith('/k/')) void import('./pages/Kiosk');
+}
