@@ -4499,3 +4499,8 @@ html body .tl-block.is-task.is-miss, html body .week-scroll > .week > .week-col 
 html body .tl-block.is-task .task-mark.is-miss { background: #fff !important; border-color: #fff !important; color: var(--danger) !important; }
 html body .tl-block.is-task .task-mark.is-miss svg { stroke: var(--danger); }
 html body .week-scroll > .week > .week-col .tl-block .task-mark.is-miss { display: inline-grid !important; width: 14px; height: 14px; margin-right: 3px; vertical-align: -2px; border-radius: 50% !important; }
+/* student app: 자리 */
+.sa-seat { padding: 10px !important; }
+html body .sa-seat .pv-seat { width: 100%; border: 0; text-align: left; font: inherit; cursor: pointer; align-items: center; }
+.sa-seat__n { margin-left: auto; min-width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); font-size: 13px; color: var(--muted); }
+.sa-seat .pv-seat-log { margin-top: 8px; }

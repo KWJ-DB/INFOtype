@@ -299,7 +299,7 @@ export function App() {
       <SessionProvider me={me}>
         <QrStepUpHost />
         <Suspense fallback={<PageFallback />}>
-          <StudentApp />
+          <StudentApp token={(() => { try { return localStorage.getItem('infotype.student-token') || undefined; } catch { return undefined; } })()} />
         </Suspense>
       </SessionProvider>
     );

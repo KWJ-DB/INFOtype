@@ -60,6 +60,7 @@ function TodayList() {
         <h1>{me?.name || '오늘'}</h1>
         <span>{d.getUTCMonth() + 1}월 {d.getUTCDate()}일 {'일월화수목금토'[d.getUTCDay()]}요일</span>
       </header>
+      <SeatNow />
       <TodayManaged today={date} />
       <section className="panel">
         <div className="panel-head"><h2>오늘 시간표</h2></div>
@@ -82,5 +83,37 @@ function TodayList() {
         </ul>
       </section>
     </div>
+  );
+}
+
+type SeatRow = { kind: 'seated' | 'away' | 'academy' | 'left' | 'outing'; at: string; reason: string; detail: string };
+const SEAT_WORD: Record<SeatRow['kind'], string> = { seated: '착석 중', away: '자리 비움', left: '퇴실', outing: '외출', academy: '학원' };
+
+/** 자리: the same log the parents see, now and through the day. */
+function SeatNow() {
+  const log = useQuery({ queryKey: ['seat-log'], queryFn: () => get<SeatRow[]>('/api/kiosk/seat-log'), refetchInterval: 3000, staleTime: 0 });
+  const rows = log.data ?? [];
+  const state = [...rows].reverse().find((x) => x.kind !== 'academy');
+  const [open, setOpen] = useState(false);
+  if (!rows.length) return null;
+  return (
+    <section className="panel sa-seat">
+      <button type="button" className={`pv-seat is-${state?.kind ?? 'left'}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <b>{state ? SEAT_WORD[state.kind] : '자리'}</b>
+        {state && <span className="num">{state.at}부터</span>}
+        <span className="sa-seat__n num">{rows.length}</span>
+      </button>
+      {open && (
+        <ul className="pv-seat-log">
+          {[...rows].reverse().map((x, i) => (
+            <li key={i} className={`is-${x.kind}`}>
+              <span className="num">{x.at}</span>
+              <b>{x.kind === 'seated' ? '자리 착석' : x.kind === 'away' ? '자리 비움' : x.kind === 'left' ? '퇴실' : x.kind === 'outing' ? `외출 · ${x.detail}` : x.detail}</b>
+              {x.kind === 'away' && x.reason && <em>{x.reason}</em>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

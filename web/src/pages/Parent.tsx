@@ -57,7 +57,7 @@ export default function Parent({ token }: { token: string }) {
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
   // 자리 is asked for every few seconds while its tab is open (the rest of the page every 20 seconds)
-  const seatLive = useQuery({ queryKey: ['parent-seat', token], queryFn: () => call<NonNullable<View['seat']>>(`/api/parent-view/${token}/seat`), refetchInterval: 4000, enabled: tab === 'seat' });
+  const seatLive = useQuery({ queryKey: ['parent-seat', token], queryFn: () => call<NonNullable<View['seat']>>(`/api/parent-view/${token}/seat`), refetchInterval: 2000, enabled: tab === 'seat' });
   const strip = useRef<HTMLElement>(null);
   const [push, setPush] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<string | null>(null);

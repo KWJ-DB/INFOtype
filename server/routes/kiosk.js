@@ -140,6 +140,18 @@ router.post('/kiosk/frame', smallUpload.single('frame'), (req, res) => {
   res.json({ watching: true });
 });
 
+/* today's seat log for the student's own app (the same one the parents see) */
+router.get('/kiosk/seat-log', async (req, res) => {
+  const { getUser, userSettings } = await import('../lib/accounts.js');
+  const { withDefaults } = await import('./me.js');
+  const { todayKST } = await import('../lib/dates.js');
+  const settings = withDefaults(userSettings(await getUser(req.session.userId)));
+  const reset = Number(settings.dayResetHour ?? 4);
+  const start = Date.parse(`${todayKST(reset)}T00:00:00+09:00`) + reset * 3600e3;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await seatLog(req.session.userId, start, start + 86400e3));
+});
+
 /** Today's seat log, for the parents' page. */
 export async function seatLog(/** @type {string} */ userId, /** @type {number} */ dayStart, /** @type {number} */ dayEnd) {
   const rows = await many(`SELECT id, kind, at, reason, detail FROM kiosk_seat WHERE user_id=$1 AND at >= $2 AND at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]);

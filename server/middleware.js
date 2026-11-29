@@ -26,7 +26,23 @@ export const requestLog = (req, res, next) => {
 };
 
 /** @type {import('express').RequestHandler} */
-export function requireAuth(req, _res, next) {
+export async function requireAuth(req, _res, next) {
+  // the kiosk iPad and the 학생 앱 carry their own address: it signs the device (back) in, no login
+  const token = req.get('x-kiosk-token');
+  if (token && /^[A-Za-z0-9_-]{20,80}$/.test(token) && req.session && !req.session.userId) {
+    try {
+      const { one } = await import('./db/pool.js');
+      const { kioskHash } = await import('./routes/kiosk.js');
+      const row = await one('SELECT user_id FROM kiosk_devices WHERE token_hash=$1 UNION ALL SELECT user_id FROM student_links WHERE token=$2 LIMIT 1', [kioskHash(token), token]);
+      if (row) {
+        req.session.userId = row.user_id;
+        req.session.via = 'link';
+        req.session.loginAt = Date.now();
+        req.session.csrfToken ??= randomToken();
+        /** @type {any} */ (req).byLink = true;
+      }
+    } catch (error) { return next(error); }
+  }
   if (!req.session?.userId) return next(unauthorized());
   // A computer signed in by QR (often a shared one) signs itself out after 30 minutes without use.
   if (req.session.via === 'qr') {
@@ -40,6 +56,8 @@ export function requireAuth(req, _res, next) {
 /** @type {import('express').RequestHandler} */
 export function csrfGuard(req, _res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  // the kiosk / 학생 앱 address header: a custom header another site cannot send, so it proves same origin
+  if (/** @type {any} */ (req).byLink || (req.get('x-kiosk-token') && req.session?.via === 'link')) return next();
   const sent = req.get('x-csrf-token');
   if (!sent || !req.session.csrfToken || sent !== req.session.csrfToken) {
     return next(new HttpError(403, '보안 토큰이 만료되었어요. 새로고침 후 다시 시도해 주세요.', { code: 'CSRF' }));

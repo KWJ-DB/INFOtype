@@ -43,6 +43,13 @@ let kioskToken: string | null = null;
 export const readKioskToken = () => { try { return localStorage.getItem(KIOSK_KEY); } catch { return null; } };
 export const saveKioskToken = (t: string | null) => { try { t ? localStorage.setItem(KIOSK_KEY, t) : localStorage.removeItem(KIOSK_KEY); } catch { /* storage off */ } };
 export const setKioskToken = (t: string | null) => { kioskToken = t; };
+// the kiosk and 학생 앱 addresses carry their token: every request (the first one too) signs in by it
+try {
+  const m = /^\/(?:s|k)\/([A-Za-z0-9_-]{20,80})$/.exec(window.location.pathname);
+  if (m) kioskToken = m[1];
+  else if (window.location.pathname === '/kiosk') kioskToken = localStorage.getItem(KIOSK_KEY);
+  else if (window.location.pathname === '/s') kioskToken = localStorage.getItem('infotype.student-token');
+} catch { /* storage off */ }
 /** The 학생 app's own address token, used the same way (saves without the passkey) on its device. */
 export const saveStudentToken = (t: string) => { try { localStorage.setItem('infotype.student-token', t); } catch { /* storage off */ } };
 let primed: { options: AuthOptions; at: number } | null = null;

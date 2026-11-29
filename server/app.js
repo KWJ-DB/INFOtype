@@ -127,7 +127,7 @@ export function createApp() {
   app.get('/api/health', async (_req, res) => {
     try {
       await pool.query('select 1');
-      res.json({ ok: true, service: 'INFOtype', version: 2, database: 'connected', storage: config.storage.driver, time: new Date().toISOString() });
+      res.json({ ok: true, service: 'INFOtype', version: 2, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null, database: 'connected', storage: config.storage.driver, time: new Date().toISOString() });
     } catch {
       res.status(503).json({ ok: false, service: 'INFOtype', database: 'unavailable' });
     }
