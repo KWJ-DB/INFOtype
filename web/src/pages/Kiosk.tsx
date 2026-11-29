@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, Check, Eye, Maximize, Minimize, Play, X } from 'lucide-react';
+import { ArrowUp, Check, Eye, Maximize, MessageCircle, Minimize, Play, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
@@ -13,6 +13,8 @@ import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from '../lib/
 import type { Active, Material } from './Materials';
 import { useSession } from '../lib/session';
 import type { Block, Day } from '../lib/types';
+
+const ChatPage = lazy(() => import('./ChatPage'));
 
 type MP = { n: number; start: string; end: string; s: number; e: number; status: string };
 const NO_SOUND = true;
@@ -77,7 +79,7 @@ export default function Kiosk() {
     }, 10 * 60_000);
     return () => clearInterval(t);
   }, []);
-  useAskPermissions(() => get<{ key: string }>('/api/push/key').then((r) => r.key), (sub) => post('/api/push/subscribe', sub), true);
+  useAskPermissions(() => get<{ key: string }>('/api/push/key').then((r) => r.key), (sub) => post('/api/push/subscribe', { ...sub, app: 'kiosk', home: window.location.pathname }), true);
   // set up once with the passkey; after that the kiosk saves with its own token and never asks
   const [paired, setPaired] = useState(() => Boolean(readKioskToken()));
   useEffect(() => {
@@ -224,6 +226,9 @@ export default function Kiosk() {
       void active.refetch(); void sit.refetch();
     }
   }
+  // 채팅 with the parents, answered right here
+  const [chatOpen, setChatOpen] = useState(false);
+  const unread = useQuery({ queryKey: ['chat-unread'], queryFn: () => get<{ n: number }>('/api/chat/unread'), refetchInterval: 15_000 });
   // 23:45: the day's report, then the next school day's 준비물, then what is left today
   type SupplyItem = { id: string; title: string; packed?: boolean; items?: { name: string; packed: boolean }[] };
   const [supplyAsked, setSupplyAsked] = useState('');
@@ -528,6 +533,9 @@ export default function Kiosk() {
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
       <AppStatus update={false} />
       <div className="kio-tools">
+        <button className="focus-close kio-icon kio-chat-btn" onClick={() => setChatOpen(true)} aria-label={`채팅${(unread.data?.n ?? 0) > 0 ? ` 새 메시지 ${unread.data!.n}개` : ''}`}>
+          <MessageCircle />{(unread.data?.n ?? 0) > 0 && <span className="kio-badge num">{unread.data!.n}</span>}
+        </button>
         {typeof document.documentElement.requestFullscreen === 'function' && (
           <button className="focus-close kio-icon" onClick={toggleFull} aria-label={full ? '전체 화면 끄기' : '전체 화면'}>{full ? <Minimize /> : <Maximize />}</button>
         )}
@@ -668,6 +676,12 @@ export default function Kiosk() {
               <button className="kio-pop__btn" onClick={() => { setScanning(false); setPicking(true); }}>책 없이 시작</button>
             </div>
           </div>
+        </div>
+      )}
+      {chatOpen && (
+        <div className="kio-chat" role="dialog" aria-modal="true" aria-label="채팅">
+          <button className="focus-close kio-icon kio-chat__close" onClick={() => setChatOpen(false)} aria-label="닫기"><X /></button>
+          <Suspense fallback={null}><ChatPage /></Suspense>
         </div>
       )}
       {showReport && !asleep && !scanning && (

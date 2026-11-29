@@ -26,10 +26,12 @@ export async function vapid() {
 }
 
 /** Keep a browser's subscription (for the student, or for one parent link). */
-export async function subscribe(/** @type {string} */ userId, /** @type {string | null} */ parentLinkId, /** @type {{ endpoint: string, keys: { p256dh: string, auth: string } }} */ sub) {
-  await exec(`INSERT INTO push_subscriptions(id, user_id, parent_link_id, endpoint, keys) VALUES($1,$2,$3,$4,$5)
-    ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, parent_link_id=EXCLUDED.parent_link_id, keys=EXCLUDED.keys`,
-  [uuid(), userId, parentLinkId, sub.endpoint, JSON.stringify(sub.keys)]);
+export async function subscribe(/** @type {string} */ userId, /** @type {string | null} */ parentLinkId, /** @type {{ endpoint: string, keys: { p256dh: string, auth: string }, app?: string, home?: string }} */ sub) {
+  const app = sub.app === 'student' || sub.app === 'kiosk' ? sub.app : 'site';
+  const home = app !== 'site' && typeof sub.home === 'string' && /^\/[sk](\/[A-Za-z0-9_-]{20,80})?$/.test(sub.home) ? sub.home : null;
+  await exec(`INSERT INTO push_subscriptions(id, user_id, parent_link_id, endpoint, keys, app, home) VALUES($1,$2,$3,$4,$5,$6,$7)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, parent_link_id=EXCLUDED.parent_link_id, keys=EXCLUDED.keys, app=EXCLUDED.app, home=EXCLUDED.home`,
+  [uuid(), userId, parentLinkId, sub.endpoint, JSON.stringify(sub.keys), app, home]);
 }
 export async function unsubscribe(/** @type {string} */ endpoint) {
   await exec('DELETE FROM push_subscriptions WHERE endpoint=$1', [endpoint]);
@@ -54,13 +56,15 @@ export async function notify(userId, to, msg) {
   }
   if (process.env.NODE_ENV === 'test') { sent.push({ userId, to, ...msg }); return 0; }
   const where = to === 'student' ? 'parent_link_id IS NULL' : to === 'parents' ? 'parent_link_id IS NOT NULL' : 'TRUE';
-  const subs = await many(`SELECT s.id, s.endpoint, s.keys, s.parent_link_id, p.token FROM push_subscriptions s LEFT JOIN parent_links p ON p.id = s.parent_link_id WHERE s.user_id=$1 AND ${where}`, [userId]);
+  let subs = await many(`SELECT s.id, s.endpoint, s.keys, s.parent_link_id, s.app, s.home, p.token FROM push_subscriptions s LEFT JOIN parent_links p ON p.id = s.parent_link_id WHERE s.user_id=$1 AND ${where}`, [userId]);
+  // the student's own notices go to the 학생 앱 and the kiosk once either is set up (not to the site as well)
+  if (subs.some((s) => !s.parent_link_id && s.app !== 'site')) subs = subs.filter((s) => s.parent_link_id || s.app !== 'site');
   if (!subs.length) return 0;
   const k = await vapid();
   webpush.setVapidDetails('mailto:infotype@infotype.pages.dev', k.publicKey, k.privateKey);
   let n = 0;
   for (const s of subs) {
-    const url = s.parent_link_id ? `/parent/${s.token}` : (msg.url ?? '/');
+    const url = s.parent_link_id ? `/parent/${s.token}` : s.app !== 'site' ? (s.home || (s.app === 'kiosk' ? '/kiosk' : '/s')) : (msg.url ?? '/');
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ ...msg, url }), { TTL: 3600, urgency: 'high' });
       n++;

@@ -79,6 +79,8 @@ export async function requireRecentPasskey(req, _res, next) {
     // Looking a scanned code up is a read even though it is sent as POST; starting with it is a save like any other.
     if (req.path === '/materials/resolve' && req.body?.autostart !== true) return next();
     // ending the sitting already started on the kiosk only closes it (it may end itself when its time is up)
+    // 채팅 goes out at once (no keychain prompt for a message)
+    if (req.path === '/chat') return next();
     if (req.path === '/kiosk/sitting/end' || req.path === '/kiosk/seen' || req.path.startsWith('/kiosk/seat') || req.path === '/kiosk/academy' || req.path === '/kiosk/frame') return next();
     // the kiosk iPad (set up once with the passkey) saves without asking
     const kiosk = req.get('x-kiosk-token');

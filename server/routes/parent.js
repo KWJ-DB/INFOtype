@@ -25,7 +25,7 @@ import { logger } from '../lib/logger.js';
 import { chatList, chatPhoto, chatSend } from './chat.js';
 import { smallUpload } from '../middleware.js';
 
-const zSub = z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }) });
+const zSub = z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }), app: z.enum(['site', 'student', 'kiosk']).optional(), home: z.string().max(120).optional() });
 
 /* the student (signed in) ----------------------------------------------------------------- */
 export const studentRoutes = Router();

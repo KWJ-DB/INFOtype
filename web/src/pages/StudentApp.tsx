@@ -23,7 +23,7 @@ export default function StudentApp({ token }: { token?: string }) {
   useEffect(() => { if (token) setKioskToken(token); return () => setKioskToken(null); }, [token]);
   // the scanner is fetched while the first screen is shown, so its tab opens at once
   useEffect(() => { const t = setTimeout(() => { void import('./ScanStudy'); void import('./ChatPage'); }, 200); return () => clearTimeout(t); }, []);
-  useAskPermissions(() => get<{ key: string }>('/api/push/key').then((r) => r.key), (sub) => post('/api/push/subscribe', sub), true);
+  useAskPermissions(() => get<{ key: string }>('/api/push/key').then((r) => r.key), (sub) => post('/api/push/subscribe', { ...sub, app: 'student', home: window.location.pathname }), true);
   // a label read by the phone camera (…/s/<token>?c=CODE) opens the scanner on it
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get('c') ? 'scan' : 'today'));
   return (

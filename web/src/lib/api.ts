@@ -107,7 +107,7 @@ const inFlight = new Map<string, Promise<unknown>>();
 
 /** Kinds of save (method and path, ids left out) that need the check: learnt from the server's answers, kept on this device. */
 const GUARD_KEY = 'infotype.guarded';
-const guarded = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(GUARD_KEY) || '[]') as string[]; } catch { return []; } })());
+const guarded = new Set<string>((() => { try { return (JSON.parse(localStorage.getItem(GUARD_KEY) || '[]') as string[]).filter((p) => !p.endsWith('/api/chat')); } catch { return []; } })());
 const patternOf = (method: string, path: string) => `${method} ${path.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id').replace(/\/\d{4}-\d{2}-\d{2}/g, '/:date').replace(/\/\d+(?=\/|$)/g, '/:n')}`;
 function remember(p: string) {
   if (guarded.has(p)) return;

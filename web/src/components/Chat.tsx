@@ -78,21 +78,36 @@ export function Chat({ me, load, send, photoUrl, onError }: Props) {
     setPhoto((p) => { if (p) URL.revokeObjectURL(p.url); return { blob, url: URL.createObjectURL(blob) }; });
   }
 
+  // shown at once (sending), the field cleared right away; the server's copy replaces it when it answers
   async function submit() {
-    if (busy || (!text.trim() && !photo)) return;
-    setBusy(true);
+    if (!text.trim() && !photo) return;
+    const body = text.trim();
+    const shot = photo;
     const fd = new FormData();
-    fd.append('body', text.trim());
-    if (photo) fd.append('photo', photo.blob, 'photo.jpg');
+    fd.append('body', body);
+    if (shot) fd.append('photo', shot.blob, 'photo.jpg');
+    const tmp = `tmp-${Date.now()}`;
+    const temp: ChatMessage & { pending?: boolean; localPhoto?: string } = { id: tmp, sender: me, body, photo: Boolean(shot), created_at: new Date().toISOString(), read_at: null, pending: true, localPhoto: shot?.url };
+    stick.current = true;
+    setList((cur) => [...(cur ?? []), temp]);
+    setText('');
+    setPhoto(null);
+    if (field.current) field.current.style.height = 'auto';
+    field.current?.focus();
+    setBusy(Boolean(shot));
     try {
       const m = await send(fd);
-      stick.current = true;
-      merge([m]);
-      setText('');
-      if (photo) URL.revokeObjectURL(photo.url);
-      setPhoto(null);
-      field.current?.focus();
+      setList((cur) => {
+        const rest = (cur ?? []).filter((x) => x.id !== tmp && x.id !== m.id);
+        const next = [...rest, m].sort((a, b) => a.created_at.localeCompare(b.created_at));
+        last.current = next[next.length - 1]?.created_at;
+        return next;
+      });
+      if (shot) URL.revokeObjectURL(shot.url);
     } catch (e) {
+      setList((cur) => (cur ?? []).filter((x) => x.id !== tmp));
+      setText((t) => t || body);
+      if (shot) setPhoto(shot);
       onError?.((e as Error).message || '보내지 못했어요.');
     } finally {
       setBusy(false);
@@ -122,12 +137,12 @@ export function Chat({ me, load, send, photoUrl, onError }: Props) {
                 <div className="chat-stack">
                   {m.photo && (
                     <button type="button" className="chat-photo" onClick={() => setOpen(m.id)} aria-label="사진 크게 보기">
-                      <img src={photoUrl(m.id)} alt="" loading="lazy" onLoad={() => { const el = box.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }} />
+                      <img src={(m as { localPhoto?: string }).localPhoto ?? photoUrl(m.id)} alt="" loading="lazy" onLoad={() => { const el = box.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }} />
                     </button>
                   )}
                   {m.body && <p className="chat-bubble">{m.body}</p>}
                 </div>
-                {showTime && <span className="chat-meta num">{mine && m.read_at ? <b>읽음</b> : null}{timeOf(m.created_at)}</span>}
+                {showTime && <span className={`chat-meta num${(m as { pending?: boolean }).pending ? ' is-pending' : ''}`}>{mine && m.read_at ? <b>읽음</b> : null}{timeOf(m.created_at)}</span>}
               </div>
             </div>
           );
