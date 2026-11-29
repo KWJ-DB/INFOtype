@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, MessageCircle, ScanLine, Sun } from 'lucide-react';
+import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
 import { get, patch, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
@@ -80,7 +80,7 @@ function TodayList() {
                 <span className="sa-time num">{hm(b.start!)}<small>{hm(b.end!)}</small></span>
                 <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title}</span>
                 {b.kind === 'task' && (
-                  <button className={`sa-check${b.completed ? ' is-on' : ''}`} onClick={() => void done(b)} aria-label={b.completed ? '완료 취소' : '완료'}><Check size={18} strokeWidth={3} /></button>
+                  <button className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} onClick={() => void done(b)} aria-label={b.completed ? '완료 취소' : past ? '못 함, 완료로 바꾸기' : '완료'}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}</button>
                 )}
               </li>
             );

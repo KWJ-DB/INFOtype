@@ -4379,11 +4379,11 @@ html body .pv-seat-log { max-height: none; }
 .sa-tabs button.is-on { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
 .sa .chat-page .chat { height: calc(100dvh - 220px - env(safe-area-inset-bottom, 0px)); }
 .kface.is-me { box-shadow: 0 0 0 5px var(--blue); }
-.kface.is-other { box-shadow: 0 0 0 5px var(--red, #e5484d); }
+.kface.is-other { box-shadow: 0 0 0 5px var(--danger); }
 .kface-test { display: grid; justify-items: center; gap: 4px; margin-top: 16px; }
 .kface-test b { font-size: 26px; font-weight: 800; }
 .kface-test.is-me b { color: var(--blue); }
-.kface-test.is-other b { color: var(--red, #e5484d); }
+.kface-test.is-other b { color: var(--danger); }
 .kface-test.is-none b, .kface-test.is-loading b { color: var(--muted); }
 .kface-test span { font-size: 14px; color: var(--muted); }
 /* kiosk: pick a book (책 없이 시작), 기타 last */
@@ -4458,7 +4458,7 @@ html body .tm-periods li .tm-moves .tm-move { order: 0; }
 html body .pv-tl__s { background: none !important; padding: 0 !important; box-shadow: none !important; }
 .pv-dot { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line); color: #fff; font-style: normal; }
 .pv-tl li.is-done .pv-dot { background: var(--blue); box-shadow: none; }
-.pv-tl li.is-missed .pv-dot, .pv-tl li.is-late .pv-dot { background: var(--red, #e5484d); box-shadow: none; }
+.pv-tl li.is-missed .pv-dot, .pv-tl li.is-late .pv-dot { background: var(--danger); box-shadow: none; }
 .pv-tl li.is-now .pv-dot { box-shadow: inset 0 0 0 3px var(--blue); }
 html body .pv-tl__what { text-align: left; justify-self: start; }
 .pv-give__top { display: flex; gap: 8px; align-items: center; }
@@ -4481,3 +4481,6 @@ html body .kio-pop .round-send { width: 56px; height: 56px; background: #fff; co
 .kio-page { justify-content: center; }
 html body .kio-page .input { flex: 0 0 140px; font-size: 28px; font-weight: 700; height: 64px; }
 .kio-page__of { color: rgba(255, 255, 255, .7); font-size: 22px; font-weight: 600; }
+/* student app: the check is a true circle; a past one not done shows X */
+html:root body .sa-check { flex: 0 0 36px; width: 36px !important; height: 36px !important; min-width: 36px; min-height: 36px; max-height: 36px; aspect-ratio: 1; align-self: center; box-sizing: border-box; border-radius: 50% !important; }
+html:root body .sa-check.is-miss { border-color: var(--danger); background: var(--danger); color: #fff; }
