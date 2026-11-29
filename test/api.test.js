@@ -3032,3 +3032,19 @@ test('반복 숙제: a homework placed on an earlier day (or moved on) is not ma
   const n = (await pool.query('SELECT count(*)::int AS n FROM tasks WHERE routine_id=$1 AND deadline=$2', [r.id, target])).rows[0].n;
   assert.equal(n, 1);
 });
+
+test('관리형 교시: studying in the period counts as being there even without a 그린램프 visit', async () => {
+  const c = new Client(base);
+  await c.login();
+  const me = (await c.get('/api/me')).data;
+  const userId = me.user?.id ?? me.id;
+  const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
+  const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [8]]));
+  await c.patch('/api/settings', { managed: { on: true, times, days } });
+  const { managedDay } = await import('../server/lib/managed.js');
+  const today = todayKST(Number((await c.get('/api/me')).data.settings?.dayResetHour ?? 4));
+  const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
+  await pool.query(`INSERT INTO study_sessions(id,user_id,started_at,ended_at,minutes,date) VALUES(gen_random_uuid(),$1,$2,$3,45,$4)`, [userId, new Date(at(16, 2)), new Date(at(16, 47)), today]);
+  const day = await managedDay(userId, today, { now: at(17, 30) });
+  assert.equal(day.find((p) => p.n === 8).status, 'done');
+});
