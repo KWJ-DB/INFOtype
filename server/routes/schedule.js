@@ -666,7 +666,10 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
     // 관리형: study time is only the periods ticked for this weekday (school lessons still win on school days)
     if (managedOn) {
       const mw = managedWindows(settings.managed, wd);
-      slots = intersect(slots, mw.windows).filter(([a, b]) => b - a >= 20);
+      // 조용히 입실 (10:00–10:20, 16:00–16:20) is time at the 독서실 too: tasks may go there
+      const quiet = /** @type {[number, number][]} */ ([[600, 620], [960, 980]]).filter(([a, b]) => !mw.windows.some(([x, y]) => x <= a && b <= y));
+      const study = [...mw.windows, ...quiet].sort((x, y) => x[0] - y[0]);
+      slots = intersect(slots, study).filter(([a, b]) => b - a >= 20);
       breaks[date] = mw.breaks;
     }
     free[date] = slots;
