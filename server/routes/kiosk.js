@@ -71,6 +71,13 @@ const hm = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZon
  * after being away returns how long it was, so the kiosk can ask why.
  */
 /** Keep a change of 자리 착석 / 자리 비움 and tell the parents (the kiosk, or the test buttons). */
+/** 00:30 to 04:00 (KST): the kiosk's face check counts for nothing (no 착석, no 자리 비움, no 독서실 presence). */
+export function quietHours(now = Date.now()) {
+  if (process.env.NODE_ENV === 'test') return false;
+  const k = new Date(now + 9 * 3600e3);
+  const m = k.getUTCHours() * 60 + k.getUTCMinutes();
+  return m >= 30 && m < 240;
+}
 /** Away from and back within one break (:50 to the next hour, KST). */
 export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
   const k = (/** @type {Date} */ d) => new Date(d.getTime() + 9 * 3600e3);
@@ -80,6 +87,7 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   return from.getUTCMinutes() >= 50 && to <= end;
 }
 export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
+  if (quietHours()) return { ok: true, ignored: true, away: null, awayId: null };
   const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
   // the same as the last kiosk record, unless the student left the 독서실 (그린램프 퇴실) after it: sitting down again is new
   const leftSince = last ? await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND left_at <= now() LIMIT 1`, [userId, last.at]).catch(() => null) : null;
@@ -240,6 +248,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
 /** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
 router.post('/kiosk/seen', async (req, res) => {
   const userId = req.session.userId;
+  if (quietHours()) return res.json({ ok: true, ignored: true });
   const open = await one(`UPDATE kiosk_seen SET last_at=now() WHERE id = (SELECT id FROM kiosk_seen WHERE user_id=$1 AND last_at > now() - interval '3 minutes' ORDER BY last_at DESC LIMIT 1) RETURNING id`, [userId]);
   if (!open) await exec(`INSERT INTO kiosk_seen(user_id, started_at, last_at) VALUES($1, now(), now())`, [userId]);
   res.json({ ok: true });
