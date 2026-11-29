@@ -799,7 +799,10 @@ export default function Kiosk() {
               {supplies.data.next.some((x) => !x.packed && !x.skipped && x.items?.length) && <button className="kio-pop__btn is-quiet" onClick={() => { setScanMsg(''); setSupplyScan((v) => !v); }}>{supplyScan ? '카메라 닫기' : '라벨 찍기'}</button>}
               {supplies.data.next.every((x) => x.packed)
                 ? <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyAsked(date); }}>다 챙겼어요</button>
-                : <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyLater(Date.now() + 10 * 60_000); }}>10분 뒤에</button>}
+                : <>
+                    <button className="kio-pop__btn is-quiet" onClick={() => { setSupplyScan(false); setSupplyLater(Date.now() + 10 * 60_000); }}>10분 뒤에</button>
+                    <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyAsked(date); }}>아침에 챙길게요</button>
+                  </>}
             </div>
           </div>
         </div>
@@ -1011,7 +1014,7 @@ function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string
   );
 }
 
-type Morning = { goal: number; minutes: number; yesterday: number; missedYesterday: number; tasks: { title: string; at: string | null; m: number; range: string | null }[]; academies: { title: string; at: string; until: string }[] };
+type Morning = { supplies: { title: string; items: string[] }[]; goal: number; minutes: number; yesterday: number; missedYesterday: number; tasks: { title: string; at: string | null; m: number; range: string | null }[]; academies: { title: string; at: string; until: string }[] };
 
 /** 아침 8:55: what today holds, and how yesterday went. */
 function MorningBrief({ onClose }: { onClose: () => void }) {
@@ -1039,6 +1042,12 @@ function MorningBrief({ onClose }: { onClose: () => void }) {
           <ul className="kio-report__log" aria-label="할 일">
             {m.tasks.map((t, i) => <li key={i}><b className="num">{t.at ?? '--:--'}</b><span>{t.title}{t.range && !t.title.includes(t.range.replace(/쪽.*$/, '')) ? ` ${t.range}` : ''}</span><em className="num">{minutesWord(t.m || 0)}</em></li>)}
           </ul>
+        )}
+        {m.supplies.length > 0 && (
+          <div className="kio-report__coach" aria-label="챙길 준비물">
+            <h3>챙길 준비물</h3>
+            <ul className="kio-report__changes">{m.supplies.map((x, i) => <li key={i} className="is-moved">{x.title}{x.items.length ? ` · ${x.items.join(', ')}` : ''}</li>)}</ul>
+          </div>
         )}
         {(coach.data?.lines.length ?? 0) > 0 && (
           <div className="kio-report__coach" aria-label="학습 조언">

@@ -18,5 +18,16 @@ export function startMorning() {
       } catch (err) { logger.warn({ userId, err: /** @type {Error} */ (err).message }, 'morning brief failed'); }
     }
   }, { timezone: 'Asia/Seoul' });
-  return { stop: () => job.stop() };
+  // 7:00: what is still to go in the bag today (left for the morning the night before)
+  const bag = cron.schedule('0 7 * * *', async () => {
+    const users = await many(`SELECT DISTINCT user_id FROM supplies`).catch(() => []);
+    for (const { user_id: userId } of users) {
+      try {
+        const m = await morning(userId);
+        if (!m.supplies.length) continue;
+        await notify(userId, 'student', { title: '오늘 챙길 준비물', body: m.supplies.map((x) => (x.items.length ? `${x.title}(${x.items.join(', ')})` : x.title)).join(', '), tag: 'supplies-morning' });
+      } catch (err) { logger.warn({ userId, err: /** @type {Error} */ (err).message }, 'supplies reminder failed'); }
+    }
+  }, { timezone: 'Asia/Seoul' });
+  return { stop: () => { job.stop(); bag.stop(); } };
 }

@@ -111,7 +111,10 @@ export async function morning(userId) {
     one(`SELECT count(*)::int AS n FROM tasks WHERE user_id=$1 AND due_date=$2 AND NOT completed AND NOT dropped`, [userId, addDays(today, -1)]),
   ]);
   const minutes = tasks.reduce((a, t) => a + Number(t.m || 0), 0);
-  return { today, goal, tasks, academies, minutes, yesterday: yesterday?.m ?? 0, missedYesterday: missedY?.n ?? 0 };
+  // 준비물 for today still not in the bag (packing them in the morning is fine)
+  const { suppliesFor } = await import('../routes/daily.js');
+  const supplies = (/** @type {any[]} */ (await suppliesFor(userId, today).catch(() => []))).filter((x) => !x.packed).map((x) => ({ title: x.title, items: (x.items ?? []).filter((/** @type {any} */ i) => !i.packed).map((/** @type {any} */ i) => i.name) }));
+  return { today, goal, tasks, academies, minutes, supplies, yesterday: yesterday?.m ?? 0, missedYesterday: missedY?.n ?? 0 };
 }
 
 /**
