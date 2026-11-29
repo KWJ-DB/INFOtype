@@ -4488,3 +4488,5 @@ html:root body .sa-check.is-miss { border-color: var(--danger); background: var(
 html:root body .chat-send, html:root body .chat-icon { width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important; max-height: 44px; padding: 0 !important; aspect-ratio: 1; box-sizing: border-box; border-radius: 50% !important; align-self: flex-end; }
 html:root body .round-send { min-width: 46px !important; min-height: 46px !important; max-height: 46px; padding: 0 !important; aspect-ratio: 1; box-sizing: border-box; align-self: center; }
 html:root body .kio-pop .round-send { min-width: 56px !important; min-height: 56px !important; max-height: 56px; }
+/* 자율 교시 with an 입실/퇴실 inside it */
+.tm-periods .is-free.is-broke { background: color-mix(in srgb, var(--danger) 10%, transparent); } .tm-periods .is-free.is-broke em { color: var(--danger); }

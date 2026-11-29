@@ -1,13 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
-import { get, patch, post, setKioskToken } from '../lib/api';
+import { get, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useAppIdentity } from '../lib/appIdentity';
 import { AppStatus } from '../components/AppStatus';
-import { useAction } from '../components/ui';
 import { TodayManaged } from './Today';
 import type { Block, Day } from '../lib/types';
 
@@ -45,20 +44,12 @@ export default function StudentApp({ token }: { token?: string }) {
 
 function TodayList() {
   const { me } = useSession();
-  const qc = useQueryClient();
-  const run = useAction();
   const date = todayKST();
   const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`), refetchInterval: 60_000 });
   const now = nowMinutesKST();
   const blocks = (day.data?.days?.[0]?.blocks ?? [])
     .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
     .sort((a, b) => a.start! - b.start!);
-  async function done(b: Block) {
-    if (await run(() => patch(`/api/tasks/${b.id}`, { completed: !b.completed }), b.completed ? '되돌렸어요.' : '완료했어요.')) {
-      void qc.invalidateQueries({ queryKey: ['week'] });
-      void qc.invalidateQueries({ queryKey: ['tasks'] });
-    }
-  }
   const d = new Date(`${date}T12:00:00Z`);
   return (
     <div className="sa-today">
@@ -80,7 +71,7 @@ function TodayList() {
                 <span className="sa-time num">{hm(b.start!)}<small>{hm(b.end!)}</small></span>
                 <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title}</span>
                 {b.kind === 'task' && (
-                  <button className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} onClick={() => void done(b)} aria-label={b.completed ? '완료 취소' : past ? '못 함, 완료로 바꾸기' : '완료'}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}</button>
+                  <span className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : past ? '못 함' : '아직'}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}</span>
                 )}
               </li>
             );

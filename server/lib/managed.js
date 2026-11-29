@@ -144,22 +144,22 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
     const present = past ? there(s, Math.min(e, now)) : 0;
     const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, reason: '', note: '' };
-    if (!ticked.has(p.n)) { out.push({ ...base, status: 'free' }); continue; }
-    if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
-    const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);
-    if (other) { out.push({ ...base, status: 'away', note: String(other.title || other.category || '') }); continue; }
-    if (!past) { out.push({ ...base, status: 'upcoming' }); continue; }
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
-    // a ticked period is spent there whole: no going out in it (only in the breaks), no coming late.
+    // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.
     // A few minutes are allowed for the count (그린램프 is looked at once a minute).
     const edge = 3 * 60_000;
-    // going out inside a ticked period breaks it, unless it is a short 외출 (back within 15 minutes)
+    // going out inside a period breaks it, unless it is a short 외출 (back within 15 minutes)
     const out1 = visits.map((v) => new Date(v.left_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
       && !(outings.has(t) && /** @type {number} */ (outings.get(t)) - t <= 15 * 60_000));
     const in1 = visits.map((v) => new Date(v.entered_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
       && ![...outings].some(([o, back]) => back - o <= 15 * 60_000 && Math.abs(back - t) < 60_000));
     const broke = { ...(out1 ? { left: hmOf(out1) } : {}), ...(in1 ? { came: hmOf(in1) } : {}) };
+    if (!ticked.has(p.n)) { out.push({ ...base, ...(past ? broke : {}), status: 'free' }); continue; }
+    if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
+    const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);
+    if (other) { out.push({ ...base, status: 'away', note: String(other.title || other.category || '') }); continue; }
+    if (!past) { out.push({ ...base, status: 'upcoming' }); continue; }
     // minutes of short 외출 inside the period count as being there
     let short = 0;
     for (const [o, back] of outings) if (back - o <= 15 * 60_000) short += Math.max(0, Math.min(back, e) - Math.max(o, s)) / 60_000;

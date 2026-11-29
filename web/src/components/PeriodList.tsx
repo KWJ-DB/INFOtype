@@ -31,11 +31,12 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
         if (isMeal(p)) return <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></li>;
         const moves = p.moves ?? [];
         const isOpen = open === p.n && moves.length > 1;
-        const label = p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : STAT[p.status];
+        const broke = p.status === 'free' && Boolean(p.left || p.came);
+        const label = broke ? (p.left ? '자율 · 중간 퇴실' : '자율 · 중간 입실') : p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : STAT[p.status];
         const reason = showReason && p.status === 'missed';
         return (
           <li key={p.n}
-            className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}${reason || isOpen ? ' has-reason' : ''}${moves.length > 1 ? ' is-tap' : ''}`}
+            className={`is-${p.status}${broke ? ' is-broke' : ''}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}${reason || isOpen ? ' has-reason' : ''}${moves.length > 1 ? ' is-tap' : ''}`}
             onClick={moves.length > 1 ? () => setOpen((o) => (o === p.n ? null : p.n)) : undefined}
             aria-expanded={moves.length > 1 ? isOpen : undefined}>
             <b>{p.n}교시</b>
