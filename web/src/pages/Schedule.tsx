@@ -13,7 +13,7 @@ import { subjectColor, tint } from '../lib/colors';
 import { TaskDialog, useInvalidateTime, useToggleTask } from '../components/tasks';
 import { AdjustDialog, CATEGORY_COLORS, blockColor, chipStyle, topRow, DayColumn, HourLabels, MAIN_CATEGORIES, rangeFor } from '../components/timeline';
 import { MonthView } from './MonthView';
-import { NeisNotice, TimetableChanges } from '../components/neis';
+import { NeisNotice } from '../components/neis';
 import { DateInput, TimeInput } from '../components/DateTimeInput';
 import { printScreen } from '../lib/print';
 
@@ -153,7 +153,6 @@ function WeekView() {
   return (
     <div className="stack" ref={swipeArea}>
       <NeisNotice />
-      <TimetableChanges />
       <div className="between week-toolbar" style={{ flexWrap: 'wrap' }}>
         <div className="row">
           <button className="icon-btn" onClick={() => setFrom(addDays(from, -7))} aria-label="이전 주"><ChevronLeft /></button>
