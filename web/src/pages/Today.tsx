@@ -396,7 +396,7 @@ function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
 type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; left?: string; came?: string; reason: string; note: string };
 const MSTAT: Record<ManagedPeriod['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '' };
 /** 관리형: today's periods at a glance (and the iPad's kiosk screen). */
-function TodayManaged({ today }: { today: string }) {
+export function TodayManaged({ today }: { today: string }) {
   const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
   // every period of the 관리형 timetable: the ticked ones judged, the others 자율 (with the minutes spent at 독서실)
   const list = q.data ?? [];

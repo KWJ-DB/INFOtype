@@ -1,0 +1,14 @@
+{
+  "name": "CheckIn 학생",
+  "short_name": "학생",
+  "start_url": "/s",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFF",
+  "theme_color": "#E8EEFF",
+  "lang": "ko",
+  "icons": [
+    { "src": "/icon-student-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-student-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

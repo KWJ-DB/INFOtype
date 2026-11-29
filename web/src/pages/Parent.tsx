@@ -4,6 +4,7 @@ import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, Li
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
+import { useAppIdentity } from '../lib/appIdentity';
 import { Chat, type ChatMessage } from '../components/Chat';
 
 type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string; studied?: number };
@@ -49,6 +50,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 /** 학부모 확인: read-only, opened by the link the student made. */
 export default function Parent({ token }: { token: string }) {
+  useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
   const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 60_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');

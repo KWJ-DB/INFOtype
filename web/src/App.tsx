@@ -38,6 +38,7 @@ const Materials = lazyPage(() => import('./pages/Materials'));
 const HomeStation = lazyPage(() => import('./pages/HomeStation'), false);
 const HomeCamera = lazyPage(() => import('./pages/HomeCamera'), false);
 const Kiosk = lazyPage(() => import('./pages/Kiosk'), false);
+const StudentApp = lazyPage(() => import('./pages/StudentApp'), false);
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const OmrPrint = lazyPage(() => import('./pages/OmrPrint'), false);
 const Schedule = lazyPage(() => import('./pages/Schedule'));
@@ -242,6 +243,18 @@ export function App() {
         <QrStepUpHost />
         <Suspense fallback={<PageFallback />}>
           <Kiosk />
+        </Suspense>
+      </SessionProvider>
+    );
+  }
+
+  // 학생: the light app of its own (today, the book scanner, the chat), added to the home screen with its own icon
+  if (window.location.pathname === '/s') {
+    return (
+      <SessionProvider me={me}>
+        <QrStepUpHost />
+        <Suspense fallback={<PageFallback />}>
+          <StudentApp />
         </Suspense>
       </SessionProvider>
     );

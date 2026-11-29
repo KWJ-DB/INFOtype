@@ -271,6 +271,17 @@ publicRoutes.post('/:token/message', async (req, res) => {
   await chatSend(l.user_id, 'parent', { body: b.body, linkId: l.id, name: l.name || '엄마' });
   res.json({ ok: true });
 });
+/* the parent page as its own app on the phone (name, icon, and the link it opens) */
+publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
+  const token = String(req.params.token);
+  await linkOf(token);
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.json({
+    name: 'CheckIn 학부모', short_name: '학부모', start_url: `/parent/${token}`, scope: `/parent/${token}`, display: 'standalone',
+    background_color: '#F8FAFF', theme_color: '#E8EEFF', lang: 'ko',
+    icons: [{ src: '/icon-parent-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-parent-512.png', sizes: '512x512', type: 'image/png' }],
+  });
+});
 /* 카메라로 보기: only while the student sits at the kiosk; the student is told (the picture is not shown to them) */
 publicRoutes.post('/:token/watch', async (req, res) => {
   const l = await linkOf(String(req.params.token));

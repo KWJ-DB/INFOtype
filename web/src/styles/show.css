@@ -4352,3 +4352,29 @@ html body .kio-pop .kio-chip { color: #fff !important; background: rgba(255, 255
 html body .pv-seg:has(> :nth-child(6)) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
 html body .pv-seg:has(> :nth-child(6)) button { padding: 0 2px; font-size: 13.5px; letter-spacing: -.02em; }
 html body .pv-seat-log { max-height: none; }
+/* 학생 app (/s) */
+.sa { min-height: 100dvh; background: var(--bg); }
+.sa-main { max-width: 760px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(96px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 16px; }
+.sa-wait { display: grid; place-items: center; min-height: 50vh; }
+.sa-today { display: grid; gap: 16px; }
+.sa-head { display: grid; gap: 2px; padding: 8px 4px 0; }
+.sa-head h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.03em; }
+.sa-head span { color: var(--muted); font-size: 15px; }
+.sa-list { list-style: none; margin: 0; padding: 4px 16px 12px; display: grid; }
+.sa-none { padding: 14px 0; color: var(--muted); font-size: 15px; }
+.sa-item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.sa-item:first-child { border-top: 0; }
+.sa-time { display: grid; font-size: 15px; font-weight: 700; color: var(--ink); }
+.sa-time small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.sa-title { font-size: 16px; font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; }
+.sa-item.is-task .sa-title { color: var(--blue); }
+.sa-item.is-now { margin: 0 -10px; padding: 12px 10px; border-radius: 14px; border-top-color: transparent; background: color-mix(in srgb, var(--blue) 10%, transparent); }
+.sa-item.is-past { opacity: .5; }
+.sa-item.is-done .sa-title { text-decoration: line-through; color: var(--muted); }
+.sa-check { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 2px solid var(--line); border-radius: 999px; background: var(--surface); color: transparent; cursor: pointer; }
+.sa-check.is-on { border-color: var(--blue); background: var(--blue); color: #fff; }
+.sa-tabs { position: fixed; z-index: 900; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: min(420px, calc(100vw - 32px)); padding: 6px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .25), 0 0 0 .5px var(--line); }
+.sa-tabs button { display: grid; justify-items: center; gap: 2px; padding: 8px 0 6px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.sa-tabs button svg { width: 22px; height: 22px; }
+.sa-tabs button.is-on { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
+.sa .chat-page .chat { height: calc(100dvh - 220px - env(safe-area-inset-bottom, 0px)); }
