@@ -3151,6 +3151,27 @@ test('관리형 교시: going out in the middle of a ticked period (or coming la
 });
 
 
+test('관리형 교시: 조용히 입실 from 10:00 to 10:20 and 16:00 to 16:20 does not break the period', async () => {
+  const c = new Client(base);
+  await c.login();
+  const me = (await c.get('/api/me')).data;
+  const userId = me.user?.id ?? me.id;
+  const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
+  await c.patch('/api/settings', { managed: { on: true, times, days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [2, 3, 8]])) } });
+  const { managedDay } = await import('../server/lib/managed.js');
+  const today = todayKST(Number(me.settings?.dayResetHour ?? 4));
+  const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
+  // in at 10:15 (2교시 10:00–10:50: allowed), in at 16:25 (8교시 16:00–16:50: too late)
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,0,1),(gen_random_uuid(),$1,$2,$5,$6,0,1)`,
+    [userId, today, new Date(at(10, 15)), new Date(at(11, 55)), new Date(at(16, 25)), new Date(at(16, 58))]);
+  const day = await managedDay(userId, today, { now: at(17, 30) });
+  assert.equal(day.find((p) => p.n === 2).status, 'done');
+  assert.equal(day.find((p) => p.n === 3).status, 'done');
+  const p8 = day.find((p) => p.n === 8);
+  assert.equal(p8.status, 'missed');
+  assert.equal(p8.came, '16:25');
+});
+
 test('키오스크: set up once with the passkey, then its saves need none; 자리 착석/비움 and the reason reach the parents', async () => {
   const c = new Client(base);
   await c.login();

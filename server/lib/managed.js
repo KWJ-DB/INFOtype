@@ -152,8 +152,12 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // going out inside a period breaks it, unless it is a short 외출 (back within 15 minutes)
     const out1 = visits.map((v) => new Date(v.left_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
       && !(outings.has(t) && /** @type {number} */ (outings.get(t)) - t <= 15 * 60_000));
-    const in1 = visits.map((v) => new Date(v.entered_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
+    const inAny = visits.map((v) => new Date(v.entered_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
       && ![...outings].some(([o, back]) => back - o <= 15 * 60_000 && Math.abs(back - t) < 60_000));
+    // 조용히 입실: coming in from 10:00 to 10:20 and from 16:00 to 16:20 is allowed (the time before counts as there)
+    const hm = inAny ? hmOf(inAny) : '';
+    const quietIn = Boolean(inAny) && ((hm >= '10:00' && hm <= '10:20') || (hm >= '16:00' && hm <= '16:20'));
+    const in1 = quietIn ? undefined : inAny;
     const broke = { ...(out1 ? { left: hmOf(out1) } : {}), ...(in1 ? { came: hmOf(in1) } : {}) };
     if (!ticked.has(p.n)) { out.push({ ...base, ...(past ? broke : {}), status: 'free' }); continue; }
     if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
@@ -163,6 +167,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // minutes of short 외출 inside the period count as being there
     let short = 0;
     for (const [o, back] of outings) if (back - o <= 15 * 60_000) short += Math.max(0, Math.min(back, e) - Math.max(o, s)) / 60_000;
+    if (quietIn && inAny) short += Math.max(0, inAny - s) / 60_000;
     if (!out1 && !in1 && present + Math.round(short) >= p.e - p.s - 3) { out.push({ ...base, status: 'done' }); continue; }
     if (now < e + GRACE * 60_000) { out.push({ ...base, ...broke, status: 'now' }); continue; }
     if (out1 || in1) { out.push({ ...base, ...broke, status: 'missed' }); continue; }
