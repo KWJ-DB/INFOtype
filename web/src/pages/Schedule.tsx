@@ -64,7 +64,7 @@ function WeekView() {
   // Swipe left or right with a finger to go to the next or previous week.
   const swipeArea = useRef<HTMLDivElement>(null);
   useSwipeNav(swipeArea, () => setFrom((f) => addDays(f, 7)), () => setFrom((f) => addDays(f, -7)));
-  const [external, setExternal] = useState(true);
+  const external = true;
   const [taskOpen, setTaskOpen] = useState<{ task?: Task | null; preset?: Partial<Task> } | null>(null);
   const [lessonOpen, setLessonOpen] = useState<{ weekday: number; period: number; week_pattern: 'every' | 'A' | 'B' } | null>(null);
   const [classOpen, setClassOpen] = useState<{ date: string; weekday: number; block: Block } | null>(null);
@@ -174,7 +174,6 @@ function WeekView() {
           {usingNeis && <span className="badge badge-outline">학교 시간표 연동 중</span>}
           <span className="legend-free"><i className="dot" style={{ background: 'var(--free)' }} />빈 시간</span>
         </div>
-        <label className="check small"><input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} /> 캘린더 일정 보기</label>
       </div>
 
       <section className="week-print-only" aria-hidden="true">
