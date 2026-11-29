@@ -75,7 +75,7 @@ const passkeyRows = (/** @type {string} */ userId) =>
   many('SELECT id, name, credential_id, device_type, backed_up, created_at, last_used_at, transports_json FROM passkeys WHERE user_id=$1 ORDER BY created_at', [userId]);
 
 /** 학생 앱 by its secret address: this device is signed in as that student. */
-router.post('/student-link', authLimiter, async (req, res) => {
+router.post('/student-link', async (req, res) => {
   const token = String(req.body?.token ?? '');
   if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) throw notFound('링크를 찾을 수 없어요.');
   const row = await one('SELECT user_id FROM student_links WHERE token=$1', [token]);

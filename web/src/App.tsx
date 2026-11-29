@@ -188,7 +188,9 @@ export function App() {
     } catch { /* storage off */ }
     void fetch('/api/auth/student-link', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: m[1] }) })
       .then(async (r) => {
-        if (!r.ok) { setStudentLink('scan'); return; }
+        // only an unknown address is the old quick-scan link; a busy server or a hiccup keeps the app (its token signs requests in)
+        if (r.status === 404) { setStudentLink('scan'); return; }
+        if (!r.ok) { setKioskToken(m[1]); if (kiosk) saveKioskToken(m[1]); markUnlocked(); await refetch(); setStudentLink('in'); return; }
         const d = await r.json();
         setCsrf(d.csrfToken);
         saveStudentToken(m[1]);
@@ -199,7 +201,7 @@ export function App() {
         await refetch();
         setStudentLink('in');
       })
-      .catch(() => setStudentLink('scan'));
+      .catch(() => { setKioskToken(m[1]); void refetch().then(() => setStudentLink('in')); });
   }, [refetch]);
 
   useEffect(() => {
