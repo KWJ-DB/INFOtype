@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Check, X } from 'lucide-react';
-import { durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
+import { dayClosed, durationLabel, fromMinutes, nowMinutesKST, todayKST } from '../lib/format';
 import { put } from '../lib/api';
 import { Dialog, Field, useAction } from './ui';
 import { useInvalidateTime } from './tasks';
@@ -212,8 +212,8 @@ export function DayColumn({ day, settings, range, scale, onBlock, onFree, onTogg
   const renderBlock = (b: Block) => {
         const h = Math.max(20, ((b.end as number) - (b.start as number)) * scale - 3);
         const color = blockColor(b, settings);
-        // a task whose time went by and is not done shows X
-        const miss = b.kind === 'task' && !b.completed && (day.date < todayKST() || (day.date === todayKST() && (b.end as number) <= now));
+        // a task not done when its day closes (23:50) shows X
+        const miss = b.kind === 'task' && !b.completed && dayClosed(day.date);
         const cls = [
           'tl-block',
           b.kind === 'task' ? 'is-task' : '',

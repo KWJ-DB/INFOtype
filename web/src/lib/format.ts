@@ -16,6 +16,9 @@ export const nowMinutesKST = () => {
   return (h < resetHour ? h + 24 : h) * 60 + m;
 };
 
+/** A day is closed at 23:50 (the kiosk asks then whether to move what is left): a task not done by then is missed. */
+export const dayClosed = (date: string) => { const t = todayKST(); return date < t || (date === t && nowMinutesKST() >= 23 * 60 + 50); };
+
 export function addDays(date: string, days: number) {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

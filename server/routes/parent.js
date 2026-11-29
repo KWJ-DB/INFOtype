@@ -124,6 +124,9 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     many(`SELECT date::text AS date, COALESCE(sum(minutes),0)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 GROUP BY date`, [userId, from, today]),
     many(`SELECT task_id, started_at, ended_at FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2::date - 1 AND $3::date + 1`, [userId, from, today]),
   ]);
+  const reset = Number(settings.dayResetHour ?? 4);
+  const nowMin = (() => { const k = new Date(Date.now() + 9 * 3600e3); const h = k.getUTCHours(); return (h < reset ? h + 24 : h) * 60 + k.getUTCMinutes(); })();
+  const closed = (/** @type {string} */ d) => d < today || (d === today && nowMin >= 23 * 60 + 50);
   const out = [];
   for (let d = today; d >= from; d = addDays(d, -1)) {
     const dayTasks = tasks.filter((t) => t.date === d);
@@ -131,8 +134,8 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     // a task now on a later day keeps its X here (moved on)
     const rows = dayTasks.map((t) => {
       const c = dayChecks.filter((x) => x.task_id === t.id);
-      const missed = c.some((x) => x.result === 'missed');
-      const status = t.completed ? (missed ? 'late' : 'done') : missed ? 'missed' : 'open';
+      // done any time before the day closes (23:50) is done; not done by then is missed
+      const status = t.completed ? 'done' : closed(d) ? 'missed' : 'open';
       let end = null;
       if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); end = hm(h * 60 + m + Number(t.duration_minutes || 0)); }
       // how long the student studied in its planned time (sittings for it, or not tied to a task)

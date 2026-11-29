@@ -6,7 +6,7 @@ import { useSheetDrag } from '../lib/gestures';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Play, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
-import { addDays, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
+import { addDays, dayClosed, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
 import { startStudy } from './StudyTimer';
 import { Dialog, DurationInput, Field, useAction, useConfirm, useToast } from './ui';
@@ -77,8 +77,8 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           return '오늘 일정 종료';
         })()
       : '오늘 마감';
-  // its time (or its deadline) went by and it is not done
-  const missed = !done && (daysLeft < 0 || taskCountdown === '오늘 일정 종료');
+  // not done when its deadline day closed (23:50)
+  const missed = !done && dayClosed(task.deadline || task.due_date);
   const taskProgress = !done && daysLeft === 0 && task.start_time
     ? (() => {
         const [h, m] = task.start_time!.split(':').map(Number);

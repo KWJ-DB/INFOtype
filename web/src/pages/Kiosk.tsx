@@ -5,7 +5,7 @@ import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKios
 import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
 import { useAskPermissions } from '../lib/askPermissions';
-import { nowMinutesKST, todayKST } from '../lib/format';
+import { addDays, nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { useAction } from '../components/ui';
 import { Scanner } from './Materials';
@@ -230,6 +230,16 @@ export default function Kiosk() {
     queryFn: () => get<{ day: string; next: SupplyItem[] }>('/api/supplies'),
   });
   const showSupplies = supplyTime && supplyAsked !== date && (supplies.data?.next.length ?? 0) > 0;
+  // 23:50, after the 준비물: what is left today, moved to tomorrow or left (then it counts as not done)
+  const [moveAsked, setMoveAsked] = useState('');
+  const leftToday = blocks.filter((b) => b.kind === 'task' && !b.completed);
+  const showMove = supplyTime && !showSupplies && moveAsked !== date && leftToday.length > 0;
+  async function moveTomorrow(ids: string[]) {
+    if (await run(() => post('/api/tasks/postpone', { ids, to: addDays(date, 1) }), '내일로 미뤘어요.')) {
+      void qc.invalidateQueries({ queryKey: ['week'] });
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+    }
+  }
   async function packSupply(it: SupplyItem) {
     if (it.items?.length || !supplies.data) return;
     if (await run(() => post(`/api/supplies/${it.id}/pack`, { day: supplies.data!.day, packed: !it.packed }))) void supplies.refetch();
@@ -642,6 +652,27 @@ export default function Kiosk() {
             </ul>
             <div className="kio-pop__go">
               <button className="kio-pop__btn" onClick={() => setSupplyAsked(date)}>{supplies.data.next.every((x) => x.packed) ? '다 챙겼어요' : '확인'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showMove && !asleep && !pop && !scanning && !back && (
+        <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="남은 할 일">
+          <div className="kio-pick__card">
+            <h2>남은 할 일, 내일로 미룰까요?</h2>
+            <ul className="kio-pick__list">
+              {leftToday.map((b) => (
+                <li key={b.id}>
+                  <button onClick={() => void moveTomorrow([b.id])}>
+                    <b>{b.title}</b>
+                    <span>내일로</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setMoveAsked(date)}>안 미룰게요</button>
+              <button className="kio-pop__btn" onClick={() => void moveTomorrow(leftToday.map((b) => b.id)).then(() => setMoveAsked(date))}>모두 내일로</button>
             </div>
           </div>
         </div>
