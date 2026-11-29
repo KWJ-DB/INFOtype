@@ -4477,3 +4477,7 @@ html body .pv-tl__time { text-align: left; }
 .reason-prompt form, .kio-pop__why { display: flex; align-items: center; gap: 8px; }
 .reason-prompt form .input, .kio-pop__why .input { flex: 1; min-width: 0; }
 html body .kio-pop .round-send { width: 56px; height: 56px; background: #fff; color: #12141c; }
+/* kiosk: the page reached */
+.kio-page { justify-content: center; }
+html body .kio-page .input { flex: 0 0 140px; font-size: 28px; font-weight: 700; height: 64px; }
+.kio-page__of { color: rgba(255, 255, 255, .7); font-size: 22px; font-weight: 600; }

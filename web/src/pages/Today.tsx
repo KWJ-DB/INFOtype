@@ -407,11 +407,12 @@ export function TodayManaged({ today }: { today: string }) {
     </section>
   );
   if (!list.length) return null;
-  const counted = list.filter((p) => p.status === 'done' || p.status === 'missed');
+  // every ticked period counts (not only the ones already judged)
+  const counted = list.filter((p) => !['free', 'school', 'away'].includes(p.status));
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>관리 교시 <span className="muted num" style={{ fontWeight: 600 }}>{counted.filter((p) => p.status === 'done').length}/{counted.length}</span></h2>
+        <h2>관리 교시 {counted.length > 0 && <span className="muted num" style={{ fontWeight: 600 }}>{counted.filter((p) => p.status === 'done').length}/{counted.length}</span>}</h2>
       </div>
       <div className="panel-body">
         <PeriodList list={list} />

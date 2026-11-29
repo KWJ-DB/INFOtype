@@ -895,16 +895,12 @@ export function Scanner({ onCode, onSheet, hint = '라벨이나 책 뒤 바코�
   const [error, setError] = useState('');
   const [hit, setHit] = useState(0);
   const [typed, setTyped] = useState('');
-  const [focusDistance, setFocusDistance] = useState<number | null>(null);
   const done = useRef(false);
   const handler = useRef(onCode);
   handler.current = onCode;
   const sheetHandler = useRef(onSheet);
   sheetHandler.current = onSheet;
 
-  const [cam, setCam] = useState<ScanControls | null>(null);
-  const [torchOn, setTorchOn] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
   // Keep the preview hidden until the camera's dimensions stop changing.
   const [live, setLive] = useState(false);
   const revealTimer = useRef<number | null>(null);
@@ -967,10 +963,6 @@ export function Scanner({ onCode, onSheet, hint = '라벨이나 책 뒤 바코�
           handler.current(codeFromScan(text), true);
         }, { continuous, stream: sourceStream ?? undefined });
         if (cancelled) controls.stop();
-        else {
-          setCam(controls);
-          setFocusDistance(controls.focus?.distance?.value ?? null);
-        }
       } catch (e) {
         const name = (e as Error)?.name;
         if (name === 'NotAllowedError' || name === 'SecurityError') {
@@ -987,38 +979,12 @@ export function Scanner({ onCode, onSheet, hint = '라벨이나 책 뒤 바코�
     return () => { cancelled = true; if (revealTimer.current != null) window.clearTimeout(revealTimer.current); controls?.stop(); };
   }, [continuous, manualEntry, sourceStream]);
 
-  async function refocus() {
-    if (!cam?.focus) return;
-    await cam.focus.autofocus();
-  }
-
-  async function changeFocus(value: number) {
-    if (!cam?.focus?.distance) return;
-    setFocusDistance(value);
-    await cam.focus.distance.set(value);
-  }
-
   return (
     <div className="stack">
       <div className={`scan-box${live ? ' is-live' : ''}`} aria-label={hint}>
         <video ref={video} playsInline muted autoPlay onPlaying={revealWhenStable} />
         <span className={`scan-frame${hit ? ' is-hit' : ''}`} key={`f${hit}`} aria-hidden="true" />
-        {(cam?.torch || cam?.zoom || cam?.focus) && (
-          <div className="scan-tools">
-            {cam.focus && <button type="button" onClick={() => void refocus()}>중앙 초점 맞추기</button>}
-            {cam.torch && <button type="button" aria-pressed={torchOn} onClick={async () => { await cam.torch!(!torchOn).catch(() => undefined); setTorchOn(!torchOn); }}>{torchOn ? '플래시 끄기' : '플래시'}</button>}
-            {cam.zoom && <button type="button" aria-pressed={zoomed} onClick={async () => { const z = cam.zoom!; await z.set(zoomed ? z.min : Math.min(z.max, Math.max(z.min, 2))).catch(() => undefined); setZoomed(!zoomed); }}>{zoomed ? '1×' : '2×'}</button>}
-          </div>
-        )}
       </div>
-      {cam?.focus?.distance && focusDistance != null && (
-        <label className="field">
-          <span className="between"><span>수동 초점</span><b>{focusDistance.toFixed(2)}</b></span>
-          <input type="range" min={cam.focus.distance.min} max={cam.focus.distance.max}
-            step={cam.focus.distance.step} value={focusDistance}
-            onChange={(e) => void changeFocus(Number(e.target.value))} />
-        </label>
-      )}
       {error && <p className="small danger-text">{error}</p>}
       {manualEntry && <form className="row" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) handler.current(codeFromScan(typed), false); }}>
         <input className="input grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="무작위 코드 또는 ISBN" aria-label="코드 직접 입력" />

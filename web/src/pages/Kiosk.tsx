@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, Check, Eye, Maximize, Minimize, Play, Square, X } from 'lucide-react';
+import { ArrowUp, Check, Eye, Maximize, Minimize, Play, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceDistance, isMe, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
@@ -234,12 +234,25 @@ export default function Kiosk() {
     if (it.items?.length || !supplies.data) return;
     if (await run(() => post(`/api/supplies/${it.id}/pack`, { day: supplies.data!.day, packed: !it.packed }))) void supplies.refetch();
   }
-  async function endBook(done = false) {
+  // 제출: a book asks the page reached (its last page, or a homework's last page, finishes it); anything else is done
+  const [pageAsk, setPageAsk] = useState<string | null>(null);
+  async function endBook(pageTo?: number) {
     const a = active.data;
     if (!a) return;
-    await run(() => post(`/api/materials/sessions/${a.id}/finish`, { done }), '기록했어요.');
-    void active.refetch();
-    void qc.invalidateQueries({ queryKey: ['managed-day'] });
+    const body = pageTo != null ? { page_to: pageTo } : { done: true };
+    if (await run(() => post(`/api/materials/sessions/${a.id}/finish`, body), '기록했어요.')) {
+      setPageAsk(null);
+      void active.refetch();
+      void qc.invalidateQueries({ queryKey: ['managed-day'] });
+      void qc.invalidateQueries({ queryKey: ['week'] });
+      void qc.invalidateQueries({ queryKey: ['tasks'] });
+    }
+  }
+  function submitBook() {
+    const a = active.data;
+    if (!a) return;
+    if (a.kind === 'book') setPageAsk(a.pages_done ? String(a.pages_done) : '');
+    else void endBook();
   }
 
   // the camera is always on. The student's face wakes the screen (when not studying, a minute without it darkens it);
@@ -500,13 +513,11 @@ export default function Kiosk() {
       <div className="kio-actions">
         {active.data ? (
           <>
-            <button className="focus-done kio-done" onClick={() => void endBook(false)}><Square /> 여기까지</button>
-            <button className="focus-done kio-done is-primary" onClick={() => void endBook(true)}><Check /> 숙제 완료</button>
+            <button className="focus-done kio-done is-primary" onClick={submitBook}><Check /> 제출</button>
           </>
         ) : sit.data ? (
           <>
-            <button className="focus-done kio-done" onClick={() => void endSitting(false)}><Square /> 여기까지</button>
-            {sit.data.task_id && <button className="focus-done kio-done is-primary" onClick={() => void endSitting(true)}><Check /> 숙제 완료</button>}
+            <button className="focus-done kio-done is-primary" onClick={() => void endSitting(true)}><Check /> {sit.data.task_id ? '완료' : '끝내기'}</button>
           </>
         ) : (
           <>
@@ -542,6 +553,22 @@ export default function Kiosk() {
               <button className="kio-pop__btn is-quiet" onClick={() => setAsk(null)}>조금 더 할게요</button>
               <button className="kio-pop__btn is-quiet" disabled={!askWhy.trim()} onClick={() => void askAnswer(false)}>못 했어요</button>
               <button className="kio-pop__btn" onClick={() => void askAnswer(true)}>다 했어요</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pageAsk != null && active.data && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={active.data.title}>
+          <div className="kio-pop__card">
+            <h2>{active.data.title}</h2>
+            <p className="kio-pop__q">몇 쪽까지 했어요?</p>
+            <form className="kio-pop__why kio-page" onSubmit={(e) => { e.preventDefault(); const n = Number(pageAsk); if (pageAsk.trim() && Number.isFinite(n)) void endBook(Math.max(0, Math.round(n))); }}>
+              <input className="input num" inputMode="numeric" pattern="[0-9]*" autoFocus value={pageAsk} onChange={(e) => setPageAsk(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-label="쪽" />
+              {active.data.pages_total ? <span className="kio-page__of num">/ {active.data.pages_total}</span> : null}
+            </form>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setPageAsk(null)}>취소</button>
+              <button className="kio-pop__btn" disabled={!pageAsk.trim()} onClick={() => void endBook(Math.max(0, Math.round(Number(pageAsk))))}>제출</button>
             </div>
           </div>
         </div>
