@@ -1,6 +1,20 @@
-// INFOtype service worker: notifications only (no caching, so the site always loads fresh).
+// INFOtype service worker: notifications, and the built files (hashed names, never change) kept on the device
+// so the apps open fast; the pages themselves always come fresh.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+const KEEP = 'checkin-assets-v1';
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== self.location.origin || !(u.pathname.startsWith('/assets/') || u.pathname.startsWith('/models/'))) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(KEEP);
+    const hit = await cache.match(e.request);
+    if (hit) return hit;
+    const res = await fetch(e.request);
+    if (res.ok) cache.put(e.request, res.clone()).catch(() => undefined);
+    return res;
+  })());
+});
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'INFOtype', body: e.data ? e.data.text() : '' }; }

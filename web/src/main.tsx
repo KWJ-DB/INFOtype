@@ -148,3 +148,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   // old caching workers go; the push worker (/sw.js, notifications only) stays
   navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => { if (!(r.active?.scriptURL ?? r.installing?.scriptURL ?? '').endsWith('/sw.js')) void r.unregister(); }));
 }
+
+// keeps the built files on the device (see sw.js), so the home-screen apps open without downloading them again
+if ('serviceWorker' in navigator) window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined); });

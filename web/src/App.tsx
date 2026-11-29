@@ -230,9 +230,12 @@ export function App() {
   const kioskLink = /^\/k\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
   if ((scanLink && studentLink !== 'scan') || kioskLink) {
     if (studentLink === 'scan') return <div className="main"><div className="empty"><p>열 수 없는 링크예요</p></div></div>;
-    if (studentLink !== 'in' || !me) return <div className="main"><PageFallback /></div>;
+    // the last known account on this device stands in while /api/me answers (the app shows at once)
+    const linkMe = me ?? (() => { try { const t = localStorage.getItem('infotype.student-token'); const c = localStorage.getItem('infotype.link-me'); return t === (scanLink ?? kioskLink)![1] && c ? (JSON.parse(c) as typeof me) : null; } catch { return null; } })();
+    if (me) { try { localStorage.setItem('infotype.link-me', JSON.stringify(me)); } catch { /* storage off */ } }
+    if (studentLink !== 'in' || !linkMe) return <div className="main"><PageFallback /></div>;
     return (
-      <SessionProvider me={me}>
+      <SessionProvider me={linkMe}>
         <QrStepUpHost />
         <Suspense fallback={<PageFallback />}>
           {kioskLink ? <Kiosk /> : <StudentApp token={scanLink![1]} />}
