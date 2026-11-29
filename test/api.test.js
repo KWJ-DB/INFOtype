@@ -3105,3 +3105,23 @@ test('반복 숙제: copies of one homework from missed days do not pile up (the
   const open = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date <= today);
   assert.equal(open.length, 1);
 });
+
+test('반복 숙제: pieces of one homework on different days join back (no full copies left behind)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = (await c.post('/api/tasks/routines', { title: '이샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 30 })).data;
+  await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'z9z9', title: '개념 암기', minutes: 60 }] });
+  const userId = (await pool.query('SELECT user_id FROM task_routines WHERE id=$1', [r.id])).rows[0].user_id;
+  const today = todayKST();
+  const day = addDays(today, 2);
+  const t = (await pool.query('SELECT id FROM tasks WHERE routine_id=$1 AND routine_item=$2 AND deadline=$3', [r.id, 'z9z9', day])).rows[0];
+  // its first piece was missed and moved on a day; the second piece stayed
+  await pool.query(`UPDATE tasks SET title='이샘 · 개념 암기 (1/2)', duration_minutes=30, due_date=$2 WHERE id=$1`, [t.id, addDays(day, 1)]);
+  await pool.query(`INSERT INTO tasks(id,user_id,title,due_date,deadline,start_time,duration_minutes,category,routine_id,routine_item,created_at,updated_at)
+    VALUES(gen_random_uuid(),$1,'이샘 · 개념 암기 (2/2)',$2,$2,'20:00',30,'숙제',$3,'z9z9',now(),now())`, [userId, day, r.id]);
+  const { autoPlaceTasks } = await import('../server/routes/tasks.js');
+  await autoPlaceTasks(userId, { from: today, to: addDays(today, 6) });
+  const left = (await pool.query(`SELECT title, duration_minutes FROM tasks WHERE routine_id=$1 AND routine_item='z9z9' AND COALESCE(deadline,due_date)=$2 AND NOT completed AND NOT dropped`, [r.id, day])).rows;
+  assert.equal(left.filter((x) => x.title === '이샘 · 개념 암기').length <= 1, true);
+  assert.equal(left.reduce((a, x) => a + x.duration_minutes, 0), 60);
+});

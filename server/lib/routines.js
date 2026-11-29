@@ -114,6 +114,13 @@ async function linkItemOrder(/** @type {string} */ userId, /** @type {string} */
  * (no range written) whose day is today or past, only the newest stays; the older copies are set aside (their X records stay).
  */
 export async function collapseRoutineCopies(/** @type {string} */ userId, /** @type {string} */ today) {
+  // the same homework made twice for one day (a piece that lost its mark): one stays
+  await exec(`DELETE FROM tasks t USING (
+      SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item, COALESCE(deadline, due_date) ORDER BY completed DESC, created_at, id) AS n
+      FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL AND NOT dropped AND material_page_to IS NULL
+        AND title !~ '\\s\\(\\d+/\\d+\\)$'
+    ) d WHERE t.id = d.id AND d.n > 1 AND NOT t.completed
+      AND t.id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId]);
   await exec(`UPDATE tasks t SET dropped=true, updated_at=now() FROM (
       SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item ORDER BY COALESCE(deadline, due_date) DESC, created_at DESC) AS n
       FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL AND NOT completed AND NOT dropped

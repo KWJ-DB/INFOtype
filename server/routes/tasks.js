@@ -413,15 +413,15 @@ export async function autoPlaceTasks(userId, body) {
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
   if (!body.ids?.length) {
     const parts = await many(
-      `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, category, project_id, assessment_id, routine_id, material_id, routine_item, created_at
+      `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, COALESCE(deadline, due_date)::text AS deadline_day, category, project_id, assessment_id, routine_id, material_id, routine_item, created_at
          FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\(\\d+/\\d+\\)$'
           AND due_date >= $2::date - 14 ORDER BY created_at`, [userId, from]);
     /** @type {Map<string, any[]>} */
     const groups = new Map();
     for (const t of parts) {
       const base = String(t.title).replace(/\s*\(\d+\/\d+\)$/, '');
-      // Pieces of a repeating homework belong to one day of it, so they are only joined within that day.
-      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? '', t.routine_id ? `${t.routine_id}|${t.material_id ?? ''}|${t.routine_item ?? ''}|${t.due_date}` : ''].join('|');
+      // Pieces of a repeating homework belong to one day of it (its deadline), so pieces of different days are not joined.
+      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? '', t.routine_id ? `${t.routine_id}|${t.material_id ?? ''}|${t.routine_item ?? ''}|${t.deadline_day ?? t.due_date}` : ''].join('|');
       groups.set(k, [...(groups.get(k) ?? []), { ...t, base }]);
     }
     for (const list of groups.values()) {
@@ -514,10 +514,10 @@ export async function autoPlaceTasks(userId, body) {
       } else {
         // Further sittings are their own tasks, linked to the same project or 수행평가, due by the same day.
         await exec(
-          `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,routine_id,material_id,material_ids,material_page_from,material_page_to,material_range,created_at,updated_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,'[]',$13,$14::uuid,COALESCE($15::uuid[],'{}'::uuid[]),$16,$17,$18,now(),now())`,
-          [uuid(), userId, title, t.description ?? '', p.date, p.start_time, p.minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.due_date,
-            t.routine_id ?? null, t.material_id ?? null, t.material_ids ?? [], t.material_page_from ?? null, t.material_page_to ?? null, t.material_range ?? ''],
+          `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,routine_id,material_id,material_ids,material_page_from,material_page_to,material_range,routine_item,created_at,updated_at)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,'[]',$13,$14::uuid,COALESCE($15::uuid[],'{}'::uuid[]),$16,$17,$18,$19,now(),now())`,
+          [uuid(), userId, title, t.description ?? '', p.date, p.start_time, p.minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.deadline_text ?? t.due_date,
+            t.routine_id ?? null, t.material_id ?? null, t.material_ids ?? [], t.material_page_from ?? null, t.material_page_to ?? null, t.material_range ?? '', t.routine_item ?? null],
           client,
         );
       }
