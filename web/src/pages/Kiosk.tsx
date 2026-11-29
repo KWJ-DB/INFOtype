@@ -262,6 +262,9 @@ export default function Kiosk() {
     if (s?.until && now.getTime() >= Date.parse(s.until)) void endSitting();
   }, [now, sit.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const sitSec = sit.data ? Math.max(0, Math.floor((now.getTime() - Date.parse(sit.data.started_at)) / 1000)) : 0;
+  const activeSec = active.data ? Math.max(0, Math.floor(((active.data.paused_at ? Date.parse(active.data.paused_at) : now.getTime()) - Date.parse(active.data.started_at)) / 1000) - (active.data.paused_seconds ?? 0)) : null;
+  // studying: the study timer takes the clock's place
+  const studySec = activeSec ?? (sit.data ? sitSec : null);
   const clock = (x: number) => `${Math.floor(x / 3600) ? `${Math.floor(x / 3600)}:` : ''}${String(Math.floor((x % 3600) / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
 
   function arm() {
@@ -293,9 +296,16 @@ export default function Kiosk() {
 
       <div className="focus-hw num">{period ? `${period.n}교시 ${period.start}–${period.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
       <div className="focus-title kio-title">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
-      <div className="focus-clock num" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
+      {studySec != null ? (
+        <>
+          <div className={`focus-clock num kio-timer${active.data?.paused_at ? ' is-paused' : ''}`} aria-label="공부한 시간">{clock(studySec)}</div>
+          <div className="kio-now num" aria-label={`지금 ${h}시 ${m}분`}>{h}:{m}</div>
+        </>
+      ) : (
+        <div className="focus-clock num" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
+      )}
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
-      {(active.data || sit.data || currentTask) && <div className="focus-sub">{active.data ? <span className="kio-sit num">공부 중 {clock(Math.max(0, Math.floor((now.getTime() - Date.parse(active.data.started_at)) / 1000) - (active.data.paused_seconds ?? 0)))}</span> : sit.data ? <span className="kio-sit num">공부 중 {clock(sitSec)}</span> : null}{currentTask ? `${sit.data ? ' · ' : ''}${left(currentTask.end! - nowMin)} 남음` : ''}</div>}
+      {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
       <div className="kio-actions">
         {active.data ? (
           <>

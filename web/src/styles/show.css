@@ -4198,3 +4198,7 @@ html body .list-row .routine-books { display: inline-flex !important; width: aut
 .gl-visits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .gl-visits li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; font-size: 14px; padding: 6px 10px; border-radius: 10px; background: var(--bg); }
 .gl-visits small { color: var(--muted); }
+
+/* kiosk while studying: the study timer is the big number, the time of day small under it */
+html body .focus-mode .focus-clock.kio-timer { color: #9fb4ff; }
+.kio-now { margin-top: 10px; font-size: clamp(22px, 3.4vw, 34px); font-weight: 600; letter-spacing: -.01em; color: rgba(255, 255, 255, .55); font-variant-numeric: tabular-nums; }
