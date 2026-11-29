@@ -4270,3 +4270,13 @@ html body .tm-move { white-space: nowrap; gap: 3px; padding: 3px 8px 3px 6px; fo
 html body .tm-move.is-in::before, html body .tm-move.is-out::before { content: none; display: none; }
 html body .tm-periods .tm-move b, html body .tm-periods .tm-move span { display: inline; font-size: inherit; line-height: inherit; }
 html body .tm-move svg { flex: none; width: 12px; height: 12px; }
+/* 단어 목록: the steps sit beside the word, so the meaning and example get the full width */
+.vb-words li { align-items: flex-start; }
+.vb-words li > .btn-icon { margin-top: 2px; }
+.vb-words__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.vb-words__head b { overflow-wrap: anywhere; }
+html body .vb-words__t > span:not(.vb-words__head), html body .vb-words__t .vb-mean { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.45; }
+html body .vb-words__t small { line-height: 1.45; text-wrap: wrap; overflow-wrap: anywhere; }
+/* 단어 공부 화면: centered meanings and prompts break evenly (no one word left alone on a line) */
+html body .vb-stage .vb-mean, html body .vb-stage .vb-meaning, html body .vb-stage .vb-word, html body .vb-stage h2, html body .vb-stage p { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+html body .vb-stage small { text-wrap: balance; overflow-wrap: anywhere; }

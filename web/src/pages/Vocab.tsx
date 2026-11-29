@@ -350,10 +350,10 @@ function DaySheet({ words, day, kind, onClose, onStudy, onChanged }: { words: Wo
               </form>
             ) : (
               <button className="vb-words__t" onClick={() => setEdit({ id: w.id, word: w.word, meaning: w.meaning })} aria-label={`${w.word} 고치기`}>
-                <b>{w.word}</b><Meaning text={w.meaning} />{w.example && <small>{w.example}</small>}
+                <span className="vb-words__head"><b>{w.word}</b><span className={`vb-dots b${Math.min(w.box, MASTERED)}`} aria-label={`${w.box}단계`}>{Array.from({ length: MASTERED }, (_, i) => <i key={i} className={i < w.box ? 'on' : ''} />)}</span></span>
+                <Meaning text={w.meaning} />{w.example && <small>{w.example}</small>}
               </button>
             )}
-            <span className={`vb-dots b${Math.min(w.box, MASTERED)}`} aria-label={`${w.box}단계`}>{Array.from({ length: MASTERED }, (_, i) => <i key={i} className={i < w.box ? 'on' : ''} />)}</span>
             <button className="btn btn-icon btn-ghost" aria-label="지우기" onClick={async () => { if (await run(() => del(`/api/vocab/words/${w.id}`))) onChanged(); }}><Trash2 /></button>
           </li>
         ))}
