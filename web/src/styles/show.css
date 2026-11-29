@@ -4532,3 +4532,8 @@ html body .focus-mode > .kio-next { width: fit-content; min-width: min(360px, ca
 html body .kio-chips { display: flex; flex-wrap: nowrap !important; justify-content: safe center; gap: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 4px; }
 html body .kio-chips::-webkit-scrollbar { display: none; }
 html body .kio-chips .kio-chip { flex: none; white-space: nowrap; height: 46px; padding: 0 16px; font-size: 16px; }
+/* kiosk: book and task names on one line */
+html body .focus-mode.kio .kio-title, html body .kio-pop__card > h2, html body .kio-pick__list b, html body .kio .kio-next li b {
+  display: block !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: min(92vw, 100%); -webkit-line-clamp: unset !important;
+}
+html body .kio-pop__card > h2 { font-size: clamp(26px, 3.4vw, 40px); }
