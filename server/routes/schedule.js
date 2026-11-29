@@ -549,7 +549,7 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
         continue;
       }
       const [s, e] = late(interval(t.start_time, null, t.duration_minutes));
-      blocks.push({ kind: 'task', id: t.id, title: t.title, category: t.category, start: s, end: e, completed: t.completed, priority: t.priority, material_id: t.material_id ?? null });
+      blocks.push({ kind: 'task', id: t.id, title: t.title, category: t.category, start: s, end: e, completed: t.completed, priority: t.priority, material_id: t.material_id ?? null, range: t.material_range || (t.material_page_to != null ? (t.material_page_from != null && t.material_page_from !== t.material_page_to ? `${t.material_page_from}–${t.material_page_to}쪽` : `${t.material_page_to}쪽까지`) : null) });
     }
     // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);

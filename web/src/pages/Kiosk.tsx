@@ -539,7 +539,8 @@ export default function Kiosk() {
   const [, mo, dd] = date.split('-').map(Number);
   const progress = currentTask ? Math.min(1, Math.max(0, (nowMin - currentTask.start!) / Math.max(1, currentTask.end! - currentTask.start!))) : 0;
 
-  const label = (b: Block) => `${b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}${b.title}`;
+  // a homework shows its range (쪽) too, unless the name already has it
+  const label = (b: Block) => `${b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}${b.title}${b.range && !b.title.includes(b.range.replace(/쪽.*$/, '')) ? ` ${b.range}` : ''}`;
   const wd = WD[new Date(`${date}T12:00:00Z`).getUTCDay()];
   idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
@@ -603,7 +604,7 @@ export default function Kiosk() {
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
-            <h2>{ask.title}</h2>
+            <h2>{label(ask)}</h2>
             <p className="kio-pop__q">다 했어요?</p>
             <div className="kio-chips" role="group" aria-label="못 했으면 사유">
               {['시간 부족', '어려웠어요', '다른 일 먼저', '몸이 안 좋아요', '기타'].map((r) => (
@@ -672,7 +673,7 @@ export default function Kiosk() {
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={pop.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
-            <h2>{pop.kind === 'lesson' && pop.period ? `${pop.period}교시 ` : ''}{pop.title}</h2>
+            <h2>{label(pop)}</h2>
             <div className="kio-pop__go">
               <button className="kio-pop__btn" onClick={() => { setScanMsg(''); setScanning(true); }}>시작</button>
               {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => void done(pop)}>이미 함</button>}
