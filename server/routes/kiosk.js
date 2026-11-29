@@ -203,7 +203,8 @@ router.get('/kiosk/day-log', async (req, res) => {
 });
 
 /* 학습 조언 (the day's end) and the morning's 오늘 */
-router.get('/kiosk/advice', async (req, res) => { const { advice } = await import('../lib/coach.js'); res.setHeader('Cache-Control', 'no-store'); res.json(await advice(req.session.userId)); });
+router.get('/kiosk/advice', async (req, res) => { const { advice } = await import('../lib/coach.js'); res.setHeader('Cache-Control', 'no-store'); res.json(await advice(req.session.userId, req.query.mode === 'morning' ? 'morning' : 'night')); });
+router.get('/kiosk/changes', async (req, res) => { const { changes } = await import('../lib/coach.js'); res.setHeader('Cache-Control', 'no-store'); res.json(await changes(req.session.userId)); });
 router.get('/kiosk/morning', async (req, res) => { const { morning } = await import('../lib/coach.js'); res.setHeader('Cache-Control', 'no-store'); res.json(await morning(req.session.userId)); });
 
 /* today's seat log for the student's own app (the same one the parents see) */

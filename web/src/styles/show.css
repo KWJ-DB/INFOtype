@@ -4625,3 +4625,7 @@ html body .kio-report__coach > p.kio-report__pace { font-size: 14px; color: rgba
 .kio-supply-items span.is-packed { background: rgba(159, 180, 255, .2); color: #fff; }
 .kio-supply-cam { width: min(420px, 80vw); aspect-ratio: 4 / 3; margin: 8px auto 0; border-radius: 18px; overflow: hidden; }
 html body .kio-pop .kio-report__coach h3 { color: #9fb4ff !important; font-size: 15px !important; font-weight: 700; margin: 0 0 2px; }
+.kio-report__changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.kio-report__changes li { font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, .88); padding-left: 14px; border-left: 3px solid rgba(159, 180, 255, .7); word-break: keep-all; }
+.kio-report__changes li.is-moved { border-left-color: #ffb547; }
+.kio-report__changes li.is-missed { border-left-color: var(--danger, #e5484d); }

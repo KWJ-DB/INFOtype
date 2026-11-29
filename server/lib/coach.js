@@ -23,8 +23,11 @@ async function dayOf(/** @type {string} */ userId) {
  * plain lines on what to do more of, less of, and how to plan tomorrow.
  * @param {string} userId
  */
-export async function advice(userId) {
-  const { today, goal } = await dayOf(userId);
+export async function advice(userId, mode = 'night') {
+  const d0 = await dayOf(userId);
+  const goal = d0.goal;
+  // in the morning the advice reads yesterday (and "tomorrow" is today)
+  const today = mode === 'morning' ? addDays(d0.today, -1) : d0.today;
   const from14 = addDays(today, -13);
   const from7 = addDays(today, -6);
   const [daily, subjNow, subjPrev, misses, tomorrowTasks, away] = await Promise.all([
@@ -84,7 +87,8 @@ export async function advice(userId) {
 
   if (!out.length) out.push({ kind: 'good', text: '오늘 계획대로 잘 했어요. 내일도 같은 흐름으로 가요.' });
   const { paceToday } = await import('./pace.js');
-  return { today, todayMin, avg, goal, met, lines: out.slice(0, 5), pace: await paceToday(userId) };
+  const lines = out.slice(0, 5).map((l) => (mode === 'morning' ? { ...l, text: l.text.replace(/내일/g, '오늘').replace(/^오늘은 목표보다/, '어제는 목표보다').replace(/^쉬는 시간 말고/, '어제 쉬는 시간 말고') } : l));
+  return { today, todayMin, avg, goal, met, lines, pace: await paceToday(userId) };
 }
 
 /**
@@ -108,4 +112,24 @@ export async function morning(userId) {
   ]);
   const minutes = tasks.reduce((a, t) => a + Number(t.m || 0), 0);
   return { today, goal, tasks, academies, minutes, yesterday: yesterday?.m ?? 0, missedYesterday: missedY?.n ?? 0 };
+}
+
+/**
+ * 변경사항 at the day's end: what was changed by itself today (homework time learned, work moved on, X kept).
+ * @param {string} userId
+ */
+export async function changes(userId) {
+  const { today } = await dayOf(userId);
+  const { paceToday } = await import('./pace.js');
+  const [pace, moved, missed] = await Promise.all([
+    paceToday(userId),
+    many(`SELECT DISTINCT ON (c.task_id) c.title, c.note FROM task_checks c WHERE c.user_id=$1 AND c.result='moved' AND c.created_at > now() - interval '20 hours' ORDER BY c.task_id, c.created_at DESC`, [userId]).catch(() => []),
+    many(`SELECT title FROM task_checks WHERE user_id=$1 AND result='missed' AND date=$2 ORDER BY created_at`, [userId, today]).catch(() => []),
+  ]);
+  /** @type {{ kind: 'time' | 'moved' | 'missed', text: string }[]} */
+  const out = [];
+  for (const p of pace) out.push({ kind: 'time', text: `${p.title} ${p.from_min}분 → ${p.to_min}분 (${p.reason})` });
+  for (const m of moved) out.push({ kind: 'moved', text: `${m.title} · ${m.note || '다음으로 옮김'}` });
+  for (const m of missed) out.push({ kind: 'missed', text: `${m.title} · 시간 안에 못 함` });
+  return out;
 }

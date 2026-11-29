@@ -935,7 +935,7 @@ const minutesWord = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 
 function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string; blocks: Block[]; missedIds: Set<string | null>; periods: MP[]; onClose: () => void }) {
   const stats = useQuery({ queryKey: ['study-stats-report', date], queryFn: () => get<{ todayMinutes: number; goalMinutes: number; todaySubjects: { subject: string; minutes: number }[] }>('/api/study/stats?days=7'), staleTime: 60_000 });
   const seat = useQuery({ queryKey: ['seat-log-report', date], queryFn: () => get<SeatEntry[]>('/api/kiosk/seat-log'), staleTime: 60_000 });
-  const coach = useQuery({ queryKey: ['kiosk-advice', date], queryFn: () => get<{ avg: number; met: number; lines: { kind: 'more' | 'less' | 'plan' | 'good'; text: string }[]; pace: { title: string; from_min: number; to_min: number; reason: string }[] }>('/api/kiosk/advice'), staleTime: 60_000 });
+  const changed = useQuery({ queryKey: ['kiosk-changes', date], queryFn: () => get<{ kind: 'time' | 'moved' | 'missed'; text: string }[]>('/api/kiosk/changes'), staleTime: 60_000 });
   const sessions = useQuery({ queryKey: ['kiosk-day-log', date], queryFn: () => get<{ at: string; minutes: number; subject: string; title: string }[]>('/api/kiosk/day-log'), staleTime: 60_000 });
   const tomorrow = useQuery({ queryKey: ['week', addDays(date, 1), 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${addDays(date, 1)}&days=1&external=0`), staleTime: 60_000 });
   const tasks = blocks.filter((b) => b.kind === 'task');
@@ -989,11 +989,10 @@ function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string
             {notDone.map((b) => <li key={b.id} className={missedIds.has(b.id) ? 'is-x' : ''}><X size={16} strokeWidth={3} /><span>{b.title}</span></li>)}
           </ul>
         )}
-        {(coach.data?.lines.length ?? 0) > 0 && (
-          <div className="kio-report__coach" aria-label="학습 조언">
-            <h3>내일은 이렇게</h3>
-            <p>{coach.data!.lines.slice(0, 3).map((l) => l.text).join(' ')}</p>
-            {coach.data!.pace.length > 0 && <p className="kio-report__pace">{coach.data!.pace.map((x) => `${x.title} ${x.from_min}분에서 ${x.to_min}분으로`).join(', ')} 바꿔 뒀어요.</p>}
+        {(changed.data?.length ?? 0) > 0 && (
+          <div className="kio-report__coach" aria-label="변경사항">
+            <h3>변경사항</h3>
+            <ul className="kio-report__changes">{changed.data!.map((c, i) => <li key={i} className={`is-${c.kind}`}>{c.text}</li>)}</ul>
           </div>
         )}
         {first.length > 0 && (
@@ -1010,6 +1009,7 @@ type Morning = { goal: number; minutes: number; yesterday: number; missedYesterd
 /** 아침 8:55: what today holds, and how yesterday went. */
 function MorningBrief({ onClose }: { onClose: () => void }) {
   const q = useQuery({ queryKey: ['kiosk-morning', todayKST()], queryFn: () => get<Morning>('/api/kiosk/morning'), staleTime: 5 * 60_000 });
+  const coach = useQuery({ queryKey: ['kiosk-advice-morning', todayKST()], queryFn: () => get<{ lines: { text: string }[] }>('/api/kiosk/advice?mode=morning'), staleTime: 5 * 60_000 });
   const m = q.data;
   if (!m) return null;
   return (
@@ -1032,6 +1032,12 @@ function MorningBrief({ onClose }: { onClose: () => void }) {
           <ul className="kio-report__log" aria-label="할 일">
             {m.tasks.map((t, i) => <li key={i}><b className="num">{t.at ?? '--:--'}</b><span>{t.title}{t.range && !t.title.includes(t.range.replace(/쪽.*$/, '')) ? ` ${t.range}` : ''}</span><em className="num">{minutesWord(t.m || 0)}</em></li>)}
           </ul>
+        )}
+        {(coach.data?.lines.length ?? 0) > 0 && (
+          <div className="kio-report__coach" aria-label="학습 조언">
+            <h3>학습 조언</h3>
+            <p>{coach.data!.lines.slice(0, 3).map((l) => l.text).join(' ')}</p>
+          </div>
         )}
         <div className="kio-pop__go"><button className="kio-pop__btn" onClick={onClose}>확인</button></div>
       </div>
