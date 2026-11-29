@@ -410,8 +410,8 @@ const MSTAT: Record<ManagedPeriod['status'], string> = { done: '스카 있음', 
 /** 관리형: today's periods at a glance (and the iPad's kiosk screen). */
 function TodayManaged({ today }: { today: string }) {
   const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 120_000, staleTime: 60_000 });
-  // the ticked periods, and any other period spent at 스카 (자율)
-  const list = (q.data ?? []).filter((p) => p.status !== 'free' || (p.present ?? 0) > 0);
+  // every period of the 관리형 timetable: the ticked ones judged, the others 자율 (with the minutes spent at 스카)
+  const list = q.data ?? [];
   if (!list.length) return null;
   const counted = list.filter((p) => p.status === 'done' || p.status === 'missed');
   return (
@@ -426,7 +426,7 @@ function TodayManaged({ today }: { today: string }) {
             <li key={p.n} className={`is-${p.status}`}>
               <b>{p.n}교시</b>
               <span className="num">{p.start}</span>
-              <em>{p.status === 'free' ? `자율 ${p.present}분` : MSTAT[p.status]}</em>
+              <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : MSTAT[p.status]}</em>
             </li>
           ))}
         </ul>

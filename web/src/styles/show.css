@@ -4209,3 +4209,4 @@ html body .focus-mode .focus-clock.kio-timer { color: #9fb4ff; }
 .app-status button { border: 0; border-radius: 999px; padding: 6px 12px; background: var(--blue, #3a6df0); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
 .pv-btn { justify-self: center; margin-top: 10px; height: 44px; padding: 0 20px; border: 0; border-radius: var(--r-item, 14px); background: var(--blue, #3a6df0); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .pv-btn:disabled { opacity: .5; }
+.tm-periods .is-free { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
