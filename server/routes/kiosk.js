@@ -145,6 +145,31 @@ router.post('/kiosk/frame', smallUpload.single('frame'), (req, res) => {
   res.json({ watching: true });
 });
 
+/* 학원 classes that ended today whose homework is not entered yet (asked on the kiosk at the 독서실) */
+router.get('/kiosk/homework-due', async (req, res) => {
+  const userId = req.session.userId;
+  res.setHeader('Cache-Control', 'no-store');
+  const { scanActions } = await import('./materials.js');
+  const mats = await many(`SELECT DISTINCT m.id, m.title, m.kind, m.progress_unit, m.pages_done, m.pages_total
+      FROM academy_homework_links l JOIN task_routines r ON r.id=l.routine_id AND r.user_id=l.user_id
+      JOIN materials m ON m.user_id=l.user_id AND (m.id=r.material_id OR m.id = ANY(COALESCE(r.material_ids, ARRAY[]::uuid[]))
+        OR EXISTS (SELECT 1 FROM tasks t WHERE t.user_id=l.user_id AND t.routine_id=r.id AND t.material_id=m.id))
+     WHERE l.user_id=$1 AND m.status <> 'done'`, [userId]).catch(() => []);
+  const nowRow = await one(`SELECT (now() AT TIME ZONE 'Asia/Seoul')::date::text AS today, to_char(now() AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS now, EXTRACT(DOW FROM now() AT TIME ZONE 'Asia/Seoul')::int AS dow`);
+  if (!nowRow) return res.json([]);
+  const out = [];
+  for (const m of mats) {
+    const hw = await scanActions.homework(userId, m.id).catch(() => null);
+    if (!hw?.ask || hw.academy_date !== nowRow.today || !hw.prompt_key) continue;
+    // only once the class is over
+    const end = await one(`SELECT to_char(MAX(end_time::time), 'HH24:MI') AS e FROM recurring_events WHERE user_id=$1 AND category='학원' AND title=$2 AND weekday=$3`, [userId, hw.academy_name, nowRow.dow]).catch(() => null);
+    if (end?.e && end.e > nowRow.now) continue;
+    const from = Number(hw.series?.page_to ?? m.pages_done ?? 0) + 1;
+    out.push({ material_id: m.id, title: m.title, academy: hw.academy_name, prompt_key: hw.prompt_key, from, total: m.pages_total ?? null, unit: m.progress_unit === 'round' ? '회' : '쪽' });
+  }
+  res.json(out);
+});
+
 /* today's seat log for the student's own app (the same one the parents see) */
 router.get('/kiosk/seat-log', async (req, res) => {
   const { getUser, userSettings } = await import('../lib/accounts.js');

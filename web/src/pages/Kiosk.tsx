@@ -230,6 +230,21 @@ export default function Kiosk() {
     queryFn: () => get<{ day: string; next: SupplyItem[] }>('/api/supplies'),
   });
   const showSupplies = supplyTime && supplyAsked !== date && (supplies.data?.next.length ?? 0) > 0;
+  // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
+  type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
+  const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 5 * 60_000, staleTime: 60_000 });
+  const [hwLater, setHwLater] = useState(0);
+  const hwNow = (hwDue.data ?? [])[0] ?? null;
+  const [hwRange, setHwRange] = useState<{ key: string; from: number; to: number } | null>(null);
+  const range = hwNow ? (hwRange?.key === hwNow.prompt_key ? hwRange : { key: hwNow.prompt_key, from: hwNow.from, to: hwNow.from }) : null;
+  const clampHw = (n: number) => Math.max(0, Math.min(hwNow?.total || 5000, n));
+  async function saveHw(none = false) {
+    if (!hwNow || !range) return;
+    const ok = await run(() => none
+      ? post(`/api/materials/${hwNow.material_id}/homework/none`, { prompt_key: hwNow.prompt_key })
+      : post(`/api/materials/${hwNow.material_id}/homework`, { prompt_key: hwNow.prompt_key, ranges: [{ from: Math.min(range.from, range.to), to: Math.max(range.from, range.to) }] }), none ? '숙제 없음으로 했어요.' : '숙제를 적었어요.');
+    if (ok) { setHwRange(null); void hwDue.refetch(); void qc.invalidateQueries({ queryKey: ['week'] }); }
+  }
   // 23:50, after the 준비물: what is left today, moved to tomorrow or left (then it counts as not done)
   const [moveAsked, setMoveAsked] = useState('');
   const leftToday = blocks.filter((b) => b.kind === 'task' && !b.completed);
@@ -664,6 +679,27 @@ export default function Kiosk() {
             </ul>
             <div className="kio-pop__go">
               <button className="kio-pop__btn" onClick={() => setSupplyAsked(date)}>{supplies.data.next.every((x) => x.packed) ? '다 챙겼어요' : '확인'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {hwNow && range && !asleep && !pop && !ask && !scanning && !back && !showSupplies && !showMove && Date.now() > hwLater && (
+        <div className="kio-pop" role="dialog" aria-modal="true" aria-label="학원 숙제">
+          <div className="kio-pop__card">
+            <span className="kio-pop__time">{hwNow.academy}</span>
+            <h2>{hwNow.title}</h2>
+            <p className="kio-pop__q">숙제가 어디부터 어디까지예요?</p>
+            {(['from', 'to'] as const).map((k) => (
+              <div key={k} className="kio-page" role="group" aria-label={k === 'from' ? '시작' : '끝'}>
+                {[-10, -1].map((d) => <button key={d} type="button" className="kio-step" onClick={() => setHwRange({ ...range, [k]: clampHw(range[k] + d) })}>{d}</button>)}
+                <b className="kio-page__n num">{range[k]}<small>{hwNow.unit}{k === 'from' ? '부터' : '까지'}</small></b>
+                {[1, 10].map((d) => <button key={d} type="button" className="kio-step" onClick={() => setHwRange({ ...range, [k]: clampHw(range[k] + d) })}>+{d}</button>)}
+              </div>
+            ))}
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setHwLater(Date.now() + 10 * 60_000)}>나중에</button>
+              <button className="kio-pop__btn is-quiet" onClick={() => void saveHw(true)}>숙제 없음</button>
+              <button className="kio-pop__btn" onClick={() => void saveHw(false)}>저장</button>
             </div>
           </div>
         </div>
