@@ -10,7 +10,7 @@ type Row = { title: string; start: string | null; end: string | null; minutes: n
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
-type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; reason: string; note: string };
+type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out'; at: string }[]; reason: string; note: string; error?: string };
 const PSTAT: Record<Period['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자율' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
@@ -177,8 +177,9 @@ export default function Parent({ token }: { token: string }) {
         {day.managed.length > 0 && (
           <section className="pv-card">
             <h2><DoorOpen /> 독서실</h2>
+            {day.managed[0]?.error ? <p className="pv-none small">불러오지 못했어요 · {day.managed[0].error}</p> : null}
             <ul className="tm-periods pv-cafe">
-              {day.managed.map((p) => (
+              {day.managed.filter((p) => !p.error).map((p) => (
                 <li key={p.n} className={`is-${p.status}`}>
                   <b>{p.n}교시</b>
                   <span className="num">{p.start}</span>
@@ -202,7 +203,7 @@ export default function Parent({ token }: { token: string }) {
           <section className="pv-card">
             <h2><Timer /> 관리 시간</h2>
             <ul className="pv-periods">
-              {day.managed.filter((p) => p.status !== 'free' || p.cafe > 0 || p.studied > 0).map((p) => (
+              {day.managed.filter((p) => !p.error && (p.status !== 'free' || p.cafe > 0 || p.studied > 0)).map((p) => (
                 <li key={p.n} className={`is-${p.status}`}>
                   <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}–{p.end}</span></div>
                   <div className="pv-period__m">
@@ -416,7 +417,7 @@ function WeekAgenda({ days, today }: { days: Day[]; today: string }) {
     <div className="pv-week2">
       {days.map((d) => {
         const l = dayLabel(d.date, today);
-        const mg = d.managed.filter((p) => p.status !== 'free' && p.status !== 'school' && p.status !== 'away');
+        const mg = d.managed.filter((p) => !p.error && p.status !== 'free' && p.status !== 'school' && p.status !== 'away');
         const bad = mg.filter((p) => p.status === 'missed').length;
         return (
           <section key={d.date} className={`pv-card pv-wday${d.date === today ? ' is-today' : ''}`}>

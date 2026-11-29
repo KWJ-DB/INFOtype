@@ -20,6 +20,7 @@ import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
 import { withDefaults } from './me.js';
+import { logger } from '../lib/logger.js';
 import { chatList, chatPhoto, chatSend } from './chat.js';
 import { smallUpload } from '../middleware.js';
 
@@ -176,7 +177,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       .map((/** @type {any} */ b) => ({ title: String(b.title || ''), group: groupOf(b) }));
   }
   // every day's 관리 교시 at once
-  const mgs = await Promise.all(out.map((day) => managedDay(userId, day.date, { blocks: sched.days.find((/** @type {any} */ x) => x.date === day.date)?.blocks ?? [], settings }).catch(() => [])));
+  const mgs = await Promise.all(out.map((day) => managedDay(userId, day.date, { blocks: sched.days.find((/** @type {any} */ x) => x.date === day.date)?.blocks ?? [], settings }).catch((e) => { logger.warn({ userId, date: day.date, err: e.message }, 'parent view: managed day failed'); return [{ n: 0, error: e.message }]; })));
   out.forEach((day, i) => { /** @type {any} */ (day).managed = mgs[i]; });
   const [assess, routines, recurring, vocab] = await Promise.all([
     many(`SELECT kind, title, subject, deadline::text AS deadline, status FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 60)]),

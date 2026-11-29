@@ -400,6 +400,12 @@ function TodayManaged({ today }: { today: string }) {
   const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
   // every period of the 관리형 timetable: the ticked ones judged, the others 자율 (with the minutes spent at 독서실)
   const list = q.data ?? [];
+  if (q.isError && !q.data) return (
+    <section className="panel">
+      <div className="panel-head"><h2>관리 교시</h2><button className="btn btn-sm" onClick={() => void q.refetch()}>다시 시도</button></div>
+      <div className="panel-body"><p className="muted small">불러오지 못했어요 · {(q.error as Error)?.message}</p></div>
+    </section>
+  );
   if (!list.length) return null;
   const counted = list.filter((p) => p.status === 'done' || p.status === 'missed');
   return (

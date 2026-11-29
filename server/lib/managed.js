@@ -11,6 +11,7 @@ import { exec, many, one } from '../db/pool.js';
 import { addDays, todayKST, weekdayOf } from './dates.js';
 import { getUser, userSettings } from './accounts.js';
 import { notify } from './push.js';
+import { logger } from './logger.js';
 
 export const GRACE = 10;
 const minutesOf = (/** @type {string} */ t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
@@ -76,7 +77,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   // A kiosk sitting still open runs up to now (also one of an active book sitting); a face seen by the kiosk iPad (it stays at 독서실).
   const open = await many(`SELECT started_at, now() AS ended_at FROM open_sittings WHERE user_id=$1 AND started_at < $2
     UNION ALL SELECT started_at, now() AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2
-    UNION ALL SELECT started_at, last_at + interval '1 minute' AS ended_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3`, [userId, new Date(dayEnd), new Date(dayStart)]);
+    UNION ALL SELECT started_at, last_at + interval '1 minute' AS ended_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: open sittings failed'); return []; });
   const seen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]),
     ...visits.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])].sort((a, b) => a[0] - b[0]);
   /** minutes inside s–e covered by any of them (overlaps counted once) */
@@ -88,7 +89,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const cover = (/** @type {any[]} */ rows, /** @type {string} */ a, /** @type {string} */ b, /** @type {number} */ s, /** @type {number} */ e) =>
     Math.round(rows.reduce((sum, r) => sum + Math.max(0, Math.min(new Date(r[b]).getTime(), e) - Math.max(new Date(r[a]).getTime(), s)), 0) / 60_000);
   // 독서실 in and out (그린램프 visits and the kiosk seeing the face), joined when the gap is under 5 minutes
-  const kiosk = await many(`SELECT started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3 ORDER BY started_at`, [userId, new Date(dayEnd), new Date(dayStart)]);
+  const kiosk = await many(`SELECT started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3 ORDER BY started_at`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: kiosk seen failed'); return []; });
   const raw = [...visits.map((r) => ({ a: new Date(r.entered_at).getTime(), b: new Date(r.left_at).getTime(), live: false })),
     ...kiosk.map((r) => ({ a: new Date(r.started_at).getTime(), b: new Date(r.last_at).getTime() + 60_000, live: now - new Date(r.last_at).getTime() < 3 * 60_000 }))].sort((x, y) => x.a - y.a);
   /** @type {{ a: number, b: number, live: boolean }[]} */
@@ -97,7 +98,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const l = stays[stays.length - 1];
     if (l && r.a - l.b <= 5 * 60_000) { if (r.b >= l.b) { l.b = r.b; l.live = r.live; } } else stays.push({ ...r });
   }
-  const hmOf = (/** @type {number} */ t) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t));
+  const hmOf = (/** @type {number} */ t) => Number.isNaN(t) ? '' : new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t));
   // each in/out goes to the period whose stretch (its start up to the next one's start) holds it
   const times = /** @type {[string, string][]} */ (m.times);
   const slotOf = (/** @type {number} */ t) => {
