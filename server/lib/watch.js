@@ -49,16 +49,20 @@ export async function checkSlots(/** @type {string} */ userId, now = Date.now())
     const s = slotOf(t, reset);
     if (now < s.end + GRACE * 60_000) continue;
     let done = Boolean(t.completed);
+    let worked = 0;
     if (!done) {
       // a sitting for this task (or one not tied to any task, e.g. a book scanned on the kiosk) during its time, at least half of it
       const cover = await one(`SELECT COALESCE(sum(EXTRACT(EPOCH FROM (LEAST(ended_at, $3::timestamptz) - GREATEST(started_at, $2::timestamptz))) / 60), 0)::int AS m
         FROM study_sessions WHERE user_id=$1 AND (task_id=$4 OR task_id IS NULL) AND ended_at > $2::timestamptz AND started_at < $3::timestamptz`,
       [userId, new Date(s.start), new Date(s.end), t.id]);
-      done = Number(cover?.m ?? 0) * 2 >= Number(t.duration_minutes);
+      worked = Number(cover?.m ?? 0);
+      done = worked * 2 >= Number(t.duration_minutes);
     }
     const fresh = await record(userId, t, t.due_date, t.start_time, s.endHm, done ? 'done' : 'missed');
     if (fresh && !done) {
       missed++;
+      // worked on but not finished in its time: the next ones get a little more time
+      if (worked > 0) { const { learnPace } = await import('./pace.js'); await learnPace(userId, t.id, 'over', worked); }
       await notify(userId, 'parents', { title: `X ${t.title}`, body: `${s.startHm}–${s.endHm}에 하지 않았어요.`, tag: `miss-${t.id}` });
       await notify(userId, 'student', { title: `X ${t.title}`, body: `${s.startHm}–${s.endHm} · 못 한 사유를 적어 주세요.`, tag: `miss-${t.id}`, url: '/kiosk' });
       // the X stays at that time; the task itself goes on to the next day's free time (단어 is caught up by its own pace)

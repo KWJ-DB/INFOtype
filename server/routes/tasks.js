@@ -178,6 +178,8 @@ router.patch('/:id', async (req, res) => {
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
   if (!row) throw notFound('할 일을 찾을 수 없어요.');
+  // done: how long it really took sets the next ones a little (반복 숙제)
+  if (patch.completed && !before.completed) { const { learnPace } = await import('../lib/pace.js'); void learnPace(req.session.userId, row.id, 'done'); }
   // A finished task for a book ("쎈 수학 p.31–50") moves the book's page forward.
   if (row.material_id && row.completed && !before.completed) {
     const { progressFromTask } = await import('./materials.js');

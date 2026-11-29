@@ -238,15 +238,24 @@ export default function Kiosk() {
   // 채팅 with the parents, answered right here
   const [chatOpen, setChatOpen] = useState(false);
   const unread = useQuery({ queryKey: ['chat-unread'], queryFn: () => get<{ n: number }>('/api/chat/unread'), refetchInterval: 15_000 });
+  // 아침 8:55: today at a glance (shown when the student's face turns the screen on, until the first popup is closed)
+  const morningTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 8 * 60 + 55 && m < 23 * 60 + 45; })();
+  const [morningSeen, setMorningSeen] = useState(() => { try { return localStorage.getItem('infotype.kiosk-morning') || ''; } catch { return ''; } });
+  const showMorning = morningTime && morningSeen !== todayKST();
+  const closeMorning = () => { const d = todayKST(); setMorningSeen(d); try { localStorage.setItem('infotype.kiosk-morning', d); } catch { /* storage off */ } };
   // 23:45: the day's report, then the next school day's 준비물, then what is left today
   type SupplyItem = { id: string; title: string; packed?: boolean; items?: { name: string; packed: boolean }[] };
-  const [supplyAsked, setSupplyAsked] = useState('');
-  const supplyTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); return k.getUTCHours() === 23 && k.getUTCMinutes() >= 45; })();
+  const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
+  const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
+  const supplyTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
+  // (shown the moment the student is in front; sitting down later, after midnight too, shows it then)
   const supplies = useQuery({
     queryKey: ['supplies'], enabled: supplyTime && supplyAsked !== date, staleTime: 30_000,
     queryFn: () => get<{ day: string; next: SupplyItem[] }>('/api/supplies'),
   });
-  const [reportSeen, setReportSeen] = useState('');
+  // kept on the iPad, so a reload (the kiosk restarts itself) does not show it again
+  const [reportSeen, setReportSeenState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-report') || ''; } catch { return ''; } });
+  const setReportSeen = (d: string) => { setReportSeenState(d); try { localStorage.setItem('infotype.kiosk-report', d); } catch { /* storage off */ } };
   const showReport = supplyTime && reportSeen !== date;
   const showSupplies = supplyTime && !showReport && supplyAsked !== date && (supplies.data?.next.length ?? 0) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
@@ -265,7 +274,8 @@ export default function Kiosk() {
     if (ok) { setHwRange(null); void hwDue.refetch(); void qc.invalidateQueries({ queryKey: ['week'] }); }
   }
   // 23:50, after the 준비물: what is left today, moved to tomorrow or left (then it counts as not done)
-  const [moveAsked, setMoveAsked] = useState('');
+  const [moveAsked, setMoveAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-move') || ''; } catch { return ''; } });
+  const setMoveAsked = (d: string) => { setMoveAskedState(d); try { localStorage.setItem('infotype.kiosk-move', d); } catch { /* storage off */ } };
   const leftToday = blocks.filter((b) => b.kind === 'task' && !b.completed);
   const showMove = supplyTime && !showReport && !showSupplies && moveAsked !== date && leftToday.length > 0;
   async function moveTomorrow(ids: string[]) {
@@ -710,6 +720,7 @@ export default function Kiosk() {
           <Suspense fallback={null}><ChatPage /></Suspense>
         </div>
       )}
+      {showMorning && !asleep && !scanning && !pop && !ask && !back && !chatOpen && <MorningBrief onClose={closeMorning} />}
       {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
@@ -872,6 +883,7 @@ const minutesWord = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 
 function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string; blocks: Block[]; missedIds: Set<string | null>; periods: MP[]; onClose: () => void }) {
   const stats = useQuery({ queryKey: ['study-stats-report', date], queryFn: () => get<{ todayMinutes: number; goalMinutes: number; todaySubjects: { subject: string; minutes: number }[] }>('/api/study/stats?days=7'), staleTime: 60_000 });
   const seat = useQuery({ queryKey: ['seat-log-report', date], queryFn: () => get<SeatEntry[]>('/api/kiosk/seat-log'), staleTime: 60_000 });
+  const coach = useQuery({ queryKey: ['kiosk-advice', date], queryFn: () => get<{ avg: number; met: number; lines: { kind: 'more' | 'less' | 'plan' | 'good'; text: string }[]; pace: { title: string; from_min: number; to_min: number; reason: string }[] }>('/api/kiosk/advice'), staleTime: 60_000 });
   const sessions = useQuery({ queryKey: ['kiosk-day-log', date], queryFn: () => get<{ at: string; minutes: number; subject: string; title: string }[]>('/api/kiosk/day-log'), staleTime: 60_000 });
   const tomorrow = useQuery({ queryKey: ['week', addDays(date, 1), 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${addDays(date, 1)}&days=1&external=0`), staleTime: 60_000 });
   const tasks = blocks.filter((b) => b.kind === 'task');
@@ -925,8 +937,49 @@ function DayReport({ date, blocks, missedIds, periods, onClose }: { date: string
             {notDone.map((b) => <li key={b.id} className={missedIds.has(b.id) ? 'is-x' : ''}><X size={16} strokeWidth={3} /><span>{b.title}</span></li>)}
           </ul>
         )}
+        {(coach.data?.lines.length ?? 0) > 0 && (
+          <div className="kio-report__coach" aria-label="학습 조언">
+            <small>학습 조언 · 7일 평균 {minutesWord(coach.data!.avg)} · 목표 달성 {coach.data!.met}일</small>
+            {coach.data!.lines.map((l, i) => <p key={i} className={`is-${l.kind}`}><i>{l.kind === 'more' ? '더' : l.kind === 'less' ? '덜' : l.kind === 'good' ? '좋아요' : '계획'}</i>{l.text}</p>)}
+            {coach.data!.pace.map((x, i) => <p key={`p${i}`} className="is-plan"><i>자동 조정</i>{x.title} {x.from_min}분 → {x.to_min}분 ({x.reason})</p>)}
+          </div>
+        )}
         {first.length > 0 && (
           <div className="kio-report__next"><small>내일</small>{first.map((b) => <span key={`${b.kind}${b.id}`}><b className="num">{String(Math.floor(b.start! / 60)).padStart(2, '0')}:{String(b.start! % 60).padStart(2, '0')}</b> {b.title}</span>)}</div>
+        )}
+        <div className="kio-pop__go"><button className="kio-pop__btn" onClick={onClose}>확인</button></div>
+      </div>
+    </div>
+  );
+}
+
+type Morning = { goal: number; minutes: number; yesterday: number; missedYesterday: number; tasks: { title: string; at: string | null; m: number; range: string | null }[]; academies: { title: string; at: string; until: string }[] };
+
+/** 아침 8:55: what today holds, and how yesterday went. */
+function MorningBrief({ onClose }: { onClose: () => void }) {
+  const q = useQuery({ queryKey: ['kiosk-morning', todayKST()], queryFn: () => get<Morning>('/api/kiosk/morning'), staleTime: 5 * 60_000 });
+  const m = q.data;
+  if (!m) return null;
+  return (
+    <div className="kio-pop" role="dialog" aria-modal="true" aria-label="오늘 일정">
+      <div className="kio-pop__card kio-report">
+        <span className="kio-pop__time">오늘 일정</span>
+        <div className="kio-report__big num">{m.tasks.length}<small> 개</small></div>
+        <small className="kio-report__goal num">할 일 {minutesWord(m.minutes)} · 목표 공부 {minutesWord(m.goal)}</small>
+        <div className="kio-report__stats">
+          <div><b className="num">{minutesWord(m.yesterday)}</b><span>어제 공부</span></div>
+          <div><b className="num">{m.missedYesterday}</b><span>어제 못 한 일</span></div>
+          <div><b className="num">{m.academies.length}</b><span>오늘 학원</span></div>
+        </div>
+        {m.academies.length > 0 && (
+          <ul className="kio-report__log" aria-label="학원">
+            {m.academies.map((a, i) => <li key={i}><b className="num">{a.at}</b><span>{a.title}</span><em className="num">{a.until}까지</em></li>)}
+          </ul>
+        )}
+        {m.tasks.length > 0 && (
+          <ul className="kio-report__log" aria-label="할 일">
+            {m.tasks.map((t, i) => <li key={i}><b className="num">{t.at ?? '--:--'}</b><span>{t.title}{t.range && !t.title.includes(t.range.replace(/쪽.*$/, '')) ? ` ${t.range}` : ''}</span><em className="num">{minutesWord(t.m || 0)}</em></li>)}
+          </ul>
         )}
         <div className="kio-pop__go"><button className="kio-pop__btn" onClick={onClose}>확인</button></div>
       </div>

@@ -7,6 +7,7 @@ import { logger } from './lib/logger.js';
 import { startDailyKakao } from './jobs/daily-kakao.js';
 import { startGreenlampSync } from './jobs/greenlamp-sync.js';
 import { startTaskWatch } from './jobs/task-watch.js';
+import { startMorning } from './jobs/morning.js';
 
 try {
   await migrate();
@@ -32,6 +33,7 @@ keepAwake?.unref();
 const job = startDailyKakao();
 const greenlampJob = startGreenlampSync();
 const taskWatchJob = startTaskWatch();
+const morningJob = startMorning();
 
 function shutdown(/** @type {string} */ signal) {
   logger.info({ signal }, 'shutting down');
@@ -39,6 +41,7 @@ function shutdown(/** @type {string} */ signal) {
   job.stop();
   greenlampJob.stop();
   taskWatchJob.stop();
+  morningJob.stop();
   server.close(() => pool.end().finally(() => process.exit(0)));
   setTimeout(() => process.exit(1), 10_000).unref();
 }

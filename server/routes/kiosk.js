@@ -202,6 +202,10 @@ router.get('/kiosk/day-log', async (req, res) => {
      WHERE s.user_id=$1 AND s.date=$2 ORDER BY s.started_at`, [req.session.userId, today]));
 });
 
+/* 학습 조언 (the day's end) and the morning's 오늘 */
+router.get('/kiosk/advice', async (req, res) => { const { advice } = await import('../lib/coach.js'); res.setHeader('Cache-Control', 'no-store'); res.json(await advice(req.session.userId)); });
+router.get('/kiosk/morning', async (req, res) => { const { morning } = await import('../lib/coach.js'); res.setHeader('Cache-Control', 'no-store'); res.json(await morning(req.session.userId)); });
+
 /* today's seat log for the student's own app (the same one the parents see) */
 router.get('/kiosk/seat-log', async (req, res) => {
   const { getUser, userSettings } = await import('../lib/accounts.js');

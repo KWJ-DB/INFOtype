@@ -4594,3 +4594,12 @@ html body .focus-mode.kio .kio-title, html body .kio-pop__card > h2 {
 }
 html body .kio-pop__card > h2 { font-size: clamp(22px, 2.8vw, 32px) !important; }
 html body .focus-mode.kio .kio-title { font-size: clamp(20px, 2.4vw, 28px) !important; }
+.kio-report__big small { font-size: .4em; font-weight: 700; color: rgba(255, 255, 255, .6); }
+.kio-report__coach { width: min(600px, 92vw); display: grid; gap: 8px; text-align: left; padding: 14px 16px; border-radius: 18px; background: rgba(159, 180, 255, .1); }
+.kio-report__coach small { color: rgba(255, 255, 255, .55); font-size: 13px; }
+.kio-report__coach p { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 15.5px; line-height: 1.45; color: rgba(255, 255, 255, .9); word-break: keep-all; }
+.kio-report__coach i { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; white-space: nowrap; }
+.kio-report__coach p.is-more i { background: #9fb4ff; color: #121420; }
+.kio-report__coach p.is-less i { background: var(--danger, #e5484d); }
+.kio-report__coach p.is-good i { background: #5fd3a0; color: #0f2a1f; }
+html body .kio-report > .kio-pop__go { position: sticky; bottom: 0; padding: 12px 0 4px; width: 100%; justify-content: center; background: linear-gradient(to top, rgba(18, 20, 28, .96) 70%, rgba(18, 20, 28, 0)); }
