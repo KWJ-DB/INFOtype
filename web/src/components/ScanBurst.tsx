@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { get, put } from '../lib/api';
 import { localAnimation, publishAnimation, wasAnimationSeen, type AnimationKind } from '../lib/animations';
+const NO_SOUND = true;
 
 /** The full-screen "got it" beat: a ring draws, fills, a check draws with a chime, the name rises. */
 export const BURST_MS = 3800;
@@ -56,6 +57,8 @@ async function loadCustom(a: AudioContext) {
 if (typeof window !== 'undefined') setTimeout(() => { const a = audio(); if (a) void loadCustom(a).catch(() => undefined); }, 1500);
 
 export function chime(delay = 0) {
+  // no sounds anywhere (the phone's own notifications are enough)
+  if (NO_SOUND) return;
   const a = audio();
   if (!a) return;
   if (a.state === 'suspended') void a.resume().catch(() => undefined);

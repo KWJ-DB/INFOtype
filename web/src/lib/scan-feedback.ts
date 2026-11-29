@@ -1,3 +1,4 @@
+const NO_SOUND = true;
 let audioContext: AudioContext | null = null;
 
 /** Create/resume the audio context from a real button press to satisfy browser autoplay rules. */
@@ -14,6 +15,8 @@ export async function unlockScanSound() {
 
 /** A short two-note confirmation chime, played on the station that decodes the barcode. */
 export function playScanSound() {
+  // no sounds anywhere (the phone's own notifications are enough)
+  if (NO_SOUND) return;
   try {
     const Context = window.AudioContext;
     if (!Context) return;

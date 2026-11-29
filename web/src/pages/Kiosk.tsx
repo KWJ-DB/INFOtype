@@ -10,6 +10,7 @@ import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from '../lib/
 import type { Active, Material } from './Materials';
 import { useSession } from '../lib/session';
 import type { Block, Day } from '../lib/types';
+const NO_SOUND = true;
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const SHOWN = new Set<Block['kind']>(['task', 'lesson', 'recurring', 'change', 'session']);
@@ -18,6 +19,8 @@ const left = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분
 
 /** A soft two-note chime (after the first tap, browsers allow sound). */
 function chime(ctx: AudioContext | null) {
+  // no sounds anywhere (the phone's own notifications are enough)
+  if (NO_SOUND) return;
   if (!ctx) return;
   const t = ctx.currentTime;
   for (const [i, f] of [880, 1318.5].entries()) {

@@ -1,3 +1,4 @@
+const NO_SOUND = true;
 /**
  * Watching a sitting through the front camera, on the device only (no picture leaves it, none is shown):
  * whether you are there, asleep, on your phone or looking away, how often you yawn, and an overall focus score.
@@ -262,6 +263,8 @@ if (typeof document !== 'undefined') {
 }
 /** A short tone (a soft one for a nudge, a loud repeated one to wake up). */
 export function chime(kind: 'nudge' | 'alarm') {
+  // no sounds anywhere (the phone's own notifications are enough)
+  if (NO_SOUND) return;
   // only the generated sound: it plays alongside music (a sound file makes Safari stop the music)
   try {
     audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
