@@ -9,8 +9,8 @@ const KEY = 'infotype.kiosk-face';
 export const CORE = 60;
 const MODELS = '/models/face';
 /** how close a face must be to the kept ones (lower is stricter; 0.6 is the usual line) */
-/** 닮은 정도 60% or more (distance 0.4 or less) is the student */
-export const MATCH = 0.4;
+/** 닮은 정도 50% or more (distance 0.5 or less) is the student */
+export const MATCH = 0.5;
 /** faces kept: the ones from setting up, then more learnt while in use (newest replace the oldest learnt ones) */
 const MAX = 240;
 
@@ -33,7 +33,9 @@ export function loadFaceId(): Promise<FaceApi> {
 export async function describeFace(video: HTMLVideoElement): Promise<Float32Array | null> {
   const f = await loadFaceId();
   // a bigger look finds a small face (the iPad stands to the side, the student further away)
-  const r = await f.detectSingleFace(video, new f.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.3 })).withFaceLandmarks(true).withFaceDescriptor();
+  let r = await f.detectSingleFace(video, new f.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.3 })).withFaceLandmarks(true).withFaceDescriptor();
+  // a turned or far face: one more, finer look
+  if (!r) r = await f.detectSingleFace(video, new f.TinyFaceDetectorOptions({ inputSize: 608, scoreThreshold: 0.25 })).withFaceLandmarks(true).withFaceDescriptor();
   return r?.descriptor ?? null;
 }
 
