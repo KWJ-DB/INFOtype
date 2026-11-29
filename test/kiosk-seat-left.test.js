@@ -18,3 +18,12 @@ test('sitting down again after a 그린램프 퇴실 is a new 착석', async () 
   assert.notEqual(r.same, true);
   assert.equal((await one(`SELECT count(*)::int AS c FROM kiosk_seat WHERE user_id=$1`, [u.id])).c, 2);
 });
+
+test('away only inside the break (:50 to the hour) is 쉬는 시간', async () => {
+  const { inBreak } = await import('../server/routes/kiosk.js');
+  const t = (/** @type {string} */ hm) => new Date(`2026-11-29T${hm}:00+09:00`);
+  assert.equal(inBreak(t('13:52'), t('13:58')), true);
+  assert.equal(inBreak(t('13:50'), t('14:00')), true);
+  assert.equal(inBreak(t('13:52'), t('14:03')), false);
+  assert.equal(inBreak(t('13:40'), t('13:55')), false);
+});

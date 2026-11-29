@@ -71,6 +71,13 @@ const hm = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { timeZon
  * after being away returns how long it was, so the kiosk can ask why.
  */
 /** Keep a change of 자리 착석 / 자리 비움 and tell the parents (the kiosk, or the test buttons). */
+/** Away from and back within one break (:50 to the next hour, KST). */
+export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
+  const k = (/** @type {Date} */ d) => new Date(d.getTime() + 9 * 3600e3);
+  const from = k(awayAt), to = k(backAt);
+  const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
+  return from.getUTCMinutes() >= 50 && to <= end;
+}
 export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
   // the same as the last kiosk record, unless the student left the 독서실 (그린램프 퇴실) after it: sitting down again is new
@@ -86,6 +93,13 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   await notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' });
+  // away only inside a break (:50 to the hour): the reason is 쉬는 시간, nothing to ask
+  if (away != null && last) {
+    if (inBreak(new Date(last.at), at)) {
+      await exec(`UPDATE kiosk_seat SET reason='쉬는 시간' WHERE id=$1 AND reason=''`, [last.id]);
+      return { ok: true, away, awayId: null };
+    }
+  }
   return { ok: true, away, awayId: away != null ? last?.id ?? null : null };
 }
 router.post('/kiosk/seat', async (req, res) => {
