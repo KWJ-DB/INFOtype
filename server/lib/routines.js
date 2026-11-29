@@ -14,6 +14,12 @@ const busy = new Set();
  * Make the next week's tasks for every 반복 숙제 and put them into free time on their own day.
  * Safe to call often: each (routine, day) is made once, even when called twice at the same moment.
  */
+/** How long a 반복 숙제 takes that day: the book's own time, else that weekday's, else the usual. */
+export const routineMinutes = (/** @type {any} */ r, /** @type {number} */ wd, /** @type {string | undefined} */ bookId) =>
+  (bookId && Number(r.book_minutes?.[bookId])) || Number(r.day_minutes?.[wd] ?? r.day_minutes?.[String(wd)]) || Number(r.duration_minutes) || 30;
+/** When it starts that day, if the student set it (else it goes into free time). */
+export const routineStart = (/** @type {any} */ r, /** @type {number} */ wd) => r.start_times?.[wd] ?? r.start_times?.[String(wd)] ?? r.start_time ?? null;
+
 export async function ensureRoutineTasks(/** @type {string} */ userId) {
   if (busy.has(userId)) return 0;
   busy.add(userId);
@@ -48,8 +54,8 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
           const id = uuid();
           await exec(
             `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,created_at,updated_at)
-             VALUES($1,$2,$3,'',$4,$4,NULL,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,now(),now())`,
-            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, (b && Number(r.book_minutes?.[b.id])) || r.duration_minutes, r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null],
+             VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,now(),now())`,
+            [id, userId, b ? `${r.title} · ${b.title}` : r.title, date, routineMinutes(r, wd, b?.id), r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null, books.length > 1 ? null : routineStart(r, wd)],
           );
           made.push(id);
         }

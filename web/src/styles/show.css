@@ -4127,3 +4127,17 @@ html:root body .segmented { border-radius: var(--r-item) !important; }
 html:root body .segmented > button, html:root body .segmented > a { border-radius: 9px !important; }
 html:root body .tabs { border-radius: var(--r-item) !important; }
 html:root body .tabs > a, html:root body .tabs > button { border-radius: 9px !important; }
+
+/* 시간 설정 */
+.dur-input { display: inline-grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; }
+.dur-input .select { min-width: 0; }
+.routine-times-edit { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border-radius: var(--r-item); background: var(--bg); }
+.rt-row { display: grid; grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.rt-row > b { font-size: 14.5px; text-align: center; }
+.rt-row--all { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.rt-row .input { min-width: 0; }
+.routine-time .dur-input { flex: none; width: 170px; }
+.routine-time .dur-input .select { height: 34px; font-size: 14px; }
+.rt-row { grid-template-columns: 28px minmax(0, 1fr) 96px; gap: 6px; }
+.rt-row .dur-input .select, .rt-row .input { height: 38px; font-size: 14px; padding-left: 8px; padding-right: 4px; }
+.routine-times-edit { margin-left: -28px; }

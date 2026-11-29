@@ -2927,3 +2927,24 @@ test('반복 숙제: each book of one 학원 homework can take its own time', as
   assert.ok(tasks.some((t) => t.material_id === b.id && t.duration_minutes === 90));
   assert.ok(tasks.some((t) => t.material_id === a.id && t.duration_minutes === 40));
 });
+
+test('반복 숙제: the student sets its times in detail (length, start time, per weekday)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const r = (await c.post('/api/tasks/routines', { title: '수학 숙제', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 40, start_time: '19:00' })).data;
+  let tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
+  assert.ok(tasks.length > 0 && tasks.every((t) => t.start_time === '19:00' && t.duration_minutes === 40));
+  const mon = 1;
+  assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { duration_minutes: 55, start_times: { [mon]: '21:30' }, day_minutes: { [mon]: 75 } })).status, 200);
+  tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
+  const wdOf = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
+  for (const t of tasks) {
+    if (wdOf(t.due_date) === mon) { assert.equal(t.start_time, '21:30'); assert.equal(t.duration_minutes, 75); } else { assert.equal(t.start_time, '19:00'); assert.equal(t.duration_minutes, 55); }
+  }
+  // back to free time
+  await c.patch(`/api/tasks/routines/${r.id}`, { start_time: null, start_times: {} });
+  tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
+  assert.ok(tasks.every((t) => t.start_time === null));
+  const row = (await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id);
+  assert.equal(row.day_minutes[mon], 75);
+});

@@ -227,10 +227,11 @@ const routineSchema = z.object({
   material_ids: z.array(z.string().uuid()).max(20).optional(),
   vocab_book_id: z.string().uuid().nullable().optional(),
   after_routine_ids: z.array(z.string().uuid()).max(10).optional(),
+  start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
 });
 
 router.get('/routines', async (req, res) => {
-  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids, r.book_minutes,
+  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids, r.book_minutes, r.start_time, r.start_times, r.day_minutes,
       COALESCE((SELECT json_agg(json_build_object('id', m.id, 'title', m.title) ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '[]') AS books,
       COALESCE((SELECT array_agg(m.title ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '{}') AS material_titles
     FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
@@ -244,8 +245,8 @@ router.post('/routines', async (req, res) => {
   if (b.vocab_book_id && !(await one('SELECT 1 FROM vocab_books WHERE id=$1 AND user_id=$2', [b.vocab_book_id, req.session.userId]))) throw badRequest('단어장을 찾을 수 없어요.');
   const books = b.vocab_book_id ? [] : await ownBooks(req.session.userId, [...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])]);
   const row = await one(
-    'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category,material_id,material_ids,vocab_book_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, title, weekdays, duration_minutes, category, material_ids, vocab_book_id',
-    [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제', books[0] ?? null, books, b.vocab_book_id ?? null],
+    'INSERT INTO task_routines(id,user_id,title,weekdays,duration_minutes,category,material_id,material_ids,vocab_book_id,start_time) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, title, weekdays, duration_minutes, category, material_ids, vocab_book_id, start_time',
+    [uuid(), req.session.userId, b.title, [...new Set(b.weekdays)].sort(), b.duration_minutes, b.category || '숙제', books[0] ?? null, books, b.vocab_book_id ?? null, b.start_time ?? null],
   );
   if (row && b.after_routine_ids?.length) {
     const own = await many('SELECT id FROM task_routines WHERE user_id=$1 AND id = ANY($2::uuid[])', [req.session.userId, b.after_routine_ids]);
@@ -266,7 +267,30 @@ async function ownBooks(/** @type {string} */ userId, /** @type {string[]} */ id
 }
 router.patch('/routines/:id', async (req, res) => {
   const userId = req.session.userId;
-  const b = parse(z.object({ material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional() }), req.body);
+  const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, '시간을 확인해 주세요.');
+  const b = parse(z.object({
+    material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional(),
+    title: zText(120).optional(), duration_minutes: zInt(5, 600).optional(), start_time: hm.nullable().optional(),
+    start_times: z.record(z.string().regex(/^[0-6]$/), hm).optional(), day_minutes: z.record(z.string().regex(/^[0-6]$/), zInt(5, 600)).optional(),
+  }), req.body);
+  // the times of a 반복 숙제 (how long, when; per weekday): the coming days follow
+  if (b.title !== undefined || b.duration_minutes !== undefined || b.start_time !== undefined || b.start_times || b.day_minutes) {
+    const r = await one(`UPDATE task_routines SET title=COALESCE($3, title), duration_minutes=COALESCE($4, duration_minutes),
+        start_time=CASE WHEN $5::boolean THEN $6 ELSE start_time END, start_times=COALESCE($7::jsonb, start_times), day_minutes=COALESCE($8::jsonb, day_minutes)
+      WHERE id=$1 AND user_id=$2 RETURNING *`,
+    [req.params.id, userId, b.title?.trim() || null, b.duration_minutes ?? null, b.start_time !== undefined, b.start_time ?? null, b.start_times ? JSON.stringify(b.start_times) : null, b.day_minutes ? JSON.stringify(b.day_minutes) : null]);
+    if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
+    const { routineMinutes, routineStart } = await import('../lib/routines.js');
+    const open = await many(`SELECT id, due_date::text AS d, material_id FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
+    const perDay = new Map();
+    for (const t of open) perDay.set(t.d, (perDay.get(t.d) ?? 0) + 1);
+    for (const t of open) {
+      const wd = new Date(`${t.d}T12:00:00Z`).getUTCDay();
+      await exec(`UPDATE tasks SET duration_minutes=$2, start_time=$3, title=CASE WHEN $4::text IS NULL THEN title ELSE regexp_replace(title, '^[^·]*', $4 || ' ') END, updated_at=now() WHERE id=$1`,
+        [t.id, routineMinutes(r, wd, t.material_id ?? undefined), perDay.get(t.d) > 1 ? null : routineStart(r, wd), b.title?.trim() && b.title.trim() !== '' ? b.title.trim() : null]);
+    }
+    if (!b.book_minutes && b.material_ids === undefined && b.material_id === undefined && !b.after_routine_ids) return res.json(r);
+  }
   // each book's own time (one 학원, several homeworks of different lengths): the coming days follow
   if (b.book_minutes) {
     const r = await one('UPDATE task_routines SET book_minutes=$3 WHERE id=$1 AND user_id=$2 RETURNING id, duration_minutes', [req.params.id, userId, JSON.stringify(b.book_minutes)]);

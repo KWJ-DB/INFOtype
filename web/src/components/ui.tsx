@@ -321,3 +321,19 @@ export function subjectClass(subject: string) {
   for (const ch of subject) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return `g${(h % 3) + 1}`;
 }
+
+/** 걸리는 시간: hours and minutes picked separately (5-minute steps), so any length can be set. */
+export function DurationInput({ value, onChange, max = 600, label = '걸리는 시간' }: { value: number; onChange: (m: number) => void; max?: number; label?: string }) {
+  const h = Math.floor(value / 60), m = value % 60;
+  const set = (hh: number, mm: number) => onChange(Math.min(max, Math.max(5, hh * 60 + mm)));
+  return (
+    <span className="dur-input" role="group" aria-label={label}>
+      <select className="select" value={h} onChange={(e) => set(Number(e.target.value), m)} aria-label="시간">
+        {Array.from({ length: Math.floor(max / 60) + 1 }, (_, i) => <option key={i} value={i}>{i}시간</option>)}
+      </select>
+      <select className="select" value={m - (m % 5)} onChange={(e) => set(h, Number(e.target.value))} aria-label="분">
+        {Array.from({ length: 12 }, (_, i) => i * 5).map((x) => <option key={x} value={x}>{x}분</option>)}
+      </select>
+    </span>
+  );
+}

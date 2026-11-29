@@ -9,7 +9,7 @@ import { del, get, patch, post } from '../lib/api';
 import { addDays, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
 import { startStudy } from './StudyTimer';
-import { Dialog, Field, useAction, useConfirm, useToast } from './ui';
+import { Dialog, DurationInput, Field, useAction, useConfirm, useToast } from './ui';
 import { DateInput, TimeInput } from './DateTimeInput';
 import { publishAnimation } from '../lib/animations';
 
@@ -466,13 +466,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             <DateInput className="input" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} required={!task && !d.start_time} />
           </Field>
           <Field label="걸리는 시간">
-            <select className="select" value={d.duration_minutes} onChange={(e) => set('duration_minutes', Number(e.target.value))}>
-              {[10, 15, 20, 30, 40, 45, 50, 60, 90, 120, 150, 180, 240, 300, 360].map((m) => (
-                <option key={m} value={m}>
-                  {durationLabel(m)}
-                </option>
-              ))}
-            </select>
+            <DurationInput value={d.duration_minutes ?? 30} onChange={(m) => set('duration_minutes', m)} />
           </Field>
           <Field label="중요도">
             <select className="select" value={d.priority} onChange={(e) => set('priority', e.target.value as Task['priority'])}>
