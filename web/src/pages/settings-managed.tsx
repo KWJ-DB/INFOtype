@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Copy, MonitorSmartphone, Smartphone } from 'lucide-react';
-import { get, patch, post } from '../lib/api';
+import { del, get, patch, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { pushOn, studentPush } from '../lib/push';
 import { SwitchRow, useAction, useToast } from '../components/ui';
@@ -172,6 +172,7 @@ export function KioskLink() {
 export function TestMode() {
   const run = useAction();
   const q = useQuery({ queryKey: ['test-count'], queryFn: () => get<{ n: number }>('/api/test') });
+  const seen = useQuery({ queryKey: ['test-kiosk-today'], queryFn: () => get<{ id: string; from: string; to: string }[]>('/api/test/kiosk-today') });
   const qc = useQueryClient();
   const buttons: [string, string][] = [
     ['enter', '입실'], ['leave', '퇴실'], ['outing', '외출 20분 → 복귀'],
@@ -180,15 +181,25 @@ export function TestMode() {
   ];
   async function go(action: string) {
     const r = await run(() => post<{ text: string }>(`/api/test/${action}`, {}), (x) => x.text);
-    if (r) { void q.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); void qc.invalidateQueries({ queryKey: ['managed-pending'] }); }
+    if (r) { void q.refetch(); void seen.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); void qc.invalidateQueries({ queryKey: ['managed-pending'] }); }
   }
   return (
     <section className="panel">
       <div className="panel-head"><h2>테스트</h2>{(q.data?.n ?? 0) > 0 && <button className="btn btn-sm" onClick={() => void go('clear')}>기록 지우기 {q.data!.n}</button>}</div>
       <div className="panel-body test-grid">
         {buttons.map(([k, l]) => <button key={k} className="btn" onClick={() => void go(k)}>{l}</button>)}
-        <button className="btn" onClick={() => void go('clear-kiosk-today')}>오늘 키오스크 입실 지우기</button>
       </div>
+      {(seen.data?.length ?? 0) > 0 && (
+        <div className="panel-body">
+          <div className="muted small" style={{ marginBottom: 6 }}>오늘 키오스크 입실</div>
+          {seen.data!.map((r) => (
+            <div key={r.id} className="list-row">
+              <div className="grow num">{r.from} – {r.to}</div>
+              <button className="btn btn-sm" onClick={async () => { if (await run(() => del(`/api/test/kiosk-seen/${r.id}`), '지웠어요.')) { void seen.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); } }}>지우기</button>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

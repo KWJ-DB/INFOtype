@@ -5,7 +5,7 @@
  * Everything made here is marked and cleared with one button.
  */
 import { Router } from 'express';
-import { exec, one } from '../db/pool.js';
+import { exec, many, one } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { notify } from '../lib/push.js';
 import { parse, z } from '../lib/validate.js';
@@ -94,6 +94,21 @@ router.post('/test/:action', async (req, res) => {
   }
   clearBusy(userId);
   res.json({ ok: true, text });
+});
+
+/** Today's kiosk 입실 records (a face it saw), each removable on its own. */
+router.get('/test/kiosk-today', async (req, res) => {
+  const userId = req.session.userId;
+  const settings = userSettings(await getUser(userId));
+  const today = todayKST(Number(settings.dayResetHour ?? 4));
+  const start = new Date(Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3);
+  const rows = await many(`SELECT id, started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND last_at >= $2 ORDER BY started_at`, [userId, start]);
+  res.json(rows.map((r) => ({ id: String(r.id), from: hm(new Date(r.started_at)), to: hm(new Date(r.last_at)) })));
+});
+router.delete('/test/kiosk-seen/:id', async (req, res) => {
+  await exec(`DELETE FROM kiosk_seen WHERE id=$1 AND user_id=$2`, [Number(req.params.id) || 0, req.session.userId]);
+  clearBusy(req.session.userId);
+  res.json({ ok: true });
 });
 
 /** How many test records there are (the clear button shows it). */
