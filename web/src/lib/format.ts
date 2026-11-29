@@ -18,6 +18,12 @@ export const nowMinutesKST = () => {
 
 /** A day is closed at 23:50 (the kiosk asks then whether to move what is left): a task not done by then is missed. */
 export const dayClosed = (date: string) => { const t = todayKST(); return date < t || (date === t && nowMinutesKST() >= 23 * 60 + 50); };
+/** Not done by its set time (its end minute; without a time, by the day's close at 23:50). */
+export const pastDue = (date: string, end: number | null | undefined) => {
+  if (end == null) return dayClosed(date);
+  const t = todayKST();
+  return date < t || (date === t && nowMinutesKST() >= end);
+};
 
 export function addDays(date: string, days: number) {
   const d = new Date(`${date}T12:00:00Z`);

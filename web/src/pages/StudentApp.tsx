@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
 import { get, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
-import { dayClosed, nowMinutesKST, todayKST } from '../lib/format';
+import { nowMinutesKST, todayKST } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useAppIdentity } from '../lib/appIdentity';
 import { AppStatus } from '../components/AppStatus';
@@ -47,7 +47,6 @@ function TodayList() {
   const date = todayKST();
   const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`), refetchInterval: 60_000 });
   const now = nowMinutesKST();
-  const closed = dayClosed(date);
   const blocks = (day.data?.days?.[0]?.blocks ?? [])
     .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
     .sort((a, b) => a.start! - b.start!);
@@ -72,7 +71,7 @@ function TodayList() {
                 <span className="sa-time num">{hm(b.start!)}<small>{hm(b.end!)}</small></span>
                 <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title}</span>
                 {b.kind === 'task' && (
-                  <span className={`sa-check${b.completed ? ' is-on' : closed ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : closed ? '못 함' : '아직'}>{!b.completed && closed ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}</span>
+                  <span className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : past ? '못 함' : '아직'}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}</span>
                 )}
               </li>
             );

@@ -126,7 +126,6 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   ]);
   const reset = Number(settings.dayResetHour ?? 4);
   const nowMin = (() => { const k = new Date(Date.now() + 9 * 3600e3); const h = k.getUTCHours(); return (h < reset ? h + 24 : h) * 60 + k.getUTCMinutes(); })();
-  const closed = (/** @type {string} */ d) => d < today || (d === today && nowMin >= 23 * 60 + 50);
   const out = [];
   for (let d = today; d >= from; d = addDays(d, -1)) {
     const dayTasks = tasks.filter((t) => t.date === d);
@@ -134,10 +133,11 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     // a task now on a later day keeps its X here (moved on)
     const rows = dayTasks.map((t) => {
       const c = dayChecks.filter((x) => x.task_id === t.id);
-      // done any time before the day closes (23:50) is done; not done by then is missed
-      const status = t.completed ? 'done' : closed(d) ? 'missed' : 'open';
-      let end = null;
-      if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); end = hm(h * 60 + m + Number(t.duration_minutes || 0)); }
+      let end = null, endMin = null;
+      if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); endMin = h * 60 + m + Number(t.duration_minutes || 0); if (endMin < reset * 60) endMin += 1440; end = hm(endMin % 1440); }
+      // not done by its set time (without a time, by 23:50) is missed; done after a miss is late
+      const missed = c.some((x) => x.result === 'missed') || (!t.completed && (d < today || (d === today && nowMin >= (endMin ?? 23 * 60 + 50))));
+      const status = t.completed ? (missed ? 'late' : 'done') : missed ? 'missed' : 'open';
       // how long the student studied in its planned time (sittings for it, or not tied to a task)
       let studied = 0;
       if (t.start_time) {
