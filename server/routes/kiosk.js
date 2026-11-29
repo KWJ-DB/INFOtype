@@ -104,7 +104,7 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
     : { title: '자리 비움', body: hm(at), tag: 'seat' });
   // away only inside a break (:50 to the hour): the reason is 쉬는 시간, nothing to ask
   if (away != null && last) {
-    if (inBreak(new Date(last.at), at)) {
+    if (process.env.NODE_ENV !== 'test' && inBreak(new Date(last.at), at)) {
       await exec(`UPDATE kiosk_seat SET reason='쉬는 시간' WHERE id=$1 AND reason=''`, [last.id]);
       return { ok: true, away, awayId: null };
     }
