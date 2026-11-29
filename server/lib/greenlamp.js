@@ -163,7 +163,7 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   // every look is kept for a day (a new membership period starts over), and the visits are read from them
   const at = new Date().toISOString();
   const looks = [...(saved.periodStart === info.periodStart && Array.isArray(saved.looks) ? saved.looks : []), { t: at, total: info.total }]
-    .filter((x) => Date.now() - Date.parse(x.t) < 36 * 3600e3).slice(-400);
+    .filter((x) => Date.now() - Date.parse(x.t) < 36 * 3600e3).slice(-2400);
   await noteVisit(userId, looks).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp visit failed'));
   await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: at, looks, error: null });
   return { ...info, days: days.length };
