@@ -77,6 +77,8 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           return '오늘 일정 종료';
         })()
       : '오늘 마감';
+  // its time (or its deadline) went by and it is not done
+  const missed = !done && (daysLeft < 0 || taskCountdown === '오늘 일정 종료');
   const taskProgress = !done && daysLeft === 0 && task.start_time
     ? (() => {
         const [h, m] = task.start_time!.split(':').map(Number);
@@ -206,13 +208,13 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       {sx < 0 && <span className={`task-swipe-hint is-delete ${dp >= 1 ? 'is-ready' : ''}`} aria-hidden><Trash2 size={16} strokeWidth={2.4} /></span>}
       {sx > 0 && <span className={`task-swipe-hint ${done ? 'is-undo' : ''} ${sp >= 1 ? 'is-ready' : ''}`} aria-hidden>{done ? <RotateCcw size={16} strokeWidth={2.6} /> : <Check size={16} strokeWidth={3} />}</span>}
       <button
-        className={`task-check ${task.priority === 'high' && !done ? 'high' : ''}`}
+        className={`task-check ${task.priority === 'high' && !done ? 'high' : ''}${missed ? ' is-miss' : ''}`}
         role="checkbox"
         aria-checked={done}
         aria-label={`${task.title} ${done ? '완료 취소' : '완료'}`}
         onClick={toggle}
       >
-        {done && <Check strokeWidth={3} />}
+        {done ? <Check strokeWidth={3} /> : missed ? <X strokeWidth={3} /> : null}
       </button>
       <button className="task-main" onClick={() => onOpen(task)}>
         <span className="task-title">{misses.length > 0 && <span className="task-x" aria-label={`안 함 ${misses.length}번`}><X size={12} strokeWidth={3} />{misses.length > 1 ? misses.length : ''}</span>}{task.title}</span>

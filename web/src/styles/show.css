@@ -4490,3 +4490,6 @@ html:root body .round-send { min-width: 46px !important; min-height: 46px !impor
 html:root body .kio-pop .round-send { min-width: 56px !important; min-height: 56px !important; max-height: 56px; }
 /* 자율 교시 with an 입실/퇴실 inside it */
 .tm-periods .is-free.is-broke { background: color-mix(in srgb, var(--danger) 10%, transparent); } .tm-periods .is-free.is-broke em { color: var(--danger); }
+/* a task whose time went by, not done: X */
+html:root body .task-check.is-miss { background: var(--danger); border-color: var(--danger); color: #fff; }
+html:root body .task-check.is-miss svg { color: #fff; stroke: #fff; }
