@@ -4447,3 +4447,10 @@ html body .tm-periods li .tm-end { font-style: normal; }
 @container (max-width: 380px) {
   html body .tm-periods li > .tm-move b { display: none !important; }
 }
+html body .tm-periods li.has-reason { flex-wrap: wrap !important; }
+.tm-reason { order: 9; flex-basis: 100%; margin: 2px 0 0; font-size: 13.5px; font-weight: 600; color: var(--red, #c4352f); word-break: keep-all; }
+.tm-reason.is-none { color: var(--muted); font-weight: 500; }
+html body .tm-periods li.is-tap { cursor: pointer; }
+.tm-more { order: 4; flex: none; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); font-style: normal; font-size: 12.5px; font-weight: 700; }
+.tm-moves { order: 8; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+html body .tm-periods li .tm-moves .tm-move { order: 0; }

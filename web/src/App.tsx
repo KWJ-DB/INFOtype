@@ -176,6 +176,16 @@ export function App() {
     const m = /^\/[sk]\/([A-Za-z0-9_-]{20,})$/.exec(window.location.pathname);
     if (!m) return;
     const kiosk = window.location.pathname.startsWith('/k/');
+    // this device already opened this address: no new sign-in round trip, straight in
+    try {
+      if (localStorage.getItem('infotype.student-token') === m[1]) {
+        setKioskToken(m[1]);
+        if (kiosk) saveKioskToken(m[1]);
+        markUnlocked();
+        setStudentLink('in');
+        if (me) return;
+      }
+    } catch { /* storage off */ }
     void fetch('/api/auth/student-link', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: m[1] }) })
       .then(async (r) => {
         if (!r.ok) { setStudentLink('scan'); return; }

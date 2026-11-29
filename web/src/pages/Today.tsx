@@ -1,10 +1,10 @@
-import { isMeal, withMeals } from '../lib/meals';
+import { PeriodList } from '../components/PeriodList';
 import { useSwipeNav } from '../lib/gestures';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
-import { CalendarClock, Moon, Sun, LogIn, LogOut } from 'lucide-react';
+import { CalendarClock, Moon, Sun } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -395,7 +395,6 @@ function TodayStudy({ stats, today }: { stats?: StudyStats; today: string }) {
 }
 
 type ManagedPeriod = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number }[]; left?: string; came?: string; reason: string; note: string };
-const MSTAT: Record<ManagedPeriod['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '' };
 /** 관리형: today's periods at a glance (and the iPad's kiosk screen). */
 export function TodayManaged({ today }: { today: string }) {
   const q = useQuery({ queryKey: ['managed-day', today], queryFn: () => get<ManagedPeriod[]>(`/api/managed/day?date=${today}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
@@ -415,21 +414,9 @@ export function TodayManaged({ today }: { today: string }) {
         <h2>관리 교시 <span className="muted num" style={{ fontWeight: 600 }}>{counted.filter((p) => p.status === 'done').length}/{counted.length}</span></h2>
       </div>
       <div className="panel-body">
-        <ul className="tm-periods">
-          {withMeals(list).map((p) => isMeal(p) ? (
-            <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></li>
-          ) : (
-            <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
-              <b>{p.n}교시</b>
-              <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
-              <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : MSTAT[p.status]}</em>
-              {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' || x.kind === 'back' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{MOVE[x.kind]}</b><span className="num">{x.at}{x.kind === 'outing' && x.minutes ? ` · ${x.minutes}분` : ''}</span></i>)}
-            </li>
-          ))}
-        </ul>
+        <PeriodList list={list} />
       </div>
     </section>
   );
 }
 
-const MOVE = { in: '입실', out: '퇴실', outing: '외출', back: '복귀' } as const;

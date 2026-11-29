@@ -100,6 +100,17 @@ const hmKST = (/** @type {Date} */ d) => new Intl.DateTimeFormat('en-GB', { time
 const hm = (/** @type {number} */ m) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 /** A week of days, newest first. */
+/** The parents' page is asked often (several phones, every 20 seconds): the same view is kept for 10 seconds. */
+/** @type {Map<string, { at: number, view: Promise<any> }>} */
+const views = new Map();
+function cachedView(/** @type {string} */ userId) {
+  const hit = views.get(userId);
+  if (hit && Date.now() - hit.at < 10_000 && process.env.NODE_ENV !== 'test') return hit.view;
+  const view = parentView(userId).catch((e) => { views.delete(userId); throw e; });
+  views.set(userId, { at: Date.now(), view });
+  return view;
+}
+
 export async function parentView(/** @type {string} */ userId, days = 7) {
   const user = await getUser(userId);
   const settings = withDefaults(userSettings(user));
@@ -226,7 +237,7 @@ publicRoutes.get('/:token', async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const approver = isApprover(l, secretOf(req));
   const requests = await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '7 days') ORDER BY created_at DESC LIMIT 30`, [l.user_id]);
-  res.json({ ...(await parentView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey, approver, claimed: true, requests });
+  res.json({ ...(await cachedView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey, approver, claimed: true, requests });
 });
 publicRoutes.get('/:token/notices', async (req, res) => {
   const l = await linkOf(String(req.params.token));

@@ -306,7 +306,8 @@ export default function Kiosk() {
         if (seen) {
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) me = Date.now();
-          else if (Date.now() - lastId > 1500) {
+          // not yet known to be the student: look again right away; already known: every few seconds
+          else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 3000 : 600)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             if (d && isMe(d, kept)) { me = Date.now(); kept = learnFace(d, kept); }

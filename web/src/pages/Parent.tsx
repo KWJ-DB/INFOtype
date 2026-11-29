@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, Timer, X, LogIn, LogOut, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle } from 'lucide-react';
+import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, X, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
-import { isMeal, withMeals } from '../lib/meals';
+import { PeriodList } from '../components/PeriodList';
 import { useAppIdentity } from '../lib/appIdentity';
 import { useAskPermissions } from '../lib/askPermissions';
 import { Chat, type ChatMessage } from '../components/Chat';
@@ -14,7 +14,6 @@ type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
 type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number }[]; left?: string; came?: string; reason: string; note: string; error?: string };
-const PSTAT: Record<Period['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '자율' };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
 type View = {
@@ -186,18 +185,7 @@ export default function Parent({ token }: { token: string }) {
           <section className="pv-card">
             <h2><DoorOpen /> 독서실</h2>
             {day.managed[0]?.error ? <p className="pv-none small">불러오지 못했어요 · {day.managed[0].error}</p> : null}
-            <ul className="tm-periods pv-cafe">
-              {withMeals(day.managed.filter((p) => !p.error)).map((p) => isMeal(p) ? (
-                <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></li>
-              ) : (
-                <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
-                  <b>{p.n}교시</b>
-                  <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
-                  <em>{p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : PSTAT[p.status]}</em>
-                  {(p.moves ?? []).map((x, i) => <i key={i} className={`tm-move is-${x.kind}`}>{x.kind === 'in' || x.kind === 'back' ? <LogIn size={12} strokeWidth={2.6} /> : <LogOut size={12} strokeWidth={2.6} />}<b>{MOVE[x.kind]}</b><span className="num">{x.at}{x.kind === 'outing' && x.minutes ? ` · ${x.minutes}분` : ''}</span></i>)}
-                </li>
-              ))}
-            </ul>
+            <PeriodList list={day.managed} showReason />
           </section>
         )}
         <TaskList day={day} today={v.today} />
@@ -208,29 +196,6 @@ export default function Parent({ token }: { token: string }) {
           <h2><CalendarDays /> 하루 일정</h2>
           <Agenda day={day} today={v.today} />
         </section>
-
-        {day.managed.length > 0 && (
-          <section className="pv-card">
-            <h2><Timer /> 관리 시간</h2>
-            <ul className="pv-periods">
-              {day.managed.filter((p) => !p.error && (p.status !== 'free' || p.cafe > 0 || p.studied > 0)).map((p) => (
-                <li key={p.n} className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}`}>
-                  <div className="pv-period__n"><b>{p.n}교시</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></div>
-                  <div className="pv-period__m">
-                    {p.status === 'school' || p.status === 'away' ? <span>{p.note || '학교'}</span> : p.status === 'upcoming' || (p.status === 'free' && !p.studied && !p.cafe) ? null : <>
-                      <span className={p.cafe ? 'is-on' : ''}>독서실 <b className="num">{p.cafe}분</b></span>
-                      <span className={p.studied ? 'is-on' : ''}>공부 <b className="num">{p.studied}분</b></span>
-                    </>}
-                  </div>
-                  <span className="pv-period__s">{PSTAT[p.status]}</span>
-                  {p.status === 'missed' && <p className={`pv-reason${p.reason ? '' : ' is-none'}`}>{p.reason ? <>사유 · {p.reason}</> : '사유 아직 없음'}</p>}
-                </li>
-              ))}
-            </ul>
-            {day.managed.some((p) => p.status === 'free' && !p.cafe && !p.studied) && <p className="pv-none small">자율 {day.managed.filter((p) => p.status === 'free' && !p.cafe && !p.studied).map((p) => p.n).join('·')}교시</p>}
-          </section>
-        )}
-
 
         {day.date <= v.today && (
           <section className="pv-card">
@@ -500,4 +465,3 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
   );
 }
 
-const MOVE = { in: '입실', out: '퇴실', outing: '외출', back: '복귀' } as const;
