@@ -618,9 +618,9 @@ export default function Kiosk() {
   return (
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
       <AppStatus update={false} />
-      {gauge && (
-        <div className={`kio-gauge is-${gauge.kind}`} role="status">
-          <span className="num">{gauge.kind === 'study' ? `쉬는 시간까지 ${gauge.left}분` : `쉬는 시간 ${gauge.left}분 남음`}</span>
+      {gauge?.kind === 'study' && (
+        <div className="kio-gauge is-study" role="status">
+          <span className="num">쉬는 시간까지 {gauge.left}분</span>
         </div>
       )}
       <div className="kio-tools">
