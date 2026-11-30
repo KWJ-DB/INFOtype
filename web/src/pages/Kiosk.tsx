@@ -619,9 +619,8 @@ export default function Kiosk() {
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
       <AppStatus update={false} />
       {gauge && (
-        <div className={`kio-gauge is-${gauge.kind}`} role="progressbar" aria-valuenow={Math.round(gauge.frac * 100)} aria-label={gauge.kind === 'study' ? `쉬는 시간까지 ${gauge.left}분` : `쉬는 시간 ${gauge.left}분 남음`}>
+        <div className={`kio-gauge is-${gauge.kind}`} role="status">
           <span className="num">{gauge.kind === 'study' ? `쉬는 시간까지 ${gauge.left}분` : `쉬는 시간 ${gauge.left}분 남음`}</span>
-          <i><b style={{ width: `${Math.max(0, Math.min(100, gauge.frac * 100))}%` }} /></i>
         </div>
       )}
       <div className="kio-tools">
