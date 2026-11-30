@@ -714,7 +714,7 @@ export default function Kiosk() {
         <div className={`kio-leave num${leaveAt - (nowMin % 1440) <= 10 ? ' is-soon' : ''}${leaveAt - (nowMin % 1440) <= 0 && seat === 'seated' ? ' is-now' : ''}`}>
           {academyNext.title} {hm(academyNext.start!)} · {leaveAt - (nowMin % 1440) <= 0
             // the break to go out in, still in the seat: straight to the 학원 when it is close, otherwise wait in the 라운지 (no coming back mid-period)
-            ? (academyNext.start! - (nowMin % 1440) < 15 ? '학원으로 이동해요' : '라운지로 이동해요')
+            ? (academyNext.start! - (nowMin % 1440) < 15 ? '학원으로 이동해요' : '라운지 또는 스퀘어로 이동해요')
             : `${hm(leaveAt)} 쉬는 시간에 나가요`}
         </div>
       )}
@@ -764,7 +764,7 @@ export default function Kiosk() {
             <h2>{label(ask)}</h2>
             <p className="kio-pop__q">다 했어요?</p>
             <div className="kio-chips" role="group" aria-label="못 했으면 사유">
-              {['시간 부족', '어려웠어요', '다른 일 먼저', '몸이 안 좋아요', '기타'].map((r) => (
+              {['시간 부족', '어려웠어요', '다른 일 먼저', '몸이 안 좋아요', '다른 좌석 이용', '기타'].map((r) => (
                 <button key={r} type="button" className={`kio-chip${askWhy === r ? ' is-on' : ''}`} aria-pressed={askWhy === r} onClick={() => setAskWhy(askWhy === r ? '' : r)}>{r}</button>
               ))}
             </div>
@@ -936,7 +936,7 @@ export default function Kiosk() {
                 ];
               })}
               {(supplies.data.square ?? []).length > 0 && [
-                <li key="h-square" className="kio-supply-head">독서실에서</li>,
+                <li key="h-square" className="kio-supply-head">스퀘어에서</li>,
                 ...(supplies.data.square ?? []).map((m) => <li key={`sq-${m.id}`} className="kio-supply-stay"><b>{m.title}</b></li>),
               ]}
             </ul>
@@ -1027,7 +1027,7 @@ export default function Kiosk() {
             <h2>{miss.n}교시 사유</h2>
             <p className="kio-pop__q">사유를 적어 주세요</p>
             <div className="kio-chips" role="group" aria-label="사유">
-              {['학원', '학교', '병원', '집에서 공부', '이동 중', '기타'].map((r) => (
+              {['학원', '학교', '병원', '집에서 공부', '이동 중', '다른 좌석 이용', '기타'].map((r) => (
                 <button key={r} type="button" className={`kio-chip${missWhy === r ? ' is-on' : ''}`} aria-pressed={missWhy === r} onClick={() => setMissWhy(r)}>{r}</button>
               ))}
             </div>
@@ -1048,7 +1048,7 @@ export default function Kiosk() {
             <span className="kio-pop__time num">{back.away}분 자리 비움</span>
             <h2>어디 다녀왔어요?</h2>
             <div className="kio-chips">
-              {(back.away <= 20 ? ['화장실', '물·간식', '선생님 질문', '전화', '관리실', '기타'] : ['식사', '외출', '학원', '쉬는 시간', '관리실', '기타']).map((r) => (
+              {(back.away <= 20 ? ['화장실', '물·간식', '선생님 질문', '전화', '관리실', '다른 좌석 이용', '기타'] : ['식사', '외출', '학원', '쉬는 시간', '관리실', '다른 좌석 이용', '기타']).map((r) => (
                 <button key={r} className="kio-chip" onClick={() => void sendBack(r)}>{r}</button>
               ))}
             </div>

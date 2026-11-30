@@ -22,8 +22,13 @@ export function ReasonPrompt({ dark = false, inline = false }: { dark?: boolean;
     <div className={`reason-prompt${dark ? ' is-dark' : ''}${inline ? ' is-inline' : ''}`} role="dialog" aria-label={`${p.n}교시 사유`}>
       <div className="reason-prompt__head">
         <b>{p.n}교시 사유</b>
-        <span className="num">{m}/{d} {p.start}–{p.end} · 독서실에 없었어요</span>
+        <span className="num">{m}/{d} {p.start}–{p.end}</span>
         {(q.data?.length ?? 0) > 1 && <em className="num">{q.data!.length}</em>}
+      </div>
+      <div className="reason-prompt__chips" role="group" aria-label="사유">
+        {['학원', '학교', '병원', '집에서 공부', '이동 중', '다른 좌석 이용'].map((r) => (
+          <button key={r} type="button" className={`chip${text === r ? ' is-on' : ''}`} aria-pressed={text === r} onClick={() => setText(r)}>{r}</button>
+        ))}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <input className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />

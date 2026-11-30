@@ -4731,3 +4731,8 @@ html body .kio-pick__list .kio-supply-head:first-child { margin-top: 0; }
 html body .kio-pick__list li.is-later { opacity: .7; }
 html body .kio-pick__list .kio-supply-stay { padding: 12px 20px; border-radius: 16px; background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .8); }
 html body .kio-pick__list .kio-supply-stay b { font-size: 17px; font-weight: 600; }
+
+.reason-prompt__chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 8px 0; }
+.reason-prompt__chips::-webkit-scrollbar { display: none; }
+.reason-prompt__chips .chip { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface-2, rgba(120,120,128,.12)); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.reason-prompt__chips .chip.is-on { background: var(--blue, #2f6feb); color: #fff; }
