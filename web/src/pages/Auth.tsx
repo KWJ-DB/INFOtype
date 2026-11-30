@@ -204,17 +204,19 @@ function FaceLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avat
   async function go() {
     setBusy(true);
     try {
-      const { captureFace, setFaceSession } = await import('../lib/faceCheck');
-      const samples = await captureFace();
+      const { faceRun, setFaceSession } = await import('../lib/faceCheck');
       const csrf = (await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json())) as { csrfToken: string };
-      const r = await fetch('/api/auth/face-login', { method: 'POST', credentials: 'same-origin', headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf.csrfToken }, body: JSON.stringify({ samples }) });
-      const d = (await r.json().catch(() => ({}))) as { csrfToken?: string; name?: string; avatar?: string | null; error?: string };
-      if (!r.ok || !d.csrfToken) throw new Error(d.error || '얼굴로 로그인하지 못했어요.');
+      const d = await faceRun(async (samples) => {
+        const r = await fetch('/api/auth/face-login', { method: 'POST', credentials: 'same-origin', headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf.csrfToken }, body: JSON.stringify({ samples }) });
+        const body = (await r.json().catch(() => ({}))) as { csrfToken?: string; name?: string; avatar?: string | null; error?: string };
+        if (!r.ok || !body.csrfToken) throw new Error(body.error || '얼굴로 로그인하지 못했어요.');
+        return body as { csrfToken: string; name?: string; avatar?: string | null };
+      });
       setCsrf(d.csrfToken);
       setFaceSession(true);
       await onSignedIn(originOf(btn.current), d.name, d.avatar);
     } catch (error) {
-      if ((error as Error).name !== 'FaceCancelled') toast((error as Error).message || '얼굴로 로그인하지 못했어요.', 'error');
+      toast((error as Error).message || '얼굴로 로그인하지 못했어요.', 'error');
     } finally {
       setBusy(false);
     }

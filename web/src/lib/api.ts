@@ -84,9 +84,8 @@ export function verifyPasskey() {
     }
     // a device signed in by face (no passkey on it, like an iPad without a passcode): the face confirms the save
     if (faceSessionOn()) {
-      const { captureFace } = await import('./faceCheck');
-      const samples = await captureFace();
-      await api('/api/auth/face-renew', { method: 'POST', body: { samples }, stepUp: false });
+      const { faceRun } = await import('./faceCheck');
+      await faceRun((samples) => api('/api/auth/face-renew', { method: 'POST', body: { samples }, stepUp: false }));
       verifiedAt = Date.now();
       return;
     }
@@ -109,7 +108,6 @@ export function passkeyFailure(error: unknown, action = '저장하지') {
   const inApp = /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
   if (name === 'NotAllowedError' && inApp) return '카카오톡 안의 브라우저에서는 저장할 수 없어요. ⋯ 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.';
   if (name === 'NotAllowedError') return `패스키 창이 닫혀서 ${action} 않았어요. 한 번 더 눌러 주세요.`;
-  if (name === 'FaceCancelled') return `취소해서 ${action} 않았어요.`;
   if (error instanceof ApiError && error.message) return error.message;
   if (faceSessionOn() && error instanceof Error && error.message) return error.message;
   return `패스키로 확인하지 못해서 ${action} 않았어요. 한 번 더 눌러 주세요.`;
