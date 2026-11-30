@@ -431,6 +431,7 @@ export default function Kiosk() {
       const resync = window.setInterval(() => void sync(), 10 * 60_000);
       cleanups.push(() => window.clearInterval(resync));
       if (kept.length) void loadFaceId().catch(() => undefined);
+      let lostAt = 0, keepThrough = false;
       const tick = async () => {
         if (stop) return;
         // another screen is open on the kiosk (a scan, chat, 단어, OMR, 준비물) and the student is using it: the seat
@@ -443,11 +444,16 @@ export default function Kiosk() {
         // the back camera took the picture (a book scan, the OMR): the front one is opened again once it is done
         const live = (video.srcObject as MediaStream | null)?.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
         if (!live && !scanningRef.current && !omrRef.current) {
+          // the camera taken away (another app beside or over the kiosk, Flipedu …): the student was here, so the seat
+          // stays as it is, for up to three hours, until the camera sees again
+          if (!lostAt) { lostAt = Date.now(); keepThrough = Boolean(me && lostAt - me < 120_000); if (keepThrough) void post('/api/kiosk/hold', { on: true }).catch(() => undefined); }
+          if (keepThrough && Date.now() - lostAt < 3 * 3600e3) { me = Date.now(); setMeAt(me); }
           const st = await openCamera(true).catch(() => null);
           if (st && !stop) { video.srcObject = st; setStream(st); await video.play().catch(() => undefined); }
           window.setTimeout(() => void tick(), 1500);
           return;
         }
+        if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student

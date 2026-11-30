@@ -57,8 +57,9 @@ export async function notify(userId, to, msg) {
   if (process.env.NODE_ENV === 'test') { sent.push({ userId, to, ...msg }); return 0; }
   const where = to === 'student' ? 'parent_link_id IS NULL' : to === 'parents' ? 'parent_link_id IS NOT NULL' : 'TRUE';
   let subs = await many(`SELECT s.id, s.endpoint, s.keys, s.parent_link_id, s.app, s.home, p.token FROM push_subscriptions s LEFT JOIN parent_links p ON p.id = s.parent_link_id WHERE s.user_id=$1 AND ${where}`, [userId]);
-  // the student's own notices go to the 학생 앱 and the kiosk once either is set up (not to the site as well)
-  if (subs.some((s) => !s.parent_link_id && s.app !== 'site')) subs = subs.filter((s) => s.parent_link_id || s.app !== 'site');
+  // never the kiosk iPad; and once the 학생 앱 is set up, only there (not the site as well)
+  subs = subs.filter((s) => s.parent_link_id || s.app !== 'kiosk');
+  if (subs.some((s) => !s.parent_link_id && s.app === 'student')) subs = subs.filter((s) => s.parent_link_id || s.app === 'student');
   if (!subs.length) return 0;
   const k = await vapid();
   webpush.setVapidDetails('mailto:infotype@infotype.pages.dev', k.publicKey, k.privateKey);
