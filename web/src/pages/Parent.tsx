@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { keep, kept } from '../lib/keep';
 import { useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, X, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle, ArrowUp } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
@@ -55,7 +56,7 @@ export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 20_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
+  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchInterval: 20_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
   // 자리 is asked for every few seconds while its tab is open (the rest of the page every 20 seconds)

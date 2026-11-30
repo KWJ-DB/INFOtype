@@ -1,3 +1,4 @@
+import { keep, kept } from '../lib/keep';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
@@ -48,7 +49,7 @@ export default function StudentApp({ token }: { token?: string }) {
 function TodayList() {
   const { me } = useSession();
   const date = todayKST();
-  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`), refetchInterval: 60_000 });
+  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[] }>(`sa-day.${date}`), refetchInterval: 60_000 });
   const now = nowMinutesKST();
   const blocks = (day.data?.days?.[0]?.blocks ?? [])
     .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
@@ -91,7 +92,7 @@ const SEAT_WORD: Record<SeatRow['kind'], string> = { seated: '착석 중', away:
 
 /** 자리: the same log the parents see, now and through the day. */
 function SeatNow() {
-  const log = useQuery({ queryKey: ['seat-log'], queryFn: () => get<SeatRow[]>('/api/kiosk/seat-log'), refetchInterval: 3000, staleTime: 0 });
+  const log = useQuery({ queryKey: ['seat-log'], queryFn: () => get<SeatRow[]>('/api/kiosk/seat-log').then((v) => keep('sa-seat', v)), placeholderData: () => kept<SeatRow[]>('sa-seat'), refetchInterval: 3000, staleTime: 0 });
   const rows = log.data ?? [];
   const state = [...rows].reverse().find((x) => x.kind !== 'academy');
   const [open, setOpen] = useState(false);
