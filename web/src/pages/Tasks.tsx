@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CalendarClock, CheckSquare, Plus, Repeat, Trash2 } from 'lucide-react';
+import { BookOpen, CalendarClock, CheckSquare, Plus, Repeat, RotateCcw, Trash2 } from 'lucide-react';
 import { SplitDialog } from '../components/study';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, dday, longDate, todayKST } from '../lib/format';
 import type { Task } from '../lib/types';
-import { Dialog, DurationInput, Empty, Field, LoadError, Segmented, Skeleton, useAction } from '../components/ui';
+import { Dialog, DurationInput, Empty, Field, LoadError, Segmented, Skeleton, useAction, useConfirm } from '../components/ui';
 import { QuickAdd, TaskDialog, TaskRow, useInvalidateTime } from '../components/tasks';
 
 type Filter = 'upcoming' | 'week' | 'done' | 'all';
@@ -66,6 +66,16 @@ export default function Tasks() {
 
   const unscheduled = (data ?? []).filter((t) => !t.completed && !t.start_time && t.due_date >= today && t.due_date <= addDays(today, 13)).length;
 
+  const confirm = useConfirm();
+  // 다시 배정: the coming two weeks laid out afresh (what is past, happening now or 시간 고정 stays)
+  async function replan() {
+    if (!(await confirm({ title: '할 일을 다시 배정할까요?', body: '앞으로 2주의 할 일 시간을 새로 정해요. 시간 고정한 할 일은 그대로예요.', confirm: '다시 배정' }))) return;
+    const r = await run(() => post<{ message: string }>('/api/tasks/auto-place', { from: today, to: addDays(today, 13), replan: true }));
+    if (r) {
+      await invalidate();
+      run(async () => r, r.message);
+    }
+  }
   async function autoPlace() {
     const r = await run(() => post<{ message: string }>('/api/tasks/auto-place', { from: today, to: addDays(today, 13) }));
     if (r) {
@@ -84,6 +94,7 @@ export default function Tasks() {
           <button className="btn" onClick={() => setRoutinesOpen(true)}><Repeat /> 매주 숙제</button>
           <button className="btn" onClick={() => setSplitting(true)}><BookOpen /> 나눠서 하기</button>
           <button className="btn" onClick={autoPlace} disabled={!unscheduled}><CalendarClock /> 빈 시간에 넣기</button>
+          <button className="btn" onClick={() => void replan()}><RotateCcw /> 다시 배정</button>
           <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus /> 할 일</button>
         </div>
       </div>

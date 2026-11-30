@@ -10,7 +10,7 @@ import { autoPlace } from '../lib/scheduler.js';
 import { ensureRoutineTasks, setRoutineBooks } from '../lib/routines.js';
 import { ensureMaterialTasks } from './materials.js';
 import { nextOccurrence } from '../lib/study.js';
-import { busyForRange } from './schedule.js';
+import { busyForRange, clearBusy } from './schedule.js';
 import { withDefaults } from './me.js';
 import { getUser, userSettings } from '../lib/accounts.js';
 
@@ -394,7 +394,7 @@ router.post('/postpone', async (req, res) => {
 /**
  * Put untimed open tasks into free time. Routine tasks (반복 숙제) only ever go on their own day.
  * @param {string} userId
- * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean }} body
+ * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean, noFix?: boolean }} body
  */
 export async function autoPlaceTasks(userId, body) {
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
@@ -452,7 +452,10 @@ export async function autoPlaceTasks(userId, body) {
      FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND NOT all_day AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
     params,
   );
-  if (!tasks.length) return { placed: [], unplaced: [], remaining: {}, message: '시간을 정할 할 일이 없어요.' };
+  if (!tasks.length) {
+    const moved = body.noFix ? 0 : await fixOverlaps(userId, from, to).catch(() => 0);
+    return { placed: [], unplaced: [], remaining: {}, message: moved ? `겹친 할 일 ${moved}개를 빈 시간으로 옮겼어요.` : '시간을 정할 할 일이 없어요.' };
+  }
   // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
   if (tasks.some((/** @type {any} */ t) => t.routine_id && t.only_on)) {
     const links = await many(`SELECT l.routine_id, e.weekday, e.title FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id WHERE l.user_id=$1`, [userId]).catch(() => []);
@@ -478,6 +481,7 @@ export async function autoPlaceTasks(userId, body) {
       if (t.move_from && t.move_by && t.move_from > t.move_by) { t.move_from = null; t.move_by = null; }
     }
   }
+  clearBusy(userId);
   const { free, days, breaks } = await busyForRange(userId, from, to);
   // End of each day's classes (homework is placed after it when it can be).
   /** @type {Record<string, number>} */
@@ -504,7 +508,11 @@ export async function autoPlaceTasks(userId, body) {
   const managedOn = Boolean(settings.managed?.on);
   const periodLen = managedOn ? Math.max(20, ...(settings.managed.times ?? []).map((/** @type {[string, string]} */ [a, b]) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))))) : 0;
   const periodStarts = managedOn ? (settings.managed.times ?? []).map((/** @type {[string, string]} */ [a]) => Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))) : [];
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts });
+  // 집중도: once there is enough to tell, heavy work goes to the hours focus goes best, light work to the weaker ones
+  const { focusHours } = await import('../lib/focusHours.js');
+  const fh = await focusHours(userId).catch(() => null);
+  const focus = fh?.best ? fh.hours.map((/** @type {any} */ h) => (h.minutes >= 20 ? h.avg : null)) : null;
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus });
   // Sittings of one task that ended up back to back on the same day are one sitting.
   {
     const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
@@ -566,6 +574,9 @@ export async function autoPlaceTasks(userId, body) {
       );
     }
   });
+  clearBusy(userId);
+  // nothing left on top of anything else (a time kept from before, a length learnt longer): moved to free time
+  if (!body.noFix) await fixOverlaps(userId, from, to).catch(() => undefined);
   const short = Object.keys(result.remaining).length;
   const split = new Set(result.placed.filter((p) => p.parts > 1).map((p) => p.id)).size;
   const tasksPlaced = new Set(result.placed.map((p) => p.id)).size;
@@ -575,6 +586,39 @@ export async function autoPlaceTasks(userId, body) {
       ? `${tasksPlaced}개 할 일을 빈 시간에 넣었어요.${split ? ` 긴 일 ${split}개는 여러 번으로 나눴어요.` : ''}${short ? ` ${short}개는 마감 전 빈 시간이 모자라 들어간 만큼만 넣고 남은 시간은 할 일로 남겨 뒀어요.` : ''}${result.unplaced.length ? ` ${result.unplaced.length}개는 마감 전 빈 시간이 없어요.` : ''}`
       : '빈 시간이 부족해 배치하지 못했어요.',
   };
+}
+
+/**
+ * 겹침 없애기: open tasks with a time that sit on another plan (class, 학원, another task) lose that time and are
+ * placed again in free time. 시간 고정 tasks stay; of two tasks on top of each other the later one moves.
+ * @param {string} userId @param {string} from @param {string} to
+ */
+export async function fixOverlaps(userId, from, to) {
+  clearBusy(userId);
+  const { days } = await busyForRange(userId, from, to, { external: false });
+  const fixedIds = new Set((await many(`SELECT id FROM tasks WHERE user_id=$1 AND fixed AND due_date BETWEEN $2::date AND $3::date`, [userId, from, to])).map((r) => String(r.id)));
+  const now = new Date(Date.now() + 9 * 3600e3);
+  const today = now.toISOString().slice(0, 10);
+  const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  /** @type {Set<string>} */
+  const move = new Set();
+  for (const d of /** @type {any[]} */ (days)) {
+    const blocks = (d.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'free');
+    const tasks = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed && (d.date > today || b.start > nowMin)).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
+    const others = blocks.filter((/** @type {any} */ b) => b.kind !== 'task' && b.kind !== 'lunch');
+    /** @type {any[]} */
+    const kept = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && (b.completed || fixedIds.has(String(b.id)) || !(d.date > today || b.start > nowMin)));
+    for (const t of tasks) {
+      if (fixedIds.has(String(t.id))) continue;
+      const hit = (/** @type {any} */ x) => x.id !== t.id && x.start < t.end && x.end > t.start;
+      if (others.some(hit) || kept.some(hit)) move.add(String(t.id));
+      else kept.push(t);
+    }
+  }
+  if (!move.size) return 0;
+  await exec('UPDATE tasks SET start_time=NULL, updated_at=now() WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT fixed', [userId, [...move]]);
+  await autoPlaceTasks(userId, { from, to, ids: [...move], fromToday: true, noFix: true });
+  return move.size;
 }
 
 router.post('/auto-place', async (req, res) => {

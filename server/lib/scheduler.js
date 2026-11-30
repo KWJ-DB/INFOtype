@@ -57,7 +57,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[] }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
@@ -110,11 +110,29 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
    * Preferred, in order: not right next to homework of the same 학원 (`group`); with 관리형 periods, a period-long task
    * fills one whole period (from its start), and a short one goes into a period already begun before opening a fresh one.
    */
+  const focus = opts.focus ?? null;
+  /** how well focus goes over [start, start+len): the rated hours' average, 3 when none of them is rated */
+  const focusAt = (/** @type {number} */ start, /** @type {number} */ len) => {
+    if (!focus) return 3;
+    const hs = [];
+    for (let m = start; m < start + Math.max(len, 1); m += 60) { const v = focus[Math.floor(m / 60) % 24]; if (v != null) hs.push(v); }
+    return hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 3;
+  };
+  /** @param {{ slot: Interval, start: number, len: number }[]} pool  heavy work goes where focus goes best, light work where it goes worst (when it differs by half a point or more) */
+  const byFocus = (pool, /** @type {number} */ want) => {
+    if (!focus || pool.length < 2 || (want > 20 && want < 40)) return pool[0];
+    const heavy = want >= 40;
+    let best = pool[0];
+    for (const c of pool) if (heavy ? focusAt(c.start, c.len) > focusAt(best.start, best.len) : focusAt(c.start, c.len) < focusAt(best.start, best.len)) best = c;
+    return Math.abs(focusAt(best.start, best.len) - focusAt(pool[0].start, pool[0].len)) >= 0.5 ? best : pool[0];
+  };
   const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least, after = 0, /** @type {string | null} */ group = null) => {
     /** @type {{ slot: Interval, start: number, len: number }[]} */
     const cands = [];
     for (const slot of slots[date] ?? []) {
-      const pts = [slot[0], ...(opts.breaks?.[date] ? starts.filter((x) => x > slot[0] && x < slot[1]) : [])];
+      // where it may start: the gap's start, each 교시's start, and (to follow the focus hours) each full hour
+      const hours = focus ? Array.from({ length: 24 }, (_, h) => h * 60).filter((x) => x > slot[0] && x < slot[1]) : [];
+      const pts = [...new Set([slot[0], ...(opts.breaks?.[date] ? starts.filter((x) => x > slot[0] && x < slot[1]) : []), ...hours])].sort((a, b) => a - b);
       for (const p of pts) {
         let start = Math.ceil(Math.max(p, after) / step) * step;
         // 관리형: what fits in one period does not straddle a break (it starts after it instead); longer work runs through
@@ -139,7 +157,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
         ? [(c) => !atStart(c) && c.len === want && !near(c), (c) => !near(c), () => true]
         : [(c) => !near(c), () => true];
     let pick = null;
-    for (const t of tiers) { pick = cands.find(t); if (pick) break; }
+    for (const t of tiers) { const pool = cands.filter(t); if (pool.length) { pick = byFocus(pool, want); break; } }
     if (!pick) return null;
     const { slot, start, len } = pick;
     if (start > slot[0] + gap) {

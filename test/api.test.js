@@ -2599,6 +2599,19 @@ test('시간 고정 stays where it is on 다시 배치; 집중도 after a task i
   const h = (await c.get('/api/focus/hours')).data;
   assert.equal(h.count, 6);
 });
+test('겹친 할 일: two tasks on top of each other, the later one moves to free time (시간 고정 stays)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = addDays(todayKST(), 3);
+  const a = (await c.post('/api/tasks', { title: '겹침 A', due_date: day, start_time: '20:00', duration_minutes: 60, fixed: true })).data;
+  const b = (await c.post('/api/tasks', { title: '겹침 B', due_date: day, start_time: '20:30', duration_minutes: 30 })).data;
+  await c.post('/api/tasks/auto-place', { from: todayKST(), to: addDays(todayKST(), 6) });
+  const list = (await c.get('/api/tasks')).data;
+  const A = list.find((/** @type {any} */ t) => t.id === a.id), B = list.find((/** @type {any} */ t) => t.id === b.id);
+  assert.equal(String(A.start_time).slice(0, 5), '20:00');
+  const toMin = (/** @type {string} */ x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+  assert.ok(!B.start_time || B.due_date !== A.due_date || toMin(B.start_time) >= 21 * 60 || toMin(B.start_time) + 30 <= 20 * 60, `B at ${B.due_date} ${B.start_time}`);
+});
 test('face login on the kiosk iPad (no passkey there): its kiosk address lets the kiosk face sign in, a different face does not', async () => {
   const c = new Client(base);
   const userId = await c.login();

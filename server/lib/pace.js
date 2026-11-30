@@ -32,6 +32,12 @@ export async function learnPace(userId, taskId, kind, worked = 0) {
     // the coming copies of the same homework
     await exec(`UPDATE tasks SET duration_minutes=$6, updated_at=now() WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT DISTINCT FROM $3
         AND material_id IS NOT DISTINCT FROM $4::uuid AND NOT completed AND due_date > $5::date`, [userId, t.routine_id, t.routine_item, t.material_id, t.due_date, next]);
+    // a longer copy may now sit on the next plan: those move to free time (a shorter one just ends sooner)
+    if (next > planned) {
+      const { fixOverlaps } = await import('../routes/tasks.js');
+      const { addDays } = await import('./dates.js');
+      void fixOverlaps(userId, addDays(t.due_date, 1), addDays(t.due_date, 14)).catch(() => undefined);
+    }
     // and the routine, so the next ones are made with it
     const r = await one(`SELECT items, book_minutes, duration_minutes FROM task_routines WHERE id=$1 AND user_id=$2`, [t.routine_id, userId]);
     if (r) {

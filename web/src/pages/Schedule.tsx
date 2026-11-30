@@ -164,7 +164,7 @@ function WeekView() {
           <span className="small muted week-free">이 주 빈 시간 <b className="num" style={{ color: 'var(--blue)' }}>{durationLabel(freeTotal)}</b></span>
           <button className="btn btn-sm" onClick={() => setChangeOpen({ date: today >= from && today <= to ? today : from })}><CalendarPlus /> 바뀐 일정 추가</button>
           <button className="btn btn-sm" onClick={() => printScreen()} disabled={week.isLoading || !week.data}><Printer /> 인쇄</button>
-          <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 빈 시간에 넣기</button>
+          <button className="btn btn-sm btn-primary" onClick={autoPlace}><CalendarClock /> 다시 배정</button>
         </div>
       </div>
       <div className="between week-legend" style={{ flexWrap: 'wrap' }}>
