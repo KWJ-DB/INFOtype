@@ -192,6 +192,10 @@ export function App() {
         if (me) return;
       }
     } catch { /* storage off */ }
+    // the first open on this device: the app shows as soon as its data comes (requests carry the address's token),
+    // the sign-in happens alongside; only an unknown address turns into the old quick-scan page
+    setKioskToken(m[1]);
+    setStudentLink('in');
     void fetch('/api/auth/student-link', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: m[1] }) })
       .then(async (r) => {
         // only an unknown address is the old quick-scan link; a busy server or a hiccup keeps the app (its token signs requests in)
