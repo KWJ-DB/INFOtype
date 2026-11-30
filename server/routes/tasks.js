@@ -394,7 +394,7 @@ router.post('/postpone', async (req, res) => {
 /**
  * Put untimed open tasks into free time. Routine tasks (반복 숙제) only ever go on their own day.
  * @param {string} userId
- * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean, noFix?: boolean }} body
+ * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean, noFix?: boolean, fix?: boolean }} body
  */
 export async function autoPlaceTasks(userId, body) {
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
@@ -453,7 +453,7 @@ export async function autoPlaceTasks(userId, body) {
     params,
   );
   if (!tasks.length) {
-    const moved = body.noFix ? 0 : await fixOverlaps(userId, from, to).catch(() => 0);
+    const moved = body.noFix || !(body.replan || body.fix) ? 0 : await fixOverlaps(userId, from, to).catch(() => 0);
     return { placed: [], unplaced: [], remaining: {}, message: moved ? `겹친 할 일 ${moved}개를 빈 시간으로 옮겼어요.` : '시간을 정할 할 일이 없어요.' };
   }
   // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
@@ -576,7 +576,8 @@ export async function autoPlaceTasks(userId, body) {
   });
   clearBusy(userId);
   // nothing left on top of anything else (a time kept from before, a length learnt longer): moved to free time
-  if (!body.noFix) await fixOverlaps(userId, from, to).catch(() => undefined);
+  // only when asked (다시 배정, 빈 시간에 넣기): placing a new task never moves the others
+  if (!body.noFix && (body.replan || body.fix)) await fixOverlaps(userId, from, to).catch(() => undefined);
   const short = Object.keys(result.remaining).length;
   const split = new Set(result.placed.filter((p) => p.parts > 1).map((p) => p.id)).size;
   const tasksPlaced = new Set(result.placed.map((p) => p.id)).size;
@@ -586,6 +587,18 @@ export async function autoPlaceTasks(userId, body) {
       ? `${tasksPlaced}개 할 일을 빈 시간에 넣었어요.${split ? ` 긴 일 ${split}개는 여러 번으로 나눴어요.` : ''}${short ? ` ${short}개는 마감 전 빈 시간이 모자라 들어간 만큼만 넣고 남은 시간은 할 일로 남겨 뒀어요.` : ''}${result.unplaced.length ? ` ${result.unplaced.length}개는 마감 전 빈 시간이 없어요.` : ''}`
       : '빈 시간이 부족해 배치하지 못했어요.',
   };
+}
+
+/**
+ * Whether a timed task could be `len` minutes long where it is, without running into the next plan.
+ * @param {string} userId @param {{ id: string, due_date: string, start_time: string }} t @param {number} len
+ */
+export async function fitsAt(userId, t, len) {
+  const { days } = await busyForRange(userId, t.due_date, t.due_date, { external: false });
+  const [h, m] = String(t.start_time).split(':').map(Number);
+  const s = h * 60 + m, e = s + len;
+  const d = /** @type {any[]} */ (days)[0];
+  return !(d?.blocks ?? []).some((/** @type {any} */ b) => b.id !== t.id && b.start != null && b.end != null && !b.cancelled && b.kind !== 'free' && b.kind !== 'lunch' && b.start < e && b.end > s);
 }
 
 /**
@@ -623,7 +636,7 @@ export async function fixOverlaps(userId, from, to) {
 
 router.post('/auto-place', async (req, res) => {
   const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional(), replan: z.boolean().optional() }), req.body);
-  res.json(await autoPlaceTasks(req.session.userId, body));
+  res.json(await autoPlaceTasks(req.session.userId, { ...body, fix: !body.ids?.length }));
 });
 
 export default router;

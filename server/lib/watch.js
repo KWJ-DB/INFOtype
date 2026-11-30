@@ -45,6 +45,8 @@ export async function checkSlots(/** @type {string} */ userId, now = Date.now())
       AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id AND c.date=t.due_date AND c.start_time IS NOT DISTINCT FROM t.start_time AND c.result IN ('done','missed'))`,
   [userId, addDays(today, -1), today]);
   let missed = 0;
+  /** @type {{ id: string, to: string }[]} moved on to the next day: placed there once, now */
+  const movedOn = [];
   for (const t of tasks) {
     const s = slotOf(t, reset);
     if (now < s.end + GRACE * 60_000) continue;
@@ -68,8 +70,17 @@ export async function checkSlots(/** @type {string} */ userId, now = Date.now())
       // the X stays at that time; the task itself goes on to the next day's free time (단어 is caught up by its own pace)
       if (!t.vocab_book_id) {
         await record(userId, t, t.due_date, t.start_time, s.endHm, 'moved', '다음 날로');
-        await exec(`UPDATE tasks SET due_date=$2, start_time=NULL, notified_at=NULL, updated_at=now() WHERE id=$1 AND NOT completed`, [t.id, addDays(t.due_date > today ? t.due_date : today, 1)]);
+        const to = addDays(t.due_date > today ? t.due_date : today, 1);
+        await exec(`UPDATE tasks SET due_date=$2, start_time=NULL, notified_at=NULL, updated_at=now() WHERE id=$1 AND NOT completed`, [t.id, to]);
+        movedOn.push({ id: t.id, to });
       }
+    }
+  }
+  if (movedOn.length) {
+    const { autoPlaceTasks } = await import('../routes/tasks.js');
+    // on the day it moved to, not earlier
+    for (const day of [...new Set(movedOn.map((m) => m.to))]) {
+      await autoPlaceTasks(userId, { from: day, to: day, ids: movedOn.filter((m) => m.to === day).map((m) => m.id), fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'moved task placing failed'));
     }
   }
   // done after its time was missed: kept as late, the X stays
@@ -137,13 +148,16 @@ export async function watchUser(/** @type {string} */ userId, now = Date.now()) 
   const { clearBusy } = await import('../routes/schedule.js');
   clearBusy(userId);
   await checkSlots(userId, now);
-  // 관리형: a task without a time gets one by itself (nobody has to lay out the timetable)
-  const st = userSettings(await getUser(userId));
-  if (st.managed?.on !== false) {
-    const { autoPlaceTasks } = await import('../routes/tasks.js');
+  // nothing is laid out again by itself: only tasks still without a time (new ones, ones moved on) get one, the rest stays
+  // where it is (다시 배정 lays out everything)
+  {
+    const st = userSettings(await getUser(userId));
     const today = todayKST(Number(st.dayResetHour ?? 4));
-    const open = await one(`SELECT 1 FROM tasks WHERE user_id=$1 AND NOT completed AND NOT dropped AND NOT all_day AND start_time IS NULL AND due_date BETWEEN $2::date AND $2::date + 6 LIMIT 1`, [userId, today]);
-    if (open) await autoPlaceTasks(userId, { from: today, to: addDays(today, 6), fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'auto placing failed'));
+    const fresh = st.managed?.on === false ? [] : await many(`SELECT id FROM tasks WHERE user_id=$1 AND NOT completed AND NOT dropped AND NOT all_day AND start_time IS NULL AND due_date BETWEEN $2::date AND $2::date + 6`, [userId, today]);
+    if (fresh.length) {
+      const { autoPlaceTasks } = await import('../routes/tasks.js');
+      await autoPlaceTasks(userId, { from: today, to: addDays(today, 6), ids: fresh.map((r) => String(r.id)), fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'new task placing failed'));
+    }
   }
   clearBusy(userId);
   const { checkManaged, dailyReport } = await import('./managed.js');
