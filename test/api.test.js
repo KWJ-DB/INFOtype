@@ -2339,6 +2339,26 @@ test('학원 숙제 한눈에: 입력한 학원 숙제만, 학원 이름·범위
 });
 
 
+test('키오스크 학원 숙제: 수업이 일찍 끝나 자리에 돌아오면 끝나는 시간 전이라도 숙제 입력이 뜬다', async () => {
+  const c = new Client(base);
+  await c.login();
+  const now = new Date(Date.now() + 9 * 3600e3);
+  const weekday = now.getUTCDay();
+  const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const nm = now.getUTCHours() * 60 + now.getUTCMinutes();
+  if (nm < 5 || nm > 23 * 60 + 50) return; // too close to midnight to place a class around now
+  const academy = (await c.post('/api/recurring-events', { title: '일찍 끝난 학원', category: '학원', weekday, start_time: hh(Math.max(0, nm - 5)), end_time: hh(Math.min(1439, nm + 8)) })).data;
+  const book = (await c.post('/api/materials', { kind: 'book', title: '일찍반 교재', pages_total: 300 })).data;
+  const r = await c.post('/api/tasks/routines', { title: '일찍반', weekdays: [weekday], material_id: book.id });
+  assert.equal((await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.data.id })).status, 200);
+  await pool.query(`UPDATE academy_homework_links SET created_at = now() - interval '30 days' WHERE academy_event_id=$1`, [academy.id]);
+  const before = (await c.get('/api/kiosk/homework-due')).data;
+  assert.ok(!before.some((x) => x.material_id === book.id), 'class not over, not back yet');
+  await c.post('/api/kiosk/seat', { state: 'seated' });
+  const after = (await c.get('/api/kiosk/homework-due')).data;
+  assert.ok(after.some((x) => x.material_id === book.id), JSON.stringify(after));
+});
+
 test('학원 숙제: 수업이 시작된 회차는 이전 숙제가 남아 있어도 입력창이 뜨고, 다음 수업 전까지 열려 있다', async () => {
   const c = new Client(base);
   await c.login();

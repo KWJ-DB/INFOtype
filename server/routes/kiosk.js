@@ -187,12 +187,21 @@ router.get('/kiosk/homework-due', async (req, res) => {
   const nowRow = await one(`SELECT (now() AT TIME ZONE 'Asia/Seoul')::date::text AS today, to_char(now() AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS now, EXTRACT(DOW FROM now() AT TIME ZONE 'Asia/Seoul')::int AS dow`);
   if (!nowRow) return res.json([]);
   const out = [];
+  // the study day turns at 4 a.m.: just after midnight, last evening's class is still today's
+  const late = nowRow.now < '04:00';
+  const yesterday = new Date(Date.parse(`${nowRow.today}T12:00:00Z`) - 86400e3).toISOString().slice(0, 10);
   for (const m of mats) {
     const hw = await scanActions.homework(userId, m.id).catch(() => null);
-    if (!hw?.ask || hw.academy_date !== nowRow.today || !hw.prompt_key) continue;
-    // only once the class is over
-    const end = await one(`SELECT to_char(MAX(end_time::time), 'HH24:MI') AS e FROM recurring_events WHERE user_id=$1 AND category='학원' AND title=$2 AND weekday=$3`, [userId, hw.academy_name, nowRow.dow]).catch(() => null);
-    if (end?.e && end.e > nowRow.now) continue;
+    if (!hw?.ask || !hw.prompt_key || !(hw.academy_date === nowRow.today || (late && hw.academy_date === yesterday))) continue;
+    // once the class is over, or earlier when the student is already back at the desk (the class let out early)
+    if (hw.academy_date === nowRow.today) {
+      const end = await one(`SELECT to_char(MAX(end_time::time), 'HH24:MI') AS e FROM recurring_events WHERE user_id=$1 AND category='학원' AND title=$2 AND weekday=$3`, [userId, hw.academy_name, nowRow.dow]).catch(() => null);
+      if (end?.e && end.e > nowRow.now) {
+        const back = await one(`SELECT 1 FROM kiosk_seat WHERE user_id=$1 AND kind='seated' AND at > ((now() AT TIME ZONE 'Asia/Seoul')::date + $2::time) AT TIME ZONE 'Asia/Seoul'
+            AND id = (SELECT id FROM kiosk_seat WHERE user_id=$1 ORDER BY at DESC LIMIT 1)`, [userId, hw.academy_start_time ?? '23:59']).catch(() => null);
+        if (!back) continue;
+      }
+    }
     const from = Number(hw.series?.page_to ?? m.pages_done ?? 0) + 1;
     out.push({ material_id: m.id, title: m.title, academy: hw.academy_name, prompt_key: hw.prompt_key, from, total: m.pages_total ?? null, unit: m.progress_unit === 'round' ? '회' : '쪽' });
   }

@@ -410,6 +410,8 @@ export default function Kiosk() {
   }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
+  // back at the desk (a 학원 that let out early too): its homework is asked at once
+  useEffect(() => { if (seat === 'seated') { const t = setTimeout(() => void hwDue.refetch(), 1500); return () => clearTimeout(t); } }, [seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // a task whose time has begun and the student sits down late (or it began unseen): asked then whether to start,
   // with how late it is (a task without a book too)
   useEffect(() => {
