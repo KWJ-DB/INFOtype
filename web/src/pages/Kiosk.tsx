@@ -420,7 +420,9 @@ export default function Kiosk() {
   }, [seat, nowMin, currentTask?.id, sit.data, active.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const seatRef = useRef(seat);
   seatRef.current = seat;
-  const [back, setBack] = useState<{ id: string; away: number } | null>(null);
+  // a build for filming the screens only (VITE_DEMO): ?seated keeps the student there, ?back=N shows coming back
+  const demo = import.meta.env.VITE_DEMO === '1' ? new URLSearchParams(window.location.search) : null;
+  const [back, setBack] = useState<{ id: string; away: number } | null>(() => (demo?.get('back') ? { id: '00000000-0000-0000-0000-000000000000', away: Number(demo.get('back')) } : null));
   useEffect(() => {
     let stop = false;
     let last = Date.now();
@@ -471,6 +473,7 @@ export default function Kiosk() {
       };
       const tick = async () => {
         if (stop) return;
+        if (demo?.has('seated')) { me = Date.now(); sure = me; last = Date.now(); setMeAt(me); setAsleep(false); window.setTimeout(() => void tick(), 1000); return; }
         // another screen is open on the kiosk (a scan, chat, 단어, OMR, 준비물) and the student is using it: the seat
         // stays as it is and the screen stays on (the face camera may be busy or covered meanwhile)
         if (holdRef.current && Date.now() - touchRef.current < 10 * 60_000 && me && Date.now() - me < 15 * 60_000) {
@@ -924,7 +927,7 @@ export default function Kiosk() {
                         <button onClick={() => void packSupply(it)} disabled={it.skipped}>
                           <i className="kio-tick">{it.packed && !it.skipped ? <Check size={18} strokeWidth={3} /> : null}</i>
                           <b>{it.title}</b>
-                          <span>{it.skipped ? '안 챙김' : it.group === 'academy' ? (it.takeOut ? `지금 꺼내기${it.at ? ` · ${it.at}` : ''}` : `${it.at ?? ''} 가기 전 쉬는 시간에`) : (it.subject || '')}{!it.skipped && it.items?.length ? ` ${it.items.filter((x) => x.packed).length}/${it.items.length}` : ''}</span>
+                          <span>{it.skipped ? '안 챙김' : it.group === 'academy' ? (it.takeOut ? `지금 꺼내기${it.at ? ` · ${it.at}` : ''}` : it.at ? `${it.at} 가기 전 쉬는 시간에` : (it.academy || '')) : (it.subject || '')}{!it.skipped && it.items?.length ? ` ${it.items.filter((x) => x.packed).length}/${it.items.length}` : ''}</span>
                         </button>
                         <button className={`kio-skip${it.skipped ? ' is-on' : ''}`} onClick={() => void skipSupply(it)}>{it.skipped ? '챙길래요' : '안 챙겨요'}</button>
                       </div>
