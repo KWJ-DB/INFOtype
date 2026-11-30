@@ -307,37 +307,60 @@ function faceDevice(/** @type {import('express').Request} */ req) {
   if (!userId || !(Number(exp) > Date.now())) return null;
   return { userId };
 }
-/** Wrong faces on a device: three in a row and that device needs the passkey again. */
+/** Wrong faces on a device: three in a row and face sign-in rests for 15 minutes. */
 const faceLoginFails = new Map();
-// 얼굴로 로그인 is retired: sign-in is the passkey only
-const FACE_RETIRED = true;
+const FACE_REST_MS = 15 * 60_000;
+const faceResting = (/** @type {string} */ id) => { const f = faceLoginFails.get(id); if (!f) return false; if (Date.now() - f.at > FACE_REST_MS) { faceLoginFails.delete(id); return false; } return f.n >= FACE_TRIES; };
+const faceMissed = (/** @type {string} */ id) => { const f = faceLoginFails.get(id); faceLoginFails.set(id, { n: (f && Date.now() - f.at < FACE_REST_MS ? f.n : 0) + 1, at: Date.now() }); };
+/**
+ * 얼굴로 로그인 works on a device that is already known: one signed in with the passkey before (its cookie), or the
+ * kiosk iPad (its kiosk address, kept on it). A device with no passcode cannot keep a passkey, so the face is its sign-in.
+ */
+async function faceDeviceOf(/** @type {import('express').Request} */ req) {
+  const d = faceDevice(req);
+  if (d) return d;
+  const t = req.get('x-kiosk-token');
+  if (!t || !/^[A-Za-z0-9_-]{20,80}$/.test(t)) return null;
+  const { kioskHash } = await import('./kiosk.js');
+  const row = await one('SELECT user_id FROM kiosk_devices WHERE token_hash=$1', [kioskHash(t)]);
+  return row ? { userId: String(row.user_id) } : null;
+}
+/** The faces to sign in with: the registered one and the kiosk's. */
+async function signInFaces(/** @type {string} */ userId) {
+  const mine = await myFace(userId);
+  const k = await one('SELECT descriptors FROM face_profiles WHERE user_id=$1', [userId]).catch(() => null);
+  const kiosk = Array.isArray(k?.descriptors) ? /** @type {number[][]} */ (k.descriptors).filter((d) => Array.isArray(d) && d.length === 128) : [];
+  return [...mine, ...kiosk];
+}
+/** Signing in by face: the two clearest looks close to the kept faces, and live (each look a little different). */
+function faceSignInMatch(/** @type {number[][]} */ kept, /** @type {number[][]} */ samples) {
+  const nearest = samples.map((s) => Math.min(...kept.map((m) => faceDistance(s, m))));
+  const live = samples.every((s, i) => samples.every((t, j) => i === j || faceDistance(s, t) > 0.003)) && nearest.every((d) => d > 1e-4);
+  const best = [...nearest].sort((a, b) => a - b).slice(0, 2);
+  const mean = best.reduce((a, d) => a + d, 0) / best.length;
+  return { ok: live && best.every((d) => d < 0.46) && mean < 0.43, nearest };
+}
 router.get('/face-login', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  if (FACE_RETIRED) return res.json({ available: false });
-  const d = faceDevice(req);
-  if (!d || (faceLoginFails.get(d.userId) ?? 0) >= FACE_TRIES) return res.json({ available: false });
-  const row = await one('SELECT face_descriptor IS NOT NULL AS has FROM users WHERE id=$1', [d.userId]);
-  res.json({ available: Boolean(row?.has) });
+  const d = await faceDeviceOf(req);
+  if (!d || faceResting(d.userId)) return res.json({ available: false });
+  res.json({ available: (await signInFaces(d.userId)).length > 0 });
 });
 router.post('/face-login', authLimiter, async (req, res) => {
-  if (FACE_RETIRED) throw unauthorized('패스키로 로그인해 주세요.');
-  const d = faceDevice(req);
-  if (!d) throw unauthorized('이 기기에서는 패스키로 먼저 로그인해 주세요.');
-  if ((faceLoginFails.get(d.userId) ?? 0) >= FACE_TRIES) throw unauthorized('패스키로 로그인해 주세요.');
-  const mine = await myFace(d.userId);
-  if (!mine.length) throw unauthorized('등록된 얼굴이 없어요.');
+  const d = await faceDeviceOf(req);
+  if (!d) throw unauthorized('이 기기에서는 얼굴로 로그인할 수 없어요.');
+  if (faceResting(d.userId)) throw unauthorized('15분 뒤에 다시 해 주세요.');
+  const kept = await signInFaces(d.userId);
+  if (!kept.length) throw unauthorized('등록된 얼굴이 없어요.');
   const samples = parse(z.object({ samples: zFace }), req.body).samples;
-  const m = faceMatch(mine, samples);
-  if (!m.ok) {
-    faceLoginFails.set(d.userId, (faceLoginFails.get(d.userId) ?? 0) + 1);
-    throw unauthorized('등록된 얼굴과 달라요.');
-  }
+  const m = faceSignInMatch(kept, samples);
+  if (!m.ok) { faceMissed(d.userId); throw unauthorized('등록된 얼굴과 달라요.'); }
   faceLoginFails.delete(d.userId);
   const user = await getUser(d.userId);
   if (!user) throw unauthorized('계정을 찾지 못했어요.');
   const csrfToken = await signIn(req, d.userId, true, 'face');
   req.session.freshVia = 'face';
-  void learnFace(d.userId, mine, samples, m.nearest).catch(() => undefined);
+  setFaceDevice(res, d.userId);
   res.json({ ok: true, csrfToken, name: user.display_name || '', avatar: user.avatar_data || null });
 });
 
@@ -593,17 +616,21 @@ export async function faceProof(/** @type {import('express').Request} */ req) {
 }
 
 passkeyAccountRoutes.post('/auth/face-renew', faceLimiter, async (req, res) => {
-  const fresh = (req.session.via === 'passkey' || req.session.via === 'face') && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS;
-  if (!fresh || (req.session.faceFails ?? 0) >= FACE_TRIES) throw new HttpError(401, '키체인 확인이 필요해요.', { code: 'KEYCHAIN_REQUIRED' });
-  const mine = await myFace(req.session.userId);
+  // signed in by face (a device without a passkey): the face is its check for saving, at any time
+  const byFace = req.session.via === 'face';
+  const fresh = byFace || (req.session.via === 'passkey' && req.session.loginAt && Date.now() - Number(req.session.loginAt) < FACE_LOGIN_MS);
+  if (byFace && faceResting(req.session.userId)) throw new HttpError(401, '15분 뒤에 다시 해 주세요.', { code: 'FACE_MISMATCH' });
+  if (!fresh || (!byFace && (req.session.faceFails ?? 0) >= FACE_TRIES)) throw new HttpError(401, '키체인 확인이 필요해요.', { code: 'KEYCHAIN_REQUIRED' });
+  const mine = byFace ? await signInFaces(req.session.userId) : await myFace(req.session.userId);
   if (!mine.length) throw new HttpError(401, '얼굴이 등록되어 있지 않아요.', { code: 'FACE_NOT_ENROLLED' });
   const samples = parse(z.object({ samples: zFace }), req.body).samples;
-  const fm = faceMatch(mine, samples);
+  const fm = byFace ? { ...faceSignInMatch(mine, samples) } : faceMatch(mine, samples);
   if (!fm.ok) {
-    req.session.faceFails = (req.session.faceFails ?? 0) + 1;
+    if (byFace) faceMissed(req.session.userId); else req.session.faceFails = (req.session.faceFails ?? 0) + 1;
     throw new HttpError(401, '등록된 얼굴과 달라요.', { code: 'FACE_MISMATCH' });
   }
-  void learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
+  if (byFace) faceLoginFails.delete(req.session.userId);
+  else void learnFace(req.session.userId, mine, samples, fm.nearest).catch(() => undefined);
   req.session.faceFails = 0;
   req.session.verifiedAt = req.session.freshAt = Date.now();
   req.session.freshVia = 'face';

@@ -52,10 +52,12 @@ try {
 } catch { /* storage off */ }
 /** The 학생 app's own address token, used the same way (saves without the passkey) on its device. */
 export const saveStudentToken = (t: string) => { try { localStorage.setItem('infotype.student-token', t); } catch { /* storage off */ } };
+const faceSessionOn = () => { try { return localStorage.getItem('infotype.face-session') === '1'; } catch { return false; } };
 let primed: { options: AuthOptions; at: number } | null = null;
 let priming: Promise<void> | null = null;
 const PRIME_MS = 4 * 60_000;
 export function primePasskey() {
+  if (faceSessionOn()) return;
   if (isNativeApp || qrSession() || priming) return;
   if (primed && Date.now() - primed.at < PRIME_MS) return;
   priming = api<AuthOptions>('/api/auth/step-up/options', { method: 'POST', body: {}, stepUp: false })
@@ -80,7 +82,15 @@ export function verifyPasskey() {
       await api('/api/auth/native-step-up-exchange', { method: 'POST', body: { ticket: returnTicket }, stepUp: false });
       return;
     }
-    // Sensitive saves always use the device passkey. No intermittent camera/face checks.
+    // a device signed in by face (no passkey on it, like an iPad without a passcode): the face confirms the save
+    if (faceSessionOn()) {
+      const { captureFace } = await import('./faceCheck');
+      const samples = await captureFace();
+      await api('/api/auth/face-renew', { method: 'POST', body: { samples }, stepUp: false });
+      verifiedAt = Date.now();
+      return;
+    }
+    // Sensitive saves always use the device passkey.
     const options = ready ?? await api<AuthOptions>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
     await api('/api/auth/step-up/verify', { method: 'POST', body: { response } });
@@ -99,7 +109,9 @@ export function passkeyFailure(error: unknown, action = '저장하지') {
   const inApp = /KAKAOTALK|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent);
   if (name === 'NotAllowedError' && inApp) return '카카오톡 안의 브라우저에서는 저장할 수 없어요. ⋯ 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.';
   if (name === 'NotAllowedError') return `패스키 창이 닫혀서 ${action} 않았어요. 한 번 더 눌러 주세요.`;
+  if (name === 'FaceCancelled') return `취소해서 ${action} 않았어요.`;
   if (error instanceof ApiError && error.message) return error.message;
+  if (faceSessionOn() && error instanceof Error && error.message) return error.message;
   return `패스키로 확인하지 못해서 ${action} 않았어요. 한 번 더 눌러 주세요.`;
 }
 

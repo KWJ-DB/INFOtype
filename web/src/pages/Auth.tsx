@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import qrcode from 'qrcode-generator';
-import { Fingerprint, Info, KeyRound } from 'lucide-react';
-import { get, markQrSession, post, setCsrf } from '../lib/api';
+import { Fingerprint, Info, KeyRound, ScanFace } from 'lucide-react';
+import { get, markQrSession, post, readKioskToken, setCsrf } from '../lib/api';
 import { Field, useToast } from '../components/ui';
 import { DateInput } from '../components/DateTimeInput';
 
@@ -99,6 +99,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
       const response = await startAuthentication({ optionsJSON: options });
       const result = await post<{ csrfToken: string; name?: string; avatar?: string | null }>('/api/auth/passkey/verify', { response });
       setCsrf(result.csrfToken);
+      try { localStorage.removeItem('infotype.face-session'); } catch { /* storage off */ }
       if (nativeHandoff) {
         // Server-side 302 lets ASWebAuthenticationSession intercept the registered app scheme.
         window.location.assign('/api/auth/app-ticket-redirect');
@@ -176,6 +177,7 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
                 {busy && <span className="key-pulse" />}
                 <Fingerprint /> {busy ? '기기에서 확인하는 중…' : hasNativeAuthBridge() ? '앱에서 패스키로 로그인' : '패스키로 로그인'}
               </button>
+              <FaceLogin onSignedIn={onSignedIn} />
               <QrLogin onSignedIn={onSignedIn} />
             </>
           ) : (
@@ -184,6 +186,43 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
         </div>
       </section>
     </div>
+  );
+}
+
+/** 얼굴로 로그인: on a device already known (the kiosk iPad, or one signed in with the passkey before). */
+function FaceLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avatar?: string | null) => Promise<void> }) {
+  const toast = useToast();
+  const btn = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false);
+  const headers = (): Record<string, string> => { const t = readKioskToken(); return t ? { 'x-kiosk-token': t } : {}; };
+  const { data } = useQuery({
+    queryKey: ['face-login'],
+    queryFn: () => fetch('/api/auth/face-login', { headers: headers(), credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json() as Promise<{ available: boolean }>),
+    staleTime: 0,
+  });
+  if (!data?.available) return null;
+  async function go() {
+    setBusy(true);
+    try {
+      const { captureFace, setFaceSession } = await import('../lib/faceCheck');
+      const samples = await captureFace();
+      const csrf = (await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json())) as { csrfToken: string };
+      const r = await fetch('/api/auth/face-login', { method: 'POST', credentials: 'same-origin', headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf.csrfToken }, body: JSON.stringify({ samples }) });
+      const d = (await r.json().catch(() => ({}))) as { csrfToken?: string; name?: string; avatar?: string | null; error?: string };
+      if (!r.ok || !d.csrfToken) throw new Error(d.error || '얼굴로 로그인하지 못했어요.');
+      setCsrf(d.csrfToken);
+      setFaceSession(true);
+      await onSignedIn(originOf(btn.current), d.name, d.avatar);
+    } catch (error) {
+      if ((error as Error).name !== 'FaceCancelled') toast((error as Error).message || '얼굴로 로그인하지 못했어요.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button ref={btn} type="button" className="btn btn-lg btn-block" onClick={() => void go()} disabled={busy}>
+      <ScanFace /> {busy ? '확인하는 중…' : '얼굴로 로그인'}
+    </button>
   );
 }
 

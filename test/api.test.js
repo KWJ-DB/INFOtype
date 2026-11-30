@@ -2578,6 +2578,29 @@ test('face login: only on a device that signed in with the passkey (a forged mar
   const mine = Array.from({ length: 128 }, (_, i) => Math.sin(i) * 0.1);
   assert.equal((await c.post('/api/auth/face-login', { samples: [mine, mine.map((v) => v + 0.01)] })).status, 401);
 });
+test('face login on the kiosk iPad (no passkey there): its kiosk address lets the kiosk face sign in, a different face does not', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const { token } = (await c.post('/api/kiosk/pair', {})).data;
+  const mine = Array.from({ length: 128 }, (_, i) => Math.sin(i) * 0.1);
+  await pool.query(`INSERT INTO face_profiles(user_id, descriptors) VALUES($1,$2::jsonb) ON CONFLICT (user_id) DO UPDATE SET descriptors=EXCLUDED.descriptors`, [userId, JSON.stringify([mine, mine.map((v) => v + 0.002)])]);
+  const ipad = new Client(base);
+  ipad.csrf = (await ipad.get('/api/auth/csrf')).data.csrfToken;
+  assert.equal((await ipad.get('/api/auth/face-login')).data.available, false, 'an unknown device');
+  const h = { 'x-kiosk-token': token };
+  assert.equal((await ipad.request('GET', '/api/auth/face-login', undefined, h)).data.available, true);
+  const other = mine.map((v, i) => v + (i % 2 ? 0.08 : -0.08));
+  assert.equal((await ipad.request('POST', '/api/auth/face-login', { samples: [other, other.map((v) => v + 0.01)] }, h)).status, 401);
+  const res = await fetch(`${base}/api/auth/face-login`, { method: 'POST', headers: { ...h, cookie: ipad.cookie, 'x-csrf-token': ipad.csrf, 'content-type': 'application/json' }, body: JSON.stringify({ samples: [mine.map((v) => v + 0.01), mine.map((v) => v - 0.01)] }) });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const cookie = res.headers.getSetCookie().map((x) => x.split(';')[0]).join('; ');
+  const me = await fetch(`${base}/api/me`, { headers: { cookie } });
+  assert.equal(me.status, 200);
+  // a save right after signing in goes through (the face was the check)
+  const t = await fetch(`${base}/api/tasks`, { method: 'POST', headers: { cookie, 'x-csrf-token': body.csrfToken, 'content-type': 'application/json' }, body: JSON.stringify({ title: '얼굴 로그인 저장', due_date: todayKST() }) });
+  assert.ok(t.status < 300, String(t.status));
+});
 test('face: registering and matching (numbers only), a different face does not pass', async () => {
   const c = new Client(base);
   await c.login();
