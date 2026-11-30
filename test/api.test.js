@@ -2578,6 +2578,27 @@ test('face login: only on a device that signed in with the passkey (a forged mar
   const mine = Array.from({ length: 128 }, (_, i) => Math.sin(i) * 0.1);
   assert.equal((await c.post('/api/auth/face-login', { samples: [mine, mine.map((v) => v + 0.01)] })).status, 401);
 });
+test('시간 고정 stays where it is on 다시 배치; 집중도 after a task is kept by the hour', async () => {
+  const c = new Client(base);
+  await c.login();
+  const day = addDays(todayKST(), 2);
+  const fixed = (await c.post('/api/tasks', { title: '고정 영단어', due_date: day, start_time: '07:10', duration_minutes: 20, fixed: true })).data;
+  assert.equal(fixed.fixed, true);
+  const loose = (await c.post('/api/tasks', { title: '고정 아님', due_date: day, start_time: '07:40', duration_minutes: 20 })).data;
+  assert.equal(loose.fixed, false);
+  await c.post('/api/tasks/auto-place', { from: todayKST(), to: addDays(todayKST(), 6), replan: true });
+  const list = (await c.get('/api/tasks')).data;
+  const f = list.find((/** @type {any} */ t) => t.id === fixed.id);
+  assert.equal(String(f.start_time).slice(0, 5), '07:10');
+  // the time taken away: no longer fixed
+  const un = (await c.patch(`/api/tasks/${fixed.id}`, { start_time: null })).data;
+  assert.equal(un.fixed, false);
+  const r = await c.post('/api/focus', { task_id: loose.id, rating: 4 });
+  assert.equal(r.status, 200);
+  for (let i = 0; i < 5; i++) await c.post('/api/focus', { title: '공부', started_at: new Date(Date.now() - 50 * 60000).toISOString(), rating: i % 2 ? 5 : 4 });
+  const h = (await c.get('/api/focus/hours')).data;
+  assert.equal(h.count, 6);
+});
 test('face login on the kiosk iPad (no passkey there): its kiosk address lets the kiosk face sign in, a different face does not', async () => {
   const c = new Client(base);
   const userId = await c.login();

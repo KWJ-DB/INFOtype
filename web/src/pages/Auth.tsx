@@ -88,6 +88,8 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   // turn the attempt down quietly, and the button is there as before.
   useEffect(() => {
     if (nativeHandoff || hasNativeAuthBridge() || !status || mode !== 'login' || needsPasskey || !supported || autoLoginStarted.current) return;
+    // a device that signs in by face (the kiosk iPad) is never asked for the passkey by itself
+    if (readKioskToken() || (() => { try { return localStorage.getItem('infotype.face-session') === '1'; } catch { return false; } })()) return;
     autoLoginStarted.current = true;
     void login(true);
   }, [status, nativeHandoff, mode, needsPasskey, supported]);

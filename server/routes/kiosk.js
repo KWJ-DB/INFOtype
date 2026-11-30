@@ -277,4 +277,32 @@ export async function endDueSittings(/** @type {string} */ userId, now = Date.no
   return now >= due ? endSitting(userId, now) : 0;
 }
 
+/** 집중도 at a task's end (or a book's sitting): 1–5, with when it ran, to find the hours focus goes best. */
+router.post('/focus', async (req, res) => {
+  const b = parse(z.object({ task_id: z.string().uuid().nullish(), title: zText(200).optional(), started_at: z.string().max(40).nullish(), minutes: z.number().int().min(1).max(600).nullish(), rating: z.number().int().min(1).max(5) }), req.body);
+  const userId = req.session.userId;
+  let started = b.started_at && !Number.isNaN(Date.parse(b.started_at)) ? new Date(b.started_at) : null;
+  let title = b.title ?? '';
+  if (b.task_id) {
+    const t = await one(`SELECT title, duration_minutes, (due_date::text || ' ' || start_time) AS at FROM tasks WHERE id=$1 AND user_id=$2`, [b.task_id, userId]);
+    if (t) {
+      title ||= t.title;
+      if (!started && t.at && /\d{2}:\d{2}/.test(String(t.at))) {
+        const at = new Date(`${String(t.at).slice(0, 16).replace(' ', 'T')}:00+09:00`);
+        if (at.getTime() < Date.now()) started = at;
+      }
+      if (!started) started = new Date(Date.now() - Number(t.duration_minutes || 30) * 60000);
+    }
+  }
+  if (!started) started = new Date(Date.now() - (b.minutes ?? 30) * 60000);
+  // never longer than five hours back
+  if (Date.now() - started.getTime() > 5 * 3600e3) started = new Date(Date.now() - (b.minutes ?? 60) * 60000);
+  await exec('INSERT INTO task_focus(user_id, task_id, title, started_at, rating) VALUES($1,$2,$3,$4,$5)', [userId, b.task_id ?? null, title, started.toISOString(), b.rating]);
+  res.json({ ok: true });
+});
+router.get('/focus/hours', async (req, res) => {
+  const { focusHours } = await import('../lib/focusHours.js');
+  res.json(await focusHours(req.session.userId));
+});
+
 export default router;

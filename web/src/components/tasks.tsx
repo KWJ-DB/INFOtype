@@ -1,10 +1,11 @@
+import { askFocus } from './FocusAsk';
 import { parseQuick } from '../lib/quickparse';
 import { useRef, useState, type FormEvent, type PointerEvent as RPointerEvent } from 'react';
 import { isTouch } from '../lib/device';
 import { createPortal } from 'react-dom';
 import { useSheetDrag } from '../lib/gestures';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Play, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, Flag, Link2, ListChecks, Pin, Play, Plus, Repeat, RotateCcw, Trash2, X } from 'lucide-react';
 import { del, get, patch, post } from '../lib/api';
 import { addDays, dayClosed, diffDays, durationLabel, shortDate, todayKST, nowMinutesKST } from '../lib/format';
 import type { Recurrence, Task } from '../lib/types';
@@ -31,7 +32,7 @@ export function useToggleTask() {
     try {
       const r = await patch<Task>(`/api/tasks/${b.id}`, { completed: !b.completed });
       await invalidate();
-      if (!b.completed) publishAnimation(r.title, 'done');
+      if (!b.completed) { publishAnimation(r.title, 'done'); askFocus({ taskId: b.id, title: r.title }); }
     } catch (e) {
       toast((e as Error).message || '바꾸지 못했어요.');
     }
@@ -94,6 +95,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       await invalidate();
       if (!done) {
         publishAnimation(r.title, 'done');
+        askFocus({ taskId: task.id, title: r.title });
         toast(r.next ? `완료! 다음은 ${shortDate(r.next.due_date)}에 다시 나와요.` : '완료했어요.', 'ok', {
           label: '되돌리기',
           run: async () => {
@@ -225,7 +227,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           {showDate && !overdue && <span>{shortDate(task.due_date)}</span>}
           {task.start_time && (
             <span className="row" style={{ gap: 4 }}>
-              <Clock size={12} />
+              {task.fixed ? <Pin size={12} aria-label="시간 고정" /> : <Clock size={12} />}
               {task.start_time}
             </span>
           )}
@@ -365,6 +367,7 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
       recurrence: d.recurrence ?? null,
       subtasks: (d.subtasks ?? []).filter((s) => s.title.trim()),
       all_day: Boolean(d.all_day),
+      fixed: Boolean(d.fixed && d.start_time && !d.all_day),
       after_ids: d.after_ids ?? [],
     };
     if (body.all_day) body.start_time = null;
@@ -486,6 +489,11 @@ export function TaskDialog({ task, preset, onClose }: { task?: Task | null; pres
             <TimeInput className="input" value={d.start_time ?? ''} onChange={(e) => set('start_time', e.target.value || null)} />
           </Field>
         </div>
+        {d.start_time ? (
+          <label className="check">
+            <input type="checkbox" checked={Boolean(d.fixed)} onChange={(e) => set('fixed', e.target.checked)} /> 시간 고정
+          </label>
+        ) : null}
         </>
         )}
         <OrderPicker task={task ?? null} value={d.after_ids ?? []} onChange={(v) => set('after_ids', v)} date={d.due_date ?? todayKST()} />

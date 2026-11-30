@@ -4693,3 +4693,13 @@ html body .kio-pick .kio-supply-row > .kio-skip { width: auto !important; flex: 
 html body .kio-pick .kio-supply-items { justify-content: flex-start; text-align: left; }
 html body .kio-pick__card > .kio-pop__time { justify-self: center; width: auto; }
 
+
+/* 집중도 at a task's end: five choices on one line */
+.focus-ask { z-index: 1200; }
+.focus-ask__row { display: flex; gap: 10px; width: 100%; justify-content: center; }
+.focus-ask__b { flex: 1 1 0; min-width: 0; max-width: 132px; display: grid; justify-items: center; gap: 10px; padding: 16px 6px 14px; border: 0; border-radius: 18px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .15s ease, transform .15s ease; }
+.focus-ask__b:active { transform: scale(.96); background: rgba(255, 255, 255, .2); }
+.focus-ask__dots { display: flex; gap: 4px; }
+.focus-ask__dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, .22); }
+.focus-ask__dots i.on { background: #4f8cff; }
+@media (max-width: 520px) { .focus-ask__row { gap: 6px; } .focus-ask__b { font-size: 13px; padding: 12px 2px; border-radius: 14px; } }

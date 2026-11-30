@@ -1,3 +1,4 @@
+import { askFocus } from '../components/FocusAsk';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Eye, Maximize, MessageCircle, Minimize, Play, X } from 'lucide-react';
@@ -168,9 +169,10 @@ export default function Kiosk() {
     return () => clearTimeout(t);
   }, [pop]);
 
-  async function done(b: Block) {
+  async function done(b: Block, startedAt?: string | null) {
     if (await run(() => patch(`/api/tasks/${b.id}`, { completed: true }), '완료')) {
       setPop(null);
+      askFocus({ taskId: b.id, title: b.title, startedAt: startedAt ?? null });
       void qc.invalidateQueries({ queryKey: ['week'] });
       void qc.invalidateQueries({ queryKey: ['tasks'] });
       void qc.invalidateQueries({ queryKey: ['task-checks'] });
@@ -213,7 +215,7 @@ export default function Kiosk() {
     void qc.invalidateQueries({ queryKey: ['managed-day'] });
     if (complete && s?.task_id) {
       const b = blocks.find((x) => x.kind === 'task' && x.id === s.task_id);
-      if (b) await done(b);
+      if (b) await done(b, s.started_at);
     }
   }
   // a book's sitting (scanned with the front camera), the same as anywhere on the site
@@ -351,6 +353,7 @@ export default function Kiosk() {
     const body = pageTo != null ? { page_to: pageTo } : { done: true };
     if (await run(() => post(`/api/materials/sessions/${a.id}/finish`, body), '기록했어요.')) {
       setPageAsk(null);
+      askFocus({ taskId: (a as { task_id?: string | null }).task_id ?? null, title: a.title, startedAt: a.started_at, minutes: activeSec != null ? activeSec / 60 : null });
       void active.refetch();
       void qc.invalidateQueries({ queryKey: ['managed-day'] });
       void qc.invalidateQueries({ queryKey: ['week'] });

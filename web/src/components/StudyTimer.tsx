@@ -1,3 +1,4 @@
+import { askFocus } from './FocusAsk';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play } from 'lucide-react';
@@ -45,6 +46,7 @@ export function StudyTimerBar() {
       // handed in as a scan would: the to-do is done and every device shows it
       if (t.taskId) await patch(`/api/tasks/${t.taskId}`, { completed: true }).catch(() => undefined);
       publishAnimation(t.title || t.subject || '공부', t.taskId ? 'done' : 'submit');
+      askFocus({ taskId: t.taskId ?? null, title: t.title || t.subject || '공부', startedAt: new Date(end - spent).toISOString(), minutes: spent / 60000 });
       for (const k of ['study', 'dashboard', 'planner', 'tasks']) void qc.invalidateQueries({ queryKey: [k] });
     }
   };

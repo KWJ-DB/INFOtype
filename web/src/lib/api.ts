@@ -66,7 +66,9 @@ export function primePasskey() {
     .finally(() => { priming = null; });
 }
 /** Ask for the keychain (passkey) check once, even if several saves ask at the same time. */
-export function verifyPasskey() {
+export function verifyPasskey(): Promise<void> {
+  // signed in by face: the keychain is never opened on this device
+  if (faceSessionOn()) return Promise.resolve();
   // taken synchronously, before any await, so the prompt opens inside the tap
   const ready = primed && Date.now() - primed.at < PRIME_MS ? primed.options : null;
   if (ready) primed = null;
@@ -83,12 +85,6 @@ export function verifyPasskey() {
       return;
     }
     // a device signed in by face (no passkey on it, like an iPad without a passcode): the face confirms the save
-    if (faceSessionOn()) {
-      const { faceRun } = await import('./faceCheck');
-      await faceRun((samples) => api('/api/auth/face-renew', { method: 'POST', body: { samples }, stepUp: false }));
-      verifiedAt = Date.now();
-      return;
-    }
     // Sensitive saves always use the device passkey.
     const options = ready ?? await api<AuthOptions>('/api/auth/step-up/options', { method: 'POST', body: {} });
     const response = await startAuthentication({ optionsJSON: options });
@@ -140,7 +136,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
   // a save known to need the check, with no check in the last minutes: ask now, on the tap, not after a round trip
   if (method !== 'GET' && !retried && opts.stepUp !== false && !isNativeApp && !qrSession()
-    && !kioskToken && guarded.has(patternOf(method, path)) && Date.now() - verifiedAt > 9 * 60_000) {
+    && !kioskToken && !faceSessionOn() && guarded.has(patternOf(method, path)) && Date.now() - verifiedAt > 9 * 60_000) {
     try { await verifyPasskey(); } catch (error) { throw new ApiError(403, passkeyFailure(error), 'PASSKEY_REQUIRED'); }
   }
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -185,6 +181,8 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
       await refreshCsrf();
     }
     if (res.status === 403 && (code === 'PASSKEY_REQUIRED' || code === 'KEYCHAIN_REQUIRED') && !retried && opts.stepUp !== false) {
+      // signed in by face: no keychain is ever asked on this device (the few passkey-only steps just say so)
+      if (faceSessionOn()) throw new ApiError(403, '이건 패스키가 있는 기기에서 해 주세요.', code);
       if (code === 'PASSKEY_REQUIRED') {
         remember(patternOf(method, path));
       }

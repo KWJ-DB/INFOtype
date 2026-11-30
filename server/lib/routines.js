@@ -57,8 +57,8 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
           if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND (due_date=$3 OR deadline=$3) AND material_id IS NOT DISTINCT FROM $4::uuid AND routine_item IS NOT DISTINCT FROM $5', [userId, r.id, date, b?.id ?? null, item?.id ?? null])) continue;
           const id = uuid();
           await exec(
-            `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,routine_item,created_at,updated_at)
-             VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,$11,now(),now())`,
+            `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,routine_item,fixed,created_at,updated_at)
+             VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,$11,$10::text IS NOT NULL,now(),now())`,
             [id, userId, b ? `${r.title} · ${b.title}` : item ? `${r.title} · ${item.title}` : r.title, date, item ? Number(item.minutes) || routineMinutes(r, wd) : routineMinutes(r, wd, b?.id), r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null, parts.length > 1 ? null : routineStart(r, wd), item?.id ?? null],
           );
           made.push(id);

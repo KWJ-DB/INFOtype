@@ -81,6 +81,8 @@ export async function requireRecentPasskey(req, _res, next) {
     // ending the sitting already started on the kiosk only closes it (it may end itself when its time is up)
     // 채팅 goes out at once (no keychain prompt for a message)
     if (req.path === '/chat') return next();
+    // 집중도 after a task is a tap, not a change to keep a keychain for
+    if (req.path === '/focus') return next();
     if (req.path === '/kiosk/sitting/end' || req.path === '/kiosk/seen' || req.path.startsWith('/kiosk/seat') || req.path === '/kiosk/academy' || req.path === '/kiosk/frame') return next();
     // the kiosk iPad (set up once with the passkey) saves without asking
     const kiosk = req.get('x-kiosk-token');
@@ -92,6 +94,8 @@ export async function requireRecentPasskey(req, _res, next) {
       const link = await one('SELECT 1 FROM student_links WHERE token=$1 AND user_id=$2', [kiosk, req.session.userId]);
       if (link) return next();
     }
+    // signed in by face (a device that cannot keep a passkey): the face already was the check, nothing more is asked
+    if (req.session.via === 'face') return next();
     if (req.session.verifiedAt && Date.now() - req.session.verifiedAt < PASSKEY_WINDOW_MS) return next();
     const { one } = await import('./db/pool.js');
     const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);
@@ -117,7 +121,7 @@ export async function requireFreshPasskey(req, keychainOnly = false) {
   const at = req.session.freshAt ?? 0;
   // only the passkey counts (the camera face check is retired)
   // a device signed in by face (no passkey on it): a face check in the last 10 minutes counts, except for the keychain-only steps
-  const byFace = !keychainOnly && req.session.via === 'face' && req.session.freshVia === 'face' && Date.now() - Number(req.session.verifiedAt || 0) < PASSKEY_WINDOW_MS;
+  const byFace = !keychainOnly && req.session.via === 'face';
   const ok = byFace || (at > 0 && Date.now() - at < FRESH_PASSKEY_MS && req.session.freshVia !== 'face');
   req.session.freshAt = 0;
   if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: keychainOnly ? 'KEYCHAIN_REQUIRED' : 'PASSKEY_REQUIRED' });

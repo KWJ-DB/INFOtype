@@ -65,6 +65,7 @@ export interface Task {
   id: string;
   /** Takes the whole day: shown on the day, never placed into free time. */
   all_day?: boolean;
+  fixed?: boolean;
   title: string;
   description: string;
   due_date: string;

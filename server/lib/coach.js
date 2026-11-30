@@ -85,9 +85,14 @@ export async function advice(userId, mode = 'night') {
   const t = tomorrowTasks[0];
   if (t && t.m > Math.max(avg, 60) * 1.2) out.push({ kind: 'plan', text: `내일 할 일이 ${j(words(t.m), '으로')} 많아요. 짧은 것부터 끝내요.` });
 
+  // 집중도 (asked at each task's end): the hours it goes best and worst
+  const { focusHours } = await import('./focusHours.js');
+  const fh = await focusHours(userId).catch(() => null);
+  if (fh?.best) out.push({ kind: 'plan', text: `집중이 잘 되는 시간은 ${fh.best.from}–${fh.best.to}시예요. 어려운 할 일은 이때 해요.` });
+  if (fh?.worst) out.push({ kind: 'less', text: `${fh.worst.from}–${fh.worst.to}시에는 집중이 덜 돼요. 가벼운 할 일로 채워요.` });
   if (!out.length) out.push({ kind: 'good', text: '오늘 계획대로 잘 했어요. 내일도 같은 흐름으로 가요.' });
   const { paceToday } = await import('./pace.js');
-  const lines = out.slice(0, 5).map((l) => (mode === 'morning' ? { ...l, text: l.text.replace(/내일/g, '오늘').replace(/^오늘은 목표보다/, '어제는 목표보다').replace(/^쉬는 시간 말고/, '어제 쉬는 시간 말고') } : l));
+  const lines = out.slice(0, 6).map((l) => (mode === 'morning' ? { ...l, text: l.text.replace(/내일/g, '오늘').replace(/^오늘은 목표보다/, '어제는 목표보다').replace(/^쉬는 시간 말고/, '어제 쉬는 시간 말고') } : l));
   return { today, todayMin, avg, goal, met, lines, pace: await paceToday(userId) };
 }
 

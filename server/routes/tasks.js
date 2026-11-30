@@ -31,6 +31,8 @@ const taskSchema = z.object({
   recurrence: z.union([z.null(), z.literal(''), z.enum(['daily', 'weekdays', 'weekly', 'monthly'])]).transform((v) => v || null).default(null),
   subtasks: z.array(z.object({ title: zText(200).min(1), done: z.boolean().default(false) })).max(50).default([]),
   all_day: z.boolean().default(false),
+  // 시간 고정: kept at its time (다시 배치 leaves it where it is)
+  fixed: z.boolean().default(false),
   // The 자료함 book or printout this task is about.
   material_id: zUuidOrNull.default(null),
   material_ids: z.array(z.string().uuid()).max(50).default([]),
@@ -141,9 +143,9 @@ router.post('/', async (req, res) => {
   );
   if (duplicate) return res.json(duplicate);
   let row = await one(
-    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,material_id,material_page_from,material_page_to,material_ids,material_range,created_at,updated_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,now(),now()) RETURNING *`,
-    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id, b.material_page_from, b.material_page_to, [...new Set([...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])])], b.material_range],
+    `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,completed,priority,project_id,assessment_id,deadline,recurrence,subtasks,all_day,material_id,material_page_from,material_page_to,material_ids,material_range,fixed,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.title, b.description, b.due_date, b.all_day ? null : b.start_time, b.duration_minutes, b.category, b.completed, b.priority, b.project_id, b.assessment_id, b.deadline, b.recurrence, JSON.stringify(b.subtasks), b.all_day, b.material_id, b.material_page_from, b.material_page_to, [...new Set([...(b.material_ids ?? []), ...(b.material_id ? [b.material_id] : [])])], b.material_range, Boolean(b.fixed && b.start_time && !b.all_day)],
   );
   if (row && b.after_ids.length) row = await one('UPDATE tasks SET after_ids=$2 WHERE id=$1 RETURNING *', [row.id, [...new Set(b.after_ids)]]);
   // Undoing the deletion of a repeating-homework day puts it back as that day of the routine.
@@ -174,6 +176,8 @@ router.patch('/:id', async (req, res) => {
     if (wait.length) throw conflict(`먼저 끝낼 일이 있어요: ${wait.map((w) => w.title).join(', ')}`);
   }
   if (patch.all_day) patch.start_time = null;
+  // a task without a time is not kept at one
+  if (patch.start_time === null || patch.all_day) patch.fixed = false;
   const { sql, values, count } = buildSet(patch, 3, ['material_ids', 'after_ids']);
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
@@ -192,10 +196,10 @@ router.patch('/:id', async (req, res) => {
     const exists = await one('SELECT id FROM tasks WHERE user_id=$1 AND title=$2 AND recurrence=$3 AND due_date=$4', [req.session.userId, row.title, row.recurrence, date]);
     if (!exists) {
       next = await one(
-        `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,recurrence,subtasks,all_day,created_at,updated_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now(),now()) RETURNING *`,
+        `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,recurrence,subtasks,all_day,fixed,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now(),now()) RETURNING *`,
         [uuid(), req.session.userId, row.title, row.description, date, row.start_time, row.duration_minutes, row.category, row.priority, row.project_id, row.assessment_id, row.recurrence,
-          JSON.stringify((row.subtasks || []).map((/** @type {any} */ s) => ({ ...s, done: false }))), row.all_day],
+          JSON.stringify((row.subtasks || []).map((/** @type {any} */ s) => ({ ...s, done: false }))), row.all_day, Boolean(row.fixed && row.start_time)],
       );
     }
   }
@@ -323,7 +327,7 @@ router.patch('/routines/:id', async (req, res) => {
     for (const t of open) perDay.set(t.d, (perDay.get(t.d) ?? 0) + 1);
     for (const t of open) {
       const wd = new Date(`${t.d}T12:00:00Z`).getUTCDay();
-      await exec(`UPDATE tasks SET duration_minutes=$2, start_time=$3, title=CASE WHEN $4::text IS NULL THEN title ELSE regexp_replace(title, '^[^·]*', $4 || ' ') END, updated_at=now() WHERE id=$1`,
+      await exec(`UPDATE tasks SET duration_minutes=$2, start_time=$3, fixed=($3::text IS NOT NULL), title=CASE WHEN $4::text IS NULL THEN title ELSE regexp_replace(title, '^[^·]*', $4 || ' ') END, updated_at=now() WHERE id=$1`,
         [t.id, t.routine_item ? (Number((r.items ?? []).find((/** @type {any} */ x) => x.id === t.routine_item)?.minutes) || routineMinutes(r, wd)) : routineMinutes(r, wd, t.material_id ?? undefined), perDay.get(t.d) > 1 ? null : routineStart(r, wd), b.title?.trim() && b.title.trim() !== '' ? b.title.trim() : null]);
     }
     if (!b.book_minutes && b.material_ids === undefined && b.material_id === undefined && !b.after_routine_ids) return res.json(r);
@@ -408,7 +412,7 @@ export async function autoPlaceTasks(userId, body) {
     await exec(
       `UPDATE tasks SET start_time=NULL, updated_at=now()
         WHERE user_id=$1 AND completed=false AND NOT all_day AND start_time IS NOT NULL
-          AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5)`,
+          AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5) AND NOT fixed`,
       [userId, from, to, todayKST(), hm]);
   }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
@@ -451,11 +455,14 @@ export async function autoPlaceTasks(userId, body) {
   if (!tasks.length) return { placed: [], unplaced: [], remaining: {}, message: '시간을 정할 할 일이 없어요.' };
   // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
   if (tasks.some((/** @type {any} */ t) => t.routine_id && t.only_on)) {
-    const links = await many(`SELECT l.routine_id, e.weekday FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id WHERE l.user_id=$1`, [userId]).catch(() => []);
+    const links = await many(`SELECT l.routine_id, e.weekday, e.title FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id WHERE l.user_id=$1`, [userId]).catch(() => []);
     /** @type {Map<string, Set<number>>} */
     const classDays = new Map();
-    for (const l of links) classDays.set(l.routine_id, (classDays.get(l.routine_id) ?? new Set()).add(Number(l.weekday)));
+    /** @type {Map<string, string>} the 학원 each homework belongs to (two of one 학원 are not put back to back) */
+    const academyOf = new Map();
+    for (const l of links) { classDays.set(l.routine_id, (classDays.get(l.routine_id) ?? new Set()).add(Number(l.weekday))); academyOf.set(l.routine_id, String(l.title || '').trim()); }
     for (const t of /** @type {any[]} */ (tasks)) {
+      if (t.routine_id && academyOf.get(t.routine_id)) t.group = academyOf.get(t.routine_id);
       const days = t.routine_id && t.only_on ? classDays.get(t.routine_id) : null;
       if (!days?.size) continue;
       for (let i = 1; i <= 14; i++) {
@@ -463,11 +470,12 @@ export async function autoPlaceTasks(userId, body) {
         if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_by = addDays(d, -1); break; }
       }
       if (t.move_by && t.move_by < t.only_on) t.move_by = null;
-      // and earlier, from the class that gave it (a full day's homework can be done ahead)
+      // and from the day after the class that gave it (the homework is done any day in between)
       for (let i = 0; i <= 14; i++) {
         const d = addDays(t.only_on, -i);
-        if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_from = d; break; }
+        if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_from = addDays(d, 1); break; }
       }
+      if (t.move_from && t.move_by && t.move_from > t.move_by) { t.move_from = null; t.move_by = null; }
     }
   }
   const { free, days, breaks } = await busyForRange(userId, from, to);
@@ -495,7 +503,8 @@ export async function autoPlaceTasks(userId, body) {
   // 관리형: the periods' own breaks (and travel time around other plans) are the rest; 5 minutes between one task and the next
   const managedOn = Boolean(settings.managed?.on);
   const periodLen = managedOn ? Math.max(20, ...(settings.managed.times ?? []).map((/** @type {[string, string]} */ [a, b]) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))))) : 0;
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen });
+  const periodStarts = managedOn ? (settings.managed.times ?? []).map((/** @type {[string, string]} */ [a]) => Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))) : [];
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts });
   // Sittings of one task that ended up back to back on the same day are one sitting.
   {
     const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));

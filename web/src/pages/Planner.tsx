@@ -1,3 +1,4 @@
+import { askFocus } from '../components/FocusAsk';
 import { useTaskChecks } from '../components/tasks';
 import { classifyStroke, isChevron, isCross } from '../lib/inkShapes';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -999,6 +1000,7 @@ function DaySheetInner({ d, blocks, date, today, typing, subjects, resetHour, hl
     qc.setQueryData<Day>(['planner', date], (old) => old ? { ...old, marks, tasks: old.tasks.map((x) => x.id === t.id ? { ...x, completed: true } : x) } : old);
     const r = await run(() => patch(`/api/tasks/${t.id}`, { completed: true }));
     if (!r) { refresh(); return; }
+    askFocus({ taskId: t.id, title: t.title });
     void save({ marks }); refresh();
   };
   const completeLineFromInk = (i: number) => {

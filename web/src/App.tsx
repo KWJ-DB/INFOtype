@@ -16,6 +16,7 @@ function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ defa
 }
 // the QR step-up sheet loads after the first screen (it is only shown when a passkey is asked on another device)
 const QrStepUpLazy = lazy(() => import('./components/QrStepUp').then((m) => ({ default: m.QrStepUpHost })));
+import { FocusAskHost } from './components/FocusAsk';
 const QrStepUpHost = () => <Suspense fallback={null}><QrStepUpLazy /></Suspense>;
 const ActiveSittingBar = lazy(() => import('./pages/materials-common').then((m) => ({ default: m.ActiveSittingBar })));
 const PadTimerHost = lazy(() => import('./components/PadTimer').then((m) => ({ default: m.PadTimerHost })));
@@ -240,7 +241,7 @@ export function App() {
     if (studentLink !== 'in' || !linkMe) return <div className="main"><PageFallback /></div>;
     return (
       <SessionProvider me={linkMe}>
-        <QrStepUpHost />
+        <QrStepUpHost /><FocusAskHost />
         <Suspense fallback={<PageFallback />}>
           {kioskLink ? <Kiosk /> : <StudentApp token={scanLink![1]} />}
         </Suspense>
@@ -282,7 +283,7 @@ export function App() {
   if (window.location.pathname === '/home-station') {
     return (
       <SessionProvider me={me}>
-        <QrStepUpHost />
+        <QrStepUpHost /><FocusAskHost />
         <Suspense fallback={<PageFallback />}>
           <HomeStation />
         </Suspense>
@@ -294,7 +295,7 @@ export function App() {
   if (window.location.pathname === '/kiosk') {
     return (
       <SessionProvider me={me}>
-        <QrStepUpHost />
+        <QrStepUpHost /><FocusAskHost />
         <Suspense fallback={<PageFallback />}>
           <Kiosk />
         </Suspense>
@@ -306,7 +307,7 @@ export function App() {
   if (window.location.pathname === '/s') {
     return (
       <SessionProvider me={me}>
-        <QrStepUpHost />
+        <QrStepUpHost /><FocusAskHost />
         <Suspense fallback={<PageFallback />}>
           <StudentApp token={(() => { try { return localStorage.getItem('infotype.student-token') || undefined; } catch { return undefined; } })()} />
         </Suspense>
@@ -327,7 +328,7 @@ export function App() {
   return (
     <SessionProvider me={me}>
       {reveal && <div className="reveal" style={{ '--x': `${reveal.x}px`, '--y': `${reveal.y}px` } as React.CSSProperties} onAnimationEnd={() => setReveal(null)} />}
-      <QrStepUpHost />
+      <QrStepUpHost /><FocusAskHost />
       <Suspense fallback={null}>
         <ActiveSittingBar />
         <PadTimerHost />
