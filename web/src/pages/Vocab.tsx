@@ -550,7 +550,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
     const r = await run(() => post<{ done: number; title: string }>(`/api/vocab/books/${bookId}/done`, { started_at: new Date(startedAt.current ?? Date.now()).toISOString(), ended_at: new Date().toISOString() }));
     if (!r) { setHandIn('failed'); return; }
     setHandIn('done');
-    if (r.done) { publishAnimation(r.title, 'done'); askFocus({ title: r.title, startedAt: new Date(startedAt.current ?? Date.now()).toISOString() }); }
+    if (r.done) { publishAnimation(r.title, 'done'); if (kiosk) askFocus({ title: r.title, startedAt: new Date(startedAt.current ?? Date.now()).toISOString() }); }
     for (const k of ['tasks', 'planner', 'study', 'dashboard', 'vocab-books']) void qc.invalidateQueries({ queryKey: [k] });
   }
 

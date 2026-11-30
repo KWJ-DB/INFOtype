@@ -484,8 +484,12 @@ export default function Kiosk() {
   const graceUntil = useRef(Date.now() + 45_000);
   useEffect(() => {
     let hiddenAt = 0;
+    // open again (or reloaded): the camera sees for itself
+    if (document.visibilityState === 'visible') void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
     const vis = () => {
-      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+      // put away for another app (Flipedu, …): the seat stays as it is and the student stays at the desk until back
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (Date.now() - meAtRef.current < 120_000) void post('/api/kiosk/hold', { on: true }).catch(() => undefined); return; }
+      void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
       // away for long, the camera may have been taken back: start the kiosk afresh
       if (hiddenAt && Date.now() - hiddenAt > 60_000) { window.location.reload(); return; }
       graceUntil.current = Date.now() + 45_000;
@@ -675,9 +679,15 @@ export default function Kiosk() {
           <>
             {currentTask?.kind === 'task' && !currentTask.completed && currentTask.vocab_book_id
               ? <button className="focus-done kio-done is-primary" onClick={() => setVocabOpen(currentTask.vocab_book_id!)}><Play /> 단어 학습</button>
-              : (currentTask?.kind === 'task' ? !currentTask.completed : true) && <button className="focus-done kio-done is-primary" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부 시작</button>}
+              : !(currentTask?.kind === 'task' && currentTask.completed) && <button className="focus-done kio-done is-primary" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부 시작</button>}
             {currentTask?.kind === 'task' && !currentTask.completed && <button className="focus-done kio-done" onClick={() => void done(currentTask)}><Check /> 완료</button>}
-            {currentTask?.kind === 'task' && currentTask.completed && <span className="kio-ok"><Check /> 완료함</span>}
+            {currentTask?.kind === 'task' && currentTask.completed && (
+              // done before its time is up: the rest of the time can go to other study
+              <div className="kio-after">
+                <span className="kio-ok"><Check /> 완료함</span>
+                <button className="focus-done kio-done" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부하기</button>
+              </div>
+            )}
           </>
         )}
       </div>

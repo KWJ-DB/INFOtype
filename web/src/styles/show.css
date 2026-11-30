@@ -4703,3 +4703,6 @@ html body .kio-pick__card > .kio-pop__time { justify-self: center; width: auto; 
 .focus-ask__dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, .22); }
 .focus-ask__dots i.on { background: #4f8cff; }
 @media (max-width: 520px) { .focus-ask__row { gap: 6px; } .focus-ask__b { font-size: 13px; padding: 12px 2px; border-radius: 14px; } }
+
+/* a task done before its time: 완료함, and under it 공부하기 for the rest of the time */
+.kio-after { display: grid; justify-items: center; gap: 14px; width: 100%; }

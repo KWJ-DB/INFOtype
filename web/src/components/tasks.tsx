@@ -1,4 +1,3 @@
-import { askFocus } from './FocusAsk';
 import { parseQuick } from '../lib/quickparse';
 import { useRef, useState, type FormEvent, type PointerEvent as RPointerEvent } from 'react';
 import { isTouch } from '../lib/device';
@@ -32,7 +31,7 @@ export function useToggleTask() {
     try {
       const r = await patch<Task>(`/api/tasks/${b.id}`, { completed: !b.completed });
       await invalidate();
-      if (!b.completed) { publishAnimation(r.title, 'done'); askFocus({ taskId: b.id, title: r.title }); }
+      if (!b.completed) publishAnimation(r.title, 'done');
     } catch (e) {
       toast((e as Error).message || '바꾸지 못했어요.');
     }
@@ -95,7 +94,6 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       await invalidate();
       if (!done) {
         publishAnimation(r.title, 'done');
-        askFocus({ taskId: task.id, title: r.title });
         toast(r.next ? `완료! 다음은 ${shortDate(r.next.due_date)}에 다시 나와요.` : '완료했어요.', 'ok', {
           label: '되돌리기',
           run: async () => {

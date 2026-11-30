@@ -253,6 +253,32 @@ router.post('/kiosk/seen', async (req, res) => {
   if (!open) await exec(`INSERT INTO kiosk_seen(user_id, started_at, last_at) VALUES($1, now(), now())`, [userId]);
   res.json({ ok: true });
 });
+/**
+ * The kiosk page put away for another app on the iPad (the camera stops then): the seat stays as it was and the
+ * student counts as at the desk (the watch job keeps the stretch going) until the page is back, three hours at most.
+ */
+router.post('/kiosk/hold', async (req, res) => {
+  const on = Boolean(req.body?.on);
+  const userId = req.session.userId;
+  if (on) {
+    await exec(`INSERT INTO kiosk_hold(user_id, since) VALUES($1, now()) ON CONFLICT (user_id) DO UPDATE SET since=now()`, [userId]);
+    if (!quietHours()) await keepSeen(userId);
+  } else await exec('DELETE FROM kiosk_hold WHERE user_id=$1', [userId]);
+  res.json({ ok: true });
+});
+/** The 독서실 stretch goes on (as if the face was seen just now). */
+export async function keepSeen(/** @type {string} */ userId) {
+  const open = await one(`UPDATE kiosk_seen SET last_at=now() WHERE id = (SELECT id FROM kiosk_seen WHERE user_id=$1 AND last_at > now() - interval '10 minutes' ORDER BY last_at DESC LIMIT 1) RETURNING id`, [userId]);
+  if (!open) await exec(`INSERT INTO kiosk_seen(user_id, started_at, last_at) VALUES($1, now(), now())`, [userId]);
+}
+/** Run by the watch job: a held kiosk keeps the student at the desk. */
+export async function keepHeld(/** @type {string} */ userId) {
+  if (quietHours()) return;
+  const h = await one(`SELECT since FROM kiosk_hold WHERE user_id=$1`, [userId]).catch(() => null);
+  if (!h) return;
+  if (Date.now() - new Date(h.since).getTime() > 3 * 3600e3) { await exec('DELETE FROM kiosk_hold WHERE user_id=$1', [userId]); return; }
+  await keepSeen(userId);
+}
 router.post('/kiosk/sitting/end', async (req, res) => {
   res.json({ minutes: await endSitting(req.session.userId) });
 });

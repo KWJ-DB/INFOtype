@@ -141,8 +141,9 @@ export async function rollOver(/** @type {string} */ userId) {
 
 /** One pass for one student (the job runs it every few minutes). */
 export async function watchUser(/** @type {string} */ userId, now = Date.now()) {
-  const { endDueSittings } = await import('../routes/kiosk.js');
+  const { endDueSittings, keepHeld } = await import('../routes/kiosk.js');
   await endDueSittings(userId, now);
+  await keepHeld(userId).catch(() => undefined);
   await rollOver(userId);
   await noticeStarts(userId, now);
   const { clearBusy } = await import('../routes/schedule.js');
