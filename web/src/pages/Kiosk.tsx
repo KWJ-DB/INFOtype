@@ -432,6 +432,26 @@ export default function Kiosk() {
       cleanups.push(() => window.clearInterval(resync));
       if (kept.length) void loadFaceId().catch(() => undefined);
       let lostAt = 0, keepThrough = false;
+      // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
+      // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
+      const mc = document.createElement('canvas'); mc.width = 32; mc.height = 24;
+      const mctx = mc.getContext('2d', { willReadFrequently: true });
+      let prevPx: Uint8ClampedArray | null = null;
+      let movedAt = 0;
+      const moving = () => {
+        if (!mctx || video.readyState < 2) return false;
+        const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+        mctx.drawImage(video, vw * 0.15, vh * 0.2, vw * 0.7, vh * 0.8, 0, 0, 32, 24);
+        const px = mctx.getImageData(0, 0, 32, 24).data;
+        let changed = 0;
+        if (prevPx) for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] + px[i + 1] + px[i + 2] - prevPx[i] - prevPx[i + 1] - prevPx[i + 2]) / 3 > 18) changed++;
+        const was = prevPx;
+        prevPx = new Uint8ClampedArray(px);
+        if (!was) return false;
+        // a few spots changed clearly (a hand, a head, a page): someone is there; the whole picture changing at once is
+        // the light, not a person
+        return changed >= 6 && changed < 32 * 24 * 0.6;
+      };
       const tick = async () => {
         if (stop) return;
         // another screen is open on the kiosk (a scan, chat, 단어, OMR, 준비물) and the student is using it: the seat
@@ -459,6 +479,9 @@ export default function Kiosk() {
         // too far to tell for a moment): it is still the student
         if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000 && Date.now() - sure < 60_000) me = Date.now();
         if (seen) anyAt = Date.now();
+        // no face, but the student was here and the picture is moving: still at the desk (head down over the book)
+        if (moving()) movedAt = Date.now();
+        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - me < 10 * 60_000 && Date.now() - sure < 4 * 3600e3) me = Math.max(me, Date.now() - 4000);
         if (seen) {
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) { me = Date.now(); sure = me; }
@@ -509,7 +532,8 @@ export default function Kiosk() {
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
+    // a minute and a half with neither the face nor any movement before 자리 비움
+    const away = (!meAt || gap > 90_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
     if (next === 'away' && seat === null) { setSeat('away'); return; }
