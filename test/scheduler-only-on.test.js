@@ -54,7 +54,7 @@ test('집중도: heavy work goes to the hours focus goes best, light work to the
   focus[14] = 2; focus[15] = 2; focus[19] = 5; focus[20] = 5;
   const r = autoPlace([
     { id: 'big', due_date: '2026-12-08', duration_minutes: 60 },
-    { id: 'small', due_date: '2026-12-08', duration_minutes: 15 },
+    { id: 'small', due_date: '2026-12-08', duration_minutes: 30 },
   ], /** @type {any} */ ({ '2026-12-08': [[840, 1320]] }), { breakMinutes: 15, focus });
   const at = Object.fromEntries(r.placed.map((p) => [p.id, p.start_time]));
   assert.equal(at.big, '19:00');

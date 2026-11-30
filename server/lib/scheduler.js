@@ -120,7 +120,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   };
   /** @param {{ slot: Interval, start: number, len: number }[]} pool  heavy work goes where focus goes best, light work where it goes worst (when it differs by half a point or more) */
   const byFocus = (pool, /** @type {number} */ want) => {
-    if (!focus || pool.length < 2 || (want > 20 && want < 40)) return pool[0];
+    if (!focus || pool.length < 2 || (want > 30 && want < 40)) return pool[0];
     const heavy = want >= 40;
     let best = pool[0];
     for (const c of pool) if (heavy ? focusAt(c.start, c.len) > focusAt(best.start, best.len) : focusAt(c.start, c.len) < focusAt(best.start, best.len)) best = c;
