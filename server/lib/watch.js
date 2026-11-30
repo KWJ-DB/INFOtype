@@ -80,9 +80,7 @@ export async function checkSlots(/** @type {string} */ userId, now = Date.now())
     const { autoPlaceTasks } = await import('../routes/tasks.js');
     // on the day it moved to, not earlier
     for (const day of [...new Set(movedOn.map((m) => m.to))]) {
-      // 밀린 것 go to the coming Sunday afternoon (or the first free time before it)
-      const sun = addDays(day, (7 - new Date(`${day}T12:00:00Z`).getUTCDay()) % 7);
-      await autoPlaceTasks(userId, { from: day, to: sun, ids: movedOn.filter((m) => m.to === day).map((m) => m.id), fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'moved task placing failed'));
+      await autoPlaceTasks(userId, { from: day, to: day, ids: movedOn.filter((m) => m.to === day).map((m) => m.id), fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'moved task placing failed'));
     }
   }
   // done after its time was missed: kept as late, the X stays
@@ -135,8 +133,7 @@ export async function rollOver(/** @type {string} */ userId) {
   }
   if (moved.length) {
     const { autoPlaceTasks } = await import('../routes/tasks.js');
-    const sun = addDays(today, (7 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7);
-    await autoPlaceTasks(userId, { from: today, to: sun, ids: moved, fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'roll over placing failed'));
+    await autoPlaceTasks(userId, { from: today, to: today, ids: moved, fromToday: true }).catch((e) => logger.warn({ userId, err: e.message }, 'roll over placing failed'));
     await notify(userId, 'student', { title: `못 끝낸 할 일 ${moved.length}개`, body: `${left.filter((t) => moved.includes(t.id)).map((t) => t.title).slice(0, 4).join(', ')} · 오늘 빈 시간으로 옮겼어요.`, tag: `roll-${today}`, url: '/planner' });
   }
   return moved.length;
