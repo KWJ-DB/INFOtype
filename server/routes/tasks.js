@@ -544,9 +544,14 @@ async function placeTasks(userId, body) {
   const { focusHours } = await import('../lib/focusHours.js');
   const fh = await focusHours(userId).catch(() => null);
   const focus = fh?.best ? fh.hours.map((/** @type {any} */ h) => (h.minutes >= 20 ? h.avg : null)) : null;
-  const sortedStarts = [...new Set(periodStarts)].sort((a, b) => a - b);
-  const reserveAt = sortedStarts.length ? sortedStarts[sortedStarts.length - 1 - ((hasVocab ? 1 : 0) + daily.length)] ?? null : null;
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus, reserve: reserveAt });
+  // 밀린 것 처리 시간: 일요일 오후 (12:00–18:00). Other work stays out of it while it fits elsewhere; what is behind
+  // goes to the coming Sunday afternoon (or earlier when that is full)
+  /** @type {Record<string, [number, number]>} */
+  const reserveDays = {};
+  for (let d = from; d <= to; d = addDays(d, 1)) if (new Date(`${d}T12:00:00Z`).getUTCDay() === 0) reserveDays[d] = [12 * 60, 18 * 60];
+  const sunday = Object.keys(reserveDays).sort()[0] ?? null;
+  for (const t of /** @type {any[]} */ (tasks)) if (t.late && sunday && t.due_date < sunday && !t.only_on) t.due_date = sunday;
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus, reserveDays });
   // Sittings of one task that ended up back to back on the same day are one sitting.
   {
     const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));

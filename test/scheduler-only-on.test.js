@@ -73,26 +73,26 @@ test('단어 goes to the day\'s last free 교시, before anything else takes it'
   assert.ok(at.hw !== '12:00' && at.hw2 !== '12:00');
 });
 
-test('매일 고정: 단어 in the last 교시, 매3비 right before it every day; the 교시 before them waits for 밀린 것', () => {
-  const day = (d) => ({ [d]: [[540, 830]] });
+test('매일 고정: 단어 in the last 교시, 매3비 right before it every day; 일요일 오후 waits for 밀린 것', () => {
   const breaks = (d) => ({ [d]: [[590, 600], [650, 660], [710, 720], [770, 780]] });
   for (const d of ['2026-12-10', '2026-12-11']) {
     const r = autoPlace([
       { id: 'a', due_date: d, duration_minutes: 50 },
-      { id: 'b', due_date: d, duration_minutes: 50 },
-      { id: 'c', due_date: d, duration_minutes: 50 },
       { id: 'm3', due_date: d, duration_minutes: 50, only_on: d, rank: 1 },
       { id: 'v', due_date: d, duration_minutes: 30, only_on: d, rank: 0 },
-    ], /** @type {any} */ (day(d)), { breakMinutes: 5, breaks: /** @type {any} */ (breaks(d)), periodLen: 50, periodStarts: [540, 600, 660, 720, 780], reserve: 660 });
+    ], /** @type {any} */ ({ [d]: [[540, 830]] }), { breakMinutes: 5, breaks: /** @type {any} */ (breaks(d)), periodLen: 50, periodStarts: [540, 600, 660, 720, 780] });
     const at = Object.fromEntries(r.placed.map((p) => [p.id, p.start_time]));
     assert.equal(at.v, '13:00');
     assert.equal(at.m3, '12:00');
-    // a, b take 9:00 and 10:00; c has nowhere else but the kept 11:00
-    assert.deepEqual([at.a, at.b].sort(), ['09:00', '10:00']);
-    const late = autoPlace([{ id: 'x', due_date: d, duration_minutes: 50 }, { id: 'old', due_date: d, duration_minutes: 50, late: true }],
-      /** @type {any} */ (day(d)), { breakMinutes: 5, breaks: /** @type {any} */ (breaks(d)), periodLen: 50, periodStarts: [540, 600, 660, 720, 780], reserve: 660 });
-    const at2 = Object.fromEntries(late.placed.map((p) => [p.id, p.start_time]));
-    assert.equal(at2.old, '11:00');
-    assert.equal(at2.x, '09:00');
+    assert.equal(at.a, '09:00');
   }
+  // Sunday 12:00–18:00: a late task goes there, other work stays out while it fits elsewhere
+  const sun = '2026-12-13';
+  const r = autoPlace([
+    { id: 'x', due_date: sun, duration_minutes: 50 },
+    { id: 'old', due_date: sun, duration_minutes: 50, late: true },
+  ], /** @type {any} */ ({ '2026-12-12': [[900, 960]], [sun]: [[600, 1200]] }), { breakMinutes: 5, reserveDays: { [sun]: [720, 1080] } });
+  const at = Object.fromEntries(r.placed.map((p) => [p.id, `${p.date} ${p.start_time}`]));
+  assert.equal(at.old, `${sun} 12:00`);
+  assert.equal(at.x, '2026-12-12 15:00');
 });

@@ -2763,14 +2763,14 @@ test('관리형: homework in order, each planned time checked (X kept), the day\
   assert.equal(await checkSlots(userId, late), 1);
   let checks = (await c.get(`/api/tasks/checks?from=${today}&to=${today}`)).data;
   assert.deepEqual(checks.map((x) => `${x.title}:${x.result}`).sort(), ['단어 시험:done', '단어 외우기:missed', '단어 외우기:moved']);
-  // the X stays at that time; the task itself goes on to the next day
-  assert.equal((await pool.query('SELECT due_date::text AS d, start_time FROM tasks WHERE id=$1', [A.id])).rows[0].d, addDays(today, 1));
+  // the X stays at that time; the task itself goes on (to 밀린 것 처리 시간, the coming Sunday afternoon, or before it)
+  { const d = (await pool.query('SELECT due_date::text AS d, start_time FROM tasks WHERE id=$1', [A.id])).rows[0].d; const sun = addDays(addDays(today, 1), (7 - new Date(`${addDays(today, 1)}T12:00:00Z`).getUTCDay()) % 7); assert.ok(d >= addDays(today, 1) && d <= sun, d); }
   // left from yesterday: an X for yesterday and it moves to today (record of the move kept)
   const y = addDays(today, -1);
   const old = (await c.post('/api/tasks', { title: '수학 숙제', due_date: y })).data;
   assert.equal(await rollOver(userId), 1);
   const moved = (await pool.query('SELECT due_date::text AS d FROM tasks WHERE id=$1', [old.id])).rows[0];
-  assert.equal(moved.d, today);
+  { const sun = addDays(today, (7 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7); assert.ok(moved.d >= today && moved.d <= sun, moved.d); }
   checks = (await c.get(`/api/tasks/checks?from=${y}&to=${y}`)).data;
   assert.deepEqual(checks.map((x) => x.result).sort(), ['missed', 'moved']);
   // done after its X: kept as late, the X stays

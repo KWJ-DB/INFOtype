@@ -57,7 +57,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null, last?: boolean, rank?: number | null, late?: boolean }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null, reserve?: number | null }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null, reserveDays?: Record<string, [number, number]> }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
@@ -108,7 +108,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   const onDay = {};
   const periodLen = opts.periodLen || 50;
   const starts = [...new Set(opts.periodStarts ?? [])].sort((a, b) => a - b);
-  const reserve = opts.reserve ?? null;
+  const reserveDays = opts.reserveDays ?? {};
   /**
    * Take `want` minutes (or at least `least`) from `date`. `after`: ignore free time before this minute.
    * Preferred, in order: not right next to homework of the same 학원 (`group`); with 관리형 periods, a period-long task
@@ -164,10 +164,13 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
         : [(c) => !near(c), () => true];
     let pick = null;
     // 매일 고정 (단어, 매3비 …): the same 교시 every day, counted from the day's last one; 밀린 것: the 교시 kept for them
-    const want0 = rank != null && managed ? starts[starts.length - 1 - rank] : late && reserve != null && managed ? reserve : null;
+    const want0 = rank != null && managed ? starts[starts.length - 1 - rank] : null;
     if (want0 != null) pick = cands.find((c) => c.start === want0 && c.len === want) ?? null;
-    // the 교시 kept for 밀린 것 is left to them while anything else fits
-    const kept = (/** @type {{ start: number, len: number }} */ c) => reserve != null && managed && rank == null && !late && c.start < reserve + periodLen && c.start + c.len > reserve;
+    // 밀린 것 처리 시간 (일요일 오후): left to them while anything else fits; they go into it first
+    const rz = reserveDays[date];
+    const inRz = (/** @type {{ start: number, len: number }} */ c) => Boolean(rz) && c.start < rz[1] && c.start + c.len > rz[0];
+    const kept = (/** @type {{ start: number, len: number }} */ c) => rank == null && !late && inRz(c);
+    if (!pick && late && rz) pick = cands.find((c) => inRz(c) && c.len === want) ?? null;
     if (pick) { /* the set 교시 */ }
     else if (latest || rank != null) {
       // the last 교시 that is free (whole), else the latest place it fits
@@ -235,7 +238,15 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       return true;
     };
     let ok;
-    if (task.only_on && task.move_by && !got.length) {
+    // 밀린 것: the catch-up time first (일요일 오후), then any day up to it
+    if (task.late && !got.length) {
+      for (const d of days.filter((x) => reserveDays[x])) {
+        const t = take(d, need, need, Math.max(floor(d), reserveDays[d][0]), task.group ?? null, false, null, true);
+        if (t) { got.push({ date: d, ...t }); break; }
+      }
+    }
+    if (got.length) ok = true;
+    else if (task.only_on && task.move_by && !got.length) {
       // 반복 숙제 of a 학원: any day from the day after the class that gave it up to the day before the next class,
       // whole on the day with the most free time left (so the week stays even), else in pieces from the earliest day.
       // 분량 나누기 (no move_by) stays on its day.

@@ -244,7 +244,6 @@ export default function Kiosk() {
   const [omrOpen, setOmrOpen] = useState(false);
   // 단어 homework: its round opens right here
   const [vocabOpen, setVocabOpen] = useState<string | null>(null);
-  const [vocabPick, setVocabPick] = useState(false);
   // 단어장 to study any time (공부하기 → 단어 학습)
   const vocabBooks = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<{ id: string; title: string }[]>('/api/vocab/books'), staleTime: 5 * 60_000 });
   const omrRef = useRef(false);
@@ -794,15 +793,9 @@ export default function Kiosk() {
             <div className="kio-scan__cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void scanned(code); }} /></div>
             {scanMsg && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
-              <button className="kio-pop__btn is-quiet" onClick={() => { setScanning(false); setVocabPick(false); }}>닫기</button>
-              {(vocabBooks.data ?? []).length > 0 && <button className="kio-pop__btn" onClick={() => { const l = vocabBooks.data ?? []; if (l.length === 1) { setScanning(false); setVocabOpen(l[0].id); } else setVocabPick(true); }}>단어 학습</button>}
-              <button className="kio-pop__btn" onClick={() => { setScanning(false); setPicking(true); }}>책 없이 시작</button>
+              <button className="kio-pop__btn is-quiet" onClick={() => setScanning(false)}>닫기</button>
+              <button className="kio-pop__btn" onClick={() => { setScanning(false); setPicking(true); }}>선택</button>
             </div>
-            {vocabPick && (
-              <div className="kio-chips" role="group" aria-label="단어장">
-                {(vocabBooks.data ?? []).map((b) => <button key={b.id} type="button" className="kio-chip" onClick={() => { setVocabPick(false); setScanning(false); setVocabOpen(b.id); }}>{b.title}</button>)}
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -940,6 +933,9 @@ export default function Kiosk() {
           <div className="kio-pick__card">
             <h2>무엇을 공부해요?</h2>
             <ul className="kio-pick__list">
+              {(vocabBooks.data ?? []).map((v) => (
+                <li key={`v-${v.id}`} className="is-vocab"><button onClick={() => { setPicking(false); setVocabOpen(v.id); }}><b>단어 학습</b><span>{v.title}</span></button></li>
+              ))}
               {(books.data ?? []).map((m) => (
                 <li key={m.id}><button onClick={() => void pickBook(m)}><b>{m.title}</b>{m.subject && <span>{m.subject}</span>}</button></li>
               ))}
