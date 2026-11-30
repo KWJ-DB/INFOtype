@@ -65,7 +65,10 @@ studentRoutes.post('/managed/reason', async (req, res) => {
 /** what changed among the requests, in one short line (polled often, so a decision shows at once) */
 const requestState = async (/** @type {string} */ userId) => {
   const rows = await many(`SELECT id, status FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '1 day') ORDER BY created_at`, [userId]);
-  return { state: rows.map((r) => `${String(r.id).slice(0, 8)}:${r.status}`).join(','), pending: rows.filter((r) => r.status === 'pending').length };
+  // and anything new the parents were told (a reason given, an X, a seat change …): the page is fetched again then
+  const n = await one(`SELECT max(created_at)::text AS at FROM notices WHERE user_id=$1 AND audience='parents'`, [userId]).catch(() => null);
+  const r = await one(`SELECT max(reason_at)::text AS at FROM managed_checks WHERE user_id=$1`, [userId]).catch(() => null);
+  return { state: rows.map((x) => `${String(x.id).slice(0, 8)}:${x.status}`).join(',') + `|${n?.at ?? ''}|${r?.at ?? ''}`, pending: rows.filter((x) => x.status === 'pending').length };
 };
 studentRoutes.get('/plan-requests/state', async (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(await requestState(req.session.userId)); });
 studentRoutes.get('/plan-requests', async (req, res) => {
@@ -152,7 +155,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
         const s0 = new Date(`${d}T00:00:00+09:00`).getTime() + sm * 60_000, e0 = s0 + Number(t.duration_minutes || 0) * 60_000;
         studied = Math.round(sessions.filter((x) => (x.task_id === t.id || !x.task_id)).reduce((a, x) => a + Math.max(0, Math.min(new Date(x.ended_at).getTime(), e0) - Math.max(new Date(x.started_at).getTime(), s0)), 0) / 60_000);
       }
-      return { title: t.title, start: t.start_time, end, minutes: Number(t.duration_minutes || 0), status, note: c.find((x) => x.result === 'missed' && x.note)?.note ?? '', studied };
+      return { title: t.title, start: t.start_time, end, minutes: Number(t.duration_minutes || 0), status, note: [...c].reverse().find((x) => x.result === 'missed' && x.note && x.note !== '그날 끝내지 못함')?.note ?? c.find((x) => x.result === 'missed' && x.note)?.note ?? '', studied };
     });
     const gone = dayChecks.filter((c) => (c.result === 'missed' || c.result === 'moved') && !dayTasks.some((t) => t.id === c.task_id));
     for (const c of gone) {
@@ -242,6 +245,8 @@ const keepSecret = (/** @type {import('express').Response} */ res, /** @type {st
 
 publicRoutes.get('/:token', async (req, res) => {
   const l = await linkOf(String(req.params.token));
+  // asked again because something changed: not the copy kept for a few seconds
+  if (req.query.fresh) views.delete(l.user_id);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const approver = isApprover(l, secretOf(req));

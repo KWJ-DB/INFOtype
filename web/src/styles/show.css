@@ -4712,3 +4712,15 @@ html body .chat.is-kb { position: fixed; left: 0; right: 0; top: var(--vvt, 0px)
 html body .chat.is-kb .chat-bar { padding-bottom: 8px; }
 html.chat-kb .sa-tabs, html.chat-kb .gtabbar { visibility: hidden; }
 html.chat-kb, html.chat-kb body { overflow: hidden; }
+
+/* 무엇을 공부해요: the whole screen, only up and down (never sideways) */
+html body .kio-pick { padding: max(24px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); overflow: hidden; touch-action: pan-y; }
+html body .kio-pick__card { width: min(980px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow: hidden; }
+html body .kio-pick__list { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; grid-template-columns: minmax(0, 1fr); }
+html body .kio-pick__list li { min-width: 0; }
+html body .kio-pick__list button { min-width: 0; max-width: 100%; }
+html body .kio-pick__list b { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .kio-pick__list span { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .kio-pick .kio-pop__why { display: flex; gap: 10px; margin-top: 12px; }
+html body .kio-pick .kio-pop__why .input { flex: 1; min-width: 0; height: 56px; font-size: 18px; }
+.kio-pop__q.is-late { color: #ffb36b; }

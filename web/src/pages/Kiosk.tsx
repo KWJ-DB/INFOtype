@@ -152,6 +152,7 @@ export default function Kiosk() {
   const doneCount = openTasks.filter((b) => b.completed).length;
 
   // the moment something starts: open it at once
+  const popped = useRef(new Set<string>());
   useEffect(() => {
     if (!day.data) return;
     for (const b of blocks) {
@@ -160,7 +161,7 @@ export default function Kiosk() {
       if (b.start! <= nowMin) {
         seen.current.add(key);
         // only things starting right now (not everything already past when the page opened)
-        if (nowMin - b.start! <= 2 && nowMin < b.end! && !(b.kind === 'task' && b.completed)) { setPop(b); chime(audio.current); }
+        if (nowMin - b.start! <= 2 && nowMin < b.end! && !(b.kind === 'task' && b.completed)) { popped.current.add(key); setPop(b); chime(audio.current); }
       }
     }
   }, [nowMin, blocks, date, day.data]);
@@ -193,10 +194,12 @@ export default function Kiosk() {
   })() : null;
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
   const instant = (mins: number) => new Date(Date.parse(`${date}T00:00:00+09:00`) + mins * 60_000).toISOString();
-  async function startSitting(b?: Block | null) {
-    const target = b && b.kind === 'task' ? b : null;
+  const [etc, setEtc] = useState<string | null>(null);
+  async function startSitting(b?: Block | null, late = 0, what = '') {
+    const target = what ? null : b && b.kind === 'task' ? b : null;
     const until = target ? instant(target.end!) : period ? instant(period.e) : null;
-    const ok = await run(() => post('/api/kiosk/sitting', { task_id: target?.id ?? null, subject: target?.category ?? '', title: target ? target.title : period ? `${period.n}교시 자습` : '자습', until }));
+    if (target && late > 2) void post('/api/kiosk/late', { task_id: target.id, minutes: late }).catch(() => undefined);
+    const ok = await run(() => post('/api/kiosk/sitting', { task_id: target?.id ?? null, subject: target?.category ?? '', title: target ? target.title : what || (period ? `${period.n}교시 자습` : '자습'), until }));
     if (ok) { setPop(null); void sit.refetch(); }
   }
   async function endSitting(complete = false) {
@@ -262,7 +265,10 @@ export default function Kiosk() {
   type SupplyItem = { id: string; title: string; subject?: string; academy?: string; packed?: boolean; skipped?: boolean; items?: { name: string; packed: boolean; location?: string }[] };
   const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
   const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
-  const supplyTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
+  const lateNight = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
+  // every task of the day done early: the day's report and getting ready to leave come now, not at 23:45
+  const allDone = Boolean(day.data) && openTasks.length > 0 && openTasks.every((b) => b.completed);
+  const supplyTime = lateNight || allDone;
   // (shown the moment the student is in front; sitting down later, after midnight too, shows it then)
   const supplies = useQuery({
     queryKey: ['supplies'], enabled: supplyTime && supplyAsked !== date, staleTime: 30_000,
@@ -401,6 +407,17 @@ export default function Kiosk() {
   }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
+  // a task whose time has begun and the student sits down late (or it began unseen): asked then whether to start,
+  // with how late it is (a task without a book too)
+  useEffect(() => {
+    if (seat !== 'seated' || pop || sit.data || active.data || scanning || picking) return;
+    const b = currentTask;
+    if (!b || b.kind !== 'task' || b.completed || b.start == null || b.end == null || nowMin < b.start || nowMin >= b.end) return;
+    const key = `${date}|${b.kind}|${b.id}|${b.start}`;
+    if (popped.current.has(key)) return;
+    popped.current.add(key);
+    setPop(b);
+  }, [seat, nowMin, currentTask?.id, sit.data, active.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const seatRef = useRef(seat);
   seatRef.current = seat;
   const [back, setBack] = useState<{ id: string; away: number } | null>(null);
@@ -740,7 +757,7 @@ export default function Kiosk() {
         </ul>
       )}
 
-      {ask && !pop && (
+      {ask && !pop && !(showMiss && miss) && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
@@ -814,8 +831,14 @@ export default function Kiosk() {
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
             <h2>{label(pop)}</h2>
+            {pop.kind === 'task' && nowMin - pop.start! > 2 && <p className="kio-pop__q is-late">{nowMin - pop.start!}분 늦었어요</p>}
             <div className="kio-pop__go">
-              <button className="kio-pop__btn" onClick={() => { setScanMsg(''); setScanning(true); }}>시작</button>
+              <button className="kio-pop__btn" onClick={() => {
+                const late = pop.kind === 'task' ? Math.max(0, nowMin - pop.start!) : 0;
+                if (pop.kind === 'task' && pop.vocab_book_id) { setPop(null); setVocabOpen(pop.vocab_book_id); if (late > 2) void post('/api/kiosk/late', { task_id: pop.id, minutes: late }).catch(() => undefined); }
+                else if (pop.kind === 'task' && !pop.material_id) void startSitting(pop, late);
+                else { if (late > 2 && pop.kind === 'task') void post('/api/kiosk/late', { task_id: pop.id, minutes: late }).catch(() => undefined); setScanMsg(''); setScanning(true); }
+              }}>시작</button>
               {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => void done(pop)}>이미 함</button>}
             </div>
           </div>
@@ -852,7 +875,7 @@ export default function Kiosk() {
         </div>
       )}
       {showMorning && !asleep && !scanning && !pop && !ask && !back && !chatOpen && <MorningBrief onClose={closeMorning} />}
-      {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && (
+      {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && !(showMiss && miss) && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
       {showAcademySupplies && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
@@ -973,18 +996,24 @@ export default function Kiosk() {
               {(books.data ?? []).map((m) => (
                 <li key={m.id}><button onClick={() => void pickBook(m)}><b>{m.title}</b>{m.subject && <span>{m.subject}</span>}</button></li>
               ))}
-              <li className="is-etc"><button onClick={() => { setPicking(false); void startSitting(currentTask ?? pop); }}><b>기타</b></button></li>
+              <li className="is-etc"><button onClick={() => setEtc('')}><b>기타</b></button></li>
             </ul>
-            <div className="kio-pop__go"><button className="kio-pop__btn is-quiet" onClick={() => setPicking(false)}>닫기</button></div>
+            {etc != null && (
+              <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (etc.trim()) { setPicking(false); void startSitting(null, 0, etc.trim()); setEtc(null); } }}>
+                <input className="input" autoFocus value={etc} onChange={(e) => setEtc(e.target.value)} maxLength={60} placeholder="무엇을 공부해요" aria-label="무엇을 공부해요" />
+                <button type="submit" className="kio-pop__btn" disabled={!etc.trim()}>시작</button>
+              </form>
+            )}
+            <div className="kio-pop__go"><button className="kio-pop__btn is-quiet" onClick={() => { setPicking(false); setEtc(null); }}>닫기</button></div>
           </div>
         </div>
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
-      {showMiss && miss && !asleep && !pop && !ask && !scanning && (
+      {showMiss && miss && !asleep && !pop && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
-            <h2>{miss.n}교시에 독서실에 없었어요</h2>
+            <h2>{miss.n}교시 사유</h2>
             <p className="kio-pop__q">사유를 적어 주세요</p>
             <div className="kio-chips" role="group" aria-label="사유">
               {['학원', '학교', '병원', '집에서 공부', '이동 중', '기타'].map((r) => (

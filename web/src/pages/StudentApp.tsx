@@ -8,6 +8,7 @@ import { nowMinutesKST, todayKST } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useAppIdentity } from '../lib/appIdentity';
 import { AppStatus } from '../components/AppStatus';
+import { ReasonPrompt } from '../components/ReasonPrompt';
 import { TodayManaged } from './Today';
 import type { Block, Day } from '../lib/types';
 
@@ -62,6 +63,7 @@ function TodayList() {
         <span>{d.getUTCMonth() + 1}월 {d.getUTCDate()}일 {'일월화수목금토'[d.getUTCDay()]}요일</span>
       </header>
       <SeatNow />
+      <ReasonPrompt inline />
       <TodayManaged today={date} />
       <section className="panel">
         <div className="panel-head"><h2>오늘 시간표</h2></div>

@@ -257,6 +257,14 @@ router.post('/kiosk/seen', async (req, res) => {
  * The kiosk page put away for another app on the iPad (the camera stops then): the seat stays as it was and the
  * student counts as at the desk (the watch job keeps the stretch going) until the page is back, three hours at most.
  */
+/** 늦게 시작: a task begun minutes after its time (the student sat down late); the parents hear it. */
+router.post('/kiosk/late', async (req, res) => {
+  const b = parse(z.object({ task_id: z.string().uuid(), minutes: z.number().int().min(1).max(600) }), req.body);
+  const t = await one('SELECT title, start_time FROM tasks WHERE id=$1 AND user_id=$2', [b.task_id, req.session.userId]);
+  if (!t) return res.json({ ok: false });
+  void notify(req.session.userId, 'parents', { title: `늦게 시작 · ${t.title}`, body: `${t.start_time ?? ''} 계획 · ${b.minutes}분 늦게 시작했어요.`.trim(), tag: `late-start-${b.task_id}` }).catch(() => undefined);
+  res.json({ ok: true });
+});
 router.post('/kiosk/hold', async (req, res) => {
   const on = Boolean(req.body?.on);
   const userId = req.session.userId;

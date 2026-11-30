@@ -95,7 +95,7 @@ export default function Parent({ token }: { token: string }) {
   useEffect(() => {
     const st = reqState.data?.state;
     if (st == null) return;
-    if (lastState.current != null && lastState.current !== st) void q.refetch();
+    if (lastState.current != null && lastState.current !== st) void call<View>(`/api/parent-view/${token}?fresh=1`).then((v) => qc.setQueryData(['parent', token], keep(`pv.${token}`, v))).catch(() => void q.refetch());
     lastState.current = st;
   }, [reqState.data?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   async function verdict(id: string, approve: boolean) {

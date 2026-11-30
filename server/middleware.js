@@ -83,7 +83,7 @@ export async function requireRecentPasskey(req, _res, next) {
     if (req.path === '/chat') return next();
     // 집중도 after a task is a tap, not a change to keep a keychain for
     if (req.path === '/focus') return next();
-    if (req.path === '/kiosk/sitting/end' || req.path === '/kiosk/seen' || req.path === '/kiosk/hold' || req.path.startsWith('/kiosk/seat') || req.path === '/kiosk/academy' || req.path === '/kiosk/frame') return next();
+    if (req.path === '/kiosk/sitting/end' || req.path === '/kiosk/seen' || req.path === '/kiosk/hold' || req.path === '/kiosk/late' || req.path.startsWith('/kiosk/seat') || req.path === '/kiosk/academy' || req.path === '/kiosk/frame') return next();
     // the kiosk iPad (set up once with the passkey) saves without asking
     const kiosk = req.get('x-kiosk-token');
     if (kiosk) {
