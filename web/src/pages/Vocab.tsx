@@ -53,10 +53,7 @@ const plainMeaning = (t: string) => t.replace(/(^|\s)(명|동|형|부|전)\s/g, 
 const shortMeaning = (t: string) => { const p = plainMeaning(t).split(/,\s*/); return p.length > 4 ? `${p.slice(0, 4).join(', ')} …` : p.join(', '); };
 
 /** Pronounced in English (on an iPad the voice comes out at once). */
-/** the kiosk makes no sound (pronunciation stays off there) */
-let sayOff = false;
 function say(text: string) {
-  if (sayOff) return;
   try {
     if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel();
@@ -517,7 +514,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [checked, setChecked] = useState<null | boolean>(null);
-  const [autoSay, setAutoSay] = useState(!kiosk);
+  const [autoSay, setAutoSay] = useState(true);
   const [saved, setSaved] = useState(false);
   const [handIn, setHandIn] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
   // 틀린 것 다시 is practice: the boxes already moved with the first round
@@ -596,10 +593,10 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
       {!mode && (
         <div className="vb-pick">
           {!!sets.length && <button className="vb-pick__b is-first" onClick={() => begin('learn')}><b>묶음</b><span>새 단어 {fresh.length}개 · {sets.length}묶음</span></button>}
-          {([['quiz', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).filter(([m]) => !(kiosk && m === 'write')).map(([m, l]) => (
+          {([['quiz', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).map(([m, l]) => (
             <button key={m} className="vb-pick__b" onClick={() => begin(m)}><b>{l}</b></button>
           ))}
-          {!kiosk && <label className="vb-pick__say"><input type="checkbox" checked={autoSay} onChange={(e) => setAutoSay(e.target.checked)} /> 발음 자동으로</label>}
+          <label className="vb-pick__say"><input type="checkbox" checked={autoSay} onChange={(e) => setAutoSay(e.target.checked)} /> 발음 자동으로</label>
         </div>
       )}
 
@@ -623,7 +620,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
             <span className="vb-card__face vb-card__back"><b className="vb-word sm">{cur.word}</b><Meaning text={cur.meaning} className={`vb-mean${kind === 'multi' ? ' is-multi' : ''}`} /><Rel w={cur} groups={groups} parts={parts} />{cur.example && <small>{cur.example}</small>}</span>
           </button>
           <div className="vb-actions">
-            {!kiosk && <button className="btn btn-icon btn-lg" onClick={() => say(cur.word)} aria-label="발음"><Volume2 /></button>}
+            <button className="btn btn-icon btn-lg" onClick={() => say(cur.word)} aria-label="발음"><Volume2 /></button>
             <button className="btn btn-lg vb-no" onClick={() => answer(false)}>몰라요</button>
             <button className="btn btn-lg btn-primary" onClick={() => answer(true)}>알아요</button>
           </div>
@@ -706,7 +703,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
 
 /**
  * 키오스크 단어: a 단어 homework's round for today opens at once (the Days due and the review), on the iPad,
- * with no sound and no keyboard; finishing it hands the homework in.
+ * pronunciation and typing as on the site; finishing it hands the homework in.
  */
 export function VocabRun({ bookId, onClose }: { bookId: string; onClose: () => void }) {
   const run = useAction();
@@ -716,7 +713,6 @@ export function VocabRun({ bookId, onClose }: { bookId: string; onClose: () => v
   const book = books.data?.find((b) => b.id === bookId);
   const [study, setStudy] = useState<{ words: Word[]; title: string } | null>(null);
   const went = useRef(false);
-  useEffect(() => { sayOff = true; return () => { sayOff = false; }; }, []);
   useEffect(() => {
     if (!book || went.current) return;
     went.current = true;
