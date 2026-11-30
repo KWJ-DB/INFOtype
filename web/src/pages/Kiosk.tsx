@@ -17,6 +17,7 @@ import type { Block, Day } from '../lib/types';
 
 const ChatPage = lazy(() => import('./ChatPage'));
 const BookOmr = lazy(() => import('../components/BookOmr').then((m) => ({ default: m.BookOmr })));
+const VocabRun = lazy(() => import('./Vocab').then((m) => ({ default: m.VocabRun })));
 
 type MP = { n: number; start: string; end: string; s: number; e: number; status: string };
 const NO_SOUND = true;
@@ -251,6 +252,8 @@ export default function Kiosk() {
   const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
   // OMR 채점 for a book with an answer key (the sheet photographed with the back camera)
   const [omrOpen, setOmrOpen] = useState(false);
+  // 단어 homework: its round opens right here
+  const [vocabOpen, setVocabOpen] = useState<string | null>(null);
   const omrRef = useRef(false);
   omrRef.current = omrOpen;
   const answerKeys = useQuery({ queryKey: ['material-answers', active.data?.material_id], queryFn: () => get<{ items: unknown[] }>(`/api/materials/${active.data!.material_id}/answers`), enabled: Boolean(active.data?.material_id), staleTime: 60_000, retry: 1 });
@@ -669,7 +672,9 @@ export default function Kiosk() {
           </>
         ) : (
           <>
-            {(currentTask?.kind === 'task' ? !currentTask.completed : true) && <button className="focus-done kio-done is-primary" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부 시작</button>}
+            {currentTask?.kind === 'task' && !currentTask.completed && currentTask.vocab_book_id
+              ? <button className="focus-done kio-done is-primary" onClick={() => setVocabOpen(currentTask.vocab_book_id!)}><Play /> 단어 학습</button>
+              : (currentTask?.kind === 'task' ? !currentTask.completed : true) && <button className="focus-done kio-done is-primary" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부 시작</button>}
             {currentTask?.kind === 'task' && !currentTask.completed && <button className="focus-done kio-done" onClick={() => void done(currentTask)}><Check /> 완료</button>}
             {currentTask?.kind === 'task' && currentTask.completed && <span className="kio-ok"><Check /> 완료함</span>}
           </>
@@ -781,6 +786,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
+      {vocabOpen && <Suspense fallback={null}><VocabRun bookId={vocabOpen} onClose={() => { setVocabOpen(null); void day.refetch(); }} /></Suspense>}
       {omrOpen && active.data && (
         <div className="kio-chat kio-omr" role="dialog" aria-modal="true" aria-label="OMR 채점">
           <button className="focus-close kio-icon kio-chat__close" onClick={() => setOmrOpen(false)} aria-label="닫기"><X /></button>

@@ -199,7 +199,7 @@ async function request<T = unknown>(path: string, opts: Options = {}, retried = 
   // a plan change kept for a parent's approval: not done yet, said so
   if (res.status === 202 && data && typeof data === 'object' && (data as { pending?: boolean }).pending) {
     window.dispatchEvent(new CustomEvent('infotype:plan-pending', { detail: data }));
-    throw new ApiError(202, String((data as { error?: string }).error ?? '학부모 승인을 기다려요.'), 'PENDING');
+    throw new ApiError(202, String((data as { error?: string }).error ?? '엄마에게 요청 보냈어요.'), 'PENDING');
   }
   return data as T;
 }

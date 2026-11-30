@@ -396,7 +396,23 @@ router.post('/postpone', async (req, res) => {
  * @param {string} userId
  * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean, noFix?: boolean, fix?: boolean }} body
  */
-export async function autoPlaceTasks(userId, body) {
+export function autoPlaceTasks(/** @type {string} */ userId, /** @type {Parameters<typeof placeTasks>[1]} */ body) {
+  // one placing at a time per student: two at once would both see the same free time and put two tasks in it
+  const prev = placing.get(userId) ?? Promise.resolve();
+  const p = prev.catch(() => undefined).then(() => placeTasks(userId, body));
+  const tail = p.catch(() => undefined);
+  placing.set(userId, tail);
+  void tail.then(() => { if (placing.get(userId) === tail) placing.delete(userId); });
+  return p;
+}
+/** @type {Map<string, Promise<unknown>>} */
+const placing = new Map();
+
+/**
+ * @param {string} userId
+ * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean, noFix?: boolean, fix?: boolean }} body
+ */
+async function placeTasks(userId, body) {
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
   const from = body.from && body.from > today ? body.from : today;
   const to = body.to ?? addDays(from, 6);
@@ -412,7 +428,7 @@ export async function autoPlaceTasks(userId, body) {
     await exec(
       `UPDATE tasks SET start_time=NULL, updated_at=now()
         WHERE user_id=$1 AND completed=false AND NOT all_day AND start_time IS NOT NULL
-          AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5) AND NOT fixed`,
+          AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5) AND (NOT fixed OR vocab_book_id IS NOT NULL)`,
       [userId, from, to, todayKST(), hm]);
   }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
@@ -453,7 +469,7 @@ export async function autoPlaceTasks(userId, body) {
     params,
   );
   if (!tasks.length) {
-    const moved = body.noFix || !(body.replan || body.fix) ? 0 : await fixOverlaps(userId, from, to).catch(() => 0);
+    const moved = body.noFix || !(body.replan || body.fix) ? 0 : await fixOverlaps(userId, from, to, null, true).catch(() => 0);
     return { placed: [], unplaced: [], remaining: {}, message: moved ? `겹친 할 일 ${moved}개를 빈 시간으로 옮겼어요.` : '시간을 정할 할 일이 없어요.' };
   }
   // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
@@ -482,7 +498,13 @@ export async function autoPlaceTasks(userId, body) {
     }
   }
   clearBusy(userId);
-  const { free, days, breaks } = await busyForRange(userId, from, to);
+  const { free: free0, days, breaks } = await busyForRange(userId, from, to);
+  // every task is over by 23:50
+  const DAY_END = 23 * 60 + 50;
+  /** @type {Record<string, [number, number][]>} */
+  const free = Object.fromEntries(Object.entries(/** @type {Record<string, [number, number][]>} */ (free0)).map(([d, list]) => [d, list.map(([a, b]) => /** @type {[number, number]} */ ([a, Math.min(b, DAY_END)])).filter(([a, b]) => b > a)]));
+  // 단어 homework: on its own days only, in the day's last 교시, kept there
+  for (const t of /** @type {any[]} */ (tasks)) if (t.vocab_book_id && t.only_on) { t.last = true; t.move_by = null; t.move_from = null; }
   // End of each day's classes (homework is placed after it when it can be).
   /** @type {Record<string, number>} */
   const afterByDate = {};
@@ -546,9 +568,9 @@ export async function autoPlaceTasks(userId, body) {
       if (p.part === 1) {
         // The task itself becomes the first sitting.
         await exec(
-          `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, duration_minutes=$3, title=$4, updated_at=now()
+          `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, duration_minutes=$3, title=$4, fixed=(fixed OR $7::boolean), updated_at=now()
            WHERE id=$5 AND user_id=$6`,
-          [p.date, p.start_time, body.whole ? t.duration_minutes : p.minutes, body.whole ? t.title : title, p.id, userId],
+          [p.date, p.start_time, body.whole ? t.duration_minutes : p.minutes, body.whole ? t.title : title, p.id, userId, Boolean(t.last && p.parts === 1)],
           client,
         );
       } else {
@@ -576,8 +598,9 @@ export async function autoPlaceTasks(userId, body) {
   });
   clearBusy(userId);
   // nothing left on top of anything else (a time kept from before, a length learnt longer): moved to free time
-  // only when asked (다시 배정, 빈 시간에 넣기): placing a new task never moves the others
-  if (!body.noFix && (body.replan || body.fix)) await fixOverlaps(userId, from, to).catch(() => undefined);
+  // asked (다시 배정, 빈 시간에 넣기): everything on top of something moves. Otherwise only what was just placed is
+  // checked (it never sits on anything), and the others stay where they are
+  if (!body.noFix) await fixOverlaps(userId, from, to, body.replan || body.fix ? null : new Set(result.placed.map((p) => String(p.id))), true).catch(() => undefined);
   const short = Object.keys(result.remaining).length;
   const split = new Set(result.placed.filter((p) => p.parts > 1).map((p) => p.id)).size;
   const tasksPlaced = new Set(result.placed.map((p) => p.id)).size;
@@ -606,31 +629,38 @@ export async function fitsAt(userId, t, len) {
  * placed again in free time. 시간 고정 tasks stay; of two tasks on top of each other the later one moves.
  * @param {string} userId @param {string} from @param {string} to
  */
-export async function fixOverlaps(userId, from, to) {
+export async function fixOverlaps(userId, from, to, /** @type {Set<string> | null} */ only = null, inner = false) {
   clearBusy(userId);
   const { days } = await busyForRange(userId, from, to, { external: false });
   const fixedIds = new Set((await many(`SELECT id FROM tasks WHERE user_id=$1 AND fixed AND due_date BETWEEN $2::date AND $3::date`, [userId, from, to])).map((r) => String(r.id)));
   const now = new Date(Date.now() + 9 * 3600e3);
   const today = now.toISOString().slice(0, 10);
   const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const isNew = (/** @type {any} */ id) => !only || only.has(String(id));
   /** @type {Set<string>} */
   const move = new Set();
   for (const d of /** @type {any[]} */ (days)) {
     const blocks = (d.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'free');
-    const tasks = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed && (d.date > today || b.start > nowMin)).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
+    const ahead = (/** @type {any} */ b) => d.date > today || b.start > nowMin;
+    const tasks = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed && ahead(b)).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
     const others = blocks.filter((/** @type {any} */ b) => b.kind !== 'task' && b.kind !== 'lunch');
+    const hit = (/** @type {any} */ t, /** @type {any} */ x) => x.id !== t.id && x.start < t.end && x.end > t.start;
+    // a new task kept at its time (시간 고정) pushes the movable ones under it out
+    if (only) for (const f of tasks.filter((/** @type {any} */ t) => isNew(t.id) && fixedIds.has(String(t.id)))) {
+      for (const x of tasks) if (!isNew(x.id) && !fixedIds.has(String(x.id)) && hit(f, x)) move.add(String(x.id));
+    }
     /** @type {any[]} */
-    const kept = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && (b.completed || fixedIds.has(String(b.id)) || !(d.date > today || b.start > nowMin)));
+    const kept = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !move.has(String(b.id)) && (b.completed || fixedIds.has(String(b.id)) || !ahead(b) || !isNew(b.id)));
     for (const t of tasks) {
-      if (fixedIds.has(String(t.id))) continue;
-      const hit = (/** @type {any} */ x) => x.id !== t.id && x.start < t.end && x.end > t.start;
-      if (others.some(hit) || kept.some(hit)) move.add(String(t.id));
+      if (fixedIds.has(String(t.id)) || !isNew(t.id) || move.has(String(t.id))) continue;
+      if (others.some((x) => hit(t, x)) || kept.some((x) => hit(t, x))) move.add(String(t.id));
       else kept.push(t);
     }
   }
   if (!move.size) return 0;
   await exec('UPDATE tasks SET start_time=NULL, updated_at=now() WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT fixed', [userId, [...move]]);
-  await autoPlaceTasks(userId, { from, to, ids: [...move], fromToday: true, noFix: true });
+  const again = { from, to, ids: [...move], fromToday: true, noFix: true };
+  await (inner ? placeTasks(userId, again) : autoPlaceTasks(userId, again));
   return move.size;
 }
 

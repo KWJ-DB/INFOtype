@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, X, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle, ArrowUp } from 'lucide-react';
 import { disablePush, enablePush, pushOn } from '../lib/push';
@@ -53,6 +54,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`), refetchInterval: 20_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
@@ -86,9 +88,20 @@ export default function Parent({ token }: { token: string }) {
     try { await call(`/api/parent-view/${token}/tasks`, { title: give.title.trim(), date: give.date || v.today, start_time: give.start_time || null, minutes: give.minutes }); setGive({ title: '', date: '', start_time: '', minutes: 50 }); setMsg('할 일을 보냈어요.'); await q.refetch(); } catch (e) { setMsg((e as Error).message); }
   }
   const loadNotices = useMemo(() => (after: string) => call<Notice[]>(`/api/parent-view/${token}/notices?after=${encodeURIComponent(after)}`).then((l) => { if (l.length) void q.refetch(); return l; }), [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a new request (or one decided elsewhere) shows within seconds: a short line is asked for often, the page when it changes
+  const reqState = useQuery({ queryKey: ['parent-req', token], queryFn: () => call<{ state: string; pending: number }>(`/api/parent-view/${token}/requests-state`), refetchInterval: 3000, refetchIntervalInBackground: false });
+  const lastState = useRef<string | null>(null);
+  useEffect(() => {
+    const st = reqState.data?.state;
+    if (st == null) return;
+    if (lastState.current != null && lastState.current !== st) void q.refetch();
+    lastState.current = st;
+  }, [reqState.data?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   async function verdict(id: string, approve: boolean) {
     setBusy(id);
-    try { const r = await call<{ status: string; error?: string }>(`/api/parent-view/${token}/requests/${id}/${approve ? 'approve' : 'reject'}`, {}); if (r.error) setMsg(r.error); await q.refetch(); } catch (e) { setMsg((e as Error).message); } finally { setBusy(null); }
+    // gone from the list at once; the answer and the page follow
+    qc.setQueryData<View>(['parent', token], (old) => (old ? { ...old, requests: (old.requests ?? []).map((r) => (r.id === id ? { ...r, status: approve ? 'approved' : 'rejected' } : r)) } : old));
+    try { const r = await call<{ status: string; error?: string }>(`/api/parent-view/${token}/requests/${id}/${approve ? 'approve' : 'reject'}`, {}); if (r.error) setMsg(r.error); void q.refetch(); void reqState.refetch(); } catch (e) { setMsg((e as Error).message); void q.refetch(); } finally { setBusy(null); }
   }
   const v = q.data;
   const day = useMemo(() => v?.days.find((d) => d.date === (pick ?? v.today)) ?? v?.days[0], [v, pick]);

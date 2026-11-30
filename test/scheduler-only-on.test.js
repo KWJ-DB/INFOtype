@@ -60,3 +60,15 @@ test('집중도: heavy work goes to the hours focus goes best, light work to the
   assert.equal(at.big, '19:00');
   assert.equal(at.small, '14:00');
 });
+
+test('단어 goes to the day\'s last free 교시, before anything else takes it', () => {
+  const breaks = { '2026-12-09': [[590, 600], [650, 660], [710, 720]] };
+  const r = autoPlace([
+    { id: 'hw', due_date: '2026-12-09', duration_minutes: 50 },
+    { id: 'hw2', due_date: '2026-12-09', duration_minutes: 50 },
+    { id: 'v', due_date: '2026-12-09', duration_minutes: 30, only_on: '2026-12-09', last: true },
+  ], /** @type {any} */ ({ '2026-12-09': [[540, 770]] }), { breakMinutes: 5, breaks: /** @type {any} */ (breaks), periodLen: 50, periodStarts: [540, 600, 660, 720] });
+  const at = Object.fromEntries(r.placed.map((p) => [p.id, p.start_time]));
+  assert.equal(at.v, '12:00');
+  assert.ok(at.hw !== '12:00' && at.hw2 !== '12:00');
+});

@@ -16,11 +16,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) => {
     // Only what needs attention: errors, and a way back after deleting something. Plain "done/saved" notes are
     // left out; the completion sheet and the screen itself already show that it worked.
-    if (kind !== 'error' && !(action && /삭제|지웠|버렸/.test(text))) return;
+    // a plan change sent to a parent is told once (never twice for the same request, never as a failure)
+    const sent = /요청 보냈어요/.test(text);
+    if (sent) kind = 'ok';
+    if (kind !== 'error' && !sent && !(action && /삭제|지웠|버렸/.test(text))) return;
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-2), { id, kind, text, action }]);
+    setToasts((t) => (t.some((x) => x.text === text) ? t : [...t.slice(-2), { id, kind, text, action }]));
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 6000 : action ? 6000 : 3200);
   }, []);
+  useEffect(() => {
+    const on = (e: Event) => push(String((e as CustomEvent<{ error?: string }>).detail?.error || '엄마에게 요청 보냈어요.'));
+    window.addEventListener('infotype:plan-pending', on);
+    return () => window.removeEventListener('infotype:plan-pending', on);
+  }, [push]);
   return (
     <ToastCtx.Provider value={push}>
       {children}

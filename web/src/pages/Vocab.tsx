@@ -1,3 +1,4 @@
+import { askFocus } from '../components/FocusAsk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -52,7 +53,10 @@ const plainMeaning = (t: string) => t.replace(/(^|\s)(명|동|형|부|전)\s/g, 
 const shortMeaning = (t: string) => { const p = plainMeaning(t).split(/,\s*/); return p.length > 4 ? `${p.slice(0, 4).join(', ')} …` : p.join(', '); };
 
 /** Pronounced in English (on an iPad the voice comes out at once). */
+/** the kiosk makes no sound (pronunciation stays off there) */
+let sayOff = false;
 function say(text: string) {
+  if (sayOff) return;
   try {
     if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel();
@@ -489,7 +493,7 @@ function GroupCard({ list, kind }: { list: Word[]; kind: Kind | null }) {
  * One round. Each word's first answer is what counts (sent at the end); a missed word comes back later in the round
  * until it is right, so the round ends with every word known once. Today's round also hands in the 단어 homework.
  */
-function Study({ bookId, title, today, homework, words, pool, parts, onClose }: { bookId: string; title: string; today: boolean; homework: number; words: Word[]; pool: Word[]; parts: Part[]; onClose: () => void }) {
+function Study({ bookId, title, today, homework, words, pool, parts, onClose, kiosk = false }: { bookId: string; title: string; today: boolean; homework: number; words: Word[]; pool: Word[]; parts: Part[]; onClose: () => void; kiosk?: boolean }) {
   const run = useAction();
   const qc = useQueryClient();
   const groups = useMemo(() => groupsOf(pool.length ? pool : words), [pool, words]);
@@ -513,7 +517,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [checked, setChecked] = useState<null | boolean>(null);
-  const [autoSay, setAutoSay] = useState(true);
+  const [autoSay, setAutoSay] = useState(!kiosk);
   const [saved, setSaved] = useState(false);
   const [handIn, setHandIn] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
   // 틀린 것 다시 is practice: the boxes already moved with the first round
@@ -542,14 +546,14 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
   async function submit() {
     setHandIn('busy');
     // handing homework in is like any other: it must be me
-    if (homework > 0) {
+    if (homework > 0 && !kiosk) {
       const me = await confirmMe();
       if (!me.ok) { setHandIn('failed'); void run(async () => { throw new Error(me.reason); }); return; }
     }
     const r = await run(() => post<{ done: number; title: string }>(`/api/vocab/books/${bookId}/done`, { started_at: new Date(startedAt.current ?? Date.now()).toISOString(), ended_at: new Date().toISOString() }));
     if (!r) { setHandIn('failed'); return; }
     setHandIn('done');
-    if (r.done) publishAnimation(r.title, 'done');
+    if (r.done) { publishAnimation(r.title, 'done'); askFocus({ title: r.title, startedAt: new Date(startedAt.current ?? Date.now()).toISOString() }); }
     for (const k of ['tasks', 'planner', 'study', 'dashboard', 'vocab-books']) void qc.invalidateQueries({ queryKey: [k] });
   }
 
@@ -592,10 +596,10 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
       {!mode && (
         <div className="vb-pick">
           {!!sets.length && <button className="vb-pick__b is-first" onClick={() => begin('learn')}><b>묶음</b><span>새 단어 {fresh.length}개 · {sets.length}묶음</span></button>}
-          {([['quiz', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).map(([m, l]) => (
+          {([['quiz', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).filter(([m]) => !(kiosk && m === 'write')).map(([m, l]) => (
             <button key={m} className="vb-pick__b" onClick={() => begin(m)}><b>{l}</b></button>
           ))}
-          <label className="vb-pick__say"><input type="checkbox" checked={autoSay} onChange={(e) => setAutoSay(e.target.checked)} /> 발음 자동으로</label>
+          {!kiosk && <label className="vb-pick__say"><input type="checkbox" checked={autoSay} onChange={(e) => setAutoSay(e.target.checked)} /> 발음 자동으로</label>}
         </div>
       )}
 
@@ -619,7 +623,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
             <span className="vb-card__face vb-card__back"><b className="vb-word sm">{cur.word}</b><Meaning text={cur.meaning} className={`vb-mean${kind === 'multi' ? ' is-multi' : ''}`} /><Rel w={cur} groups={groups} parts={parts} />{cur.example && <small>{cur.example}</small>}</span>
           </button>
           <div className="vb-actions">
-            <button className="btn btn-icon btn-lg" onClick={() => say(cur.word)} aria-label="발음"><Volume2 /></button>
+            {!kiosk && <button className="btn btn-icon btn-lg" onClick={() => say(cur.word)} aria-label="발음"><Volume2 /></button>}
             <button className="btn btn-lg vb-no" onClick={() => answer(false)}>몰라요</button>
             <button className="btn btn-lg btn-primary" onClick={() => answer(true)}>알아요</button>
           </div>
@@ -698,4 +702,41 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose }: 
     </div>,
     document.body,
   );
+}
+
+/**
+ * 키오스크 단어: a 단어 homework's round for today opens at once (the Days due and the review), on the iPad,
+ * with no sound and no keyboard; finishing it hands the homework in.
+ */
+export function VocabRun({ bookId, onClose }: { bookId: string; onClose: () => void }) {
+  const run = useAction();
+  const qc = useQueryClient();
+  const books = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<Book[]>('/api/vocab/books') });
+  const words = useQuery({ queryKey: ['vocab-words', bookId], queryFn: () => get<Word[]>(`/api/vocab/books/${bookId}/words`) });
+  const book = books.data?.find((b) => b.id === bookId);
+  const [study, setStudy] = useState<{ words: Word[]; title: string } | null>(null);
+  const went = useRef(false);
+  useEffect(() => { sayOff = true; return () => { sayOff = false; }; }, []);
+  useEffect(() => {
+    if (!book || went.current) return;
+    went.current = true;
+    void (async () => {
+      const r = await run(() => get<{ words: Word[]; fresh: Word[]; newDays?: number[] }>(`/api/vocab/books/${bookId}/study`));
+      if (!r) { onClose(); return; }
+      const all = [...r.fresh, ...r.words];
+      if (!all.length) {
+        // today's words were done already: the homework is handed in as it is
+        const d = book.homework ? await run(() => post<{ done: number; title: string }>(`/api/vocab/books/${bookId}/done`, {}), '오늘 단어를 다 했어요.') : null;
+        if (!book.homework) await run(async () => { throw new Error('오늘 할 단어를 다 했어요.'); });
+        if (d?.done) publishAnimation(d.title, 'done');
+        for (const k of ['tasks', 'week', 'vocab-books']) void qc.invalidateQueries({ queryKey: [k] });
+        onClose(); return;
+      }
+      setStudy({ words: all, title: r.newDays?.length ? `Day ${r.newDays.join(', ')}${r.words.length ? ` + 복습 ${r.words.length}` : ''}` : `복습 ${r.words.length}` });
+    })();
+  }, [book?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (books.isError) { onClose(); return null; }
+  if (!study || !book) return null;
+  return <Study kiosk bookId={bookId} title={study.title} today homework={book.homework ?? 0} words={study.words} pool={words.data ?? []} parts={book.parts ?? []}
+    onClose={() => { for (const k of ['tasks', 'week', 'vocab-books', 'managed-day']) void qc.invalidateQueries({ queryKey: [k] }); onClose(); }} />;
 }

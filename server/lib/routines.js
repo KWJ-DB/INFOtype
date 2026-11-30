@@ -72,6 +72,9 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
     if (made.length) {
       const { autoPlaceTasks } = await import('../routes/tasks.js');
       await autoPlaceTasks(userId, { from: today, to: addDays(today, ROUTINE_DAYS - 1), ids: made }).catch((e) => logger.warn({ userId, err: e.message }, 'routine placement failed'));
+      // the ones made with their own time (시간 고정) take it; anything movable under them goes to free time
+      const { fixOverlaps } = await import('../routes/tasks.js');
+      await fixOverlaps(userId, today, addDays(today, ROUTINE_DAYS - 1), new Set(made)).catch(() => undefined);
     }
     return made.length;
   } finally {

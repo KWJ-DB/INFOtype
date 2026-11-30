@@ -129,10 +129,17 @@ export async function planGate(req, res, next) {
     if (!userId || !(await needsApproval(userId))) return next();
     const summary = await summarize(userId, req.method, req.path, req.body);
     if (await isMajor(userId, req.method, req.path, req.body)) {
+      // the same change asked again while the first is still waiting: one request (the latest asked), no second message
+      const same = await one(`SELECT id FROM plan_requests WHERE user_id=$1 AND method=$2 AND path=$3 AND status='pending' ORDER BY created_at DESC LIMIT 1`, [userId, req.method, req.path]);
+      if (same) {
+        await exec('UPDATE plan_requests SET body=$2, summary=$3 WHERE id=$1', [same.id, JSON.stringify(req.body ?? {}), summary]);
+        return void res.status(202).json({ pending: true, id: same.id, summary, code: 'PENDING', again: true, error: '이미 엄마에게 요청 보냈어요.' });
+      }
       const id = uuid();
       await exec('INSERT INTO plan_requests(id, user_id, method, path, body, summary) VALUES($1,$2,$3,$4,$5,$6)', [id, userId, req.method, req.path, JSON.stringify(req.body ?? {}), summary]);
-      await notify(userId, 'parents', { title: '계획 변경 승인 요청', body: summary, tag: `plan-${id}` });
-      return void res.status(202).json({ pending: true, id, summary, code: 'PENDING', error: '학부모 승인을 기다려요. 승인되면 바뀌어요.' });
+      // the answer goes back at once; the parents' phones are told alongside
+      void notify(userId, 'parents', { title: '계획 변경 승인 요청', body: summary, tag: `plan-${id}` }).catch(() => undefined);
+      return void res.status(202).json({ pending: true, id, summary, code: 'PENDING', error: '엄마에게 요청 보냈어요.' });
     }
     const before = await snapshot(userId, req.path);
     const { method, path } = req;
@@ -226,18 +233,18 @@ export async function decide(/** @type {any} */ link, /** @type {string} */ requ
       return { status: 'failed', error: '되돌리지 못했어요.' };
     }
     await exec(`UPDATE plan_requests SET status='reverted', decided_by=$2, decided_at=now() WHERE id=$1`, [r.id, link.id]);
-    await notify(link.user_id, 'student', { title: '계획 변경 되돌림', body: r.summary, tag: `plan-${r.id}` });
+    void notify(link.user_id, 'student', { title: '계획 변경 되돌림', body: r.summary, tag: `plan-${r.id}` }).catch(() => undefined);
     return { status: 'reverted' };
   }
   if (!approve) {
     await exec(`UPDATE plan_requests SET status='rejected', decided_by=$2, decided_at=now() WHERE id=$1`, [r.id, link.id]);
-    await notify(link.user_id, 'student', { title: '계획 변경 거절', body: r.summary, tag: `plan-${r.id}` });
+    void notify(link.user_id, 'student', { title: '계획 변경 거절', body: r.summary, tag: `plan-${r.id}` }).catch(() => undefined);
     return { status: 'rejected' };
   }
   const out = /** @type {{ status: number, data: any }} */ (await replay(r));
   const ok = out.status < 400;
   await exec(`UPDATE plan_requests SET status=$2, result=$3, decided_by=$4, decided_at=now() WHERE id=$1`, [r.id, ok ? 'approved' : 'failed', ok ? '' : String(out.data?.error ?? out.status), link.id]);
-  await notify(link.user_id, 'student', { title: ok ? '계획 변경 승인' : '승인했지만 바꾸지 못함', body: ok ? r.summary : `${r.summary} · ${out.data?.error ?? ''}`, tag: `plan-${r.id}` });
+  void notify(link.user_id, 'student', { title: ok ? '계획 변경 승인' : '승인했지만 바꾸지 못함', body: ok ? r.summary : `${r.summary} · ${out.data?.error ?? ''}`, tag: `plan-${r.id}` }).catch(() => undefined);
   return { status: ok ? 'approved' : 'failed', error: ok ? undefined : out.data?.error };
 }
 

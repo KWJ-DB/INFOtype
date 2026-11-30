@@ -62,6 +62,12 @@ studentRoutes.post('/managed/reason', async (req, res) => {
   if (!(await setReason(req.session.userId, b.date, b.n, b.reason.trim()))) throw notFound('사유를 적을 교시가 아니에요.');
   res.json({ ok: true });
 });
+/** what changed among the requests, in one short line (polled often, so a decision shows at once) */
+const requestState = async (/** @type {string} */ userId) => {
+  const rows = await many(`SELECT id, status FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '1 day') ORDER BY created_at`, [userId]);
+  return { state: rows.map((r) => `${String(r.id).slice(0, 8)}:${r.status}`).join(','), pending: rows.filter((r) => r.status === 'pending').length };
+};
+studentRoutes.get('/plan-requests/state', async (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(await requestState(req.session.userId)); });
 studentRoutes.get('/plan-requests', async (req, res) => {
   res.json(await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '14 days') ORDER BY created_at DESC LIMIT 50`, [req.session.userId]));
 });
@@ -241,6 +247,11 @@ publicRoutes.get('/:token', async (req, res) => {
   const approver = isApprover(l, secretOf(req));
   const requests = await many(`SELECT id, summary, status, result, created_at, decided_at FROM plan_requests WHERE user_id=$1 AND (status IN ('pending','applied') OR decided_at > now() - interval '7 days') ORDER BY created_at DESC LIMIT 30`, [l.user_id]);
   res.json({ ...(await cachedView(l.user_id)), viewer: l.name, key: (await vapid()).publicKey, approver, claimed: true, requests });
+});
+publicRoutes.get('/:token/requests-state', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await requestState(l.user_id));
 });
 publicRoutes.get('/:token/notices', async (req, res) => {
   const l = await linkOf(String(req.params.token));

@@ -55,7 +55,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * A task with `after_ids` (homework that needs other homework done first) goes after those: never on an earlier
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
- * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null }[]} tasks
+ * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null, last?: boolean }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
  * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
@@ -85,6 +85,8 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     seen.add(t.id); ordered.push(t);
   };
   for (const t of sorted) visit(t, new Set());
+  // 단어 (the day's last 교시) is placed first, so nothing else takes that 교시
+  ordered.sort((a, b) => Number(Boolean(b.last)) - Number(Boolean(a.last)));
   // two homeworks of one 학원 in a row: another due the same day goes between them (when what it waits for is already before)
   for (let i = 1; i < ordered.length; i++) {
     const g = ordered[i].group;
@@ -126,13 +128,15 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     for (const c of pool) if (heavy ? focusAt(c.start, c.len) > focusAt(best.start, best.len) : focusAt(c.start, c.len) < focusAt(best.start, best.len)) best = c;
     return Math.abs(focusAt(best.start, best.len) - focusAt(pool[0].start, pool[0].len)) >= 0.5 ? best : pool[0];
   };
-  const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least, after = 0, /** @type {string | null} */ group = null) => {
+  const take = (/** @type {string} */ date, /** @type {number} */ want, /** @type {number} */ least, after = 0, /** @type {string | null} */ group = null, latest = false) => {
     /** @type {{ slot: Interval, start: number, len: number }[]} */
     const cands = [];
     for (const slot of slots[date] ?? []) {
       // where it may start: the gap's start, each 교시's start, and (to follow the focus hours) each full hour
       const hours = focus ? Array.from({ length: 24 }, (_, h) => h * 60).filter((x) => x > slot[0] && x < slot[1]) : [];
-      const pts = [...new Set([slot[0], ...(opts.breaks?.[date] ? starts.filter((x) => x > slot[0] && x < slot[1]) : []), ...hours])].sort((a, b) => a - b);
+      // as late as it goes (단어: the day's last 교시): also right at the end of the gap
+      const tail = latest ? [Math.floor((slot[1] - want) / step) * step].filter((x) => x > slot[0]) : [];
+      const pts = [...new Set([slot[0], ...(opts.breaks?.[date] ? starts.filter((x) => x > slot[0] && x < slot[1]) : []), ...hours, ...tail])].sort((a, b) => a - b);
       for (const p of pts) {
         let start = Math.ceil(Math.max(p, after) / step) * step;
         // 관리형: what fits in one period does not straddle a break (it starts after it instead); longer work runs through
@@ -157,7 +161,10 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
         ? [(c) => !atStart(c) && c.len === want && !near(c), (c) => !near(c), () => true]
         : [(c) => !near(c), () => true];
     let pick = null;
-    for (const t of tiers) { const pool = cands.filter(t); if (pool.length) { pick = byFocus(pool, want); break; } }
+    if (latest) {
+      // the last 교시 that is free (whole), else the latest place it fits
+      for (const t of [(/** @type {any} */ c) => atStart(c) && c.len === want, (/** @type {any} */ c) => c.len === want, () => true]) { const pool = cands.filter(t); if (pool.length) { pick = pool[pool.length - 1]; break; } }
+    } else for (const t of tiers) { const pool = cands.filter(t); if (pool.length) { pick = byFocus(pool, want); break; } }
     if (!pick) return null;
     const { slot, start, len } = pick;
     if (start > slot[0] + gap) {
@@ -187,14 +194,14 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     // Routine homework goes after that day's classes when there is room then.
     const after = task.only_on && !task.move_by ? Math.max(opts.afterByDate?.[task.only_on] ?? 0, floor(task.only_on)) : 0;
     if (after) {
-      const t = take(/** @type {string} */ (task.only_on), need, need, after, task.group ?? null);
+      const t = take(/** @type {string} */ (task.only_on), need, need, after, task.group ?? null, Boolean(task.last));
       if (t) got.push({ date: /** @type {string} */ (task.only_on), ...t });
     }
     /** @returns {boolean} false when nothing of it could be placed in `list` */
     const fill = (/** @type {string[]} */ list) => {
       // First choice: the whole task in one free gap, the earliest one before it is due.
       for (const d of got.length ? [] : list) {
-        const t = take(d, need, need, floor(d), task.group ?? null);
+        const t = take(d, need, need, floor(d), task.group ?? null, Boolean(task.last));
         if (t) { got.push({ date: d, ...t }); break; }
       }
       if (!got.length) {
