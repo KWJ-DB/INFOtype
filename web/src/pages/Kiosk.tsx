@@ -479,6 +479,9 @@ export default function Kiosk() {
         // too far to tell for a moment): it is still the student
         if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000 && Date.now() - sure < 60_000) me = Date.now();
         if (seen) anyAt = Date.now();
+        // back in the seat within ten minutes of being known: a face there is taken as the student at once (who it is
+        // is checked again right after, and someone else is told apart then)
+        if (seen && sure && Date.now() - sure < 10 * 60_000 && Date.now() - me > 3000) { me = Date.now(); lastId = 0; }
         // no face, but the student was here and the picture is moving: still at the desk (head down over the book)
         if (moving()) movedAt = Date.now();
         if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - me < 10 * 60_000 && Date.now() - sure < 4 * 3600e3) me = Math.max(me, Date.now() - 4000);
