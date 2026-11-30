@@ -265,11 +265,9 @@ export default function Kiosk() {
   type SupplyItem = { id: string; title: string; subject?: string; academy?: string; packed?: boolean; skipped?: boolean; items?: { name: string; packed: boolean; location?: string }[]; group?: 'school' | 'academy' | 'other'; takeOut?: boolean; at?: string | null };
   const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
   const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
-  const reportDueRef = useRef(false);
   const lateNight = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
-  // every task of the day done early: the day's report and getting ready to leave come now, not at 23:45
-  const allDone = Boolean(day.data) && openTasks.length > 0 && openTasks.every((b) => b.completed);
-  const supplyTime = lateNight || allDone;
+  // the day's report and getting ready to leave: from 23:45 only (not earlier, even with every task done)
+  const supplyTime = lateNight;
   // (shown the moment the student is in front; sitting down later, after midnight too, shows it then)
   const supplies = useQuery({
     queryKey: ['supplies'], enabled: supplyTime && supplyAsked !== date, staleTime: 30_000,
@@ -280,9 +278,6 @@ export default function Kiosk() {
   const [reportSeen, setReportSeenState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-report') || ''; } catch { return ''; } });
   const setReportSeen = (d: string) => { setReportSeenState(d); try { localStorage.setItem('infotype.kiosk-report', d); } catch { /* storage off */ } };
   const showReport = supplyTime && reportSeen !== date;
-  // 23:45: the day's report comes up without fail (the dark screen turns on for it and stays on until it is seen)
-  reportDueRef.current = showReport && lateNight;
-  useEffect(() => { if (showReport && lateNight) setAsleep(false); }, [showReport, lateNight]);
   const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && (supplies.data?.next.length ?? 0) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
@@ -529,7 +524,7 @@ export default function Kiosk() {
           setMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && Date.now() - last > 60_000 && !reportDueRef.current) setAsleep(true);
+        } else if (sleepRef.current && Date.now() - last > 60_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : 1200);
       };
@@ -765,7 +760,7 @@ export default function Kiosk() {
         </ul>
       )}
 
-      {ask && !pop && !(showMiss && miss) && !(showReport && lateNight) && (
+      {ask && !pop && !(showMiss && miss) && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
@@ -845,7 +840,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {pop && !(showReport && lateNight) && (
+      {pop && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={pop.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
@@ -894,7 +889,7 @@ export default function Kiosk() {
         </div>
       )}
       {showMorning && !asleep && !scanning && !pop && !ask && !back && !chatOpen && <MorningBrief onClose={closeMorning} />}
-      {showReport && (lateNight ? !scanning : !asleep && !scanning && !pop && !ask && !back && !chatOpen && !(showMiss && miss)) && (
+      {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && !(showMiss && miss) && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
       {showAcademySupplies && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
@@ -1036,7 +1031,7 @@ export default function Kiosk() {
         </div>
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
-      {showMiss && miss && !asleep && !pop && !scanning && !(showReport && lateNight) && (
+      {showMiss && miss && !asleep && !pop && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
@@ -1058,7 +1053,7 @@ export default function Kiosk() {
         </div>
       )}
 
-      {back && !asleep && !pop && !scanning && !(showReport && lateNight) && (
+      {back && !asleep && !pop && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="자리 비움 사유">
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{back.away}분 자리 비움</span>
