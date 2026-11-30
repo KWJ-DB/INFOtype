@@ -532,8 +532,8 @@ export default function Kiosk() {
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    // a minute and a half with neither the face nor any movement before 자리 비움
-    const away = (!meAt || gap > 90_000) && Date.now() > graceUntil.current;
+    // 30 seconds with neither the face nor any movement before 자리 비움
+    const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
     if (next === 'away' && seat === null) { setSeat('away'); return; }
