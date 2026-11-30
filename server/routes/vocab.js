@@ -263,6 +263,7 @@ router.post('/grades', async (req, res) => {
       WHERE w.id = ANY($2::uuid[]) AND w.user_id=$1 AND w.grp IS NOT NULL AND p.book_id=w.book_id AND p.grp=w.grp AND p.id <> w.id
         AND p.box > 0 AND p.due > $3::date AND NOT (p.id = ANY($2::uuid[]))`, [userId, missed, addDays(d, 1)]);
   }
+  { const { labelVocabDays } = await import('../lib/vocabDays.js'); void labelVocabDays(req.session.userId).catch(() => undefined); }
   res.json({ ok: true, moved });
 });
 
@@ -282,6 +283,7 @@ router.post('/books/:id/done', async (req, res) => {
       await recordStudySession(userId, { subject: '영어', task_id: tasks[0]?.id ?? null, started_at: b.started_at, ended_at: b.ended_at, mode: 'stopwatch' }).then(() => { minutes = m; }, () => undefined);
     }
   }
+  { const { labelVocabDays } = await import('../lib/vocabDays.js'); void labelVocabDays(req.session.userId).catch(() => undefined); }
   res.json({ done: tasks.length, task_id: tasks[0]?.id ?? null, title: tasks[0]?.title ?? book.title, minutes });
 });
 

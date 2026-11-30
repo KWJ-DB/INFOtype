@@ -66,6 +66,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
       }
     }
     await foldVocabHomework(userId, today);
+    { const { labelVocabDays } = await import('./vocabDays.js'); await labelVocabDays(userId).catch(() => undefined); }
     await collapseRoutineCopies(userId, today);
     await linkItemOrder(userId, today);
     await linkRoutineOrder(userId, today);

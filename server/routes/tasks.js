@@ -428,7 +428,7 @@ async function placeTasks(userId, body) {
     await exec(
       `UPDATE tasks SET start_time=NULL, updated_at=now()
         WHERE user_id=$1 AND completed=false AND NOT all_day AND start_time IS NOT NULL
-          AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5) AND (NOT fixed OR vocab_book_id IS NOT NULL)`,
+          AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5) AND (NOT fixed OR vocab_book_id IS NOT NULL OR routine_id IN (SELECT id FROM task_routines WHERE user_id=$1 AND start_time IS NULL AND (start_times IS NULL OR start_times::text = '{}')))`,
       [userId, from, to, todayKST(), hm]);
   }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
@@ -464,7 +464,8 @@ async function placeTasks(userId, body) {
   // Untimed tasks in the window, plus overdue ones from the last two weeks (those go in as soon as possible).
   // A day's share of a split (분량 나누기) stays on its own day, like repeating homework: only its time is chosen.
   const tasks = await many(
-    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text, CASE WHEN routine_id IS NOT NULL OR (kind='split' AND due_date >= $2::date) THEN due_date::text END AS only_on
+    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text, CASE WHEN routine_id IS NOT NULL OR (kind='split' AND due_date >= $2::date) THEN due_date::text END AS only_on,
+       (COALESCE(deadline, due_date) < $2::date OR EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=tasks.id AND c.result='moved')) AS late
      FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND NOT all_day AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
     params,
   );
@@ -503,8 +504,17 @@ async function placeTasks(userId, body) {
   const DAY_END = 23 * 60 + 50;
   /** @type {Record<string, [number, number][]>} */
   const free = Object.fromEntries(Object.entries(/** @type {Record<string, [number, number][]>} */ (free0)).map(([d, list]) => [d, list.map(([a, b]) => /** @type {[number, number]} */ ([a, Math.min(b, DAY_END)])).filter(([a, b]) => b > a)]));
-  // 단어 homework: on its own days only, in the day's last 교시, kept there
-  for (const t of /** @type {any[]} */ (tasks)) if (t.vocab_book_id && t.only_on) { t.last = true; t.move_by = null; t.move_from = null; }
+  // 매일 고정, the same 교시 every day counted from the last: 단어 last, then the daily homework (매3비 …, 5 days a week
+  // or more, not a 학원's) before it in the order they were made; the 교시 before those is kept for 밀린 것
+  const daily = (await many(`SELECT r.id FROM task_routines r WHERE r.user_id=$1 AND r.vocab_book_id IS NULL AND cardinality(r.weekdays) >= 5
+      AND NOT EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.routine_id=r.id) ORDER BY r.created_at`, [userId]).catch(() => [])).map((r) => String(r.id));
+  const hasVocab = (/** @type {any[]} */ (tasks)).some((t) => t.vocab_book_id && t.only_on) || Boolean(await one(`SELECT 1 FROM task_routines WHERE user_id=$1 AND vocab_book_id IS NOT NULL LIMIT 1`, [userId]).catch(() => null));
+  for (const t of /** @type {any[]} */ (tasks)) {
+    if (t.vocab_book_id && t.only_on) { t.rank = 0; t.move_by = null; t.move_from = null; }
+    else if (t.routine_id && t.only_on && daily.includes(String(t.routine_id))) { t.rank = (hasVocab ? 1 : 0) + daily.indexOf(String(t.routine_id)); t.move_by = null; t.move_from = null; }
+    else t.rank = null;
+    if (t.rank != null) t.late = false;
+  }
   // End of each day's classes (homework is placed after it when it can be).
   /** @type {Record<string, number>} */
   const afterByDate = {};
@@ -534,7 +544,9 @@ async function placeTasks(userId, body) {
   const { focusHours } = await import('../lib/focusHours.js');
   const fh = await focusHours(userId).catch(() => null);
   const focus = fh?.best ? fh.hours.map((/** @type {any} */ h) => (h.minutes >= 20 ? h.avg : null)) : null;
-  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus });
+  const sortedStarts = [...new Set(periodStarts)].sort((a, b) => a - b);
+  const reserveAt = sortedStarts.length ? sortedStarts[sortedStarts.length - 1 - ((hasVocab ? 1 : 0) + daily.length)] ?? null : null;
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus, reserve: reserveAt });
   // Sittings of one task that ended up back to back on the same day are one sitting.
   {
     const toMin = (/** @type {string} */ hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
@@ -570,7 +582,7 @@ async function placeTasks(userId, body) {
         await exec(
           `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, duration_minutes=$3, title=$4, fixed=(fixed OR $7::boolean), updated_at=now()
            WHERE id=$5 AND user_id=$6`,
-          [p.date, p.start_time, body.whole ? t.duration_minutes : p.minutes, body.whole ? t.title : title, p.id, userId, Boolean(t.last && p.parts === 1)],
+          [p.date, p.start_time, body.whole ? t.duration_minutes : p.minutes, body.whole ? t.title : title, p.id, userId, Boolean(t.rank != null && p.parts === 1)],
           client,
         );
       } else {
