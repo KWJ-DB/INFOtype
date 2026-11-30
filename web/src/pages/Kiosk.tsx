@@ -275,10 +275,13 @@ export default function Kiosk() {
   });
   // kept on the iPad, so a reload (the kiosk restarts itself) does not show it again
   const [supplyLater, setSupplyLater] = useState(0);
+  // tomorrow's 라운지·스퀘어 books taken out tonight: ticked on this iPad (for this night)
+  const [sqPacked, setSqPacked] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem('infotype.kiosk-sq') || '{}') as { d?: string; ids?: string[] }; return v.d === date ? v.ids ?? [] : []; } catch { return []; } });
+  const toggleSq = (id: string) => setSqPacked((l) => { const n = l.includes(id) ? l.filter((x) => x !== id) : [...l, id]; try { localStorage.setItem('infotype.kiosk-sq', JSON.stringify({ d: date, ids: n })); } catch { /* storage off */ } return n; });
   const [reportSeen, setReportSeenState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-report') || ''; } catch { return ''; } });
   const setReportSeen = (d: string) => { setReportSeenState(d); try { localStorage.setItem('infotype.kiosk-report', d); } catch { /* storage off */ } };
   const showReport = supplyTime && reportSeen !== date;
-  const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && (supplies.data?.next.length ?? 0) > 0;
+  const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && ((supplies.data?.next.length ?? 0) + (supplies.data?.square?.length ?? 0)) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
   const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 5 * 60_000, staleTime: 60_000 });
@@ -948,14 +951,27 @@ export default function Kiosk() {
               })}
               {(supplies.data.square ?? []).length > 0 && [
                 <li key="h-square" className="kio-supply-head">라운지·스퀘어에서 할 것</li>,
-                ...(supplies.data.square ?? []).map((m) => <li key={`sq-${m.id}`} className="kio-supply-stay"><b>{m.title}</b></li>),
+                ...(supplies.data.square ?? []).map((m) => {
+                  const on = sqPacked.includes(m.id);
+                  return (
+                    <li key={`sq-${m.id}`} className={on ? 'is-packed' : ''}>
+                      <div className="kio-supply-row">
+                        <button onClick={() => toggleSq(m.id)}>
+                          <i className="kio-tick">{on ? <Check size={18} strokeWidth={3} /> : null}</i>
+                          <b>{m.title}</b>
+                          <span>지금 꺼내기</span>
+                        </button>
+                      </div>
+                    </li>
+                  );
+                }),
               ]}
             </ul>
             {supplyScan && <div className="kio-scan__cam kio-supply-cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void packByScan(code); }} /></div>}
             {scanMsg && supplyScan && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
               {supplies.data.next.some((x) => !x.packed && !x.skipped && x.items?.length) && <button className="kio-pop__btn is-quiet" onClick={() => { setScanMsg(''); setSupplyScan((v) => !v); }}>{supplyScan ? '카메라 닫기' : '라벨 찍기'}</button>}
-              {supplies.data.next.every((x) => x.packed || x.takeOut === false)
+              {supplies.data.next.every((x) => x.packed || x.takeOut === false) && (supplies.data.square ?? []).every((m) => sqPacked.includes(m.id))
                 ? <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyAsked(date); }}>다 챙겼어요</button>
                 : <>
                     <button className="kio-pop__btn is-quiet" onClick={() => { setSupplyScan(false); setSupplyLater(Date.now() + 10 * 60_000); }}>10분 뒤에</button>
