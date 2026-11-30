@@ -457,7 +457,7 @@ export default function Kiosk() {
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) { me = Date.now(); sure = me; }
           // not yet known to be the student: look again right away; already known: every few seconds
-          else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 3000 : 600)) {
+          else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 3000 : 200)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             if (d && isMe(d, kept)) { me = Date.now(); sure = me; kept = learnFace(d, kept); }
@@ -473,7 +473,8 @@ export default function Kiosk() {
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 60_000) setAsleep(true);
-        window.setTimeout(() => void tick(), 1200);
+        // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
+        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : 1200);
       };
       void tick();
     })().catch(() => undefined);

@@ -114,8 +114,31 @@ export function Chat({ me, load, send, photoUrl, onError }: Props) {
     }
   }
 
+  // the keyboard up on a phone or iPad: the chat fills exactly what is still visible, so the box sits right on the keyboard
+  // (the tab bar and the page around it go out of the way)
+  const wrap = useRef<HTMLDivElement>(null);
+  const [kb, setKb] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv || !focused || !window.matchMedia('(pointer: coarse)').matches) { setKb(false); return; }
+    const fit = () => {
+      const up = window.innerHeight - vv.height > 120;
+      setKb(up);
+      const el = wrap.current;
+      if (el) { el.style.setProperty('--vvt', `${vv.offsetTop}px`); el.style.setProperty('--vvh', `${vv.height}px`); }
+      if (up) { const b = box.current; if (b && stick.current) b.scrollTop = b.scrollHeight; }
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    const t = window.setTimeout(fit, 350);
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); window.clearTimeout(t); };
+  }, [focused]);
+  useEffect(() => { document.documentElement.classList.toggle('chat-kb', kb); return () => document.documentElement.classList.remove('chat-kb'); }, [kb]);
+
   return (
-    <div className="chat">
+    <div className={`chat${kb ? ' is-kb' : ''}`} ref={wrap}>
       <div className="chat-list" ref={box} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
         {failed && !list ? (
           <div className="chat-empty">불러오지 못했어요</div>
@@ -168,9 +191,11 @@ export function Chat({ me, load, send, photoUrl, onError }: Props) {
             placeholder="메시지"
             aria-label="메시지"
             onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(140, e.target.scrollHeight)}px`; }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); void submit(); } }}
           />
-          <button type="submit" className="chat-send" disabled={busy || (!text.trim() && !photo)} aria-label="보내기">{busy ? <span className="chat-spin is-small" /> : <ArrowUp size={20} strokeWidth={2.4} />}</button>
+          <button type="submit" className="chat-send" onPointerDown={(e) => e.preventDefault()} disabled={busy || (!text.trim() && !photo)} aria-label="보내기">{busy ? <span className="chat-spin is-small" /> : <ArrowUp size={20} strokeWidth={2.4} />}</button>
         </div>
       </form>
 

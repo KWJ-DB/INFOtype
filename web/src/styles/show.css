@@ -4706,3 +4706,9 @@ html body .kio-pick__card > .kio-pop__time { justify-self: center; width: auto; 
 
 /* a task done before its time: 완료함, and under it 공부하기 for the rest of the time */
 .kio-after { display: grid; justify-items: center; gap: 14px; width: 100%; }
+
+/* 채팅 with the keyboard up: the chat is exactly the visible part of the screen, its box right on the keyboard */
+html body .chat.is-kb { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 50dvh) !important; min-height: 0; z-index: 2500; border-radius: 0; box-shadow: none; }
+html body .chat.is-kb .chat-bar { padding-bottom: 8px; }
+html.chat-kb .sa-tabs, html.chat-kb .gtabbar { visibility: hidden; }
+html.chat-kb, html.chat-kb body { overflow: hidden; }
