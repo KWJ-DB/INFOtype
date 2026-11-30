@@ -113,9 +113,15 @@ router.get('/supplies', async (req, res) => {
     if (it.subject) return { ...it, group: 'school', takeOut: true };
     return { ...it, group: 'other', takeOut: true };
   });
-  // tomorrow's study at the 독서실: the books its tasks use
-  const square = await many(`SELECT DISTINCT ON (m.id) m.id, m.title, t.start_time FROM tasks t JOIN materials m ON m.id = t.material_id
-    WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped ORDER BY m.id, t.start_time NULLS LAST`, [userId, day]).catch(() => []);
+  // after school the 독서실 can be gone into only at a break (or 10:00–10:20, 16:00–16:20): the study planned before that
+  // (in the 라운지 or 스퀘어) needs its books taken out tonight
+  const quiet = (/** @type {number} */ t) => (t >= 600 && t <= 620) || (t >= 960 && t <= 980);
+  let firstIn = null;
+  if (schoolEnd > 0 && times.length) { for (let t = schoolEnd + 15; t < 24 * 60; t += 5) if (!inPeriod(t) || quiet(t)) { firstIn = t; break; } }
+  const hm = (/** @type {number} */ m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const square = firstIn != null && firstIn > schoolEnd + 15 ? await many(`SELECT DISTINCT ON (m.id) m.id, m.title, t.start_time FROM tasks t JOIN materials m ON m.id = ANY(COALESCE(NULLIF(t.material_ids, '{}'), ARRAY[t.material_id]))
+    WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped AND t.start_time IS NOT NULL AND t.start_time::time >= $3::time AND t.start_time::time < $4::time
+    ORDER BY m.id, t.start_time`, [userId, day, hm(schoolEnd), hm(firstIn)]).catch(() => []) : [];
   res.json({ day, next: grouped, square: square.map((r) => ({ id: r.id, title: r.title })), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
 });
 

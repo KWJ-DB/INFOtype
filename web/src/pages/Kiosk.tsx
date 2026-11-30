@@ -189,7 +189,7 @@ export default function Kiosk() {
   const academyNext = blocks.filter((b) => b.kind !== 'task' && b.category === '학원' && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 120).sort((a, b) => a.start! - b.start!)[0];
   const leaveAt = academyNext ? (() => {
     const by = academyNext.start! - 15;
-    const exits = allP.map((p) => p.e).filter((e) => e <= by && e >= nowMin % 1440);
+    const exits = allP.map((p) => p.e).filter((e) => e <= by && e >= (nowMin % 1440) - 10);
     return exits.length ? Math.max(...exits) : by;
   })() : null;
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
@@ -265,6 +265,7 @@ export default function Kiosk() {
   type SupplyItem = { id: string; title: string; subject?: string; academy?: string; packed?: boolean; skipped?: boolean; items?: { name: string; packed: boolean; location?: string }[]; group?: 'school' | 'academy' | 'other'; takeOut?: boolean; at?: string | null };
   const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
   const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
+  const reportDueRef = useRef(false);
   const lateNight = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
   // every task of the day done early: the day's report and getting ready to leave come now, not at 23:45
   const allDone = Boolean(day.data) && openTasks.length > 0 && openTasks.every((b) => b.completed);
@@ -279,6 +280,9 @@ export default function Kiosk() {
   const [reportSeen, setReportSeenState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-report') || ''; } catch { return ''; } });
   const setReportSeen = (d: string) => { setReportSeenState(d); try { localStorage.setItem('infotype.kiosk-report', d); } catch { /* storage off */ } };
   const showReport = supplyTime && reportSeen !== date;
+  // 23:45: the day's report comes up without fail (the dark screen turns on for it and stays on until it is seen)
+  reportDueRef.current = showReport && lateNight;
+  useEffect(() => { if (showReport && lateNight) setAsleep(false); }, [showReport, lateNight]);
   const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && (supplies.data?.next.length ?? 0) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
@@ -328,6 +332,7 @@ export default function Kiosk() {
   });
   const leaveKey = academyNext ? `${date}|${academyNext.id}` : '';
   const [leaveAsked, setLeaveAsked] = useState('');
+  const [goAsked, setGoAsked] = useState('');
   const norm = (t: string) => t.replace(/\s+/g, '').toLowerCase();
   const forAcademy = (todaySupplies.data?.items ?? []).filter((x) => x.academy && academyNext && (norm(academyNext.title).includes(norm(x.academy)) || norm(x.academy).includes(norm(academyNext.title))));
   const showAcademySupplies = leaveSoon && leaveAsked !== leaveKey && forAcademy.length > 0;
@@ -524,7 +529,7 @@ export default function Kiosk() {
           setMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && Date.now() - last > 60_000) setAsleep(true);
+        } else if (sleepRef.current && Date.now() - last > 60_000 && !reportDueRef.current) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : 1200);
       };
@@ -760,7 +765,7 @@ export default function Kiosk() {
         </ul>
       )}
 
-      {ask && !pop && !(showMiss && miss) && (
+      {ask && !pop && !(showMiss && miss) && !(showReport && lateNight) && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
@@ -829,7 +834,18 @@ export default function Kiosk() {
           </div>
         );
       })()}
-      {pop && (
+      {academyNext && leaveAt != null && leaveAt - (nowMin % 1440) <= 0 && seat === 'seated' && goAsked !== leaveKey && !showAcademySupplies && !pop && !scanning && !asleep && (
+        // the break to go out in: straight to the 학원 when the class is under 15 minutes away, otherwise the 라운지 or 스퀘어
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="이동">
+          <div className="kio-pop__card">
+            <span className="kio-pop__time num">{academyNext.title} {hm(academyNext.start!)}</span>
+            <h2>{academyNext.start! - (nowMin % 1440) < 15 ? '학원으로 이동해요' : '라운지 또는 스퀘어로 이동해요'}</h2>
+            <p className="kio-pop__q">수업까지 {academyNext.start! - (nowMin % 1440)}분</p>
+            <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => setGoAsked(leaveKey)}>확인</button></div>
+          </div>
+        </div>
+      )}
+      {pop && !(showReport && lateNight) && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={pop.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
@@ -878,7 +894,7 @@ export default function Kiosk() {
         </div>
       )}
       {showMorning && !asleep && !scanning && !pop && !ask && !back && !chatOpen && <MorningBrief onClose={closeMorning} />}
-      {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && !(showMiss && miss) && (
+      {showReport && (lateNight ? !scanning : !asleep && !scanning && !pop && !ask && !back && !chatOpen && !(showMiss && miss)) && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
       {showAcademySupplies && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
@@ -926,20 +942,17 @@ export default function Kiosk() {
                       <div className="kio-supply-row">
                         <button onClick={() => void packSupply(it)} disabled={it.skipped}>
                           <i className="kio-tick">{it.packed && !it.skipped ? <Check size={18} strokeWidth={3} /> : null}</i>
-                          <b>{it.title}</b>
+                          <b>{it.title}{it.items?.length && !it.skipped ? <small className="kio-supply-sub">{it.items.map((x) => `${x.name}${x.location ? ` (${x.location})` : ''}`).join(' · ')}</small> : null}</b>
                           <span>{it.skipped ? '안 챙김' : it.group === 'academy' ? (it.takeOut ? `지금 꺼내기${it.at ? ` · ${it.at}` : ''}` : it.at ? `${it.at} 가기 전 쉬는 시간에` : (it.academy || '')) : (it.subject || '')}{!it.skipped && it.items?.length ? ` ${it.items.filter((x) => x.packed).length}/${it.items.length}` : ''}</span>
                         </button>
                         <button className={`kio-skip${it.skipped ? ' is-on' : ''}`} onClick={() => void skipSupply(it)}>{it.skipped ? '챙길래요' : '안 챙겨요'}</button>
                       </div>
-                      {it.items?.length && !it.skipped ? (
-                        <div className="kio-supply-items">{it.items.map((x, i) => <span key={i} className={x.packed ? 'is-packed' : ''}>{x.packed ? <Check size={14} strokeWidth={3} /> : null}{x.name}{x.location ? <em>{x.location}</em> : null}</span>)}</div>
-                      ) : null}
                     </li>
                   )),
                 ];
               })}
               {(supplies.data.square ?? []).length > 0 && [
-                <li key="h-square" className="kio-supply-head">스퀘어에서</li>,
+                <li key="h-square" className="kio-supply-head">라운지·스퀘어에서 할 것</li>,
                 ...(supplies.data.square ?? []).map((m) => <li key={`sq-${m.id}`} className="kio-supply-stay"><b>{m.title}</b></li>),
               ]}
             </ul>
@@ -1023,7 +1036,7 @@ export default function Kiosk() {
         </div>
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
-      {showMiss && miss && !asleep && !pop && !scanning && (
+      {showMiss && miss && !asleep && !pop && !scanning && !(showReport && lateNight) && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
@@ -1045,7 +1058,7 @@ export default function Kiosk() {
         </div>
       )}
 
-      {back && !asleep && !pop && !scanning && (
+      {back && !asleep && !pop && !scanning && !(showReport && lateNight) && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="자리 비움 사유">
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{back.away}분 자리 비움</span>
