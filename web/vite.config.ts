@@ -20,6 +20,10 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
+        // the "c" marks names unlike any earlier build's (a file once answered wrongly is never asked for again)
+        entryFileNames: 'assets/[name]-[hash]-c.js',
+        chunkFileNames: 'assets/[name]-[hash]-c.js',
+        assetFileNames: 'assets/[name]-[hash]-c[extname]',
         manualChunks(id) {
           if (id.includes('node_modules/three')) return 'three';
           if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react';

@@ -129,6 +129,11 @@ export default {
         .on('title', { element: (e) => e.setInnerContent(app.name) })
         .transform(res);
     }
+    // a build file that is not there (a version going out, or an old page asking for an old file) is a plain 404,
+    // never the app's page in its place (that was kept as the file for a year and the site did not open)
+    if (p.startsWith('/assets/') && (res.headers.get('content-type') || '').includes('text/html')) {
+      return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     // Hashed build files never change: keep them for a year (the _headers rule, applied here too).
     if (p.startsWith('/assets/') && res.ok) {
       const h = new Headers(res.headers);

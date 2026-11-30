@@ -3,6 +3,7 @@
   "description": "The API, calendar feeds and the home-screen app pages (their own manifest) run the worker; everything else is a free static asset.",
   "include": [
     "/api/*",
+    "/assets/*",
     "/calendar/feed/*",
     "/s",
     "/s/*",
