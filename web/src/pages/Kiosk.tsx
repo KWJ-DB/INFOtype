@@ -183,17 +183,7 @@ export default function Kiosk() {
   type Sitting = { task_id: string | null; subject: string; title: string; started_at: string; until: string | null };
   const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 30_000, refetchIntervalInBackground: true });
   const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
-  // 쉬는 시간 gauge: inside a period, how long until the break; in the break, how much of it is left
-  const secNow = ((now.getUTCHours() + 9) % 24) * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds();
   const allP = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
-  const inP = allP.find((p) => p.s * 60 <= secNow && secNow < p.e * 60);
-  const nextP = allP.find((p) => p.s * 60 > secNow);
-  const prevP = [...allP].reverse().find((p) => p.e * 60 <= secNow);
-  const gauge = inP
-    ? { kind: 'study' as const, frac: (secNow - inP.s * 60) / ((inP.e - inP.s) * 60), left: Math.ceil((inP.e * 60 - secNow) / 60) }
-    : prevP && nextP && nextP.s - prevP.e <= 20
-      ? { kind: 'break' as const, frac: (nextP.s * 60 - secNow) / ((nextP.s - prevP.e) * 60), left: Math.ceil((nextP.s * 60 - secNow) / 60) }
-      : null;
   // 학원: periods cannot be left in the middle, so the break to go out in is told ahead (15분 travel)
   const academyNext = blocks.filter((b) => b.kind !== 'task' && b.category === '학원' && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 120).sort((a, b) => a.start! - b.start!)[0];
   const leaveAt = academyNext ? (() => {
@@ -374,6 +364,15 @@ export default function Kiosk() {
   // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
   const [, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
+  // other screens open over the kiosk, and the last touch anywhere (portals too)
+  const holdRef = useRef(false);
+  const touchRef = useRef(Date.now());
+  useEffect(() => {
+    const on = () => { touchRef.current = Date.now(); };
+    document.addEventListener('pointerdown', on, true);
+    document.addEventListener('keydown', on, true);
+    return () => { document.removeEventListener('pointerdown', on, true); document.removeEventListener('keydown', on, true); };
+  }, []);
   // nobody in front (a minute without the student's face): the screen goes dark, studying or not
   const sleepRef = useRef(true);
   const camVideo = useRef<HTMLVideoElement | null>(null);
@@ -432,6 +431,13 @@ export default function Kiosk() {
       if (kept.length) void loadFaceId().catch(() => undefined);
       const tick = async () => {
         if (stop) return;
+        // another screen is open on the kiosk (a scan, chat, 단어, OMR, 준비물) and the student is using it: the seat
+        // stays as it is and the screen stays on (the face camera may be busy or covered meanwhile)
+        if (holdRef.current && Date.now() - touchRef.current < 10 * 60_000 && me && Date.now() - me < 15 * 60_000) {
+          me = Date.now(); sure = me; last = Date.now(); setMeAt(me); setAsleep(false);
+          window.setTimeout(() => void tick(), 1500);
+          return;
+        }
         // the back camera took the picture (a book scan, the OMR): the front one is opened again once it is done
         const live = (video.srcObject as MediaStream | null)?.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
         if (!live && !scanningRef.current && !omrRef.current) {
@@ -575,6 +581,7 @@ export default function Kiosk() {
   // a book is scanned with the back camera (held up to the iPad's back); the face camera comes back after
   const scanningRef = useRef(false);
   scanningRef.current = scanning;
+  holdRef.current = scanning || omrOpen || supplyScan || Boolean(vocabOpen) || chatOpen || picking;
   async function askAnswer(doneIt: boolean) {
     const b = ask;
     if (!b) return;
@@ -618,11 +625,6 @@ export default function Kiosk() {
   return (
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
       <AppStatus update={false} />
-      {gauge?.kind === 'study' && (
-        <div className="kio-gauge is-study" role="status">
-          <span className="num">쉬는 시간까지 {gauge.left}분</span>
-        </div>
-      )}
       <div className="kio-tools">
         <button className="focus-close kio-icon kio-chat-btn" onClick={() => setChatOpen(true)} aria-label={`채팅${(unread.data?.n ?? 0) > 0 ? ` 새 메시지 ${unread.data!.n}개` : ''}`}>
           <MessageCircle />{(unread.data?.n ?? 0) > 0 && <span className="kio-badge num">{unread.data!.n}</span>}
