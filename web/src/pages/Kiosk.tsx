@@ -410,6 +410,22 @@ export default function Kiosk() {
   }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
+  // back at the desk while a 학원 class is still on the timetable: did it let out early?
+  const classNow = blocks.find((b) => b.kind === 'recurring' && b.category === '학원' && !b.cancelled && b.start != null && b.end != null && b.start <= nowMin % 1440 && nowMin % 1440 < b.end);
+  const earlyKey = classNow ? `${date}|${classNow.id}` : '';
+  const [earlyAsked, setEarlyAsked] = useState('');
+  const showEarly = Boolean(classNow) && seat === 'seated' && earlyAsked !== earlyKey;
+  async function academyEnded(yes: boolean) {
+    const k = earlyKey;
+    setEarlyAsked(k);
+    if (!yes || !classNow) return;
+    if (await run(() => post('/api/kiosk/academy-early', { event_id: classNow.id }))) {
+      void day.refetch();
+      void qc.invalidateQueries({ queryKey: ['week'] });
+      void qc.invalidateQueries({ queryKey: ['managed-day'] });
+      void hwDue.refetch();
+    }
+  }
   // back at the desk (a 학원 that let out early too): its homework is asked at once
   useEffect(() => { if (seat === 'seated') { const t = setTimeout(() => void hwDue.refetch(), 1500); return () => clearTimeout(t); } }, [seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // a task whose time has begun and the student sits down late (or it began unseen): asked then whether to start,
@@ -845,7 +861,19 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {pop && (
+      {showEarly && classNow && !asleep && !scanning && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="학원">
+          <div className="kio-pop__card">
+            <span className="kio-pop__time num">{classNow.title} {hm(classNow.start!)} – {hm(classNow.end!)}</span>
+            <h2>학원이 일찍 끝났어요?</h2>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => void academyEnded(false)}>아니요</button>
+              <button className="kio-pop__btn" onClick={() => void academyEnded(true)}>네, 끝났어요</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pop && !showEarly && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={pop.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
@@ -980,7 +1008,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {hwNow && range && !showReport && !asleep && !pop && !ask && !scanning && !back && !showSupplies && !showMove && Date.now() > hwLater && (
+      {hwNow && range && !showReport && !showEarly && !asleep && !pop && !ask && !scanning && !back && !showSupplies && !showMove && Date.now() > hwLater && (
         <div className="kio-pop" role="dialog" aria-modal="true" aria-label="학원 숙제">
           <div className="kio-pop__card">
             <span className="kio-pop__time">{hwNow.academy}</span>

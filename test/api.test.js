@@ -2359,6 +2359,22 @@ test('키오스크 학원 숙제: 수업이 일찍 끝나 자리에 돌아오면
   assert.ok(after.some((x) => x.material_id === book.id), JSON.stringify(after));
 });
 
+test('학원이 일찍 끝남: the class ends now for today and the parents hear it', async () => {
+  const c = new Client(base);
+  await c.login();
+  const now = new Date(Date.now() + 9 * 3600e3);
+  const nm = now.getUTCHours() * 60 + now.getUTCMinutes();
+  if (nm < 10 || nm > 23 * 60) return;
+  const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const ev = (await c.post('/api/recurring-events', { title: '일찍 학원', category: '학원', weekday: now.getUTCDay(), start_time: hh(nm - 10), end_time: hh(Math.min(1439, nm + 40)) })).data;
+  const r = await c.post('/api/kiosk/academy-early', { event_id: ev.id });
+  assert.equal(r.status, 200);
+  const today = todayKST();
+  const wk = (await c.get(`/api/schedule/week?from=${today}&days=1`)).data;
+  const b = wk.days[0].blocks.find((x) => x.id === ev.id);
+  assert.ok(b && b.end <= nm + 1, JSON.stringify(b));
+});
+
 test('학원 숙제: 수업이 시작된 회차는 이전 숙제가 남아 있어도 입력창이 뜨고, 다음 수업 전까지 열려 있다', async () => {
   const c = new Client(base);
   await c.login();

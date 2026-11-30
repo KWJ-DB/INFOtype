@@ -276,6 +276,32 @@ router.post('/kiosk/seen', async (req, res) => {
  * The kiosk page put away for another app on the iPad (the camera stops then): the seat stays as it was and the
  * student counts as at the desk (the watch job keeps the stretch going) until the page is back, three hours at most.
  */
+/**
+ * 학원이 일찍 끝남 (asked on sitting down back at the desk during the class): the class ends now for today, the
+ * parents hear it, and today's tasks still ahead (not 시간 고정) are laid into the time that opened up.
+ */
+router.post('/kiosk/academy-early', async (req, res) => {
+  const b = parse(z.object({ event_id: z.string().uuid() }), req.body);
+  const userId = req.session.userId;
+  const ev = await one(`SELECT id, title, start_time, end_time FROM recurring_events WHERE id=$1 AND user_id=$2 AND category='학원'`, [b.event_id, userId]);
+  if (!ev) throw badRequest('학원을 찾을 수 없어요.');
+  const { todayKST } = await import('../lib/dates.js');
+  const today = todayKST();
+  await exec(`INSERT INTO academy_early(user_id, date, event_id, ended_at) VALUES($1,$2,$3,now()) ON CONFLICT (user_id, date, event_id) DO UPDATE SET ended_at=now()`, [userId, today, ev.id]);
+  const hmNow = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  void notify(userId, 'parents', { title: `학원 일찍 끝남 · ${ev.title}`, body: `${String(ev.end_time).slice(0, 5)} 끝 예정 · ${hmNow}에 끝나고 독서실로 왔어요.`, tag: `early-${ev.id}` }).catch(() => undefined);
+  const { clearBusy } = await import('./schedule.js');
+  clearBusy(userId);
+  const ahead = await many(`SELECT id FROM tasks WHERE user_id=$1 AND due_date=$2 AND NOT completed AND NOT dropped AND NOT fixed AND start_time IS NOT NULL AND start_time::time > $3::time`, [userId, today, hmNow]);
+  let placed = 0;
+  if (ahead.length) {
+    await exec('UPDATE tasks SET start_time=NULL, updated_at=now() WHERE id = ANY($1::uuid[])', [ahead.map((r) => r.id)]);
+    const { autoPlaceTasks } = await import('./tasks.js');
+    const r = await autoPlaceTasks(userId, { from: today, to: today, ids: ahead.map((x) => String(x.id)), fromToday: true }).catch(() => null);
+    placed = r?.placed?.length ?? 0;
+  }
+  res.json({ ok: true, moved: placed });
+});
 /** 늦게 시작: a task begun minutes after its time (the student sat down late); the parents hear it. */
 router.post('/kiosk/late', async (req, res) => {
   const b = parse(z.object({ task_id: z.string().uuid(), minutes: z.number().int().min(1).max(600) }), req.body);

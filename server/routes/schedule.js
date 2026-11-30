@@ -321,6 +321,8 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
   // a task not done at its time keeps an X there, even after it moved on to another day
   const missedChecks = await many(`SELECT task_id, title, date::text AS date, start_time, end_time, note FROM task_checks
     WHERE user_id=$1 AND result='missed' AND start_time IS NOT NULL AND date BETWEEN $2::date AND $3::date`, [userId, from, to]).catch(() => /** @type {any[]} */ ([]));
+  // 학원 let out early on some days: the class ends then
+  const early = await many(`SELECT event_id, date::text AS date, to_char(ended_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS hm FROM academy_early WHERE user_id=$1 AND date BETWEEN $2::date AND $3::date`, [userId, from, to]).catch(() => /** @type {any[]} */ ([]));
   const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied, academic, overrides] = await Promise.all([
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
@@ -525,7 +527,9 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
       }
     }
     for (const r of recurring.filter((x) => x.weekday === wd && (!x.valid_from || String(x.valid_from).slice(0, 10) <= date) && (!x.valid_until || String(x.valid_until).slice(0, 10) >= date))) {
-      const [s, e] = interval(r.start_time, r.end_time);
+      const [s, e0] = interval(r.start_time, r.end_time);
+      const ended = early.find((x) => x.event_id === r.id && x.date === date);
+      const e = ended ? Math.max(s, Math.min(e0, Number(ended.hm.slice(0, 2)) * 60 + Number(ended.hm.slice(3, 5)))) : e0;
       // A 휴강 entry at the same time cancels this one date only (e.g. 학원 closed that day).
       const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
       blocks.push({ kind: 'recurring', id: r.id, title: r.title, category: r.category, start: s, end: e, location: r.location, color: r.color, cancelled: Boolean(cancelEntry), cancelEntryId: cancelEntry?.id });
