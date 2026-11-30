@@ -92,7 +92,31 @@ router.get('/supplies', async (req, res) => {
   const now = toMinutes(kstTime());
   // 오늘 이따 쓸 것은 밤 10시 전까지만 (그 뒤엔 다음 등교일 것만).
   const todayList = day === today || now >= 22 * 60 ? [] : await suppliesFor(userId, today, now);
-  res.json({ day, next: await suppliesFor(userId, day), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
+  const next = await suppliesFor(userId, day);
+  // split for the night before: 학교 (taken out tonight, school comes straight from home), 학원 (taken out tonight
+  // when there is no going into the 독서실 between school and the class: inside a 교시 nobody goes in or out, only in
+  // the breaks, 10:00–10:20 and 16:00–16:20 coming in), and what tomorrow's study at the 독서실 uses (stays there)
+  const settings = withDefaults(userSettings(await getUser(userId)));
+  const blocks = ((await busyForRange(userId, day, day).catch(() => null))?.days[0]?.blocks ?? []).filter((/** @type {any} */ b) => !b.cancelled);
+  const schoolEnd = Math.max(0, ...blocks.filter((/** @type {any} */ b) => b.kind === 'lesson' && b.end != null).map((/** @type {any} */ b) => Number(b.end)));
+  const times = /** @type {[string, string][]} */ (settings.managed?.on ? settings.managed.times ?? [] : []).map(([a, b]) => [toMinutes(a), toMinutes(b)]);
+  const inPeriod = (/** @type {number} */ t) => times.some(([a, b]) => t > a && t < b);
+  const canGoIn = (/** @type {number} */ from, /** @type {number} */ to) => { for (let t = from; t <= to; t += 5) if (!inPeriod(t)) return true; return false; };
+  const norm = (/** @type {string} */ t) => String(t || '').replace(/\s+/g, '').toLowerCase();
+  const grouped = next.map((it) => {
+    if (it.academy) {
+      const cls = blocks.filter((/** @type {any} */ b) => b.kind !== 'lesson' && b.start != null && (norm(b.title).includes(norm(it.academy)) || norm(it.academy).includes(norm(b.title)))).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start)[0];
+      const leave = cls ? Number(cls.start) - 15 : null;
+      const takeOut = leave != null && schoolEnd > 0 && leave > schoolEnd ? !canGoIn(schoolEnd + 15, leave) : leave != null && schoolEnd > 0;
+      return { ...it, group: 'academy', takeOut, at: cls ? `${String(Math.floor(cls.start / 60)).padStart(2, '0')}:${String(cls.start % 60).padStart(2, '0')}` : null };
+    }
+    if (it.subject) return { ...it, group: 'school', takeOut: true };
+    return { ...it, group: 'other', takeOut: true };
+  });
+  // tomorrow's study at the 독서실: the books its tasks use
+  const square = await many(`SELECT DISTINCT ON (m.id) m.id, m.title, t.start_time FROM tasks t JOIN materials m ON m.id = t.material_id
+    WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped ORDER BY m.id, t.start_time NULLS LAST`, [userId, day]).catch(() => []);
+  res.json({ day, next: grouped, square: square.map((r) => ({ id: r.id, title: r.title })), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
 });
 
 router.post('/supplies', async (req, res) => {

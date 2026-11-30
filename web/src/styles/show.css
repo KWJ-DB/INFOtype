@@ -4724,3 +4724,10 @@ html body .kio-pick__list span { flex: 0 1 auto; min-width: 0; max-width: 45%; o
 html body .kio-pick .kio-pop__why { display: flex; gap: 10px; margin-top: 12px; }
 html body .kio-pick .kio-pop__why .input { flex: 1; min-width: 0; height: 56px; font-size: 18px; }
 .kio-pop__q.is-late { color: #ffb36b; }
+
+/* 준비물 at night, by where it goes: 학교, 학원 (now, or in the break before), 독서실 (stays) */
+html body .kio-pick__list .kio-supply-head { margin: 10px 4px 0; font-size: 15px; font-weight: 700; color: rgba(255, 255, 255, .55); }
+html body .kio-pick__list .kio-supply-head:first-child { margin-top: 0; }
+html body .kio-pick__list li.is-later { opacity: .7; }
+html body .kio-pick__list .kio-supply-stay { padding: 12px 20px; border-radius: 16px; background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .8); }
+html body .kio-pick__list .kio-supply-stay b { font-size: 17px; font-weight: 600; }
