@@ -545,7 +545,7 @@ export default function Kiosk() {
           setMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && Date.now() - last > 60_000) setAsleep(true);
+        } else if (sleepRef.current && Date.now() - last > 30_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : 1200);
       };
