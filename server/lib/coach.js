@@ -39,7 +39,7 @@ export async function advice(userId, mode = 'night') {
            WHERE t.user_id=$1 AND ((t.due_date BETWEEN $2 AND $3 AND NOT t.completed AND NOT t.dropped)
               OR t.id IN (SELECT task_id FROM task_checks WHERE user_id=$1 AND result='missed' AND date BETWEEN $2 AND $3))`, [userId, from14, addDays(today, -1)]).catch(() => []),
     many(`SELECT coalesce(sum(duration_minutes),0)::int AS m, count(*)::int AS n FROM tasks WHERE user_id=$1 AND due_date=$2 AND NOT completed AND NOT dropped`, [userId, addDays(today, 1)]),
-    many(`SELECT kind, at FROM kiosk_seat WHERE user_id=$1 AND at >= now() - interval '20 hours' AND (reason IS NULL OR reason <> '쉬는 시간') ORDER BY at`, [userId]).catch(() => []),
+    many(`SELECT kind, at FROM kiosk_seat WHERE user_id=$1 AND at >= now() - interval '20 hours' AND (reason IS NULL OR reason NOT IN ('쉬는 시간', '퇴실')) ORDER BY at`, [userId]).catch(() => []),
   ]);
   const by = new Map(daily.map((r) => [r.d, r.m]));
   const todayMin = by.get(today) ?? 0;

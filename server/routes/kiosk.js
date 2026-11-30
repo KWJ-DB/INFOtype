@@ -109,6 +109,12 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
       return { ok: true, away, awayId: null };
     }
   }
+  // away because of a 퇴실 (그린램프 counted the leaving about then): it was a 퇴실, nothing to ask about the seat
+  if (away != null && last) {
+    const t = new Date(last.at).getTime();
+    const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
+    if (out) { await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]); return { ok: true, away, awayId: null }; }
+  }
   return { ok: true, away, awayId: away != null ? last?.id ?? null : null };
 }
 router.post('/kiosk/seat', async (req, res) => {
@@ -242,7 +248,11 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     if (quick) continue;
     out.push({ t: b, kind: back ? 'outing' : 'left', reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : '' });
   }
-  return out.sort((a, b) => a.t - b.t).map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));
+  // 자리 비움 and 퇴실 (or 외출, 학원) at the same time: the 퇴실 is what happened (the seat emptied because of it)
+  const gone = out.filter((r) => r.kind === 'left' || r.kind === 'outing' || r.kind === 'academy').map((r) => r.t);
+  const kept = out.filter((r) => r.kind !== 'away' || !gone.some((g) => r.t >= g - 5 * 60_000 && r.t <= g + 2 * 60_000));
+  const order = (/** @type {string} */ k) => (k === 'away' ? 0 : k === 'seated' ? 1 : 2);
+  return kept.sort((a, b) => a.t - b.t || order(a.kind) - order(b.kind)).map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));
 }
 
 /** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
