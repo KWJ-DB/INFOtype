@@ -65,8 +65,14 @@ export default function Kiosk() {
   const seen = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const t = setInterval(() => { setNow(new Date()); setDate(todayKST()); }, 1000);
-    return () => clearInterval(t);
+    // looked at four times a second, so the seconds turn on time (a one-second timer drifts and skips)
+    let sec = -1;
+    const tickNow = () => { const d = new Date(); const s2 = Math.floor(d.getTime() / 1000); if (s2 !== sec) { sec = s2; setNow(d); setDate(todayKST()); } };
+    const t = setInterval(tickNow, 250);
+    const vis = () => { if (document.visibilityState === 'visible') tickNow(); };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('pageshow', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pageshow', vis); };
   }, []);
   // left at 독서실 for days: a new version of the site is picked up by itself when nothing is going on
   const idleRef = useRef(true);
@@ -394,6 +400,8 @@ export default function Kiosk() {
   // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
   const [, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
+  // the screen back on: the clock and what is open are fresh at once
+  useEffect(() => { if (!asleep) { setNow(new Date()); void qc.invalidateQueries({ queryKey: ['material-active'] }); void qc.invalidateQueries({ queryKey: ['kiosk-sitting'] }); } }, [asleep]); // eslint-disable-line react-hooks/exhaustive-deps
   // 졸음: asked to rest five minutes; resting keeps the seat and pauses the book's timer
   const [sleepy, setSleepy] = useState(false);
   const [restUntil, setRestUntil] = useState(0);
@@ -517,7 +525,7 @@ export default function Kiosk() {
         if (!was) return false;
         // a few spots changed clearly (a hand, a head, a page): someone is there; the whole picture changing at once is
         // the light, not a person
-        return changed >= 6 && changed < 32 * 24 * 0.6;
+        return changed >= 4 && changed < 32 * 24 * 0.6;
       };
       const tick = async () => {
         if (stop) return;
@@ -562,7 +570,7 @@ export default function Kiosk() {
         // no face, but the student was here and the picture is moving: still at the desk (head down over the book);
         // never after another face was seen in front of it
         if (moving()) movedAt = Date.now();
-        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - me < 10 * 60_000 && Date.now() - sure < 4 * 3600e3 && Date.now() - notMe > 120_000) me = Math.max(me, Date.now() - 4000);
+        if (!seen && me && Date.now() - movedAt < 60_000 && Date.now() - me < 10 * 60_000 && Date.now() - sure < 4 * 3600e3 && Date.now() - notMe > 120_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
         if (seen) {
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) { me = Date.now(); sure = me; }
@@ -588,7 +596,7 @@ export default function Kiosk() {
           setMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && Date.now() - last > 30_000) setAsleep(true);
+        } else if (sleepRef.current && Date.now() - last > 30_000 && Date.now() - me > 30_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : studyingRef.current ? 400 : 1200);
       };
