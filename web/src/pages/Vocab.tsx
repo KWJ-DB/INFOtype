@@ -15,7 +15,7 @@ type Kind = 'syn' | 'ant' | 'conf' | 'multi' | 'deriv';
 type Part = { from: number; to: number; kind: Kind };
 type Book = { id: string; title: string; daily_days: number; total: number; learning: number; mastered: number; due: number; days: number; parts?: Part[]; homework?: number; routines?: number };
 type Word = { id: string; day: number; no: number; grp?: number | null; word: string; meaning: string; example: string; box: number; wrong: number; due?: string | null };
-type Mode = 'learn' | 'card' | 'quiz' | 'write';
+type Mode = 'learn' | 'card' | 'quiz' | 'write' | 'deep';
 type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; vocab_book_id?: string | null };
 const MASTERED = 6;
 /** Days from a word's first right answer to 외움 (the gaps of boxes 1 to 6). */
@@ -413,6 +413,64 @@ type Q = { ask: 'word' | 'meaning'; prompt: string; tag?: string; opts: Opt[]; a
  * 유의어 also asks which word means the same, 반의어 which is the opposite, 혼동어 and 파생어 which of the look-alikes
  * (or the family) has this meaning; wrong meanings come from the same look-alikes where that is the trap.
  */
+/** A meaning's senses (다의어 ①②③…, otherwise the comma-separated meanings), plain. */
+const sensesOf = (t: string) => {
+  const body = t.replace(/(^|\s)(명|동|형|부|전)\s/g, '$1').trim();
+  const parts = /[①-⑳]/.test(body) ? body.split(/\s*[①-⑳]\s*/) : body.split(/\s*[,;]\s*/);
+  return [...new Set(parts.map((x) => x.replace(/[,;]\s*$/, '').trim()).filter((x) => x.length > 0))];
+};
+type DStep =
+  | { type: 'pick'; q: Q }
+  | { type: 'multi'; title: string; prompt: string; ask: 'word' | 'meaning'; opts: Opt[]; answers: string[] }
+  | { type: 'type'; title: string; prompt: string; hint?: string; example?: string; answer: string };
+/**
+ * 꼼꼼히: each word tested by what kind of word it is in this book, in two steps, both right to count —
+ * 다의어 every sense, 유의어 / 반의어 every word of its set, 혼동어 both ways (spelling from meaning, meaning from
+ * spelling), 파생어 its spelling from the family, the rest the meaning and then the spelling (or the example's blank).
+ */
+function makeDeep(cur: Word, pool: Word[], groups: Map<number, Word[]>, parts: Part[]): DStep[] {
+  const k = kindOf(parts, cur.day);
+  const mates = matesOf(groups, cur);
+  const others = pool.filter((w) => w.id !== cur.id && (cur.grp == null || w.grp !== cur.grp) && w.word.toLowerCase() !== cur.word.toLowerCase());
+  const exRe = new RegExp(`\\b${cur.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*`, 'i');
+  const blank = cur.example && exRe.test(cur.example) ? cur.example.replace(exRe, '_____') : '';
+  const meaningQ = makeQ(cur, pool, groups, []);
+  const spell: DStep = blank
+    ? { type: 'type', title: '예문 빈칸', prompt: plainMeaning(cur.meaning), example: blank, answer: cur.word }
+    : { type: 'type', title: '철자', prompt: plainMeaning(cur.meaning), hint: shapeOf(cur.word), answer: cur.word };
+  const pickWords = (title: string, right: Word[]): DStep => {
+    const seen = new Set([cur.word.toLowerCase(), ...right.map((w) => w.word.toLowerCase())]);
+    const wrong: Opt[] = [];
+    for (const w of shuffle(others)) { if (wrong.length >= Math.max(3, 6 - right.length)) break; const l = w.word.toLowerCase(); if (seen.has(l)) continue; seen.add(l); wrong.push({ id: w.id, label: w.word }); }
+    return { type: 'multi', title, prompt: cur.word, ask: 'word', answers: right.map((w) => w.id), opts: shuffle([...right.map((w) => ({ id: w.id, label: w.word })), ...wrong]) };
+  };
+  if (k === 'multi') {
+    const mine = sensesOf(cur.meaning).slice(0, 8);
+    const seen = new Set(mine);
+    const wrong: Opt[] = [];
+    for (const w of shuffle(others.filter((x) => kindOf(parts, x.day) === 'multi').concat(shuffle(others)))) {
+      if (wrong.length >= Math.max(3, 7 - mine.length)) break;
+      const sense = pickOne(sensesOf(w.meaning));
+      if (!sense || seen.has(sense)) continue; seen.add(sense); wrong.push({ id: `x${wrong.length}`, label: sense });
+    }
+    const right = mine.map((m, i) => ({ id: `r${i}`, label: m }));
+    return [{ type: 'multi', title: `뜻 모두 고르기 · ${mine.length}개`, prompt: cur.word, ask: 'meaning', answers: right.map((o) => o.id), opts: shuffle([...right, ...wrong]) }, spell];
+  }
+  if ((k === 'syn' || k === 'ant') && mates.length) return [{ type: 'pick', q: meaningQ }, pickWords(`${KIND[k]} 모두 고르기 · ${mates.length}개`, mates)];
+  if (k === 'conf' && mates.length) {
+    const toWord: Q = { ask: 'meaning', prompt: cur.meaning, tag: '혼동어 · 철자', answer: cur.id, opts: shuffle([{ id: cur.id, label: cur.word }, ...mates.slice(0, 4).map((w) => ({ id: w.id, label: w.word }))]) };
+    const toMean: Q = { ask: 'word', prompt: cur.word, tag: '혼동어 · 뜻', answer: cur.id, opts: shuffle([{ id: cur.id, label: shortMeaning(cur.meaning) }, ...mates.filter((w) => shortMeaning(w.meaning) !== shortMeaning(cur.meaning)).slice(0, 4).map((w) => ({ id: w.id, label: shortMeaning(w.meaning) }))]) };
+    return [{ type: 'pick', q: toWord }, { type: 'pick', q: toMean }];
+  }
+  if (k === 'deriv' && mates.length) {
+    const root = mates[0];
+    // which of the family has this meaning, then its spelling written out from the meaning
+    const fam: Q = { ask: 'meaning', prompt: cur.meaning, tag: '파생어 · 가족 중에서', answer: cur.id, opts: shuffle([{ id: cur.id, label: cur.word }, ...mates.slice(0, 4).map((w) => ({ id: w.id, label: w.word }))]) };
+    return [{ type: 'pick', q: fam }, { type: 'type', title: '파생어 철자', prompt: plainMeaning(cur.meaning), hint: `${root.word} 가족 · ${shapeOf(cur.word)}`, answer: cur.word }];
+  }
+  return [{ type: 'pick', q: meaningQ }, spell];
+}
+
 function makeQ(cur: Word, pool: Word[], groups: Map<number, Word[]>, parts: Part[]): Q {
   const k = kindOf(parts, cur.day);
   const mates = matesOf(groups, cur);
@@ -527,6 +585,19 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
   const q = useMemo(() => (cur && mode === 'quiz' ? makeQ(cur, pool.length >= 4 ? pool : words, groups, parts) : null), [cur?.id, mode, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   const kind = cur ? kindOf(parts, cur.day) : null;
   const mates = cur ? matesOf(groups, cur) : [];
+  // 꼼꼼히: the word's steps, which one is on, whether all so far were right, and the current answer
+  const steps = useMemo(() => (cur && mode === 'deep' ? makeDeep(cur, pool.length >= 4 ? pool : words, groups, parts) : []), [cur?.id, mode, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [dAt, setDAt] = useState(0);
+  const [dOk, setDOk] = useState(true);
+  const [dSel, setDSel] = useState<string[]>([]);
+  const [dDone, setDDone] = useState<null | boolean>(null);
+  useEffect(() => { setDAt(0); setDOk(true); setDSel([]); setDDone(null); }, [cur?.id, tries]);
+  const dStep = steps[dAt];
+  const dNext = (ok: boolean) => {
+    const all = dOk && ok;
+    if (dAt + 1 < steps.length) { setDOk(all); setDAt((i) => i + 1); setDSel([]); setDDone(null); setPicked(null); setTyped(''); return; }
+    answer(all);
+  };
 
   useEffect(() => { if (cur && mode && autoSay && mode !== 'write' && (mode !== 'quiz' || q?.ask === 'word')) say(cur.word); }, [cur?.id, mode, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mode === 'write') inputRef.current?.focus(); }, [cur?.id, mode, tries]);
@@ -593,7 +664,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
       {!mode && (
         <div className="vb-pick">
           {!!sets.length && <button className="vb-pick__b is-first" onClick={() => begin('learn')}><b>묶음</b><span>새 단어 {fresh.length}개 · {sets.length}묶음</span></button>}
-          {([['quiz', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).map(([m, l]) => (
+          {([['deep', '꼼꼼히'], ['quiz', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).map(([m, l]) => (
             <button key={m} className="vb-pick__b" onClick={() => begin(m)}><b>{l}</b></button>
           ))}
           <label className="vb-pick__say"><input type="checkbox" checked={autoSay} onChange={(e) => setAutoSay(e.target.checked)} /> 발음 자동으로</label>
@@ -608,7 +679,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
             <button className="btn btn-lg" disabled={setAt === 0} onClick={() => setSetAt((i) => i - 1)}>이전</button>
             {setAt < sets.length - 1
               ? <button className="btn btn-lg btn-primary" onClick={() => setSetAt((i) => i + 1)}>다음</button>
-              : <button className="btn btn-lg btn-primary" onClick={() => setMode('quiz')}>퀴즈</button>}
+              : <button className="btn btn-lg btn-primary" onClick={() => setMode('deep')}>꼼꼼히</button>}
           </div>
         </div>
       )}
@@ -677,6 +748,66 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
             <button className="btn btn-lg btn-primary" type="submit">{checked == null ? '확인' : '다음'}</button>
           </div>
         </form>
+      )}
+
+      {mode === 'deep' && cur && dStep && (
+        <div className="vb-stage">
+          <div className="vb-steps" aria-hidden>{steps.map((_, i) => <i key={i} className={i < dAt ? 'is-done' : i === dAt ? 'is-on' : ''} />)}</div>
+          {dStep.type === 'pick' && (() => { const q2 = dStep.q; return (
+            <>
+              <div className="vb-q">
+                {(q2.tag ?? (kind ? KIND[kind] : null)) && <span className="vb-tag">{q2.tag ?? KIND[kind!]}</span>}
+                {q2.ask === 'word' ? <b className="vb-word">{q2.prompt}</b> : <Meaning text={q2.prompt} className="vb-mean big" />}
+              </div>
+              <div className="vb-opts">
+                {q2.opts.map((o) => {
+                  const st = picked ? (o.id === q2.answer ? ' is-right' : o.id === picked ? ' is-wrong' : ' is-dim') : '';
+                  return <button key={o.id} className={`vb-opt${st}`} disabled={Boolean(picked)} onClick={() => { setPicked(o.id); if (q2.ask === 'meaning') say(cur.word); if (o.id === q2.answer) window.setTimeout(() => dNext(true), 550); }}>{q2.ask === 'word' ? <Meaning text={o.label} /> : o.label}</button>;
+                })}
+              </div>
+              {picked && picked !== q2.answer && <div className="vb-reveal"><GroupCard list={cur.grp != null ? groups.get(cur.grp) ?? [cur] : [cur]} kind={kind} /></div>}
+              {picked && picked !== q2.answer && <div className="vb-actions"><button className="btn btn-lg btn-primary" onClick={() => dNext(false)}>다음</button></div>}
+            </>
+          ); })()}
+          {dStep.type === 'multi' && (
+            <>
+              <div className="vb-q">
+                <span className="vb-tag">{dStep.title}</span>
+                <b className="vb-word">{dStep.prompt}</b>
+              </div>
+              <div className="vb-opts is-multi">
+                {dStep.opts.map((o) => {
+                  const on = dSel.includes(o.id);
+                  const right = dStep.answers.includes(o.id);
+                  const st = dDone == null ? (on ? ' is-on' : '') : right ? ' is-right' : on ? ' is-wrong' : ' is-dim';
+                  return <button key={o.id} className={`vb-opt${st}`} aria-pressed={on} disabled={dDone != null} onClick={() => setDSel((l) => (on ? l.filter((x) => x !== o.id) : [...l, o.id]))}>{o.label}</button>;
+                })}
+              </div>
+              {dDone === false && <div className="vb-reveal"><Meaning text={cur.meaning} className={`vb-mean${kind === 'multi' ? ' is-multi' : ''}`} /><Rel w={cur} groups={groups} parts={parts} /></div>}
+              <div className="vb-actions">
+                {dDone == null
+                  ? <button className="btn btn-lg btn-primary" disabled={!dSel.length} onClick={() => { const ok = dSel.length === dStep.answers.length && dSel.every((x) => dStep.answers.includes(x)); setDDone(ok); say(cur.word); if (ok) window.setTimeout(() => dNext(true), 650); }}>확인</button>
+                  : dDone === false && <button className="btn btn-lg btn-primary" onClick={() => dNext(false)}>다음</button>}
+              </div>
+            </>
+          )}
+          {dStep.type === 'type' && (
+            <form onSubmit={(e) => { e.preventDefault(); if (dDone != null) { dNext(dDone); return; } const ok = sameWord(typed, dStep.answer); setDDone(ok); say(cur.word); if (ok) window.setTimeout(() => dNext(true), 650); }}>
+              <div className="vb-q">
+                <span className="vb-tag">{dStep.title}</span>
+                <Meaning text={dStep.prompt} className="vb-mean big" />
+                {dStep.example && <small className="vb-ex">{dStep.example}</small>}
+                {dStep.hint && <span className="vb-shape" aria-hidden>{dStep.hint}</span>}
+              </div>
+              <input autoFocus className={`vb-type${dDone === true ? ' is-right' : dDone === false ? ' is-wrong' : ''}`} value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} lang="en" readOnly={dDone != null} />
+              {dDone === false && <p className="vb-answer"><X /> {dStep.answer}</p>}
+              <div className="vb-actions">
+                {dDone == null && <button type="button" className="btn btn-lg" onClick={() => { setDDone(false); say(cur.word); }}>모르겠어요</button>}
+                <button className="btn btn-lg btn-primary" type="submit">{dDone == null ? '확인' : '다음'}</button>
+              </div>
+            </form>
+          )}
+        </div>
       )}
 
       {done && (

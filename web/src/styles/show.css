@@ -4751,3 +4751,10 @@ html body .focus-mode.kio .kio-title { -webkit-line-clamp: 3 !important; overflo
 html body .kio .kio-next li b { white-space: normal !important; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; overflow: hidden !important; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.3; }
 html body .kio .kio-next li { align-items: flex-start; }
 html body .kio-pop__card > h2 { overflow: visible !important; -webkit-line-clamp: unset !important; display: block !important; }
+
+/* 단어 꼼꼼히: steps of a word, and choices where several are right */
+.vb-steps { display: flex; gap: 6px; justify-content: center; margin-bottom: 4px; }
+.vb-steps i { width: 26px; height: 5px; border-radius: 3px; background: var(--line, rgba(120,120,128,.25)); }
+.vb-steps i.is-on { background: var(--blue, #2f6feb); }
+.vb-steps i.is-done { background: color-mix(in srgb, var(--blue, #2f6feb) 45%, transparent); }
+.vb-opts.is-multi .vb-opt.is-on { outline: 2px solid var(--blue, #2f6feb); outline-offset: -2px; background: color-mix(in srgb, var(--blue, #2f6feb) 12%, transparent); }
