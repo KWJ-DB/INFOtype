@@ -532,7 +532,7 @@ export default function Kiosk() {
         if (!was) return false;
         // a few spots changed clearly (a hand, a head, a page): someone is there; the whole picture changing at once is
         // the light, not a person
-        return changed >= 4 && changed < 32 * 24 * 0.6;
+        return changed >= 6 && changed < 32 * 24 * 0.6;
       };
       const tick = async () => {
         if (stop) return;
@@ -577,7 +577,9 @@ export default function Kiosk() {
         // no face, but the student was here and the picture is moving: still at the desk (head down over the book);
         // never after another face was seen in front of it
         if (moving()) movedAt = Date.now();
-        if (!seen && me && Date.now() - movedAt < 60_000 && Date.now() - me < 10 * 60_000 && Date.now() - sure < 4 * 3600e3 && Date.now() - notMe > 120_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
+        // (only while a face was seen in the last three minutes: the seat keeping itself alive on its own, a flicker of
+        // light in an empty seat, never holds it)
+        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 30 * 60_000 && Date.now() - notMe > 120_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
         if (seen) {
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) { me = Date.now(); sure = me; }
