@@ -824,11 +824,11 @@ export default function Kiosk() {
       </div>
 
       {(() => {
-        // studying something else (a book, 기타): every task still open today stays in sight below, the one due now too;
+        // studying something else (a book, 기타): the tasks still to do (now and later, not the ones let go) stay in sight below;
         // otherwise what comes next (the title already shows the first one when nothing is on)
         const other = Boolean(active.data || sit.data);
         const list = other
-          ? blocks.filter((b) => (b.kind === 'task' ? !b.completed && (!b.material_id || b.material_id !== active.data?.material_id) : b.start! > nowMin)).slice(0, 4)
+          ? blocks.filter((b) => (b.kind === 'task' ? !b.completed && !missed.has(b.id) && b.end! > nowMin && (!b.material_id || b.material_id !== active.data?.material_id) : b.start! > nowMin)).slice(0, 4)
           : next.slice(currentTask ? 0 : 1);
         if (!list.length) return null;
         return (
