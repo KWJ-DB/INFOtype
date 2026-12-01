@@ -472,6 +472,7 @@ export default function Kiosk() {
       cleanups.push(() => window.clearInterval(resync));
       if (kept.length) void loadFaceId().catch(() => undefined);
       let lostAt = 0, keepThrough = false;
+      let matchAt = 0, notMe = 0;
       // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
       // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
       const mc = document.createElement('canvas'); mc.width = 32; mc.height = 24;
@@ -518,14 +519,12 @@ export default function Kiosk() {
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student
-        if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000 && Date.now() - sure < 60_000) me = Date.now();
+        if (seen && me && Date.now() - anyAt < 5000 && anyAt - me < 5000 && Date.now() - sure < 30_000 && Date.now() - notMe > 60_000) me = Date.now();
         if (seen) anyAt = Date.now();
-        // back in the seat within ten minutes of being known: a face there is taken as the student at once (who it is
-        // is checked again right after, and someone else is told apart then)
-        if (seen && sure && Date.now() - sure < 10 * 60_000 && Date.now() - me > 3000) { me = Date.now(); lastId = 0; }
-        // no face, but the student was here and the picture is moving: still at the desk (head down over the book)
+        // no face, but the student was here and the picture is moving: still at the desk (head down over the book);
+        // never after another face was seen in front of it
         if (moving()) movedAt = Date.now();
-        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - me < 10 * 60_000 && Date.now() - sure < 4 * 3600e3) me = Math.max(me, Date.now() - 4000);
+        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - me < 10 * 60_000 && Date.now() - sure < 4 * 3600e3 && Date.now() - notMe > 120_000) me = Math.max(me, Date.now() - 4000);
         if (seen) {
           // whose face: checked every few seconds (no faces kept: every face counts)
           if (!kept.length) { me = Date.now(); sure = me; }
@@ -533,9 +532,15 @@ export default function Kiosk() {
           else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 3000 : 200)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
-            if (d && isMe(d, kept)) { me = Date.now(); sure = me; kept = learnFace(d, kept); }
-            // surely someone else (a manager in front of it): the chain of the student's face is broken
-            else if (d && faceDistance(d, kept) > 0.75) me = Math.min(me, Date.now() - 25_000);
+            if (d && isMe(d, kept)) {
+              // sitting down (not known to be here for a while): two matching looks in a row before it counts, so
+              // someone who only looks alike does not sit down as the student or turn the screen on
+              const fresh = Date.now() - me > 20_000;
+              if (!fresh || (Date.now() - matchAt < 4000)) { me = Date.now(); sure = me; kept = learnFace(d, kept); matchAt = 0; }
+              else matchAt = Date.now();
+            }
+            // someone else (a manager, a friend in the seat): the chain of the student's face is broken at once
+            else if (d && faceDistance(d, kept) > 0.6) { notMe = Date.now(); matchAt = 0; me = Math.min(me, Date.now() - 31_000); }
           }
           // with a face kept, only that face turns the screen on (a passing manager does not)
           if (Date.now() - me < 3000) { last = Date.now(); setAsleep(false); }
