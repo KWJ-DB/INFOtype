@@ -958,23 +958,29 @@ export default function Kiosk() {
                 else { if (late > 2 && pop.kind === 'task') void post('/api/kiosk/late', { task_id: pop.id, minutes: late }).catch(() => undefined); setScanMsg(''); setScanning(true); }
               }}>시작</button>
               {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => void done(pop)}>이미 함</button>}
-              <button className="kio-pop__btn is-quiet" onClick={() => { setPop(null); setSkipWhy(null); }}>나중에</button>
-              {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => setSkipWhy(skipWhy == null ? '' : null)}>안 함</button>}
+              <button className={`kio-pop__btn is-quiet${skipWhy != null ? ' is-on' : ''}`} onClick={() => { if (pop.kind !== 'task') { setPop(null); setSkipWhy(null); } else setSkipWhy(skipWhy == null ? '' : null); }}>나중에</button>
             </div>
-            {pop.kind === 'task' && skipWhy != null && (
-              // not doing it today: why (the parents see it with the X)
-              <>
-                <div className="kio-chips" role="group" aria-label="사유">
-                  {['시간 부족', '몸이 안 좋아요', '다른 일 먼저', '학원', '다른 좌석 이용', '기타'].map((r) => (
-                    <button key={r} type="button" className={`kio-chip${skipWhy === r ? ' is-on' : ''}`} onClick={() => setSkipWhy(r)}>{r}</button>
-                  ))}
-                </div>
-                <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); const b = pop; const why = (skipWhy ?? '').trim(); if (!why) return; void run(() => post('/api/tasks/checks/reason', { task_id: b.id, reason: why }), '보냈어요.').then((ok) => { if (ok) { setPop(null); setSkipWhy(null); void qc.invalidateQueries({ queryKey: ['task-checks'] }); } }); }}>
-                  <input className="input" value={skipWhy} onChange={(e) => setSkipWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
-                  <button type="submit" className="kio-pop__btn" disabled={!skipWhy.trim()}>보내기</button>
-                </form>
-              </>
-            )}
+            {pop.kind === 'task' && skipWhy != null && (() => {
+              // later: why (the parents are told; the task stays)
+              const LATER = ['쉬는 시간', '화장실', '전화', '리셉션', '라운지', '스퀘어', '물', '기타'];
+              const send = (why: string) => { const b = pop; if (!why.trim()) return; setPop(null); setSkipWhy(null); void post('/api/tasks/checks/later', { task_id: b.id, reason: why.trim() }).catch(() => undefined); };
+              const typing = skipWhy === '기타' || (skipWhy !== '' && !LATER.includes(skipWhy));
+              return (
+                <>
+                  <div className="kio-chips" role="group" aria-label="사유">
+                    {LATER.map((r) => (
+                      <button key={r} type="button" className={`kio-chip${(r === '기타' ? typing : skipWhy === r) ? ' is-on' : ''}`} onClick={() => (r === '기타' ? setSkipWhy('기타') : send(r))}>{r}</button>
+                    ))}
+                  </div>
+                  {typing && (
+                    <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (skipWhy !== '기타') send(skipWhy); }}>
+                      <input className="input" autoFocus value={skipWhy === '기타' ? '' : skipWhy} onChange={(e) => setSkipWhy(e.target.value || '기타')} maxLength={200} placeholder="사유" aria-label="사유" />
+                      <button type="submit" className="kio-pop__btn" disabled={skipWhy === '기타' || !skipWhy.trim()}>보내기</button>
+                    </form>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

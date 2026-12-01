@@ -104,6 +104,16 @@ router.get('/checks', async (req, res) => {
 });
 
 /** Why a task was not done at its time (asked on the kiosk when its time ends): kept with its X, and the parents hear it. */
+/* "나중에" on the kiosk start pop: the task stays as it is, the parents are told why */
+router.post('/checks/later', async (req, res) => {
+  const b = parse(z.object({ task_id: z.string().uuid(), reason: zText(200).min(1, '사유를 적어 주세요.') }), req.body);
+  const t = await one(`SELECT id, title, start_time FROM tasks WHERE id=$1 AND user_id=$2`, [b.task_id, req.session.userId]);
+  if (!t) throw notFound('할 일을 찾을 수 없어요.');
+  const { notify } = await import('../lib/push.js');
+  void notify(req.session.userId, 'parents', { title: '할 일 나중에', body: `${t.start_time ? String(t.start_time).slice(0, 5) : ''} ${t.title} · ${b.reason.trim()}`.trim(), tag: `tl-${t.id}` }).catch(() => undefined);
+  res.json({ ok: true });
+});
+
 router.post('/checks/reason', async (req, res) => {
   const b = parse(z.object({ task_id: z.string().uuid(), reason: zText(200).min(1, '사유를 적어 주세요.') }), req.body);
   const t = await one(`SELECT id, title, due_date::text AS date, start_time, duration_minutes FROM tasks WHERE id=$1 AND user_id=$2`, [b.task_id, req.session.userId]);
