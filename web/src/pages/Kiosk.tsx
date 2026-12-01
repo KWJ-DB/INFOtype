@@ -544,16 +544,16 @@ export default function Kiosk() {
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
         let eyes = -1, jaw = 0;
         const seen = (() => { try { const r = detectFace(m.face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; return r.faceLandmarks.length > 0; } catch { return false; } })();
-        // 졸음 while studying, strict: eyes shut 1.2 seconds or more is a nod, a long yawn counts too; two within three
-        // minutes (or eyes shut 4 seconds at once) asks whether to rest five minutes, again 5 minutes after 괜찮아요
+        // 졸음 while studying, only when it is plain: eyes shut 3 seconds or more is a nod, a long yawn counts too; three
+        // within five minutes (or eyes shut 10 seconds at once) asks whether to rest five minutes, again 10 minutes after 괜찮아요
         if (studyingRef.current && !restRef.current) {
           const at = Date.now();
-          const nod = () => { nods = [...nods.filter((t) => at - t < 3 * 60_000), at]; };
-          if (seen && eyes >= 0.48) { if (!shutAt) shutAt = at; }
-          else if (shutAt) { const len = at - shutAt; shutAt = 0; if (len >= 1200) nod(); }
+          const nod = () => { nods = [...nods.filter((t) => at - t < 5 * 60_000), at]; };
+          if (seen && eyes >= 0.6) { if (!shutAt) shutAt = at; }
+          else if (shutAt) { const len = at - shutAt; shutAt = 0; if (len >= 3000) nod(); }
           if (seen && jaw >= 0.55) { if (!yawnAt) yawnAt = at; }
-          else if (yawnAt) { const len = at - yawnAt; yawnAt = 0; if (len >= 1500) nod(); }
-          if ((nods.length >= 2 || (shutAt && at - shutAt >= 4000)) && at - askedSleepy > 5 * 60_000) { askedSleepy = at; nods = []; shutAt = 0; yawnAt = 0; setSleepy(true); }
+          else if (yawnAt) { const len = at - yawnAt; yawnAt = 0; if (len >= 2000) nod(); }
+          if ((nods.length >= 3 || (shutAt && at - shutAt >= 10_000)) && at - askedSleepy > 10 * 60_000) { askedSleepy = at; nods = []; shutAt = 0; yawnAt = 0; setSleepy(true); }
         }
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student
