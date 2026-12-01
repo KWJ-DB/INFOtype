@@ -4758,3 +4758,6 @@ html body .kio-pop__card > h2 { overflow: visible !important; -webkit-line-clamp
 .vb-steps i.is-on { background: var(--blue, #2f6feb); }
 .vb-steps i.is-done { background: color-mix(in srgb, var(--blue, #2f6feb) 45%, transparent); }
 .vb-opts.is-multi .vb-opt.is-on { outline: 2px solid var(--blue, #2f6feb); outline-offset: -2px; background: color-mix(in srgb, var(--blue, #2f6feb) 12%, transparent); }
+
+/* 5분 휴식 (졸음) */
+html body .kio-rest .kio-rest__t { display: block; margin: 8px 0 18px; font-size: clamp(72px, 14vw, 140px); font-weight: 700; letter-spacing: -.04em; color: #9fb4ff; font-variant-numeric: tabular-nums; }

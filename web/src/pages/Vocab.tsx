@@ -664,7 +664,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
       {!mode && (
         <div className="vb-pick">
           {!!sets.length && <button className="vb-pick__b is-first" onClick={() => begin('learn')}><b>묶음</b><span>새 단어 {fresh.length}개 · {sets.length}묶음</span></button>}
-          {([['deep', '꼼꼼히'], ['quiz', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).map(([m, l]) => (
+          {([['deep', '퀴즈'], ['card', '카드'], ['write', '쓰기']] as const).map(([m, l]) => (
             <button key={m} className="vb-pick__b" onClick={() => begin(m)}><b>{l}</b></button>
           ))}
           <label className="vb-pick__say"><input type="checkbox" checked={autoSay} onChange={(e) => setAutoSay(e.target.checked)} /> 발음 자동으로</label>
@@ -679,7 +679,7 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
             <button className="btn btn-lg" disabled={setAt === 0} onClick={() => setSetAt((i) => i - 1)}>이전</button>
             {setAt < sets.length - 1
               ? <button className="btn btn-lg btn-primary" onClick={() => setSetAt((i) => i + 1)}>다음</button>
-              : <button className="btn btn-lg btn-primary" onClick={() => setMode('deep')}>꼼꼼히</button>}
+              : <button className="btn btn-lg btn-primary" onClick={() => setMode('deep')}>퀴즈</button>}
           </div>
         </div>
       )}

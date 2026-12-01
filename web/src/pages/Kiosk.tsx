@@ -377,6 +377,12 @@ export default function Kiosk() {
   // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
   const [, setStream] = useState<MediaStream | null>(null);
   const [asleep, setAsleep] = useState(false);
+  // 졸음: asked to rest five minutes; resting keeps the seat and pauses the book's timer
+  const [sleepy, setSleepy] = useState(false);
+  const [restUntil, setRestUntil] = useState(0);
+  const studyingRef = useRef(false);
+  const restRef = useRef(false);
+  restRef.current = restUntil > Date.now();
   // other screens open over the kiosk, and the last touch anywhere (portals too)
   const holdRef = useRef(false);
   const touchRef = useRef(Date.now());
@@ -475,6 +481,7 @@ export default function Kiosk() {
       if (kept.length) void loadFaceId().catch(() => undefined);
       let lostAt = 0, keepThrough = false;
       let matchAt = 0, notMe = 0;
+      let shutAt = 0, nods: number[] = [], askedSleepy = 0;
       // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
       // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
       const mc = document.createElement('canvas'); mc.width = 32; mc.height = 24;
@@ -500,7 +507,7 @@ export default function Kiosk() {
         if (demo?.has('seated')) { me = Date.now(); sure = me; last = Date.now(); setMeAt(me); setAsleep(false); window.setTimeout(() => void tick(), 1000); return; }
         // another screen is open on the kiosk (a scan, chat, 단어, OMR, 준비물) and the student is using it: the seat
         // stays as it is and the screen stays on (the face camera may be busy or covered meanwhile)
-        if (holdRef.current && Date.now() - touchRef.current < 10 * 60_000 && me && Date.now() - me < 15 * 60_000) {
+        if ((restRef.current || (holdRef.current && Date.now() - touchRef.current < 10 * 60_000)) && me && Date.now() - me < 15 * 60_000) {
           me = Date.now(); sure = me; last = Date.now(); setMeAt(me); setAsleep(false);
           window.setTimeout(() => void tick(), 1500);
           return;
@@ -518,7 +525,15 @@ export default function Kiosk() {
           return;
         }
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
-        const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
+        let eyes = -1;
+        const seen = (() => { try { const r = detectFace(m.face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; return r.faceLandmarks.length > 0; } catch { return false; } })();
+        // 졸음 while studying: eyes shut for 2.5 seconds or more counts as one nod; three nods within five minutes
+        // (or eyes shut for 8 seconds at once) asks whether to rest five minutes
+        if (studyingRef.current && !restRef.current) {
+          if (seen && eyes >= 0.55) { if (!shutAt) shutAt = Date.now(); }
+          else if (shutAt) { const len = Date.now() - shutAt; shutAt = 0; if (len >= 2500) nods = [...nods.filter((t) => Date.now() - t < 5 * 60_000), Date.now()]; }
+          if ((nods.length >= 3 || (shutAt && Date.now() - shutAt >= 8000)) && Date.now() - askedSleepy > 10 * 60_000) { askedSleepy = Date.now(); nods = []; shutAt = 0; setSleepy(true); }
+        }
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student
         if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000 && Date.now() - sure < 60_000 && Date.now() - notMe > 60_000) me = Date.now();
@@ -669,6 +684,17 @@ export default function Kiosk() {
   // a book is scanned with the back camera (held up to the iPad's back); the face camera comes back after
   const scanningRef = useRef(false);
   scanningRef.current = scanning;
+  studyingRef.current = Boolean(sit.data || active.data);
+  async function rest(min: number) {
+    setSleepy(false);
+    if (active.data) await post('/api/materials/active/pause', { paused: true }).catch(() => undefined);
+    setRestUntil(Date.now() + min * 60_000);
+  }
+  async function endRest() {
+    setRestUntil(0);
+    if (active.data) { await post('/api/materials/active/pause', { paused: false }).catch(() => undefined); void active.refetch(); }
+  }
+  useEffect(() => { if (restUntil && now.getTime() >= restUntil) void endRest(); }, [now, restUntil]); // eslint-disable-line react-hooks/exhaustive-deps
   holdRef.current = scanning || omrOpen || supplyScan || Boolean(vocabOpen) || chatOpen || picking;
   async function askAnswer(doneIt: boolean) {
     const b = ask;
@@ -865,6 +891,27 @@ export default function Kiosk() {
             <h2>{academyNext.start! - (nowMin % 1440) < 15 ? '학원으로 이동해요' : '라운지 또는 스퀘어로 이동해요'}</h2>
             <p className="kio-pop__q">수업까지 {academyNext.start! - (nowMin % 1440)}분</p>
             <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => setGoAsked(leaveKey)}>확인</button></div>
+          </div>
+        </div>
+      )}
+      {sleepy && !restUntil && !scanning && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="졸음">
+          <div className="kio-pop__card">
+            <h2>많이 졸려요?</h2>
+            <p className="kio-pop__q">5분 쉬고 다시 해요</p>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => setSleepy(false)}>괜찮아요</button>
+              <button className="kio-pop__btn" onClick={() => void rest(5)}>5분 쉬기</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {restUntil > 0 && (
+        <div className="kio-pop kio-rest" role="dialog" aria-modal="true" aria-label="쉬는 중">
+          <div className="kio-pop__card">
+            <span className="kio-pop__time">쉬는 중</span>
+            <b className="kio-rest__t num">{clock(Math.max(0, Math.round((restUntil - now.getTime()) / 1000)))}</b>
+            <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => void endRest()}>다시 공부</button></div>
           </div>
         </div>
       )}
