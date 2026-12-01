@@ -195,6 +195,7 @@ export default function Kiosk() {
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
   const instant = (mins: number) => new Date(Date.parse(`${date}T00:00:00+09:00`) + mins * 60_000).toISOString();
   const [etc, setEtc] = useState<string | null>(null);
+  const [skipWhy, setSkipWhy] = useState<string | null>(null);
   async function startSitting(b?: Block | null, late = 0, what = '') {
     const target = what ? null : b && b.kind === 'task' ? b : null;
     const until = target ? instant(target.end!) : period ? instant(period.e) : null;
@@ -232,7 +233,8 @@ export default function Kiosk() {
   const books = useQuery({
     queryKey: ['materials'], enabled: picking, staleTime: 60_000,
     queryFn: () => get<Material[]>('/api/materials'),
-    select: (l) => l.filter((m) => m.kind !== 'print' && !['done', 'filed'].includes(String(m.status))).sort((a, b) => String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at))),
+    // every book and print: the ones in use first (latest used on top), finished or filed ones after
+    select: (l) => [...l].sort((a, b) => Number(['done', 'filed'].includes(String(a.status))) - Number(['done', 'filed'].includes(String(b.status))) || String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at))),
   });
   async function pickBook(m: Material) {
     if (await run(() => post(`/api/materials/${m.id}/start`, { use_time_limit: Boolean(m.time_limit_minutes) }))) {
@@ -728,9 +730,9 @@ export default function Kiosk() {
         <>
           {limitSec != null ? (
             // a book with a time limit counts down (and past the limit, counts over in red)
-            <div key="limit" className={`focus-clock num kio-timer kio-swap is-limit${limitSec < 0 ? ' is-over' : limitSec <= 300 ? ' is-near' : ''}`} aria-label={limitSec >= 0 ? '남은 시간' : '시간 초과'}>{limitSec < 0 ? '+' : ''}{clock(Math.abs(limitSec))}</div>
+            <div key="limit" className={`focus-clock num kio-timer kio-swap is-limit${limitSec < 0 ? ' is-over' : limitSec <= 300 ? ' is-near' : ''}${Math.abs(limitSec) >= 3600 ? ' is-long' : ''}`} aria-label={limitSec >= 0 ? '남은 시간' : '시간 초과'}>{limitSec < 0 ? '+' : ''}{clock(Math.abs(limitSec))}</div>
           ) : (
-            <div key="study" className={`focus-clock num kio-timer kio-swap${active.data?.paused_at ? ' is-paused' : ''}`} aria-label="공부한 시간">{clock(studySec)}</div>
+            <div key="study" className={`focus-clock num kio-timer kio-swap${active.data?.paused_at ? ' is-paused' : ''}${studySec >= 3600 ? ' is-long' : ''}`} aria-label="공부한 시간">{clock(studySec)}</div>
           )}
           <div className="kio-now num" aria-label={`지금 ${h}시 ${m}분`}>{h}:{m}</div>
         </>
@@ -892,7 +894,23 @@ export default function Kiosk() {
                 else { if (late > 2 && pop.kind === 'task') void post('/api/kiosk/late', { task_id: pop.id, minutes: late }).catch(() => undefined); setScanMsg(''); setScanning(true); }
               }}>시작</button>
               {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => void done(pop)}>이미 함</button>}
+              <button className="kio-pop__btn is-quiet" onClick={() => { setPop(null); setSkipWhy(null); }}>나중에</button>
+              {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => setSkipWhy(skipWhy == null ? '' : null)}>안 함</button>}
             </div>
+            {pop.kind === 'task' && skipWhy != null && (
+              // not doing it today: why (the parents see it with the X)
+              <>
+                <div className="kio-chips" role="group" aria-label="사유">
+                  {['시간 부족', '몸이 안 좋아요', '다른 일 먼저', '학원', '다른 좌석 이용', '기타'].map((r) => (
+                    <button key={r} type="button" className={`kio-chip${skipWhy === r ? ' is-on' : ''}`} onClick={() => setSkipWhy(r)}>{r}</button>
+                  ))}
+                </div>
+                <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); const b = pop; const why = (skipWhy ?? '').trim(); if (!why) return; void run(() => post('/api/tasks/checks/reason', { task_id: b.id, reason: why }), '보냈어요.').then((ok) => { if (ok) { setPop(null); setSkipWhy(null); void qc.invalidateQueries({ queryKey: ['task-checks'] }); } }); }}>
+                  <input className="input" value={skipWhy} onChange={(e) => setSkipWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
+                  <button type="submit" className="kio-pop__btn" disabled={!skipWhy.trim()}>보내기</button>
+                </form>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -25,12 +25,18 @@ export function KioskFace() {
 }
 
 const SHOTS = CORE;
+// ten looks: straight (near, as sitting, leaning back), each side, up, down (as over a book), and the corners
 const STEPS = [
   { label: '정면', icon: <ScanFace size={40} /> },
+  { label: '가까이', icon: <ScanFace size={52} /> },
+  { label: '멀리', icon: <ScanFace size={28} /> },
   { label: '왼쪽', icon: <ArrowLeft size={40} /> },
   { label: '오른쪽', icon: <ArrowRight size={40} /> },
   { label: '위', icon: <ArrowUp size={40} /> },
   { label: '아래', icon: <ArrowDown size={40} /> },
+  { label: '왼쪽 아래', icon: <ArrowDown size={40} style={{ transform: 'rotate(45deg)' }} /> },
+  { label: '오른쪽 아래', icon: <ArrowDown size={40} style={{ transform: 'rotate(-45deg)' }} /> },
+  { label: '정면', icon: <ScanFace size={40} /> },
 ];
 
 function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) => void }) {
@@ -65,12 +71,12 @@ function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) 
     const per = SHOTS / STEPS.length;
     for (let k = 0; k < STEPS.length; k++) {
       setStep(k);
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => setTimeout(r, 1100));
       let n = 0;
       for (let tries = 0; n < per && tries < per * 4; tries++) {
         const d = await describeFace(video.current).catch(() => null);
         if (d) { list.push(d); n++; setGot(list.length); }
-        await new Promise((r) => setTimeout(r, 180));
+        await new Promise((r) => setTimeout(r, 120));
       }
     }
     setStep(-1);
@@ -91,7 +97,7 @@ function Enroll({ onClose, onDone }: { onClose: () => void; onDone: (n: number) 
       <div className="kface">
         <video ref={video} muted playsInline className="kface__v" />
         <div className={`kface__ring${state === 'taking' ? ' is-on' : ''}`} style={{ ['--p' as string]: `${(got / SHOTS) * 360}deg` }} />
-        {step >= 0 && <div className="kface__dir" aria-label={STEPS[step].label}>{STEPS[step].icon}</div>}
+        {step >= 0 && <div className="kface__dir" aria-label={STEPS[step].label}>{STEPS[step].icon}<span className="kface__lbl">{STEPS[step].label}</span></div>}
       </div>
       {error && <p className="kface__err">{error}</p>}
     </Dialog>

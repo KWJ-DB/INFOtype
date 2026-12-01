@@ -6,13 +6,13 @@ type FaceApi = typeof import('@vladmandic/face-api');
 
 const KEY = 'infotype.kiosk-face';
 /** how many pictures setting up takes, over five directions (they are never replaced by learnt ones) */
-export const CORE = 60;
+export const CORE = 200;
 const MODELS = '/models/face';
 /** how close a face must be to the kept ones (lower is stricter; 0.6 is the usual line) */
 /** 닮은 정도 50% or more (distance 0.5 or less) is the student */
 export const MATCH = 0.5;
 /** faces kept: the ones from setting up, then more learnt while in use (newest replace the oldest learnt ones) */
-const MAX = 240;
+const MAX = 400;
 
 let api: Promise<FaceApi> | null = null;
 export function loadFaceId(): Promise<FaceApi> {
@@ -72,10 +72,27 @@ export function faceDistance(d: Float32Array, kept: number[][]): number {
   return best;
 }
 
-/** Is this face the student's? (no faces kept yet: nobody is told apart, every face counts) */
+/** The nearest kept face, and the average of the five nearest (one odd picture alone does not make a match). */
+export function faceScore(d: Float32Array, kept: number[][]): { nearest: number; near5: number } {
+  const all: number[] = [];
+  for (const k of kept) {
+    let s = 0;
+    for (let i = 0; i < 128; i++) { const x = d[i] - k[i]; s += x * x; }
+    all.push(Math.sqrt(s));
+  }
+  all.sort((a, b) => a - b);
+  const top = all.slice(0, Math.min(5, all.length));
+  return { nearest: all[0] ?? Infinity, near5: top.length ? top.reduce((a, b) => a + b, 0) / top.length : Infinity };
+}
+
+/**
+ * Is this face the student's? Close to the kept faces on the whole, not just to one of them: the nearest within 0.45
+ * and the five nearest within 0.5 on average (no faces kept yet: nobody is told apart, every face counts).
+ */
 export function isMe(d: Float32Array, kept = enrolledFaces()): boolean {
   if (!kept.length) return true;
-  return faceDistance(d, kept) <= MATCH;
+  const { nearest, near5 } = faceScore(d, kept);
+  return nearest <= 0.45 && near5 <= MATCH;
 }
 
 /**
@@ -84,7 +101,8 @@ export function isMe(d: Float32Array, kept = enrolledFaces()): boolean {
  */
 export function learnFace(d: Float32Array, kept: number[][]): number[][] {
   const dist = faceDistance(d, kept);
-  if (!kept.length || dist >= MATCH || dist < 0.12) return kept;
+  // only a face that is surely the student's is learnt (one only roughly alike would widen who counts)
+  if (!kept.length || dist >= 0.35 || dist < 0.12) return kept;
   const learnt = [...read(LEARN), round(d)].slice(-(MAX - read(KEY).length));
   try { localStorage.setItem(LEARN, JSON.stringify(learnt)); } catch { /* storage off */ }
   return [...read(KEY), ...learnt];

@@ -36,7 +36,7 @@ router.get('/face', async (req, res) => {
   res.json({ descriptors: row?.descriptors ?? [], updated_at: row?.updated_at ?? null });
 });
 router.put('/face', async (req, res) => {
-  const { descriptors } = parse(z.object({ descriptors: z.array(z.array(z.number()).length(128)).min(4).max(120) }), req.body);
+  const { descriptors } = parse(z.object({ descriptors: z.array(z.array(z.number()).length(128)).min(4).max(300) }), req.body);
   await exec(`INSERT INTO face_profiles(user_id, descriptors) VALUES($1,$2::jsonb) ON CONFLICT (user_id) DO UPDATE SET descriptors=EXCLUDED.descriptors, updated_at=now()`, [req.session.userId, JSON.stringify(descriptors)]);
   res.json({ ok: true, n: descriptors.length });
 });
