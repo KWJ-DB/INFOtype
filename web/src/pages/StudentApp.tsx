@@ -1,5 +1,5 @@
 import { keep, kept } from '../lib/keep';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
 import { get, post, setKioskToken } from '../lib/api';
@@ -94,7 +94,9 @@ const SEAT_WORD: Record<SeatRow['kind'], string> = { seated: '착석 중', away:
 
 /** 자리: the same log the parents see, now and through the day. */
 function SeatNow() {
-  const log = useQuery({ queryKey: ['seat-log'], queryFn: () => get<SeatRow[]>('/api/kiosk/seat-log').then((v) => keep('sa-seat', v)), placeholderData: () => kept<SeatRow[]>('sa-seat'), refetchInterval: 3000, staleTime: 0 });
+  // asked again as soon as it answers: the server holds the question until the kiosk records something (long poll)
+  const seatVer = useRef(0);
+  const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[] }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return keep('sa-seat', r.log); }), placeholderData: () => kept<SeatRow[]>('sa-seat'), refetchInterval: (q) => (q.state.status === 'error' ? 3000 : 50), staleTime: 0 });
   const rows = log.data ?? [];
   const state = [...rows].reverse().find((x) => x.kind !== 'academy');
   const [open, setOpen] = useState(false);

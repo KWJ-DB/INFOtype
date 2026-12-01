@@ -5,6 +5,7 @@
  * 그린램프, and the time studied. Parents can turn on notifications for it.
  * Also the student's own web push sign-up.
  */
+import { seatVer, seatWait } from '../lib/seatBus.js';
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { randomToken, uuid } from '../lib/crypto.js';
@@ -309,7 +310,9 @@ publicRoutes.get('/:token/seat', async (req, res) => {
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
-  res.json(await seatLog(l.user_id, start, start + 86400e3));
+  await seatWait(l.user_id, Number(req.query.since) || 0);
+  const log = await seatLog(l.user_id, start, start + 86400e3);
+  res.json(req.query.v ? { ver: seatVer(l.user_id), log } : log);
 });
 /* the parent page as its own app on the phone (name, icon, and the link it opens) */
 publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {

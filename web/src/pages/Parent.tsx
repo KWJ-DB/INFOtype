@@ -60,7 +60,13 @@ export default function Parent({ token }: { token: string }) {
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
   // 자리 is asked for every few seconds while its tab is open (the rest of the page every 20 seconds)
-  const seatLive = useQuery({ queryKey: ['parent-seat', token], queryFn: () => call<NonNullable<View['seat']>>(`/api/parent-view/${token}/seat`), refetchInterval: 2000, enabled: tab === 'seat' });
+  // asked again as soon as it answers: the server holds the question until the kiosk records something (long poll)
+  const seatVer = useRef(0);
+  const seatLive = useQuery({
+    queryKey: ['parent-seat', token],
+    queryFn: () => call<{ ver: number; log: NonNullable<View['seat']> }>(`/api/parent-view/${token}/seat?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r.log; }),
+    refetchInterval: (q) => (q.state.status === 'error' ? 3000 : 50), refetchIntervalInBackground: false, enabled: tab === 'seat', gcTime: 0,
+  });
   const strip = useRef<HTMLElement>(null);
   const [push, setPush] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<string | null>(null);

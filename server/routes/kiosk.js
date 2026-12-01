@@ -3,6 +3,7 @@
  * 키오스크 sittings: at the study café the phone is handed in, so the iPad starts and ends the sitting. Starting is a
  * save like any other (passkey); ending only closes the open one (no prompt, so it can end itself when the time is up).
  */
+import { seatChanged, seatVer, seatWait } from '../lib/seatBus.js';
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { parse, z, zText } from '../lib/validate.js';
@@ -95,13 +96,14 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   const id = uuid();
   const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind, test) VALUES($1,$2,$3,$4) RETURNING at`, [id, userId, state, test]);
   const at = new Date(row?.at ?? Date.now());
+  seatChanged(userId);
   // the study timer stops while away from the seat and runs again on sitting down (the only pause there is)
   const { scanActions } = await import('./materials.js');
   await scanActions.pause(userId, state === 'away').catch(() => null);
   const away = state === 'seated' && last?.kind === 'away' ? Math.max(0, Math.round((at.getTime() - new Date(last.at).getTime()) / 60_000)) : null;
-  await notify(userId, 'parents', state === 'seated'
+  void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
-    : { title: '자리 비움', body: hm(at), tag: 'seat' });
+    : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
   // away only inside a break (:50 to the hour): the reason is 쉬는 시간, nothing to ask
   if (away != null && last) {
     if (process.env.NODE_ENV !== 'test' && inBreak(new Date(last.at), at)) {
@@ -121,7 +123,9 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
 }
 router.post('/kiosk/seat', async (req, res) => {
   const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
-  res.json(await recordSeat(req.session.userId, state));
+  const r = await recordSeat(req.session.userId, state);
+  if (!r.same && !r.ignored) seatChanged(req.session.userId);
+  res.json(r);
 });
 
 /** Why the student was away (picked on the kiosk when coming back). */
@@ -130,6 +134,7 @@ router.post('/kiosk/seat/reason', async (req, res) => {
   const b = parse(z.object({ id: z.string().uuid(), reason: zText(100).min(1, '사유를 골라 주세요.') }), req.body);
   const row = await one(`UPDATE kiosk_seat SET reason=$3 WHERE id=$1 AND user_id=$2 AND kind='away' RETURNING at`, [b.id, userId, b.reason.trim()]);
   if (!row) throw badRequest('그 기록을 찾을 수 없어요.');
+  seatChanged(userId);
   await notify(userId, 'parents', { title: '자리 비움 사유', body: `${hm(new Date(row.at))} · ${b.reason.trim()}`, tag: `seat-why-${b.id}` });
   res.json({ ok: true });
 });
@@ -141,6 +146,7 @@ router.post('/kiosk/academy', async (req, res) => {
   const now = new Date();
   const text = b.answer === 'early' ? `${b.title} 일찍 끝남 (${b.end} → ${hm(now)})` : `${b.title} 휴강`;
   await exec(`INSERT INTO kiosk_seat(id, user_id, kind, detail, reason) VALUES($1,$2,'academy',$3,$4)`, [uuid(), userId, text, b.answer]);
+  seatChanged(userId);
   await notify(userId, 'parents', { title: b.answer === 'early' ? '학원 일찍 끝남' : '학원 휴강', body: `${text} · 독서실 도착 ${hm(now)}`, tag: `academy-${Date.now()}` });
   res.json({ ok: true });
 });
@@ -244,7 +250,10 @@ router.get('/kiosk/seat-log', async (req, res) => {
   const reset = Number(settings.dayResetHour ?? 4);
   const start = Date.parse(`${todayKST(reset)}T00:00:00+09:00`) + reset * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
-  res.json(await seatLog(req.session.userId, start, start + 86400e3));
+  // ?since=<version>: answered when something changes (long poll), at most 20 seconds later
+  await seatWait(req.session.userId, Number(req.query.since) || 0);
+  const log = await seatLog(req.session.userId, start, start + 86400e3);
+  res.json(req.query.v ? { ver: seatVer(req.session.userId), log } : log);
 });
 
 /** Today's seat log, for the parents' page. */
