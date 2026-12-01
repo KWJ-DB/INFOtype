@@ -199,6 +199,13 @@ export default function Kiosk() {
     return exits.length ? Math.max(...exits) : by;
   })() : null;
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
+  // what the top line shows: the 교시 now (ticked or not), else the break between two of them
+  const nowP = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e);
+  const brk = nowP ? null : (() => {
+    const ps = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
+    const i = ps.findIndex((p) => p.s > nowMin % 1440);
+    return i > 0 ? { start: ps[i - 1].end, end: ps[i].start } : null;
+  })();
   const instant = (mins: number) => new Date(Date.parse(`${date}T00:00:00+09:00`) + mins * 60_000).toISOString();
   const [etc, setEtc] = useState<string | null>(null);
   const [skipWhy, setSkipWhy] = useState<string | null>(null);
@@ -779,7 +786,7 @@ export default function Kiosk() {
         {!/^\/k\//.test(window.location.pathname) && <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>}
       </div>
 
-      <div className="focus-hw num">{period ? `${period.n}교시 ${period.start}–${period.end}` : `${mo}월 ${dd}일 ${wd}요일`}{(todayStudy.data?.todayMinutes ?? 0) > 0 ? <span className="kio-count"> · 공부 {minutesWord(todayStudy.data!.todayMinutes)}</span> : null}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
+      <div className="focus-hw num">{nowP ? `${nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{(todayStudy.data?.todayMinutes ?? 0) > 0 ? <span className="kio-count"> · 공부 {minutesWord(todayStudy.data!.todayMinutes)}</span> : null}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
       <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
