@@ -823,17 +823,26 @@ export default function Kiosk() {
         )}
       </div>
 
-      {next.length > (currentTask ? 0 : 1) && (
-        <ul className="kio-next">
-          {next.slice(currentTask ? 0 : 1).map((b) => (
-            <li key={`${b.kind}-${b.id}-${b.start}`} className={b.kind === 'task' ? 'is-task' : ''}>
-              <span className="num">{hm(b.start!)}</span>
-              <b>{label(b)}</b>
-              {b.start! - nowMin < 60 && <small className="num">{b.start! - nowMin}분 뒤</small>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {(() => {
+        // studying something else (a book, 기타): every task still open today stays in sight below, the one due now too;
+        // otherwise what comes next (the title already shows the first one when nothing is on)
+        const other = Boolean(active.data || sit.data);
+        const list = other
+          ? blocks.filter((b) => (b.kind === 'task' ? !b.completed && (!b.material_id || b.material_id !== active.data?.material_id) : b.start! > nowMin)).slice(0, 4)
+          : next.slice(currentTask ? 0 : 1);
+        if (!list.length) return null;
+        return (
+          <ul className="kio-next">
+            {list.map((b) => (
+              <li key={`${b.kind}-${b.id}-${b.start}`} className={b.kind === 'task' ? 'is-task' : ''}>
+                <span className="num">{hm(b.start!)}</span>
+                <b>{label(b)}</b>
+                {b.start! > nowMin && b.start! - nowMin < 60 && <small className="num">{b.start! - nowMin}분 뒤</small>}
+              </li>
+            ))}
+          </ul>
+        );
+      })()}
 
       {ask && !pop && !(showMiss && miss) && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
