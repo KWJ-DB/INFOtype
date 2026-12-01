@@ -3245,7 +3245,7 @@ test('반복 숙제: pieces of one homework on different days join back (no full
   assert.equal(left.reduce((a, x) => a + x.duration_minutes, 0), 60);
 });
 
-test('관리형 교시: going out in the middle of a ticked period (or coming late) breaks it, even with most of it there', async () => {
+test('관리형 교시: a 퇴실 inside a period is not counted (the door is shut then), coming late still breaks it', async () => {
   const c = new Client(base);
   await c.login();
   const me = (await c.get('/api/me')).data;
@@ -3261,8 +3261,8 @@ test('관리형 교시: going out in the middle of a ticked period (or coming la
     [userId, today, new Date(at(12, 55)), new Date(at(13, 20)), new Date(at(13, 45)), new Date(at(13, 52)), new Date(at(14, 12)), new Date(at(15, 20)), new Date(at(15, 28)), new Date(at(15, 58))]);
   const day = await managedDay(userId, today, { now: at(16, 30) });
   const p5 = day.find((p) => p.n === 5), p6 = day.find((p) => p.n === 6);
-  assert.equal(p5.status, 'missed');
-  assert.equal(p5.left, '13:20');
+  assert.equal(p5.status, 'done');
+  assert.equal(p5.left, undefined);
   assert.ok(p5.moves.some((m) => m.kind === 'outing' && m.at === '13:20'));
   assert.equal(day.find((p) => p.n === 7).status, 'done');
   assert.equal(p6.status, 'missed');

@@ -78,7 +78,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
         })()
       : '오늘 마감';
   // not done by its set time (or by its deadline; without a time, by 23:45 of that day)
-  const missed = !done && (daysLeft < 0 || taskCountdown === '오늘 일정 종료' || (!task.start_time && dayClosed(task.deadline || task.due_date)));
+  const missed = !done && (misses.length > 0 || daysLeft < 0 || taskCountdown === '오늘 일정 종료' || (!task.start_time && dayClosed(task.deadline || task.due_date)));
   const taskProgress = !done && daysLeft === 0 && task.start_time
     ? (() => {
         const [h, m] = task.start_time!.split(':').map(Number);
@@ -217,7 +217,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
         {done ? <Check strokeWidth={3} /> : missed ? <X strokeWidth={3} /> : null}
       </button>
       <button className="task-main" onClick={() => onOpen(task)}>
-        <span className="task-title">{misses.length > 0 && <span className="task-x" aria-label={`안 함 ${misses.length}번`}><X size={12} strokeWidth={3} />{misses.length > 1 ? misses.length : ''}</span>}{task.title}</span>
+        <span className="task-title">{task.title}</span>
         <span className="task-meta">
           {waiting.length > 0 && <span className="task-wait">먼저 {waiting.map((w) => w.title).join(', ')}</span>}
           <span className={`task-countdown ${!done && daysLeft < 0 ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>

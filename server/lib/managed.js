@@ -149,11 +149,15 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.
     // A few minutes are allowed for the count (그린램프 is looked at once a minute).
     const edge = 3 * 60_000;
-    // going out inside a period breaks it, unless it is a short 외출 (back within 15 minutes)
-    const out1 = visits.map((v) => new Date(v.left_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
-      && !(outings.has(t) && /** @type {number} */ (outings.get(t)) - t <= 15 * 60_000));
+    // going out inside a period is not possible there (the door stays shut in a period): a 퇴실 the count shows inside
+    // one is its own glitch, so it never breaks the period, the time until the next 입실 counts as there, and that
+    // 입실 is not a late coming-in
+    const gaps = visits.map((v) => new Date(v.left_at).getTime()).filter((t) => t > s + edge && t < e - edge && t <= now)
+      .map((t) => [t, Math.min(...visits.map((v) => new Date(v.entered_at).getTime()).filter((x) => x >= t), e)]);
+    const out1 = undefined;
     const inAny = visits.map((v) => new Date(v.entered_at).getTime()).find((t) => t > s + edge && t < e - edge && t <= now
-      && ![...outings].some(([o, back]) => back - o <= 15 * 60_000 && Math.abs(back - t) < 60_000));
+      && ![...outings].some(([o, back]) => back - o <= 15 * 60_000 && Math.abs(back - t) < 60_000)
+      && !gaps.some(([, back]) => Math.abs(back - t) < 60_000));
     // 조용히 입실: coming in from 10:00 to 10:20 and from 16:00 to 16:20 is allowed (the time before counts as there)
     const hm = inAny ? hmOf(inAny) : '';
     const quietIn = Boolean(inAny) && ((hm >= '10:00' && hm <= '10:20') || (hm >= '16:00' && hm <= '16:20'));
@@ -168,6 +172,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     let short = 0;
     for (const [o, back] of outings) if (back - o <= 15 * 60_000) short += Math.max(0, Math.min(back, e) - Math.max(o, s)) / 60_000;
     if (quietIn && inAny) short += Math.max(0, inAny - s) / 60_000;
+    for (const [o, back] of gaps) if (!outings.has(o) || /** @type {number} */ (outings.get(o)) - o > 15 * 60_000) short += Math.max(0, Math.min(back, e) - o) / 60_000;
     if (!out1 && !in1 && present + Math.round(short) >= p.e - p.s - 3) { out.push({ ...base, status: 'done' }); continue; }
     if (now < e + GRACE * 60_000) { out.push({ ...base, ...broke, status: 'now' }); continue; }
     if (out1 || in1) { out.push({ ...base, ...broke, status: 'missed' }); continue; }
