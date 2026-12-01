@@ -109,6 +109,8 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
       return { ok: true, away, awayId: null };
     }
   }
+  // away two hours or more: that was 퇴실, nothing to ask about the seat
+  if (away != null && last && away >= 120) { await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]); return { ok: true, away, awayId: null }; }
   // away because of a 퇴실 (그린램프 counted the leaving about then): it was a 퇴실, nothing to ask about the seat
   if (away != null && last) {
     const t = new Date(last.at).getTime();
@@ -256,6 +258,14 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
     if (quick) continue;
     out.push({ t: b, kind: back ? 'outing' : 'left', reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : '' });
+  }
+  // two hours or more away: that was leaving (퇴실), not a short 자리 비움 (still away now for two hours too)
+  for (let i = 0; i < out.length; i++) {
+    const r = out[i];
+    if (r.kind !== 'away') continue;
+    const next = out.slice(i + 1).find((x) => x.t > r.t);
+    const until = next ? next.t : Date.now();
+    if (until - r.t >= 2 * 3600e3) { r.kind = 'left'; r.reason = r.reason || '2시간 넘게 자리 비움'; }
   }
   // 자리 비움 and 퇴실 (or 외출, 학원) at the same time: the 퇴실 is what happened (the seat emptied because of it)
   const gone = out.filter((r) => r.kind === 'left' || r.kind === 'outing' || r.kind === 'academy').map((r) => r.t);

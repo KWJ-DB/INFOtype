@@ -167,8 +167,16 @@ export function openCamera(quick = false) {
   return camera;
   function fresh() {
     // a quick check (the face before saving) opens a smaller picture, which starts faster
-    const size = quick ? { width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
-    const p = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', ...size, frameRate: { ideal: 30, max: 30 } }, audio: false });
+    // 4:3, the sensor's whole picture (16:9 crops its top and bottom off); zoomed out as far as it goes (the
+    // ultra-wide front camera of the iPad, Center Stage not cropping in)
+    const size = quick ? { width: { ideal: 1280 }, height: { ideal: 960 } } : { width: { ideal: 1600 }, height: { ideal: 1200 } };
+    const p = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', ...size, aspectRatio: { ideal: 4 / 3 }, frameRate: { ideal: 30, max: 30 } }, audio: false })
+      .then(async (st) => {
+        const t = st.getVideoTracks()[0];
+        const caps = (t?.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+        if (t && caps.zoom && typeof caps.zoom.min === 'number') await t.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet] }).catch(() => undefined);
+        return st;
+      });
     p.catch(() => { camera = null; });
     return p;
   }
