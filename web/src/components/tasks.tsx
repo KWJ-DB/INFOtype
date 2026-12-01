@@ -217,7 +217,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
         {done ? <Check strokeWidth={3} /> : missed ? <X strokeWidth={3} /> : null}
       </button>
       <button className="task-main" onClick={() => onOpen(task)}>
-        <span className="task-title">{task.title}</span>
+        <span className="task-title">{task.title}{task.vocab_book_id && task.material_range && !task.title.includes(task.material_range) ? ` · ${task.material_range}` : ''}</span>
         <span className="task-meta">
           {waiting.length > 0 && <span className="task-wait">먼저 {waiting.map((w) => w.title).join(', ')}</span>}
           <span className={`task-countdown ${!done && daysLeft < 0 ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>
@@ -236,7 +236,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
               <Flag size={12} /> 중요
             </span>
           )}
-          {task.material_range && !task.title.includes(task.material_range) && <span className="task-material-range">범위 {task.material_range}</span>}
+          {task.material_range && !task.vocab_book_id && !task.title.includes(task.material_range) && <span className="task-material-range">범위 {task.material_range}</span>}
           {task.recurrence && <span className="row" style={{ gap: 3 }}><Repeat size={12} />{RECURRENCE_LABEL[task.recurrence]}</span>}
           {subs.length > 0 && <span className="row" style={{ gap: 3 }}><ListChecks size={12} />{subs.filter((s) => s.done).length}/{subs.length}</span>}
           {(task.project_id || task.assessment_id) && <Link2 size={12} />}

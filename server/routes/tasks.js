@@ -473,6 +473,14 @@ async function placeTasks(userId, body) {
         WHERE user_id=$1 AND completed=false AND NOT all_day AND start_time IS NOT NULL
           AND due_date BETWEEN $2::date AND $3::date AND (due_date > $4::date OR start_time > $5) AND (NOT fixed OR vocab_book_id IS NOT NULL OR routine_id IN (SELECT id FROM task_routines WHERE user_id=$1 AND start_time IS NULL AND (start_times IS NULL OR start_times::text = '{}')))`,
       [userId, from, to, todayKST(), hm]);
+    // what was set earlier today and is over without being done (not the book open right now) is placed again from now
+    await exec(
+      `UPDATE tasks SET start_time=NULL, updated_at=now()
+        WHERE user_id=$1 AND completed=false AND NOT all_day AND NOT fixed AND start_time IS NOT NULL AND due_date = $2::date
+          AND start_time <= $3::time AND start_time + make_interval(mins => COALESCE(duration_minutes, 30)) <= $3::time
+          AND start_time + make_interval(mins => COALESCE(duration_minutes, 30)) > start_time
+          AND (material_id IS NULL OR material_id NOT IN (SELECT material_id FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND material_id IS NOT NULL))`,
+      [userId, todayKST(), hm]).catch(() => undefined);
   }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
@@ -568,7 +576,8 @@ async function placeTasks(userId, body) {
   // Tasks keep the same 15 minutes between them as other plans do.
   // By default nothing is planned for today: work goes from tomorrow on (what is due today still lands today).
   const settings = withDefaults(userSettings(await getUser(userId)));
-  const notBefore = settings.autoPlaceNextDay === false || body.fromToday ? undefined : addDays(today, 1);
+  // 다시 배정 with 관리형 periods: today's periods left from now on are used too
+  const notBefore = settings.autoPlaceNextDay === false || body.fromToday || (body.replan && settings.managed?.on) ? undefined : addDays(today, 1);
   // homework that needs other homework first: where the already-timed open ones end
   const needs = [...new Set(tasks.flatMap((/** @type {any} */ t) => t.after_ids ?? []))];
   /** @type {Record<string, { date: string, end: number }>} */

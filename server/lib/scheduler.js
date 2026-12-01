@@ -218,6 +218,14 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
         const t = take(d, need, need, floor(d), task.group ?? null, Boolean(task.last), rk(task), Boolean(task.late));
         if (t) { got.push({ date: d, ...t }); break; }
       }
+      if (!got.length && rk(task) != null) {
+        // 매일 고정 (단어 …) is never cut into pieces or left with a rest: the latest gap that day, as long as it is
+        for (const d of [...list].reverse()) {
+          const t = take(d, need, Math.min(need, minPart), floor(d), task.group ?? null, true, rk(task));
+          if (t) { got.push({ date: d, ...t }); break; }
+        }
+        return got.length > 0;
+      }
       if (!got.length) {
         // No single gap is long enough: fill the earliest gaps before the deadline, in pieces of at least `minPart`.
         let left = need;
