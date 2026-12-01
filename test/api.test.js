@@ -3370,3 +3370,16 @@ test('키오스크 얼굴 on the account, and the test buttons make and clear �
   await c.del('/api/face');
   assert.equal((await c.get('/api/face')).data.descriptors.length, 0);
 });
+
+test('할일 제목의 쪽을 바꾸면 범위와 다음 숙제 시작이 따라 바뀐다', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const book = (await c.post('/api/materials', { kind: 'book', title: '제목쪽 교재', pages_total: 300 })).data;
+  const t = (await c.post('/api/tasks', { title: '제목쪽 교재 10–20쪽', due_date: '2030-01-02', material_id: book.id, material_page_from: 10, material_page_to: 20 })).data;
+  await pool.query(`INSERT INTO homework_series(id,user_id,material_id,page_to,count,last_title) VALUES(gen_random_uuid(),$1,$2,20,1,'x')`, [userId, book.id]);
+  const r = await c.patch(`/api/tasks/${t.id}`, { title: '제목쪽 교재 10–35쪽', material_id: book.id, material_page_from: 10, material_page_to: 20 });
+  assert.equal(r.data.material_page_from, 10);
+  assert.equal(r.data.material_page_to, 35);
+  const s = await pool.query('SELECT page_to FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, book.id]);
+  assert.equal(s.rows[0].page_to, 35);
+});

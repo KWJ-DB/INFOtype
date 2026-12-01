@@ -164,6 +164,21 @@ router.post('/', async (req, res) => {
   res.status(201).json(row);
 });
 
+/** "쎈 31–50쪽", "p.31~50", "1–5, 8–10쪽", "50쪽까지": the pages a task title names, with the book's own name left out. */
+export function pagesInTitle(/** @type {string} */ title, /** @type {string[]} */ skip = []) {
+  let t = ` ${title} `;
+  for (const k of skip) if (k) t = t.split(k).join(' ');
+  t = t.replace(/\d+\s*교시|\d+\s*월|\d+\s*일|\d+\s*분|\d{1,2}:\d{2}/g, ' ');
+  const parts = [...t.matchAll(/(?:p\.?\s*)?(\d{1,4})\s*[–\-~]\s*(?:p\.?\s*)?(\d{1,4})/gi)].map((m) => ({ from: Number(m[1]), to: Number(m[2]) })).filter((r) => r.to >= r.from);
+  const rest = t.replace(/(?:p\.?\s*)?\d{1,4}\s*[–\-~]\s*(?:p\.?\s*)?\d{1,4}/gi, ' ');
+  for (const m of rest.matchAll(/(?:p\.?\s*(\d{1,4}))|(?:(\d{1,4})\s*(?:쪽|페이지|p\b|회))/gi)) { const n = Number(m[1] ?? m[2]); parts.push({ from: n, to: n }); }
+  if (!parts.length) return null;
+  const from = parts[0].from, to = Math.max(...parts.map((r) => r.to));
+  if (from < 1 || to > 5000) return null;
+  const text = parts.length > 1 ? `${parts.map((r) => (r.from === r.to ? `${r.to}` : `${r.from}–${r.to}`)).join(', ')}쪽` : '';
+  return { from, to, text };
+}
+
 router.patch('/:id', async (req, res) => {
   const patch = parse(patchSchema, req.body);
   const before = await one('SELECT * FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
@@ -175,6 +190,18 @@ router.patch('/:id', async (req, res) => {
     const wait = await many('SELECT title FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT completed ORDER BY due_date, start_time NULLS LAST', [req.session.userId, patch.after_ids ?? before.after_ids ?? []]);
     if (wait.length) throw conflict(`먼저 끝낼 일이 있어요: ${wait.map((w) => w.title).join(', ')}`);
   }
+  // pages typed into a renamed book task ("쎈 31–50쪽") are what it covers now (a mistyped homework fixed by its title)
+  let pagesFixed = false;
+  if (typeof patch.title === 'string' && patch.title !== before.title && before.material_id
+    && (patch.material_page_from === undefined || patch.material_page_from === before.material_page_from) && (patch.material_page_to === undefined || patch.material_page_to === before.material_page_to)) {
+    const mt = await one('SELECT title, pages_total FROM materials WHERE id=$1 AND user_id=$2', [before.material_id, req.session.userId]);
+    const got = pagesInTitle(patch.title, [mt?.title, (before.title || '').split(' · ')[0]].filter(Boolean));
+    if (got && (!mt?.pages_total || got.to <= mt.pages_total + 50) && (got.from !== before.material_page_from || got.to !== before.material_page_to)) {
+      if (got.from === got.to && /까지/.test(patch.title) && before.material_page_from != null && before.material_page_from <= got.to) got.from = before.material_page_from;
+      patch.material_page_from = got.from; patch.material_page_to = got.to; patch.material_range = got.text;
+      pagesFixed = true;
+    }
+  }
   if (patch.all_day) patch.start_time = null;
   // a task without a time is not kept at one
   if (patch.start_time === null || patch.all_day) patch.fixed = false;
@@ -182,6 +209,12 @@ router.patch('/:id', async (req, res) => {
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
   if (!row) throw notFound('할 일을 찾을 수 없어요.');
+  // the latest homework of that book: the next one starts after the fixed page
+  if (pagesFixed && row.material_page_to != null) {
+    await exec(`UPDATE homework_series SET page_to=$3, last_title=$4 WHERE user_id=$1 AND material_id=$2
+      AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.user_id=$1 AND t.material_id=$2 AND t.id<>$5 AND t.material_page_to IS NOT NULL AND (t.due_date > $6::date OR (t.due_date = $6::date AND t.created_at > $7)))`,
+      [req.session.userId, row.material_id, row.material_page_to, row.title, row.id, row.due_date, row.created_at]).catch(() => undefined);
+  }
   // done: how long it really took sets the next ones a little (반복 숙제)
   if (patch.completed && !before.completed) { const { learnPace } = await import('../lib/pace.js'); void learnPace(req.session.userId, row.id, 'done'); }
   // A finished task for a book ("쎈 수학 p.31–50") moves the book's page forward.
