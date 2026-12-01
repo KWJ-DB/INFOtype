@@ -2339,6 +2339,32 @@ test('학원 숙제 한눈에: 입력한 학원 숙제만, 학원 이름·범위
 });
 
 
+test('키오스크 학원 숙제: a class over today is asked, saved from the kiosk with its token, then not asked again', async () => {
+  const c = new Client(base);
+  const userId = await c.login();
+  const now = new Date(Date.now() + 9 * 3600e3);
+  const nm = now.getUTCHours() * 60 + now.getUTCMinutes();
+  if (nm < 40) return;
+  const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const academy = (await c.post('/api/recurring-events', { title: '끝난 학원', category: '학원', weekday: now.getUTCDay(), start_time: hh(nm - 35), end_time: hh(nm - 5) })).data;
+  const book = (await c.post('/api/materials', { kind: 'book', title: '끝난반 교재', pages_total: 300 })).data;
+  const r = await c.post('/api/tasks/routines', { title: '끝난반', weekdays: [now.getUTCDay()], material_id: book.id });
+  await c.put(`/api/materials/academy-links/${academy.id}`, { routine_id: r.data.id });
+  await pool.query(`UPDATE academy_homework_links SET created_at = now() - interval '30 days' WHERE academy_event_id=$1`, [academy.id]);
+  const { token } = (await c.post('/api/kiosk/pair', {})).data;
+  const k = new Client(base);
+  const h = { 'x-kiosk-token': token };
+  const due = (await k.request('GET', '/api/kiosk/homework-due', undefined, h)).data;
+  const it = due.find((x) => x.material_id === book.id);
+  assert.ok(it, JSON.stringify(due));
+  const saved = await k.request('POST', `/api/materials/${book.id}/homework`, { prompt_key: it.prompt_key, ranges: [{ from: 1, to: 12 }] }, h);
+  assert.ok(saved.status < 300, JSON.stringify(saved.data));
+  const again = (await k.request('GET', '/api/kiosk/homework-due', undefined, h)).data;
+  assert.ok(!again.some((x) => x.material_id === book.id), JSON.stringify(again));
+  const t = await pool.query(`SELECT material_page_from, material_page_to FROM tasks WHERE user_id=$1 AND material_id=$2 AND material_page_to IS NOT NULL`, [userId, book.id]);
+  assert.ok(t.rows.length >= 1);
+});
+
 test('키오스크 학원 숙제: 수업이 일찍 끝나 자리에 돌아오면 끝나는 시간 전이라도 숙제 입력이 뜬다', async () => {
   const c = new Client(base);
   await c.login();

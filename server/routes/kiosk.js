@@ -192,8 +192,9 @@ router.get('/kiosk/homework-due', async (req, res) => {
   // the study day turns at 4 a.m.: just after midnight, last evening's class is still today's
   const late = nowRow.now < '04:00';
   const yesterday = new Date(Date.parse(`${nowRow.today}T12:00:00Z`) - 86400e3).toISOString().slice(0, 10);
-  for (const m of mats) {
-    const hw = await scanActions.homework(userId, m.id).catch(() => null);
+  const hws = await Promise.all(mats.map((m) => scanActions.homework(userId, m.id).catch(() => null)));
+  for (const [i, m] of mats.entries()) {
+    const hw = hws[i];
     if (!hw?.ask || !hw.prompt_key || !(hw.academy_date === nowRow.today || (late && hw.academy_date === yesterday))) continue;
     // once the class is over, or earlier when the student is already back at the desk (the class let out early)
     if (hw.academy_date === nowRow.today) {
@@ -207,6 +208,8 @@ router.get('/kiosk/homework-due', async (req, res) => {
     const from = Number(hw.series?.page_to ?? m.pages_done ?? 0) + 1;
     out.push({ material_id: m.id, title: m.title, academy: hw.academy_name, prompt_key: hw.prompt_key, from, total: m.pages_total ?? null, unit: m.progress_unit === 'round' ? '회' : '쪽' });
   }
+  // a steady order, so the popup never jumps to another book on the next refresh
+  out.sort((a, b) => String(a.prompt_key).localeCompare(String(b.prompt_key)) || String(a.title).localeCompare(String(b.title)) || a.material_id.localeCompare(b.material_id));
   res.json(out);
 });
 

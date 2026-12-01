@@ -288,16 +288,33 @@ export default function Kiosk() {
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
   const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 5 * 60_000, staleTime: 60_000 });
   const [hwLater, setHwLater] = useState(0);
-  const hwNow = (hwDue.data ?? [])[0] ?? null;
+  // saved ones hide at once (the save runs behind); the one on screen stays until it is answered
+  const [hwDone, setHwDone] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('infotype.kiosk-hw-done') || '[]'); } catch { return []; } });
+  const markHw = (key: string, on: boolean) => setHwDone((d) => {
+    const next = on ? [...d.filter((k) => k !== key), key].slice(-40) : d.filter((k) => k !== key);
+    try { localStorage.setItem('infotype.kiosk-hw-done', JSON.stringify(next)); } catch { /* storage off */ }
+    return next;
+  });
+  const hwOpen = (hwDue.data ?? []).filter((h) => !hwDone.includes(`${h.material_id}|${h.prompt_key}`));
+  const [hwPin, setHwPin] = useState('');
+  const hwNow = hwOpen.find((h) => `${h.material_id}|${h.prompt_key}` === hwPin) ?? hwOpen[0] ?? null;
+  const hwId = hwNow ? `${hwNow.material_id}|${hwNow.prompt_key}` : '';
+  useEffect(() => { if (hwId && hwId !== hwPin) setHwPin(hwId); }, [hwId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hwRange, setHwRange] = useState<{ key: string; from: number; to: number } | null>(null);
-  const range = hwNow ? (hwRange?.key === hwNow.prompt_key ? hwRange : { key: hwNow.prompt_key, from: hwNow.from, to: hwNow.from }) : null;
+  const range = hwNow ? (hwRange?.key === hwId ? hwRange : { key: hwId, from: hwNow.from, to: hwNow.from }) : null;
   const clampHw = (n: number) => Math.max(0, Math.min(hwNow?.total || 5000, n));
-  async function saveHw(none = false) {
+  function saveHw(none = false) {
     if (!hwNow || !range) return;
-    const ok = await run(() => none
-      ? post(`/api/materials/${hwNow.material_id}/homework/none`, { prompt_key: hwNow.prompt_key })
-      : post(`/api/materials/${hwNow.material_id}/homework`, { prompt_key: hwNow.prompt_key, ranges: [{ from: Math.min(range.from, range.to), to: Math.max(range.from, range.to) }] }), none ? '숙제 없음으로 했어요.' : '숙제를 적었어요.');
-    if (ok) { setHwRange(null); void hwDue.refetch(); void qc.invalidateQueries({ queryKey: ['week'] }); }
+    const h = hwNow, id = hwId, from = Math.min(range.from, range.to), to = Math.max(range.from, range.to);
+    markHw(id, true); setHwRange(null); setHwPin('');
+    void run(() => none
+      ? post(`/api/materials/${h.material_id}/homework/none`, { prompt_key: h.prompt_key })
+      : post(`/api/materials/${h.material_id}/homework`, { prompt_key: h.prompt_key, ranges: [{ from, to }] }), none ? '숙제 없음으로 했어요.' : '숙제를 적었어요.')
+      .then((ok) => {
+        if (!ok) { markHw(id, false); return; }
+        qc.setQueryData<HwDue[]>(['kiosk-homework-due'], (d) => d?.filter((x) => `${x.material_id}|${x.prompt_key}` !== id));
+        void qc.invalidateQueries({ queryKey: ['week'] });
+      });
   }
   // 23:50, after the 준비물: what is left today, moved to tomorrow or left (then it counts as not done)
   const [moveAsked, setMoveAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-move') || ''; } catch { return ''; } });
