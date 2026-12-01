@@ -498,7 +498,7 @@ export default function Kiosk() {
       if (kept.length) void loadFaceId().catch(() => undefined);
       let lostAt = 0, keepThrough = false;
       let matchAt = 0, notMe = 0;
-      let shutAt = 0, nods: number[] = [], askedSleepy = 0;
+      let shutAt = 0, nods: number[] = [], askedSleepy = 0, yawnAt = 0;
       // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
       // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
       const mc = document.createElement('canvas'); mc.width = 32; mc.height = 24;
@@ -542,14 +542,18 @@ export default function Kiosk() {
           return;
         }
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
-        let eyes = -1;
-        const seen = (() => { try { const r = detectFace(m.face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; return r.faceLandmarks.length > 0; } catch { return false; } })();
-        // 졸음 while studying: eyes shut for 2.5 seconds or more counts as one nod; three nods within five minutes
-        // (or eyes shut for 8 seconds at once) asks whether to rest five minutes
+        let eyes = -1, jaw = 0;
+        const seen = (() => { try { const r = detectFace(m.face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; return r.faceLandmarks.length > 0; } catch { return false; } })();
+        // 졸음 while studying, strict: eyes shut 1.2 seconds or more is a nod, a long yawn counts too; two within three
+        // minutes (or eyes shut 4 seconds at once) asks whether to rest five minutes, again 5 minutes after 괜찮아요
         if (studyingRef.current && !restRef.current) {
-          if (seen && eyes >= 0.55) { if (!shutAt) shutAt = Date.now(); }
-          else if (shutAt) { const len = Date.now() - shutAt; shutAt = 0; if (len >= 2500) nods = [...nods.filter((t) => Date.now() - t < 5 * 60_000), Date.now()]; }
-          if ((nods.length >= 3 || (shutAt && Date.now() - shutAt >= 8000)) && Date.now() - askedSleepy > 10 * 60_000) { askedSleepy = Date.now(); nods = []; shutAt = 0; setSleepy(true); }
+          const at = Date.now();
+          const nod = () => { nods = [...nods.filter((t) => at - t < 3 * 60_000), at]; };
+          if (seen && eyes >= 0.48) { if (!shutAt) shutAt = at; }
+          else if (shutAt) { const len = at - shutAt; shutAt = 0; if (len >= 1200) nod(); }
+          if (seen && jaw >= 0.55) { if (!yawnAt) yawnAt = at; }
+          else if (yawnAt) { const len = at - yawnAt; yawnAt = 0; if (len >= 1500) nod(); }
+          if ((nods.length >= 2 || (shutAt && at - shutAt >= 4000)) && at - askedSleepy > 5 * 60_000) { askedSleepy = at; nods = []; shutAt = 0; yawnAt = 0; setSleepy(true); }
         }
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student
@@ -586,7 +590,7 @@ export default function Kiosk() {
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 30_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
-        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : 1200);
+        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : studyingRef.current ? 400 : 1200);
       };
       void tick();
     })().catch(() => undefined);
