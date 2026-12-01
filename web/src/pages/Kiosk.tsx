@@ -519,7 +519,7 @@ export default function Kiosk() {
         const seen = (() => { try { return detectFace(m.face, video).faceLandmarks.length > 0; } catch { return false; } })();
         // the same face never left the picture since it was known to be the student (turning away, a hand in front,
         // too far to tell for a moment): it is still the student
-        if (seen && me && Date.now() - anyAt < 5000 && anyAt - me < 5000 && Date.now() - sure < 30_000 && Date.now() - notMe > 60_000) me = Date.now();
+        if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000 && Date.now() - sure < 60_000 && Date.now() - notMe > 60_000) me = Date.now();
         if (seen) anyAt = Date.now();
         // no face, but the student was here and the picture is moving: still at the desk (head down over the book);
         // never after another face was seen in front of it
