@@ -197,17 +197,18 @@ router.post('/recurrence/expand',async(req,res)=>{
    for(let date=input.from;date<=input.to;date=addDays(date,1)){
     if((rule.starts_on&&date< String(rule.starts_on).slice(0,10))||(rule.ends_on&&date>String(rule.ends_on).slice(0,10)))continue;
     const academy=(await client.query(`SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2
-      WHERE user_id=$1 AND rule_id=$2 AND local_date=$3 AND status<>'cancelled'
-      ORDER BY start_time NULLS FIRST LIMIT 1`,[uid,rule.academy_schedule_rule_id,date])).rows[0];
+      WHERE user_id=$1 AND rule_id=$2 AND local_date>$3 AND status<>'cancelled'
+      ORDER BY local_date,start_time NULLS FIRST LIMIT 1`,[uid,rule.academy_schedule_rule_id,date])).rows[0];
     if(!academy){skipped++;continue;}
     const dueOn=addDays(academy.academy_date,-1);
+    if(dueOn<addDays(date,1)){skipped++;continue;}
     const assignmentId=uuid();
     const assignment=(await client.query(`INSERT INTO homework_assignments_v2(
       id,user_id,title,status,academy_occurrence_id,assigned_on,due_on,source,source_ref,homework_rule_id,rule_occurrence_key
      ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      ON CONFLICT(user_id,homework_rule_id,rule_occurrence_key)
        WHERE homework_rule_id IS NOT NULL AND rule_occurrence_key IS NOT NULL DO NOTHING
-     RETURNING id`,[assignmentId,uid,rule.title,rule.items.length?'assigned':'no_homework',academy.id,academy.academy_date,rule.items.length?dueOn:null,rule.source,rule.source_ref,rule.id,academy.academy_date])).rows[0];
+     RETURNING id`,[assignmentId,uid,rule.title,rule.items.length?'assigned':'no_homework',academy.id,date,rule.items.length?dueOn:null,rule.source,rule.source_ref,rule.id,academy.academy_date])).rows[0];
     if(!assignment)continue;
     homeworkCreated++;
     for(const item of rule.items){
