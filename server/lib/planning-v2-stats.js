@@ -15,9 +15,9 @@ export async function estimatePlanningDuration(userId, input) {
     return { minutes: clamp(Number(input.explicitMinutes), 1, 1440), source: 'user', samples: 0 };
   }
   const stats = await one(
-    `SELECT count(*)::int AS samples,
-            percentile_cont(0.5) WITHIN GROUP (ORDER BY actual_minutes)::float AS median_minutes,
-            avg(focus_rating)::float AS avg_focus,
+    `SELECT count(*) FILTER (WHERE outcome='completed')::int AS samples,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY actual_minutes) FILTER (WHERE outcome='completed')::float AS median_minutes,
+            avg(focus_rating) FILTER (WHERE outcome='completed')::float AS avg_focus,
             avg(interruption_count)::float AS avg_interruptions,
             count(*) FILTER (WHERE outcome='completed')::int AS completed,
             count(*) FILTER (WHERE outcome='interrupted')::int AS interrupted
