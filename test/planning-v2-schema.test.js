@@ -46,3 +46,11 @@ test('planning V2 preserves material and academy links at item level', () => {
   assert.match(linksSql, /academy_schedule_occurrence_id/);
   assert.match(linksSql, /task_items_v2[\s\S]*homework_item_id/);
 });
+
+
+test('planning V2 records completed study-session facts for adaptation', () => {
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\\.study_sessions_v2/i);
+  assert.match(sql, /percentile_cont|actual_minutes/);
+  assert.match(sql, /focus_rating/);
+  assert.match(sql, /study_sessions_v2_idempotency_idx/);
+});
