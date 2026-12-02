@@ -79,3 +79,17 @@ test('ordinary tasks can be scheduled without an academy homework link', () => {
   assert.equal(result.placements.length,1);
   assert.equal(result.placements[0].start,'09:00');
 });
+
+
+test('short tasks fill the remaining focus time within the same period', () => {
+  const result=assignPlanningTasks([
+    {id:'first',kind:'normal',durationMinutes:30},
+    {id:'second',kind:'normal',durationMinutes:20},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  const first=result.placements.find(x=>x.taskId==='first');
+  const second=result.placements.find(x=>x.taskId==='second');
+  assert.equal(first.start,'09:00');
+  assert.equal(first.end,'09:30');
+  assert.equal(second.start,'09:30');
+  assert.equal(second.end,'09:50');
+});
