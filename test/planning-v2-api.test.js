@@ -63,6 +63,15 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(linkedTask.status, 200, 'the homework item already created its one task row');
   assert.equal(linkedTask.data.homework_item_id, homework.data.items[0].id);
   assert.equal(linkedTaskRetry.data.id, linkedTask.data.id);
+  const assignmentWindow = { from: addDays(todayKST(), 1), to: addDays(date, -1) };
+  const preview = await c.post('/api/planning-v2/assignment/preview', assignmentWindow);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.data.placements.length, 2);
+  const applied = await c.post('/api/planning-v2/assignment/apply', assignmentWindow);
+  assert.equal(applied.status, 200);
+  assert.equal(applied.data.applied.length, 2);
+  const secondPreview = await c.post('/api/planning-v2/assignment/preview', assignmentWindow);
+  assert.equal(secondPreview.data.placements.length, 0, 'assigned tasks are not duplicated or moved on retry');
   assert.equal(homework.data.items[0].ranges.length, 3);
   assert.equal(homework.data.items[0].duration_minutes, 30);
   assert.deepEqual(homework.data.items[0].ranges[2].values, ['1', '3', '7', '12']);
