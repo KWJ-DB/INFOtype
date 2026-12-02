@@ -8,7 +8,6 @@ import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
 import { ensureRoutineTasks, setRoutineBooks } from '../lib/routines.js';
-import { ensureMaterialTasks } from './materials.js';
 import { nextOccurrence } from '../lib/study.js';
 import { busyForRange, clearBusy } from './schedule.js';
 import { withDefaults } from './me.js';
@@ -81,8 +80,6 @@ router.get('/', async (req, res) => {
   // a new day: yesterday's leftovers get their X and move to today first (before today's tasks are made)
   const { rollOver } = await import('../lib/watch.js');
   await rollOver(req.session.userId).catch(() => 0);
-  await ensureRoutineTasks(req.session.userId).catch(() => 0);
-  await ensureMaterialTasks(req.session.userId).catch(() => 0);
   const from = isValidDate(req.query.from) ? String(req.query.from) : null;
   const to = isValidDate(req.query.to) ? String(req.query.to) : null;
   const params = [req.session.userId];
