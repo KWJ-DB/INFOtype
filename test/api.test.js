@@ -1493,7 +1493,7 @@ test('반복 숙제: no weekday input derives homework date from the linked acad
   assert.equal(routine.made, 0);
   assert.equal((await c.put('/api/materials/academy-links/' + ev.id, { routine_id: routine.id })).status, 200);
   const tasks = (await c.get('/api/tasks?from=' + today + '&to=' + addDays(today, 13))).data.filter((t) => t.routine_id === routine.id);
-  assert.deepEqual(tasks.map((t) => t.due_date), [addDays(classDate, -1)]);
+  assert.deepEqual(tasks.map((t) => String(t.deadline).slice(0, 10)), [addDays(classDate, -1)]);
 });
 test('반복 숙제: weekdays are optional for academy-linked routines and legacy weekdays still work', async () => {
   const c = new Client(base);
