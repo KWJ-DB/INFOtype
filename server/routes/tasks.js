@@ -316,7 +316,7 @@ router.patch('/routines/:id', async (req, res) => {
   const b = parse(z.object({
     material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional(),
     title: zText(120).optional(), duration_minutes: zInt(5, 600).optional(), start_time: hm.nullable().optional(),
-    weekdays: z.array(z.number().int().min(0).max(6)).min(1, '요일을 하나 이상 골라 주세요.').max(7).optional(),
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
     items: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{4,40}$/i), title: zText(60).min(1, '숙제 이름을 적어 주세요.'), minutes: zInt(5, 600), after: z.string().nullable().optional(), pos: z.enum(['first', 'last']).nullable().optional() })).max(15).optional(),
     start_times: z.record(z.string().regex(/^[0-6]$/), hm).optional(), day_minutes: z.record(z.string().regex(/^[0-6]$/), zInt(5, 600)).optional(),
   }), req.body);
