@@ -306,8 +306,6 @@ async function createAssignmentPlan(uid,input){
  /** @type {Record<number,number>} */
  const focusByHour={};
  for(const [hour,stat] of Object.entries(focusStats))focusByHour[Number(hour)]=Number(stat.score);
- /** @type {Record<number,number>} */
- const focusByHour=Object.fromEntries(Object.entries(focusStats).map(([hour,stat])=>[Number(hour),stat.score]));
  const result=assignPlanningTasks(tasks,{
   from:input.from,to:input.to,busy,focusByHour,
   allowBreakContinuation:input.allow_break_continuation,
