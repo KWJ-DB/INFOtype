@@ -534,9 +534,8 @@ async function createAssignmentPlan(uid,input){
   const hh=String(Math.floor(end/60)).padStart(2,'0'),mm=String(end%60).padStart(2,'0');
   addBusy(row.date,row.start_time.slice(0,5),hh+':'+mm,row.title);
  }
- // Before each academy, reserve the 15-minute travel window. If the remaining
- // break from the previous commitment is 15 minutes or less, reserve that too:
- // the student leaves immediately instead of receiving a tiny study assignment.
+ // Before each academy, compare the actual free interval with the 15-minute rule.
+ // If it is 15 minutes or less, reserve the whole interval for immediate departure.
  const academyStartCandidates=entryCandidates.filter(x=>x.start_time&&x.end_time);
  const preAcademyPlans=[];
  const seenAcademyStarts=new Set();
