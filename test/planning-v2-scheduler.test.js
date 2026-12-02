@@ -1,0 +1,59 @@
+// @ts-check
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assignPlanningTasks, homeworkWindow } from '../server/lib/planning-v2-scheduler.js';
+
+test('homework can only be placed from the day after input through the day before academy', () => {
+  assert.deepEqual(homeworkWindow('2026-12-02','2026-12-06'), {
+    from:'2026-12-03',to:'2026-12-05',valid:true,reason:'',
+  });
+  assert.equal(homeworkWindow('2026-12-05','2026-12-06').valid,false);
+  assert.equal(homeworkWindow('2026-12-02',null).valid,false);
+});
+
+test('50-minute tasks take earliest available periods and respect busy blocks', () => {
+  const result=assignPlanningTasks([
+    {id:'a',kind:'normal',inputDate:'2026-12-02',academyDate:'2026-12-05',durationMinutes:50},
+    {id:'b',kind:'normal',inputDate:'2026-12-02',academyDate:'2026-12-05',durationMinutes:50},
+  ],{
+    from:'2026-12-03',to:'2026-12-04',
+    busy:{'2026-12-03':[{start:'09:00',end:'09:50',title:'고정수업'}]},
+  });
+  assert.equal(result.placements[0].taskId,'a');
+  assert.equal(result.placements[0].start,'10:00');
+  assert.equal(result.placements[1].taskId,'b');
+  assert.equal(result.placements[1].start,'09:00');
+  assert.equal(result.placements[1].date,'2026-12-04');
+});
+
+test('listening, mae3bi and vocabulary reserve their fixed slots before flexible tasks', () => {
+  const result=assignPlanningTasks([
+    {id:'normal',kind:'normal',inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:50},
+    {id:'listen',kind:'listening',inputDate:'2026-12-02',academyDate:'2026-12-04'},
+    {id:'vocab',kind:'vocabulary',inputDate:'2026-12-02',academyDate:'2026-12-04'},
+    {id:'mae3bi',kind:'mae3bi',inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  const at=id=>result.placements.find(x=>x.taskId===id);
+  assert.equal(at('listen').start,'08:30');
+  assert.equal(at('mae3bi').start,'22:00');
+  assert.equal(at('vocab').start,'23:00');
+  assert.notEqual(at('normal').start,'22:00');
+  assert.notEqual(at('normal').start,'23:00');
+});
+
+test('fixed-slot collisions are reported instead of silently violating rules', () => {
+  const result=assignPlanningTasks([
+    {id:'vocab',kind:'vocabulary',inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{from:'2026-12-03',to:'2026-12-03',busy:{'2026-12-03':[{start:'23:00',end:'23:50'}]}});
+  assert.equal(result.placements.length,0);
+  assert.match(result.unplaced[0].reason,/고정 시간/);
+});
+
+test('adaptive focus changes only flexible placement, never fixed placement', () => {
+  const result=assignPlanningTasks([
+    {id:'flex',kind:'normal',inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:30},
+    {id:'vocab',kind:'vocabulary',inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{from:'2026-12-03',to:'2026-12-03',focusByDateHour:{'2026-12-03':{9:1,10:5}}});
+  assert.equal(result.placements.find(x=>x.taskId==='flex').start,'10:00');
+  assert.equal(result.placements.find(x=>x.taskId==='vocab').start,'23:00');
+});
