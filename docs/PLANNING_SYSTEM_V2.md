@@ -245,3 +245,62 @@
 - V2 task writes and scan-origin homework writes accept the `Idempotency-Key` header and serialize same-key requests with a transaction-scoped advisory lock.
 - Repeated requests return the existing entity instead of creating a duplicate. Scan-origin homework and homework-generated tasks are rejected if the client omits the key.
 - Dated schedule occurrences already use a unique `(user_id, occurrence_key)`; duplicate keys return the original occurrence without overwriting it.
+
+
+## User scheduling policy (2026-12-02)
+
+These are hard constraints for the assignment engine. They take precedence over any learned preference or statistical optimization.
+
+### Study-cafe periods and admission windows
+- Operating window: 09:00–24:00 KST.
+- Each hourly block has a focus interval from :00 through :50 and a break interval from :50 to the next hour :00.
+- Entry/exit is blocked during focus intervals and allowed during break intervals. A task may continue through the break when needed; the scheduler must not force a stop at :50.
+- Listening is a special fixed slot from 08:30–09:00, outside the regular operating window.
+- **Period-count discrepancy to resolve before final timetable cutover:** 09:00–24:00 contains 15 hourly blocks, not 13. The engine should store actual local time intervals as the source of truth, not hard-code a 13-period array. UI labels can be configured after confirming which two blocks are excluded from the user's "13교시" count.
+
+### Homework deadline window
+- For homework entered on calendar date D, the earliest valid completion date is D+1.
+- If linked to an academy class on date A, the latest valid completion date is A-1.
+- Therefore the valid window is [D+1, A-1], inclusive. If the window is empty or no linked academy occurrence exists, do not invent a deadline; mark the assignment as needing a link/clarification and do not silently schedule it outside the window.
+- Deadline computation uses Asia/Seoul calendar dates, not UTC date truncation.
+
+### Hard subject/type placement constraints
+- A 50-minute task is assigned to the earliest available eligible focus period before later eligible periods.
+- Listening must be assigned to 08:30–09:00.
+- Vocabulary must be assigned to the final study period of that day.
+- 매3비 must be assigned to the study period immediately preceding vocabulary.
+- If fixed slots conflict with another fixed commitment or the valid homework window, report the conflict; never silently violate the rule or duplicate a task.
+- A task may extend into the :50–:00 break when the user allows it. Entry/exit restrictions are separate from task duration.
+
+### Recurring homework without weekday selection
+- Recurring homework creation must not require weekday selection.
+- Support recurrence patterns based on intervals, completion/scan events, next academy occurrence, or manual "next run" generation. Weekday recurrence remains optional, not mandatory.
+- Generated occurrences must be idempotent and must not overwrite manually adjusted dates/ranges.
+
+### Adaptive placement and duration estimation
+- Maintain per-user and per-subject/type estimates from observed actual study sessions: median/robust duration, completion ratio, lateness, interruption frequency, and time-of-day focus.
+- Update estimates only from valid completed sessions; ignore accidental/duplicate scans and cancelled sessions.
+- Use estimates to adjust duration and choose among eligible slots, preferring historically stronger focus windows for cognitively demanding work.
+- Hard constraints above always win over statistical optimization. Adaptation may reorder only otherwise-valid slots and may never move listening, vocabulary, or 매3비 away from their fixed windows.
+- Keep a transparent reason/explanation for automatic assignments (e.g. "50분 과제라 가장 빠른 빈 교시에 배치", "최근 이 과목의 저녁 집중도가 높아 배치").
+
+### Required scheduler stages and conflict cases
+1. Resolve homework-to-academy link and its next dated academy occurrence.
+2. Compute the allowed date window [input date + 1, academy date - 1].
+3. Estimate task duration from explicit user setting first, then reliable personal history, then conservative subject/type default.
+4. Reserve immutable fixed slots (listening, vocabulary, 매3비, existing fixed appointments).
+5. Fill remaining tasks by earliest eligible period, then optimize within equivalent choices using focus and completion statistics.
+6. Permit continuation into break only if it does not violate a fixed admission/exit or another reservation.
+7. Emit a conflict instead of forcing an invalid schedule when no legal slot remains.
+
+Minimum conflict cases to test:
+- Listening window overlaps an existing fixed appointment.
+- Vocabulary's final-period reservation is occupied.
+- 매3비's preceding period is occupied or unavailable.
+- 50-minute tasks exceed available early periods.
+- Homework entered on the day before its linked academy class (empty valid window).
+- Homework has no linked academy class or multiple candidate academy links.
+- Repeating homework has no weekday rule and is generated from next academy/completion event.
+- Two tasks compete for the same subject-specific fixed slot.
+- User manually moves a task after automatic assignment; future recalculation must preserve that override unless explicitly reset.
+
