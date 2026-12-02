@@ -56,11 +56,12 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   });
   assert.equal(rule.status, 201);
   const homeworkRule = await c.post('/api/planning-v2/homework-rules', {
-    title: '손샘 영어 숙제', weekdays: [2], academy_schedule_rule_id: rule.data.id,
+    title: '손샘 영어 숙제', academy_schedule_rule_id: rule.data.id,
     items: [{ title: '전국연합 영어', duration_minutes: 40, range_kind: 'pages' }],
   });
   assert.equal(homeworkRule.status, 201);
   assert.equal(homeworkRule.data.items.length, 1);
+  assert.deepEqual(homeworkRule.data.weekdays, []);
   const taskRule = await c.post('/api/planning-v2/task-recurrence-rules', {
     title: '매일 복습', weekdays: [1,2,3,4,5], duration_minutes: 20,
   });
@@ -139,9 +140,11 @@ test('Planning V2 scan homework and generated tasks are idempotent on retries', 
 test('recurring homework and personal task rules do not require weekday selection', async () => {
   const c = new Client(base);
   await c.login();
+  const academyRule = await c.post('/api/planning-v2/schedule/rules', {
+    title: '연결 학원', category: 'academy', start_time: '17:00', end_time: '18:00',
+  });
   const homeworkRule = await c.post('/api/planning-v2/homework-rules', {
-    title: '학원 연결 반복 숙제',
-    recurrence: { trigger: 'next_academy_occurrence' },
+    title: '학원 연결 반복 숙제', academy_schedule_rule_id: academyRule.data.id,
     items: [{ title: '영어 교재', duration_minutes: 50, range_kind: 'pages', range_from: '10', range_to: '20' }],
   });
   assert.equal(homeworkRule.status, 201);
