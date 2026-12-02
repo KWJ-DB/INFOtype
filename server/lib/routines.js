@@ -7,7 +7,7 @@ import { logger } from './logger.js';
 import { withDefaults } from '../routes/me.js';
 
 /** How far ahead routine tasks are made (and placed). */
-export const ROUTINE_DAYS = 7;
+export const ROUTINE_DAYS = 14;
 /** @type {Map<string, Promise<number>>} */
 const busy = new Map();
 
