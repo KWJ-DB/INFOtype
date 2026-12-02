@@ -18,27 +18,35 @@ function shiftDate(date, days) {
 function minutes(time) { const [h,m]=time.split(':').map(Number); return h*60+m; }
 function dateRange(from,to) { const out=[]; for(let d=from;d<=to;d=shiftDate(d,1))out.push(d); return out; }
 function overlap(a,b,c,d) { return a<d&&c<b; }
+function normalizeKind(value) {
+  const kind=String(value??'normal').toLowerCase().replace(/[\\s_-]/g,'');
+  if(['listening','listen','듣기','영어듣기'].includes(kind))return 'listening';
+  if(['mae3bi','매3비','매3','mae3'].includes(kind))return 'mae3bi';
+  if(['vocabulary','vocab','단어','어휘'].includes(kind))return 'vocabulary';
+  return 'normal';
+}
 
 /**
  * @param {Array<{id:string,title?:string,kind?:string,homework?:boolean,inputDate?:string,academyDate?:string,availableFrom?:string,dueDate?:string,durationMinutes?:number,estimatedMinutes?:number,explicitMinutes?:number,priority?:number,focusByDateHour?:Record<string,number>,manualDate?:string}>} tasks
- * @param {{from:string,to:string,periodCount?:number,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,focusByHour?:Record<number,number>,busy?:Record<string,{start:string,end:string,title?:string}[]>}} options
+ * @param {{from:string,to:string,periodCount?:number,periods?:Array<{start:string,end?:string,focusEnd?:string,label?:string}>,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,focusByHour?:Record<number,number>,busy?:Record<string,{start:string,end:string,title?:string}[]>}} options
  */
 export function assignPlanningTasks(tasks, options) {
   const from=options.from,to=options.to;
   // 09:00–24:00 is 15 actual hourly blocks. The 13-period display count is unresolved;
   // actual clock intervals remain authoritative and the period count is configurable.
   const periodCount=Math.max(1,Math.min(15,options.periodCount??15));
-  const periodStarts=Array.from({length:periodCount},(_,i)=>DAY_START+i*60);
+  const periods=(options.periods?.length?options.periods.map(p=>({start:minutes(p.start),end:minutes(p.focusEnd??p.end??fromMinutes(minutes(p.start)+FOCUS_MINUTES)),label:p.label??''})):Array.from({length:periodCount},(_,i)=>({start:DAY_START+i*60,end:DAY_START+i*60+FOCUS_MINUTES,label:''})));
+  const periodStarts=periods.map(p=>p.start);
   const windows={},unplaced=[],placements=[],occupied={};
   for(const d of dateRange(from,to))occupied[d]=(options.busy?.[d]??[]).map(x=>({s:minutes(x.start),e:minutes(x.end),title:x.title??'기존 일정',kind:'existing'}));
   const valid=[];
   for(const t of tasks){const w=t.homework?homeworkWindow(t.inputDate??from,t.academyDate):{from:t.availableFrom??from,to:t.dueDate??to,valid:(t.availableFrom??from)<=(t.dueDate??to),reason:'일반 할 일의 배정 기간이 올바르지 않음'};windows[t.id]=w;if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);}
   const duration=t=>Math.max(5,Math.min(240,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
-  const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:task.kind??'normal'});list.sort((a,b)=>a.s-b.s);placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
+  const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind)});list.sort((a,b)=>a.s-b.s);placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
   const dayFor=t=>dateRange(t.manualDate??windows[t.id].from,t.manualDate??windows[t.id].to).filter(d=>d>=from&&d<=to);
-  for(const kind of ['listening','mae3bi','vocabulary'])for(const task of valid.filter(t=>t.kind===kind)){let done=false;for(const d of dayFor(task)){let s,e,reason;if(kind==='listening'){s=510;e=540;reason='듣기는 매일 08:30–09:00 고정';}else{const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;s=periodStarts[ix];e=s+FOCUS_MINUTES;reason=kind==='vocabulary'?'단어는 당일 마지막 교시 고정':'매3비는 단어 직전 교시 고정';}if(reserve(task,d,s,e,reason)){done=true;break;}}if(!done)unplaced.push({taskId:task.id,reason:kind+' 고정 시간에 기존 일정 또는 다른 고정 과제가 있어 배정 불가'});}
-  const flexible=valid.filter(t=>!['listening','mae3bi','vocabulary'].includes(t.kind ?? ''));
+  for(const kind of ['listening','mae3bi','vocabulary'])for(const task of valid.filter(t=>normalizeKind(t.kind)===kind)){let done=false;for(const d of dayFor(task)){let s,e,reason;if(kind==='listening'){s=510;e=540;reason='듣기는 매일 08:30–09:00 고정';}else{const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;s=periodStarts[ix];e=s+FOCUS_MINUTES;reason=kind==='vocabulary'?'단어는 당일 마지막 교시 고정':'매3비는 단어 직전 교시 고정';}if(reserve(task,d,s,e,reason)){done=true;break;}}if(!done)unplaced.push({taskId:task.id,reason:kind+' 고정 시간에 기존 일정 또는 다른 고정 과제가 있어 배정 불가'});}
+  const flexible=valid.filter(t=>!['listening','mae3bi','vocabulary'].includes(normalizeKind(t.kind)));
   flexible.sort((a,b)=>(duration(a)===50?0:1)-(duration(b)===50?0:1)||(Number(b.priority)||0)-(Number(a.priority)||0)||a.id.localeCompare(b.id));
-  for(const task of flexible){const need=duration(task),days=dayFor(task);let done=false;const candidates=[];for(const d of days)for(const periodStart of periodStarts){const periodEnd=periodStart+FOCUS_MINUTES;const starts=need===FOCUS_MINUTES||need>FOCUS_MINUTES?[periodStart]:[periodStart,...(occupied[d]??[]).filter(x=>x.e>periodStart&&x.e<periodEnd).map(x=>x.e)];for(const s of [...new Set(starts)].sort((a,b)=>a-b)){const e=s+need;if(e>DAY_END)continue;if(e>periodEnd&&options.allowBreakContinuation===false)continue;if(need>FOCUS_MINUTES&&options.allowBreakContinuation===false)continue;if((occupied[d]??[]).some(x=>overlap(s,e,x.s,x.e)))continue;const hour=Math.floor(periodStart/60),focus=options.focusByDateHour?.[d]?.[hour]??options.focusByHour?.[hour]??task.focusByDateHour?.[d+':'+hour]??0;candidates.push({d,s,e,focus});}}candidates.sort((a,b)=>need===50?(a.d.localeCompare(b.d)||a.s-b.s):(b.focus-a.focus||a.d.localeCompare(b.d)||a.s-b.s));for(const c of candidates)if(reserve(task,c.d,c.s,c.e,need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}if(!done)unplaced.push({taskId:task.id,reason:need>50&&options.allowBreakContinuation===false?'쉬는 시간 연속 사용이 허용되지 않아 배정할 수 없음':'마감 전 배정 가능한 교시 없음'});}
+  for(const task of flexible){const need=duration(task),days=dayFor(task);let done=false;const candidates=[];for(const d of days)for(const periodStart of periodStarts){const periodEnd=periods.find(p=>p.start===periodStart)?.end??periodStart+FOCUS_MINUTES;const starts=need===FOCUS_MINUTES||need>FOCUS_MINUTES?[periodStart]:[periodStart,...(occupied[d]??[]).filter(x=>x.e>periodStart&&x.e<periodEnd).map(x=>x.e)];for(const s of [...new Set(starts)].sort((a,b)=>a-b)){const e=s+need;if(e>DAY_END)continue;if(e>periodEnd&&options.allowBreakContinuation===false)continue;if(need>FOCUS_MINUTES&&options.allowBreakContinuation===false)continue;if((occupied[d]??[]).some(x=>overlap(s,e,x.s,x.e)))continue;const hour=Math.floor(periodStart/60),focus=options.focusByDateHour?.[d]?.[hour]??options.focusByHour?.[hour]??task.focusByDateHour?.[d+':'+hour]??0;candidates.push({d,s,e,focus});}}candidates.sort((a,b)=>need===50?(a.d.localeCompare(b.d)||a.s-b.s):(b.focus-a.focus||a.d.localeCompare(b.d)||a.s-b.s));for(const c of candidates)if(reserve(task,c.d,c.s,c.e,need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}if(!done)unplaced.push({taskId:task.id,reason:need>50&&options.allowBreakContinuation===false?'쉬는 시간 연속 사용이 허용되지 않아 배정할 수 없음':'마감 전 배정 가능한 교시 없음'});}
   return {placements:placements.sort((a,b)=>a.date.localeCompare(b.date)||minutes(a.start)-minutes(b.start)),unplaced,windows};
 }
