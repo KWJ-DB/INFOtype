@@ -1048,7 +1048,7 @@ export default function Kiosk() {
       {(showAcademyDeparture || showAcademyMove) && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="쉬는 시간 이동 안내 및 학원 준비물">
           <div className="kio-pick__card">
-            <span className="kio-pop__time">{showAcademyMove ? '학원 이동 시간' : \`쉬는 시간 · \${hm(leaveAt!)}부터\`}</span>
+            <span className="kio-pop__time">{showAcademyMove ? '학원 이동 시간' : `쉬는 시간 · ${hm(leaveAt!)}부터`}</span>
             <h2>{showAcademyMove ? '이제 학원으로 이동해요' : '이동 안내'}</h2>
             {showAcademyMove ? (
               <>
@@ -1067,16 +1067,16 @@ export default function Kiosk() {
             </>}
             {!showAcademyMove && <ul className="kio-pick__list">
               {forAcademy.map((it) => (
-                <li key={it.id} className={\`\${it.packed ? 'is-packed' : ''}\${it.skipped ? ' is-skipped' : ''}\`}>
+                <li key={it.id} className={`${it.packed ? 'is-packed' : ''}${it.skipped ? ' is-skipped' : ''}`}>
                   <div className="kio-supply-row">
                     <button onClick={() => void packToday(it)} disabled={it.skipped || Boolean(it.packed)}>
                       <i className="kio-tick">{it.packed && !it.skipped ? <Check size={18} strokeWidth={3} /> : null}</i>
                       <b>{it.title}</b>
-                      <span>{it.skipped ? '안 챙김' : it.items?.length ? \`\${it.items.filter((x) => x.packed).length}/\${it.items.length}권\` : it.packed ? '챙김' : '챙겨야 함'}</span>
+                      <span>{it.skipped ? '안 챙김' : it.items?.length ? `${it.items.filter((x) => x.packed).length}/${it.items.length}권` : it.packed ? '챙김' : '챙겨야 함'}</span>
                     </button>
-                    <button className={\`kio-skip\${it.skipped ? ' is-on' : ''}\`} onClick={() => void packToday(it, true)}>{it.skipped ? '챙길래요' : '안 챙겨요'}</button>
+                    <button className={`kio-skip${it.skipped ? ' is-on' : ''}`} onClick={() => void packToday(it, true)}>{it.skipped ? '챙길래요' : '안 챙겨요'}</button>
                   </div>
-                  {it.items?.length ? <div className="kio-supply-items">{it.items.map((book) => <span key={book.name} className={book.packed ? 'is-packed' : ''}>{book.packed ? '✓ ' : '○ '}{book.name}{book.location ? \` · \${book.location}\` : ''}</span>)}</div> : null}
+                  {it.items?.length ? <div className="kio-supply-items">{it.items.map((book) => <span key={book.name} className={book.packed ? 'is-packed' : ''}>{book.packed ? '✓ ' : '○ '}{book.name}{book.location ? ` · ${book.location}` : ''}</span>)}</div> : null}
                 </li>
               ))}
             </ul>}
@@ -1085,7 +1085,7 @@ export default function Kiosk() {
                 setSupplyScan(false);
                 if (showAcademyMove) setAcademyMoveAsked(leaveKey);
                 else setGoAsked(leaveKey);
-              }}>{showAcademyMove ? '학원으로 이동할게요' : (forAcademy.length && !academySupplyResolved ? \`확인 · 미챙김 \${Math.max(0, academyBookTotal - academyBookPacked)}권\` : '확인')}</button>
+              }}>{showAcademyMove ? '학원으로 이동할게요' : (forAcademy.length && !academySupplyResolved ? `확인 · 미챙김 ${Math.max(0, academyBookTotal - academyBookPacked)}권` : '확인')}</button>
             </div>
           </div>
         </div>
