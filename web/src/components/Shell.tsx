@@ -154,7 +154,7 @@ export function Shell({ children }: { children: ReactNode }) {
       const t = e.target as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .search-palette, .quick-sheet'))) return;
-      const go: Record<string, string> = { '1': '/', '2': '/planning-v2', '3': '/schedule', '4': '/materials', '5': '/study', '6': '/planner' };
+      const go: Record<string, string> = { '1': '/', '2': '/schedule', '3': '/tasks', '4': '/materials', '5': '/study', '6': '/planner' };
       if (e.key === '/') { e.preventDefault(); setPalette(true); }
       else if (e.key.toLowerCase() === 'n') { e.preventDefault(); navigate('/tasks?new=1'); }
       else if (e.key.toLowerCase() === 's') { e.preventDefault(); navigate('/scan'); }
