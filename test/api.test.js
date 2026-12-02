@@ -3243,7 +3243,7 @@ test('반복 숙제: copies of one homework from missed days do not pile up (the
   const r = (await c.post('/api/tasks/routines', { title: '이샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 30 })).data;
   await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'p1p1', title: '개념 암기', minutes: 30 }] });
   const userId = (await pool.query('SELECT user_id FROM task_routines WHERE id=$1', [r.id])).rows[0].user_id;
-  const today = todayKST();
+  const today = todayKST(4);
   // three missed days rolled over onto today
   for (const k of [1, 2, 3]) {
     await pool.query(`INSERT INTO tasks(id,user_id,title,due_date,deadline,duration_minutes,category,routine_id,routine_item,created_at,updated_at)
