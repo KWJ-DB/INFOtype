@@ -198,7 +198,7 @@ export default function Kiosk() {
     const nowDay = nowMin % 1440;
     const latestSafeExit = academyNext.start! - 15;
     const exits = allP.map((p) => p.e)
-      .filter((e) => e > nowDay && e <= latestSafeExit);
+      .filter((e) => e > nowDay - 10 && e <= latestSafeExit);
     return exits.length ? Math.max(...exits) : null;
   })() : null;
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
