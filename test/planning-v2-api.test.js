@@ -1,0 +1,87 @@
+// @ts-check
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Client, pool, resetDatabase, startServer } from './helpers.js';
+import { todayKST, addDays } from '../server/lib/dates.js';
+
+/** @type {import('node:http').Server} */
+let server;
+/** @type {string} */
+let base;
+
+before(async () => {
+  await resetDatabase();
+  ({ server, base } = await startServer());
+});
+after(async () => {
+  server.close();
+  await pool.end();
+});
+
+test('Planning V2 endpoints create and read isolated tasks, homework ranges and schedule', async () => {
+  const c = new Client(base);
+  await c.login();
+  const date = addDays(todayKST(), 3);
+
+  const task = await c.post('/api/planning-v2/tasks', {
+    title: 'V2 수학 숙제', planned_date: date, start_time: '18:00', duration_minutes: 45,
+  });
+  assert.equal(task.status, 201);
+  assert.equal(task.data.status, 'todo');
+  const changed = await c.patch('/api/planning-v2/tasks/' + task.data.id + '/status', {
+    status: 'completed', reason: '테스트 완료',
+  });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.data.status, 'completed');
+  assert.ok(changed.data.completed_at);
+
+  const homework = await c.post('/api/planning-v2/homework', {
+    title: '전국연합 영어', assigned_on: todayKST(), due_on: date,
+    items: [{ title: '1회', range_kind: 'pages', range_from: '81', range_to: '90' },
+      { title: '2회', range_kind: 'pages', range_from: '91', range_to: '100' }],
+  });
+  assert.equal(homework.status, 201);
+  assert.equal(homework.data.items.length, 2);
+  assert.equal(homework.data.items[0].range_from, '81');
+
+  const rule = await c.post('/api/planning-v2/schedule/rules', {
+    title: '손샘', category: 'academy', start_time: '17:00', end_time: '18:30',
+    recurrence: { weekdays: [2] },
+  });
+  assert.equal(rule.status, 201);
+  const occurrence = await c.post('/api/planning-v2/schedule/occurrences', {
+    occurrence_key: 'academy:' + rule.data.id + ':' + date, rule_id: rule.data.id,
+    title: '손샘', category: 'academy', local_date: date, start_time: '17:00', end_time: '18:30',
+  });
+  assert.equal(occurrence.status, 201);
+  const duplicate = await c.post('/api/planning-v2/schedule/occurrences', {
+    occurrence_key: 'academy:' + rule.data.id + ':' + date, rule_id: rule.data.id,
+    title: '손샘 변경', category: 'academy', local_date: date, start_time: '17:00', end_time: '18:30',
+  });
+  assert.equal(duplicate.status, 201);
+  assert.equal(duplicate.data.title, '손샘', 'duplicate occurrence keys do not overwrite user data');
+
+  const overview = await c.get('/api/planning-v2/overview?from=' + todayKST() + '&to=' + date);
+  assert.equal(overview.status, 200);
+  assert.equal(overview.data.tasks.length, 1);
+  assert.equal(overview.data.homework.length, 1);
+  assert.equal(overview.data.homework[0].items.length, 2);
+  assert.equal(overview.data.occurrences.length, 1);
+});
+
+test('Planning V2 rejects cross-user task changes and invalid time ranges', async () => {
+  const owner = new Client(base);
+  await owner.login();
+  const task = await owner.post('/api/planning-v2/tasks', { title: '개인 할 일' });
+  assert.equal(task.status, 201);
+
+  const other = new Client(base);
+  await other.login();
+  const denied = await other.patch('/api/planning-v2/tasks/' + task.data.id + '/status', { status: 'completed' });
+  assert.equal(denied.status, 404);
+
+  const invalid = await owner.post('/api/planning-v2/schedule/rules', {
+    title: '시간 오류', category: 'academy', start_time: '18:00', end_time: '17:00',
+  });
+  assert.equal(invalid.status, 400);
+});
