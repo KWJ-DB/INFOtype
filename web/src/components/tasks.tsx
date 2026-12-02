@@ -138,7 +138,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       updateTaskCache(qc, task.id, done);
       toast((error as Error).message, 'error');
     } finally {
-      setOptimistic(saved ? next : null);
+      setOptimistic(null);
     }
   }
   // 밀어서 완료 (폰): 오른쪽으로 밀면 체크/되돌리기. 세로 스크롤은 그대로, 짧게 밀면 제자리로.
