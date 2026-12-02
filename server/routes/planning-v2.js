@@ -128,7 +128,8 @@ router.patch('/tasks/:id/status',async(req,res)=>{
 router.post('/homework',async(req,res)=>{
  const b=parse(homeworkSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
  if(b.source==='scan'&&!key)throw badRequest('스캔 숙제는 중복 등록 방지 키가 필요해요.');
- const materialIds=[...new Set([b.material_id,...b.items.map(x=>x.material_id)].filter(Boolean))];\n if(materialIds.length&&(await many('SELECT id FROM materials WHERE id=ANY($1::uuid[]) AND user_id=$2',[materialIds,uid])).length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.');
+ const materialIds=[...new Set([b.material_id,...b.items.map(x=>x.material_id)].filter(Boolean))];
+ if(materialIds.length&&(await many('SELECT id FROM materials WHERE id=ANY($1::uuid[]) AND user_id=$2',[materialIds,uid])).length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.');
  const result=await tx(async c=>{
   if(key){
    await lockIdempotency(c,uid,key);
