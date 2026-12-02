@@ -26,7 +26,7 @@ async function existingIdempotent(client,userId,key,type,table) {
 const taskStatuses = /** @type {['todo','in_progress','completed','postponed','cancelled','skipped']} */ (['todo','in_progress','completed','postponed','cancelled','skipped']);
 const homeworkStatuses = /** @type {['draft','assigned','in_progress','completed','cancelled','no_homework']} */ (['draft','assigned','in_progress','completed','cancelled','no_homework']);
 const taskSchema = z.object({
- title:zTitle(220,'할 일'),description:zText(5000).default(''),status:z.enum(taskStatuses).default('todo'),
+ title:zTitle(220,'할 일'),description:zText(5000).default(''),task_kind:z.string().trim().min(1).max(48).default('normal'),status:z.enum(taskStatuses).default('todo'),
  priority:z.enum(['low','normal','high']).default('normal'),planned_date:z.union([zDate,z.null()]).default(null),
  start_time:zTimeOrNull.default(null),duration_minutes:zInt(1,1440).default(30),
  deadline:z.union([z.string().datetime(),z.null()]).default(null),fixed_time:z.boolean().default(false),
@@ -37,7 +37,7 @@ const homeworkSchema=z.object({
  title:zTitle(220,'숙제 이름'),subject:zText(80).default(''),status:z.enum(homeworkStatuses).default('assigned'),
  material_id:zUuidOrNull.default(null),academy_occurrence_id:zUuidOrNull.default(null),assigned_on:z.union([zDate,z.null()]).default(null),due_on:z.union([zDate,z.null()]).default(null),
  source:z.enum(['manual','academy','scan','system']).default('manual'),source_ref:zText(180).default(''),notes:zText(3000).default(''),
- items:z.array(z.object({material_id:zUuidOrNull.default(null),title:zText(220).default(''),duration_minutes:zInt(1,1440).default(30),range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
+ items:z.array(z.object({material_id:zUuidOrNull.default(null),title:zText(220).default(''),task_kind:z.string().trim().min(1).max(48).default('normal'),duration_minutes:zInt(1,1440).default(30),range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
  range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
  ranges:z.array(z.object({
   kind:z.enum(['pages','questions','rounds','custom']).default('custom'),
@@ -59,7 +59,7 @@ const homeworkRuleSchema=z.object({
  timezone:z.string().default('Asia/Seoul'),source:z.enum(['manual','academy','import','system']).default('manual'),
  source_ref:zText(180).default(''),
  items:z.array(z.object({
-  material_id:zUuidOrNull.default(null),title:zText(220).default(''),duration_minutes:zInt(1,1440).default(30),
+  material_id:zUuidOrNull.default(null),title:zText(220).default(''),task_kind:z.string().trim().min(1).max(48).default('normal'),duration_minutes:zInt(1,1440).default(30),
   start_times:z.record(z.string(),z.unknown()).default({}),day_minutes:z.record(z.string(),z.unknown()).default({}),
   range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
   range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
@@ -108,8 +108,8 @@ router.post('/tasks',async(req,res)=>{
  const b=parse(taskSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
  if(b.origin==='homework'&&!key)throw badRequest('숙제에서 생성하는 할 일은 중복 방지 키가 필요해요.');
  const insert=async(client)=>{
-  const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',
-   [id,uid,b.title,b.description,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.sort_order])).rows[0];
+  const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *',
+   [id,uid,b.title,b.description,b.task_kind,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.sort_order])).rows[0];
   await client.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'task',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,title:b.title}),'task-created:'+id]);
   return row;
@@ -169,13 +169,13 @@ router.post('/homework',async(req,res)=>{
   const items=[];
   for(let i=0;i<b.items.length;i++){
    const x=b.items[i],itemId=uuid();
-   const item=(await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,duration_minutes,range_kind,range_from,range_to,ranges,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',
-    [itemId,uid,id,x.material_id,x.title,i,x.duration_minutes,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.ranges.length?x.ranges:(x.range_kind!=='none'&&(x.range_from!==null||x.range_to!==null)?[{kind:x.range_kind,from:x.range_from,to:x.range_to,unit:'',label:'',values:[],metadata:{}}]:[])),JSON.stringify(x.target)])).rows[0];
+   const item=(await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,task_kind,duration_minutes,range_kind,range_from,range_to,ranges,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
+    [itemId,uid,id,x.material_id,x.title,i,x.task_kind,x.duration_minutes,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.ranges.length?x.ranges:(x.range_kind!=='none'&&(x.range_from!==null||x.range_to!==null)?[{kind:x.range_kind,from:x.range_from,to:x.range_to,unit:'',label:'',values:[],metadata:{}}]:[])),JSON.stringify(x.target)])).rows[0];
    items.push(item);
    if(['assigned','in_progress'].includes(b.status)){
     const taskTitle=x.title?b.title+' · '+x.title:b.title;
-    const task=(await c.query("INSERT INTO task_items_v2(id,user_id,title,duration_minutes,deadline,origin,origin_ref,homework_item_id) VALUES($1,$2,$3,$4,CASE WHEN $5::date IS NULL THEN NULL ELSE (($5::date + time '23:59:00') AT TIME ZONE 'Asia/Seoul') END,'homework',$6,$7) RETURNING *",
-     [uuid(),uid,taskTitle,x.duration_minutes,dueOn,id,itemId])).rows[0];
+    const task=(await c.query("INSERT INTO task_items_v2(id,user_id,title,task_kind,duration_minutes,deadline,origin,origin_ref,homework_item_id) VALUES($1,$2,$3,$4,$5,CASE WHEN $6::date IS NULL THEN NULL ELSE (($6::date + time '23:59:00') AT TIME ZONE 'Asia/Seoul') END,'homework',$7,$8) RETURNING *",
+     [uuid(),uid,taskTitle,x.task_kind,x.duration_minutes,dueOn,id,itemId])).rows[0];
     await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload) VALUES($1,$2,'task',$3,'homework_task_created',$4)",
      [uuid(),uid,task.id,JSON.stringify({homeworkId:id,homeworkItemId:itemId})]);
    }
