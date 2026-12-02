@@ -473,7 +473,7 @@ async function createAssignmentPlan(uid,input){
     FROM weekly_schedule_entries WHERE user_id=$1 AND category IN ('학원','academy') AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[]),
   many(`SELECT entered_at,error_minutes FROM cafe_visits WHERE user_id=$1 AND entered_at>now()-interval '45 days' AND error_minutes<=15 ORDER BY entered_at DESC LIMIT 80`,[uid]).catch(()=>[])
  ]);
- const earlyByEventDate=new Map(academyEarlyRows.map(x=>[String(x.event_id)+'|'+String(x.date),String(x.actual_end).slice(0,5)]));
+ const earlyByEventDate=new Map();\n for(const x of academyEarlyRows)earlyByEventDate.set(String(x.event_id)+'|'+String(x.date),String(x.actual_end).slice(0,5));
  const toMinutes=value=>{const [h,m]=String(value).slice(0,5).split(':').map(Number);return h*60+m;};
  const toHHMM=value=>{const n=((Math.round(value)%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');};
  const dateAtKST=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
@@ -496,7 +496,7 @@ async function createAssignmentPlan(uid,input){
  }));
  const entryCandidates=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>({id:row.rule_id??row.id,title:row.title,date:row.date,end_time:row.end_time}));
  for(const event of legacyAcademies){
-  for(const date of dateRange(input.from,input.to)){
+  for(let date=input.from;date<=input.to;date=addDays(date,1)){
    const wd=new Date(date+'T12:00:00+09:00').getDay();
    if(Number(event.weekday)!==wd||(event.valid_from&&String(event.valid_from).slice(0,10)>date)||(event.valid_until&&String(event.valid_until).slice(0,10)<date))continue;
    entryCandidates.push({id:event.id,title:event.title,date,end_time:event.end_time});
@@ -504,12 +504,17 @@ async function createAssignmentPlan(uid,input){
  }
  for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,end_time:event.end_time});
  /** @type {any[]} */
- const entryPlans=[...new Map(entryCandidates.map(row=>{
+ const entryPlans=[];
+ const seenEntryPlans=new Set();
+ for(const row of entryCandidates){
+  const key=String(row.date)+'|'+String(row.title);
+  if(seenEntryPlans.has(key))continue;
+  seenEntryPlans.add(key);
   const learned=medianDelta.get(String(row.id))??0;
   const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??toHHMM(toMinutes(row.end_time)+learned);
   const plan=greenLampEntryPlan(row.date,actualEnd,15);
-  return [String(row.date)+'|'+String(row.title),plan?{academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan}:null];
- }).filter(([,value])=>value)).values()];
+  if(plan)entryPlans.push({academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan});
+ }
  const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
  const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
   if(!date)return;
