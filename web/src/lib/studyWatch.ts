@@ -26,6 +26,27 @@ const T = { away: 2, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 0.8, bowed: 0,
 
 type Conn = { start: number; end: number }[];
 let models: Promise<{ face: FaceLandmarker; obj: ObjectFinder | null; hands: HandLandmarker | null; lines: Conn[]; irises: Conn[]; delegate: string }> | null = null;
+
+/**
+ * Kiosk presence only needs face landmarks/blendshapes. Do not load the phone object detector
+ * or hand model on the always-on iPad screen; those models belong to the full study-watch flow.
+ */
+let presenceFace: Promise<FaceLandmarker> | null = null;
+export function loadPresenceFaceModel(): Promise<FaceLandmarker> {
+  if (!presenceFace) {
+    presenceFace = (async () => {
+      const v = await import('@mediapipe/tasks-vision');
+      const files = await v.FilesetResolver.forVisionTasks('/vision');
+      const make = (delegate: 'GPU' | 'CPU') => v.FaceLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: '/vision/face_landmarker.task', delegate },
+        runningMode: 'IMAGE', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
+        minFaceDetectionConfidence: 0.35, minFacePresenceConfidence: 0.35, minTrackingConfidence: 0.35,
+      });
+      return make('GPU').catch(() => make('CPU'));
+    })().catch((error) => { presenceFace = null; throw error; });
+  }
+  return presenceFace;
+}
 export function loadModels() {
   if (!models) {
     models = (async () => {
