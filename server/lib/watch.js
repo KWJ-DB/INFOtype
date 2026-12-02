@@ -159,6 +159,7 @@ export async function watchUser(/** @type {string} */ userId, now = Date.now()) 
          WHERE filled.user_id=bare.user_id AND filled.routine_id=bare.routine_id
            AND filled.material_id=bare.material_id AND filled.material_page_to IS NOT NULL
            AND filled.due_date >= bare.due_date AND NOT filled.dropped
+           AND left(filled.title, length(bare.title)) = bare.title
       )`, [userId]).catch((e) => logger.warn({ userId, err: e.message }, 'placeholder cleanup failed'));
   const { endDueSittings, keepHeld } = await import('../routes/kiosk.js');
   await endDueSittings(userId, now);
