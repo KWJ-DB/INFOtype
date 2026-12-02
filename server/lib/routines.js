@@ -49,7 +49,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
       for (const r of routines) {
         const linkedDays = academyDays.get(String(r.id));
         const savedDays = (r.weekdays || []).map(Number);
-        const dueDays = savedDays.length ? savedDays : [...(linkedDays ?? [])];
+        const dueDays = linkedDays?.size ? [...linkedDays] : savedDays;
         if (!dueDays.includes(wd)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
