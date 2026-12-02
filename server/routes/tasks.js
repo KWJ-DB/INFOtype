@@ -80,6 +80,9 @@ router.get('/', async (req, res) => {
   // a new day: yesterday's leftovers get their X and move to today first (before today's tasks are made)
   const { rollOver } = await import('../lib/watch.js');
   await rollOver(req.session.userId).catch(() => 0);
+  // Keep existing book/task associations current without generating daily material tasks here.
+  const { linkExistingTasks } = await import('./materials.js');
+  await linkExistingTasks(req.session.userId).catch(() => 0);
   const from = isValidDate(req.query.from) ? String(req.query.from) : null;
   const to = isValidDate(req.query.to) ? String(req.query.to) : null;
   const params = [req.session.userId];
