@@ -244,7 +244,7 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
- const [taskRows,occurrenceRows,plannedRows,focusByHour]=await Promise.all([
+ const [taskRows,occurrenceRows,plannedRows,focusStats]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
