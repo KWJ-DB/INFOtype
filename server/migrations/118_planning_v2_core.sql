@@ -198,3 +198,71 @@ CREATE TABLE IF NOT EXISTS public.planning_idempotency_v2 (
 );
 CREATE INDEX IF NOT EXISTS planning_idempotency_v2_entity_idx
   ON public.planning_idempotency_v2(user_id, entity_type, entity_id);
+
+
+-- Weekday-optional recurrence definitions. Empty weekdays means the recurrence is driven
+-- by the recurrence JSON (interval, next academy occurrence, completion/scan event, or manual run).
+CREATE TABLE IF NOT EXISTS public.homework_rules_v2 (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  weekdays integer[] NOT NULL DEFAULT '{}',
+  timezone text NOT NULL DEFAULT 'Asia/Seoul',
+  academy_schedule_rule_id uuid REFERENCES public.schedule_rules_v2(id) ON DELETE SET NULL,
+  starts_on date,
+  ends_on date,
+  source text NOT NULL DEFAULT 'manual',
+  source_ref text,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on),
+  CHECK (weekdays <@ ARRAY[0,1,2,3,4,5,6]::integer[])
+);
+CREATE INDEX IF NOT EXISTS homework_rules_v2_user_active_idx
+  ON public.homework_rules_v2(user_id, active, starts_on, ends_on);
+
+CREATE TABLE IF NOT EXISTS public.homework_rule_items_v2 (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  rule_id uuid NOT NULL REFERENCES public.homework_rules_v2(id) ON DELETE CASCADE,
+  material_id uuid REFERENCES public.materials(id) ON DELETE SET NULL,
+  title text NOT NULL DEFAULT '',
+  item_order integer NOT NULL DEFAULT 0,
+  duration_minutes integer NOT NULL DEFAULT 30 CHECK (duration_minutes BETWEEN 1 AND 1440),
+  start_times jsonb NOT NULL DEFAULT '{}'::jsonb,
+  day_minutes jsonb NOT NULL DEFAULT '{}'::jsonb,
+  range_kind text NOT NULL DEFAULT 'none'
+    CHECK (range_kind IN ('none','pages','questions','rounds','custom')),
+  range_from text,
+  range_to text,
+  target jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(rule_id, item_order)
+);
+CREATE INDEX IF NOT EXISTS homework_rule_items_v2_user_rule_idx
+  ON public.homework_rule_items_v2(user_id, rule_id, item_order);
+
+CREATE TABLE IF NOT EXISTS public.task_recurrence_rules_v2 (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  weekdays integer[] NOT NULL DEFAULT '{}',
+  recurrence jsonb NOT NULL DEFAULT '{}'::jsonb,
+  starts_on date,
+  ends_on date,
+  start_time time,
+  duration_minutes integer NOT NULL DEFAULT 30 CHECK (duration_minutes BETWEEN 1 AND 1440),
+  priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('low','normal','high')),
+  source text NOT NULL DEFAULT 'manual',
+  source_ref text,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on),
+  CHECK (weekdays <@ ARRAY[0,1,2,3,4,5,6]::integer[])
+);
+CREATE INDEX IF NOT EXISTS task_recurrence_rules_v2_user_active_idx
+  ON public.task_recurrence_rules_v2(user_id, active, starts_on, ends_on);
