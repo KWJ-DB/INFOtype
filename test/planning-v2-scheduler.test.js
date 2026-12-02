@@ -190,3 +190,16 @@ test('a pinned homework date outside its valid deadline window is never used', (
   assert.equal(result.placements.length,0);
   assert.equal(result.unplaced.length,1);
 });
+
+
+test('automatic planning skips periods already elapsed today in Korea time', () => {
+  const result=assignPlanningTasks([
+    {id:'today-task',kind:'normal',durationMinutes:50},
+  ],{
+    from:'2026-12-02',to:'2026-12-02',
+    now:{date:'2026-12-02',time:'15:10'},
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].date,'2026-12-02');
+  assert.equal(result.placements[0].start,'16:00');
+});
