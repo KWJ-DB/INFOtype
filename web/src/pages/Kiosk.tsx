@@ -370,8 +370,6 @@ export default function Kiosk() {
   // A preparation row may contain several linked books. Count and resolve every linked book, not just the row title.
   const academyBookTotal = forAcademy.reduce((n, x) => n + (x.skipped ? 0 : Math.max(1, x.items?.length ?? 0)), 0);
   const academyBookPacked = forAcademy.reduce((n, x) => n + (x.skipped ? 0 : x.items?.length ? x.items.filter((m) => m.packed).length : Number(Boolean(x.packed))), 0);
-  const academySupplyResolved = forAcademy.every((x) => x.skipped || x.packed);
-  const showAcademyDeparture = leaveSoon && seat === 'seated' && goAsked !== leaveKey;
   async function packToday(it: SupplyItem, skip = false) {
     const day = todaySupplies.data?.day;
     if (!day) return;
@@ -456,6 +454,7 @@ export default function Kiosk() {
   }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
+  const showAcademyDeparture = leaveSoon && seat === 'seated' && goAsked !== leaveKey;
   // back at the desk while a 학원 class is still on the timetable: did it let out early?
   const classNow = blocks.find((b) => b.kind === 'recurring' && b.category === '학원' && !b.cancelled && b.start != null && b.end != null && b.start <= nowMin % 1440 && nowMin % 1440 < b.end);
   const earlyKey = classNow ? `${date}|${classNow.id}` : '';
