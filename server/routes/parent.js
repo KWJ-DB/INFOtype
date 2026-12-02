@@ -115,7 +115,7 @@ const hm = (/** @type {number} */ m) => `${String(Math.floor((m % 1440) / 60)).p
 const views = new Map();
 function cachedView(/** @type {string} */ userId) {
   const hit = views.get(userId);
-  if (hit && Date.now() - hit.at < 10_000 && process.env.NODE_ENV !== 'test') return hit.view;
+  if (hit && Date.now() - hit.at < 2_000 && process.env.NODE_ENV !== 'test') return hit.view;
   const view = parentView(userId).catch((e) => { views.delete(userId); throw e; });
   views.set(userId, { at: Date.now(), view });
   return view;
@@ -126,13 +126,14 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   const settings = withDefaults(userSettings(user));
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const from = addDays(today, -(days - 1));
-  const [tasks, checks, visits, study, sessions] = await Promise.all([
+  const [tasks, checks, visits, study, sessions, activeStudy] = await Promise.all([
     many(`SELECT id, title, due_date::text AS date, start_time, duration_minutes, completed, category FROM tasks
       WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped AND title NOT LIKE '% 숙제 없음' ORDER BY due_date, start_time NULLS LAST`, [userId, from, today]),
     many(`SELECT task_id, title, date::text AS date, start_time, end_time, result, note FROM task_checks WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time NULLS LAST, created_at`, [userId, from, today]),
     many(`SELECT date::text AS date, entered_at, left_at, minutes, error_minutes FROM cafe_visits WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY entered_at`, [userId, from, today]),
     many(`SELECT date::text AS date, COALESCE(sum(minutes),0)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2 AND $3 GROUP BY date`, [userId, from, today]),
     many(`SELECT task_id, started_at, ended_at FROM study_sessions WHERE user_id=$1 AND date BETWEEN $2::date - 1 AND $3::date + 1`, [userId, from, today]),
+    one(`SELECT subject, title, started_at, until FROM open_sittings WHERE user_id=$1 AND (until IS NULL OR until > now())`, [userId]).catch(() => null),
   ]);
   const reset = Number(settings.dayResetHour ?? 4);
   const nowMin = (() => { const k = new Date(Date.now() + 9 * 3600e3); const h = k.getUTCHours(); return (h < reset ? h + 24 : h) * 60 + k.getUTCMinutes(); })();
@@ -221,7 +222,8 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     ...exams.filter((e, i) => exams.findIndex((x) => x.title === e.title && x.date === e.date) === i).map((e) => ({ ...e, kind: /수능|모의|학력평가/.test(e.title) ? 'national' : 'exam', done: false })),
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 30);
   return {
-    name: user?.display_name || '', today, days: out, upcoming,
+    name: user?.display_name || '', today, days: out,
+    activeStudy: activeStudy ? { subject: activeStudy.subject, title: activeStudy.title, startedAt: activeStudy.started_at, until: activeStudy.until } : null, upcoming,
     routines: routines.map((r) => ({ title: r.title, weekdays: r.weekdays, minutes: r.duration_minutes })),
     recurring: recurring.map((r) => ({ title: r.title, category: r.category, weekday: r.weekday, start: r.start_time, end: r.end_time })),
     vocab: vocab.filter((v) => v.total > 0),
