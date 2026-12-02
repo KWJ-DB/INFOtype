@@ -5,7 +5,7 @@ import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
-import { assignPlanningTasks, greenLampEntryPlan } from '../lib/planning-v2-scheduler.js';
+import { assignPlanningTasks, academyBeforeClassPlan, greenLampEntryPlan } from '../lib/planning-v2-scheduler.js';
 import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats, planningFocusBySubjectHour } from '../lib/planning-v2-stats.js';
 import { busyForRange } from './schedule.js';
 
@@ -495,15 +495,15 @@ async function createAssignmentPlan(uid,input){
  const medianDelta=new Map([...deltasByEvent].filter(([,values])=>values.length>=2).map(([key,values])=>{
   const sorted=[...values].sort((a,b)=>a-b);return [key,Math.max(-45,Math.min(60,sorted[Math.floor(sorted.length/2)]))];
  }));
- const entryCandidates=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>({id:row.rule_id??row.id,title:row.title,date:row.date,end_time:row.end_time}));
+ const entryCandidates=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>({id:row.rule_id??row.id,title:row.title,date:row.date,start_time:row.start_time,end_time:row.end_time}));
  for(const event of legacyAcademies){
   for(let date=input.from;date<=input.to;date=addDays(date,1)){
    const wd=new Date(date+'T12:00:00+09:00').getDay();
    if(Number(event.weekday)!==wd||(event.valid_from&&String(event.valid_from).slice(0,10)>date)||(event.valid_until&&String(event.valid_until).slice(0,10)<date))continue;
-   entryCandidates.push({id:event.id,title:event.title,date,end_time:event.end_time});
+   entryCandidates.push({id:event.id,title:event.title,date,start_time:event.start_time,end_time:event.end_time});
   }
  }
- for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,end_time:event.end_time});
+ for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,start_time:event.start_time,end_time:event.end_time});
  /** @type {any[]} */
  const entryPlans=[];
  const seenEntryPlans=new Set();
@@ -533,6 +533,32 @@ async function createAssignmentPlan(uid,input){
   const [h,m]=row.start_time.split(':').map(Number),start=h*60+m,end=Math.min(1439,start+Number(row.duration_minutes||30));
   const hh=String(Math.floor(end/60)).padStart(2,'0'),mm=String(end%60).padStart(2,'0');
   addBusy(row.date,row.start_time.slice(0,5),hh+':'+mm,row.title);
+ }
+ // Before each academy, reserve the 15-minute travel window. If the remaining
+ // break from the previous commitment is 15 minutes or less, reserve that too:
+ // the student leaves immediately instead of receiving a tiny study assignment.
+ const academyStartCandidates=entryCandidates.filter(x=>x.start_time&&x.end_time);
+ const preAcademyPlans=[];
+ const seenAcademyStarts=new Set();
+ for(const academy of academyStartCandidates){
+  const key=[academy.date,academy.title,String(academy.start_time).slice(0,5)].join('|');
+  if(seenAcademyStarts.has(key))continue;
+  seenAcademyStarts.add(key);
+  const startMinute=toMinutes(academy.start_time);
+  const departureMinute=Math.max(0,startMinute-15);
+  const previousEnd=(busy[academy.date]??[])
+    .filter(x=>x.e<=departureMinute)
+    .reduce((latest,x)=>Math.max(latest,x.e),0);
+  const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),15,15);
+  if(!plan)continue;
+  preAcademyPlans.push({academyTitle:academy.title,academyDate:academy.date,...plan});
+  const toHHMMMinute=value=>String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
+  // Travel + class are unavailable for study; older recurring academy rows may
+  // not have been mirrored into schedule_occurrences_v2, so reserve them here too.
+  addBusy(academy.date,toHHMMMinute(departureMinute),academy.end_time.slice(0,5),academy.title+' · 이동/수업');
+  if(plan.location==='academy_travel'&&plan.breakMinutes>0){
+   addBusy(academy.date,plan.breakStart,plan.departureTime,academy.title+' · 바로 학원 이동');
+  }
  }
  const estimatePairs=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
  const estimates=await planningTaskEstimates(uid,estimatePairs);
@@ -573,11 +599,15 @@ async function createAssignmentPlan(uid,input){
   ...(input.periods.length?{periods:input.periods}:{}),
  });
  const placements=result.placements.map(p=>{
+  const before=preAcademyPlans
+   .filter(x=>x.date===p.date&&x.location==='green_square'&&p.start>=x.breakStart&&p.end<=x.departureTime)
+   .sort((a,b)=>a.departureTime.localeCompare(b.departureTime))[0];
+  if(before)return {...p,location:'green_square',reason:before.reason};
   const relevant=entryPlans.filter(x=>x.date===p.date&&x.entryTime<=p.start).sort((a,b)=>a.entryTime.localeCompare(b.entryTime)).at(-1);
   if(!relevant)return p;
   return {...p,location:relevant.location,reason:relevant.reason};
  });
- return {...result,placements,from:input.from,to:input.to,entryPlans};
+ return {...result,placements,from:input.from,to:input.to,entryPlans,preAcademyPlans};
 }
 
 router.post('/assignment/preview',async(req,res)=>{
