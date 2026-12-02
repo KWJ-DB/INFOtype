@@ -33,7 +33,7 @@ function normalizeKind(value, title = '') {
 }
 
 /**
- * @param {Array<{id:string,title?:string,kind?:string,subject?:string,pairKey?:string,homework?:boolean,inputDate?:string,academyDate?:string,availableFrom?:string,dueDate?:string,durationMinutes?:number,estimatedMinutes?:number,explicitMinutes?:number,priority?:number,focusByDateHour?:Record<string,number>,manualDate?:string}>} tasks
+ * @param {Array<{id:string,title?:string,kind?:string,subject?:string,pairKey?:string,homework?:boolean,inputDate?:string,academyDate?:string,availableFrom?:string,dueDate?:string,durationMinutes?:number,estimatedMinutes?:number,explicitMinutes?:number,priority?:number,focusByDateHour?:Record<string,number>,focusByHour?:Record<number,number>,urgencyScore?:number,subjectPriority?:number,manualDate?:string}>} tasks
  * @param {{from:string,to:string,now?:{date:string,time:string},periodCount?:number,periods?:Array<{start:string,end?:string,focusEnd?:string,label?:string}>,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,focusByHour?:Record<number,number>,busy?:Record<string,{start:string,end:string,title?:string}[]>,dailyMaxMinutes?:number,studyMinutesByDate?:Record<string,number>}} options
  */
 export function assignPlanningTasks(tasks, options) {
