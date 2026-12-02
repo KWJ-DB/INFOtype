@@ -224,7 +224,9 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     ...assess.map((a) => ({ date: a.deadline, title: a.subject && !String(a.title).includes(a.subject) ? `${a.subject} ${a.title}` : a.title, kind: a.kind === 'exam' ? 'exam' : a.kind === 'performance' ? 'performance' : 'other', done: a.status === 'submitted' })),
     ...exams.filter((e, i) => exams.findIndex((x) => x.title === e.title && x.date === e.date) === i).map((e) => ({ ...e, kind: /수능|모의|학력평가/.test(e.title) ? 'national' : 'exam', done: false })),
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 30);
-  const liveStudy = [activeStudy, activeMaterial].filter(Boolean).sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())[0] ?? null;
+  const liveStudy = activeMaterial && activeStudy
+    ? (new Date(activeMaterial.started_at).getTime() >= new Date(activeStudy.started_at).getTime() ? activeMaterial : activeStudy)
+    : activeMaterial ?? activeStudy ?? null;
   return {
     name: user?.display_name || '', today, days: out,
     activeStudy: liveStudy ? { subject: liveStudy.subject, title: liveStudy.title, startedAt: liveStudy.started_at, until: liveStudy.until, pausedAt: liveStudy.paused_at, pausedSeconds: Number(liveStudy.paused_seconds || 0) } : null, upcoming,
