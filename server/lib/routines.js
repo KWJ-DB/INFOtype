@@ -225,7 +225,8 @@ export async function shiftForCancelledClasses(userId, today) {
     // 휴강 taken back (or the class moved again): the homework goes back to its days, the skipped days are made again,
     // and a new move is made below if the class is still off.
     const done = await many('SELECT class_date::text AS class_date, next_date::text AS next_date, log FROM routine_class_shifts WHERE routine_id=$1', [l.routine_id]);
-    const weekdays = (l.weekdays || []).map(Number);
+    const savedWeekdays = (l.weekdays || []).map(Number);
+    const weekdays = savedWeekdays.length ? savedWeekdays : [(Number(l.weekday) + 6) % 7];
     const keys = (l.material_ids || []).length ? l.material_ids.map(String) : [''];
     /**
      * Move what is still open for one homework day on to its new day. A book's empty slot (no range written) is
