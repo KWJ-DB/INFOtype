@@ -37,7 +37,16 @@ const homeworkSchema=z.object({
  source:z.enum(['manual','academy','scan','system']).default('manual'),source_ref:zText(180).default(''),notes:zText(3000).default(''),
  items:z.array(z.object({material_id:zUuidOrNull.default(null),title:zText(220).default(''),range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
  range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
- target:z.record(z.string(),z.unknown()).default({})})).max(30).default([])
+ ranges:z.array(z.object({
+  kind:z.enum(['pages','questions','rounds','custom']).default('custom'),
+  from:z.union([z.string().max(120),z.null()]).default(null),
+  to:z.union([z.string().max(120),z.null()]).default(null),
+  unit:z.string().max(80).default(''),
+  label:z.string().max(240).default(''),
+  values:z.array(z.string().max(120)).default([]),
+  metadata:z.record(z.string(),z.unknown()).default({})
+ })).default([]),
+ target:z.record(z.string(),z.unknown()).default({})})).default([])
 }).superRefine((v,ctx)=>{if(v.due_on&&v.assigned_on&&v.due_on<v.assigned_on)ctx.addIssue({code:'custom',path:['due_on'],message:'마감일은 등록일보다 빠를 수 없어요.'});});
 
 const homeworkRuleSchema=z.object({
@@ -83,7 +92,7 @@ router.get('/overview',async(req,res)=>{
  const uid=req.session.userId;
  const [tasks,homework,occurrences,rules,homeworkRules,taskRecurrenceRules]=await Promise.all([
   many('SELECT * FROM task_items_v2 WHERE user_id=$1 AND (planned_date BETWEEN $2 AND $3 OR (deadline IS NOT NULL AND deadline::date BETWEEN $2 AND $3)) ORDER BY planned_date NULLS LAST,start_time NULLS LAST,sort_order,created_at',[uid,q.from,q.to]),
-  many("SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress')) GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at",[uid,q.from,q.to]),
+  many("SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress')) GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at",[uid,q.from,q.to]),
   many('SELECT * FROM schedule_occurrences_v2 WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 ORDER BY local_date,start_time NULLS FIRST',[uid,q.from,q.to]),
   many('SELECT * FROM schedule_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid]),
   many("SELECT r.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'material_id',i.material_id,'title',i.title,'item_order',i.item_order,'duration_minutes',i.duration_minutes,'start_times',i.start_times,'day_minutes',i.day_minutes,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.title",[uid]),
@@ -155,8 +164,8 @@ router.post('/homework',async(req,res)=>{
   const h=(await c.query('INSERT INTO homework_assignments_v2(id,user_id,title,subject,status,material_id,academy_occurrence_id,assigned_on,due_on,source,source_ref,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',
    [id,uid,b.title,b.subject,b.status,b.material_id,b.academy_occurrence_id,assignedOn,dueOn,b.source,b.source_ref,b.notes])).rows[0];
   const items=[];
-  for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,range_kind,range_from,range_to,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
-   [uuid(),uid,id,x.material_id,x.title,i,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.target)])).rows[0]);}
+  for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,range_kind,range_from,range_to,ranges,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *',
+   [uuid(),uid,id,x.material_id,x.title,i,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.ranges.length?x.ranges:(x.range_kind!=='none'&&(x.range_from!==null||x.range_to!==null)?[{kind:x.range_kind,from:x.range_from,to:x.range_to,unit:'',label:'',values:[],metadata:{}}]:[])),JSON.stringify(x.target)])).rows[0]);}
   await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'homework',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,itemCount:items.length}),'homework-created:'+id]);
   if(key)await c.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4)',[uid,key,'homework',id]);
