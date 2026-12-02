@@ -22,7 +22,7 @@ type View = {
   name: string; today: string; days: Day[]; viewer: string; key: string; approver: boolean; claimed: boolean; requests: Req[];
   activeStudy?: { subject: string; title: string; startedAt: string; until: string | null; pausedAt: string | null; pausedSeconds: number } | null;
   unassignedTasks?: { id: string; title: string; minutes: number; kind: string; deadline: string | null }[];
-  upcoming: Upcoming[]; routines: { title: string; weekdays: number[]; minutes: number }[];
+  upcoming: Upcoming[]; routines: { title: string; weekdays: number[]; academyLinked?: boolean; minutes: number }[];
   recurring: { title: string; category: string; weekday: number; start: string; end: string }[];
   vocab: { title: string; total: number; mastered: number; learning: number }[];
   managed: { times: [string, string][]; days: Record<string, number[]> } | null;
@@ -290,7 +290,7 @@ export default function Parent({ token }: { token: string }) {
                 <li key={i} className="pv-routine">
                   <span className="pv-time num">{r.minutes}분</span>
                   <span className="pv-title">{r.title}</span>
-                  <span className="pv-mark">{r.weekdays.length >= 7 ? '매일' : WEEK.filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('')}</span>
+                  <span className="pv-mark">{r.academyLinked ? '학원 수업 기준' : r.weekdays.length >= 7 ? '매일' : WEEK.filter((d) => r.weekdays.includes(d)).map((d) => WD[d]).join('')}</span>
                 </li>
               ))}
             </ul>
