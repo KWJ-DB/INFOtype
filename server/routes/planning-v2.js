@@ -440,7 +440,13 @@ async function createAssignmentPlan(uid,input){
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
                COALESCE(NULLIF(h.subject,''),NULLIF(a.subject,''),'') AS subject,
                a.deadline::date::text AS exam_deadline,
-               o.local_date::text AS academy_date
+               o.local_date::text AS academy_date,
+               EXISTS (
+                 SELECT 1 FROM tasks rt
+                 JOIN academy_homework_links l ON l.user_id=rt.user_id AND l.routine_id=rt.routine_id
+                 JOIN recurring_events re ON re.id=l.academy_event_id AND re.user_id=l.user_id
+                 WHERE rt.id=t.id AND rt.user_id=t.user_id AND re.category IN ('학원','academy')
+               ) AS routine_homework
           FROM task_items_v2 t
           LEFT JOIN homework_items_v2 hi ON hi.id=t.homework_item_id AND hi.user_id=t.user_id
           LEFT JOIN homework_assignments_v2 h ON h.id=hi.assignment_id AND h.user_id=t.user_id
@@ -570,12 +576,17 @@ async function createAssignmentPlan(uid,input){
   const examDate=row.exam_deadline?String(row.exam_deadline).slice(0,10):(examBySubject.get(subject)??'');
   const daysToExam=examDate?dayDistance(examDate):null;
   const dueDate=String(row.homework_due_date??row.task_due_date??input.to).slice(0,10);
+  const routineHomework=Boolean(row.routine_homework);
+  const linkedAcademyDate=row.academy_date??(routineHomework?dueDate:undefined);
+  // Legacy repeating-homework rows are due on their academy day. Treat them as
+  // homework so the planner places them in the days before class, not on class day.
+  const homeworkInputDate=row.input_date??(routineHomework&&linkedAcademyDate?addDays(linkedAcademyDate,-7):undefined);
   const daysToDue=dayDistance(dueDate);
   const estimate=estimates[subject+'|'+String(row.task_kind??'normal')];
   const storedMinutes=Number(row.duration_minutes)||30;
   return {
-   id:row.id,title:row.title,kind:row.task_kind,subject,homework:Boolean(row.input_date),
-   inputDate:row.input_date??undefined,academyDate:row.academy_date??undefined,
+   id:row.id,title:row.title,kind:row.task_kind,subject,homework:Boolean(homeworkInputDate),
+   inputDate:homeworkInputDate,academyDate:linkedAcademyDate,
    availableFrom:row.planned_date??input.from,dueDate,
    durationMinutes:storedMinutes===30&&estimate?.minutes?estimate.minutes:storedMinutes,
    priority:row.priority==='high'?3:row.priority==='low'?1:2,
