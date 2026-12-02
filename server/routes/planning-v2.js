@@ -90,17 +90,31 @@ const ruleSchema=z.object({
 
 // Read-only snapshot. GET never generates recurrence or mutates data.
 router.get('/overview',async(req,res)=>{
- const q=parse(z.object({from:zDate,to:zDate}),req.query);
+ const q=parse(z.object({from:zDate,to:zDate,include_rules:z.enum(['true','false']).default('false')}),req.query);
  if(q.to<q.from)throw badRequest('조회 종료일을 확인해 주세요.');
  const uid=req.session.userId;
- const [tasks,homework,occurrences,rules,homeworkRules,taskRecurrenceRules]=await Promise.all([
-  many('SELECT * FROM task_items_v2 WHERE user_id=$1 AND (planned_date BETWEEN $2 AND $3 OR (deadline IS NOT NULL AND deadline::date BETWEEN $2 AND $3)) ORDER BY planned_date NULLS LAST,start_time NULLS LAST,sort_order,created_at',[uid,q.from,q.to]),
-  many("SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'duration_minutes',i.duration_minutes,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress')) GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at",[uid,q.from,q.to]),
-  many('SELECT * FROM schedule_occurrences_v2 WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 ORDER BY local_date,start_time NULLS FIRST',[uid,q.from,q.to]),
-  many('SELECT * FROM schedule_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid]),
-  many("SELECT r.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'material_id',i.material_id,'title',i.title,'item_order',i.item_order,'duration_minutes',i.duration_minutes,'start_times',i.start_times,'day_minutes',i.day_minutes,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'target',i.target) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.title",[uid]),
-  many('SELECT * FROM task_recurrence_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid])
+ const [tasks,homework,occurrences]=await Promise.all([
+  many(`SELECT id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,homework_item_id,sort_order,completed_at
+          FROM task_items_v2 WHERE user_id=$1
+           AND (planned_date BETWEEN $2 AND $3 OR (deadline IS NOT NULL AND deadline::date BETWEEN $2 AND $3)
+                OR (planned_date IS NULL AND status IN ('todo','in_progress')))
+         ORDER BY planned_date NULLS LAST,start_time NULLS LAST,sort_order,created_at`,[uid,q.from,q.to]),
+  many(`SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'task_kind',i.task_kind,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'duration_minutes',i.duration_minutes,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
+          FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id
+         WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress'))
+         GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at`,[uid,q.from,q.to]),
+  many('SELECT id,rule_id,occurrence_key,title,category,local_date,start_time,end_time,all_day,status,location,color,source,metadata FROM schedule_occurrences_v2 WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 ORDER BY local_date,start_time NULLS FIRST',[uid,q.from,q.to])
  ]);
+ let rules=[],homeworkRules=[],taskRecurrenceRules=[];
+ if(q.include_rules==='true'){
+  [rules,homeworkRules,taskRecurrenceRules]=await Promise.all([
+   many('SELECT * FROM schedule_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid]),
+   many(`SELECT r.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'material_id',i.material_id,'title',i.title,'item_order',i.item_order,'task_kind',i.task_kind,'duration_minutes',i.duration_minutes,'start_times',i.start_times,'day_minutes',i.day_minutes,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'target',i.target) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
+           FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id
+          WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.title`,[uid,q.from,q.to]),
+   many('SELECT * FROM task_recurrence_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid])
+  ]);
+ }
  res.json({from:q.from,to:q.to,tasks,homework,occurrences,rules,homeworkRules,taskRecurrenceRules});
 });
 
