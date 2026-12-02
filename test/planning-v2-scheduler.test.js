@@ -148,3 +148,27 @@ test('mae3bi is not placed separately when vocabulary cannot share the same day'
   assert.equal(result.placements.length,0);
   assert.equal(result.unplaced.length,2);
 });
+
+
+test('user-selected earlier deadline narrows the academy homework window', () => {
+  const result=assignPlanningTasks([
+    {id:'hw',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-08',dueDate:'2026-12-05',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-07'});
+  assert.equal(result.placements[0].date,'2026-12-03');
+  assert.ok(result.placements.every(p=>p.date<='2026-12-05'));
+});
+
+test('a manually pinned homework date cannot bypass its allowed window', () => {
+  const result=assignPlanningTasks([
+    {id:'hw',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-08',manualDate:'2026-12-08',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-08'});
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,1);
+});
+
+test('long study blocks are not arbitrarily truncated at four hours', () => {
+  const result=assignPlanningTasks([
+    {id:'long',durationMinutes:300},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements[0].end,'14:00');
+});
