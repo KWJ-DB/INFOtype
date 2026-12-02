@@ -6,12 +6,15 @@ const DAY_END = 24 * 60;
 const FOCUS_MINUTES = 50;
 
 /** Inclusive KST date window. */
-export function homeworkWindow(inputDate, academyDate, explicitDueDate = null) {
-  if (!inputDate) return { from: null, to: null, valid: false, reason: '숙제 입력 날짜 필요' };
+/** @returns {{from:string,to:string,valid:boolean,reason:string}} */
+export function homeworkWindow(inputDate, academyDate, explicitDueDate = '') {
+  if (!inputDate) return { from: '', to: '', valid: false, reason: '숙제 입력 날짜 필요' };
   const from = shiftDate(inputDate, 1);
-  const academyLimit = academyDate ? shiftDate(academyDate, -1) : null;
-  const to = academyLimit && explicitDueDate ? (explicitDueDate < academyLimit ? explicitDueDate : academyLimit) : academyLimit ?? explicitDueDate;
-  if (!to) return { from, to: null, valid: false, reason: '연결된 학원 일정 또는 직접 지정한 마감일 필요' };
+  const academyLimit = academyDate ? shiftDate(academyDate, -1) : '';
+  const to = academyLimit && explicitDueDate
+    ? (explicitDueDate < academyLimit ? explicitDueDate : academyLimit)
+    : (academyLimit || explicitDueDate || '');
+  if (!to) return { from, to: '', valid: false, reason: '연결된 학원 일정 또는 직접 지정한 마감일 필요' };
   return from <= to ? { from, to, valid: true, reason: '' } : { from, to, valid: false, reason: '숙제 등록일과 마감일 사이에 배정 가능한 날짜가 없음' };
 }
 function shiftDate(date, days) {
