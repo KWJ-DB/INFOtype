@@ -52,7 +52,7 @@ function TodayList() {
   const sitting = useQuery({ queryKey: ['student-open-sitting'], queryFn: () => get<{ sitting: { subject: string; title: string; started_at: string; until: string | null; paused_at?: string | null; paused_seconds?: number } | null }>('/api/kiosk/sitting'), refetchInterval: 5_000, staleTime: 0 });
   const materialSitting = useQuery({ queryKey: ['student-active-material'], queryFn: () => get<{ started_at: string; title: string; subject: string; paused_at?: string | null; paused_seconds?: number } | null>('/api/materials/active'), refetchInterval: 5_000, staleTime: 0 });
   const date = todayKST();
-  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[] }>(`sa-day.${date}`), refetchInterval: 60_000 });
+  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[] }>(`sa-day.${date}`), refetchInterval: 10_000 });
   const now = nowMinutesKST();
   const blocks = (day.data?.days?.[0]?.blocks ?? [])
     .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
