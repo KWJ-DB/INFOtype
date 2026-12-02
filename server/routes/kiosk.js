@@ -17,7 +17,7 @@ import { smallUpload } from '../middleware.js';
 const router = Router();
 
 router.get('/kiosk/sitting', async (req, res) => {
-  res.json({ sitting: (await one(`SELECT task_id, subject, title, started_at, until FROM open_sittings WHERE user_id=$1`, [req.session.userId])) ?? null });
+  res.json({ sitting: (await one(`SELECT task_id, subject, title, started_at, until, paused_at, paused_seconds FROM open_sittings WHERE user_id=$1`, [req.session.userId])) ?? null });
 });
 router.post('/kiosk/sitting', async (req, res) => {
   const b = parse(z.object({ task_id: z.string().uuid().nullable().optional(), subject: zText(40).default(''), title: zText(120).default(''), until: z.string().datetime({ offset: true }).nullable().optional() }), req.body ?? {});
