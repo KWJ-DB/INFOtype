@@ -62,7 +62,7 @@ const homeworkRuleSchema=z.object({
   range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
   range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
   target:z.record(z.string(),z.unknown()).default({})
- })).max(30).default([])
+ })).default([])
 }).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
 const taskRecurrenceSchema=z.object({
  title:zTitle(220,'반복 할 일 이름'),description:zText(5000).default(''),
