@@ -2,7 +2,7 @@ import { showWelcome } from './components/WelcomeHost';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { SkeletonSuspense } from 'skullet/react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { get, readKioskToken, saveKioskToken, saveStudentToken, setCsrf, setKioskToken } from './lib/api';
+import { readKioskToken, saveKioskToken, saveStudentToken, setCsrf, setKioskToken } from './lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { isNativeApp } from './lib/native';
@@ -307,7 +307,6 @@ export function App() {
         <PadTimerHost />
         <ScanBurstHost />
       </Suspense>
-      <Warmup />
       <Suspense fallback={<PageFallback />}>
       <Shell>
         <RouteSuspense>
