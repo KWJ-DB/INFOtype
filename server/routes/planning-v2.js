@@ -113,7 +113,7 @@ router.post('/tasks',async(req,res)=>{
   if(!homeworkItem)throw badRequest('연결할 숙제 항목을 찾을 수 없어요.');
  }
  const insert=async(client)=>{
-  const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *',
+  const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,homework_item_id,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *',
    [id,uid,b.title,b.description,b.task_kind,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.homework_item_id,b.sort_order])).rows[0];
   await client.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'task',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,title:b.title}),'task-created:'+id]);
