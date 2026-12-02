@@ -1057,7 +1057,7 @@ export default function Kiosk() {
               </>
             ) : (
               <>
-                <p className="kio-pop__q">목적지: 라운지 · 그린스퀘어</p>
+                <p className="kio-pop__q">목적지: 그린스퀘어</p>
                 <p className="kio-scan__msg">{academyNext.title} 수업 시작 {hm(academyNext.start!)} · 쉬는 시간이 15분보다 길어 스퀘어에서 공부할 수 있어요. 15분 남으면 학원으로 이동해요.</p>
               </>
             )}
