@@ -141,6 +141,11 @@ export async function rollOver(/** @type {string} */ userId) {
 
 /** One pass for one student (the job runs it every few minutes). */
 export async function watchUser(/** @type {string} */ userId, now = Date.now()) {
+  // Expensive recurring-task generation runs in the background, never in the task-list request.
+  const { ensureRoutineTasks } = await import('./routines.js');
+  await ensureRoutineTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'routine generation failed'));
+  const { ensureMaterialTasks } = await import('../routes/materials.js');
+  await ensureMaterialTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'material task generation failed'));
   const { endDueSittings, keepHeld } = await import('../routes/kiosk.js');
   await endDueSittings(userId, now);
   await keepHeld(userId).catch(() => undefined);
