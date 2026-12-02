@@ -183,7 +183,7 @@ export function DailyWrapUp({ date = todayKST(), onClose }: { date?: string; onC
   const invalidate = useInvalidateTime();
   const { data } = useQuery({ queryKey: ['daily', date], queryFn: () => get<DailyNote>(`/api/daily/${date}`) });
   // 하루를 끝내며 다음 등교일 준비물을 미리 챙기도록: 아직 안 챙긴 것만 보여 줘요.
-  const { data: supplies } = useQuery({ queryKey: ['supplies'], queryFn: () => get<{ day: string; next: { id: string; title: string; packed?: boolean; items?: { packed: boolean }[] }[] }>('/api/supplies') });
+  const { data: supplies } = useQuery({ queryKey: ['supplies'], queryFn: () => get<{ day: string; next: { id: string; title: string; packed?: boolean; items?: { packed: boolean }[] }[]; studyPrep?: { title: string; taskTitle: string; subject?: string; time?: string; location: string }[] }>('/api/supplies') });
   const toPack = (supplies?.next ?? []).filter((x) => !x.packed);
   const [mood, setMood] = useState<number | null>(null);
   const [reflection, setReflection] = useState('');
@@ -214,10 +214,14 @@ export function DailyWrapUp({ date = todayKST(), onClose }: { date?: string; onC
             <span className="badge badge-ok">완료 {data.done.length}</span>
             <span className="badge">공부 {durationLabel(data.studyMinutes)}</span>
           </div>
-          {toPack.length > 0 && supplies && (
+          {((toPack.length > 0) || (supplies?.studyPrep?.length ?? 0) > 0) && supplies && (
             <div className="wrap-supplies">
               <span className="label">{longDate(supplies.day)} 준비물 미리 챙기기</span>
-              <ul>{toPack.map((x) => <li key={x.id}>{x.title}{x.items?.length ? <small> · 자료 {x.items.filter((i) => i.packed).length}/{x.items.length}</small> : null}</li>)}</ul>
+              {toPack.length > 0 && <ul>{toPack.map((x) => <li key={x.id}>{x.title}{x.items?.length ? <small> · 자료 {x.items.filter((i) => i.packed).length}/{x.items.length}</small> : null}</li>)}</ul>}
+              {(supplies.studyPrep?.length ?? 0) > 0 && <>
+                <span className="label">라운지·그린스퀘어에서 먼저 할 공부</span>
+                <ul>{supplies.studyPrep!.map((x, i) => <li key={i}>{x.title}<small> · {x.location}{x.time ? ` · ${String(x.time).slice(0, 5)}` : ''}{x.subject ? ` · ${x.subject}` : ''}</small></li>)}</ul>
+              </>}
               <a className="btn btn-sm" href="/supplies">준비물 챙기러 가기</a>
             </div>
           )}
