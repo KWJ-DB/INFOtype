@@ -545,7 +545,9 @@ async function createAssignmentPlan(uid,input){
   seenAcademyStarts.add(key);
   const startMinute=toMinutes(academy.start_time);
   const departureMinute=startMinute;
-  const previousEnd=(busy[academy.date]??[])
+  const priorCommitments=(busy[academy.date]??[]).filter(x=>x.title!==academy.title);
+  const overlapsDeparture=priorCommitments.some(x=>toMinutes(x.start)<departureMinute&&toMinutes(x.end)>departureMinute);
+  const previousEnd=overlapsDeparture?departureMinute:priorCommitments
     .map(x=>toMinutes(x.end))
     .filter(end=>end<=departureMinute)
     .reduce((latest,end)=>Math.max(latest,end),0);
