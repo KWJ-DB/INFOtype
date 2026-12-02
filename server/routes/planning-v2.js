@@ -34,7 +34,7 @@ const homeworkSchema=z.object({
  title:zTitle(220,'숙제 이름'),subject:zText(80).default(''),status:z.enum(homeworkStatuses).default('assigned'),
  material_id:zUuidOrNull.default(null),assigned_on:z.union([zDate,z.null()]).default(null),due_on:z.union([zDate,z.null()]).default(null),
  source:z.enum(['manual','academy','scan','system']).default('manual'),source_ref:zText(180).default(''),notes:zText(3000).default(''),
- items:z.array(z.object({title:zText(220).default(''),range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
+ items:z.array(z.object({material_id:zUuidOrNull.default(null),title:zText(220).default(''),range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
  range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
  target:z.record(z.string(),z.unknown()).default({})})).max(30).default([])
 }).superRefine((v,ctx)=>{if(v.due_on&&v.assigned_on&&v.due_on<v.assigned_on)ctx.addIssue({code:'custom',path:['due_on'],message:'마감일은 등록일보다 빠를 수 없어요.'});});
@@ -82,7 +82,7 @@ router.get('/overview',async(req,res)=>{
  const uid=req.session.userId;
  const [tasks,homework,occurrences,rules,homeworkRules,taskRecurrenceRules]=await Promise.all([
   many('SELECT * FROM task_items_v2 WHERE user_id=$1 AND (planned_date BETWEEN $2 AND $3 OR (deadline IS NOT NULL AND deadline::date BETWEEN $2 AND $3)) ORDER BY planned_date NULLS LAST,start_time NULLS LAST,sort_order,created_at',[uid,q.from,q.to]),
-  many("SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress')) GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at",[uid,q.from,q.to]),
+  many("SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress')) GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at",[uid,q.from,q.to]),
   many('SELECT * FROM schedule_occurrences_v2 WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 ORDER BY local_date,start_time NULLS FIRST',[uid,q.from,q.to]),
   many('SELECT * FROM schedule_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid]),
   many("SELECT r.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'material_id',i.material_id,'title',i.title,'item_order',i.item_order,'duration_minutes',i.duration_minutes,'start_times',i.start_times,'day_minutes',i.day_minutes,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.title",[uid]),
@@ -128,7 +128,7 @@ router.patch('/tasks/:id/status',async(req,res)=>{
 router.post('/homework',async(req,res)=>{
  const b=parse(homeworkSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
  if(b.source==='scan'&&!key)throw badRequest('스캔 숙제는 중복 등록 방지 키가 필요해요.');
- if(b.material_id&&!(await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2',[b.material_id,uid])))throw badRequest('연결할 자료를 찾을 수 없어요.');
+ const materialIds=[...new Set([b.material_id,...b.items.map(x=>x.material_id)].filter(Boolean))];\n if(materialIds.length&&(await many('SELECT id FROM materials WHERE id=ANY($1::uuid[]) AND user_id=$2',[materialIds,uid])).length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.');
  const result=await tx(async c=>{
   if(key){
    await lockIdempotency(c,uid,key);
