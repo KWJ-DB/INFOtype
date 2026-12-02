@@ -110,7 +110,7 @@ router.post('/schedule/expand',async(req,res)=>{
      AND (r.starts_on IS NULL OR r.starts_on<=d.local_date)
      AND (r.ends_on IS NULL OR r.ends_on>=d.local_date)
      AND (
-       COALESCE(r.recurrence->'weekdays','[]'::jsonb) ? extract(dow from d.local_date)::int::text
+       COALESCE(r.recurrence->'weekdays','[]'::jsonb) @> jsonb_build_array(extract(dow from d.local_date)::int)
        OR r.recurrence->>'weekday'=extract(dow from d.local_date)::int::text
      )
      AND (
