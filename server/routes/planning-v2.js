@@ -41,7 +41,7 @@ const homeworkSchema=z.object({
 
 const homeworkRuleSchema=z.object({
  title:zTitle(220,'반복 숙제 이름'),
- weekdays:z.array(zInt(0,6)).max(7).default([]).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
+ weekdays:z.array(zInt(0,6)).min(1).max(7).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
  academy_schedule_rule_id:zUuidOrNull.default(null),
  starts_on:z.union([zDate,z.null()]).default(null),ends_on:z.union([zDate,z.null()]).default(null),
  timezone:z.string().default('Asia/Seoul'),source:z.enum(['manual','academy','import','system']).default('manual'),
@@ -56,7 +56,7 @@ const homeworkRuleSchema=z.object({
 }).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
 const taskRecurrenceSchema=z.object({
  title:zTitle(220,'반복 할 일 이름'),description:zText(5000).default(''),
- weekdays:z.array(zInt(0,6)).max(7).default([]).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
+ weekdays:z.array(zInt(0,6)).min(1).max(7).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
  recurrence:z.record(z.string(),z.unknown()).default({}),starts_on:z.union([zDate,z.null()]).default(null),
  ends_on:z.union([zDate,z.null()]).default(null),start_time:zTimeOrNull.default(null),
  duration_minutes:zInt(1,1440).default(30),priority:z.enum(['low','normal','high']).default('normal'),
