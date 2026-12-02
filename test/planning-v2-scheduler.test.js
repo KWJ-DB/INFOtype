@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignPlanningTasks, homeworkWindow } from '../server/lib/planning-v2-scheduler.js';
+const fromEnd = start => { const [h,m]=start.split(':').map(Number); const n=h*60+m+50; return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'); };
 
 test('homework can only be placed from the day after input through the day before academy', () => {
   assert.deepEqual(homeworkWindow('2026-12-02','2026-12-06'), {
@@ -92,4 +93,19 @@ test('short tasks fill the remaining focus time within the same period', () => {
   assert.equal(first.end,'09:30');
   assert.equal(second.start,'09:30');
   assert.equal(second.end,'09:50');
+});
+
+
+test('custom 13-period layouts and Korean task labels keep fixed slots correct', () => {
+  const starts=['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','21:00','23:00'];
+  const periods=starts.map(start=>({start,focusEnd:fromEnd(start)}));
+  const result=assignPlanningTasks([
+    {id:'listen',kind:'듣기',durationMinutes:30},
+    {id:'mae3bi',kind:'매3비',durationMinutes:50},
+    {id:'vocab',kind:'단어',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-03',periods});
+  const at=id=>result.placements.find(x=>x.taskId===id);
+  assert.equal(at('listen').start,'08:30');
+  assert.equal(at('mae3bi').start,'21:00');
+  assert.equal(at('vocab').start,'23:00');
 });
