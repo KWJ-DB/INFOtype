@@ -64,7 +64,7 @@ test('kiosk active sitting table exists without changing kiosk seat records', ()
   assert.ok(kioskSql.includes('CREATE TABLE IF NOT EXISTS public.open_sittings'));
   assert.ok(kioskSql.includes('REFERENCES public.users(id) ON DELETE CASCADE'));
   assert.ok(kioskSql.includes('REFERENCES public.tasks(id) ON DELETE SET NULL'));
-  assert.doesNotMatch(kioskSql, /DROP\\s+TABLE|TRUNCATE\\s+TABLE/i);
+  assert.doesNotMatch(kioskSql, /DROP\s+TABLE|TRUNCATE\s+TABLE/i);
 });
 
 
@@ -83,7 +83,7 @@ test('recurring homework items also preserve multiple mixed-unit ranges', () => 
 
 test('homework duration and task classification are explicit and indexed', () => {
   assert.match(itemDurationSql, /ADD COLUMN IF NOT EXISTS duration_minutes integer NOT NULL DEFAULT 30/i);
-  assert.match(taskKindsSql, /task_items_v2[\\s\\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
-  assert.match(taskKindsSql, /homework_items_v2[\\s\\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
+  assert.match(taskKindsSql, /task_items_v2[\s\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
+  assert.match(taskKindsSql, /homework_items_v2[\s\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
   assert.match(taskKindsSql, /task_items_v2_user_kind_status_idx/i);
 });
