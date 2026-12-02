@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Eye, Maximize, MessageCircle, Minimize, Play, X } from 'lucide-react';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
-import { describeFace, enrolledFaces, faceDistance, faceScore, isMe, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
+import { describeFace, enrolledFaces, faceScore, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
 import { useAskPermissions } from '../lib/askPermissions';
 import { addDays, nowMinutesKST, todayKST } from '../lib/format';
