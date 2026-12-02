@@ -63,7 +63,7 @@ const homeworkRuleSchema=z.object({
   start_times:z.record(z.string(),z.unknown()).default({}),day_minutes:z.record(z.string(),z.unknown()).default({}),
   range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
   range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
-  ranges:z.array(z.object({kind:z.enum(['pages','questions','rounds','custom']).default('custom'),from:z.union([z.string().max(120),z.null()]).default(null),to:z.union([z.string().max(120),z.null()]).default(null),unit:z.string().max(80).default(''),label:z.string().max(240).default(''),values:z.array(z.string().max(120)).default([]),metadata:z.record(z.string(),z.unknown()).default({})})).max(30).default([]),
+  ranges:z.array(z.object({kind:z.enum(['pages','questions','rounds','custom']).default('custom'),from:z.union([z.string().max(120),z.null()]).default(null),to:z.union([z.string().max(120),z.null()]).default(null),unit:z.string().max(80).default(''),label:z.string().max(240).default(''),values:z.array(z.string().max(120)).default([]),metadata:z.record(z.string(),z.unknown()).default({})})).default([]),
   target:z.record(z.string(),z.unknown()).default({})
  })).default([])
 }).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
