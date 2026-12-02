@@ -234,4 +234,90 @@ router.post('/schedule/occurrences',async(req,res)=>{
  [uuid(),uid,b.rule_id,b.occurrence_key,b.title,b.category,b.local_date,b.start_time,b.end_time,b.all_day,b.location,b.color,b.source,b.source_ref,JSON.stringify(b.metadata)]);
  res.status(201).json(row);
 });
+
+const assignmentInput=z.object({
+ from:zDate,to:zDate,allow_break_continuation:z.boolean().default(true),
+ periods:z.array(z.object({start:zTimeOrNull,end:zTimeOrNull.default(null),focusEnd:zTimeOrNull.default(null),label:zText(40).default('')})).default([])
+}).superRefine((v,ctx)=>{
+ if(v.to<v.from)ctx.addIssue({code:'custom',path:['to'],message:'조회 종료일을 확인해 주세요.'});
+ if(v.periods.some(p=>!p.start))ctx.addIssue({code:'custom',path:['periods'],message:'교시 시작 시간을 확인해 주세요.'});
+});
+
+async function createAssignmentPlan(uid,input){
+ const [taskRows,occurrenceRows,plannedRows,focusByHour]=await Promise.all([
+  many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
+               t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
+               h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
+               o.local_date::text AS academy_date
+          FROM task_items_v2 t
+          LEFT JOIN homework_items_v2 hi ON hi.id=t.homework_item_id AND hi.user_id=t.user_id
+          LEFT JOIN homework_assignments_v2 h ON h.id=hi.assignment_id AND h.user_id=t.user_id
+          LEFT JOIN schedule_occurrences_v2 o ON o.id=h.academy_occurrence_id AND o.user_id=h.user_id
+         WHERE t.user_id=$1 AND t.status IN ('todo','in_progress')
+           AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR t.deadline::date BETWEEN $2 AND $3)
+         ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,t.created_at`,
+   [uid,input.from,input.to]),
+  many(`SELECT local_date::text AS date,title,all_day,start_time::text AS start_time,end_time::text AS end_time
+          FROM schedule_occurrences_v2
+         WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 AND status<>'cancelled'
+         ORDER BY local_date,start_time`,[uid,input.from,input.to]),
+  many(`SELECT planned_date::text AS date,title,start_time::text AS start_time,duration_minutes,all_day
+          FROM task_items_v2
+         WHERE user_id=$1 AND status IN ('todo','in_progress') AND planned_date BETWEEN $2 AND $3
+           AND (start_time IS NOT NULL OR all_day=true)`,[uid,input.from,input.to]),
+  planningFocusByHour(uid)
+ ]);
+ const busy={};
+ const addBusy=(date,start,end,title)=>{
+  if(!date)return;
+  (busy[date]??=[]).push({start,end,title});
+ };
+ for(const row of occurrenceRows){
+  if(row.all_day||!row.start_time||!row.end_time)addBusy(row.date,'00:00','23:59',row.title);
+  else addBusy(row.date,row.start_time.slice(0,5),row.end_time.slice(0,5),row.title);
+ }
+ for(const row of plannedRows){
+  if(row.all_day){addBusy(row.date,'00:00','23:59',row.title);continue;}
+  const [h,m]=row.start_time.split(':').map(Number),start=h*60+m,end=Math.min(1439,start+Number(row.duration_minutes||30));
+  const hh=String(Math.floor(end/60)).padStart(2,'0'),mm=String(end%60).padStart(2,'0');
+  addBusy(row.date,row.start_time.slice(0,5),hh+':'+mm,row.title);
+ }
+ const tasks=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({
+  id:row.id,title:row.title,kind:row.task_kind,homework:Boolean(row.input_date),
+  inputDate:row.input_date??undefined,academyDate:row.academy_date??undefined,
+  availableFrom:row.planned_date??input.from,dueDate:row.homework_due_date??row.task_due_date??input.to,
+  durationMinutes:Number(row.duration_minutes)||30,priority:row.priority==='high'?3:row.priority==='low'?1:2,
+  manualDate:row.planned_date??undefined
+ }));
+ const result=assignPlanningTasks(tasks,{
+  from:input.from,to:input.to,busy,focusByHour,
+  allowBreakContinuation:input.allow_break_continuation,
+  ...(input.periods.length?{periods:input.periods}:{}),
+ });
+ return {...result,from:input.from,to:input.to};
+}
+
+router.post('/assignment/preview',async(req,res)=>{
+ const input=parse(assignmentInput,req.body),result=await createAssignmentPlan(req.session.userId,input);
+ res.json(result);
+});
+router.post('/assignment/apply',async(req,res)=>{
+ const input=parse(assignmentInput,req.body),uid=req.session.userId,plan=await createAssignmentPlan(uid,input);
+ const applied=[];
+ await tx(async client=>{
+  for(const p of plan.placements){
+   const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
+     WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
+       AND (planned_date IS NULL OR planned_date=$3) RETURNING id,title,planned_date,start_time,duration_minutes`,
+    [p.taskId,uid,p.date,p.start])).rows[0];
+   if(!row)continue;
+   applied.push(row);
+   await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
+     VALUES($1,$2,'task',$3,'auto_assigned',$4)`,
+    [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason})]);
+  }
+ });
+ res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,skipped:plan.placements.length-applied.length});
+});
+
 export default router;
