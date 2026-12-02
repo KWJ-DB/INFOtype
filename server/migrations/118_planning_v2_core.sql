@@ -186,3 +186,15 @@ CREATE TABLE IF NOT EXISTS public.planning_generation_runs_v2 (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(user_id, generator, generation_key)
 );
+
+-- Request-level idempotency for retried client writes (especially scanner submissions).
+CREATE TABLE IF NOT EXISTS public.planning_idempotency_v2 (
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  request_key text NOT NULL,
+  entity_type text NOT NULL,
+  entity_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(user_id, request_key)
+);
+CREATE INDEX IF NOT EXISTS planning_idempotency_v2_entity_idx
+  ON public.planning_idempotency_v2(user_id, entity_type, entity_id);
