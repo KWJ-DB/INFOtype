@@ -107,6 +107,7 @@ if (typeof window !== 'undefined') {
 function Warmup() {
   const qc = useQueryClient();
   useEffect(() => {
+    if (/^\\/(?:kiosk|k|s|home-station|home-camera|scan)(?:\\/|$)/.test(window.location.pathname)) return;
     let stop = false;
     const idle = (fn: () => void) => ('requestIdleCallback' in window ? (window as unknown as { requestIdleCallback: (f: () => void, o?: object) => void }).requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 800));
     idle(async () => {
@@ -170,7 +171,7 @@ export function App() {
 
   // Once signed in, fetch the main screens' code in the background so moving between them is instant.
   useEffect(() => {
-    if (!me || ['/home-station', '/home-camera'].includes(window.location.pathname)) return;
+    if (!me || /^\\/(?:kiosk|k|s|home-station|home-camera|scan)(?:\\/|$)/.test(window.location.pathname)) return;
     const load = () => { for (const f of [() => import('./pages/Today'), () => import('./pages/Schedule'), () => import('./pages/Tasks'), () => import('./pages/Study'), () => import('./pages/Materials'), () => import('./pages/Assessments')]) void f().catch(() => undefined); };
     const w = window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 1200);
