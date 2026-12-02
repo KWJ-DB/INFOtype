@@ -584,12 +584,11 @@ export default function Kiosk() {
         }
         // A detected face is not proof of identity. Only a repeated descriptor match may renew the student's presence.
         if (seen) anyAt = Date.now();
-        // no face, but the student was here and the picture is moving: still at the desk (head down over the book);
+        // no face, but the student's identity was verified recently and the picture shows small local movement: allow reading, writing, leaning down, and changing posture;
         // never after another face was seen in front of it
         if (moving()) movedAt = Date.now();
-        // (only while a face was seen in the last three minutes: the seat keeping itself alive on its own, a flicker of
-        // light in an empty seat, never holds it)
-        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 10_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
+        // (only for three minutes after a verified identity, and only while local movement continues; a non-matching face cancels it)
+        if (!seen && me && Date.now() - movedAt < 30_000 && Date.now() - anyAt < 5 * 60_000 && Date.now() - sure < 3 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
         if (seen) {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
@@ -655,7 +654,7 @@ export default function Kiosk() {
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    // 30 seconds with neither the face nor any movement before 자리 비움
+    // 30 seconds without verified presence or plausible desk activity before 자리 비움
     const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
