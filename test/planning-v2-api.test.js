@@ -53,6 +53,16 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(homework.status, 201);
   assert.equal(homework.data.items.length, 2);
   assert.equal(homework.data.items[0].range_from, '81');
+  const linkedTaskPayload = {
+    title: '전국연합 영어 1회', origin: 'homework', origin_ref: homework.data.id,
+    homework_item_id: homework.data.items[0].id,
+  };
+  const linkedTaskHeaders = { 'Idempotency-Key': 'homework-item-task:' + homework.data.items[0].id };
+  const linkedTask = await c.request('POST', '/api/planning-v2/tasks', linkedTaskPayload, linkedTaskHeaders);
+  const linkedTaskRetry = await c.request('POST', '/api/planning-v2/tasks', linkedTaskPayload, linkedTaskHeaders);
+  assert.equal(linkedTask.status, 201);
+  assert.equal(linkedTask.data.homework_item_id, homework.data.items[0].id);
+  assert.equal(linkedTaskRetry.data.id, linkedTask.data.id);
   assert.equal(homework.data.items[0].ranges.length, 3);
   assert.equal(homework.data.items[0].duration_minutes, 30);
   assert.deepEqual(homework.data.items[0].ranges[2].values, ['1', '3', '7', '12']);
