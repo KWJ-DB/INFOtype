@@ -54,6 +54,7 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(homework.data.items.length, 2);
   assert.equal(homework.data.items[0].range_from, '81');
   assert.equal(homework.data.items[0].ranges.length, 3);
+  assert.equal(homework.data.items[0].duration_minutes, 30);
   assert.deepEqual(homework.data.items[0].ranges[2].values, ['1', '3', '7', '12']);
 
   const rule = await c.post('/api/planning-v2/schedule/rules', {
@@ -86,7 +87,8 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
 
   const overview = await c.get('/api/planning-v2/overview?from=' + todayKST() + '&to=' + date);
   assert.equal(overview.status, 200);
-  assert.equal(overview.data.tasks.length, 1);
+  assert.equal(overview.data.tasks.length, 3);
+  assert.equal(overview.data.tasks.filter(x=>x.origin==='homework').length, 2);
   assert.equal(overview.data.homework.length, 1);
   assert.equal(overview.data.homework[0].items.length, 2);
   assert.equal(overview.data.homework[0].items[0].ranges.length, 3);
