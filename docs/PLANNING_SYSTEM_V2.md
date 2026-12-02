@@ -347,3 +347,15 @@ Minimum conflict cases to test:
 - Notifications are event-driven (new homework, approaching deadline, schedule change, next task) and deduplicated; no noisy repeated reminders.
 - After a task is completed or delayed, update remaining workload and re-evaluate only the future schedule.
 - Kiosk mode stays a lightweight, isolated client. It must not download the full app's page bundles or trigger planner prefetch; camera, barcode, seat tracking and timer APIs remain separate from planner internals.
+
+
+### User-defined study-cafe allocation policy
+- Operating window: 09:00–24:00 KST, represented by 13 configured study periods. Period definitions are configurable rather than inferred from the number of clock hours.
+- Each period's focus block is :00–:50. The following :50–:00 is a break; tasks may continue through a break only when continuation is allowed/needed.
+- Listening is fixed at 08:30–09:00, before opening.
+- A 50-minute task gets the earliest available period before flexible-duration tasks.
+- Vocabulary is fixed to the final configured period; 매3비 is fixed to the immediately preceding period.
+- Homework availability starts the day after the homework is entered and ends on the day before the linked academy occurrence. Invalid or impossible windows are rejected rather than silently rescheduled outside the window.
+- Repeating homework and repeating tasks do not require weekday selection; they can be driven by interval or linked academy occurrences.
+- Historical duration/focus statistics may adjust only flexible assignments. They cannot override fixed time slots or homework deadlines.
+- The 13 configured period starts currently follow the schedule's explicit period configuration; deployments should preserve the user's period map instead of deriving 15 hourly periods from the 09:00–24:00 operating window.
