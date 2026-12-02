@@ -49,6 +49,7 @@ export default function StudentApp({ token }: { token?: string }) {
 
 function TodayList() {
   const { me } = useSession();
+  const sitting = useQuery({ queryKey: ['student-open-sitting'], queryFn: () => get<{ sitting: { subject: string; title: string; started_at: string; until: string | null } | null }>('/api/kiosk/sitting'), refetchInterval: 5_000, staleTime: 0 });
   const date = todayKST();
   const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[] }>(`sa-day.${date}`), refetchInterval: 60_000 });
   const now = nowMinutesKST();
@@ -63,6 +64,7 @@ function TodayList() {
         <span>{d.getUTCMonth() + 1}월 {d.getUTCDate()}일 {'일월화수목금토'[d.getUTCDay()]}요일</span>
       </header>
       <SeatNow />
+      <StudentActiveStudy sitting={sitting.data?.sitting ?? null} />
       <ReasonPrompt inline />
       <TodayManaged today={date} />
       <section className="panel">
@@ -87,6 +89,14 @@ function TodayList() {
       </section>
     </div>
   );
+}
+
+function StudentActiveStudy({ sitting }: { sitting: { subject: string; title: string; started_at: string; until: string | null } | null }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
+  if (!sitting) return null;
+  const minutes = Math.max(0, Math.floor((now - new Date(sitting.started_at).getTime()) / 60_000));
+  return <section className="panel sa-active"><b>지금 공부 중</b><strong>{sitting.title || sitting.subject || "학습"}</strong><span className="num">{Math.floor(minutes / 60)}시간 {minutes % 60}분</span></section>;
 }
 
 type SeatRow = { kind: 'seated' | 'away' | 'academy' | 'left' | 'outing'; at: string; reason: string; detail: string };
