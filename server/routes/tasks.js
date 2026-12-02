@@ -93,7 +93,9 @@ router.get('/', async (req, res) => {
          WHERE filled.user_id=bare.user_id AND filled.routine_id=bare.routine_id
            AND filled.material_id=bare.material_id AND filled.material_page_to IS NOT NULL
            AND filled.due_date >= bare.due_date AND NOT filled.dropped
-           AND regexp_replace(filled.title, '\\s*[·•-]?\\s*\\d+\\s*[–~-]\\s*\\d+\\s*쪽? isValidDate(req.query.from) ? String(req.query.from) : null;
+           AND left(filled.title, length(bare.title)) = bare.title
+      )`, [req.session.userId]);
+  const from = isValidDate(req.query.from) ? String(req.query.from) : null;
   const to = isValidDate(req.query.to) ? String(req.query.to) : null;
   const params = [req.session.userId];
   let where = 'user_id=$1';
