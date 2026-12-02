@@ -312,6 +312,7 @@ async function ownBooks(/** @type {string} */ userId, /** @type {string[]} */ id
 }
 router.patch('/routines/:id', async (req, res) => {
   const userId = req.session.userId;
+  const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
   const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, '시간을 확인해 주세요.');
   const b = parse(z.object({
     material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional(),
@@ -327,7 +328,7 @@ router.patch('/routines/:id', async (req, res) => {
     if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
     await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date AND material_page_to IS NULL
       AND NOT (EXTRACT(DOW FROM due_date)::int = ANY($4::int[]))
-      AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, r.id, todayKST(), days]);
+      AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, r.id, today, days]);
     const { ensureRoutineTasks } = await import('../lib/routines.js');
     await ensureRoutineTasks(userId);
     if (!b.items && b.title === undefined && b.duration_minutes === undefined && b.start_time === undefined && !b.start_times && !b.day_minutes && !b.book_minutes && b.material_ids === undefined && !b.after_routine_ids) return res.json(r);
@@ -337,19 +338,19 @@ router.patch('/routines/:id', async (req, res) => {
     const r = await one('UPDATE task_routines SET items=$3 WHERE id=$1 AND user_id=$2 RETURNING *', [req.params.id, userId, JSON.stringify(b.items)]);
     if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
     const keep = b.items.map((x) => x.id);
-    await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT NULL AND NOT (routine_item = ANY($3::text[])) AND NOT completed AND due_date >= $4::date`, [userId, r.id, keep, todayKST()]);
+    await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT NULL AND NOT (routine_item = ANY($3::text[])) AND NOT completed AND due_date >= $4::date`, [userId, r.id, keep, today]);
     for (const it of b.items) {
-      await exec(`UPDATE tasks SET title=$4, duration_minutes=$5, updated_at=now() WHERE user_id=$1 AND routine_id=$2 AND routine_item=$3 AND NOT completed AND due_date >= $6::date`, [userId, r.id, it.id, `${r.title} · ${it.title}`, it.minutes, todayKST()]);
+      await exec(`UPDATE tasks SET title=$4, duration_minutes=$5, updated_at=now() WHERE user_id=$1 AND routine_id=$2 AND routine_item=$3 AND NOT completed AND due_date >= $6::date`, [userId, r.id, it.id, `${r.title} · ${it.title}`, it.minutes, today]);
     }
     // the plain task of the day (no books, no named homework) gives way to the named ones
-    if (b.items.length && !(r.material_ids ?? []).length) await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NULL AND material_id IS NULL AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
+    if (b.items.length && !(r.material_ids ?? []).length) await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NULL AND material_id IS NULL AND NOT completed AND due_date >= $3::date`, [userId, r.id, today]);
     const { ensureRoutineTasks } = await import('../lib/routines.js');
     await ensureRoutineTasks(userId);
     // the order changed: the coming homeworks are placed again in that order
-    const open = await many(`SELECT id FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT NULL AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
+    const open = await many(`SELECT id FROM tasks WHERE user_id=$1 AND routine_id=$2 AND routine_item IS NOT NULL AND NOT completed AND due_date >= $3::date`, [userId, r.id, today]);
     if (open.length) {
       await exec(`UPDATE tasks SET start_time=NULL, notified_at=NULL, updated_at=now() WHERE id = ANY($1::uuid[])`, [open.map((t) => t.id)]);
-      await autoPlaceTasks(userId, { from: todayKST(), to: addDays(todayKST(), 13), ids: open.map((t) => t.id), fromToday: true }).catch(() => undefined);
+      await autoPlaceTasks(userId, { from: today, to: addDays(today, 13), ids: open.map((t) => t.id), fromToday: true }).catch(() => undefined);
     }
     if (b.title === undefined && b.duration_minutes === undefined && b.start_time === undefined && !b.start_times && !b.day_minutes && !b.book_minutes && b.material_ids === undefined && !b.after_routine_ids) return res.json(r);
   }
@@ -361,7 +362,7 @@ router.patch('/routines/:id', async (req, res) => {
     [req.params.id, userId, b.title?.trim() || null, b.duration_minutes ?? null, b.start_time !== undefined, b.start_time ?? null, b.start_times ? JSON.stringify(b.start_times) : null, b.day_minutes ? JSON.stringify(b.day_minutes) : null]);
     if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
     const { routineMinutes, routineStart } = await import('../lib/routines.js');
-    const open = await many(`SELECT id, due_date::text AS d, material_id, routine_item FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date`, [userId, r.id, todayKST()]);
+    const open = await many(`SELECT id, due_date::text AS d, material_id, routine_item FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date`, [userId, r.id, today]);
     const perDay = new Map();
     for (const t of open) perDay.set(t.d, (perDay.get(t.d) ?? 0) + 1);
     for (const t of open) {
@@ -376,7 +377,7 @@ router.patch('/routines/:id', async (req, res) => {
     const r = await one('UPDATE task_routines SET book_minutes=$3 WHERE id=$1 AND user_id=$2 RETURNING id, duration_minutes', [req.params.id, userId, JSON.stringify(b.book_minutes)]);
     if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
     for (const [mid, m] of Object.entries(b.book_minutes)) {
-      await exec(`UPDATE tasks SET duration_minutes=$4, start_time=NULL, updated_at=now() WHERE user_id=$1 AND routine_id=$2 AND material_id=$3 AND NOT completed AND due_date >= $5::date AND duration_minutes <> $4`, [userId, req.params.id, mid, m, todayKST()]);
+      await exec(`UPDATE tasks SET duration_minutes=$4, start_time=NULL, updated_at=now() WHERE user_id=$1 AND routine_id=$2 AND material_id=$3 AND NOT completed AND due_date >= $5::date AND duration_minutes <> $4`, [userId, req.params.id, mid, m, today]);
     }
     if (b.material_ids === undefined && b.material_id === undefined && !b.after_routine_ids) return res.json({ id: req.params.id, book_minutes: b.book_minutes });
   }
