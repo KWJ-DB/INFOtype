@@ -234,3 +234,8 @@
 - No legacy data backfill or frontend cutover has occurred.
 - The API is a foundation, not yet the replacement for existing Planner/Schedule/Tasks screens.
 - Automated server test/typecheck execution is still required before merging; a successful Netlify preview status alone does not prove those checks passed.
+
+### Legacy data audit utility
+- Added `npm run audit:planning-v2` / `server/db/planning-v2-audit.js`.
+- It performs SELECT-only inventory of legacy task, timetable, academy recurrence, homework, planner, material, and study tables. It reports table existence, row counts, distinct user counts where available, and columns.
+- This command is deliberately separate from `npm run migrate`; it does not apply schema changes or alter records. It has not yet been run against the production Supabase database.
