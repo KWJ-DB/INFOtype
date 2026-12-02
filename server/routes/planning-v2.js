@@ -343,4 +343,38 @@ router.post('/assignment/apply',async(req,res)=>{
  res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,skipped:plan.placements.length-applied.length});
 });
 
+
+router.patch('/homework-items/:id/progress',async(req,res)=>{
+ const b=parse(z.object({completed:z.boolean().optional(),completed_ranges:z.array(zInt(0,100000)).optional()}),req.body);
+ const uid=req.session.userId;
+ const result=await tx(async client=>{
+  const item=(await client.query(`SELECT i.*,h.id AS parent_id,h.status AS parent_status
+    FROM homework_items_v2 i JOIN homework_assignments_v2 h ON h.id=i.assignment_id AND h.user_id=i.user_id
+    WHERE i.id=$1 AND i.user_id=$2 FOR UPDATE OF i,h`,[req.params.id,uid])).rows[0];
+  if(!item)throw notFound('숙제 항목을 찾을 수 없어요.');
+  const ranges=Array.isArray(item.ranges)?item.ranges:[];
+  const completedRanges=b.completed===true?ranges.map((_,i)=>i):[...new Set(b.completed_ranges??(b.completed===false?[]:item.completed_ranges??[]))].sort((a,b)=>a-b);
+  if(completedRanges.some(i=>i<0||i>=ranges.length))throw badRequest('완료할 범위 번호가 올바르지 않아요.');
+  const isComplete=ranges.length?completedRanges.length===ranges.length:b.completed===true;
+  const started=completedRanges.length>0||isComplete;
+  const updated=(await client.query(`UPDATE homework_items_v2 SET completed_ranges=$3,completed_at=CASE WHEN $4 THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now()
+    WHERE id=$1 AND user_id=$2 RETURNING *`,[item.id,uid,JSON.stringify(completedRanges),isComplete])).rows[0];
+  await client.query(`UPDATE task_items_v2 SET status=$3,completed_at=CASE WHEN $3='completed' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now()
+    WHERE user_id=$1 AND homework_item_id=$2 AND status NOT IN ('cancelled','skipped')`,
+   [uid,item.id,isComplete?'completed':started?'in_progress':'todo']);
+  const counts=(await client.query(`SELECT count(*)::int AS total,
+    count(*) FILTER (WHERE completed_at IS NOT NULL)::int AS done,
+    count(*) FILTER (WHERE completed_at IS NOT NULL OR completed_ranges <> '[]'::jsonb)::int AS started
+    FROM homework_items_v2 WHERE assignment_id=$1 AND user_id=$2`,[item.parent_id,uid])).rows[0];
+  const assignmentStatus=Number(counts.total)>0&&Number(counts.done)===Number(counts.total)?'completed':Number(counts.started)>0?'in_progress':item.parent_status==='draft'?'draft':'assigned';
+  await client.query(`UPDATE homework_assignments_v2 SET status=$3,completed_at=CASE WHEN $3='completed' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now()
+    WHERE id=$1 AND user_id=$2`,[item.parent_id,uid,assignmentStatus]);
+  await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
+    VALUES($1,$2,'homework_item',$3,'progress_updated',$4)`,
+   [uuid(),uid,item.id,JSON.stringify({completed:isComplete,completedRanges,assignmentStatus})]);
+  return {item:updated,assignmentStatus};
+ });
+ res.json(result);
+});
+
 export default router;
