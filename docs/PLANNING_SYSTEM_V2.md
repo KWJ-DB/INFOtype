@@ -239,3 +239,9 @@
 - Added `npm run audit:planning-v2` / `server/db/planning-v2-audit.js`.
 - It performs SELECT-only inventory of legacy task, timetable, academy recurrence, homework, planner, material, and study tables. It reports table existence, row counts, distinct user counts where available, and columns.
 - This command is deliberately separate from `npm run migrate`; it does not apply schema changes or alter records. It has not yet been run against the production Supabase database.
+
+### Retry and duplicate protection
+- Added `planning_idempotency_v2` with a user-scoped unique request key.
+- V2 task writes and scan-origin homework writes accept the `Idempotency-Key` header and serialize same-key requests with a transaction-scoped advisory lock.
+- Repeated requests return the existing entity instead of creating a duplicate. Scan-origin homework and homework-generated tasks are rejected if the client omits the key.
+- Dated schedule occurrences already use a unique `(user_id, occurrence_key)`; duplicate keys return the original occurrence without overwriting it.
