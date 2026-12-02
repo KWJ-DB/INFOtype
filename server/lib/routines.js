@@ -151,12 +151,15 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
         AND title !~ '\\s\\(\\d+/\\d+\\)$'
     ) d WHERE t.id = d.id AND d.n > 1 AND NOT t.completed
       AND t.id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId]);
-  await exec(`UPDATE tasks t SET dropped=true, updated_at=now() FROM (
-      SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item ORDER BY COALESCE(deadline, due_date) DESC, created_at DESC) AS n
-      FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL AND NOT completed AND NOT dropped
-        AND material_page_to IS NULL AND COALESCE(deadline, due_date) <= $2::date
+  await exec(`WITH ranked AS (
+      SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item
+        ORDER BY COALESCE(deadline, due_date) DESC, created_at DESC, id DESC) AS n
+      FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL
+        AND NOT completed AND NOT dropped AND material_page_to IS NULL AND due_date <= $2::date
         AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)
-    ) d WHERE t.id = d.id AND d.n > 1`, [userId, today]);
+    )
+    UPDATE tasks t SET dropped=true, updated_at=now()
+      FROM ranked r WHERE t.id=r.id AND r.n>1`, [userId, today]);
 }
 
 async function linkRoutineOrder(/** @type {string} */ userId, /** @type {string} */ today) {
