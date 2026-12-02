@@ -99,7 +99,7 @@ router.get('/overview',async(req,res)=>{
            AND (planned_date BETWEEN $2 AND $3 OR (deadline IS NOT NULL AND deadline::date BETWEEN $2 AND $3)
                 OR (planned_date IS NULL AND status IN ('todo','in_progress')))
          ORDER BY planned_date NULLS LAST,start_time NULLS LAST,sort_order,created_at`,[uid,q.from,q.to]),
-  many(`SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'task_kind',i.task_kind,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'duration_minutes',i.duration_minutes,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
+  many(`SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'task_kind',i.task_kind,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'duration_minutes',i.duration_minutes,'target',i.target,'completed_ranges',i.completed_ranges,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
           FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id
          WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress'))
          GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at`,[uid,q.from,q.to]),
@@ -171,10 +171,14 @@ router.post('/homework',async(req,res)=>{
  if(b.academy_occurrence_id){
   const academy=await one("SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2 WHERE id=$1 AND user_id=$2 AND category='academy' AND status<>'cancelled'",[b.academy_occurrence_id,uid]);
   if(!academy)throw badRequest('연결할 학원 일정을 찾을 수 없어요.');
-  const earliest=addDays(assignedOn,1),latest=addDays(academy.academy_date,-1);
-  if(earliest>latest)throw badRequest('숙제를 등록한 다음 날부터 학원 전날까지 배정할 날짜가 없어요.');
-  dueOn=dueOn??latest;
-  if(dueOn<earliest||dueOn>latest)throw badRequest('숙제 마감은 입력 다음 날부터 연결된 학원 전날까지만 설정할 수 있어요.');
+  if(b.status==='no_homework'){
+   dueOn=null;
+  } else {
+   const earliest=addDays(assignedOn,1),latest=addDays(academy.academy_date,-1);
+   if(earliest>latest)throw badRequest('숙제를 등록한 다음 날부터 학원 전날까지 배정할 날짜가 없어요.');
+   dueOn=dueOn??latest;
+   if(dueOn<earliest||dueOn>latest)throw badRequest('숙제 마감은 입력 다음 날부터 연결된 학원 전날까지만 설정할 수 있어요.');
+  }
  } else if(['assigned','in_progress'].includes(b.status)) {
   throw badRequest('숙제를 배정하려면 먼저 연결된 학원 일정을 지정해 주세요.');
  }
