@@ -63,7 +63,7 @@ export function academyBeforeClassPlan(date, academyStart, previousBusyEnd, trav
   if (!date || !academyStart) return null;
   const start = minutes(String(academyStart).slice(0, 5));
   if (!Number.isFinite(start)) return null;
-  const departure = start - Math.max(0, Number(travelMinutes) || 15);
+  const departure = start - Math.max(0, Number(travelMinutes) || 0);
   const previousEndMinute = typeof previousBusyEnd === 'string'
     ? minutes(previousBusyEnd.slice(0, 5))
     : (Number(previousBusyEnd) || 0);
