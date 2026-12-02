@@ -748,8 +748,14 @@ router.get('/schedule/week', async (req, res) => {
   const from = isValidDate(req.query.from) ? String(req.query.from) : mondayOf(todayKST());
   const span = Math.min(42, Math.max(1, Number(req.query.days) || 7));
   const to = addDays(from, span - 1);
-  const { days } = await busyForRange(req.session.userId, from, to, { external: req.query.external !== '0' });
-  res.json({ from, to, days });
+  const userId = req.session.userId;
+  const [{ days }, unassignedTasks] = await Promise.all([
+    busyForRange(userId, from, to, { external: req.query.external !== '0' }),
+    many(`SELECT id,title,duration_minutes,task_kind,deadline FROM task_items_v2
+      WHERE user_id=$1 AND origin<>'legacy' AND planned_date IS NULL AND start_time IS NULL
+        AND status IN ('todo','in_progress') ORDER BY priority DESC,created_at`, [userId]).catch(() => []),
+  ]);
+  res.json({ from, to, days, unassignedTasks });
 });
 
 export default router;
