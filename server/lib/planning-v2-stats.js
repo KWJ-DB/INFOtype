@@ -28,17 +28,18 @@ export async function estimatePlanningDuration(userId, input) {
         AND actual_minutes IS NOT NULL`,
     [userId, input.subject ?? '', input.taskKind ?? 'normal'],
   );
-  const samples = Number(stats?.samples ?? 0);
-  if (samples < 3 || !Number(stats?.median_minutes)) {
+  const row = stats ?? { samples: 0, median_minutes: null, avg_focus: null, avg_interruptions: null, completed: 0, interrupted: 0 };
+  const samples = Number(row.samples ?? 0);
+  if (samples < 3 || !Number(row.median_minutes)) {
     return { minutes: clamp(Number(input.defaultMinutes) || 30, 5, 240), source: 'default', samples };
   }
   return {
-    minutes: clamp(round5(Number(stats.median_minutes)), 5, 240),
+    minutes: clamp(round5(Number(row.median_minutes)), 5, 240),
     source: 'history',
     samples,
-    completionRatio: Number(stats.completed ?? 0) / Math.max(1, Number(stats.completed ?? 0) + Number(stats.interrupted ?? 0)),
-    averageFocus: stats.avg_focus == null ? null : Number(stats.avg_focus),
-    averageInterruptions: Number(stats.avg_interruptions ?? 0),
+    completionRatio: Number(row.completed ?? 0) / Math.max(1, Number(stats.completed ?? 0) + Number(row.interrupted ?? 0)),
+    averageFocus: row.avg_focus == null ? null : Number(row.avg_focus),
+    averageInterruptions: Number(row.avg_interruptions ?? 0),
   };
 }
 
