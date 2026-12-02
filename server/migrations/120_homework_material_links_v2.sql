@@ -2,9 +2,6 @@
 ALTER TABLE public.homework_items_v2
   ADD COLUMN IF NOT EXISTS material_id uuid REFERENCES public.materials(id) ON DELETE SET NULL;
 
-ALTER TABLE public.homework_assignments_v2
-  ADD COLUMN IF NOT EXISTS academy_schedule_occurrence_id uuid REFERENCES public.schedule_occurrences_v2(id) ON DELETE SET NULL;
-
 ALTER TABLE public.task_items_v2
   ADD COLUMN IF NOT EXISTS homework_item_id uuid REFERENCES public.homework_items_v2(id) ON DELETE SET NULL;
 
