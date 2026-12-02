@@ -64,7 +64,10 @@ export function academyBeforeClassPlan(date, academyStart, previousBusyEnd, trav
   const start = minutes(String(academyStart).slice(0, 5));
   if (!Number.isFinite(start)) return null;
   const departure = start - Math.max(0, Number(travelMinutes) || 15);
-  const priorEnd = Math.max(0, Math.min(departure, Number(previousBusyEnd) || 0));
+  const previousEndMinute = typeof previousBusyEnd === 'string'
+    ? minutes(previousBusyEnd.slice(0, 5))
+    : (Number(previousBusyEnd) || 0);
+  const priorEnd = Math.max(0, Math.min(departure, Number.isFinite(previousEndMinute) ? previousEndMinute : 0));
   const breakMinutes = Math.max(0, departure - priorEnd);
   const location = breakMinutes > Math.max(0, Number(squareThresholdMinutes) || 15) ? 'green_square' : 'academy_travel';
   return {
