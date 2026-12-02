@@ -1482,13 +1482,15 @@ test('calendar feeds split into 학교 / 학원 / 집·그외, and the quick tim
   assert.equal((await fetch(`${base}/calendar/feed/${'x'.repeat(30)}.week`)).status, 404);
 });
 
-test('반복 숙제: tasks are made for the chosen weekdays and placed on their own day only', async () => {
+test('반복 숙제: weekdays are optional for academy-linked routines and legacy weekdays still work', async () => {
   const c = new Client(base);
   await c.login();
   const today = todayKST();
   const wd = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
   const days = [2, 3, 4].map((i) => addDays(today, i));
-  assert.equal((await c.post('/api/tasks/routines', { title: '영어 숙제', weekdays: [] })).status, 400);
+  const empty = await c.post('/api/tasks/routines', { title: '연결 전 영어 숙제' });
+  assert.equal(empty.status, 201);
+  assert.equal(empty.data.made, 0);
   const r = await c.post('/api/tasks/routines', { title: '영어 숙제', weekdays: days.map(wd), duration_minutes: 30 });
   assert.equal(r.status, 201);
   assert.ok(r.data.made >= 3);
