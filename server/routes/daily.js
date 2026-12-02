@@ -138,7 +138,7 @@ router.get('/supplies', async (req, res) => {
       AND latest.payload->>'location' IN ('lounge','green_square')
     ORDER BY m.id, t.start_time`, [userId, day]).catch(() => []);
   res.json({ day, next: grouped, square: square.map((r) => ({ id: r.id, title: r.title })), studyPrep: studyPrep.map((r) => ({
-    title: r.title, taskTitle: r.task_title, subject: r.subject, time: r.start_time,
+    id: r.id, title: r.title, taskTitle: r.task_title, subject: r.subject, time: r.start_time,
     location: r.location === 'lounge' ? '라운지' : '그린스퀘어'
   })), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
 });
