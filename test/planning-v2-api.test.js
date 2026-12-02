@@ -85,3 +85,28 @@ test('Planning V2 rejects cross-user task changes and invalid time ranges', asyn
   });
   assert.equal(invalid.status, 400);
 });
+
+
+test('Planning V2 scan homework and generated tasks are idempotent on retries', async () => {
+  const c = new Client(base);
+  await c.login();
+  const payload = {
+    title: 'QR 숙제 등록', source: 'scan', assigned_on: todayKST(),
+    items: [{ title: '교재', range_kind: 'pages', range_from: '20', range_to: '30' }],
+  };
+  const headers = { 'Idempotency-Key': 'scan-session:material-001:2026-12-02' };
+  const first = await c.request('POST', '/api/planning-v2/homework', payload, headers);
+  const retry = await c.request('POST', '/api/planning-v2/homework', payload, headers);
+  assert.equal(first.status, 201);
+  assert.equal(retry.status, 201);
+  assert.equal(retry.data.id, first.data.id);
+  assert.equal(retry.data.items.length, 1);
+
+  const taskPayload = { title: '숙제에서 생성', origin: 'homework' };
+  const taskHeaders = { 'Idempotency-Key': 'homework-task:assignment-001' };
+  const task1 = await c.request('POST', '/api/planning-v2/tasks', taskPayload, taskHeaders);
+  const task2 = await c.request('POST', '/api/planning-v2/tasks', taskPayload, taskHeaders);
+  assert.equal(task1.status, 201);
+  assert.equal(task2.status, 201);
+  assert.equal(task2.data.id, task1.data.id);
+});
