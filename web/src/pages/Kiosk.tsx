@@ -364,7 +364,6 @@ export default function Kiosk() {
     queryFn: () => get<{ today: { day: string; items: SupplyItem[] } }>('/api/supplies').then((r) => r.today),
   });
   const leaveKey = academyNext ? `${date}|${academyNext.id}` : '';
-  const [leaveAsked, setLeaveAsked] = useState('');
   const [goAsked, setGoAsked] = useState('');
   const norm = (t: string) => t.replace(/\s+/g, '').toLowerCase();
   const forAcademy = (todaySupplies.data?.items ?? []).filter((x) => x.academy && academyNext && (norm(academyNext.title).includes(norm(x.academy)) || norm(x.academy).includes(norm(academyNext.title))));
@@ -372,7 +371,7 @@ export default function Kiosk() {
   const academyBookTotal = forAcademy.reduce((n, x) => n + (x.skipped ? 0 : Math.max(1, x.items?.length ?? 0)), 0);
   const academyBookPacked = forAcademy.reduce((n, x) => n + (x.skipped ? 0 : x.items?.length ? x.items.filter((m) => m.packed).length : Number(Boolean(x.packed))), 0);
   const academySupplyResolved = forAcademy.every((x) => x.skipped || x.packed);
-  const showAcademySupplies = leaveSoon && leaveAsked !== leaveKey && forAcademy.length > 0;
+  const showAcademyDeparture = leaveSoon && seat === 'seated' && goAsked !== leaveKey;
   async function packToday(it: SupplyItem, skip = false) {
     const day = todaySupplies.data?.day;
     if (!day) return;
@@ -932,17 +931,7 @@ export default function Kiosk() {
           </div>
         );
       })()}
-      {academyNext && leaveAt != null && leaveAt - (nowMin % 1440) <= 0 && seat === 'seated' && goAsked !== leaveKey && !showAcademySupplies && !pop && !scanning && !asleep && (
-        // the break to go out in: straight to the 학원 when the class is under 15 minutes away, otherwise the 라운지 or 스퀘어
-        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="이동">
-          <div className="kio-pop__card">
-            <span className="kio-pop__time num">{academyNext.title} {hm(academyNext.start!)}</span>
-            <h2>{academyNext.start! - (nowMin % 1440) < 15 ? '학원으로 이동해요' : '라운지 또는 스퀘어로 이동해요'}</h2>
-            <p className="kio-pop__q">수업까지 {academyNext.start! - (nowMin % 1440)}분</p>
-            <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => setGoAsked(leaveKey)}>확인</button></div>
-          </div>
-        </div>
-      )}
+
       {sleepy && !restUntil && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="졸음">
           <div className="kio-pop__card">
@@ -1050,12 +1039,26 @@ export default function Kiosk() {
       {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && !(showMiss && miss) && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
-      {showAcademySupplies && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
-        <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="학원 준비물">
+      {showAcademyDeparture && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
+        <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="쉬는 시간 이동 안내 및 학원 준비물">
           <div className="kio-pick__card">
-            <span className="kio-pop__time">쉬는 시간 · {hm(leaveAt!)}에 나가요</span>
-            <h2>{academyNext.title} {hm(academyNext.start!)} 수업 준비물</h2>
-            <p className="kio-scan__msg">책 {academyBookPacked}/{academyBookTotal}권 챙김 · 연결된 책을 모두 확인해요</p>
+            <span className="kio-pop__time">쉬는 시간 · {hm(leaveAt!)}부터</span>
+            <h2>이동 안내</h2>
+            {academyNext.start! - (nowMin % 1440) <= 15 ? (
+              <>
+                <p className="kio-pop__q">목적지: {academyNext.location || academyNext.title}</p>
+                <p className="kio-scan__msg">{academyNext.title} 수업 시작 {hm(academyNext.start!)} · 수업까지 {Math.max(0, academyNext.start! - (nowMin % 1440))}분</p>
+              </>
+            ) : (
+              <>
+                <p className="kio-pop__q">목적지: 라운지 · 스퀘어</p>
+                <p className="kio-scan__msg">수업 시작 {hm(academyNext.start!)} · 학원까지 15분 남으면 학원으로 이동해요</p>
+              </>
+            )}
+            {forAcademy.length > 0 && <>
+              <h3>{academyNext.title} 준비물</h3>
+              <p className="kio-scan__msg">책 {academyBookPacked}/{academyBookTotal}권 챙김 · 연결된 책을 모두 확인해요</p>
+            </>}
             <ul className="kio-pick__list">
               {forAcademy.map((it) => (
                 <li key={it.id} className={`${it.packed ? 'is-packed' : ''}${it.skipped ? ' is-skipped' : ''}`}>
@@ -1074,7 +1077,7 @@ export default function Kiosk() {
             {supplyScan && <div className="kio-scan__cam kio-supply-cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void packByScan(code, todaySupplies.data?.day, forAcademy).then(() => void todaySupplies.refetch()); }} /></div>}
             {scanMsg && supplyScan && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
-              <button className="kio-pop__btn" disabled={!academySupplyResolved} onClick={() => { setSupplyScan(false); setLeaveAsked(leaveKey); }}>{academySupplyResolved ? '준비물 확인 완료' : `남은 준비물 ${Math.max(0, academyBookTotal - academyBookPacked)}권`}</button>
+              <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setGoAsked(leaveKey); }}>{forAcademy.length && !academySupplyResolved ? `확인 · 미챙김 ${Math.max(0, academyBookTotal - academyBookPacked)}권` : '확인'}</button>
             </div>
           </div>
         </div>
