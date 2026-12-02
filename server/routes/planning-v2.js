@@ -6,8 +6,8 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 
 const router = Router();
-const taskStatuses = ['todo','in_progress','completed','postponed','cancelled','skipped'];
-const homeworkStatuses = ['draft','assigned','in_progress','completed','cancelled','no_homework'];
+const taskStatuses = /** @type {['todo','in_progress','completed','postponed','cancelled','skipped']} */ (['todo','in_progress','completed','postponed','cancelled','skipped']);
+const homeworkStatuses = /** @type {['draft','assigned','in_progress','completed','cancelled','no_homework']} */ (['draft','assigned','in_progress','completed','cancelled','no_homework']);
 const taskSchema = z.object({
  title:zTitle(220,'할 일'),description:zText(5000).default(''),status:z.enum(taskStatuses).default('todo'),
  priority:z.enum(['low','normal','high']).default('normal'),planned_date:z.union([zDate,z.null()]).default(null),
