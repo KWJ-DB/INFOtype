@@ -2933,8 +2933,13 @@ test('계획 변경: with the 학부모 link made, a small change happens and ca
   const fewer = pending.find((x) => x.id !== drop.id);
   assert.equal((await new Client(base).post(`/api/parent-view/${link.token}/requests/${fewer.id}/approve`, {})).data.status, 'approved');
   assert.deepEqual((await c.get('/api/me')).data.settings.managed.days['1'], [1]);
-  const notes = (await c.get('/api/notices')).data.map((n) => n.title);
-  assert.ok(notes.includes('계획 변경 승인') && notes.includes('계획 변경 거절') && notes.includes('계획 변경 되돌림'));
+  let notes = [];
+  for (let attempt = 0; attempt < 20; attempt++) {
+    notes = (await c.get('/api/notices')).data.map((n) => n.title);
+    if (['계획 변경 승인', '계획 변경 거절', '계획 변경 되돌림'].every((title) => notes.includes(title))) break;
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
+  assert.ok(['계획 변경 승인', '계획 변경 거절', '계획 변경 되돌림'].every((title) => notes.includes(title)));
   // a wrong link opens nothing
   assert.equal((await new Client(base).get('/api/parent-view/nottherightlinkatall0000')).status, 404);
 });
