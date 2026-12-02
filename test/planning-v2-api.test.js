@@ -313,3 +313,20 @@ test('legacy QR homework tasks stay synchronized with Planning V2', async () => 
   const third = await c.get('/api/planning-v2/overview?from=' + date + '&to=' + date);
   assert.equal(third.data.tasks.find(x => x.id === legacy.data.id).status, 'cancelled');
 });
+
+test('legacy recurring academy events are materialized as busy V2 occurrences', async () => {
+  const c = new Client(base);
+  await c.login();
+  const date = addDays(todayKST(), 3);
+  const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
+  const legacy = await c.post('/api/recurring-events', {
+    title: '기존 영어 학원', weekday, start_time: '18:00', end_time: '19:00', category: '학원',
+  });
+  assert.equal(legacy.status, 201);
+
+  const expanded = await c.post('/api/planning-v2/schedule/expand', { from: date, to: date });
+  assert.equal(expanded.status, 200);
+  assert.ok(expanded.data.legacyBusy >= 1);
+  const overview = await c.get('/api/planning-v2/overview?from=' + date + '&to=' + date);
+  assert.ok(overview.data.occurrences.some(x => x.title === '기존 영어 학원' && x.category === 'academy'));
+});
