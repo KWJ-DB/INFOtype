@@ -32,16 +32,18 @@ export function StudyTimerBar() {
   const watch = useStudyWatch(Boolean(t) && !watchOff(), { onPause: pauseStudyTimer, isPaused: () => Boolean(getStudyTimer()?.pausedAt) });
   if (!t) return null;
   const ms = activeMs(t, now);
+  useEffect(() => { void post('/api/study/live/pause', { paused: Boolean(t?.pausedAt) }).catch(() => undefined); }, [t?.pausedAt]);
   const stop = async () => {
     const end = Date.now();
     const spent = activeMs(getStudyTimer() ?? t, end);
-    if (spent < 60_000) { setStudyTimer(null); run(async () => true, '1분이 안 돼서 기록하지 않았어요.'); return; }
+    if (spent < 60_000) { setStudyTimer(null); void post('/api/study/live/end', {}).catch(() => undefined); run(async () => true, '1분이 안 돼서 기록하지 않았어요.'); return; }
     const me = await confirmMe();
     if (!me.ok) { void run(async () => { throw new Error(me.reason); }); return; }
     // only the time actually studied is recorded (pauses are left out)
     const ok = await run(() => post('/api/study/sessions', { subject: t.subject, task_id: t.taskId, started_at: new Date(end - spent).toISOString(), ended_at: new Date(end).toISOString(), mode: 'stopwatch', focus: watch.report() ?? undefined }), `${durationLabel(Math.round(spent / 60000))} 기록했어요.`);
     if (ok) {
       setStudyTimer(null);
+      void post('/api/study/live/end', {}).catch(() => undefined);
       // handed in as a scan would: the to-do is done and every device shows it
       if (t.taskId) await patch(`/api/tasks/${t.taskId}`, { completed: true }).catch(() => undefined);
       publishAnimation(t.title || t.subject || '공부', t.taskId ? 'done' : 'submit');
@@ -81,6 +83,7 @@ export function startStudy(subject: string, title = '', taskId: string | null = 
     return;
   }
   setStudyTimer({ start: Date.now(), subject, title: title || subject, taskId });
+  void post('/api/study/live/start', { subject, title: title || subject, task_id: taskId }).catch(() => undefined);
 }
 
 export function StartStudyDialog({ onClose }: { onClose: () => void }) {
