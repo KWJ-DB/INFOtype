@@ -60,7 +60,7 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   const linkedTaskHeaders = { 'Idempotency-Key': 'homework-item-task:' + homework.data.items[0].id };
   const linkedTask = await c.request('POST', '/api/planning-v2/tasks', linkedTaskPayload, linkedTaskHeaders);
   const linkedTaskRetry = await c.request('POST', '/api/planning-v2/tasks', linkedTaskPayload, linkedTaskHeaders);
-  assert.equal(linkedTask.status, 201);
+  assert.equal(linkedTask.status, 200, 'the homework item already created its one task row');
   assert.equal(linkedTask.data.homework_item_id, homework.data.items[0].id);
   assert.equal(linkedTaskRetry.data.id, linkedTask.data.id);
   assert.equal(homework.data.items[0].ranges.length, 3);
