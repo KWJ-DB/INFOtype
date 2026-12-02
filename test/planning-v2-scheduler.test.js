@@ -1,8 +1,24 @@
 // @ts-check
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignPlanningTasks, homeworkWindow } from '../server/lib/planning-v2-scheduler.js';
+import { academyBeforeClassPlan, assignPlanningTasks, homeworkWindow } from '../server/lib/planning-v2-scheduler.js';
 const fromEnd = start => { const [h,m]=start.split(':').map(Number); const n=h*60+m+50; return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'); };
+
+test('pre-academy breaks over 15 minutes use Green Square', () => {
+  const plan=academyBeforeClassPlan('2026-12-03','14:30','14:00');
+  assert.equal(plan.breakMinutes,30);
+  assert.equal(plan.location,'green_square');
+  assert.equal(plan.departureTime,'14:30');
+});
+
+test('pre-academy breaks of exactly 15 minutes or less mean immediate academy travel', () => {
+  const exact=academyBeforeClassPlan('2026-12-03','14:30','14:15');
+  const short=academyBeforeClassPlan('2026-12-03','14:30','14:20');
+  assert.equal(exact.breakMinutes,15);
+  assert.equal(exact.location,'academy_travel');
+  assert.equal(short.breakMinutes,10);
+  assert.equal(short.location,'academy_travel');
+});
 
 test('homework can only be placed from the day after input through the day before academy', () => {
   assert.deepEqual(homeworkWindow('2026-12-02','2026-12-06'), {
