@@ -62,7 +62,8 @@ const taskRecurrenceSchema=z.object({
  duration_minutes:zInt(1,1440).default(30),priority:z.enum(['low','normal','high']).default('normal'),
  source:z.enum(['manual','import','system']).default('manual'),source_ref:zText(180).default('')
 }).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
-\nconst ruleSchema=z.object({
+
+const ruleSchema=z.object({
  title:zTitle(220,'일정 이름'),category:z.enum(['school','academy','personal','travel','exam','other']).default('personal'),
  timezone:z.string().default('Asia/Seoul'),recurrence:z.record(z.string(),z.unknown()).default({}),
  starts_on:z.union([zDate,z.null()]).default(null),ends_on:z.union([zDate,z.null()]).default(null),
@@ -171,7 +172,8 @@ router.post('/task-recurrence-rules',async(req,res)=>{
   [id,uid,b.title,b.description,b.weekdays,JSON.stringify(b.recurrence),b.starts_on,b.ends_on,b.start_time,b.duration_minutes,b.priority,b.source,b.source_ref]);
  res.status(201).json(row);
 });
-\nrouter.post('/schedule/rules',async(req,res)=>{
+
+router.post('/schedule/rules',async(req,res)=>{
  const b=parse(ruleSchema,req.body),uid=req.session.userId,id=uuid();
  const row=await one('INSERT INTO schedule_rules_v2(id,user_id,title,category,timezone,recurrence,starts_on,ends_on,start_time,end_time,all_day,location,color,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',
  [id,uid,b.title,b.category,b.timezone,JSON.stringify(b.recurrence),b.starts_on,b.ends_on,b.start_time,b.end_time,b.all_day,b.location,b.color,b.source,b.source_ref]);
