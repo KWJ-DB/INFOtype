@@ -71,7 +71,7 @@ function TodayList() {
       {Boolean(day.data?.unassignedTasks?.length) && <section className="panel">
         <div className="panel-head"><h2>배정 대기</h2></div>
         <ul className="sa-list">{day.data!.unassignedTasks!.map(task=><li className="sa-item" key={task.id}>
-          <span className="sa-title">{task.title}</span><span className="sa-check is-miss"><small>미배정 · {task.duration_minutes}분</small></span>
+          <span className="sa-title">{task.title}</span><span className="sa-check is-miss"><small>{task.duration_minutes}분</small></span>
         </li>)}</ul>
       </section>}
       <section className="panel">
@@ -87,7 +87,7 @@ function TodayList() {
                 <span className="sa-time num">{hm(b.start!)}<small>{hm(b.end!)}</small></span>
                 <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title}</span>
                 {b.kind === 'task' && (
-                  <span className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : past ? '못 함' : '아직'}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}<small>{b.completed ? '완료' : past ? '미완료' : '예정'}</small></span>
+                  <span className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : past ? '못 함' : undefined}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : b.completed ? <Check size={18} strokeWidth={3} /> : null}</span>
                 )}
               </li>
             );
