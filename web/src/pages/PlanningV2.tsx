@@ -71,11 +71,15 @@ export default function PlanningV2() {
   const scheduleEvents = useMemo(() => {
     const current = data?.occurrences ?? [];
     const keys = new Set(current.map(x => [x.local_date, x.title, (x.start_time ?? '').slice(0,5)].join('|')));
-    const legacy = (data?.legacyDays ?? []).flatMap(day => day.blocks
+    const legacyTimed = (data?.legacyDays ?? []).flatMap(day => day.blocks
       .filter(block => !block.cancelled && block.start != null && block.end != null && block.kind !== 'task')
-      .map(block => ({ id: block.id + ':' + day.date, title: block.title, category: block.kind === 'lesson' ? 'school' : block.category === '학원' || block.kind === 'recurring' ? 'academy' : 'other',
-        local_date: day.date, start_time: hm(block.start!), end_time: hm(block.end!), all_day: false, status: 'scheduled' })))
-      .filter(x => !keys.has([x.local_date, x.title, x.start_time].join('|')));
+      .map(block => ({ id: block.id + ':' + day.date, title: block.title, category: block.kind === 'lesson' ? 'school' : block.category === '학원' ? 'academy' : block.category === '학교' ? 'school' : block.category === '시험' ? 'exam' : 'other',
+        local_date: day.date, start_time: hm(block.start!), end_time: hm(block.end!), all_day: false, status: 'scheduled' })));
+    const legacyAllDay = (data?.legacyDays ?? []).flatMap(day => (day.allDay ?? [])
+      .filter(item => item.kind !== 'task')
+      .map((item,index) => ({ id: 'allday:' + day.date + ':' + index, title: item.title, category: item.category === '학원' ? 'academy' : item.category === '학교' ? 'school' : 'other',
+        local_date: day.date, start_time: null, end_time: null, all_day: true, status: 'scheduled' })));
+    const legacy = [...legacyTimed, ...legacyAllDay].filter(x => !keys.has([x.local_date, x.title, x.start_time ?? ''].join('|')));
     return [...current.filter(x => x.status !== 'cancelled'), ...legacy]
       .sort((a,b) => a.local_date.localeCompare(b.local_date) || (a.start_time ?? '').localeCompare(b.start_time ?? ''));
   }, [data]);
