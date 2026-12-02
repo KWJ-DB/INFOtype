@@ -362,13 +362,16 @@ router.patch('/routines/:id', async (req, res) => {
     [req.params.id, userId, b.title?.trim() || null, b.duration_minutes ?? null, b.start_time !== undefined, b.start_time ?? null, b.start_times ? JSON.stringify(b.start_times) : null, b.day_minutes ? JSON.stringify(b.day_minutes) : null]);
     if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
     const { routineMinutes, routineStart } = await import('../lib/routines.js');
+    const effectiveRoutine = { ...r, duration_minutes: b.duration_minutes ?? r.duration_minutes };
     const open = await many(`SELECT id, due_date::text AS d, material_id, routine_item FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND due_date >= $3::date`, [userId, r.id, today]);
     const perDay = new Map();
     for (const t of open) perDay.set(t.d, (perDay.get(t.d) ?? 0) + 1);
     for (const t of open) {
       const wd = new Date(`${t.d}T12:00:00Z`).getUTCDay();
+      const itemMinutes = Number((r.items ?? []).find((/** @type {any} */ x) => x.id === t.routine_item)?.minutes);
+      const duration = t.routine_item ? (itemMinutes || routineMinutes(effectiveRoutine, wd)) : routineMinutes(effectiveRoutine, wd, t.material_id ?? undefined);
       await exec(`UPDATE tasks SET duration_minutes=$2, start_time=$3, fixed=($3::text IS NOT NULL), title=CASE WHEN $4::text IS NULL THEN title ELSE regexp_replace(title, '^[^·]*', $4 || ' ') END, updated_at=now() WHERE id=$1`,
-        [t.id, t.routine_item ? (Number((r.items ?? []).find((/** @type {any} */ x) => x.id === t.routine_item)?.minutes) || routineMinutes(r, wd)) : routineMinutes(r, wd, t.material_id ?? undefined), perDay.get(t.d) > 1 ? null : routineStart(r, wd), b.title?.trim() && b.title.trim() !== '' ? b.title.trim() : null]);
+        [t.id, duration, perDay.get(t.d) > 1 ? null : routineStart(effectiveRoutine, wd), b.title?.trim() && b.title.trim() !== '' ? b.title.trim() : null]);
     }
     if (!b.book_minutes && b.material_ids === undefined && b.material_id === undefined && !b.after_routine_ids) return res.json(r);
   }
