@@ -19,13 +19,15 @@ async function runDailyMaintenance() {
     const batch = users.slice(i, i + 4);
     await Promise.all(batch.map(async ({ user_id: userId }) => {
       try {
-        const [{ settleBag }, { backfillExamTime }] = await Promise.all([
+        const [{ settleBag }, { backfillExamTime }, { ensureMaterialTasks }] = await Promise.all([
           import('../routes/daily.js'),
           import('../routes/mock-exams.js'),
+          import('../routes/materials.js'),
         ]);
         await Promise.all([
           settleBag(userId),
           backfillExamTime(userId, today),
+          ensureMaterialTasks(userId),
         ]);
       } catch (error) {
         logger.warn({ userId, err: error instanceof Error ? error.message : String(error) }, 'daily planning maintenance failed');
