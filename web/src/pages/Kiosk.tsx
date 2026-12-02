@@ -9,7 +9,7 @@ import { useAskPermissions } from '../lib/askPermissions';
 import { addDays, nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { useAction } from '../components/ui';
-const Scanner = lazy(() => import('./Materials').then((m) => ({ default: m.Scanner })));
+const ScanStudy = lazy(() => import('./ScanStudy'));
 import { detectFace, loadPresenceFaceModel, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
 import type { Active, Material } from './Materials';
 import { useSession } from '../lib/session';
@@ -232,18 +232,6 @@ export default function Kiosk() {
   // a book's sitting (scanned with the front camera), the same as anywhere on the site
   const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 2_000, refetchIntervalInBackground: true });
   const [scanning, setScanning] = useState(false);
-  const [scanMsg, setScanMsg] = useState('');
-  const [scanKey, setScanKey] = useState(0);
-  async function scanned(code: string) {
-    try {
-      const item = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`);
-      if (await run(() => post(`/api/materials/${item.id}/start`, { use_time_limit: Boolean(item.time_limit_minutes) }))) {
-        if (sit.data) await post('/api/kiosk/sitting/end', {}).catch(() => undefined);
-        setScanning(false); setPop(null); setScanMsg('');
-        void active.refetch(); void sit.refetch();
-      } else setScanKey((k) => k + 1);
-    } catch (e) { setScanMsg((e as Error).message || '등록된 책이 아니에요.'); setScanKey((k) => k + 1); }
-  }
   // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
   const [picking, setPicking] = useState(false);
   const books = useQuery({
@@ -1017,8 +1005,11 @@ export default function Kiosk() {
       {scanning && (
         <div className="kio-pop kio-scan" role="dialog" aria-modal="true" aria-label="책 스캔">
           <div className="kio-scan__card">
-            <div className="kio-scan__cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void scanned(code); }} /></div>
-            {scanMsg && <p className="kio-scan__msg">{scanMsg}</p>}
+            <div className="kio-scan__cam">
+              <Suspense fallback={<p className="kio-scan__msg">스캐너를 준비하고 있어요…</p>}>
+                <ScanStudy bare />
+              </Suspense>
+            </div>
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setScanning(false)}>닫기</button>
               <button className="kio-pop__btn" onClick={() => { setScanning(false); setPicking(true); }}>선택</button>
