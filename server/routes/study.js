@@ -61,6 +61,34 @@ export async function recordStudySession(/** @type {string} */ userId, /** @type
   return row;
 }
 
+/** Live stopwatch state shared with the parent and student apps. */
+router.post('/study/live/start', async (req, res) => {
+  const b = parse(z.object({ subject: zText(40).default(''), title: zText(120).default(''), task_id: zUuidOrNull.default(null) }), req.body ?? {});
+  if (b.task_id && !(await one('SELECT 1 FROM tasks WHERE id=$1 AND user_id=$2', [b.task_id, req.session.userId]))) throw badRequest('할 일을 찾을 수 없어요.');
+  const row = await one(`INSERT INTO open_sittings(user_id,task_id,subject,title,started_at,until,paused_at,paused_seconds)
+    VALUES($1,$2,$3,$4,now(),NULL,NULL,0)
+    ON CONFLICT(user_id) DO UPDATE SET task_id=EXCLUDED.task_id,subject=EXCLUDED.subject,title=EXCLUDED.title,started_at=now(),until=NULL,paused_at=NULL,paused_seconds=0
+    RETURNING started_at`, [req.session.userId,b.task_id,b.subject,b.title]);
+  emit(req.session.userId, { type: 'study-live', active: true });
+  res.status(201).json({ ok: true, started_at: row.started_at });
+});
+router.post('/study/live/pause', async (req, res) => {
+  const b = parse(z.object({ paused: z.boolean() }), req.body ?? {});
+  const row = await one(`UPDATE open_sittings SET
+      paused_seconds = CASE WHEN $2 AND paused_at IS NULL THEN paused_seconds
+        WHEN NOT $2 AND paused_at IS NOT NULL THEN paused_seconds + GREATEST(0,EXTRACT(EPOCH FROM now()-paused_at))::int
+        ELSE paused_seconds END,
+      paused_at = CASE WHEN $2 THEN COALESCE(paused_at,now()) ELSE NULL END
+    WHERE user_id=$1 RETURNING paused_at,paused_seconds`, [req.session.userId,b.paused]);
+  emit(req.session.userId, { type: 'study-live', active: Boolean(row), paused: b.paused });
+  res.json({ ok: Boolean(row), paused_at: row?.paused_at ?? null, paused_seconds: row?.paused_seconds ?? 0 });
+});
+router.post('/study/live/end', async (req, res) => {
+  await exec('DELETE FROM open_sittings WHERE user_id=$1', [req.session.userId]);
+  emit(req.session.userId, { type: 'study-live', active: false });
+  res.json({ ok: true });
+});
+
 router.get('/study/sessions', async (req, res) => {
   const to = isValidDate(req.query.to) ? String(req.query.to) : todayKST(await resetHourOf(req.session.userId));
   const from = isValidDate(req.query.from) ? String(req.query.from) : addDays(to, -6);
