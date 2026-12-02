@@ -45,7 +45,8 @@ const idle = () => {
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return false;
   return !document.querySelector('[role="dialog"], .dialog, .scan-burst, .focus-mode');
 };
-window.setInterval(() => { if (idle()) void queryClient.invalidateQueries({ type: 'active' }); }, 120_000);
+// Refresh active screens less aggressively; saves and live events still invalidate immediately.
+window.setInterval(() => { if (idle()) void queryClient.invalidateQueries({ type: 'active' }); }, 300_000);
 const myBuild = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? '';
 window.setInterval(async () => {
   if (!myBuild || !idle()) return;
