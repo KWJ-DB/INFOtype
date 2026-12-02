@@ -59,7 +59,7 @@ test('planning V2 records completed study-session facts for adaptation', () => {
 
 test('kiosk active sitting table exists without changing kiosk seat records', () => {
   assert.match(kioskSql, /CREATE TABLE IF NOT EXISTS public\.open_sittings/i);
-  assert.match(kioskSql, /REFERENCES public\\.users\\(id\\) ON DELETE CASCADE/i);
-  assert.match(kioskSql, /REFERENCES public\\.tasks\\(id\\) ON DELETE SET NULL/i);
-  assert.doesNotMatch(kioskSql, /\\b(DROP|TRUNCATE)\\s+(TABLE|SCHEMA|DATABASE)\\b/i);
+  assert.match(kioskSql, /REFERENCES public\.users\(id\) ON DELETE CASCADE/i);
+  assert.match(kioskSql, /REFERENCES public\.tasks\(id\) ON DELETE SET NULL/i);
+  assert.doesNotMatch(kioskSql, /\b(DROP|TRUNCATE)\s+(TABLE|SCHEMA|DATABASE)\b/i);
 });
