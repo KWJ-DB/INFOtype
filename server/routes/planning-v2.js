@@ -607,7 +607,7 @@ router.post('/assignment/apply',async(req,res)=>{
   const existing=await one(`SELECT id FROM tasks WHERE user_id=$1 AND due_date=$2::date AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT dropped LIMIT 1`,[uid,prepDate]);
   if(existing) await exec(`UPDATE tasks SET description=$3,updated_at=now() WHERE id=$1 AND user_id=$2 AND NOT completed`,[existing.id,uid,description]);
   else await exec(`INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,completed,all_day,fixed,created_at,updated_at)
-    VALUES($1,$2,'내일 그린스퀘어 공부 준비', $3,$4,NULL,5,'준비물','high',false,false,false,now(),now())`,[uuid(),uid,description,prepDate]);
+    VALUES($1,$2,'내일 그린스퀘어 공부 준비', $3,$4,'23:50',5,'준비물','high',false,false,true,now(),now())`,[uuid(),uid,description,prepDate]);
  }
  const applied=[];
  await tx(async client=>{
