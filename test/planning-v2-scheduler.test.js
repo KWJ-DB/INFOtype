@@ -36,7 +36,7 @@ test('listening, mae3bi and vocabulary reserve their fixed slots before flexible
   ],{from:'2026-12-03',to:'2026-12-03'});
   const at=id=>result.placements.find(x=>x.taskId===id);
   assert.equal(at('listen').start,'08:30');
-  assert.equal(at('mae3bi').start,'22:00');
+  assert.equal(at('mae3bi').start,'21:00');
   assert.equal(at('vocab').start,'23:00');
   assert.notEqual(at('normal').start,'22:00');
   assert.notEqual(at('normal').start,'23:00');
@@ -118,4 +118,33 @@ test('default schedule has 13 periods and reserves the last two fixed study slot
   ],{from:'2026-12-03',to:'2026-12-03'});
   assert.equal(result.placements.find(x=>x.taskId==='mae3bi').start,'21:00');
   assert.equal(result.placements.find(x=>x.taskId==='vocab').start,'23:00');
+});
+
+
+test('mae3bi and vocabulary stay paired on the same date when one day has a fixed-slot conflict', () => {
+  const result=assignPlanningTasks([
+    {id:'mae3bi',kind:'매3비',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-05'},
+    {id:'vocab',kind:'단어',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-05'},
+  ],{
+    from:'2026-12-03',to:'2026-12-04',
+    busy:{'2026-12-03':[{start:'21:00',end:'21:50',title:'학원'}]},
+  });
+  const mae=result.placements.find(x=>x.taskId==='mae3bi');
+  const vocab=result.placements.find(x=>x.taskId==='vocab');
+  assert.equal(mae.date,'2026-12-04');
+  assert.equal(vocab.date,'2026-12-04');
+  assert.equal(mae.start,'21:00');
+  assert.equal(vocab.start,'23:00');
+});
+
+test('mae3bi is not placed separately when vocabulary cannot share the same day', () => {
+  const result=assignPlanningTasks([
+    {id:'mae3bi',kind:'매3비',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+    {id:'vocab',kind:'단어',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{
+    from:'2026-12-03',to:'2026-12-03',
+    busy:{'2026-12-03':[{start:'21:00',end:'21:50',title:'학원'}]},
+  });
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,2);
 });
