@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS public.schedule_occurrences_v2 (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(user_id, occurrence_key),
-  CHECK (all_day OR (start_time IS NOT NULL AND end_time IS NOT NULL AND end_time > start_time))
+  CHECK (all_day OR ((start_time IS NOT NULL AND end_time IS NOT NULL AND end_time > start_time) IS TRUE))
 );
 CREATE INDEX IF NOT EXISTS schedule_occurrences_v2_user_date_idx
   ON public.schedule_occurrences_v2(user_id, local_date, start_time);
