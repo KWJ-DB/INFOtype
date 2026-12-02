@@ -8,7 +8,6 @@ import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
 import { ensureRoutineTasks, setRoutineBooks } from '../lib/routines.js';
-import { ensureMaterialTasks } from './materials.js';
 import { nextOccurrence } from '../lib/study.js';
 import { busyForRange, clearBusy } from './schedule.js';
 import { withDefaults } from './me.js';
@@ -81,8 +80,21 @@ router.get('/', async (req, res) => {
   // a new day: yesterday's leftovers get their X and move to today first (before today's tasks are made)
   const { rollOver } = await import('../lib/watch.js');
   await rollOver(req.session.userId).catch(() => 0);
-  await ensureRoutineTasks(req.session.userId).catch(() => 0);
-  await ensureMaterialTasks(req.session.userId).catch(() => 0);
+  // Keep existing book/task associations current without generating daily material tasks here.
+  const { linkExistingTasks } = await import('./materials.js');
+  await linkExistingTasks(req.session.userId).catch(() => 0);
+  // A filled book-range task supersedes the bare placeholder for the same routine/book.
+  // Preserve the old placeholder as dropped history.
+  await exec(`UPDATE tasks bare SET dropped=true, updated_at=now()
+    WHERE bare.user_id=$1 AND bare.routine_id IS NOT NULL AND bare.material_id IS NOT NULL
+      AND bare.material_page_to IS NULL AND NOT bare.completed AND NOT bare.dropped
+      AND EXISTS (
+        SELECT 1 FROM tasks filled
+         WHERE filled.user_id=bare.user_id AND filled.routine_id=bare.routine_id
+           AND filled.material_id=bare.material_id AND filled.material_page_to IS NOT NULL
+           AND filled.due_date >= bare.due_date AND NOT filled.dropped
+           AND left(filled.title, length(bare.title)) = bare.title
+      )`, [req.session.userId]);
   const from = isValidDate(req.query.from) ? String(req.query.from) : null;
   const to = isValidDate(req.query.to) ? String(req.query.to) : null;
   const params = [req.session.userId];

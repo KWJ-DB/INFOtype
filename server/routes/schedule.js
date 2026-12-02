@@ -183,28 +183,29 @@ router.post('/weekly-schedule', async (req, res) => {
   const b = parse(changeSchema, req.body);
   const duplicate = await one(`SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date=$2 AND title=$3 AND category=$4 AND start_time=$5 AND end_time=$6 AND location=$7 LIMIT 1`, [req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location]);
   if (duplicate) return res.json(duplicate);
-  res.status(201).json(
-    await one(
-      `INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time,location,created_at,updated_at)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),now()) RETURNING *`,
-      [uuid(), req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location],
-    ),
+  const row = await one(
+    `INSERT INTO weekly_schedule_entries(id,user_id,date,title,category,start_time,end_time,location,created_at,updated_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),now()) RETURNING *`,
+    [uuid(), req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location],
   );
+  await (await import('../lib/routines.js')).ensureRoutineTasks(req.session.userId).catch(() => 0);
+  res.status(201).json(row);
 });
 router.patch('/weekly-schedule/:id', async (req, res) => {
   const old = await one('SELECT * FROM weekly_schedule_entries WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
   if (!old) throw notFound('일정을 찾을 수 없어요.');
   const b = parse(changeSchema, { ...old, ...req.body });
-  res.json(
-    await one(
-      `UPDATE weekly_schedule_entries SET date=$3,title=$4,category=$5,start_time=$6,end_time=$7,location=$8,updated_at=now()
-       WHERE id=$1 AND user_id=$2 RETURNING *`,
-      [old.id, req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location],
-    ),
+  const row = await one(
+    `UPDATE weekly_schedule_entries SET date=$3,title=$4,category=$5,start_time=$6,end_time=$7,location=$8,updated_at=now()
+     WHERE id=$1 AND user_id=$2 RETURNING *`,
+    [old.id, req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location],
   );
+  await (await import('../lib/routines.js')).ensureRoutineTasks(req.session.userId).catch(() => 0);
+  res.json(row);
 });
 router.delete('/weekly-schedule/:id', async (req, res) => {
   if (!(await exec('DELETE FROM weekly_schedule_entries WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]))) throw notFound();
+  await (await import('../lib/routines.js')).ensureRoutineTasks(req.session.userId).catch(() => 0);
   res.json({ ok: true });
 });
 

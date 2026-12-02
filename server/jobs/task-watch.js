@@ -6,7 +6,9 @@ import { logger } from '../lib/logger.js';
 
 /** Users who plan with tasks (anyone with a task in the last two weeks). */
 async function users() {
-  return (await many(`SELECT DISTINCT user_id FROM tasks WHERE due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date - 14`)).map((r) => r.user_id);
+  return (await many(`SELECT user_id FROM tasks WHERE due_date >= (now() AT TIME ZONE 'Asia/Seoul')::date - 14
+    UNION SELECT user_id FROM task_routines
+    UNION SELECT user_id FROM materials WHERE target_date IS NOT NULL AND status <> 'done'`)).map((r) => r.user_id);
 }
 
 /** 관리형: planned times checked (X kept), starts announced, the day's leftovers moved on — every 5 minutes. */
