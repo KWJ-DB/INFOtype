@@ -57,3 +57,16 @@ test('adaptive focus changes only flexible placement, never fixed placement', ()
   assert.equal(result.placements.find(x=>x.taskId==='flex').start,'10:00');
   assert.equal(result.placements.find(x=>x.taskId==='vocab').start,'23:00');
 });
+
+
+test('long tasks may continue through the ten-minute break when needed', () => {
+  const result=assignPlanningTasks([
+    {id:'long',kind:'normal',inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:70},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements[0].start,'09:00');
+  assert.equal(result.placements[0].end,'10:10');
+  const blocked=assignPlanningTasks([
+    {id:'long',kind:'normal',inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:70},
+  ],{from:'2026-12-03',to:'2026-12-03',allowBreakContinuation:false});
+  assert.equal(blocked.placements.length,0);
+});
