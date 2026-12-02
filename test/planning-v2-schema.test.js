@@ -8,6 +8,7 @@ const sql = fs.readFileSync(migrationPath, 'utf8');
 const recurrenceSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '119_homework_task_recurrence_v2.sql'), 'utf8');
 const linksSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '120_homework_material_links_v2.sql'), 'utf8');
 const rangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '122_homework_multi_ranges_v2.sql'), 'utf8');
+const recurringRangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '123_homework_rule_ranges.sql'), 'utf8');
 const kioskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '121_kiosk_open_sittings.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
@@ -69,4 +70,10 @@ test('homework items support multiple ranges, non-contiguous questions and custo
   assert.match(rangesSql, /ADD COLUMN IF NOT EXISTS ranges jsonb/i);
   assert.match(rangesSql, /jsonb_typeof\(ranges\) = 'array'/i);
   assert.match(rangesSql, /USING gin\(ranges jsonb_path_ops\)/i);
+});
+
+
+test('recurring homework items also preserve multiple mixed-unit ranges', () => {
+  assert.match(recurringRangesSql, /ALTER TABLE public\\.homework_rule_items_v2/i);
+  assert.match(recurringRangesSql, /ADD COLUMN IF NOT EXISTS ranges jsonb/i);
 });
