@@ -130,6 +130,7 @@ router.post('/homework',async(req,res)=>{
  if(b.source==='scan'&&!key)throw badRequest('스캔 숙제는 중복 등록 방지 키가 필요해요.');
  const materialIds=[...new Set([b.material_id,...b.items.map(x=>x.material_id)].filter(Boolean))];
  if(materialIds.length){ const ownedMaterials=await many('SELECT id FROM materials WHERE id=ANY($1::uuid[]) AND user_id=$2',[materialIds,uid]); if(ownedMaterials.length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.'); }
+ if(b.academy_occurrence_id&&!(await one('SELECT id FROM schedule_occurrences_v2 WHERE id=$1 AND user_id=$2',[b.academy_occurrence_id,uid])))throw badRequest('연결할 학원 수업을 찾을 수 없어요.');
  const result=await tx(async c=>{
   if(key){
    await lockIdempotency(c,uid,key);
