@@ -38,10 +38,10 @@ function normalizeKind(value) {
  */
 export function assignPlanningTasks(tasks, options) {
   const from=options.from,to=options.to;
-  // Study-café focus cycles run every hour from 09:00 through 23:00:
-  // 50 minutes focused work followed by a 10-minute break (15 cycles total).
-  const defaultPeriodStarts=['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00','22:00','23:00'];
-  const periodCount=Math.max(1,Math.min(15,options.periodCount??15));
+  // The current planner contract has 13 numbered study periods. The actual
+  // café clock intervals remain explicit and can be reconfigured separately.
+  const defaultPeriodStarts=['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','21:00','23:00'];
+  const periodCount=Math.max(1,Math.min(13,options.periodCount??13));
   const defaultPeriods=defaultPeriodStarts.slice(0,periodCount).map(start=>({start:minutes(start),end:minutes(start)+FOCUS_MINUTES,label:''}));
   const periods=(options.periods?.length?options.periods.map(p=>({start:minutes(p.start),end:minutes(p.focusEnd??p.end??fromMinutes(minutes(p.start)+FOCUS_MINUTES)),label:p.label??''})):defaultPeriods);
   const periodStarts=periods.map(p=>p.start);
