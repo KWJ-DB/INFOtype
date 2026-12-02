@@ -510,7 +510,8 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
   const toast = useToast();
   const qc = useQueryClient();
   const [now, setNow] = useState(Date.now());
-  const round = active.progress_unit === 'round';
+  // Progress is page-based by default. Only explicitly round-based materials use 회차 at hand-in.
+  const round = ['round', '회', '회차'].includes(String(active.progress_unit ?? '').trim().toLowerCase());
   // Empty until typed: the field shows where the sitting started as a hint, never a stray 0.
   const [pageText, setPageText] = useState('');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
