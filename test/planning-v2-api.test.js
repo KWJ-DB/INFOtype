@@ -35,8 +35,14 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(changed.data.status, 'completed');
   assert.ok(changed.data.completed_at);
 
+  const academyOccurrence = await c.post('/api/planning-v2/schedule/occurrences', {
+    occurrence_key: 'homework-academy:' + date, title: '손샘', category: 'academy', local_date: date,
+    start_time: '17:00', end_time: '18:30',
+  });
+  assert.equal(academyOccurrence.status, 201);
   const homework = await c.post('/api/planning-v2/homework', {
-    title: '전국연합 영어', assigned_on: todayKST(), due_on: date,
+    title: '전국연합 영어', academy_occurrence_id: academyOccurrence.data.id,
+    assigned_on: todayKST(), due_on: addDays(date, -1),
     items: [{ title: '1회', range_kind: 'pages', range_from: '81', range_to: '90' },
       { title: '2회', range_kind: 'pages', range_from: '91', range_to: '100' }],
   });
@@ -102,8 +108,14 @@ test('Planning V2 rejects cross-user task changes and invalid time ranges', asyn
 test('Planning V2 scan homework and generated tasks are idempotent on retries', async () => {
   const c = new Client(base);
   await c.login();
+  const academyDate = addDays(todayKST(), 4);
+  const academy = await c.post('/api/planning-v2/schedule/occurrences', {
+    occurrence_key: 'scan-academy:' + academyDate, title: '영어 학원', category: 'academy',
+    local_date: academyDate, start_time: '17:00', end_time: '18:00',
+  });
   const payload = {
-    title: 'QR 숙제 등록', source: 'scan', assigned_on: todayKST(),
+    title: 'QR 숙제 등록', source: 'scan', academy_occurrence_id: academy.data.id,
+    assigned_on: todayKST(), due_on: addDays(academyDate, -1),
     items: [{ title: '교재', range_kind: 'pages', range_from: '20', range_to: '30' }],
   };
   const headers = { 'Idempotency-Key': 'scan-session:material-001:2026-12-02' };
@@ -152,4 +164,25 @@ test('direct-origin CORS allows the idempotency header used by scanner retries',
   });
   assert.equal(preflight.status, 204);
   assert.match(preflight.headers.get('access-control-allow-headers') || '', /Idempotency-Key/i);
+});
+
+
+test('assigned homework requires an academy link and cannot be due on the academy day', async () => {
+  const c = new Client(base);
+  await c.login();
+  const missingLink = await c.post('/api/planning-v2/homework', {
+    title: '연결 없는 숙제', assigned_on: todayKST(), items: [],
+  });
+  assert.equal(missingLink.status, 400);
+
+  const academyDate = addDays(todayKST(), 3);
+  const academy = await c.post('/api/planning-v2/schedule/occurrences', {
+    occurrence_key: 'deadline-academy:' + academyDate, title: '수학 학원', category: 'academy',
+    local_date: academyDate, start_time: '18:00', end_time: '19:00',
+  });
+  const invalidDeadline = await c.post('/api/planning-v2/homework', {
+    title: '마감 오류', academy_occurrence_id: academy.data.id,
+    assigned_on: todayKST(), due_on: academyDate,
+  });
+  assert.equal(invalidDeadline.status, 400);
 });
