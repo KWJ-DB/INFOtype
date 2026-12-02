@@ -6,6 +6,7 @@
  * Also the student's own web push sign-up.
  */
 import { seatVer, seatWait } from '../lib/seatBus.js';
+import { subscribe as subscribeLive, emit } from '../lib/live.js';
 import { Router } from 'express';
 import { exec, many, one } from '../db/pool.js';
 import { randomToken, uuid } from '../lib/crypto.js';
@@ -259,6 +260,10 @@ const secretOf = (/** @type {import('express').Request} */ req) => {
 const keepSecret = (/** @type {import('express').Response} */ res, /** @type {string} */ secret) =>
   res.cookie(APPROVER_COOKIE, secret, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 400 * 86400e3, path: '/api/parent-view' });
 
+publicRoutes.get('/:token/events', async (req, res) => {
+  const l = await linkOf(String(req.params.token));
+  subscribeLive(l.user_id, req, res);
+});
 publicRoutes.get('/:token', async (req, res) => {
   const l = await linkOf(String(req.params.token));
   // asked again because something changed: not the copy kept for a few seconds
@@ -307,6 +312,7 @@ publicRoutes.post('/:token/requests/:id/:verdict', async (req, res) => {
   if (!['approve', 'reject'].includes(String(req.params.verdict))) throw notFound('알 수 없는 요청이에요.');
   const r = await decide(l, String(req.params.id), req.params.verdict === 'approve');
   if (!r) throw notFound('이미 처리된 요청이에요.');
+  emit(l.user_id, { type: 'changed' });
   res.json(r);
 });
 /** A word to the student: it pops up on their site (and kiosk) and their phone. */
@@ -315,6 +321,7 @@ publicRoutes.post('/:token/message', async (req, res) => {
   const b = parse(z.object({ body: zText(300).min(1, '내용을 적어 주세요.') }), req.body);
   // a word from the parent is a chat message too
   await chatSend(l.user_id, 'parent', { body: b.body, linkId: l.id, name: l.name || '엄마' });
+  emit(l.user_id, { type: 'changed' });
   res.json({ ok: true });
 });
 /* 자리, light and often (the page asks every few seconds while it is open) */
@@ -383,6 +390,7 @@ publicRoutes.post('/:token/tasks', async (req, res) => {
   const id = uuid();
   await exec(`INSERT INTO tasks(id, user_id, title, due_date, start_time, duration_minutes, category, completed, created_at, updated_at) VALUES($1,$2,$3,$4,$5,$6,'숙제',false,now(),now())`,
     [id, l.user_id, b.title.trim(), b.date, b.start_time ?? null, b.minutes]);
+  emit(l.user_id, { type: 'changed' });
   const [, mo, dd] = b.date.split('-').map(Number);
   await notify(l.user_id, 'student', { title: `${l.name || '학부모'}가 준 할 일`, body: `${mo}/${dd}${b.start_time ? ` ${b.start_time}` : ''} · ${b.title.trim()} · ${b.minutes}분`, tag: `pt-${id}`, url: '/tasks' });
   res.json({ ok: true, id });

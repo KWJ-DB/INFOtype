@@ -58,7 +58,7 @@ export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchInterval: 2_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
+  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}?fresh=1`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
   // 자리 is asked for every few seconds while its tab is open (the rest of the page every 20 seconds)
@@ -98,7 +98,21 @@ export default function Parent({ token }: { token: string }) {
   }
   const loadNotices = useMemo(() => (after: string) => call<Notice[]>(`/api/parent-view/${token}/notices?after=${encodeURIComponent(after)}`).then((l) => { if (l.length) void q.refetch(); return l; }), [token]); // eslint-disable-line react-hooks/exhaustive-deps
   // a new request (or one decided elsewhere) shows within seconds: a short line is asked for often, the page when it changes
-  const reqState = useQuery({ queryKey: ['parent-req', token], queryFn: () => call<{ state: string; pending: number }>(`/api/parent-view/${token}/requests-state`), refetchInterval: 3000, refetchIntervalInBackground: false });
+  const reqState = useQuery({ queryKey: ['parent-req', token], queryFn: () => call<{ state: string; pending: number }>(`/api/parent-view/${token}/requests-state`), refetchInterval: false, refetchIntervalInBackground: false });
+  // The token-scoped event stream replaces 2-second full-page polling.
+  useEffect(() => {
+    const events = new EventSource(`/api/parent-view/${token}/events`);
+    events.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data) as { type?: string };
+        if (data.type === 'changed') {
+          void qc.invalidateQueries({ queryKey: ['parent', token] });
+          void qc.invalidateQueries({ queryKey: ['parent-req', token] });
+        }
+      } catch { /* ignore malformed events */ }
+    };
+    return () => events.close();
+  }, [token, qc]);
   const lastState = useRef<string | null>(null);
   useEffect(() => {
     const st = reqState.data?.state;
