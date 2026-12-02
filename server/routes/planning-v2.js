@@ -32,7 +32,7 @@ const taskSchema = z.object({
 }).superRefine((v,ctx)=>{if(!v.all_day&&v.planned_date&&!v.start_time)ctx.addIssue({code:'custom',path:['start_time'],message:'시간을 지정하거나 종일로 설정해 주세요.'});});
 const homeworkSchema=z.object({
  title:zTitle(220,'숙제 이름'),subject:zText(80).default(''),status:z.enum(homeworkStatuses).default('assigned'),
- material_id:zUuidOrNull.default(null),assigned_on:z.union([zDate,z.null()]).default(null),due_on:z.union([zDate,z.null()]).default(null),
+ material_id:zUuidOrNull.default(null),academy_occurrence_id:zUuidOrNull.default(null),assigned_on:z.union([zDate,z.null()]).default(null),due_on:z.union([zDate,z.null()]).default(null),
  source:z.enum(['manual','academy','scan','system']).default('manual'),source_ref:zText(180).default(''),notes:zText(3000).default(''),
  items:z.array(z.object({material_id:zUuidOrNull.default(null),title:zText(220).default(''),range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
  range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
@@ -139,8 +139,8 @@ router.post('/homework',async(req,res)=>{
     return {...prior,items:oldItems};
    }
   }
-  const h=(await c.query('INSERT INTO homework_assignments_v2(id,user_id,title,subject,status,material_id,assigned_on,due_on,source,source_ref,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *',
-   [id,uid,b.title,b.subject,b.status,b.material_id,b.assigned_on,b.due_on,b.source,b.source_ref,b.notes])).rows[0];
+  const h=(await c.query('INSERT INTO homework_assignments_v2(id,user_id,title,subject,status,material_id,academy_occurrence_id,assigned_on,due_on,source,source_ref,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',
+   [id,uid,b.title,b.subject,b.status,b.material_id,b.academy_occurrence_id,b.assigned_on,b.due_on,b.source,b.source_ref,b.notes])).rows[0];
   const items=[];
   for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,range_kind,range_from,range_to,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
    [uuid(),uid,id,x.material_id,x.title,i,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.target)])).rows[0]);}
