@@ -31,7 +31,7 @@ const taskSchema = z.object({
  start_time:zTimeOrNull.default(null),duration_minutes:zInt(1,1440).default(30),
  deadline:z.union([z.string().datetime(),z.null()]).default(null),fixed_time:z.boolean().default(false),
  all_day:z.boolean().default(false),origin:z.enum(['manual','homework','schedule','system']).default('manual'),
- origin_ref:zText(180).default(''),sort_order:zInt(-100000,100000).default(0)
+ origin_ref:zText(180).default(''),homework_item_id:zUuidOrNull.default(null),sort_order:zInt(-100000,100000).default(0)
 }).superRefine((v,ctx)=>{if(!v.all_day&&v.planned_date&&!v.start_time)ctx.addIssue({code:'custom',path:['start_time'],message:'시간을 지정하거나 종일로 설정해 주세요.'});});
 const homeworkSchema=z.object({
  title:zTitle(220,'숙제 이름'),subject:zText(80).default(''),status:z.enum(homeworkStatuses).default('assigned'),
@@ -107,9 +107,14 @@ router.get('/overview',async(req,res)=>{
 router.post('/tasks',async(req,res)=>{
  const b=parse(taskSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
  if(b.origin==='homework'&&!key)throw badRequest('숙제에서 생성하는 할 일은 중복 방지 키가 필요해요.');
+ if(b.homework_item_id){
+  if(b.origin!=='homework'||!key)throw badRequest('숙제 연결 할 일은 중복 방지 키와 숙제 유형이 필요해요.');
+  const homeworkItem=await one('SELECT id FROM homework_items_v2 WHERE id=$1 AND user_id=$2',[b.homework_item_id,uid]);
+  if(!homeworkItem)throw badRequest('연결할 숙제 항목을 찾을 수 없어요.');
+ }
  const insert=async(client)=>{
   const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *',
-   [id,uid,b.title,b.description,b.task_kind,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.sort_order])).rows[0];
+   [id,uid,b.title,b.description,b.task_kind,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.homework_item_id,b.sort_order])).rows[0];
   await client.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'task',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,title:b.title}),'task-created:'+id]);
   return row;
