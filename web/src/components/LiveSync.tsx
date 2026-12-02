@@ -14,7 +14,7 @@ export function LiveSync() {
     const refresh = () => {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        if (!disposed && !document.hidden) void qc.invalidateQueries({ type: 'active' });
+        if (!disposed && !document.hidden) void qc.invalidateQueries();
       }, 180);
     };
     const connect = () => {
