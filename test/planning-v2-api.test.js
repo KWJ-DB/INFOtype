@@ -330,3 +330,41 @@ test('legacy recurring academy events are materialized as busy V2 occurrences', 
   const overview = await c.get('/api/planning-v2/overview?from=' + date + '&to=' + date);
   assert.ok(overview.data.occurrences.some(x => x.title === '기존 영어 학원' && x.category === 'academy'));
 });
+
+
+test('linked legacy repeating homework is regenerated and replanned before its academy day', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const academyDate = addDays(today, 5);
+  const weekday = new Date(academyDate + 'T12:00:00Z').getUTCDay();
+
+  const academy = await c.post('/api/recurring-events', {
+    title: '반복 숙제 연결 학원', weekday, start_time: '17:00', end_time: '18:00', category: '학원',
+    valid_from: today,
+  });
+  assert.equal(academy.status, 201);
+
+  const routine = await c.post('/api/tasks/routines', {
+    title: '연결된 반복 영어 숙제', duration_minutes: 30,
+  });
+  assert.equal(routine.status, 201);
+
+  const linked = await c.post('/api/materials/academy-links/by-title', {
+    title: '반복 숙제 연결 학원', routine_id: routine.data.id, on: true,
+  });
+  assert.equal(linked.status, 200);
+  assert.ok(linked.data.linked >= 1);
+
+  const generated = await c.post('/api/tasks/routines/expand', { from: today, to: academyDate });
+  assert.equal(generated.status, 200);
+  assert.ok(generated.data.routines >= 1);
+
+  const applied = await c.post('/api/planning-v2/assignment/apply', {
+    from: today, to: academyDate, replan: true,
+  });
+  assert.equal(applied.status, 200);
+  const task = applied.data.applied.find((x) => x.title === '연결된 반복 영어 숙제');
+  assert.ok(task, applied.data.message);
+  assert.ok(task.planned_date < academyDate, 'repeating homework must be scheduled before the linked academy class');
+});
