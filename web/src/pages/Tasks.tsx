@@ -68,20 +68,24 @@ export default function Tasks() {
 
   const confirm = useConfirm();
   // 다시 배정: the coming two weeks laid out afresh (what is past, happening now or 시간 고정 stays)
-  async function replan() {
-    if (!(await confirm({ title: '할 일을 다시 배정할까요?', body: '앞으로 2주의 할 일 시간을 새로 정해요. 시간 고정한 할 일은 그대로예요.', confirm: '다시 배정' }))) return;
-    const r = await run(() => post<{ message: string }>('/api/tasks/auto-place', { from: today, to: addDays(today, 13), replan: true }));
+  async function runPlanning(replan = false) {
+    const range = { from: today, to: addDays(today, 13) };
+    const r = await run(async () => {
+      await post('/api/planning-v2/schedule/expand', range);
+      await post('/api/planning-v2/recurrence/expand', range);
+      return post<{ message: string }>('/api/planning-v2/assignment/apply', { ...range, replan });
+    });
     if (r) {
       await invalidate();
       run(async () => r, r.message);
     }
   }
+  async function replan() {
+    if (!(await confirm({ title: '할 일을 다시 배정할까요?', body: '앞으로 2주의 할 일 시간을 새로 정해요. 시간 고정한 할 일은 그대로예요.', confirm: '다시 배정' }))) return;
+    await runPlanning(true);
+  }
   async function autoPlace() {
-    const r = await run(() => post<{ message: string }>('/api/tasks/auto-place', { from: today, to: addDays(today, 13) }));
-    if (r) {
-      await invalidate();
-      run(async () => r, r.message);
-    }
+    await runPlanning(false);
   }
 
   return (
