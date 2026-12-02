@@ -203,3 +203,40 @@ test('automatic planning skips periods already elapsed today in Korea time', () 
   assert.equal(result.placements[0].date,'2026-12-02');
   assert.equal(result.placements[0].start,'16:00');
 });
+
+
+test('daily study budget includes completed study and limits new assignments', () => {
+  const result=assignPlanningTasks([
+    {id:'a',kind:'normal',durationMinutes:50},
+    {id:'b',kind:'normal',durationMinutes:50},
+  ],{
+    from:'2026-12-03',to:'2026-12-03',
+    dailyMaxMinutes:180,
+    studyMinutesByDate:{'2026-12-03':90},
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].start,'09:00');
+  assert.equal(result.studyMinutesByDate['2026-12-03'],140);
+  assert.match(result.unplaced[0].reason,/하루 최대 학습량/);
+});
+
+test('50-minute tasks are placed before shorter tasks even when shorter work has higher urgency', () => {
+  const result=assignPlanningTasks([
+    {id:'urgent-short',kind:'normal',durationMinutes:20,urgencyScore:200},
+    {id:'period-task',kind:'normal',durationMinutes:50,urgencyScore:0},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements[0].taskId,'period-task');
+  assert.equal(result.placements[0].start,'09:00');
+  assert.equal(result.placements[1].taskId,'urgent-short');
+});
+
+test('fixed study categories can be inferred from Korean task titles', () => {
+  const result=assignPlanningTasks([
+    {id:'listen',title:'영어 듣기 숙제',kind:'normal',durationMinutes:30},
+    {id:'mae3',title:'매3비 독해',kind:'normal',durationMinutes:50},
+    {id:'vocab',title:'영어 단어 암기',kind:'normal',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements.find(x=>x.taskId==='listen')?.start,'08:30');
+  assert.equal(result.placements.find(x=>x.taskId==='mae3')?.start,'21:00');
+  assert.equal(result.placements.find(x=>x.taskId==='vocab')?.start,'23:00');
+});
