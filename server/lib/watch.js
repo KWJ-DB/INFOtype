@@ -144,7 +144,10 @@ export async function watchUser(/** @type {string} */ userId, now = Date.now()) 
   // Expensive recurring-task generation runs in the background, never in the task-list request.
   const { ensureRoutineTasks } = await import('./routines.js');
   await ensureRoutineTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'routine generation failed'));
-  const { ensureMaterialTasks } = await import('../routes/materials.js');
+  const { ensureMaterialTasks, linkExistingTasks } = await import('../routes/materials.js');
+  // Link manually created tasks to their books before generating daily material placeholders.
+  // This preserves the old GET behavior while keeping the interactive read path side-effect-free.
+  await linkExistingTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'existing task material linking failed'));
   await ensureMaterialTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'material task generation failed'));
   // Keep legacy placeholder cleanup off the interactive GET /api/tasks read path.
   await exec(`UPDATE tasks bare SET dropped=true, updated_at=now()
