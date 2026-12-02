@@ -147,8 +147,9 @@ export async function watchUser(/** @type {string} */ userId, now = Date.now()) 
   const { ensureMaterialTasks, linkExistingTasks } = await import('../routes/materials.js');
   // Link manually created tasks to their books before generating daily material placeholders.
   // This preserves the old GET behavior while keeping the interactive read path side-effect-free.
-  await linkExistingTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'existing task material linking failed'));
   await ensureMaterialTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'material task generation failed'));
+  // Link manual tasks and drop any daily-share placeholder created for the same book/day.
+  await linkExistingTasks(userId).catch((e) => logger.warn({ userId, err: e.message }, 'existing task material linking failed'));
   // Keep legacy placeholder cleanup off the interactive GET /api/tasks read path.
   await exec(`UPDATE tasks bare SET dropped=true, updated_at=now()
     WHERE bare.user_id=$1 AND bare.routine_id IS NOT NULL AND bare.material_id IS NOT NULL
