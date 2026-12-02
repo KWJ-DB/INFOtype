@@ -43,12 +43,18 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   const homework = await c.post('/api/planning-v2/homework', {
     title: '전국연합 영어', academy_occurrence_id: academyOccurrence.data.id,
     assigned_on: todayKST(), due_on: addDays(date, -1),
-    items: [{ title: '1회', range_kind: 'pages', range_from: '81', range_to: '90' },
+    items: [{ title: '1회', range_kind: 'pages', range_from: '81', range_to: '90', ranges: [
+        { kind: 'pages', from: '81', to: '85', unit: '쪽' },
+        { kind: 'pages', from: '90', to: '92', unit: '쪽' },
+        { kind: 'questions', values: ['1', '3', '7', '12'], unit: '번' },
+      ] },
       { title: '2회', range_kind: 'pages', range_from: '91', range_to: '100' }],
   });
   assert.equal(homework.status, 201);
   assert.equal(homework.data.items.length, 2);
   assert.equal(homework.data.items[0].range_from, '81');
+  assert.equal(homework.data.items[0].ranges.length, 3);
+  assert.deepEqual(homework.data.items[0].ranges[2].values, ['1', '3', '7', '12']);
 
   const rule = await c.post('/api/planning-v2/schedule/rules', {
     title: '손샘', category: 'academy', start_time: '17:00', end_time: '18:30',
@@ -83,6 +89,7 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(overview.data.tasks.length, 1);
   assert.equal(overview.data.homework.length, 1);
   assert.equal(overview.data.homework[0].items.length, 2);
+  assert.equal(overview.data.homework[0].items[0].ranges.length, 3);
   assert.equal(overview.data.occurrences.length, 2);
   assert.equal(overview.data.homeworkRules.length, 1);
   assert.equal(overview.data.taskRecurrenceRules.length, 1);
