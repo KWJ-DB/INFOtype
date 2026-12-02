@@ -428,7 +428,7 @@ router.post('/schedule/occurrences',async(req,res)=>{
 });
 
 const assignmentInput=z.object({
- from:zDate,to:zDate,allow_break_continuation:z.boolean().default(true),
+ from:zDate,to:zDate,replan:z.boolean().default(false),allow_break_continuation:z.boolean().default(true),
  periods:z.array(z.object({start:zTimeOrNull,end:zTimeOrNull.default(null),focusEnd:zTimeOrNull.default(null),label:zText(40).default('')})).default([])
 }).superRefine((v,ctx)=>{
  if(v.to<v.from)ctx.addIssue({code:'custom',path:['to'],message:'조회 종료일을 확인해 주세요.'});
@@ -498,7 +498,17 @@ router.post('/assignment/preview',async(req,res)=>{
  res.json(result);
 });
 router.post('/assignment/apply',async(req,res)=>{
- const input=parse(assignmentInput,req.body),uid=req.session.userId,plan=await createAssignmentPlan(uid,input);
+ const input=parse(assignmentInput,req.body),uid=req.session.userId;
+ if(input.replan){
+  await exec(`UPDATE task_items_v2 SET planned_date=NULL,start_time=NULL,updated_at=now()
+    WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
+      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3)
+      AND start_time IS NOT NULL`,[uid,input.from,input.to]);
+  await exec(`UPDATE task_items_v2 SET planned_date=NULL,updated_at=now()
+    WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
+      AND planned_date BETWEEN $2 AND $3`,[uid,input.from,input.to]);
+ }
+ const plan=await createAssignmentPlan(uid,input);
  const applied=[];
  await tx(async client=>{
   for(const p of plan.placements){
@@ -516,7 +526,7 @@ router.post('/assignment/apply',async(req,res)=>{
     [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason})]);
   }
  });
- res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,skipped:plan.placements.length-applied.length});
+ res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,skipped:plan.placements.length-applied.length,message:applied.length?`${applied.length}개 할 일을 빈 시간에 배정했어요.`:'배정할 수 있는 빈 시간이 없어요.'});
 });
 
 
