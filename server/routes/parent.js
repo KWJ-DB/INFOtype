@@ -126,7 +126,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   const settings = withDefaults(userSettings(user));
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const from = addDays(today, -(days - 1));
-  const [tasks, checks, visits, study, sessions, activeStudy, activeMaterial, v2Tasks] = await Promise.all([
+  const [tasks, checks, visits, study, sessions, activeStudy, activeMaterial, v2Tasks, v2Unassigned] = await Promise.all([
     many(`SELECT id, title, due_date::text AS date, start_time, duration_minutes, completed, category FROM tasks
       WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped AND title NOT LIKE '% 숙제 없음' ORDER BY due_date, start_time NULLS LAST`, [userId, from, today]),
     many(`SELECT task_id, title, date::text AS date, start_time, end_time, result, note FROM task_checks WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time NULLS LAST, created_at`, [userId, from, today]),
@@ -140,6 +140,9 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     many(`SELECT id,title,planned_date::text AS date,start_time,duration_minutes,(status='completed') AS completed,task_kind AS category
       FROM task_items_v2 WHERE user_id=$1 AND origin<>'legacy' AND planned_date BETWEEN $2 AND $3
         AND status NOT IN ('cancelled','skipped') ORDER BY planned_date,start_time NULLS LAST`, [userId, from, addDays(today,7)]).catch(() => []),
+    many(`SELECT id,title,duration_minutes,task_kind,deadline FROM task_items_v2
+      WHERE user_id=$1 AND origin<>'legacy' AND planned_date IS NULL AND start_time IS NULL
+        AND status IN ('todo','in_progress') ORDER BY priority DESC,created_at`, [userId]).catch(() => []),
   ]);
   const reset = Number(settings.dayResetHour ?? 4);
   const nowMin = (() => { const k = new Date(Date.now() + 9 * 3600e3); const h = k.getUTCHours(); return (h < reset ? h + 24 : h) * 60 + k.getUTCMinutes(); })();
@@ -232,6 +235,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     : activeMaterial ?? activeStudy ?? null;
   return {
     name: user?.display_name || '', today, days: out,
+    unassignedTasks: v2Unassigned.map((t) => ({ id: t.id, title: t.title, minutes: Number(t.duration_minutes || 0), kind: t.task_kind, deadline: t.deadline })),
     activeStudy: liveStudy ? { subject: liveStudy.subject, title: liveStudy.title, startedAt: liveStudy.started_at, until: liveStudy.until, pausedAt: liveStudy.paused_at, pausedSeconds: Number(liveStudy.paused_seconds || 0) } : null, upcoming,
     routines: routines.map((r) => ({ title: r.title, weekdays: r.weekdays, minutes: r.duration_minutes })),
     recurring: recurring.map((r) => ({ title: r.title, category: r.category, weekday: r.weekday, start: r.start_time, end: r.end_time })),
