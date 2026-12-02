@@ -361,7 +361,7 @@ export function targetEnd(/** @type {any} */ t) {
  * the book's own task for the day is then not made again, and finishing them moves the book forward.
  */
 export async function linkExistingTasks(/** @type {string} */ userId, /** @type {string | null} */ materialId = null) {
-  const mats = await many(`SELECT id, title FROM materials WHERE user_id=$1 AND status NOT IN ('filed') ${materialId ? 'AND id=$2' : ''}`, materialId ? [userId, materialId] : [userId]);
+  const mats = await many(`SELECT id, title FROM materials WHERE user_id=$1 AND COALESCE(status,'new') <> 'filed' ${materialId ? 'AND id=$2' : ''}`, materialId ? [userId, materialId] : [userId]);
   const named = mats.map((m) => ({ id: m.id, key: plain(m.title) })).filter((m) => m.key.length >= 3).sort((a, b) => b.key.length - a.key.length);
   if (!named.length) return 0;
   const tasks = await many(`SELECT id, title FROM tasks WHERE user_id=$1 AND material_id IS NULL AND due_date >= $2::date - 60`, [userId, todayKST()]);
