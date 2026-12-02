@@ -318,10 +318,11 @@ async function createAssignmentPlan(uid,input){
  for(const [hour,stat] of Object.entries(focusStats))focusByHour[Number(hour)]=Number(stat.score);
  const result=assignPlanningTasks(tasks,{
   from:input.from,to:input.to,busy,focusByHour,
+  now:{date:kstDate(new Date()),time:kstTime(new Date())},
   allowBreakContinuation:input.allow_break_continuation,
   ...(input.periods.length?{periods:input.periods}:{}),
  });
- return {...result,from:input.from,to:input.to,now:{date:kstDate(new Date()),time:kstTime(new Date())}};
+ return {...result,from:input.from,to:input.to};
 }
 
 router.post('/assignment/preview',async(req,res)=>{
