@@ -281,8 +281,7 @@ async function createAssignmentPlan(uid,input){
            AND (start_time IS NOT NULL OR all_day=true)`,[uid,input.from,input.to]),
   planningFocusByHour(uid)
  ]);
- /** @type {Record<string,{start:string,end:string,title?:string}[]>} */
- const busy={};
+ const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
  const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
   if(!date)return;
   (busy[date]??=[]).push({start,end,title});
@@ -307,6 +306,8 @@ async function createAssignmentPlan(uid,input){
  /** @type {Record<number,number>} */
  const focusByHour={};
  for(const [hour,stat] of Object.entries(focusStats))focusByHour[Number(hour)]=Number(stat.score);
+ /** @type {Record<number,number>} */
+ const focusByHour=Object.fromEntries(Object.entries(focusStats).map(([hour,stat])=>[Number(hour),stat.score]));
  const result=assignPlanningTasks(tasks,{
   from:input.from,to:input.to,busy,focusByHour,
   allowBreakContinuation:input.allow_break_continuation,
