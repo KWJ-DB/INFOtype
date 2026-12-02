@@ -372,6 +372,21 @@ export async function linkExistingTasks(/** @type {string} */ userId, /** @type 
     const hit = named.find((m) => key.startsWith(m.key) || (m.key.length >= 4 && key.includes(m.key)));
     if (hit) { await exec('UPDATE tasks SET material_id=$1 WHERE id=$2 AND material_id IS NULL', [hit.id, t.id]); n++; }
   }
+  // A manually created task for the same book/day replaces the generated daily-share placeholder.
+  // Keep the old row as dropped history rather than showing two tasks for one day's work.
+  await exec(`UPDATE tasks generated SET dropped=true, updated_at=now()
+    WHERE generated.user_id=$1 AND generated.material_id IS NOT NULL
+      AND generated.description LIKE '자료함 오늘 분량%'
+      AND NOT generated.dropped
+      AND EXISTS (
+        SELECT 1 FROM tasks manual
+         WHERE manual.user_id=generated.user_id
+           AND manual.material_id=generated.material_id
+           AND manual.due_date=generated.due_date
+           AND manual.id<>generated.id
+           AND NOT manual.dropped
+           AND NOT (manual.description LIKE '자료함 오늘 분량%')
+      )`, [userId]);
   return n;
 }
 
