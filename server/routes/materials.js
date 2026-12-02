@@ -341,12 +341,15 @@ async function homeworkSlot(userId, materialId, routineId, date, after = true) {
  * @param {string} userId @param {string} routineId @param {string} date @param {boolean} after
  */
 async function nextRoutineDay(userId, routineId, date, after = true) {
+  const r = await one('SELECT weekdays FROM task_routines WHERE id=$1 AND user_id=$2', [routineId, userId]);
   const linked = await many(`SELECT DISTINCT e.weekday FROM academy_homework_links l
     JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
     WHERE l.user_id=$1 AND l.routine_id=$2 AND e.category='학원'`, [userId, routineId]);
-  // No routine-owned weekday fallback: only the linked academy's class calendar
-  // determines the next homework occurrence.
-  const days = [...new Set(linked.map((x) => (Number(x.weekday) + 6) % 7))];
+  // New routines use linked academy dates; saved weekday data remains a compatibility
+  // fallback for older routines created before academy linking was available.
+  const days = linked.length
+    ? [...new Set(linked.map((x) => (Number(x.weekday) + 6) % 7))]
+    : (r?.weekdays ?? []).map(Number);
   if (!days.length) return date;
   for (let i = after ? 1 : 0; i < 8; i += 1) {
     const d = new Date(Date.parse(`${date}T12:00:00Z`) + i * 86400000);
