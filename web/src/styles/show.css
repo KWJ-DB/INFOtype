@@ -4761,3 +4761,9 @@ html body .kio-pop__card > h2 { overflow: visible !important; -webkit-line-clamp
 
 /* 5분 휴식 (졸음) */
 html body .kio-rest .kio-rest__t { display: block; margin: 8px 0 18px; font-size: clamp(72px, 14vw, 140px); font-weight: 700; letter-spacing: -.04em; color: #9fb4ff; font-variant-numeric: tabular-nums; }
+
+
+/* Kiosk: keep the top content inside the iPad safe area; avoid clipping under the status bar. */
+html body .focus-mode.kio { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding-top: max(18px, env(safe-area-inset-top, 0px)); padding-bottom: max(18px, env(safe-area-inset-bottom, 0px)); overflow-x: hidden; overflow-y: auto; }
+html body .focus-mode.kio > .focus-hw { margin-top: 8px; }
+@media (max-height: 700px) { html body .focus-mode.kio { justify-content: flex-start; padding-top: max(22px, env(safe-area-inset-top, 0px)); padding-bottom: 18px; } }
