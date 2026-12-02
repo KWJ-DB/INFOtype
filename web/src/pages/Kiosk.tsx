@@ -9,6 +9,7 @@ import { useAskPermissions } from '../lib/askPermissions';
 import { addDays, nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { useAction } from '../components/ui';
+const Scanner = lazy(() => import('./Materials').then((m) => ({ default: m.Scanner })));
 const ScanStudy = lazy(() => import('./ScanStudy'));
 import { detectFace, loadPresenceFaceModel, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
 import type { Active, Material } from './Materials';
@@ -333,6 +334,8 @@ export default function Kiosk() {
   }
   // 자료가 든 준비물: its labels read with the back camera, one after another
   const [supplyScan, setSupplyScan] = useState(false);
+  const [scanMsg, setScanMsg] = useState('');
+  const [scanKey, setScanKey] = useState(0);
   if (supplyScan) omrRef.current = true; // the back camera is in use: the face camera waits
   async function packByScan(code: string, dayIn?: string, listIn?: SupplyItem[]) {
     const day = dayIn ?? supplies.data?.day;
