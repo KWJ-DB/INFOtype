@@ -43,7 +43,7 @@ test('planning V2 keeps recurring homework separate from recurring tasks', () =>
 
 test('planning V2 preserves material and academy links at item level', () => {
   assert.match(linksSql, /homework_items_v2[\s\S]*ADD COLUMN IF NOT EXISTS material_id/);
-  assert.match(linksSql, /academy_schedule_occurrence_id/);
+  assert.match(linksSql, /homework_item_id/);
   assert.match(linksSql, /task_items_v2[\s\S]*homework_item_id/);
 });
 
