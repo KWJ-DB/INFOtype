@@ -505,13 +505,8 @@ export default function Kiosk() {
     video.muted = true; video.playsInline = true;
     camVideo.current = video;
     void (async () => {
-      const st = await openCamera(true);
-      if (stop) return;
-      setStream(st);
-      video.srcObject = st;
-      await video.play().catch(() => undefined);
-      const face = await loadPresenceFaceModel();
-      // the faces kept on the account (set up anywhere): used here at once, and checked again every 10 minutes
+      // Camera, face model and enrolled account descriptors load concurrently; recognition
+      // begins only after all three are ready, without serial startup delays.
       const sync = async () => {
         try {
           const l = await syncAccountFaces((p) => get(p));
@@ -519,8 +514,12 @@ export default function Kiosk() {
           if (l.length) await loadFaceId();
         } catch { kept = []; }
       };
+      const [st, face] = await Promise.all([openCamera(true), loadPresenceFaceModel(), sync()]).then(([stream, model]) => [stream, model] as const);
+      if (stop) { st.getTracks().forEach((t) => t.stop()); return; }
+      setStream(st);
+      video.srcObject = st;
+      await video.play().catch(() => undefined);
       // Never start face-based presence until the account's enrolled descriptors have loaded.
-      await sync();
       const resync = window.setInterval(() => void sync(), 10 * 60_000);
       cleanups.push(() => window.clearInterval(resync));
       let lostAt = 0, keepThrough = false;
@@ -593,16 +592,16 @@ export default function Kiosk() {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
             me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
-          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 1200 : 800)) {
+          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 450 : 400)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
-            // Four consecutive, close matches are required every time, not just when first sitting down.
+            // Three consecutive close matches keep identity verification strict while reducing recognition latency.
             const clear = Boolean(sc && sc.nearest <= 0.34 && sc.near5 <= 0.40);
             if (d && clear) {
               otherN = 0;
               if (!matchAt || Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
-              if (matchN >= 4) {
+              if (matchN >= 3) {
                 me = Date.now(); sure = me; notMe = 0; kept = learnFace(d, kept);
                 matchAt = 0; matchN = 0;
               }
