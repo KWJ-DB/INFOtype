@@ -3812,6 +3812,10 @@ h3 { font-size: 16px; }
 .planning-v2-add { display:grid; grid-template-columns:minmax(0,1fr) 100px 88px auto; }
 .planning-v2-page input,.planning-v2-page select,.planning-v2-page textarea { min-width:0; width:100%; border:1px solid var(--line-strong); border-radius:var(--r-control); background:var(--surface); color:var(--ink); padding:9px 10px; font:inherit; font-size:14px; }
 .planning-v2-page textarea { resize:vertical; line-height:1.55; }
+.planning-v2-repeat-days { display:flex; align-items:center; flex-wrap:wrap; gap:7px 12px; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); color:var(--ink-2); font-size:13px; }
+.planning-v2-repeat-days > span { width:100%; color:var(--muted); }
+.planning-v2-repeat-days label { display:inline-flex; align-items:center; gap:5px; }
+.planning-v2-repeat-days input { width:auto; padding:0; }
 .planning-v2-item-editor { display:flex; flex-direction:column; gap:8px; padding:11px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
 .planning-v2-item-meta { display:grid; grid-template-columns:minmax(0,1fr) 100px auto; gap:8px; }
 .planning-v2-form-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
