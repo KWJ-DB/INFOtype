@@ -126,7 +126,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   const settings = withDefaults(userSettings(user));
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const from = addDays(today, -(days - 1));
-  const [tasks, checks, visits, study, sessions, activeStudy, activeMaterial] = await Promise.all([
+  const [tasks, checks, visits, study, sessions, activeStudy, activeMaterial, v2Tasks] = await Promise.all([
     many(`SELECT id, title, due_date::text AS date, start_time, duration_minutes, completed, category FROM tasks
       WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped AND title NOT LIKE '% 숙제 없음' ORDER BY due_date, start_time NULLS LAST`, [userId, from, today]),
     many(`SELECT task_id, title, date::text AS date, start_time, end_time, result, note FROM task_checks WHERE user_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date, start_time NULLS LAST, created_at`, [userId, from, today]),
@@ -137,12 +137,15 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     one(`SELECT m.subject, m.title, s.started_at, NULL::timestamptz AS until, s.paused_at, s.paused_seconds
       FROM material_sessions s JOIN materials m ON m.id=s.material_id AND m.user_id=s.user_id
       WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`, [userId]).catch(() => null),
+    many(`SELECT id,title,planned_date::text AS date,start_time,duration_minutes,(status='completed') AS completed,task_kind AS category
+      FROM task_items_v2 WHERE user_id=$1 AND origin<>'legacy' AND planned_date BETWEEN $2 AND $3
+        AND status NOT IN ('cancelled','skipped') ORDER BY planned_date,start_time NULLS LAST`, [userId, from, addDays(today,7)]).catch(() => []),
   ]);
   const reset = Number(settings.dayResetHour ?? 4);
   const nowMin = (() => { const k = new Date(Date.now() + 9 * 3600e3); const h = k.getUTCHours(); return (h < reset ? h + 24 : h) * 60 + k.getUTCMinutes(); })();
   const out = [];
   for (let d = today; d >= from; d = addDays(d, -1)) {
-    const dayTasks = tasks.filter((t) => t.date === d);
+    const dayTasks = [...tasks, ...v2Tasks].filter((t) => t.date === d);
     const dayChecks = checks.filter((c) => c.date === d);
     // a task now on a later day keeps its X here (moved on)
     const rows = dayTasks.map((t) => {
@@ -183,7 +186,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   const future = await many(`SELECT title, due_date::text AS date, start_time, duration_minutes, completed FROM tasks
     WHERE user_id=$1 AND due_date > $2 AND due_date <= $3 AND NOT dropped AND title NOT LIKE '% 숙제 없음' ORDER BY due_date, start_time NULLS LAST`, [userId, today, ahead]);
   for (let d = addDays(today, 1); d <= ahead; d = addDays(d, 1)) {
-    const rows = future.filter((t) => t.date === d).map((t) => {
+    const rows = [...future, ...v2Tasks].filter((t) => t.date === d).map((t) => {
       let end = null;
       if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); end = hm(h * 60 + m + Number(t.duration_minutes || 0)); }
       return { title: t.title, start: t.start_time, end, minutes: Number(t.duration_minutes || 0), status: t.completed ? 'done' : 'open', note: '' };
