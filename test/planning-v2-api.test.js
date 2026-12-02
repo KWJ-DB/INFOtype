@@ -142,3 +142,14 @@ test('recurring homework and personal task rules do not require weekday selectio
   assert.equal(taskRule.status, 201);
   assert.deepEqual(taskRule.data.weekdays, []);
 });
+
+
+test('direct-origin CORS allows the idempotency header used by scanner retries', async () => {
+  const c = new Client(base);
+  const preflight = await c.request('OPTIONS', '/api/planning-v2/homework', undefined, {
+    origin: 'http://localhost:5173',
+    'access-control-request-headers': 'content-type,idempotency-key',
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-headers') || '', /Idempotency-Key/i);
+});
