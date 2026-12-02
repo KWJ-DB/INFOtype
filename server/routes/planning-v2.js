@@ -561,7 +561,12 @@ async function createAssignmentPlan(uid,input){
   allowBreakContinuation:input.allow_break_continuation,
   ...(input.periods.length?{periods:input.periods}:{}),
  });
- return {...result,from:input.from,to:input.to,entryPlans};
+ const placements=result.placements.map(p=>{
+  const relevant=entryPlans.filter(x=>x.date===p.date&&x.entryTime<=p.start).sort((a,b)=>a.entryTime.localeCompare(b.entryTime)).at(-1);
+  if(!relevant)return p;
+  return {...p,location:relevant.location,reason:relevant.reason};
+ });
+ return {...result,placements,from:input.from,to:input.to,entryPlans};
 }
 
 router.post('/assignment/preview',async(req,res)=>{
@@ -585,15 +590,22 @@ router.post('/assignment/apply',async(req,res)=>{
       AND planned_date BETWEEN $2 AND $3`,[uid,input.from,input.to]);
  }
  const plan=await createAssignmentPlan(uid,input);
- const applied=[];
- // A Square day means the locker is inside the restricted reading room: remind the student the previous day.
+ // Group Square-day preparations so one academy day creates one clear reminder.
+ const prepGroups=new Map();
  for(const item of plan.entryPlans.filter(x=>x.location==='green_square'&&x.prepDate>=todayKST())){
-  const description='[INFOtype:auto-green-square-prep] '+item.academyTitle+' 종료 '+item.academyEnd+' · 다음 날 '+item.arrivalTime+' 그린스퀘어 이용. 사물함에서 필요한 책과 프린트를 미리 챙기기.';
-  const existing=await one(`SELECT id FROM tasks WHERE user_id=$1 AND due_date=$2::date AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT dropped LIMIT 1`,[uid,item.prepDate]);
+  const list=prepGroups.get(item.prepDate)??[];
+  list.push(item);
+  prepGroups.set(item.prepDate,list);
+ }
+ for(const [prepDate,items] of prepGroups){
+  const details=items.map(item=>`${item.academyTitle} 종료 ${item.academyEnd} → 다음 날 ${item.arrivalTime} 그린스퀘어`).join(' / ');
+  const description='[INFOtype:auto-green-square-prep] '+details+'. 사물함이 열람실 안에 있으므로 필요한 책·프린트·필기구를 미리 챙기기.';
+  const existing=await one(`SELECT id FROM tasks WHERE user_id=$1 AND due_date=$2::date AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT dropped LIMIT 1`,[uid,prepDate]);
   if(existing) await exec(`UPDATE tasks SET description=$3,updated_at=now() WHERE id=$1 AND user_id=$2 AND NOT completed`,[existing.id,uid,description]);
   else await exec(`INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,completed,all_day,fixed,created_at,updated_at)
-    VALUES($1,$2,'내일 그린스퀘어 공부 준비', $3,$4,NULL,5,'준비물','high',false,false,false,now(),now())`,[uuid(),uid,description,item.prepDate]);
+    VALUES($1,$2,'내일 그린스퀘어 공부 준비', $3,$4,NULL,5,'준비물','high',false,false,false,now(),now())`,[uuid(),uid,description,prepDate]);
  }
+ const applied=[];
  await tx(async client=>{
   for(const p of plan.placements){
    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
@@ -607,7 +619,7 @@ router.post('/assignment/apply',async(req,res)=>{
    applied.push(row);
    await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
      VALUES($1,$2,'task',$3,'auto_assigned',$4)`,
-    [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason})]);
+    [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason,location:p.location??null})]);
   }
  });
  res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message:applied.length?`${applied.length}개 할 일을 빈 시간에 배정했어요.`:'배정할 수 있는 빈 시간이 없어요.'});
