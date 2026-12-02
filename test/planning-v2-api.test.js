@@ -290,3 +290,26 @@ test('schedule expansion and recurring homework generation are numeric-weekday a
   assert.ok(overview.data.tasks.some(x => x.homework_item_id === homework.items[0].id));
   assert.ok(overview.data.tasks.some(x => x.origin === 'system'));
 });
+
+test('legacy QR homework tasks stay synchronized with Planning V2', async () => {
+  const c = new Client(base);
+  await c.login();
+  const date = addDays(todayKST(), 2);
+  const legacy = await c.post('/api/tasks', { title: 'QR 스캔 숙제', due_date: date, duration_minutes: 30 });
+  assert.equal(legacy.status, 201);
+
+  const first = await c.get('/api/planning-v2/overview?from=' + date + '&to=' + date);
+  const mirrored = first.data.tasks.find(x => x.id === legacy.data.id);
+  assert.ok(mirrored, 'new legacy tasks are mirrored into V2');
+  assert.equal(mirrored.origin, 'legacy');
+
+  const completed = await c.patch('/api/tasks/' + legacy.data.id, { completed: true });
+  assert.equal(completed.status, 200);
+  const second = await c.get('/api/planning-v2/overview?from=' + date + '&to=' + date);
+  assert.equal(second.data.tasks.find(x => x.id === legacy.data.id).status, 'completed');
+
+  const deleted = await c.del('/api/tasks/' + legacy.data.id);
+  assert.equal(deleted.status, 200);
+  const third = await c.get('/api/planning-v2/overview?from=' + date + '&to=' + date);
+  assert.equal(third.data.tasks.find(x => x.id === legacy.data.id).status, 'cancelled');
+});
