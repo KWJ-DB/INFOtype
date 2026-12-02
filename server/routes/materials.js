@@ -1202,6 +1202,9 @@ router.put('/academy-links/:eventId', async (req, res) => {
   if (!routine) throw notFound('반복 숙제를 찾을 수 없어요.');
   await exec('DELETE FROM academy_homework_links WHERE user_id=$1 AND academy_event_id=$2', [req.session.userId, event.id]);
   await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at) VALUES($1,$2,$3,now())`, [req.session.userId,event.id,routine.id]);
+  const { ensureRoutineTasks } = await import('../lib/routines.js');
+  await ensureRoutineTasks(req.session.userId);
+  emit(req.session.userId, { type: 'changed' });
   res.json({ ok: true, routine_id: routine.id, routine_title: routine.title });
 });
 /** 학원 숙제 한눈에: entered academy homework not done yet, with the academy, range and pages left. */
