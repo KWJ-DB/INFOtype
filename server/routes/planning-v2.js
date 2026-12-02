@@ -549,16 +549,14 @@ async function createAssignmentPlan(uid,input){
     .map(x=>toMinutes(x.end))
     .filter(end=>end<=departureMinute)
     .reduce((latest,end)=>Math.max(latest,end),0);
-  const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),0,15);
+  const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),15,15);
   if(!plan)continue;
   preAcademyPlans.push({academyTitle:academy.title,academyDate:academy.date,...plan});
   const toHHMMMinute=value=>String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
   // The academy itself is unavailable for study; older recurring academy rows may
   // not have been mirrored into schedule_occurrences_v2, so reserve them here too.
-  addBusy(academy.date,toHHMMMinute(departureMinute),academy.end_time.slice(0,5),academy.title+' · 이동/수업');
-  if(plan.location==='academy_travel'&&plan.breakMinutes>0){
-   addBusy(academy.date,plan.breakStart,plan.departureTime,academy.title+' · 바로 학원 이동');
-  }
+  const blockedFrom=plan.location==='green_square'?plan.departureTime:plan.breakStart;
+  addBusy(academy.date,blockedFrom,academy.end_time.slice(0,5),academy.title+' · 이동/수업');
  }
  const estimatePairs=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
  const estimates=await planningTaskEstimates(uid,estimatePairs);
