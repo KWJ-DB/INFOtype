@@ -3252,7 +3252,7 @@ test('반복 숙제: copies of one homework from missed days do not pile up (the
   const { ensureRoutineTasks } = await import('../server/lib/routines.js');
   await ensureRoutineTasks(userId);
   const open = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date <= today);
-  assert.equal(open.length, 1);
+  assert.equal(open.length, 1, JSON.stringify(open.map((t) => ({ id: t.id, title: t.title, due_date: t.due_date, deadline: t.deadline, routine_item: t.routine_item, material_id: t.material_id }))));
 });
 
 test('반복 숙제: pieces of one homework on different days join back (no full copies left behind)', async () => {
