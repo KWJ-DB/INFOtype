@@ -31,6 +31,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
       group: '하루',
       items: [
         { to: '/', label: '오늘', icon: <Home />, end: true },
+        { to: '/planning-v2', label: '통합 계획', icon: <CalendarRange /> },
         { to: '/schedule', label: '시간표', icon: <CalendarRange /> },
         { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
         { to: '/planner', label: '플래너', icon: <NotebookPen /> },
@@ -154,7 +155,7 @@ export function Shell({ children }: { children: ReactNode }) {
       const t = e.target as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (t && (t.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('.dialog, .search-palette, .quick-sheet'))) return;
-      const go: Record<string, string> = { '1': '/', '2': '/schedule', '3': '/tasks', '4': '/materials', '5': '/study', '6': '/planner' };
+      const go: Record<string, string> = { '1': '/', '2': '/planning-v2', '3': '/schedule', '4': '/materials', '5': '/study', '6': '/planner' };
       if (e.key === '/') { e.preventDefault(); setPalette(true); }
       else if (e.key.toLowerCase() === 'n') { e.preventDefault(); navigate('/tasks?new=1'); }
       else if (e.key.toLowerCase() === 's') { e.preventDefault(); navigate('/scan'); }
@@ -182,7 +183,7 @@ export function Shell({ children }: { children: ReactNode }) {
   // the phone's bottom bar is always the same four (no jumping while the menu settles)
   const tabs = useMemo(() => {
     const all = nav.flatMap((g) => g.items);
-    const fixed = ['/', '/schedule', '/tasks', '/chat'].map((to) => all.find((i) => i.to === to)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+    const fixed = ['/', '/planning-v2', '/materials', '/study'].map((to) => all.find((i) => i.to === to)).filter((x): x is NonNullable<typeof x> => Boolean(x));
     return fixed.length === 4 ? fixed : all.slice(0, 4);
   }, [nav]);
   const currentTab = tabs.find((t) => (t.end ? location.pathname === t.to : location.pathname.startsWith(t.to)))?.to ?? null;
@@ -191,9 +192,9 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className={`shell${location.pathname.startsWith('/planner') ? ' is-planner' : ''}`}>
       <aside className="sidebar" aria-label="주 메뉴">
-        <Link to="/" className="brand brand-link" aria-label="CheckIn 홈으로">
+        <Link to="/" className="brand brand-link" aria-label="INFOtype 홈으로">
           <img className="brand-mark" src="/favicon.svg?v=17" alt="" />
-          <span className="brand-name">CheckIn</span>
+          <span className="brand-name">INFOtype</span>
         </Link>
         <button className="search-trigger" onClick={() => setPalette(true)} aria-label="검색하거나 이동">
           <Search size={16} /> <span className="search-label">검색하거나 이동</span>
