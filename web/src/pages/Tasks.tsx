@@ -73,7 +73,12 @@ export default function Tasks() {
     const r = await run(async () => {
       await post('/api/planning-v2/schedule/expand', range);
       await post('/api/planning-v2/recurrence/expand', range);
-      return post<{ message: string }>('/api/planning-v2/assignment/apply', { ...range, replan });
+      const routineResult = await post<{ made: number; unlinked: string[] }>('/api/tasks/routines/expand', range);
+      const assigned = await post<{ message: string }>('/api/planning-v2/assignment/apply', { ...range, replan });
+      const routineNote = routineResult.unlinked.length
+        ? ` · 학원 연결이 없는 반복숙제: ${routineResult.unlinked.slice(0, 3).join(', ')}`
+        : routineResult.made ? ` · 반복숙제 ${routineResult.made}개 생성` : '';
+      return { ...assigned, message: assigned.message + routineNote };
     });
     if (r) {
       await invalidate();
