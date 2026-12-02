@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const migrationPath = path.join(process.cwd(), 'server', 'migrations', '118_planning_v2_core.sql');
+const sql = fs.readFileSync(migrationPath, 'utf8');
+
+test('planning V2 migration is additive and never destroys legacy data', () => {
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_rules_v2/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_occurrences_v2/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.homework_assignments_v2/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.task_items_v2/i);
+  assert.doesNotMatch(sql, /\b(DROP|TRUNCATE)\s+(TABLE|SCHEMA|DATABASE)\b/i);
+  assert.doesNotMatch(sql, /\bDELETE\s+FROM\s+public\.(users|passkeys|tasks|timetable|materials|study_sessions)\b/i);
+});
+
+test('planning V2 enforces per-user ownership and idempotency', () => {
+  assert.match(sql, /user_id uuid NOT NULL REFERENCES public\.users\(id\) ON DELETE CASCADE/i);
+  assert.match(sql, /UNIQUE\(user_id, occurrence_key\)/i);
+  assert.match(sql, /UNIQUE\(user_id, generator, generation_key\)/i);
+  assert.match(sql, /planning_events_v2_idempotency_idx/i);
+});
+
+test('planning V2 models explicit homework states and immutable event history', () => {
+  assert.match(sql, /'draft','assigned','in_progress','completed','cancelled','no_homework'/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.planning_events_v2/i);
+  assert.match(sql, /occurred_at timestamptz NOT NULL DEFAULT now\(\)/i);
+});
