@@ -47,11 +47,13 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
       const date = addDays(today, i);
       const wd = weekdayOf(date);
       for (const r of routines) {
-        // Repeating homework follows its linked academy classes only. The routine's
-        // legacy weekdays column is intentionally ignored: class dates are the source
-        // of truth, so users never need to maintain two separate weekday schedules.
+        // New routines follow their linked academy classes. Keep saved weekdays only
+        // as a compatibility fallback for older routines that were created before
+        // academy linking existed; new routines default to an empty weekday list.
         const linkedDays = academyDays.get(String(r.id));
-        if (!linkedDays?.has(wd)) continue;
+        const savedDays = (r.weekdays || []).map(Number);
+        const dueDays = linkedDays?.size ? [...linkedDays] : savedDays;
+        if (!dueDays.includes(wd)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
         await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
