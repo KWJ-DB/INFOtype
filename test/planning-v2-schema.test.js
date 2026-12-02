@@ -7,6 +7,7 @@ const migrationPath = path.join(process.cwd(), 'server', 'migrations', '118_plan
 const sql = fs.readFileSync(migrationPath, 'utf8');
 const recurrenceSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '119_homework_task_recurrence_v2.sql'), 'utf8');
 const linksSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '120_homework_material_links_v2.sql'), 'utf8');
+const rangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '122_homework_multi_ranges_v2.sql'), 'utf8');
 const kioskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '121_kiosk_open_sittings.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
@@ -61,4 +62,11 @@ test('kiosk active sitting table exists without changing kiosk seat records', ()
   assert.ok(kioskSql.includes('REFERENCES public.users(id) ON DELETE CASCADE'));
   assert.ok(kioskSql.includes('REFERENCES public.tasks(id) ON DELETE SET NULL'));
   assert.doesNotMatch(kioskSql, /DROP\\s+TABLE|TRUNCATE\\s+TABLE/i);
+});
+
+
+test('homework items support multiple ranges, non-contiguous questions and custom units', () => {
+  assert.match(rangesSql, /ADD COLUMN IF NOT EXISTS ranges jsonb/i);
+  assert.match(rangesSql, /jsonb_typeof\(ranges\) = 'array'/i);
+  assert.match(rangesSql, /USING gin\(ranges jsonb_path_ops\)/i);
 });
