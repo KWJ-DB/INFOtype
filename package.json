@@ -14,6 +14,7 @@
     "dev:api": "node --watch-path=server server/index.js",
     "build": "npm --prefix web ci && npm --prefix web run build",
     "migrate": "node server/db/migrate-cli.js",
+    "audit:planning-v2": "node server/db/planning-v2-audit.js",
     "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
     "typecheck": "tsc -p jsconfig.json",
     "check": "npm run typecheck && npm test && npm --prefix web run typecheck"
