@@ -237,3 +237,56 @@ test('assigned homework requires an academy link and cannot be due on the academ
   });
   assert.equal(invalidDeadline.status, 400);
 });
+
+test('schedule expansion and recurring homework generation are numeric-weekday aware and idempotent', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const todayWeekday = new Date(today + 'T12:00:00Z').getUTCDay();
+  const academyDate = addDays(today, 4);
+  const academyWeekday = new Date(academyDate + 'T12:00:00Z').getUTCDay();
+
+  const academyRule = await c.post('/api/planning-v2/schedule/rules', {
+    title: '반복 영어 학원', category: 'academy', weekdays: undefined,
+    recurrence: { weekdays: [academyWeekday] }, starts_on: academyDate,
+    start_time: '17:00', end_time: '18:30',
+  });
+  assert.equal(academyRule.status, 201);
+  const expanded = await c.post('/api/planning-v2/schedule/expand', {
+    from: today, to: addDays(academyDate, 7),
+  });
+  assert.equal(expanded.status, 200);
+  assert.ok(expanded.data.created >= 1);
+
+  const homeworkRule = await c.post('/api/planning-v2/homework-rules', {
+    title: '반복 영어 숙제', weekdays: [todayWeekday], academy_schedule_rule_id: academyRule.data.id,
+    starts_on: today, items: [{ title: '교재 범위', duration_minutes: 40, range_kind: 'pages',
+      range_from: '30', range_to: '45', ranges: [{ kind: 'pages', from: '30', to: '45', unit: '쪽' }] }],
+  });
+  assert.equal(homeworkRule.status, 201);
+
+  const taskRule = await c.post('/api/planning-v2/task-recurrence-rules', {
+    title: '매일 복습', weekdays: [todayWeekday], starts_on: today, duration_minutes: 15,
+  });
+  assert.equal(taskRule.status, 201);
+
+  const generated = await c.post('/api/planning-v2/recurrence/expand', { from: today, to: today });
+  assert.equal(generated.status, 200);
+  assert.equal(generated.data.homeworkCreated, 1);
+  assert.equal(generated.data.taskCreated, 1);
+
+  const retry = await c.post('/api/planning-v2/recurrence/expand', { from: today, to: today });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.data.homeworkCreated, 0);
+  assert.equal(retry.data.taskCreated, 0);
+
+  const overview = await c.get('/api/planning-v2/overview?from=' + today + '&to=' + academyDate);
+  assert.equal(overview.status, 200);
+  const homework = overview.data.homework.find(x => x.homework_rule_id === homeworkRule.data.id);
+  assert.ok(homework);
+  assert.equal(homework.status, 'assigned');
+  assert.equal(homework.items.length, 1);
+  assert.equal(homework.items[0].range_from, '30');
+  assert.ok(overview.data.tasks.some(x => x.homework_item_id === homework.items[0].id));
+  assert.ok(overview.data.tasks.some(x => x.origin === 'system'));
+});
