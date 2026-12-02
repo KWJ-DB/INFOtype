@@ -601,22 +601,7 @@ router.post('/assignment/apply',async(req,res)=>{
       AND planned_date BETWEEN $2 AND $3`,[uid,input.from,input.to]);
  }
  const plan=await createAssignmentPlan(uid,input);
- // Group Square-day preparations so one academy day creates one clear reminder.
- const prepGroups=new Map();
- for(const item of plan.entryPlans.filter(x=>x.location==='green_square'&&x.prepDate>=todayKST())){
-  const list=prepGroups.get(item.prepDate)??[];
-  list.push(item);
-  prepGroups.set(item.prepDate,list);
- }
- for(const [prepDate,items] of prepGroups){
-  const details=items.map(item=>`${item.academyTitle} 종료 ${item.academyEnd} → 다음 날 ${item.arrivalTime} 그린스퀘어`).join(' / ');
-  const description='[INFOtype:auto-green-square-prep] '+details+'. 사물함이 열람실 안에 있으므로 필요한 책·프린트·필기구를 미리 챙기기.';
-  const existing=await one(`SELECT id FROM tasks WHERE user_id=$1 AND due_date=$2::date AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT dropped LIMIT 1`,[uid,prepDate]);
-  if(existing) await exec(`UPDATE tasks SET description=$3,updated_at=now() WHERE id=$1 AND user_id=$2 AND NOT completed`,[existing.id,uid,description]);
-  else await exec(`INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,completed,all_day,fixed,created_at,updated_at)
-    VALUES($1,$2,'내일 그린스퀘어 공부 준비', $3,$4,'23:50',5,'준비물','high',false,false,true,now(),now())`,[uuid(),uid,description,prepDate]);
- }
- const applied=[];
+const applied=[];
  await tx(async client=>{
   for(const p of plan.placements){
    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
