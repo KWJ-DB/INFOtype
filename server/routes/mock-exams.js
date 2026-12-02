@@ -448,7 +448,8 @@ router.patch('/:id', async (req, res) => {
 export async function backfillExamTime(/** @type {string} */ userId, /** @type {string} */ date) {
   const rows = await many(
     `SELECT * FROM mock_exam_records WHERE user_id=$1 AND started_at IS NOT NULL AND completed_at IS NOT NULL
-        AND completed_at BETWEEN ($2::date - 1)::timestamp AT TIME ZONE 'Asia/Seoul' AND ($2::date + 2)::timestamp AT TIME ZONE 'Asia/Seoul'`,
+        AND completed_at >= (($2::date - 1)::timestamp AT TIME ZONE 'Asia/Seoul')
+        AND completed_at < (($2::date + 2)::timestamp AT TIME ZONE 'Asia/Seoul')`,
     [userId, date],
   );
   for (const r of rows) await recordExamTime(userId, r).catch(() => undefined);
