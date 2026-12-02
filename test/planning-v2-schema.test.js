@@ -74,6 +74,6 @@ test('homework items support multiple ranges, non-contiguous questions and custo
 
 
 test('recurring homework items also preserve multiple mixed-unit ranges', () => {
-  assert.match(recurringRangesSql, /ALTER TABLE public\\.homework_rule_items_v2/i);
+  assert.match(recurringRangesSql, /ALTER TABLE public\.homework_rule_items_v2/i);
   assert.match(recurringRangesSql, /ADD COLUMN IF NOT EXISTS ranges jsonb/i);
 });
