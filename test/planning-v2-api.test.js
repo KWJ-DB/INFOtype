@@ -120,3 +120,23 @@ test('Planning V2 scan homework and generated tasks are idempotent on retries', 
   assert.equal(task2.status, 201);
   assert.equal(task2.data.id, task1.data.id);
 });
+
+
+test('recurring homework and personal task rules do not require weekday selection', async () => {
+  const c = new Client(base);
+  await c.login();
+  const homeworkRule = await c.post('/api/planning-v2/homework-rules', {
+    title: '학원 연결 반복 숙제',
+    recurrence: { trigger: 'next_academy_occurrence' },
+    items: [{ title: '영어 교재', duration_minutes: 50, range_kind: 'pages', range_from: '10', range_to: '20' }],
+  });
+  assert.equal(homeworkRule.status, 201);
+  assert.deepEqual(homeworkRule.data.weekdays, []);
+
+  const taskRule = await c.post('/api/planning-v2/task-recurrence-rules', {
+    title: '완료 후 다음 회차',
+    recurrence: { trigger: 'completion', interval: 1 },
+  });
+  assert.equal(taskRule.status, 201);
+  assert.deepEqual(taskRule.data.weekdays, []);
+});
