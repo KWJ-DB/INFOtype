@@ -78,8 +78,8 @@ export function assignPlanningTasks(tasks, options) {
     return false;
   };
   for(const task of valid.filter(t=>normalizeKind(t.kind,t.title)==='listening'))placeSingleFixed(task,'listening');
-  const maeTasks=valid.filter(t=>normalizeKind(t.kind)==='mae3bi');
-  const vocabTasks=valid.filter(t=>normalizeKind(t.kind)==='vocabulary');
+  const maeTasks=valid.filter(t=>normalizeKind(t.kind,t.title)==='mae3bi');
+  const vocabTasks=valid.filter(t=>normalizeKind(t.kind,t.title)==='vocabulary');
   const pairKey=t=>t.pairKey??t.subject??'__default__';
   const pairKeys=new Set([...maeTasks.map(pairKey),...vocabTasks.map(pairKey)]);
   for(const key of pairKeys){
@@ -110,7 +110,7 @@ export function assignPlanningTasks(tasks, options) {
       for(const task of [...maes,...vocabs])unplaced.push({taskId:task.id,reason:'같은 짝의 매3비·단어 고정 과제가 여러 개라 짝을 구분해야 함'});
     }
   }
-  const flexible=valid.filter(t=>!['listening','mae3bi','vocabulary'].includes(normalizeKind(t.kind)));
+  const flexible=valid.filter(t=>!['listening','mae3bi','vocabulary'].includes(normalizeKind(t.kind,t.title)));
   flexible.sort((a,b)=>(duration(a)===50?0:1)-(duration(b)===50?0:1)||(Number(b.priority)||0)-(Number(a.priority)||0)||a.id.localeCompare(b.id));
   for(const task of flexible){const need=duration(task),days=dayFor(task);let done=false;const candidates=[];for(const d of days)for(const periodStart of periodStarts){const periodEnd=periods.find(p=>p.start===periodStart)?.end??periodStart+FOCUS_MINUTES;const starts=need===FOCUS_MINUTES||need>FOCUS_MINUTES?[periodStart]:[periodStart,...(occupied[d]??[]).filter(x=>x.e>periodStart&&x.e<periodEnd).map(x=>x.e)];for(const s of [...new Set(starts)].sort((a,b)=>a-b)){const e=s+need;if(e>DAY_END)continue;if(e>periodEnd&&options.allowBreakContinuation===false)continue;if(need>FOCUS_MINUTES&&options.allowBreakContinuation===false)continue;if((occupied[d]??[]).some(x=>overlap(s,e,x.s,x.e)))continue;const hour=Math.floor(periodStart/60),focus=options.focusByDateHour?.[d]?.[hour]??options.focusByHour?.[hour]??task.focusByDateHour?.[d+':'+hour]??0;candidates.push({d,s,e,focus});}}candidates.sort((a,b)=>need===50?(a.d.localeCompare(b.d)||a.s-b.s):((b.focus-a.focus)||a.d.localeCompare(b.d)||a.s-b.s));for(const c of candidates)if(reserve(task,c.d,c.s,c.e,need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}if(!done)unplaced.push({taskId:task.id,reason:(days.some(d=>studyMinutes[d]>=dailyMax)?'하루 최대 학습량에 도달함':need>50&&options.allowBreakContinuation===false?'쉬는 시간 연속 사용이 허용되지 않아 배정할 수 없음':'마감 전 배정 가능한 교시 없음')});}
   return {placements:placements.sort((a,b)=>a.date.localeCompare(b.date)||minutes(a.start)-minutes(b.start)),unplaced,windows,dailyMaxMinutes:dailyMax,studyMinutesByDate:studyMinutes};
