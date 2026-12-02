@@ -290,6 +290,8 @@ export async function linkAcademyByTitle(userId, title, routineId, on) {
   if (on === undefined) await clear(null);
   for (const r of rows) await exec(`INSERT INTO academy_homework_links(user_id,academy_event_id,routine_id,updated_at)
     VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING`, [userId, r.id, routine.id]);
+  const { ensureRoutineTasks } = await import('../lib/routines.js');
+  await ensureRoutineTasks(userId);
   emit(userId, { type: 'changed' });
   return { ok: true, linked: rows.length, routine_id: routine.id, routine_title: routine.title, routines: await linked() };
 }
