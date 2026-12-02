@@ -24,8 +24,8 @@ function shiftDate(date, days) {
 function minutes(time) { const [h,m]=time.split(':').map(Number); return h*60+m; }
 function dateRange(from,to) { const out=[]; for(let d=from;d<=to;d=shiftDate(d,1))out.push(d); return out; }
 function overlap(a,b,c,d) { return a<d&&c<b; }
-function normalizeKind(value) {
-  const kind=String(value??'normal').toLowerCase().replace(/[\s_-]/g,'');
+function normalizeKind(value, title = '') {
+  const kind=(String(value??'normal')+' '+String(title??'')).toLowerCase().replace(/[\s_-]/g,'');
   if(['listening','listen','듣기','영어듣기'].includes(kind))return 'listening';
   if(['mae3bi','매3비','매3','mae3'].includes(kind))return 'mae3bi';
   if(['vocabulary','vocab','단어','어휘'].includes(kind))return 'vocabulary';
@@ -45,7 +45,8 @@ export function assignPlanningTasks(tasks, options) {
   const defaultPeriods=defaultPeriodStarts.slice(0,periodCount).map(start=>({start:minutes(start),end:minutes(start)+FOCUS_MINUTES,label:''}));
   const periods=(options.periods?.length?options.periods.map(p=>({start:minutes(p.start),end:minutes(p.focusEnd??p.end??fromMinutes(minutes(p.start)+FOCUS_MINUTES)),label:p.label??''})):defaultPeriods);
   const periodStarts=periods.map(p=>p.start);
-  const windows={},unplaced=[],placements=[],occupied={};\n  const dailyMax=Math.max(180,Math.min(600,Number(options.dailyMaxMinutes)||480));\n  const studyMinutes={...(options.studyMinutesByDate??{})};\n  for(const d of dateRange(from,to))studyMinutes[d]=Math.max(0,Number(studyMinutes[d])||0);
+  const windows={},unplaced=[],placements=[],occupied={};
+  const dailyMax=Math.max(180,Math.min(600,Number(options.dailyMaxMinutes)||480));\n  const studyMinutes={...(options.studyMinutesByDate??{})};\n  for(const d of dateRange(from,to))studyMinutes[d]=Math.max(0,Number(studyMinutes[d])||0);
   for(const d of dateRange(from,to))occupied[d]=(options.busy?.[d]??[]).map(x=>({s:minutes(x.start),e:minutes(x.end),title:x.title??'기존 일정',kind:'existing'}));
   // Never assign work to a period that has already elapsed today.
   if(options.now?.date&&options.now.time&&options.now.date>=from&&options.now.date<=to){
