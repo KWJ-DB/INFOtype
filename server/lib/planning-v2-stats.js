@@ -102,3 +102,22 @@ export async function planningDailyStudyStats(userId, from, to) {
   const studyMinutesByDate=Object.fromEntries(rows.filter(row=>row.date>=from&&row.date<=to).map(row=>[row.date,Number(row.minutes??0)]));
   return {dailyMaxMinutes,studyMinutesByDate,sampleDays:values.length};
 }
+
+
+/** Subject-specific hourly focus scores from recent completed sessions. */
+export async function planningFocusBySubjectHour(userId) {
+  const rows=await many(`
+    SELECT subject,extract(hour FROM started_at AT TIME ZONE 'Asia/Seoul')::int AS hour,
+      avg(focus_rating)::float AS focus,count(*)::int AS samples
+    FROM study_sessions_v2
+    WHERE user_id=$1 AND outcome='completed' AND focus_rating IS NOT NULL
+      AND ended_at>now()-interval '90 days'
+    GROUP BY subject,2 ORDER BY subject,2
+  `,[userId]);
+  const result={};
+  for(const row of rows){
+    const subject=String(row.subject??'');
+    (result[subject]??={})[Number(row.hour)]=Number(row.focus);
+  }
+  return result;
+}
