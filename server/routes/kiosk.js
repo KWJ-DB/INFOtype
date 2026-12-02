@@ -91,7 +91,9 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   if (quietHours()) return { ok: true, ignored: true, away: null, awayId: null };
   const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
   // the same as the last kiosk record, unless the student left the 독서실 (그린램프 퇴실) after it: sitting down again is new
-  const leftSince = last ? await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND left_at <= now() LIMIT 1`, [userId, last.at]).catch(() => null) : null;
+  const leftSince = last?.kind === 'seated' && state === 'seated'
+    ? await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND left_at <= now() LIMIT 1`, [userId, last.at]).catch(() => null)
+    : null;
   if (last?.kind === state && !leftSince) return { ok: true, same: true, away: null, awayId: null };
   const id = uuid();
   const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind, test) VALUES($1,$2,$3,$4) RETURNING at`, [id, userId, state, test]);
@@ -124,7 +126,6 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
 router.post('/kiosk/seat', async (req, res) => {
   const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
   const r = await recordSeat(req.session.userId, state);
-  if (!r.same && !r.ignored) seatChanged(req.session.userId);
   res.json(r);
 });
 
