@@ -193,10 +193,13 @@ export default function Kiosk() {
   const allP = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
   // 학원: periods cannot be left in the middle, so the break to go out in is told ahead (15분 travel)
   const academyNext = blocks.filter((b) => b.kind !== 'task' && b.category === '학원' && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 120).sort((a, b) => a.start! - b.start!)[0];
+  // 이동 알림은 미리 띄우지 않고, 학원 시작 전에 실제 쉬는 시간이 시작되는 시각에만 띄운다.
   const leaveAt = academyNext ? (() => {
-    const by = academyNext.start! - 15;
-    const exits = allP.map((p) => p.e).filter((e) => e <= by && e >= (nowMin % 1440) - 10);
-    return exits.length ? Math.max(...exits) : by;
+    const nowDay = nowMin % 1440;
+    const latestSafeExit = academyNext.start! - 15;
+    const exits = allP.map((p) => p.e)
+      .filter((e) => e > nowDay && e <= latestSafeExit);
+    return exits.length ? Math.max(...exits) : null;
   })() : null;
   const period = (periods.data ?? []).find((p) => p.s <= nowMin % 1440 && nowMin % 1440 < p.e && p.status !== 'free');
   // what the top line shows: the 교시 now (ticked or not), else the break between two of them
