@@ -62,7 +62,7 @@ BEGIN
     completed_at=EXCLUDED.completed_at,
     updated_at=EXCLUDED.updated_at,
     task_kind=EXCLUDED.task_kind
-  WHERE public.task_items_v2.origin='legacy';
+  WHERE task_items_v2.origin='legacy';
 
   RETURN NEW;
 END;
