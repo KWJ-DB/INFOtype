@@ -512,13 +512,19 @@ export default function Kiosk() {
       await video.play().catch(() => undefined);
       const m = await loadModels();
       // the faces kept on the account (set up anywhere): used here at once, and checked again every 10 minutes
-      const sync = () => syncAccountFaces((p) => get(p)).then((l) => { kept = l; if (l.length) void loadFaceId().catch(() => undefined); }).catch(() => undefined);
-      void sync();
+      const sync = async () => {
+        try {
+          const l = await syncAccountFaces((p) => get(p));
+          kept = l;
+          if (l.length) await loadFaceId();
+        } catch { kept = []; }
+      };
+      // Never start face-based presence until the account's enrolled descriptors have loaded.
+      await sync();
       const resync = window.setInterval(() => void sync(), 10 * 60_000);
       cleanups.push(() => window.clearInterval(resync));
-      if (kept.length) void loadFaceId().catch(() => undefined);
       let lostAt = 0, keepThrough = false;
-      let matchAt = 0, matchN = 0, notMe = 0;
+      let matchAt = 0, matchN = 0, otherN = 0, notMe = 0;
       let shutAt = 0, nods: number[] = [], askedSleepy = 0, yawnAt = 0;
       // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
       // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
@@ -576,35 +582,39 @@ export default function Kiosk() {
           else if (yawnAt) { const len = at - yawnAt; yawnAt = 0; if (len >= 2000) nod(); }
           if ((nods.length >= 3 || (shutAt && at - shutAt >= 10_000)) && at - askedSleepy > 10 * 60_000) { askedSleepy = at; nods = []; shutAt = 0; yawnAt = 0; setSleepy(true); }
         }
-        // the same face never left the picture since it was known to be the student (turning away, a hand in front,
-        // too far to tell for a moment): it is still the student
-        if (seen && me && Date.now() - anyAt < 20_000 && anyAt - me < 20_000 && Date.now() - sure < 60_000 && Date.now() - notMe > 60_000) me = Date.now();
+        // A detected face is not proof of identity. Only a repeated descriptor match may renew the student's presence.
         if (seen) anyAt = Date.now();
         // no face, but the student was here and the picture is moving: still at the desk (head down over the book);
         // never after another face was seen in front of it
         if (moving()) movedAt = Date.now();
         // (only while a face was seen in the last three minutes: the seat keeping itself alive on its own, a flicker of
         // light in an empty seat, never holds it)
-        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 30 * 60_000 && Date.now() - notMe > 120_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
+        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 45_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
         if (seen) {
-          // whose face: checked every few seconds (no faces kept: every face counts)
-          if (!kept.length) { me = Date.now(); sure = me; }
-          // not yet known to be the student: look again right away; already known: every few seconds
-          else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 3000 : 200)) {
+          // Without enrolled account descriptors, nobody can be identified as the student.
+          if (!kept.length) {
+            me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
+          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 600 : 200)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
-            const fresh = Date.now() - me > 20_000;
             const sc = d ? faceScore(d, kept) : null;
-            // sitting down (not known to be here for a while): three clearly matching looks within six seconds (closer
-            // than staying needs), so someone who only looks alike never sits down as the student or turns the screen on
-            const clear = Boolean(sc && sc.nearest <= 0.4 && sc.near5 <= 0.45);
-            if (d && fresh && clear) {
-              if (Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
-              if (matchN >= 3) { me = Date.now(); sure = me; kept = learnFace(d, kept); matchAt = 0; matchN = 0; }
+            // Three consecutive, close matches are required every time, not just when first sitting down.
+            const clear = Boolean(sc && sc.nearest <= 0.36 && sc.near5 <= 0.42);
+            if (d && clear) {
+              otherN = 0;
+              if (!matchAt || Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
+              if (matchN >= 3) {
+                me = Date.now(); sure = me; notMe = 0; kept = learnFace(d, kept);
+                matchAt = 0; matchN = 0;
+              }
+            } else {
+              matchAt = 0; matchN = 0; otherN++;
+              // A non-matching passer-by breaks presence instead of inheriting the previous student's state.
+              if (otherN >= 2) {
+                notMe = Date.now(); sure = 0; movedAt = 0;
+                me = Math.min(me, Date.now() - 31_000);
+              }
             }
-            else if (d && !fresh && isMe(d, kept)) { me = Date.now(); sure = me; kept = learnFace(d, kept); matchAt = 0; matchN = 0; }
-            // someone else (a manager, a friend in the seat): the chain of the student's face is broken at once
-            else if (d && faceDistance(d, kept) > 0.6) { notMe = Date.now(); matchAt = 0; matchN = 0; me = Math.min(me, Date.now() - 31_000); }
           }
           // with a face kept, only that face turns the screen on (a passing manager does not)
           if (Date.now() - me < 3000) { last = Date.now(); setAsleep(false); }
@@ -651,9 +661,10 @@ export default function Kiosk() {
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
     setSeat(next);
-    void post<{ away: number | null; awayId: string | null }>('/api/kiosk/seat', { state: next }).then((r) => {
+    void post<{ away: number | null; awayId: string | null; ignored?: boolean }>('/api/kiosk/seat', { state: next }).then((r) => {
+      if (r.ignored) { setSeat(null); return; }
       if (next === 'seated' && r.awayId && r.away != null && r.away >= 1) setBack({ id: r.awayId, away: r.away });
-    }).catch(() => setSeat(null)); // not saved: tried again on the next second
+    }).catch(() => setSeat(null)); // not saved: retry from the next camera tick
   }, [meAt, now, seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // while sitting, the state is said again every half minute (the server keeps one record; a 퇴실 in between makes it new)
   const meAtRef = useRef(0);
