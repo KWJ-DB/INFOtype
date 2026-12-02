@@ -115,12 +115,10 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const subs = task.subtasks ?? [];
   async function toggle() {
     const next = !done;
-    let saved = false;
     setOptimistic(next);
     updateTaskCache(qc, task.id, next);
     try {
       const r = await patch<Task & { next?: Task }>(`/api/tasks/${task.id}`, { completed: next });
-      saved = true;
       updateTaskCache(qc, task.id, next);
       await invalidate();
       if (!done) {
