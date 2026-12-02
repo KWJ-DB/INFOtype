@@ -370,6 +370,7 @@ export default function Kiosk() {
   // A preparation row may contain several linked books. Count and resolve every linked book, not just the row title.
   const academyBookTotal = forAcademy.reduce((n, x) => n + (x.skipped ? 0 : Math.max(1, x.items?.length ?? 0)), 0);
   const academyBookPacked = forAcademy.reduce((n, x) => n + (x.skipped ? 0 : x.items?.length ? x.items.filter((m) => m.packed).length : Number(Boolean(x.packed))), 0);
+  const academySupplyResolved = forAcademy.every((x) => x.skipped || x.packed);
   async function packToday(it: SupplyItem, skip = false) {
     const day = todaySupplies.data?.day;
     if (!day) return;
