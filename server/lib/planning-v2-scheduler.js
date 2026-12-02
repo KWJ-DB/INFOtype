@@ -47,14 +47,18 @@ export function assignPlanningTasks(tasks, options) {
   const valid=[];
   for(const t of tasks){
     const base=t.homework?homeworkWindow(t.inputDate??from,t.academyDate):{from:t.availableFrom??from,to:t.dueDate??to,valid:true,reason:''};
-    const w=base.valid?{...base,from:base.from>(t.availableFrom??base.from)?base.from:(t.availableFrom??base.from),to:base.to<(t.dueDate??base.to)?base.to:(t.dueDate??base.to)}:base;
-    if(w.valid&&w.from>w.to){w.valid=false;w.reason='숙제 입력일·학원 수업일·사용자 지정 마감일 사이에 배정 가능한 날짜가 없음';}
+    let w=base;
+    if(base.valid&&base.from&&base.to){
+      const earliest=t.availableFrom??base.from,latest=t.dueDate??base.to;
+      w={...base,from:base.from>earliest?base.from:earliest,to:base.to<latest?base.to:latest};
+    }
+    if(w.valid&&w.from&&w.to&&w.from>w.to){w.valid=false;w.reason='숙제 입력일·학원 수업일·사용자 지정 마감일 사이에 배정 가능한 날짜가 없음';}
     windows[t.id]=w;
     if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);
   }
   const duration=t=>Math.max(1,Math.min(1440,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
   const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind)});list.sort((a,b)=>a.s-b.s);placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
-  const dayFor=t=>dateRange(windows[t.id].from,windows[t.id].to).filter(d=>d>=from&&d<=to&&(!t.manualDate||t.manualDate===d));
+  const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to&&(!t.manualDate||t.manualDate===d));
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
     if(kind!=='listening'&&ix<0){unplaced.push({taskId:task.id,reason:'고정 교시가 충분하지 않음'});return false;}
