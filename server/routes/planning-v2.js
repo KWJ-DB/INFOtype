@@ -38,7 +38,31 @@ const homeworkSchema=z.object({
  range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
  target:z.record(z.string(),z.unknown()).default({})})).max(30).default([])
 }).superRefine((v,ctx)=>{if(v.due_on&&v.assigned_on&&v.due_on<v.assigned_on)ctx.addIssue({code:'custom',path:['due_on'],message:'마감일은 등록일보다 빠를 수 없어요.'});});
-const ruleSchema=z.object({
+
+const homeworkRuleSchema=z.object({
+ title:zTitle(220,'반복 숙제 이름'),
+ weekdays:z.array(zInt(0,6)).max(7).default([]).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
+ academy_schedule_rule_id:zUuidOrNull.default(null),
+ starts_on:z.union([zDate,z.null()]).default(null),ends_on:z.union([zDate,z.null()]).default(null),
+ timezone:z.string().default('Asia/Seoul'),source:z.enum(['manual','academy','import','system']).default('manual'),
+ source_ref:zText(180).default(''),
+ items:z.array(z.object({
+  material_id:zUuidOrNull.default(null),title:zText(220).default(''),duration_minutes:zInt(1,1440).default(30),
+  start_times:z.record(z.string(),z.unknown()).default({}),day_minutes:z.record(z.string(),z.unknown()).default({}),
+  range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
+  range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
+  target:z.record(z.string(),z.unknown()).default({})
+ })).max(30).default([])
+}).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
+const taskRecurrenceSchema=z.object({
+ title:zTitle(220,'반복 할 일 이름'),description:zText(5000).default(''),
+ weekdays:z.array(zInt(0,6)).max(7).default([]).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
+ recurrence:z.record(z.string(),z.unknown()).default({}),starts_on:z.union([zDate,z.null()]).default(null),
+ ends_on:z.union([zDate,z.null()]).default(null),start_time:zTimeOrNull.default(null),
+ duration_minutes:zInt(1,1440).default(30),priority:z.enum(['low','normal','high']).default('normal'),
+ source:z.enum(['manual','import','system']).default('manual'),source_ref:zText(180).default('')
+}).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
+\nconst ruleSchema=z.object({
  title:zTitle(220,'일정 이름'),category:z.enum(['school','academy','personal','travel','exam','other']).default('personal'),
  timezone:z.string().default('Asia/Seoul'),recurrence:z.record(z.string(),z.unknown()).default({}),
  starts_on:z.union([zDate,z.null()]).default(null),ends_on:z.union([zDate,z.null()]).default(null),
@@ -55,7 +79,7 @@ router.get('/overview',async(req,res)=>{
  const q=parse(z.object({from:zDate,to:zDate}),req.query);
  if(q.to<q.from)throw badRequest('조회 종료일을 확인해 주세요.');
  const uid=req.session.userId;
- const [tasks,homework,occurrences,rules]=await Promise.all([
+ const [tasks,homework,occurrences,rules,homeworkRules,taskRecurrenceRules]=await Promise.all([
   many('SELECT * FROM task_items_v2 WHERE user_id=$1 AND (planned_date BETWEEN $2 AND $3 OR (deadline IS NOT NULL AND deadline::date BETWEEN $2 AND $3)) ORDER BY planned_date NULLS LAST,start_time NULLS LAST,sort_order,created_at',[uid,q.from,q.to]),
   many("SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'target',i.target,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress')) GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at",[uid,q.from,q.to]),
   many('SELECT * FROM schedule_occurrences_v2 WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 ORDER BY local_date,start_time NULLS FIRST',[uid,q.from,q.to]),
@@ -123,7 +147,29 @@ router.post('/homework',async(req,res)=>{
  });
  res.status(201).json(result);
 });
-router.post('/schedule/rules',async(req,res)=>{
+
+router.post('/homework-rules',async(req,res)=>{
+ const b=parse(homeworkRuleSchema,req.body),uid=req.session.userId,id=uuid();
+ if(b.academy_schedule_rule_id&&!(await one('SELECT id FROM schedule_rules_v2 WHERE id=$1 AND user_id=$2',[b.academy_schedule_rule_id,uid])))throw badRequest('연결할 학원 일정 규칙을 찾을 수 없어요.');
+ const materialIds=[...new Set(b.items.map(x=>x.material_id).filter(Boolean))];
+ if(materialIds.length&&(await many('SELECT id FROM materials WHERE user_id=$1 AND id=ANY($2::uuid[])',[uid,materialIds])).length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.');
+ const result=await tx(async client=>{
+  const rule=(await client.query('INSERT INTO homework_rules_v2(id,user_id,title,weekdays,timezone,academy_schedule_rule_id,starts_on,ends_on,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+   [id,uid,b.title,b.weekdays,b.timezone,b.academy_schedule_rule_id,b.starts_on,b.ends_on,b.source,b.source_ref])).rows[0];
+  const items=[];
+  for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await client.query('INSERT INTO homework_rule_items_v2(id,user_id,rule_id,material_id,title,item_order,duration_minutes,start_times,day_minutes,range_kind,range_from,range_to,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
+   [uuid(),uid,id,x.material_id,x.title,i,x.duration_minutes,JSON.stringify(x.start_times),JSON.stringify(x.day_minutes),x.range_kind,x.range_from,x.range_to,JSON.stringify(x.target)])).rows[0]);}
+  return {...rule,items};
+ });
+ res.status(201).json(result);
+});
+router.post('/task-recurrence-rules',async(req,res)=>{
+ const b=parse(taskRecurrenceSchema,req.body),uid=req.session.userId,id=uuid();
+ const row=await one('INSERT INTO task_recurrence_rules_v2(id,user_id,title,description,weekdays,recurrence,starts_on,ends_on,start_time,duration_minutes,priority,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
+  [id,uid,b.title,b.description,b.weekdays,JSON.stringify(b.recurrence),b.starts_on,b.ends_on,b.start_time,b.duration_minutes,b.priority,b.source,b.source_ref]);
+ res.status(201).json(row);
+});
+\nrouter.post('/schedule/rules',async(req,res)=>{
  const b=parse(ruleSchema,req.body),uid=req.session.userId,id=uuid();
  const row=await one('INSERT INTO schedule_rules_v2(id,user_id,title,category,timezone,recurrence,starts_on,ends_on,start_time,end_time,all_day,location,color,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',
  [id,uid,b.title,b.category,b.timezone,JSON.stringify(b.recurrence),b.starts_on,b.ends_on,b.start_time,b.end_time,b.all_day,b.location,b.color,b.source,b.source_ref]);
