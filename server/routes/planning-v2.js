@@ -167,8 +167,19 @@ router.post('/homework',async(req,res)=>{
   const h=(await c.query('INSERT INTO homework_assignments_v2(id,user_id,title,subject,status,material_id,academy_occurrence_id,assigned_on,due_on,source,source_ref,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',
    [id,uid,b.title,b.subject,b.status,b.material_id,b.academy_occurrence_id,assignedOn,dueOn,b.source,b.source_ref,b.notes])).rows[0];
   const items=[];
-  for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,duration_minutes,range_kind,range_from,range_to,ranges,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',
-   [uuid(),uid,id,x.material_id,x.title,i,x.duration_minutes,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.ranges.length?x.ranges:(x.range_kind!=='none'&&(x.range_from!==null||x.range_to!==null)?[{kind:x.range_kind,from:x.range_from,to:x.range_to,unit:'',label:'',values:[],metadata:{}}]:[])),JSON.stringify(x.target)])).rows[0]);}
+  for(let i=0;i<b.items.length;i++){
+   const x=b.items[i],itemId=uuid();
+   const item=(await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,duration_minutes,range_kind,range_from,range_to,ranges,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',
+    [itemId,uid,id,x.material_id,x.title,i,x.duration_minutes,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.ranges.length?x.ranges:(x.range_kind!=='none'&&(x.range_from!==null||x.range_to!==null)?[{kind:x.range_kind,from:x.range_from,to:x.range_to,unit:'',label:'',values:[],metadata:{}}]:[])),JSON.stringify(x.target)])).rows[0];
+   items.push(item);
+   if(['assigned','in_progress'].includes(b.status)){
+    const taskTitle=x.title?b.title+' · '+x.title:b.title;
+    const task=(await c.query("INSERT INTO task_items_v2(id,user_id,title,duration_minutes,deadline,origin,origin_ref,homework_item_id) VALUES($1,$2,$3,$4,CASE WHEN $5::date IS NULL THEN NULL ELSE (($5::date + time '23:59:00') AT TIME ZONE 'Asia/Seoul') END,'homework',$6,$7) RETURNING *",
+     [uuid(),uid,taskTitle,x.duration_minutes,dueOn,id,itemId])).rows[0];
+    await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload) VALUES($1,$2,'task',$3,'homework_task_created',$4)",
+     [uuid(),uid,task.id,JSON.stringify({homeworkId:id,homeworkItemId:itemId})]);
+   }
+  }
   await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'homework',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,itemCount:items.length}),'homework-created:'+id]);
   if(key)await c.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4)',[uid,key,'homework',id]);
