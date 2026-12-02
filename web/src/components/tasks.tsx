@@ -19,7 +19,7 @@ function patchTaskDone(value: unknown, id: string, completed: boolean): unknown 
   if (!value || typeof value !== 'object') return value;
   const item = value as Record<string, unknown>;
   const next: Record<string, unknown> = { ...item };
-  if (String(item.id ?? item.task_id ?? '') === id && ('completed' in item || 'task_id' in item)) next.completed = completed;
+  if (String(item.id ?? '') === id && 'completed' in item) next.completed = completed;
   for (const [key, child] of Object.entries(item)) {
     if (child && typeof child === 'object') next[key] = patchTaskDone(child, id, completed);
   }
@@ -57,6 +57,7 @@ export function useToggleTask() {
       await invalidate();
       if (!b.completed) publishAnimation(r.title, 'done');
     } catch (e) {
+      updateTaskCache(qc, b.id, Boolean(b.completed));
       toast((e as Error).message || '바꾸지 못했어요.');
     }
   };
@@ -114,10 +115,12 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const subs = task.subtasks ?? [];
   async function toggle() {
     const next = !done;
+    let saved = false;
     setOptimistic(next);
     updateTaskCache(qc, task.id, next);
     try {
       const r = await patch<Task & { next?: Task }>(`/api/tasks/${task.id}`, { completed: next });
+      saved = true;
       updateTaskCache(qc, task.id, next);
       await invalidate();
       if (!done) {
@@ -132,9 +135,10 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
         });
       }
     } catch (error) {
+      updateTaskCache(qc, task.id, done);
       toast((error as Error).message, 'error');
     } finally {
-      setOptimistic(next);
+      setOptimistic(saved ? next : null);
     }
   }
   // 밀어서 완료 (폰): 오른쪽으로 밀면 체크/되돌리기. 세로 스크롤은 그대로, 짧게 밀면 제자리로.
