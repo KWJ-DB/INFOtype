@@ -7,6 +7,7 @@ import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '
 import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
 import { assignPlanningTasks } from '../lib/planning-v2-scheduler.js';
 import { planningFocusByHour } from '../lib/planning-v2-stats.js';
+import { busyForRange } from './schedule.js';
 
 const router = Router();
 function requestIdempotencyKey(req) {
@@ -133,7 +134,48 @@ router.post('/schedule/expand',async(req,res)=>{
  )
  SELECT count(*)::int AS created FROM inserted`,
  [uid,input.from,input.to]);
- res.json({created:Number(result?.created??0),from:input.from,to:input.to});
+ const { days } = await busyForRange(uid,input.from,input.to,{external:true});
+ const existingRows=await many(`SELECT local_date::text AS date,title,to_char(start_time,'HH24:MI') AS start_time
+   FROM schedule_occurrences_v2 WHERE user_id=$1 AND local_date BETWEEN $2 AND $3`,[uid,input.from,input.to]);
+ const existingKeys=new Set(existingRows.map(x=>[x.date,x.title,x.start_time??''].join('|')));
+ const legacyBusy=[];
+ for(const day of days??[]){
+  for(const block of day.blocks??[]){
+   if(block.kind==='task'||block.kind==='missed'||block.cancelled||block.start==null||block.end==null)continue;
+   const start=Number(block.start),end=Number(block.end);
+   if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||start>=1440||end>=1440)continue;
+   const startTime=`${String(Math.floor(start/60)).padStart(2,'0')}:${String(start%60).padStart(2,'0')}`;
+   const endTime=`${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`;
+   if(existingKeys.has([day.date,block.title,startTime].join('|')))continue;
+   const rawCategory=String(block.category??'');
+   const category=block.kind==='lesson'?'school':block.kind==='trip'?'travel':
+     (rawCategory==='학원'||/학원|과외|특강|클리닉/.test(String(block.title??'')))?'academy':
+     (rawCategory==='학교'?'school':rawCategory==='시험'?'exam':block.kind==='meal'||block.kind==='lunch'||block.kind==='session'?'personal':'other');
+   const sourceRef=String(block.id??`${block.kind}:${day.date}:${block.title}`);
+   legacyBusy.push({
+    occurrence_key:`legacy_busy:${day.date}:${block.kind}:${sourceRef}`,
+    title:String(block.title??'일정').slice(0,220),category,local_date:day.date,
+    start_time:startTime,end_time:endTime,location:String(block.location??block.room??'').slice(0,180),
+    color:String(block.color??'').slice(0,40),source_ref:sourceRef,
+    metadata:{legacy_kind:block.kind,period:block.period??null,source:block.source??null}
+   });
+   existingKeys.add([day.date,block.title,startTime].join('|'));
+  }
+ }
+ if(legacyBusy.length){
+  await one(`INSERT INTO schedule_occurrences_v2(
+    id,user_id,rule_id,occurrence_key,title,category,local_date,start_time,end_time,all_day,status,
+    location,color,source,source_ref,metadata
+   )
+   SELECT gen_random_uuid(),$1,NULL,x.occurrence_key,x.title,x.category,x.local_date,
+     x.start_time::time,x.end_time::time,false,'scheduled',x.location,x.color,'legacy_busy',x.source_ref,x.metadata
+   FROM jsonb_to_recordset($2::jsonb) AS x(
+     occurrence_key text,title text,category text,local_date date,start_time text,end_time text,
+     location text,color text,source_ref text,metadata jsonb
+   )
+   ON CONFLICT(user_id,occurrence_key) DO NOTHING`,[uid,JSON.stringify(legacyBusy)]);
+ }
+ res.json({created:Number(result?.created??0),legacyBusy:Number(legacyBusy.length),from:input.from,to:input.to});
 });
 
 router.post('/recurrence/expand',async(req,res)=>{
