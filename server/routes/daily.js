@@ -128,14 +128,15 @@ router.get('/supplies', async (req, res) => {
         AND payload->>'date'=$2
       ORDER BY entity_id, created_at DESC
     )
-    SELECT DISTINCT COALESCE(m.title, t.title) AS title, t.title AS task_title,
+    SELECT DISTINCT ON (m.id) m.id, m.title, t.title AS task_title,
       t.subject, t.start_time, latest.payload->>'location' AS location
     FROM tasks t JOIN latest ON latest.entity_id=t.id
     LEFT JOIN LATERAL unnest(COALESCE(NULLIF(t.material_ids, '{}'), ARRAY[t.material_id])) AS linked(material_id) ON true
     LEFT JOIN materials m ON m.id=linked.material_id
     WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped
+      AND linked.material_id IS NOT NULL AND m.id IS NOT NULL
       AND latest.payload->>'location' IN ('lounge','green_square')
-    ORDER BY t.start_time, title`, [userId, day]).catch(() => []);
+    ORDER BY m.id, t.start_time`, [userId, day]).catch(() => []);
   res.json({ day, next: grouped, square: square.map((r) => ({ id: r.id, title: r.title })), studyPrep: studyPrep.map((r) => ({
     title: r.title, taskTitle: r.task_title, subject: r.subject, time: r.start_time,
     location: r.location === 'lounge' ? '라운지' : '그린스퀘어'
