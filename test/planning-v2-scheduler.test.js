@@ -240,3 +240,24 @@ test('fixed study categories can be inferred from Korean task titles', () => {
   assert.equal(result.placements.find(x=>x.taskId==='mae3')?.start,'21:00');
   assert.equal(result.placements.find(x=>x.taskId==='vocab')?.start,'23:00');
 });
+
+
+test('Greenlamp academy arrival uses the 16:00 and 22:00 exception windows after 15 minutes', async () => {
+  const { greenLampEntryPlan } = await import('../server/lib/planning-v2-scheduler.js');
+  assert.deepEqual(greenLampEntryPlan('2026-12-03','15:45'),{
+    date:'2026-12-03',arrivalTime:'16:00',entryTime:'16:00',location:'reading_room',prepDate:null,
+    reason:'학원 종료 후 15분 이동 · 집중관리반 입실 예외시간',
+  });
+  assert.equal(greenLampEntryPlan('2026-12-03','21:45').entryTime,'22:00');
+  assert.equal(greenLampEntryPlan('2026-12-03','16:05').entryTime,'16:20');
+});
+
+test('Greenlamp uses the Square and requires locker preparation when arrival misses entry windows', async () => {
+  const { greenLampEntryPlan } = await import('../server/lib/planning-v2-scheduler.js');
+  const plan=greenLampEntryPlan('2026-12-03','16:10');
+  assert.equal(plan.arrivalTime,'16:25');
+  assert.equal(plan.location,'green_square');
+  assert.equal(plan.prepDate,'2026-12-02');
+  assert.equal(greenLampEntryPlan('2026-12-03','15:30').location,'reading_room');
+  assert.equal(greenLampEntryPlan('2026-12-03','16:40').location,'reading_room');
+});
