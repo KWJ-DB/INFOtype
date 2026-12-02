@@ -340,6 +340,29 @@ function faceSignInMatch(/** @type {number[][]} */ kept, /** @type {number[][]} 
   const mean = best.reduce((a, d) => a + d, 0) / best.length;
   return { ok: live && best.every((d) => d < 0.46) && mean < 0.43, nearest };
 }
+/** Face sign-in on a new device: phone identifies the account; live face samples prove it. */
+router.post('/face-login-anywhere', authLimiter, async (req, res) => {
+  const body = parse(z.object({ phone: z.string().trim().min(8).max(24), samples: zFace }), req.body);
+  let user;
+  try {
+    user = await one('SELECT id, display_name, avatar_data FROM users WHERE phone_hash=$1', [phoneHash(normalizePhone(body.phone))]);
+  } catch { user = null; }
+  if (!user || faceResting(String(user.id))) throw unauthorized('휴대전화 번호 또는 얼굴을 확인해 주세요. 잠시 후 다시 시도할 수 있어요.');
+  const kept = await signInFaces(String(user.id));
+  if (!kept.length) throw unauthorized('휴대전화 번호 또는 얼굴을 확인해 주세요.');
+  const match = faceSignInMatch(kept, body.samples);
+  if (!match.ok) {
+    faceMissed(String(user.id));
+    throw unauthorized('휴대전화 번호 또는 얼굴을 확인해 주세요.');
+  }
+  faceLoginFails.delete(String(user.id));
+  const csrfToken = await signIn(req, String(user.id), true, 'face');
+  req.session.freshVia = 'face';
+  setFaceDevice(res, String(user.id));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, csrfToken, name: user.display_name || '', avatar: user.avatar_data || null });
+});
+
 router.get('/face-login', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const d = await faceDeviceOf(req);
