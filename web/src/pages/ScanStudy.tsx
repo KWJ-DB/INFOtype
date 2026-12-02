@@ -165,13 +165,13 @@ const dayLabel = (d: string) => { const t = new Date(d + 'T00:00:00+09:00'); ret
  * 빠른 스캔 — the fast lane for 자료함: the camera is on as soon as the page opens.
  * Scan a book or printout → see where it was left → start → (study) → enter the page reached → back to scanning.
  */
-export default function ScanStudy({ token, bare = false }: { token?: string; bare?: boolean }) {
+export default function ScanStudy({ token, bare = false, onStarted }: { token?: string; bare?: boolean; onStarted?: () => void }) {
   const client = useMemo(() => makeClient(token), [token]);
   // ?pad=1 — this device shows the timer. Otherwise the scan screen (a phone's own camera opens it with ?c=CODE).
   const mode: 'normal' | 'pad' = new URLSearchParams(window.location.search).get('pad') === '1' ? 'pad' : 'normal';
   return (
     <ClientContext.Provider value={client}>
-      {mode === 'pad' ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} bare={bare} />}
+      {mode === 'pad' ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} bare={bare} onStarted={onStarted} />}
     </ClientContext.Provider>
   );
 }
@@ -219,7 +219,7 @@ function PadView({ token }: { token?: string }) {
   );
 }
 
-function ScanFlow({ linked, bare = false }: { linked: boolean; bare?: boolean }) {
+function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?: boolean; onStarted?: () => void }) {
   const [camOn, setCamOn] = useState(() => !(EMBED && new URLSearchParams(window.location.search).get('idle') === '1'));
   useEffect(() => {
     if (!EMBED) return;
@@ -307,6 +307,7 @@ function ScanFlow({ linked, bare = false }: { linked: boolean; bare?: boolean })
       studyLock.current = false;
       if (r?.supply) { setSupply({ s: r.supply, code }); return; }
       if (r?.started && r.material) {
+        onStarted?.();
         studyLock.current = true; navigator.vibrate?.([40, 60, 40]);
         scanBurst(r.material.title, 'start', (event) => client.animation(event));
         void qc.invalidateQueries({ queryKey: ['material-active'] });
@@ -340,6 +341,7 @@ function ScanFlow({ linked, bare = false }: { linked: boolean; bare?: boolean })
       if (!m) throw new Error('unknown');
       if (r.homework) qc.setQueryData(['material-homework', m.id], r.homework);
       if (r.started) {
+        onStarted?.();
         studyLock.current = true;
         navigator.vibrate?.([40, 60, 40]);
         scanBurst(m.title, 'start', (event) => client.animation(event));
@@ -361,6 +363,7 @@ function ScanFlow({ linked, bare = false }: { linked: boolean; bare?: boolean })
   async function start(m: Material, useTimeLimit = false) {
     studyLock.current = true;
     if (await run(() => client.start(m.id, useTimeLimit))) {
+      onStarted?.();
       scanBurst(m.title, 'start', (event) => client.animation(event));
       setItem(null);
       await qc.invalidateQueries({ queryKey: ['material-active'] });
