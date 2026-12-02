@@ -72,6 +72,18 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(applied.data.applied.length, 2);
   const secondPreview = await c.post('/api/planning-v2/assignment/preview', assignmentWindow);
   assert.equal(secondPreview.data.placements.length, 0, 'assigned tasks are not duplicated or moved on retry');
+  const partial = await c.patch('/api/planning-v2/homework-items/' + homework.data.items[0].id + '/progress', {
+    completed_ranges: [0, 2],
+  });
+  assert.equal(partial.status, 200);
+  assert.equal(partial.data.item.completed_at, null);
+  assert.deepEqual(partial.data.item.completed_ranges, [0, 2]);
+  const firstDone = await c.patch('/api/planning-v2/homework-items/' + homework.data.items[0].id + '/progress', {
+    completed_ranges: [0, 1, 2],
+  });
+  assert.ok(firstDone.data.item.completed_at);
+  const secondDone = await c.patch('/api/planning-v2/homework-items/' + homework.data.items[1].id + '/progress', { completed: true });
+  assert.equal(secondDone.data.assignmentStatus, 'completed');
   assert.equal(homework.data.items[0].ranges.length, 3);
   assert.equal(homework.data.items[0].duration_minutes, 30);
   assert.deepEqual(homework.data.items[0].ranges[2].values, ['1', '3', '7', '12']);
