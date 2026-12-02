@@ -369,7 +369,7 @@ function Agenda({ day, today }: { day: Day; today: string }) {
   );
 }
 
-const TSTAT: Record<Row['status'], string> = { done: '완료', missed: '안 함', late: '늦게 완료', open: '예정' };
+const TSTAT: Record<Row['status'], string> = { done: '완료', missed: '미완료', late: '늦게 완료', open: '예정' };
 /** The day's tasks, one per line, with whether each was done at its time. */
 function TaskList({ day, today }: { day: Day; today: string }) {
   const nowM = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
@@ -388,7 +388,7 @@ function TaskList({ day, today }: { day: Day; today: string }) {
               <li key={i} className={`is-${now ? 'now' : t.status}`}>
                 <span className="pv-tl__time num">{t.start ?? '—'}{t.end ? <small>{t.end}</small> : null}</span>
                 <span className="pv-tl__what"><b>{t.title}</b>{sub && <small>{sub}</small>}</span>
-                <span className="pv-tl__s" title={label} aria-label={label}><i className="pv-dot">{t.status === 'done' ? <Check size={16} strokeWidth={3} /> : t.status === 'missed' || t.status === 'late' ? <X size={16} strokeWidth={3} /> : null}</i></span>
+                <span className="pv-tl__s" title={label} aria-label={label}><i className="pv-dot">{t.status === 'done' ? <Check size={16} strokeWidth={3} /> : t.status === 'missed' || t.status === 'late' ? <X size={16} strokeWidth={3} /> : null}</i><small>{label}</small></span>
               </li>
             );
           })}
