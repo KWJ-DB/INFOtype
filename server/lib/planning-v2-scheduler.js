@@ -63,15 +63,16 @@ export function academyBeforeClassPlan(date, academyStart, previousBusyEnd, trav
   if (!date || !academyStart) return null;
   const start = minutes(String(academyStart).slice(0, 5));
   if (!Number.isFinite(start)) return null;
-  const departure = start - Math.max(0, Number(travelMinutes) || 0);
+  const departure = Math.max(0, start - Math.max(0, Number(travelMinutes) || 0));
   const previousEndMinute = typeof previousBusyEnd === 'string'
     ? minutes(previousBusyEnd.slice(0, 5))
     : (Number(previousBusyEnd) || 0);
-  const priorEnd = Math.max(0, Math.min(departure, Number.isFinite(previousEndMinute) ? previousEndMinute : 0));
-  const breakMinutes = Math.max(0, departure - priorEnd);
+  const priorEnd = Math.max(0, Math.min(start, Number.isFinite(previousEndMinute) ? previousEndMinute : 0));
+  const breakMinutes = Math.max(0, start - priorEnd);
   const location = breakMinutes > Math.max(0, Number(squareThresholdMinutes) || 15) ? 'green_square' : 'academy_travel';
   return {
-    date, academyStart: fromMinutes(start), departureTime: fromMinutes(departure),
+    date, academyStart: fromMinutes(start),
+    departureTime: fromMinutes(location === 'green_square' ? departure : start),
     breakStart: fromMinutes(priorEnd), breakMinutes, location,
     reason: location === 'green_square'
       ? `학원 이동 전 쉬는 시간 ${breakMinutes}분 · 15분 초과라 그린스퀘어 공부`
