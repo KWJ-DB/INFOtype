@@ -265,7 +265,7 @@ router.delete('/:id', async (req, res) => {
 /* 반복 숙제 ------------------------------------------------------------------- */
 const routineSchema = z.object({
   title: zTitle(120, '숙제'),
-  weekdays: z.array(z.number().int().min(0).max(6)).min(1, '요일을 하나 이상 골라 주세요.').max(7),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
   duration_minutes: z.number().int().min(5).max(600).default(30),
   category: zText(30).default('숙제'),
   material_id: z.string().uuid().nullable().optional(),
