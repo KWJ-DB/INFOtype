@@ -132,7 +132,7 @@ router.post('/homework',async(req,res)=>{
  const assignedOn=b.assigned_on??todayKST();
  let dueOn=b.due_on;
  if(b.academy_occurrence_id){
-  const academy=await one('SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2 WHERE id=$1 AND user_id=$2',[b.academy_occurrence_id,uid]);
+  const academy=await one('SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2 WHERE id=$1 AND user_id=$2 AND category='academy' AND status<>'cancelled'',[b.academy_occurrence_id,uid]);
   if(!academy)throw badRequest('연결할 학원 일정을 찾을 수 없어요.');
   const earliest=addDays(assignedOn,1),latest=addDays(academy.academy_date,-1);
   if(earliest>latest)throw badRequest('숙제를 등록한 다음 날부터 학원 전날까지 배정할 날짜가 없어요.');
