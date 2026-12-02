@@ -8,7 +8,7 @@ type V2Range = { kind: 'pages'|'questions'|'rounds'|'custom'; from?: string|null
 type V2Item = { id: string; title: string; task_kind: string; duration_minutes: number; ranges: V2Range[]; completed_ranges: number[]; completed_at: string|null };
 type V2Task = { id: string; title: string; task_kind: string; status: string; planned_date: string|null; start_time: string|null; duration_minutes: number; origin: string };
 type V2Homework = { id: string; title: string; status: string; due_on: string|null; items: V2Item[] };
-type V2Occurrence = { id: string; title: string; category: string; local_date: string; start_time: string|null; end_time: string|null; all_day: boolean; status: string };
+type V2Occurrence = { id: string; rule_id?: string|null; title: string; category: string; local_date: string; start_time: string|null; end_time: string|null; all_day: boolean; status: string };
 type LegacyBlock = { id: string; title: string; kind: string; category?: string; start: number|null; end: number|null; cancelled?: boolean; period?: number|null };
 type LegacyDay = { date: string; blocks: LegacyBlock[]; allDay?: { title: string; kind?: string; category?: string }[] };
 type Overview = { from: string; to: string; tasks: V2Task[]; homework: V2Homework[]; occurrences: V2Occurrence[]; legacyDays?: LegacyDay[] };
@@ -57,6 +57,7 @@ export default function PlanningV2() {
   const [taskDuration, setTaskDuration] = useState('50');
   const [homeworkTitle, setHomeworkTitle] = useState('');
   const [academyId, setAcademyId] = useState('');
+  const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>([]);
   const [draftItems, setDraftItems] = useState<DraftItem[]>([blankItem()]);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
@@ -114,7 +115,8 @@ export default function PlanningV2() {
     if (!academy) { setMessage('연결할 학원 수업을 선택해 줘.'); return; }
     const assignedOn = today;
     const dueOn = addDays(academy.local_date, -1);
-    if (dueOn <= assignedOn) { setMessage('숙제 입력 다음 날부터 학원 전날까지 배정할 수 있는 날짜가 없어.'); return; }
+    if (!repeatWeekdays.length && dueOn <= assignedOn) { setMessage('숙제 입력 다음 날부터 학원 전날까지 배정할 수 있는 날짜가 없어.'); return; }
+    if (repeatWeekdays.length && !academy.rule_id) { setMessage('반복 숙제는 반복 학원 일정에만 연결할 수 있어.'); return; }
     const items = draftItems.map(item => {
       const ranges = parseRanges(item.rangesText);
       const first = ranges[0];
@@ -126,12 +128,30 @@ export default function PlanningV2() {
     if (!items.length) { setMessage('숙제 항목이나 범위를 하나 이상 입력해 줘.'); return; }
     setSaving(true); setMessage('');
     try {
-      await post('/api/planning-v2/homework', { title: homeworkTitle.trim() || academy.title + ' 숙제', academy_occurrence_id: academy.id, assigned_on: assignedOn, due_on: dueOn, items });
-      setHomeworkTitle(''); setDraftItems([blankItem()]);
-      const plan = await autoAssignNewWork();
-      if (plan) setMessage(plan.unplaced.length
-        ? `숙제를 등록하고 ${plan.applied.length}개를 자동 배정했어. ${plan.unplaced.length}개는 마감 전 빈 시간이 없어.`
-        : `숙제와 연결된 할 일을 ${plan.applied.length}개 자동 배정했어.`);
+      const title = homeworkTitle.trim() || academy.title + ' 숙제';
+      if (repeatWeekdays.length) {
+        const ruleItems = items.map(item => ({ ...item, start_times: {}, day_minutes: {}, material_id: null, target: {} }));
+        await post('/api/planning-v2/homework-rules', { title, weekdays: repeatWeekdays, academy_schedule_rule_id: academy.rule_id, starts_on: today, items: ruleItems });
+        const until = addDays(today, 30);
+        await post('/api/planning-v2/schedule/expand', { from: today, to: addDays(until, 14) });
+        const generated = await post<{ homeworkCreated: number; taskCreated: number }>('/api/planning-v2/recurrence/expand', { from: today, to: until });
+        let placed = 0, unplaced = 0;
+        if (generated.homeworkCreated || generated.taskCreated) {
+          try {
+            const plan = await post<{ applied: unknown[]; unplaced: { taskId: string; reason: string }[] }>('/api/planning-v2/assignment/apply', { from: today, to: until, allow_break_continuation: allowBreak });
+            placed = plan.applied.length; unplaced = plan.unplaced.length;
+          } catch { unplaced = generated.taskCreated; }
+        }
+        setMessage(`반복 숙제를 등록했어. ${generated.homeworkCreated}회 생성 · ${placed}개 자동 배정${unplaced ? ` · ${unplaced}개 배정 대기` : ''}.`);
+      } else {
+        await post('/api/planning-v2/homework', { title, academy_occurrence_id: academy.id, assigned_on: assignedOn, due_on: dueOn, items });
+        const plan = await autoAssignNewWork();
+        if (plan) setMessage(plan.unplaced.length
+          ? `숙제를 등록하고 ${plan.applied.length}개를 자동 배정했어. ${plan.unplaced.length}개는 마감 전 빈 시간이 없어.`
+          : `숙제와 연결된 할 일을 ${plan.applied.length}개 자동 배정했어.`);
+      }
+      setHomeworkTitle(''); setDraftItems([blankItem()]); setRepeatWeekdays([]);
+      await refresh();
     } catch (err) { setMessage(err instanceof Error ? err.message : '숙제를 저장하지 못했어.'); }
     finally { setSaving(false); }
   }
@@ -219,6 +239,10 @@ export default function PlanningV2() {
               <select aria-label="연결할 학원 수업" value={academyId} onChange={e=>setAcademyId(e.target.value)}>
                 <option value="">학원 수업 선택</option>{academies.map(a=><option key={a.id} value={a.id}>{a.local_date} · {a.title}</option>)}
               </select>
+              <div className="planning-v2-repeat-days">
+                <span>매주 반복 (선택 사항)</span>
+                {'일월화수목금토'.split('').map((day,index)=><label key={index}><input type="checkbox" checked={repeatWeekdays.includes(index)} onChange={e=>setRepeatWeekdays(days=>e.target.checked?[...days,index]:days.filter(x=>x!==index))}/>{day}</label>)}
+              </div>
               {draftItems.map((item,index)=><div className="planning-v2-item-editor" key={index}>
                 <input aria-label="숙제 항목 이름" value={item.title} onChange={e=>setDraftItems(items=>items.map((x,i)=>i===index?{...x,title:e.target.value}:x))} placeholder={'항목 '+(index+1)+' (예: 1회, 독해)'} />
                 <div className="planning-v2-item-meta">
