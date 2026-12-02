@@ -649,7 +649,7 @@ export default function Kiosk() {
     const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
-    if (next === 'away' && seat === null) { setSeat('away'); return; }
+    // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
     setSeat(next);
     void post<{ away: number | null; awayId: string | null }>('/api/kiosk/seat', { state: next }).then((r) => {
       if (next === 'seated' && r.awayId && r.away != null && r.away >= 1) setBack({ id: r.awayId, away: r.away });
