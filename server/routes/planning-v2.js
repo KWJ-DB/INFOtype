@@ -601,6 +601,8 @@ router.post('/assignment/apply',async(req,res)=>{
       AND planned_date BETWEEN $2 AND $3`,[uid,input.from,input.to]);
  }
  const plan=await createAssignmentPlan(uid,input);
+ // Retire only legacy auto-generated prep reminders from the previous implementation.
+ await exec(`UPDATE tasks SET dropped=true,updated_at=now() WHERE user_id=$1 AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT completed AND NOT dropped`,[uid]);
 const applied=[];
  await tx(async client=>{
   for(const p of plan.placements){
