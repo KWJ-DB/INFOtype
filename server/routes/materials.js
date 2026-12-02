@@ -347,9 +347,8 @@ async function nextRoutineDay(userId, routineId, date, after = true) {
     WHERE l.user_id=$1 AND l.routine_id=$2 AND e.category='학원'`, [userId, routineId]);
   // New routines use linked academy dates; saved weekday data remains a compatibility
   // fallback for older routines created before academy linking was available.
-  const days = linked.length
-    ? [...new Set(linked.map((x) => (Number(x.weekday) + 6) % 7))]
-    : (r?.weekdays ?? []).map(Number);
+  const savedDays = (r?.weekdays ?? []).map(Number);
+  const days = savedDays.length ? savedDays : [...new Set(linked.map((x) => (Number(x.weekday) + 6) % 7))];
   if (!days.length) return date;
   for (let i = after ? 1 : 0; i < 8; i += 1) {
     const d = new Date(Date.parse(`${date}T12:00:00Z`) + i * 86400000);
