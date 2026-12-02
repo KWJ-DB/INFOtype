@@ -121,7 +121,25 @@ router.get('/supplies', async (req, res) => {
   const square = firstIn != null && firstIn > schoolEnd + 15 ? await many(`SELECT DISTINCT ON (m.id) m.id, m.title, t.start_time FROM tasks t JOIN materials m ON m.id = ANY(COALESCE(NULLIF(t.material_ids, '{}'), ARRAY[t.material_id]))
     WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped AND t.start_time IS NOT NULL AND t.start_time::time >= $3::time AND t.start_time::time < $4::time
     ORDER BY m.id, t.start_time`, [userId, day, hm(schoolEnd), hm(firstIn)]).catch(() => []) : [];
-  res.json({ day, next: grouped, square: square.map((r) => ({ id: r.id, title: r.title })), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
+  const studyPrep = await many(`WITH latest AS (
+      SELECT DISTINCT ON (entity_id) entity_id, payload
+      FROM planning_events_v2
+      WHERE user_id=$1 AND entity_type='task' AND event_type='auto_assigned'
+        AND payload->>'date'=$2
+      ORDER BY entity_id, created_at DESC
+    )
+    SELECT DISTINCT COALESCE(m.title, t.title) AS title, t.title AS task_title,
+      t.subject, t.start_time, latest.payload->>'location' AS location
+    FROM tasks t JOIN latest ON latest.entity_id=t.id
+    LEFT JOIN LATERAL unnest(COALESCE(NULLIF(t.material_ids, '{}'), ARRAY[t.material_id])) AS linked(material_id) ON true
+    LEFT JOIN materials m ON m.id=linked.material_id
+    WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped
+      AND latest.payload->>'location' IN ('lounge','green_square')
+    ORDER BY t.start_time, title`, [userId, day]).catch(() => []);
+  res.json({ day, next: grouped, square: square.map((r) => ({ id: r.id, title: r.title })), studyPrep: studyPrep.map((r) => ({
+    title: r.title, taskTitle: r.task_title, subject: r.subject, time: r.start_time,
+    location: r.location === 'lounge' ? '라운지' : '그린스퀘어'
+  })), today: { day: today, items: todayList }, all: all.map((r) => ({ ...r, items: links.get(r.id) ?? [] })) });
 });
 
 router.post('/supplies', async (req, res) => {
