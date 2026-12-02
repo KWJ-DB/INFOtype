@@ -998,7 +998,7 @@ export default function Kiosk() {
             </div>
             {pop.kind === 'task' && skipWhy != null && (() => {
               // later: why (the parents are told; the task stays)
-              const LATER = ['쉬는 시간', '화장실', '전화', '리셉션', '라운지', '스퀘어', '물', '기타'];
+              const LATER = ['시간 부족', '집중이 안 됨', '다른 일 먼저', '급한 일', '기타'];
               const send = (why: string) => { const b = pop; if (!why.trim()) return; setPop(null); setSkipWhy(null); void post('/api/tasks/checks/later', { task_id: b.id, reason: why.trim() }).catch(() => undefined); };
               const typing = skipWhy === '기타' || (skipWhy !== '' && !LATER.includes(skipWhy));
               return (
@@ -1231,7 +1231,7 @@ export default function Kiosk() {
             <span className="kio-pop__time num">{back.away}분 자리 비움</span>
             <h2>어디 다녀왔어요?</h2>
             <div className="kio-chips">
-              {(back.away <= 20 ? ['화장실', '물·간식', '선생님 질문', '전화', '관리실', '다른 좌석 이용', '기타'] : ['식사', '외출', '학원', '쉬는 시간', '관리실', '다른 좌석 이용', '기타']).map((r) => (
+              {['쉬는 시간', '화장실', '전화', '리셉션', '라운지', '스퀘어', '물', '기타'].map((r) => (
                 <button key={r} className="kio-chip" onClick={() => void sendBack(r)}>{r}</button>
               ))}
             </div>
