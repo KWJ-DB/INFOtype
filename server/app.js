@@ -94,7 +94,7 @@ export function createApp() {
     res.setHeader('Access-Control-Expose-Headers', 'X-Infotype-Session');
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-CSRF-Token, X-Infotype-Session');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, X-CSRF-Token, X-Infotype-Session, Idempotency-Key');
       res.setHeader('Access-Control-Max-Age', '600');
       return res.status(204).end();
     }
