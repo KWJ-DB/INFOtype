@@ -49,7 +49,7 @@ export function assignPlanningTasks(tasks, options) {
   for(const d of dateRange(from,to))occupied[d]=(options.busy?.[d]??[]).map(x=>({s:minutes(x.start),e:minutes(x.end),title:x.title??'기존 일정',kind:'existing'}));
   const valid=[];
   for(const t of tasks){
-    const base=t.homework?homeworkWindow(t.inputDate??from,t.academyDate):{from:t.availableFrom??from,to:t.dueDate??to,valid:true,reason:''};
+    const base=t.homework?homeworkWindow(t.inputDate??from,t.academyDate,t.dueDate):{from:t.availableFrom??from,to:t.dueDate??to,valid:true,reason:''};
     let w=base;
     if(base.valid&&base.from&&base.to){
       const earliest=t.availableFrom??base.from,latest=t.dueDate??base.to;
