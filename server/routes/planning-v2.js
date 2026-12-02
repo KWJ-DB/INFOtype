@@ -267,8 +267,9 @@ async function createAssignmentPlan(uid,input){
            AND (start_time IS NOT NULL OR all_day=true)`,[uid,input.from,input.to]),
   planningFocusByHour(uid)
  ]);
+ /** @type {Record<string,{start:string,end:string,title?:string}[]>} */
  const busy={};
- const addBusy=(date,start,end,title)=>{
+ const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
   if(!date)return;
   (busy[date]??=[]).push({start,end,title});
  };
