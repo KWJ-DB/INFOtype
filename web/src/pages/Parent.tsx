@@ -138,6 +138,7 @@ export default function Parent({ token }: { token: string }) {
     );
   }
 
+  const liveMinutes = day.date === v.today && v.activeStudy ? Math.max(0, Math.floor((Date.now() - new Date(v.activeStudy.startedAt).getTime() - Number(v.activeStudy.pausedSeconds || 0) * 1000 - (v.activeStudy.pausedAt ? Math.max(0, Date.now() - new Date(v.activeStudy.pausedAt).getTime()) : 0)) / 60_000)) : 0;
   const now = dayLabel(day.date, v.today);
   return (
     <div className="pv">
@@ -200,7 +201,7 @@ export default function Parent({ token }: { token: string }) {
           <section className="pv-stats">
             <div><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
             <div className={day.missed ? 'is-x' : ''}><b>{day.missed}</b><span>안 함</span></div>
-            <div><b><Dur m={day.studied} /></b><span>공부</span></div>
+            <div><b><Dur m={day.studied + liveMinutes} /></b><span>공부</span></div>
           </section>
         )}
         {day.managed.length > 0 && (
