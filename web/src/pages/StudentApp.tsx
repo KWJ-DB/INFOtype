@@ -52,7 +52,7 @@ function TodayList() {
   const sitting = useQuery({ queryKey: ['student-open-sitting'], queryFn: () => get<{ sitting: { subject: string; title: string; started_at: string; until: string | null; paused_at?: string | null; paused_seconds?: number } | null }>('/api/kiosk/sitting'), refetchInterval: 5_000, staleTime: 0 });
   const materialSitting = useQuery({ queryKey: ['student-active-material'], queryFn: () => get<{ started_at: string; title: string; subject: string; paused_at?: string | null; paused_seconds?: number } | null>('/api/materials/active'), refetchInterval: 5_000, staleTime: 0 });
   const date = todayKST();
-  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[] }>(`sa-day.${date}`), refetchInterval: 10_000 });
+  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`sa-day.${date}`), refetchInterval: 10_000 });
   const now = nowMinutesKST();
   const blocks = (day.data?.days?.[0]?.blocks ?? [])
     .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
@@ -68,6 +68,12 @@ function TodayList() {
       <StudentActiveStudy sitting={materialSitting.data ?? sitting.data?.sitting ?? null} />
       <ReasonPrompt inline />
       <TodayManaged today={date} />
+      {Boolean(day.data?.unassignedTasks?.length) && <section className="panel">
+        <div className="panel-head"><h2>배정 대기</h2></div>
+        <ul className="sa-list">{day.data!.unassignedTasks!.map(task=><li className="sa-item" key={task.id}>
+          <span className="sa-title">{task.title}</span><span className="sa-check is-miss"><small>미배정 · {task.duration_minutes}분</small></span>
+        </li>)}</ul>
+      </section>}
       <section className="panel">
         <div className="panel-head"><h2>오늘 시간표</h2></div>
         <ul className="sa-list">
