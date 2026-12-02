@@ -586,8 +586,8 @@ export default function Kiosk() {
         // no face, but the student's identity was verified recently and the picture shows small local movement: allow reading, writing, leaning down, and changing posture;
         // never after another face was seen in front of it
         if (moving()) movedAt = Date.now();
-        // (only for three minutes after a verified identity, and only while local movement continues; a non-matching face cancels it)
-        if (!seen && me && Date.now() - movedAt < 30_000 && Date.now() - anyAt < 5 * 60_000 && Date.now() - sure < 3 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
+        // (up to the requested 15-minute absence window after verified identity; only local desk movement renews it)
+        if (!seen && me && Date.now() - movedAt < 30_000 && Date.now() - anyAt < 15 * 60_000 && Date.now() - sure < 15 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
         if (seen) {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
@@ -653,8 +653,8 @@ export default function Kiosk() {
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    // 30 seconds without verified presence or plausible desk activity before 자리 비움
-    const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
+    // Allow reading/writing posture changes; mark away only after 15 minutes without verified presence or desk movement.
+    const away = (!meAt || gap > 15 * 60_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
