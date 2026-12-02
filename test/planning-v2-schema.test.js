@@ -10,6 +10,8 @@ const linksSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations'
 const rangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '122_homework_multi_ranges_v2.sql'), 'utf8');
 const recurringRangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '124_homework_rule_ranges.sql'), 'utf8');
 const kioskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '121_kiosk_open_sittings.sql'), 'utf8');
+const itemDurationSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '123_homework_item_duration_v2.sql'), 'utf8');
+const taskKindsSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '124_planning_task_kinds_v2.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_rules_v2/i);
@@ -76,4 +78,12 @@ test('homework items support multiple ranges, non-contiguous questions and custo
 test('recurring homework items also preserve multiple mixed-unit ranges', () => {
   assert.match(recurringRangesSql, /ALTER TABLE public\.homework_rule_items_v2/i);
   assert.match(recurringRangesSql, /ADD COLUMN IF NOT EXISTS ranges jsonb/i);
+});
+
+
+test('homework duration and task classification are explicit and indexed', () => {
+  assert.match(itemDurationSql, /ADD COLUMN IF NOT EXISTS duration_minutes integer NOT NULL DEFAULT 30/i);
+  assert.match(taskKindsSql, /task_items_v2[\\s\\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
+  assert.match(taskKindsSql, /homework_items_v2[\\s\\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
+  assert.match(taskKindsSql, /task_items_v2_user_kind_status_idx/i);
 });
