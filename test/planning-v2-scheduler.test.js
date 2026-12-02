@@ -5,15 +5,15 @@ import { academyBeforeClassPlan, assignPlanningTasks, homeworkWindow } from '../
 const fromEnd = start => { const [h,m]=start.split(':').map(Number); const n=h*60+m+50; return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'); };
 
 test('pre-academy breaks over 15 minutes use Green Square', () => {
-  const plan=academyBeforeClassPlan('2026-12-03','14:30','14:00');
+  const plan=academyBeforeClassPlan('2026-12-03','14:30','14:00',15);
   assert.equal(plan.breakMinutes,30);
   assert.equal(plan.location,'green_square');
-  assert.equal(plan.departureTime,'14:30');
+  assert.equal(plan.departureTime,'14:15');
 });
 
 test('pre-academy breaks of exactly 15 minutes or less mean immediate academy travel', () => {
-  const exact=academyBeforeClassPlan('2026-12-03','14:30','14:15');
-  const short=academyBeforeClassPlan('2026-12-03','14:30','14:20');
+  const exact=academyBeforeClassPlan('2026-12-03','14:30','14:15',15);
+  const short=academyBeforeClassPlan('2026-12-03','14:30','14:20',15);
   assert.equal(exact.breakMinutes,15);
   assert.equal(exact.location,'academy_travel');
   assert.equal(short.breakMinutes,10);
