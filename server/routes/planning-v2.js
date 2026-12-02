@@ -113,6 +113,16 @@ router.post('/schedule/expand',async(req,res)=>{
        COALESCE(r.recurrence->'weekdays','[]'::jsonb) ? extract(dow from d.local_date)::int::text
        OR r.recurrence->>'weekday'=extract(dow from d.local_date)::int::text
      )
+     AND (
+       COALESCE(r.recurrence->>'week_pattern','every')='every'
+       OR (
+         r.recurrence->>'week_pattern' IN ('A','B')
+         AND (
+           CASE WHEN mod(mod(floor((d.local_date-COALESCE(NULLIF(r.recurrence->>'cycle_start','')::date,DATE '2026-03-02'))::numeric/7)::int,2)+2,2)=0
+             THEN 'A' ELSE 'B' END
+         )=r.recurrence->>'week_pattern'
+       )
+     )
      AND NOT EXISTS (
        SELECT 1 FROM schedule_exceptions_v2 x
        WHERE x.user_id=r.user_id AND x.rule_id=r.id AND x.local_date=d.local_date
