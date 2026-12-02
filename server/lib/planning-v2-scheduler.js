@@ -48,10 +48,8 @@ export function greenLampEntryPlan(date, academyEnd, travelMinutes = 15) {
   const nextBreak = Math.floor(at / 60) * 60 + 50;
   const wait = nextBreak > at ? nextBreak - at : 60 - (at % 60) + 50;
   if (wait <= 10) {
-    const entry = (at + wait) % 1440;
-    const entryDate = at + wait >= 1440 ? shiftDate(arrivalDate, 1) : arrivalDate;
-    return { date: entryDate, arrivalTime: format(at), entryTime: format(entry), location: 'reading_room', prepDate: null,
-      reason: '정규 쉬는 시간까지 잠시 대기 후 열람실 입실' };
+    return { date: arrivalDate, arrivalTime: format(at), entryTime: format(at), location: 'lounge', prepDate: null,
+      reason: '정규 입실까지 10분 이내 · 기다리지 않고 라운지에서 배정된 공부 진행' };
   }
   return { date: arrivalDate, arrivalTime: format(at), entryTime: format(at), location: 'green_square',
     prepDate: shiftDate(arrivalDate, -1), reason: '입실 가능 시간과 맞지 않아 그린스퀘어 이용 · 사물함 책 전날 준비' };
