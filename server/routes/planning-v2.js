@@ -6,7 +6,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
 import { assignPlanningTasks } from '../lib/planning-v2-scheduler.js';
-import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats } from '../lib/planning-v2-stats.js';
+import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats, planningFocusBySubjectHour } from '../lib/planning-v2-stats.js';
 import { busyForRange } from './schedule.js';
 
 const router = Router();
@@ -434,7 +434,7 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
- const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams]=await Promise.all([
+ const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
@@ -463,7 +463,8 @@ async function createAssignmentPlan(uid,input){
   planningDailyStudyStats(uid,input.from,input.to),
   many(`SELECT subject,min(deadline)::date::text AS exam_date FROM assessments
     WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2::date AND $3::date
-    GROUP BY subject`,[uid,input.from,addDays(input.to,90)])
+    GROUP BY subject`,[uid,input.from,addDays(input.to,90)]),
+  planningFocusBySubjectHour(uid)
  ]);
  const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
  const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
@@ -489,16 +490,19 @@ async function createAssignmentPlan(uid,input){
   const subject=String(row.subject??'');
   const examDate=row.exam_deadline?String(row.exam_deadline).slice(0,10):(examBySubject.get(subject)??'');
   const daysToExam=examDate?dayDistance(examDate):null;
+  const dueDate=String(row.homework_due_date??row.task_due_date??input.to).slice(0,10);
+  const daysToDue=dayDistance(dueDate);
   const estimate=estimates[subject+'|'+String(row.task_kind??'normal')];
   const storedMinutes=Number(row.duration_minutes)||30;
   return {
    id:row.id,title:row.title,kind:row.task_kind,subject,homework:Boolean(row.input_date),
    inputDate:row.input_date??undefined,academyDate:row.academy_date??undefined,
-   availableFrom:row.planned_date??input.from,dueDate:row.homework_due_date??row.task_due_date??input.to,
+   availableFrom:row.planned_date??input.from,dueDate,
    durationMinutes:storedMinutes===30&&estimate?.minutes?estimate.minutes:storedMinutes,
    priority:row.priority==='high'?3:row.priority==='low'?1:2,
    subjectPriority:daysToExam==null?0:Math.max(0,60-daysToExam),
-   urgencyScore:daysToExam==null?0:Math.max(0,(row.exam_deadline?120:80)-daysToExam*2),
+   urgencyScore:Math.max(daysToExam==null?0:Math.max(0,(row.exam_deadline?120:80)-daysToExam*2),Math.max(0,60-daysToDue)),
+   focusByHour:subjectFocus[subject]??{},
    manualDate:row.planned_date??undefined
   };
  });
