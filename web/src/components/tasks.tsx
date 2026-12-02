@@ -13,6 +13,26 @@ import { Dialog, DurationInput, Field, useAction, useConfirm, useToast } from '.
 import { DateInput, TimeInput } from './DateTimeInput';
 import { publishAnimation } from '../lib/animations';
 
+/** Keep every visible copy of a task in sync immediately, including cached week/planner blocks. */
+function patchTaskDone(value: unknown, id: string, completed: boolean): unknown {
+  if (Array.isArray(value)) return value.map((item) => patchTaskDone(item, id, completed));
+  if (!value || typeof value !== 'object') return value;
+  const item = value as Record<string, unknown>;
+  const next: Record<string, unknown> = { ...item };
+  if (String(item.id ?? item.task_id ?? '') === id && ('completed' in item || 'task_id' in item)) next.completed = completed;
+  for (const [key, child] of Object.entries(item)) {
+    if (child && typeof child === 'object') next[key] = patchTaskDone(child, id, completed);
+  }
+  return next;
+}
+function updateTaskCache(qc: ReturnType<typeof useQueryClient>, id: string, completed: boolean) {
+  for (const query of qc.getQueryCache().getAll()) {
+    if (['tasks', 'week', 'dashboard', 'planner', 'project', 'assessment'].includes(String(query.queryKey[0]))) {
+      qc.setQueryData(query.queryKey, (old: unknown) => patchTaskDone(old, id, completed));
+    }
+  }
+}
+
 /** Invalidate every query that can show tasks or time. */
 export function useInvalidateTime() {
   const qc = useQueryClient();
@@ -26,10 +46,14 @@ export function useInvalidateTime() {
 /** Ticks a calendar task block done or undone in place, without opening it. */
 export function useToggleTask() {
   const invalidate = useInvalidateTime();
+  const qc = useQueryClient();
   const toast = useToast();
   return async (b: { id: string; completed?: boolean }) => {
+    const next = !b.completed;
+    updateTaskCache(qc, b.id, next);
     try {
-      const r = await patch<Task>(`/api/tasks/${b.id}`, { completed: !b.completed });
+      const r = await patch<Task>(`/api/tasks/${b.id}`, { completed: next });
+      updateTaskCache(qc, b.id, next);
       await invalidate();
       if (!b.completed) publishAnimation(r.title, 'done');
     } catch (e) {
@@ -58,6 +82,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const misses = (checks.data ?? []).filter((c) => c.task_id === task.id && c.result === 'missed');
   const waiting = useWaiting(task);
   const toast = useToast();
+  const qc = useQueryClient();
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const done = optimistic ?? task.completed;
   const today = todayKST();
@@ -88,9 +113,12 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
     : null;
   const subs = task.subtasks ?? [];
   async function toggle() {
-    setOptimistic(!done);
+    const next = !done;
+    setOptimistic(next);
+    updateTaskCache(qc, task.id, next);
     try {
-      const r = await patch<Task & { next?: Task }>(`/api/tasks/${task.id}`, { completed: !done });
+      const r = await patch<Task & { next?: Task }>(`/api/tasks/${task.id}`, { completed: next });
+      updateTaskCache(qc, task.id, next);
       await invalidate();
       if (!done) {
         publishAnimation(r.title, 'done');
@@ -98,6 +126,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           label: '되돌리기',
           run: async () => {
             await patch(`/api/tasks/${task.id}`, { completed: false });
+            updateTaskCache(qc, task.id, false);
             invalidate();
           },
         });
@@ -105,7 +134,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
     } catch (error) {
       toast((error as Error).message, 'error');
     } finally {
-      setOptimistic(null);
+      setOptimistic(next);
     }
   }
   // 밀어서 완료 (폰): 오른쪽으로 밀면 체크/되돌리기. 세로 스크롤은 그대로, 짧게 밀면 제자리로.
