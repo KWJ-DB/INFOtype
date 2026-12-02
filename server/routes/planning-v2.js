@@ -111,7 +111,7 @@ router.get('/overview',async(req,res)=>{
    many('SELECT * FROM schedule_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid]),
    many(`SELECT r.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'material_id',i.material_id,'title',i.title,'item_order',i.item_order,'task_kind',i.task_kind,'duration_minutes',i.duration_minutes,'start_times',i.start_times,'day_minutes',i.day_minutes,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'target',i.target) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
            FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id
-          WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.title`,[uid,q.from,q.to]),
+          WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.title`,[uid]),
    many('SELECT * FROM task_recurrence_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid])
   ]);
  }
