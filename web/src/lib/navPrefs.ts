@@ -35,4 +35,4 @@ export function useShownNav() {
   return useSyncExternalStore((cb) => { window.addEventListener(EVENT, cb); return () => window.removeEventListener(EVENT, cb); }, readShown, readShown);
 }
 /** Always in the menu, used or not. */
-export const CORE_NAV = ['/', '/schedule', '/tasks', '/chat', '/study', '/school', '/planning-v2'];
+export const CORE_NAV = ['/', '/schedule', '/chat', '/study', '/school', '/planning-v2'];
