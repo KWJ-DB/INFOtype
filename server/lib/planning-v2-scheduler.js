@@ -34,7 +34,7 @@ function normalizeKind(value) {
 
 /**
  * @param {Array<{id:string,title?:string,kind?:string,subject?:string,pairKey?:string,homework?:boolean,inputDate?:string,academyDate?:string,availableFrom?:string,dueDate?:string,durationMinutes?:number,estimatedMinutes?:number,explicitMinutes?:number,priority?:number,focusByDateHour?:Record<string,number>,manualDate?:string}>} tasks
- * @param {{from:string,to:string,now?:{date:string,time:string},periodCount?:number,periods?:Array<{start:string,end?:string,focusEnd?:string,label?:string}>,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,focusByHour?:Record<number,number>,busy?:Record<string,{start:string,end:string,title?:string}[]>}} options
+ * @param {{from:string,to:string,now?:{date:string,time:string},periodCount?:number,periods?:Array<{start:string,end?:string,focusEnd?:string,label?:string}>,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,focusByHour?:Record<number,number>,busy?:Record<string,{start:string,end:string,title?:string}[]>,dailyMaxMinutes?:number,studyMinutesByDate?:Record<string,number>}} options
  */
 export function assignPlanningTasks(tasks, options) {
   const from=options.from,to=options.to;
@@ -45,7 +45,7 @@ export function assignPlanningTasks(tasks, options) {
   const defaultPeriods=defaultPeriodStarts.slice(0,periodCount).map(start=>({start:minutes(start),end:minutes(start)+FOCUS_MINUTES,label:''}));
   const periods=(options.periods?.length?options.periods.map(p=>({start:minutes(p.start),end:minutes(p.focusEnd??p.end??fromMinutes(minutes(p.start)+FOCUS_MINUTES)),label:p.label??''})):defaultPeriods);
   const periodStarts=periods.map(p=>p.start);
-  const windows={},unplaced=[],placements=[],occupied={};
+  const windows={},unplaced=[],placements=[],occupied={};\n  const dailyMax=Math.max(180,Math.min(600,Number(options.dailyMaxMinutes)||480));\n  const studyMinutes={...(options.studyMinutesByDate??{})};\n  for(const d of dateRange(from,to))studyMinutes[d]=Math.max(0,Number(studyMinutes[d])||0);
   for(const d of dateRange(from,to))occupied[d]=(options.busy?.[d]??[]).map(x=>({s:minutes(x.start),e:minutes(x.end),title:x.title??'기존 일정',kind:'existing'}));
   // Never assign work to a period that has already elapsed today.
   if(options.now?.date&&options.now.time&&options.now.date>=from&&options.now.date<=to){
@@ -65,7 +65,7 @@ export function assignPlanningTasks(tasks, options) {
     if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);
   }
   const duration=t=>Math.max(1,Math.min(1440,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
-  const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind)});list.sort((a,b)=>a.s-b.s);placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
+  const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;const minutes=end-start;if(studyMinutes[date]+minutes>dailyMax)return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind,task.title)});list.sort((a,b)=>a.s-b.s);studyMinutes[date]+=minutes;placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
   const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to&&(!t.manualDate||t.manualDate===d));
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
@@ -77,7 +77,7 @@ export function assignPlanningTasks(tasks, options) {
     unplaced.push({taskId:task.id,reason:kind+' 고정 시간에 기존 일정 또는 다른 고정 과제가 있어 배정 불가'});
     return false;
   };
-  for(const task of valid.filter(t=>normalizeKind(t.kind)==='listening'))placeSingleFixed(task,'listening');
+  for(const task of valid.filter(t=>normalizeKind(t.kind,t.title)==='listening'))placeSingleFixed(task,'listening');
   const maeTasks=valid.filter(t=>normalizeKind(t.kind)==='mae3bi');
   const vocabTasks=valid.filter(t=>normalizeKind(t.kind)==='vocabulary');
   const pairKey=t=>t.pairKey??t.subject??'__default__';
@@ -112,6 +112,6 @@ export function assignPlanningTasks(tasks, options) {
   }
   const flexible=valid.filter(t=>!['listening','mae3bi','vocabulary'].includes(normalizeKind(t.kind)));
   flexible.sort((a,b)=>(duration(a)===50?0:1)-(duration(b)===50?0:1)||(Number(b.priority)||0)-(Number(a.priority)||0)||a.id.localeCompare(b.id));
-  for(const task of flexible){const need=duration(task),days=dayFor(task);let done=false;const candidates=[];for(const d of days)for(const periodStart of periodStarts){const periodEnd=periods.find(p=>p.start===periodStart)?.end??periodStart+FOCUS_MINUTES;const starts=need===FOCUS_MINUTES||need>FOCUS_MINUTES?[periodStart]:[periodStart,...(occupied[d]??[]).filter(x=>x.e>periodStart&&x.e<periodEnd).map(x=>x.e)];for(const s of [...new Set(starts)].sort((a,b)=>a-b)){const e=s+need;if(e>DAY_END)continue;if(e>periodEnd&&options.allowBreakContinuation===false)continue;if(need>FOCUS_MINUTES&&options.allowBreakContinuation===false)continue;if((occupied[d]??[]).some(x=>overlap(s,e,x.s,x.e)))continue;const hour=Math.floor(periodStart/60),focus=options.focusByDateHour?.[d]?.[hour]??options.focusByHour?.[hour]??task.focusByDateHour?.[d+':'+hour]??0;candidates.push({d,s,e,focus});}}candidates.sort((a,b)=>need===50?(a.d.localeCompare(b.d)||a.s-b.s):(b.focus-a.focus||a.d.localeCompare(b.d)||a.s-b.s));for(const c of candidates)if(reserve(task,c.d,c.s,c.e,need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}if(!done)unplaced.push({taskId:task.id,reason:need>50&&options.allowBreakContinuation===false?'쉬는 시간 연속 사용이 허용되지 않아 배정할 수 없음':'마감 전 배정 가능한 교시 없음'});}
-  return {placements:placements.sort((a,b)=>a.date.localeCompare(b.date)||minutes(a.start)-minutes(b.start)),unplaced,windows};
+  for(const task of flexible){const need=duration(task),days=dayFor(task);let done=false;const candidates=[];for(const d of days)for(const periodStart of periodStarts){const periodEnd=periods.find(p=>p.start===periodStart)?.end??periodStart+FOCUS_MINUTES;const starts=need===FOCUS_MINUTES||need>FOCUS_MINUTES?[periodStart]:[periodStart,...(occupied[d]??[]).filter(x=>x.e>periodStart&&x.e<periodEnd).map(x=>x.e)];for(const s of [...new Set(starts)].sort((a,b)=>a-b)){const e=s+need;if(e>DAY_END)continue;if(e>periodEnd&&options.allowBreakContinuation===false)continue;if(need>FOCUS_MINUTES&&options.allowBreakContinuation===false)continue;if((occupied[d]??[]).some(x=>overlap(s,e,x.s,x.e)))continue;const hour=Math.floor(periodStart/60),focus=options.focusByDateHour?.[d]?.[hour]??options.focusByHour?.[hour]??task.focusByDateHour?.[d+':'+hour]??0;candidates.push({d,s,e,focus});}}candidates.sort((a,b)=>need===50?(a.d.localeCompare(b.d)||a.s-b.s):((b.focus-a.focus)||a.d.localeCompare(b.d)||a.s-b.s));for(const c of candidates)if(reserve(task,c.d,c.s,c.e,need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}if(!done)unplaced.push({taskId:task.id,reason:(days.some(d=>studyMinutes[d]>=dailyMax)?'하루 최대 학습량에 도달함':need>50&&options.allowBreakContinuation===false?'쉬는 시간 연속 사용이 허용되지 않아 배정할 수 없음':'마감 전 배정 가능한 교시 없음')});}
+  return {placements:placements.sort((a,b)=>a.date.localeCompare(b.date)||minutes(a.start)-minutes(b.start)),unplaced,windows,dailyMaxMinutes:dailyMax,studyMinutesByDate:studyMinutes};
 }
