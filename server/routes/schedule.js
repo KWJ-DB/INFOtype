@@ -319,12 +319,13 @@ export function busyForRange(userId, from, to, opts = { external: true }) {
 async function computeBusy(userId, from, to, opts = { external: true }) {
   const settings = withDefaults(userSettings(await getUser(userId)));
   const periodTimes = new Map(settings.periods.map((/** @type {any} */ p) => [p.period, p]));
-  // a task not done at its time keeps an X there, even after it moved on to another day
-  const missedChecks = await many(`SELECT task_id, title, date::text AS date, start_time, end_time, note FROM task_checks
-    WHERE user_id=$1 AND result='missed' AND start_time IS NOT NULL AND date BETWEEN $2::date AND $3::date`, [userId, from, to]).catch(() => /** @type {any[]} */ ([]));
-  // 학원 let out early on some days: the class ends then
-  const early = await many(`SELECT event_id, date::text AS date, to_char(ended_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS hm FROM academy_early WHERE user_id=$1 AND date BETWEEN $2::date AND $3::date`, [userId, from, to]).catch(() => /** @type {any[]} */ ([]));
-  const [lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied, academic, overrides] = await Promise.all([
+  // Keep all independent reads in one parallel batch: the DB is remote, so serial round trips dominate latency.
+  const [missedChecks, early, lessons, recurring, changes, tasks, external, neisLessons, sessions, comci, deadlines, copied, academic, overrides, classNames, adjustRows] = await Promise.all([
+    // a task not done at its time keeps an X there, even after it moved on to another day
+    many(`SELECT task_id, title, date::text AS date, start_time, end_time, note FROM task_checks
+      WHERE user_id=$1 AND result='missed' AND start_time IS NOT NULL AND date BETWEEN $2::date AND $3::date`, [userId, from, to]).catch(() => /** @type {any[]} */ ([])),
+    // 학원 let out early on some days: the class ends then
+    many(`SELECT event_id, date::text AS date, to_char(ended_at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS hm FROM academy_early WHERE user_id=$1 AND date BETWEEN $2::date AND $3::date`, [userId, from, to]).catch(() => /** @type {any[]} */ ([])),
     many('SELECT * FROM timetable WHERE user_id=$1', [userId]),
     many('SELECT * FROM recurring_events WHERE user_id=$1', [userId]),
     many('SELECT * FROM weekly_schedule_entries WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
@@ -343,11 +344,11 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
     opts.external === false ? Promise.resolve([]) : many('SELECT key FROM imported_events WHERE user_id=$1', [userId]),
     academicEvents(userId, from, to).catch(() => []),
     many('SELECT id, date::text AS date, periods, label FROM timetable_overrides WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]),
+    // The class timetable taken from the school's own timetable (컴시간), newest first.
+    many("SELECT date::text AS date, period, subject FROM class_names WHERE user_id=$1 AND date BETWEEN $2::date - 200 AND $3 ORDER BY date DESC", [userId, from, to]).catch(() => []),
+    // 점심·저녁·귀가 moved by hand for one day.
+    many('SELECT date::text AS date, key, start_minute FROM day_adjustments WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]).catch(() => []),
   ]);
-  // The class timetable taken from the school's own timetable (컴시간), newest first.
-  const classNames = await many("SELECT date::text AS date, period, subject FROM class_names WHERE user_id=$1 AND date BETWEEN $2::date - 200 AND $3 ORDER BY date DESC", [userId, from, to]).catch(() => []);
-  // 점심·저녁·귀가 moved by hand for one day.
-  const adjustRows = await many('SELECT date::text AS date, key, start_minute FROM day_adjustments WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]).catch(() => []);
   /** @type {Map<string, number>} */
   const adjusted = new Map(adjustRows.map((/** @type {any} */ r) => /** @type {[string, number]} */ ([`${r.date}:${r.key}`, Number(r.start_minute)])));
   const copiedKeys = new Set(copied.map((/** @type {any} */ c) => c.key));

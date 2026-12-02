@@ -84,7 +84,6 @@ export async function suppliesFor(/** @type {string} */ userId, /** @type {strin
 
 router.get('/supplies', async (req, res) => {
   const userId = req.session.userId;
-  await settleBag(userId);
   const today = await todayOf(userId);
   const day = nextSchoolDay(today);
   const all = await many('SELECT id, title, subject, academy, weekdays, date::text AS date FROM supplies WHERE user_id=$1 ORDER BY created_at DESC', [userId]);

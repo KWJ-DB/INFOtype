@@ -3796,3 +3796,63 @@ h3 { font-size: 16px; }
 .folder-partition-chip small,.folder-subject-partition-head span{color:var(--muted);font-size:12px}
 .folder-subject-partition{margin:12px 0 18px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .folder-subject-partition-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 9px;margin-bottom:8px;border-bottom:1px solid var(--line);font-size:14px}
+
+
+/* Unified planning V2: compact, readable, responsive and query-light. */
+.planning-v2-page { display:flex; flex-direction:column; gap:16px; }
+.planning-v2-toolbar { display:flex; align-items:center; justify-content:center; gap:12px; padding:10px 14px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); }
+.planning-v2-range { display:flex; align-items:center; gap:9px; min-width:0; }
+.planning-v2-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
+.planning-v2-column { min-width:0; padding:16px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); box-shadow:0 1px 2px rgba(20,24,31,.035); }
+.planning-v2-schedule { grid-column:1 / -1; }
+.planning-v2-section-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.planning-v2-section-head h2,.planning-v2-auto h2 { margin:0; font-size:17px; font-weight:750; }
+.planning-v2-section-head span { color:var(--muted); font-size:13px; }
+.planning-v2-add,.planning-v2-homework-form { display:flex; flex-direction:column; gap:9px; margin-bottom:14px; }
+.planning-v2-add { display:grid; grid-template-columns:minmax(0,1fr) 100px 88px auto; }
+.planning-v2-page input,.planning-v2-page select,.planning-v2-page textarea { min-width:0; width:100%; border:1px solid var(--line-strong); border-radius:var(--r-control); background:var(--surface); color:var(--ink); padding:9px 10px; font:inherit; font-size:14px; }
+.planning-v2-page textarea { resize:vertical; line-height:1.55; }
+.planning-v2-item-editor { display:flex; flex-direction:column; gap:8px; padding:11px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
+.planning-v2-item-meta { display:grid; grid-template-columns:minmax(0,1fr) 100px auto; gap:8px; }
+.planning-v2-form-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.planning-v2-list { display:flex; flex-direction:column; gap:8px; }
+.planning-v2-task,.planning-v2-event { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 11px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); }
+.planning-v2-task-main { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.planning-v2-task-main strong,.planning-v2-homework-head strong,.planning-v2-range-title strong { overflow-wrap:anywhere; font-size:14px; }
+.planning-v2-task-main small,.planning-v2-range-title small,.planning-v2-done-label { color:var(--muted); font-size:12px; }
+.planning-v2-empty { margin:0; padding:14px 8px; color:var(--muted); font-size:14px; text-align:center; }
+.planning-v2-homework { padding:12px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
+.planning-v2-homework-head,.planning-v2-range-title { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.planning-v2-homework-head span { flex:none; color:var(--muted); font-size:12px; }
+.planning-v2-range-item { display:flex; flex-direction:column; gap:7px; margin-top:11px; padding-top:10px; border-top:1px solid var(--line); }
+.planning-v2-range-list { display:flex; flex-wrap:wrap; gap:6px; }
+.planning-v2-range-chip { max-width:100%; border:1px solid var(--line-strong); border-radius:999px; background:var(--surface); padding:6px 10px; color:var(--ink-2); font-size:12px; overflow-wrap:anywhere; }
+.planning-v2-range-chip.is-done { border-color:#a8d9c4; background:var(--ok-soft); color:var(--ok); text-decoration:line-through; }
+.planning-v2-event { justify-content:flex-start; margin-top:7px; }
+.planning-v2-event time { flex:none; min-width:142px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.planning-v2-event strong { min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.planning-v2-event small { margin-left:auto; color:var(--muted); }
+.planning-v2-auto { display:flex; flex-direction:column; gap:12px; padding:16px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); }
+.planning-v2-auto h2 { display:flex; align-items:center; gap:7px; }
+.planning-v2-auto p { margin:5px 0 0; color:var(--muted); font-size:13px; line-height:1.55; }
+.planning-v2-break { display:flex; align-items:center; gap:8px; color:var(--ink-2); font-size:13px; }
+.planning-v2-break input { width:auto; }
+.planning-v2-preview { display:flex; flex-direction:column; gap:7px; padding-top:10px; border-top:1px solid var(--line); }
+.planning-v2-preview-row { display:grid; grid-template-columns:145px minmax(0,1fr); gap:10px; font-size:13px; }
+.planning-v2-preview-row span { color:var(--muted); font-variant-numeric:tabular-nums; }
+.planning-v2-unplaced,.planning-v2-message { padding:9px 11px; border-radius:9px; background:var(--warn-soft); color:var(--warn); font-size:13px; }
+.planning-v2-message { background:var(--g1-soft); color:var(--ink-2); }
+@media (min-width:1280px) { .planning-v2-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(280px,.8fr); } .planning-v2-schedule { grid-column:auto; } }
+@media (max-width:720px) {
+ .planning-v2-toolbar { justify-content:space-between; gap:5px; padding:8px; }
+ .planning-v2-range { font-size:13px; gap:5px; }
+ .planning-v2-layout { grid-template-columns:minmax(0,1fr); }
+ .planning-v2-schedule { grid-column:auto; }
+ .planning-v2-column { padding:13px; }
+ .planning-v2-add { grid-template-columns:minmax(0,1fr) 90px; }
+ .planning-v2-add input[type=number] { grid-column:1; }
+ .planning-v2-add button { grid-column:2; grid-row:2; }
+ .planning-v2-event { flex-wrap:wrap; gap:5px 10px; }
+ .planning-v2-event time { min-width:120px; }
+ .planning-v2-preview-row { grid-template-columns:1fr; gap:2px; }
+}

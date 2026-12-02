@@ -1,0 +1,385 @@
+// @ts-check
+import { Router } from 'express';
+import { many, one, tx } from '../db/pool.js';
+import { uuid } from '../lib/crypto.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
+import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
+import { assignPlanningTasks } from '../lib/planning-v2-scheduler.js';
+import { planningFocusByHour } from '../lib/planning-v2-stats.js';
+
+const router = Router();
+function requestIdempotencyKey(req) {
+ const raw=req.get('Idempotency-Key');
+ return raw ? parse(z.string().trim().min(1).max(240),raw) : null;
+}
+async function lockIdempotency(client,userId,key) {
+ await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[userId,key]);
+}
+async function existingIdempotent(client,userId,key,type,table) {
+ const prior=(await client.query('SELECT entity_type,entity_id FROM planning_idempotency_v2 WHERE user_id=$1 AND request_key=$2',[userId,key])).rows[0];
+ if(!prior)return null;
+ if(prior.entity_type!==type)throw badRequest('이 요청 키는 다른 종류의 작업에 이미 사용됐어요.');
+ return (await client.query(`SELECT * FROM ${table} WHERE id=$1 AND user_id=$2`,[prior.entity_id,userId])).rows[0] ?? null;
+}
+
+const taskStatuses = /** @type {['todo','in_progress','completed','postponed','cancelled','skipped']} */ (['todo','in_progress','completed','postponed','cancelled','skipped']);
+const homeworkStatuses = /** @type {['draft','assigned','in_progress','completed','cancelled','no_homework']} */ (['draft','assigned','in_progress','completed','cancelled','no_homework']);
+const taskSchema = z.object({
+ title:zTitle(220,'할 일'),description:zText(5000).default(''),task_kind:z.string().trim().min(1).max(48).default('normal'),status:z.enum(taskStatuses).default('todo'),
+ priority:z.enum(['low','normal','high']).default('normal'),planned_date:z.union([zDate,z.null()]).default(null),
+ start_time:zTimeOrNull.default(null),duration_minutes:zInt(1,1440).default(30),
+ deadline:z.union([z.string().datetime(),z.null()]).default(null),fixed_time:z.boolean().default(false),
+ all_day:z.boolean().default(false),origin:z.enum(['manual','homework','schedule','system']).default('manual'),
+ origin_ref:zText(180).default(''),homework_item_id:zUuidOrNull.default(null),sort_order:zInt(-100000,100000).default(0)
+}).superRefine((v,ctx)=>{if(!v.all_day&&v.planned_date&&!v.start_time)ctx.addIssue({code:'custom',path:['start_time'],message:'시간을 지정하거나 종일로 설정해 주세요.'});});
+const homeworkSchema=z.object({
+ title:zTitle(220,'숙제 이름'),subject:zText(80).default(''),status:z.enum(homeworkStatuses).default('assigned'),
+ material_id:zUuidOrNull.default(null),academy_occurrence_id:zUuidOrNull.default(null),assigned_on:z.union([zDate,z.null()]).default(null),due_on:z.union([zDate,z.null()]).default(null),
+ source:z.enum(['manual','academy','scan','system']).default('manual'),source_ref:zText(180).default(''),notes:zText(3000).default(''),
+ items:z.array(z.object({material_id:zUuidOrNull.default(null),title:zText(220).default(''),task_kind:z.string().trim().min(1).max(48).default('normal'),duration_minutes:zInt(1,1440).default(30),range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
+ range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
+ ranges:z.array(z.object({
+  kind:z.enum(['pages','questions','rounds','custom']).default('custom'),
+  from:z.union([z.string().max(120),z.null()]).default(null),
+  to:z.union([z.string().max(120),z.null()]).default(null),
+  unit:z.string().max(80).default(''),
+  label:z.string().max(240).default(''),
+  values:z.array(z.string().max(120)).default([]),
+  metadata:z.record(z.string(),z.unknown()).default({})
+ })).default([]),
+ target:z.record(z.string(),z.unknown()).default({})})).default([])
+}).superRefine((v,ctx)=>{if(v.due_on&&v.assigned_on&&v.due_on<v.assigned_on)ctx.addIssue({code:'custom',path:['due_on'],message:'마감일은 등록일보다 빠를 수 없어요.'});});
+
+const homeworkRuleSchema=z.object({
+ title:zTitle(220,'반복 숙제 이름'),
+ weekdays:z.array(zInt(0,6)).max(7).default([]).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
+ academy_schedule_rule_id:zUuidOrNull.default(null),
+ starts_on:z.union([zDate,z.null()]).default(null),ends_on:z.union([zDate,z.null()]).default(null),
+ timezone:z.string().default('Asia/Seoul'),source:z.enum(['manual','academy','import','system']).default('manual'),
+ source_ref:zText(180).default(''),
+ items:z.array(z.object({
+  material_id:zUuidOrNull.default(null),title:zText(220).default(''),task_kind:z.string().trim().min(1).max(48).default('normal'),duration_minutes:zInt(1,1440).default(30),
+  start_times:z.record(z.string(),z.unknown()).default({}),day_minutes:z.record(z.string(),z.unknown()).default({}),
+  range_kind:z.enum(['none','pages','questions','rounds','custom']).default('none'),
+  range_from:z.union([z.string().max(80),z.null()]).default(null),range_to:z.union([z.string().max(80),z.null()]).default(null),
+  ranges:z.array(z.object({kind:z.enum(['pages','questions','rounds','custom']).default('custom'),from:z.union([z.string().max(120),z.null()]).default(null),to:z.union([z.string().max(120),z.null()]).default(null),unit:z.string().max(80).default(''),label:z.string().max(240).default(''),values:z.array(z.string().max(120)).default([]),metadata:z.record(z.string(),z.unknown()).default({})})).default([]),
+  target:z.record(z.string(),z.unknown()).default({})
+ })).default([])
+}).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
+const taskRecurrenceSchema=z.object({
+ title:zTitle(220,'반복 할 일 이름'),description:zText(5000).default(''),
+ weekdays:z.array(zInt(0,6)).max(7).default([]).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
+ recurrence:z.record(z.string(),z.unknown()).default({}),starts_on:z.union([zDate,z.null()]).default(null),
+ ends_on:z.union([zDate,z.null()]).default(null),start_time:zTimeOrNull.default(null),
+ duration_minutes:zInt(1,1440).default(30),priority:z.enum(['low','normal','high']).default('normal'),
+ source:z.enum(['manual','import','system']).default('manual'),source_ref:zText(180).default('')
+}).superRefine((v,ctx)=>{if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});});
+
+const ruleSchema=z.object({
+ title:zTitle(220,'일정 이름'),category:z.enum(['school','academy','personal','travel','exam','other']).default('personal'),
+ timezone:z.string().default('Asia/Seoul'),recurrence:z.record(z.string(),z.unknown()).default({}),
+ starts_on:z.union([zDate,z.null()]).default(null),ends_on:z.union([zDate,z.null()]).default(null),
+ start_time:zTimeOrNull.default(null),end_time:zTimeOrNull.default(null),all_day:z.boolean().default(false),
+ location:zText(180).default(''),color:zText(32).default(''),source:z.enum(['manual','neis','academy','import','system']).default('manual'),
+ source_ref:zText(180).default('')
+}).superRefine((v,ctx)=>{
+ if(!v.all_day&&(!v.start_time||!v.end_time||v.end_time<=v.start_time))ctx.addIssue({code:'custom',path:['end_time'],message:'종료 시간은 시작 시간보다 늦어야 해요.'});
+ if(v.starts_on&&v.ends_on&&v.ends_on<v.starts_on)ctx.addIssue({code:'custom',path:['ends_on'],message:'종료일을 확인해 주세요.'});
+});
+
+// Read-only snapshot. GET never generates recurrence or mutates data.
+router.get('/overview',async(req,res)=>{
+ const q=parse(z.object({from:zDate,to:zDate,include_rules:z.enum(['true','false']).default('false')}),req.query);
+ if(q.to<q.from)throw badRequest('조회 종료일을 확인해 주세요.');
+ const uid=req.session.userId;
+ const [tasks,homework,occurrences]=await Promise.all([
+  many(`SELECT id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,homework_item_id,sort_order,completed_at
+          FROM task_items_v2 WHERE user_id=$1
+           AND (planned_date BETWEEN $2 AND $3 OR (deadline IS NOT NULL AND deadline::date BETWEEN $2 AND $3)
+                OR (planned_date IS NULL AND status IN ('todo','in_progress')))
+         ORDER BY planned_date NULLS LAST,start_time NULLS LAST,sort_order,created_at`,[uid,q.from,q.to]),
+  many(`SELECT h.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'title',i.title,'item_order',i.item_order,'material_id',i.material_id,'task_kind',i.task_kind,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'duration_minutes',i.duration_minutes,'target',i.target,'completed_ranges',i.completed_ranges,'completed_at',i.completed_at) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
+          FROM homework_assignments_v2 h LEFT JOIN homework_items_v2 i ON i.assignment_id=h.id AND i.user_id=h.user_id
+         WHERE h.user_id=$1 AND (h.due_on BETWEEN $2 AND $3 OR h.assigned_on BETWEEN $2 AND $3 OR h.status IN ('assigned','in_progress'))
+         GROUP BY h.id ORDER BY h.due_on NULLS LAST,h.created_at`,[uid,q.from,q.to]),
+  many('SELECT id,rule_id,occurrence_key,title,category,local_date,start_time,end_time,all_day,status,location,color,source,metadata FROM schedule_occurrences_v2 WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 ORDER BY local_date,start_time NULLS FIRST',[uid,q.from,q.to])
+ ]);
+ let rules=[],homeworkRules=[],taskRecurrenceRules=[];
+ if(q.include_rules==='true'){
+  [rules,homeworkRules,taskRecurrenceRules]=await Promise.all([
+   many('SELECT * FROM schedule_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid]),
+   many(`SELECT r.*, COALESCE(jsonb_agg(jsonb_build_object('id',i.id,'material_id',i.material_id,'title',i.title,'item_order',i.item_order,'task_kind',i.task_kind,'duration_minutes',i.duration_minutes,'start_times',i.start_times,'day_minutes',i.day_minutes,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,'ranges',i.ranges,'target',i.target) ORDER BY i.item_order) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
+           FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id
+          WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.title`,[uid]),
+   many('SELECT * FROM task_recurrence_rules_v2 WHERE user_id=$1 AND active=true ORDER BY title',[uid])
+  ]);
+ }
+ res.json({from:q.from,to:q.to,tasks,homework,occurrences,rules,homeworkRules,taskRecurrenceRules});
+});
+
+router.post('/tasks',async(req,res)=>{
+ const b=parse(taskSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
+ if(b.origin==='homework'&&!key)throw badRequest('숙제에서 생성하는 할 일은 중복 방지 키가 필요해요.');
+ if(b.homework_item_id){
+  if(b.origin!=='homework'||!key)throw badRequest('숙제 연결 할 일은 중복 방지 키와 숙제 유형이 필요해요.');
+  const homeworkItem=await one('SELECT id FROM homework_items_v2 WHERE id=$1 AND user_id=$2',[b.homework_item_id,uid]);
+  if(!homeworkItem)throw badRequest('연결할 숙제 항목을 찾을 수 없어요.');
+ }
+ const insert=async(client)=>{
+  if(b.homework_item_id){
+   // Serialize different retry keys for the same homework item before checking for its task.
+   await client.query('SELECT id FROM homework_items_v2 WHERE id=$1 AND user_id=$2 FOR UPDATE',[b.homework_item_id,uid]);
+   const existing=(await client.query('SELECT * FROM task_items_v2 WHERE user_id=$1 AND homework_item_id=$2 FOR UPDATE',[uid,b.homework_item_id])).rows[0];
+   if(existing)return {row:existing,created:false};
+  }
+  const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,homework_item_id,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *',
+   [id,uid,b.title,b.description,b.task_kind,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.homework_item_id,b.sort_order])).rows[0];
+  await client.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'task',$3,'created',$4,$5)",
+   [uuid(),uid,id,JSON.stringify({status:b.status,title:b.title}),'task-created:'+id]);
+  return {row,created:true};
+ };
+ let result;
+ if(key){
+  result=await tx(async client=>{
+   await lockIdempotency(client,uid,key);
+   const prior=await existingIdempotent(client,uid,key,'task','task_items_v2');
+   if(prior)return {row:prior,created:false};
+   const created=await insert(client);
+   await client.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,request_key) DO NOTHING',[uid,key,'task',created.row.id]);
+   return created;
+  });
+ } else result=await tx(insert);
+ res.status(result.created?201:200).json(result.row);
+});
+router.patch('/tasks/:id/status',async(req,res)=>{
+ const b=parse(z.object({status:z.enum(taskStatuses),reason:zText(500).default('')}),req.body),uid=req.session.userId;
+ const row=await tx(async c=>{
+  const old=(await c.query('SELECT * FROM task_items_v2 WHERE id=$1 AND user_id=$2 FOR UPDATE',[req.params.id,uid])).rows[0];
+  if(!old)throw notFound('할 일을 찾을 수 없어요.');
+  const updated=(await c.query("UPDATE task_items_v2 SET status=$3,completed_at=CASE WHEN $3='completed' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *",[old.id,uid,b.status])).rows[0];
+  await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload) VALUES($1,$2,'task',$3,'status_changed',$4)",[uuid(),uid,old.id,JSON.stringify({from:old.status,to:b.status,reason:b.reason})]);
+  return updated;
+ });
+ res.json(row);
+});
+router.post('/homework',async(req,res)=>{
+ const b=parse(homeworkSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
+ if(b.source==='scan'&&!key)throw badRequest('스캔 숙제는 중복 등록 방지 키가 필요해요.');
+ const assignedOn=b.assigned_on??todayKST();
+ let dueOn=b.due_on;
+ if(b.academy_occurrence_id){
+  const academy=await one("SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2 WHERE id=$1 AND user_id=$2 AND category='academy' AND status<>'cancelled'",[b.academy_occurrence_id,uid]);
+  if(!academy)throw badRequest('연결할 학원 일정을 찾을 수 없어요.');
+  if(b.status==='no_homework'){
+   dueOn=null;
+  } else {
+   const earliest=addDays(assignedOn,1),latest=addDays(academy.academy_date,-1);
+   if(earliest>latest)throw badRequest('숙제를 등록한 다음 날부터 학원 전날까지 배정할 날짜가 없어요.');
+   dueOn=dueOn??latest;
+   if(dueOn<earliest||dueOn>latest)throw badRequest('숙제 마감은 입력 다음 날부터 연결된 학원 전날까지만 설정할 수 있어요.');
+  }
+ } else if(['assigned','in_progress'].includes(b.status)) {
+  throw badRequest('숙제를 배정하려면 먼저 연결된 학원 일정을 지정해 주세요.');
+ }
+ const materialIds=[...new Set([b.material_id,...b.items.map(x=>x.material_id)].filter(Boolean))];
+ if(materialIds.length){ const ownedMaterials=await many('SELECT id FROM materials WHERE id=ANY($1::uuid[]) AND user_id=$2',[materialIds,uid]); if(ownedMaterials.length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.'); }
+ const result=await tx(async c=>{
+  if(key){
+   await lockIdempotency(c,uid,key);
+   const prior=await existingIdempotent(c,uid,key,'homework','homework_assignments_v2');
+   if(prior){
+    const oldItems=(await c.query('SELECT * FROM homework_items_v2 WHERE assignment_id=$1 AND user_id=$2 ORDER BY item_order',[prior.id,uid])).rows;
+    return {...prior,items:oldItems};
+   }
+  }
+  const h=(await c.query('INSERT INTO homework_assignments_v2(id,user_id,title,subject,status,material_id,academy_occurrence_id,assigned_on,due_on,source,source_ref,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',
+   [id,uid,b.title,b.subject,b.status,b.material_id,b.academy_occurrence_id,assignedOn,dueOn,b.source,b.source_ref,b.notes])).rows[0];
+  const items=[];
+  for(let i=0;i<b.items.length;i++){
+   const x=b.items[i],itemId=uuid();
+   const item=(await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,task_kind,duration_minutes,range_kind,range_from,range_to,ranges,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
+    [itemId,uid,id,x.material_id,x.title,i,x.task_kind,x.duration_minutes,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.ranges.length?x.ranges:(x.range_kind!=='none'&&(x.range_from!==null||x.range_to!==null)?[{kind:x.range_kind,from:x.range_from,to:x.range_to,unit:'',label:'',values:[],metadata:{}}]:[])),JSON.stringify(x.target)])).rows[0];
+   items.push(item);
+   if(['assigned','in_progress'].includes(b.status)){
+    const taskTitle=x.title?b.title+' · '+x.title:b.title;
+    const task=(await c.query("INSERT INTO task_items_v2(id,user_id,title,task_kind,duration_minutes,deadline,origin,origin_ref,homework_item_id) VALUES($1,$2,$3,$4,$5,CASE WHEN $6::date IS NULL THEN NULL ELSE (($6::date + time '23:59:00') AT TIME ZONE 'Asia/Seoul') END,'homework',$7,$8) RETURNING *",
+     [uuid(),uid,taskTitle,x.task_kind,x.duration_minutes,dueOn,id,itemId])).rows[0];
+    await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload) VALUES($1,$2,'task',$3,'homework_task_created',$4)",
+     [uuid(),uid,task.id,JSON.stringify({homeworkId:id,homeworkItemId:itemId})]);
+   }
+  }
+  await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'homework',$3,'created',$4,$5)",
+   [uuid(),uid,id,JSON.stringify({status:b.status,itemCount:items.length}),'homework-created:'+id]);
+  if(key)await c.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4)',[uid,key,'homework',id]);
+  return {...h,items};
+ });
+ res.status(201).json(result);
+});
+
+router.post('/homework-rules',async(req,res)=>{
+ const b=parse(homeworkRuleSchema,req.body),uid=req.session.userId,id=uuid();
+ if(b.academy_schedule_rule_id){ const academyRule=await one('SELECT id FROM schedule_rules_v2 WHERE id=$1 AND user_id=$2',[b.academy_schedule_rule_id,uid]); if(!academyRule)throw badRequest('연결할 학원 일정 규칙을 찾을 수 없어요.'); }
+ const materialIds=[...new Set(b.items.map(x=>x.material_id).filter(Boolean))];
+ if(materialIds.length){ const ownedMaterials=await many('SELECT id FROM materials WHERE user_id=$1 AND id=ANY($2::uuid[])',[uid,materialIds]); if(ownedMaterials.length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.'); }
+ const result=await tx(async client=>{
+  const rule=(await client.query('INSERT INTO homework_rules_v2(id,user_id,title,weekdays,timezone,academy_schedule_rule_id,starts_on,ends_on,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+   [id,uid,b.title,b.weekdays,b.timezone,b.academy_schedule_rule_id,b.starts_on,b.ends_on,b.source,b.source_ref])).rows[0];
+  const items=[];
+  for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await client.query('INSERT INTO homework_rule_items_v2(id,user_id,rule_id,material_id,title,item_order,duration_minutes,start_times,day_minutes,range_kind,range_from,range_to,ranges,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *',
+   [uuid(),uid,id,x.material_id,x.title,i,x.duration_minutes,JSON.stringify(x.start_times),JSON.stringify(x.day_minutes),x.range_kind,x.range_from,x.range_to,JSON.stringify(x.ranges.length?x.ranges:(x.range_kind!=='none'&&(x.range_from!==null||x.range_to!==null)?[{kind:x.range_kind,from:x.range_from,to:x.range_to,unit:'',label:'',values:[],metadata:{}}]:[])),JSON.stringify(x.target)])).rows[0]);}
+  return {...rule,items};
+ });
+ res.status(201).json(result);
+});
+router.post('/task-recurrence-rules',async(req,res)=>{
+ const b=parse(taskRecurrenceSchema,req.body),uid=req.session.userId,id=uuid();
+ const row=await one('INSERT INTO task_recurrence_rules_v2(id,user_id,title,description,weekdays,recurrence,starts_on,ends_on,start_time,duration_minutes,priority,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
+  [id,uid,b.title,b.description,b.weekdays,JSON.stringify(b.recurrence),b.starts_on,b.ends_on,b.start_time,b.duration_minutes,b.priority,b.source,b.source_ref]);
+ res.status(201).json(row);
+});
+
+router.post('/schedule/rules',async(req,res)=>{
+ const b=parse(ruleSchema,req.body),uid=req.session.userId,id=uuid();
+ const row=await one('INSERT INTO schedule_rules_v2(id,user_id,title,category,timezone,recurrence,starts_on,ends_on,start_time,end_time,all_day,location,color,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',
+ [id,uid,b.title,b.category,b.timezone,JSON.stringify(b.recurrence),b.starts_on,b.ends_on,b.start_time,b.end_time,b.all_day,b.location,b.color,b.source,b.source_ref]);
+ res.status(201).json(row);
+});
+router.post('/schedule/occurrences',async(req,res)=>{
+ const b=parse(z.object({
+  occurrence_key:z.string().min(1).max(240),rule_id:zUuidOrNull.default(null),title:zTitle(220,'일정 이름'),category:zText(40).default('personal'),
+  local_date:zDate,start_time:zTimeOrNull.default(null),end_time:zTimeOrNull.default(null),all_day:z.boolean().default(false),
+  location:zText(180).default(''),color:zText(32).default(''),source:zText(40).default('manual'),source_ref:zText(180).default(''),
+  metadata:z.record(z.string(),z.unknown()).default({})
+ }).superRefine((v,ctx)=>{if(!v.all_day&&(!v.start_time||!v.end_time||v.end_time<=v.start_time))ctx.addIssue({code:'custom',path:['end_time'],message:'시간을 확인해 주세요.'});}),req.body);
+ const uid=req.session.userId;
+ if(b.rule_id){ const rule=await one('SELECT id FROM schedule_rules_v2 WHERE id=$1 AND user_id=$2',[b.rule_id,uid]); if(!rule)throw badRequest('연결할 일정 규칙을 찾을 수 없어요.'); }
+ const row=await one('INSERT INTO schedule_occurrences_v2(id,user_id,rule_id,occurrence_key,title,category,local_date,start_time,end_time,all_day,location,color,source,source_ref,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT(user_id,occurrence_key) DO UPDATE SET occurrence_key=EXCLUDED.occurrence_key RETURNING *',
+ [uuid(),uid,b.rule_id,b.occurrence_key,b.title,b.category,b.local_date,b.start_time,b.end_time,b.all_day,b.location,b.color,b.source,b.source_ref,JSON.stringify(b.metadata)]);
+ res.status(201).json(row);
+});
+
+const assignmentInput=z.object({
+ from:zDate,to:zDate,allow_break_continuation:z.boolean().default(true),
+ periods:z.array(z.object({start:zTimeOrNull,end:zTimeOrNull.default(null),focusEnd:zTimeOrNull.default(null),label:zText(40).default('')})).default([])
+}).superRefine((v,ctx)=>{
+ if(v.to<v.from)ctx.addIssue({code:'custom',path:['to'],message:'조회 종료일을 확인해 주세요.'});
+ if(v.periods.some(p=>!p.start))ctx.addIssue({code:'custom',path:['periods'],message:'교시 시작 시간을 확인해 주세요.'});
+});
+
+async function createAssignmentPlan(uid,input){
+ const [taskRows,occurrenceRows,plannedRows,focusStats]=await Promise.all([
+  many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
+               t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
+               h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
+               o.local_date::text AS academy_date
+          FROM task_items_v2 t
+          LEFT JOIN homework_items_v2 hi ON hi.id=t.homework_item_id AND hi.user_id=t.user_id
+          LEFT JOIN homework_assignments_v2 h ON h.id=hi.assignment_id AND h.user_id=t.user_id
+          LEFT JOIN schedule_occurrences_v2 o ON o.id=h.academy_occurrence_id AND o.user_id=h.user_id
+         WHERE t.user_id=$1 AND t.status IN ('todo','in_progress')
+           AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR t.deadline::date BETWEEN $2 AND $3)
+         ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,t.created_at`,
+   [uid,input.from,input.to]),
+  many(`SELECT local_date::text AS date,title,all_day,start_time::text AS start_time,end_time::text AS end_time
+          FROM schedule_occurrences_v2
+         WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 AND status<>'cancelled'
+         ORDER BY local_date,start_time`,[uid,input.from,input.to]),
+  many(`SELECT planned_date::text AS date,title,start_time::text AS start_time,duration_minutes,all_day
+          FROM task_items_v2
+         WHERE user_id=$1 AND status IN ('todo','in_progress') AND planned_date BETWEEN $2 AND $3
+           AND (start_time IS NOT NULL OR all_day=true)`,[uid,input.from,input.to]),
+  planningFocusByHour(uid)
+ ]);
+ const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
+ const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
+  if(!date)return;
+  (busy[date]??=[]).push({start,end,title});
+ };
+ for(const row of occurrenceRows){
+  if(row.all_day||!row.start_time||!row.end_time)addBusy(row.date,'00:00','23:59',row.title);
+  else addBusy(row.date,row.start_time.slice(0,5),row.end_time.slice(0,5),row.title);
+ }
+ for(const row of plannedRows){
+  if(row.all_day){addBusy(row.date,'00:00','23:59',row.title);continue;}
+  const [h,m]=row.start_time.split(':').map(Number),start=h*60+m,end=Math.min(1439,start+Number(row.duration_minutes||30));
+  const hh=String(Math.floor(end/60)).padStart(2,'0'),mm=String(end%60).padStart(2,'0');
+  addBusy(row.date,row.start_time.slice(0,5),hh+':'+mm,row.title);
+ }
+ const tasks=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({
+  id:row.id,title:row.title,kind:row.task_kind,homework:Boolean(row.input_date),
+  inputDate:row.input_date??undefined,academyDate:row.academy_date??undefined,
+  availableFrom:row.planned_date??input.from,dueDate:row.homework_due_date??row.task_due_date??input.to,
+  durationMinutes:Number(row.duration_minutes)||30,priority:row.priority==='high'?3:row.priority==='low'?1:2,
+  manualDate:row.planned_date??undefined
+ }));
+ /** @type {Record<number,number>} */
+ const focusByHour={};
+ for(const [hour,stat] of Object.entries(focusStats))focusByHour[Number(hour)]=Number(stat.score);
+ const result=assignPlanningTasks(tasks,{
+  from:input.from,to:input.to,busy,focusByHour,
+  now:{date:kstDate(new Date()),time:kstTime(new Date())},
+  allowBreakContinuation:input.allow_break_continuation,
+  ...(input.periods.length?{periods:input.periods}:{}),
+ });
+ return {...result,from:input.from,to:input.to};
+}
+
+router.post('/assignment/preview',async(req,res)=>{
+ const input=parse(assignmentInput,req.body),result=await createAssignmentPlan(req.session.userId,input);
+ res.json(result);
+});
+router.post('/assignment/apply',async(req,res)=>{
+ const input=parse(assignmentInput,req.body),uid=req.session.userId,plan=await createAssignmentPlan(uid,input);
+ const applied=[];
+ await tx(async client=>{
+  for(const p of plan.placements){
+   const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
+     WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
+       AND (planned_date IS NULL OR planned_date=$3) RETURNING id,title,planned_date,start_time,duration_minutes`,
+    [p.taskId,uid,p.date,p.start])).rows[0];
+   if(!row)continue;
+   applied.push(row);
+   await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
+     VALUES($1,$2,'task',$3,'auto_assigned',$4)`,
+    [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason})]);
+  }
+ });
+ res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,skipped:plan.placements.length-applied.length});
+});
+
+
+router.patch('/homework-items/:id/progress',async(req,res)=>{
+ const b=parse(z.object({completed:z.boolean().optional(),completed_ranges:z.array(zInt(0,100000)).optional()}),req.body);
+ const uid=req.session.userId;
+ const result=await tx(async client=>{
+  const item=(await client.query(`SELECT i.*,h.id AS parent_id,h.status AS parent_status
+    FROM homework_items_v2 i JOIN homework_assignments_v2 h ON h.id=i.assignment_id AND h.user_id=i.user_id
+    WHERE i.id=$1 AND i.user_id=$2 FOR UPDATE OF i,h`,[req.params.id,uid])).rows[0];
+  if(!item)throw notFound('숙제 항목을 찾을 수 없어요.');
+  const ranges=Array.isArray(item.ranges)?item.ranges:[];
+  const completedRanges=b.completed===true?ranges.map((_,i)=>i):[...new Set(b.completed_ranges??(b.completed===false?[]:item.completed_ranges??[]))].sort((a,b)=>a-b);
+  if(completedRanges.some(i=>i<0||i>=ranges.length))throw badRequest('완료할 범위 번호가 올바르지 않아요.');
+  const isComplete=ranges.length?completedRanges.length===ranges.length:b.completed===true;
+  const started=completedRanges.length>0||isComplete;
+  const updated=(await client.query(`UPDATE homework_items_v2 SET completed_ranges=$3,completed_at=CASE WHEN $4 THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now()
+    WHERE id=$1 AND user_id=$2 RETURNING *`,[item.id,uid,JSON.stringify(completedRanges),isComplete])).rows[0];
+  await client.query(`UPDATE task_items_v2 SET status=$3,completed_at=CASE WHEN $3='completed' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now()
+    WHERE user_id=$1 AND homework_item_id=$2 AND status NOT IN ('cancelled','skipped')`,
+   [uid,item.id,isComplete?'completed':started?'in_progress':'todo']);
+  const counts=(await client.query(`SELECT count(*)::int AS total,
+    count(*) FILTER (WHERE completed_at IS NOT NULL)::int AS done,
+    count(*) FILTER (WHERE completed_at IS NOT NULL OR completed_ranges <> '[]'::jsonb)::int AS started
+    FROM homework_items_v2 WHERE assignment_id=$1 AND user_id=$2`,[item.parent_id,uid])).rows[0];
+  const assignmentStatus=Number(counts.total)>0&&Number(counts.done)===Number(counts.total)?'completed':Number(counts.started)>0?'in_progress':item.parent_status==='draft'?'draft':'assigned';
+  await client.query(`UPDATE homework_assignments_v2 SET status=$3,completed_at=CASE WHEN $3='completed' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now()
+    WHERE id=$1 AND user_id=$2`,[item.parent_id,uid,assignmentStatus]);
+  await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
+    VALUES($1,$2,'homework_item',$3,'progress_updated',$4)`,
+   [uuid(),uid,item.id,JSON.stringify({completed:isComplete,completedRanges,assignmentStatus})]);
+  return {item:updated,assignmentStatus};
+ });
+ res.json(result);
+});
+
+export default router;

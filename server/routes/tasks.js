@@ -76,25 +76,8 @@ async function checkLinks(/** @type {string} */ userId, /** @type {{ project_id?
 }
 
 router.get('/', async (req, res) => {
-  // 반복 숙제: make the coming days' tasks before listing (cheap when nothing is due).
-  // a new day: yesterday's leftovers get their X and move to today first (before today's tasks are made)
-  const { rollOver } = await import('../lib/watch.js');
-  await rollOver(req.session.userId).catch(() => 0);
-  // Keep existing book/task associations current without generating daily material tasks here.
-  const { linkExistingTasks } = await import('./materials.js');
-  await linkExistingTasks(req.session.userId).catch(() => 0);
-  // A filled book-range task supersedes the bare placeholder for the same routine/book.
-  // Preserve the old placeholder as dropped history.
-  await exec(`UPDATE tasks bare SET dropped=true, updated_at=now()
-    WHERE bare.user_id=$1 AND bare.routine_id IS NOT NULL AND bare.material_id IS NOT NULL
-      AND bare.material_page_to IS NULL AND NOT bare.completed AND NOT bare.dropped
-      AND EXISTS (
-        SELECT 1 FROM tasks filled
-         WHERE filled.user_id=bare.user_id AND filled.routine_id=bare.routine_id
-           AND filled.material_id=bare.material_id AND filled.material_page_to IS NOT NULL
-           AND filled.due_date >= bare.due_date AND NOT filled.dropped
-           AND left(filled.title, length(bare.title)) = bare.title
-      )`, [req.session.userId]);
+  // Read path only: rollover, material linking and placeholder cleanup run in task-watch.
+  // Keeping writes out of GET prevents every screen refresh from repeating sequential DB work.
   const from = isValidDate(req.query.from) ? String(req.query.from) : null;
   const to = isValidDate(req.query.to) ? String(req.query.to) : null;
   const params = [req.session.userId];
@@ -104,6 +87,7 @@ router.get('/', async (req, res) => {
   if (req.query.open === '1') where += " AND (completed=false OR title LIKE '% 숙제 없음')";
   if (typeof req.query.project === 'string') where += ` AND project_id = $${params.push(req.query.project)}`;
   if (req.query.all !== '1') where += ' AND NOT dropped';
+  res.set('Cache-Control', 'private, no-cache');
   res.json(await many(`SELECT * FROM tasks WHERE ${where} ORDER BY abs(due_date - (now() AT TIME ZONE 'Asia/Seoul')::date), due_date, start_time NULLS LAST, created_at LIMIT 1000`, params));
 });
 

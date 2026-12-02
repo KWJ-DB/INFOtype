@@ -1326,11 +1326,16 @@ test('class moved: a book homework with pages moves, and the bare book slot does
     VALUES(gen_random_uuid(),$1,'이샘 통합사회 숙제 · 기출픽 통합사회 20–31쪽','',$2,$2,45,'숙제','normal','[]',$3,$4,ARRAY[$4::uuid],20,31,now(),now())`, [uid, X, r.id, book.id]);
   await c.post('/api/weekly-schedule', { date: D, title: '이샘 통합사회', category: '휴강', start_time: '18:00', end_time: '20:00' });
   await c.post('/api/weekly-schedule', { date: M, title: '이샘 통합사회 보강', category: '학원', start_time: '18:00', end_time: '20:00' });
+  // Task list GET is read-only; run the same recurrence and material-link sync used by the background worker.
+  await (await import('../server/lib/routines.js')).ensureRoutineTasks(uid);
+  await (await import('../server/routes/materials.js')).linkExistingTasks(uid);
   const list = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.due_date <= M);
   assert.deepEqual(list.map((t) => [t.due_date, t.material_page_to]), [[M, 31]]);
   // left behind by the earlier version: a bare slot on the old day is cleared on the next look
   await pool.query(`INSERT INTO tasks(id,user_id,title,description,due_date,deadline,duration_minutes,category,priority,subtasks,routine_id,material_id,material_ids,created_at,updated_at)
     VALUES(gen_random_uuid(),$1,'이샘 통합사회 숙제 · 기출픽 통합사회','',$2,$2,45,'숙제','normal','[]',$3,$4,ARRAY[$4::uuid],now(),now())`, [uid, X, r.id, book.id]);
+  await (await import('../server/lib/routines.js')).ensureRoutineTasks(uid);
+  await (await import('../server/routes/materials.js')).linkExistingTasks(uid);
   const again = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.due_date <= M);
   assert.deepEqual(again.map((t) => [t.due_date, t.material_page_to]), [[M, 31]]);
 });
@@ -1771,13 +1776,14 @@ test('자료함 links: today share as a task (ticked when done), a book tied to 
 
 test('tasks already made for a book are tied to it: no double task, finishing one moves the page, a sitting ticks covered ones', async () => {
   const c = new Client(base);
-  await c.login();
+  const uid = await c.login();
   const day = studyToday();
   const b = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학', pages_total: 200, target_date: addDays(day, 9) })).data;
   // 분량 나누기 made these before (named after the book), not tied to it.
   const t1 = (await c.post('/api/tasks', { title: '쎈 수학 p.1–20', due_date: day })).data;
   const t2 = (await c.post('/api/tasks', { title: '쎈 수학 p.21–40', due_date: addDays(day, 1) })).data;
   await c.post('/api/tasks', { title: '영어 단어', due_date: day });
+  await (await import('../server/routes/materials.js')).linkExistingTasks(uid);
   const list = (await c.get('/api/tasks')).data;
   assert.equal(list.find((t) => t.id === t1.id).material_id, b.id);
   assert.equal(list.find((t) => t.id === t2.id).material_id, b.id);
@@ -3094,15 +3100,17 @@ test('반복 숙제: the student sets its times in detail (length, start time, p
 test('반복 숙제: homeworks by name (not books) inside one 학원 homework, each with its own time', async () => {
   const c = new Client(base);
   await c.login();
-  const r = (await c.post('/api/tasks/routines', { title: '손샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 40 })).data;
+  const today = todayKST();
+  const targetDay = addDays(today, 1);
+  const weekday = new Date(`${targetDay}T12:00:00+09:00`).getUTCDay();
+  const r = (await c.post('/api/tasks/routines', { title: '손샘', weekdays: [weekday], duration_minutes: 40 })).data;
   assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'a1b2', title: '오답노트', minutes: 30 }, { id: 'c3d4', title: '프린트', minutes: 70 }] })).status, 200);
   let tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
-  const today = todayKST();
-  const day = tasks.filter((t) => t.due_date === today);
+  const day = tasks.filter((t) => t.due_date === targetDay);
   assert.deepEqual(day.map((t) => [t.title, t.duration_minutes]).sort(), [['손샘 · 오답노트', 30], ['손샘 · 프린트', 70]]);
   // rename one, drop the other
   await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'a1b2', title: '오답노트 2회', minutes: 45 }] });
-  tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date === today);
+  tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date === targetDay);
   assert.deepEqual(tasks.map((t) => [t.title, t.duration_minutes]), [['손샘 · 오답노트 2회', 45]]);
   assert.equal((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).items.length, 1);
 });

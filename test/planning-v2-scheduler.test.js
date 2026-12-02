@@ -1,0 +1,205 @@
+// @ts-check
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assignPlanningTasks, homeworkWindow } from '../server/lib/planning-v2-scheduler.js';
+const fromEnd = start => { const [h,m]=start.split(':').map(Number); const n=h*60+m+50; return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'); };
+
+test('homework can only be placed from the day after input through the day before academy', () => {
+  assert.deepEqual(homeworkWindow('2026-12-02','2026-12-06'), {
+    from:'2026-12-03',to:'2026-12-05',valid:true,reason:'',
+  });
+  assert.equal(homeworkWindow('2026-12-05','2026-12-06').valid,false);
+  assert.equal(homeworkWindow('2026-12-02',null).valid,false);
+});
+
+test('50-minute tasks take earliest available periods and respect busy blocks', () => {
+  const result=assignPlanningTasks([
+    {id:'a',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-05',durationMinutes:50},
+    {id:'b',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-05',durationMinutes:50},
+  ],{
+    from:'2026-12-03',to:'2026-12-04',
+    busy:{'2026-12-03':[{start:'09:00',end:'09:50',title:'고정수업'}]},
+  });
+  assert.equal(result.placements[0].taskId,'a');
+  assert.equal(result.placements[0].start,'10:00');
+  assert.equal(result.placements[1].taskId,'b');
+  assert.equal(result.placements[1].start,'11:00');
+  assert.equal(result.placements[1].date,'2026-12-03');
+});
+
+test('listening, mae3bi and vocabulary reserve their fixed slots before flexible tasks', () => {
+  const result=assignPlanningTasks([
+    {id:'normal',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:50},
+    {id:'listen',kind:'listening',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+    {id:'vocab',kind:'vocabulary',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+    {id:'mae3bi',kind:'mae3bi',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  const at=id=>result.placements.find(x=>x.taskId===id);
+  assert.equal(at('listen').start,'08:30');
+  assert.equal(at('mae3bi').start,'21:00');
+  assert.equal(at('vocab').start,'23:00');
+  assert.notEqual(at('normal').start,'22:00');
+  assert.notEqual(at('normal').start,'23:00');
+});
+
+test('fixed-slot collisions are reported instead of silently violating rules', () => {
+  const result=assignPlanningTasks([
+    {id:'vocab',kind:'vocabulary',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{from:'2026-12-03',to:'2026-12-03',busy:{'2026-12-03':[{start:'23:00',end:'23:50'}]}});
+  assert.equal(result.placements.length,0);
+  assert.match(result.unplaced[0].reason,/고정 시간/);
+});
+
+test('adaptive focus changes only flexible placement, never fixed placement', () => {
+  const result=assignPlanningTasks([
+    {id:'flex',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:30},
+    {id:'vocab',kind:'vocabulary',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{from:'2026-12-03',to:'2026-12-03',focusByDateHour:{'2026-12-03':{9:1,10:5}}});
+  assert.equal(result.placements.find(x=>x.taskId==='flex').start,'10:00');
+  assert.equal(result.placements.find(x=>x.taskId==='vocab').start,'23:00');
+});
+
+
+test('long tasks may continue through the ten-minute break when needed', () => {
+  const result=assignPlanningTasks([
+    {id:'long',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:70},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements[0].start,'09:00');
+  assert.equal(result.placements[0].end,'10:10');
+  const blocked=assignPlanningTasks([
+    {id:'long',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04',durationMinutes:70},
+  ],{from:'2026-12-03',to:'2026-12-03',allowBreakContinuation:false});
+  assert.equal(blocked.placements.length,0);
+});
+
+
+test('ordinary tasks can be scheduled without an academy homework link', () => {
+  const result=assignPlanningTasks([
+    {id:'personal',kind:'normal',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].start,'09:00');
+});
+
+
+test('short tasks fill the remaining focus time within the same period', () => {
+  const result=assignPlanningTasks([
+    {id:'first',kind:'normal',durationMinutes:30},
+    {id:'second',kind:'normal',durationMinutes:20},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  const first=result.placements.find(x=>x.taskId==='first');
+  const second=result.placements.find(x=>x.taskId==='second');
+  assert.equal(first.start,'09:00');
+  assert.equal(first.end,'09:30');
+  assert.equal(second.start,'09:30');
+  assert.equal(second.end,'09:50');
+});
+
+
+test('custom 13-period layouts and Korean task labels keep fixed slots correct', () => {
+  const starts=['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','21:00','23:00'];
+  const periods=starts.map(start=>({start,focusEnd:fromEnd(start)}));
+  const result=assignPlanningTasks([
+    {id:'listen',kind:'듣기',durationMinutes:30},
+    {id:'mae3bi',kind:'매3비',durationMinutes:50},
+    {id:'vocab',kind:'단어',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-03',periods});
+  const at=id=>result.placements.find(x=>x.taskId===id);
+  assert.equal(at('listen').start,'08:30');
+  assert.equal(at('mae3bi').start,'21:00');
+  assert.equal(at('vocab').start,'23:00');
+});
+
+
+test('default schedule has 13 periods and reserves the last two fixed study slots', () => {
+  const result=assignPlanningTasks([
+    {id:'mae3bi',kind:'매3비',durationMinutes:50},
+    {id:'vocab',kind:'단어',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements.find(x=>x.taskId==='mae3bi').start,'21:00');
+  assert.equal(result.placements.find(x=>x.taskId==='vocab').start,'23:00');
+});
+
+
+test('mae3bi and vocabulary stay paired on the same date when one day has a fixed-slot conflict', () => {
+  const result=assignPlanningTasks([
+    {id:'mae3bi',kind:'매3비',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-05'},
+    {id:'vocab',kind:'단어',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-05'},
+  ],{
+    from:'2026-12-03',to:'2026-12-04',
+    busy:{'2026-12-03':[{start:'21:00',end:'21:50',title:'학원'}]},
+  });
+  const mae=result.placements.find(x=>x.taskId==='mae3bi');
+  const vocab=result.placements.find(x=>x.taskId==='vocab');
+  assert.equal(mae.date,'2026-12-04');
+  assert.equal(vocab.date,'2026-12-04');
+  assert.equal(mae.start,'21:00');
+  assert.equal(vocab.start,'23:00');
+});
+
+test('mae3bi is not placed separately when vocabulary cannot share the same day', () => {
+  const result=assignPlanningTasks([
+    {id:'mae3bi',kind:'매3비',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+    {id:'vocab',kind:'단어',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{
+    from:'2026-12-03',to:'2026-12-03',
+    busy:{'2026-12-03':[{start:'21:00',end:'21:50',title:'학원'}]},
+  });
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,2);
+});
+
+
+test('user-selected earlier deadline narrows the academy homework window', () => {
+  const result=assignPlanningTasks([
+    {id:'hw',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-08',dueDate:'2026-12-05',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-07'});
+  assert.equal(result.placements[0].date,'2026-12-03');
+  assert.ok(result.placements.every(p=>p.date<='2026-12-05'));
+});
+
+test('a manually pinned homework date cannot bypass its allowed window', () => {
+  const result=assignPlanningTasks([
+    {id:'hw',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-08',manualDate:'2026-12-08',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-08'});
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,1);
+});
+
+test('long study blocks are not arbitrarily truncated at four hours', () => {
+  const result=assignPlanningTasks([
+    {id:'long',durationMinutes:300},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements[0].end,'14:00');
+});
+
+
+test('an explicitly earlier homework deadline narrows the academy window', () => {
+  assert.deepEqual(homeworkWindow('2026-12-02','2026-12-08','2026-12-04'), {
+    from:'2026-12-03',to:'2026-12-04',valid:true,reason:'',
+  });
+  assert.deepEqual(homeworkWindow('2026-12-02',null,'2026-12-04'), {
+    from:'2026-12-03',to:'2026-12-04',valid:true,reason:'',
+  });
+});
+
+test('a pinned homework date outside its valid deadline window is never used', () => {
+  const result=assignPlanningTasks([
+    {id:'pinned',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-06',dueDate:'2026-12-04',manualDate:'2026-12-05',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-05'});
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,1);
+});
+
+
+test('automatic planning skips periods already elapsed today in Korea time', () => {
+  const result=assignPlanningTasks([
+    {id:'today-task',kind:'normal',durationMinutes:50},
+  ],{
+    from:'2026-12-02',to:'2026-12-02',
+    now:{date:'2026-12-02',time:'15:10'},
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].date,'2026-12-02');
+  assert.equal(result.placements[0].start,'16:00');
+});
