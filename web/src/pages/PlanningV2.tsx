@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight, Check, Clock3, Plus, RefreshCw, WandSparkles } from 'lucide-react';
 import { get, patch, post, qs } from '../lib/api';
@@ -66,7 +66,7 @@ export default function PlanningV2() {
   const activeHomework = useMemo(() => data?.homework ?? [], [data]);
 
   async function refresh() { await refetch(); }
-  async function addTask(e: React.FormEvent) {
+  async function addTask(e: FormEvent) {
     e.preventDefault();
     if (!taskTitle.trim()) return;
     setSaving(true); setMessage('');
