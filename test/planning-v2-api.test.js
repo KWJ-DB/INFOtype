@@ -172,7 +172,7 @@ test('Planning V2 scan homework and generated tasks are idempotent on retries', 
   const task1 = await c.request('POST', '/api/planning-v2/tasks', taskPayload, taskHeaders);
   const task2 = await c.request('POST', '/api/planning-v2/tasks', taskPayload, taskHeaders);
   assert.equal(task1.status, 201);
-  assert.equal(task2.status, 201);
+  assert.equal(task2.status, 200, 'an idempotent retry returns the existing task');
   assert.equal(task2.data.id, task1.data.id);
 });
 
