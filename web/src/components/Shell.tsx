@@ -3,8 +3,8 @@ import { CORE_NAV, useHiddenNav, useShownNav } from '../lib/navPrefs';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages,
-  Backpack, BookOpenCheck, CalendarRange, CheckSquare, ClipboardList, Folder, Home, Menu as MenuIcon,
-  PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
+  Backpack, BookOpenCheck, CalendarRange, ClipboardList, Folder, Home, Menu as MenuIcon,
+  PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck,
   MessageCircle,
   Route as RouteIcon,
 } from 'lucide-react';
@@ -33,8 +33,6 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/', label: '오늘', icon: <Home />, end: true },
         { to: '/planning-v2', label: '통합 계획', icon: <CalendarRange /> },
         { to: '/schedule', label: '시간표', icon: <CalendarRange /> },
-        { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
-        { to: '/planner', label: '플래너', icon: <NotebookPen /> },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },
