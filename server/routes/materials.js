@@ -1492,6 +1492,7 @@ router.post('/', async (req, res) => {
       if (!claimed) throw badRequest('이 바코드는 준비된 라벨이 아니거나 이미 다른 자료에 연결됐어요.');
       return created;
     });
+    await ensureMaterialTasks(userId);
     return res.status(201).json(row);
   }
 
@@ -1499,7 +1500,7 @@ router.post('/', async (req, res) => {
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = await nextCode(userId, b.kind);
     const row = await one(insertSql, insertValues(code));
-    if (row) return res.status(201).json(row);
+    if (row) { await ensureMaterialTasks(userId); return res.status(201).json(row); }
   }
   throw badRequest('코드를 만들지 못했어요. 다시 시도해 주세요.');
 });
