@@ -1,7 +1,7 @@
 // @ts-check
 import { fromMinutes } from './dates.js';
 
-const DAY_START = 9 * 60;
+const DAY_START = 9 * 60;\nconst DAY_END = 24 * 60;
 const FOCUS_MINUTES = 50;
 
 /** Inclusive KST date window. */
@@ -20,7 +20,7 @@ function overlap(a,b,c,d) { return a<d&&c<b; }
 
 /**
  * @param {Array<{id:string,title?:string,kind?:string,inputDate?:string,academyDate?:string,durationMinutes?:number,estimatedMinutes?:number,explicitMinutes?:number,priority?:number,focusByDateHour?:Record<string,number>,manualDate?:string}>} tasks
- * @param {{from:string,to:string,periodCount?:number,focusByDateHour?:Record<string,Record<number,number>>,busy?:Record<string,{start:string,end:string,title?:string}[]>}} options
+ * @param {{from:string,to:string,periodCount?:number,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,busy?:Record<string,{start:string,end:string,title?:string}[]>}} options
  */
 export function assignPlanningTasks(tasks, options) {
   const from=options.from,to=options.to;
