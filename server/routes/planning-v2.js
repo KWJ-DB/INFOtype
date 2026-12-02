@@ -4,6 +4,7 @@ import { many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
+import { addDays, todayKST } from '../lib/dates.js';
 
 const router = Router();
 function requestIdempotencyKey(req) {
@@ -128,6 +129,18 @@ router.patch('/tasks/:id/status',async(req,res)=>{
 router.post('/homework',async(req,res)=>{
  const b=parse(homeworkSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
  if(b.source==='scan'&&!key)throw badRequest('스캔 숙제는 중복 등록 방지 키가 필요해요.');
+ const assignedOn=b.assigned_on??todayKST();
+ let dueOn=b.due_on;
+ if(b.academy_occurrence_id){
+  const academy=await one('SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2 WHERE id=$1 AND user_id=$2',[b.academy_occurrence_id,uid]);
+  if(!academy)throw badRequest('연결할 학원 일정을 찾을 수 없어요.');
+  const earliest=addDays(assignedOn,1),latest=addDays(academy.academy_date,-1);
+  if(earliest>latest)throw badRequest('숙제를 등록한 다음 날부터 학원 전날까지 배정할 날짜가 없어요.');
+  dueOn=dueOn??latest;
+  if(dueOn<earliest||dueOn>latest)throw badRequest('숙제 마감은 입력 다음 날부터 연결된 학원 전날까지만 설정할 수 있어요.');
+ } else if(['assigned','in_progress'].includes(b.status)) {
+  throw badRequest('숙제를 배정하려면 먼저 연결된 학원 일정을 지정해 주세요.');
+ }
  const materialIds=[...new Set([b.material_id,...b.items.map(x=>x.material_id)].filter(Boolean))];
  if(materialIds.length){ const ownedMaterials=await many('SELECT id FROM materials WHERE id=ANY($1::uuid[]) AND user_id=$2',[materialIds,uid]); if(ownedMaterials.length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.'); }
  if(b.academy_occurrence_id&&!(await one('SELECT id FROM schedule_occurrences_v2 WHERE id=$1 AND user_id=$2',[b.academy_occurrence_id,uid])))throw badRequest('연결할 학원 수업을 찾을 수 없어요.');
