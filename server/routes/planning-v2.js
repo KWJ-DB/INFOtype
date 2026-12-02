@@ -587,7 +587,7 @@ async function createAssignmentPlan(uid,input){
   return {
    id:row.id,title:row.title,kind:row.task_kind,subject,homework:Boolean(homeworkInputDate),
    inputDate:homeworkInputDate,academyDate:linkedAcademyDate,
-   availableFrom:row.planned_date??input.from,dueDate,
+   availableFrom:homeworkInputDate??row.planned_date??input.from,dueDate,
    durationMinutes:storedMinutes===30&&estimate?.minutes?estimate.minutes:storedMinutes,
    priority:row.priority==='high'?3:row.priority==='low'?1:2,
    subjectPriority:daysToExam==null?0:Math.max(0,60-daysToExam),
