@@ -70,7 +70,7 @@ router.post('/study/live/start', async (req, res) => {
     ON CONFLICT(user_id) DO UPDATE SET task_id=EXCLUDED.task_id,subject=EXCLUDED.subject,title=EXCLUDED.title,started_at=now(),until=NULL,paused_at=NULL,paused_seconds=0
     RETURNING started_at`, [req.session.userId,b.task_id,b.subject,b.title]);
   emit(req.session.userId, { type: 'study-live', active: true });
-  res.status(201).json({ ok: true, started_at: row.started_at });
+  res.status(201).json({ ok: true, started_at: row?.started_at ?? new Date().toISOString() });
 });
 router.post('/study/live/pause', async (req, res) => {
   const b = parse(z.object({ paused: z.boolean() }), req.body ?? {});
