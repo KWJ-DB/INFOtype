@@ -498,6 +498,11 @@ router.post('/assignment/preview',async(req,res)=>{
 router.post('/assignment/apply',async(req,res)=>{
  const input=parse(assignmentInput,req.body),uid=req.session.userId;
  if(input.replan){
+  // Clear mirrored legacy times too, so tasks that cannot be placed do not retain stale times in the old UI.
+  await exec(`UPDATE tasks SET start_time=NULL,updated_at=now()
+    WHERE user_id=$1 AND id IN (SELECT id FROM task_items_v2 WHERE user_id=$1 AND origin='legacy'
+      AND status IN ('todo','in_progress') AND fixed_time=false
+      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
   await exec(`UPDATE task_items_v2 SET planned_date=NULL,start_time=NULL,updated_at=now()
     WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
       AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3)
