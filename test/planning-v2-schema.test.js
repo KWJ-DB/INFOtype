@@ -13,6 +13,7 @@ const kioskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations'
 const taskHomeworkUniqueSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '126_task_homework_item_unique.sql'), 'utf8');
 const itemDurationSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '123_homework_item_duration_v2.sql'), 'utf8');
 const taskKindsSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '124_planning_task_kinds_v2.sql'), 'utf8');
+const progressSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '126_homework_range_progress_v2.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_rules_v2/i);
@@ -94,4 +95,10 @@ test('one homework item cannot create duplicate task rows', () => {
   assert.ok(taskHomeworkUniqueSql.includes('task_items_v2_homework_item_unique'));
   assert.match(taskHomeworkUniqueSql, /UNIQUE INDEX/i);
   assert.ok(taskHomeworkUniqueSql.includes('WHERE homework_item_id IS NOT NULL'));
+});
+
+
+test('homework range progress is stored separately from the original target ranges', () => {
+  assert.match(progressSql, /ADD COLUMN IF NOT EXISTS completed_ranges jsonb NOT NULL DEFAULT '\[\]'::jsonb/i);
+  assert.match(progressSql, /jsonb_typeof\(completed_ranges\) = 'array'/i);
 });
