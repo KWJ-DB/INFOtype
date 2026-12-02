@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const migrationPath = path.join(process.cwd(), 'server', 'migrations', '118_planning_v2_core.sql');
-const sql = fs.readFileSync(migrationPath, 'utf8');\nconst recurrenceSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '119_homework_task_recurrence_v2.sql'), 'utf8');
+const sql = fs.readFileSync(migrationPath, 'utf8');
+const recurrenceSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '119_homework_task_recurrence_v2.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_rules_v2/i);
