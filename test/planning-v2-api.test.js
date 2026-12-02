@@ -366,5 +366,5 @@ test('linked legacy repeating homework is regenerated and replanned before its a
   assert.equal(applied.status, 200);
   const task = applied.data.applied.find((x) => x.title === '연결된 반복 영어 숙제');
   assert.ok(task, applied.data.message);
-  assert.ok(task.planned_date < academyDate, 'repeating homework must be scheduled before the linked academy class');
+  assert.ok(task.planned_date < addDays(academyDate, -1), 'repeating homework must be scheduled before its due day, not merely the academy day');
 });
