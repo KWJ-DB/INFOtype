@@ -1,0 +1,47 @@
+// @ts-check
+import cron from 'node-cron';
+import { many } from '../db/pool.js';
+import { todayKST } from '../lib/dates.js';
+import { logger } from '../lib/logger.js';
+
+/**
+ * Work that used to run synchronously when a user opened a page:
+ * - return yesterday's bag items to the study-cafe locker after 22:00;
+ * - backfill mock-exam study sessions for accurate planner/study totals.
+ * Run once daily in the background so list and planner GETs remain read-only and fast.
+ */
+async function runDailyMaintenance() {
+  const users = await many(
+    'SELECT user_id FROM materials UNION SELECT user_id FROM mock_exam_records',
+  );
+  const today = todayKST();
+  for (let i = 0; i < users.length; i += 4) {
+    const batch = users.slice(i, i + 4);
+    await Promise.all(batch.map(async ({ user_id: userId }) => {
+      try {
+        const [{ settleBag }, { backfillExamTime }] = await Promise.all([
+          import('../routes/daily.js'),
+          import('../routes/mock-exams.js'),
+        ]);
+        await Promise.all([
+          settleBag(userId),
+          backfillExamTime(userId, today),
+        ]);
+      } catch (error) {
+        logger.warn({ userId, err: error instanceof Error ? error.message : String(error) }, 'daily planning maintenance failed');
+      }
+    }));
+  }
+}
+
+export function startDailyMaintenance() {
+  const job = cron.schedule('5 0 * * *', () => {
+    void runDailyMaintenance().catch((error) => logger.warn({ err: String(error) }, 'daily planning maintenance failed'));
+  }, { timezone: 'Asia/Seoul' });
+  // On a deploy/restart, catch up shortly after the server is accepting requests.
+  const warmup = setTimeout(() => {
+    void runDailyMaintenance().catch((error) => logger.warn({ err: String(error) }, 'daily planning maintenance failed'));
+  }, 20_000);
+  warmup.unref();
+  return { stop: () => { job.stop(); clearTimeout(warmup); } };
+}
