@@ -434,7 +434,7 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
- const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies]=await Promise.all([
+ const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies,cafeVisits]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
@@ -451,7 +451,7 @@ async function createAssignmentPlan(uid,input){
            AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR t.deadline::date BETWEEN $2 AND $3)
          ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,t.created_at`,
    [uid,input.from,input.to]),
-  many(`SELECT local_date::text AS date,title,category,all_day,start_time::text AS start_time,end_time::text AS end_time
+  many(`SELECT id,rule_id,local_date::text AS date,title,category,all_day,start_time::text AS start_time,end_time::text AS end_time
           FROM schedule_occurrences_v2
          WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 AND status<>'cancelled'
          ORDER BY local_date,start_time`,[uid,input.from,input.to]),
@@ -470,9 +470,30 @@ async function createAssignmentPlan(uid,input){
   many(`SELECT id,title,weekday,start_time::text AS start_time,end_time::text AS end_time,valid_from::text AS valid_from,valid_until::text AS valid_until
     FROM recurring_events WHERE user_id=$1 AND category IN ('학원','academy')`,[uid]).catch(()=>[]),
   many(`SELECT id,title,date::text AS date,start_time::text AS start_time,end_time::text AS end_time
-    FROM weekly_schedule_entries WHERE user_id=$1 AND category IN ('학원','academy') AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[])
+    FROM weekly_schedule_entries WHERE user_id=$1 AND category IN ('학원','academy') AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[]),
+  many(`SELECT entered_at,error_minutes FROM cafe_visits WHERE user_id=$1 AND entered_at>now()-interval '45 days' AND error_minutes<=15 ORDER BY entered_at DESC LIMIT 80`,[uid]).catch(()=>[])
  ]);
  const earlyByEventDate=new Map(academyEarlyRows.map(x=>[String(x.event_id)+'|'+String(x.date),String(x.actual_end).slice(0,5)]));
+ const toMinutes=value=>{const [h,m]=String(value).slice(0,5).split(':').map(Number);return h*60+m;};
+ const toHHMM=value=>{const n=((Math.round(value)%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');};
+ const dateAtKST=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+ const hmAtKST=value=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
+ const deltasByEvent=new Map();
+ for(const visit of cafeVisits){
+  const visitDate=dateAtKST(visit.entered_at),visitMinute=toMinutes(hmAtKST(visit.entered_at))-15;
+  const wd=new Date(visitDate+'T12:00:00+09:00').getDay();
+  let best=null;
+  for(const event of legacyAcademies){
+   if(Number(event.weekday)!==wd||(event.valid_from&&String(event.valid_from).slice(0,10)>visitDate)||(event.valid_until&&String(event.valid_until).slice(0,10)<visitDate))continue;
+   const delta=visitMinute-toMinutes(event.end_time);
+   if(Math.abs(delta)>90)continue;
+   if(!best||Math.abs(delta)<Math.abs(best.delta))best={id:event.id,delta};
+  }
+  if(best){const key=String(best.id);(deltasByEvent.get(key)??(deltasByEvent.set(key,[]),deltasByEvent.get(key))).push(best.delta);}
+ }
+ const medianDelta=new Map([...deltasByEvent].filter(([,values])=>values.length>=2).map(([key,values])=>{
+  const sorted=[...values].sort((a,b)=>a-b);return [key,Math.max(-45,Math.min(60,sorted[Math.floor(sorted.length/2)]))];
+ }));
  const entryCandidates=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>({id:row.rule_id??row.id,title:row.title,date:row.date,end_time:row.end_time}));
  for(const event of legacyAcademies){
   for(const date of dateRange(input.from,input.to)){
@@ -483,7 +504,7 @@ async function createAssignmentPlan(uid,input){
  }
  for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,end_time:event.end_time});
  const entryPlans=[...new Map(entryCandidates.map(row=>{
-  const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??String(row.end_time).slice(0,5);
+  const learned=medianDelta.get(String(row.id))??0;\n  const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??toHHMM(toMinutes(row.end_time)+learned);
   const plan=greenLampEntryPlan(row.date,actualEnd,15);
   return [String(row.date)+'|'+String(row.title),plan?{academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan}:null];
  }).filter(([,value])=>value)).values()];
