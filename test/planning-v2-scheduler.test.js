@@ -258,7 +258,8 @@ test('Greenlamp uses the Square and requires locker preparation when arrival mis
   assert.equal(plan.arrivalTime,'16:25');
   assert.equal(plan.location,'green_square');
   assert.equal(plan.prepDate,'2026-12-02');
-  assert.equal(greenLampEntryPlan('2026-12-03','15:30').location,'reading_room');
+  assert.equal(greenLampEntryPlan('2026-12-03','15:30').location,'lounge');
+  assert.equal(greenLampEntryPlan('2026-12-03','15:30').entryTime,'15:45');
   assert.equal(greenLampEntryPlan('2026-12-03','16:40').location,'reading_room');
 });
 
