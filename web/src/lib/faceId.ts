@@ -10,7 +10,7 @@ export const CORE = 200;
 const MODELS = '/models/face';
 /** how close a face must be to the kept ones (lower is stricter; 0.6 is the usual line) */
 /** 닮은 정도 50% or more (distance 0.5 or less) is the student */
-export const MATCH = 0.5;
+export const MATCH = 0.42;
 /** faces kept: the ones from setting up, then more learnt while in use (newest replace the oldest learnt ones) */
 const MAX = 400;
 
@@ -90,9 +90,9 @@ export function faceScore(d: Float32Array, kept: number[][]): { nearest: number;
  * and the five nearest within 0.5 on average (no faces kept yet: nobody is told apart, every face counts).
  */
 export function isMe(d: Float32Array, kept = enrolledFaces()): boolean {
-  if (!kept.length) return true;
+  if (!kept.length) return false;
   const { nearest, near5 } = faceScore(d, kept);
-  return nearest <= 0.45 && near5 <= MATCH;
+  return nearest <= 0.38 && near5 <= MATCH;
 }
 
 /**
