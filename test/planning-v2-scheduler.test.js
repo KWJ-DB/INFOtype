@@ -261,3 +261,32 @@ test('Greenlamp uses the Square and requires locker preparation when arrival mis
   assert.equal(greenLampEntryPlan('2026-12-03','15:30').location,'reading_room');
   assert.equal(greenLampEntryPlan('2026-12-03','16:40').location,'reading_room');
 });
+
+
+test('a Greenlamp arrival slot can start a task at the real post-academy entry time', () => {
+  const result=assignPlanningTasks([
+    {id:'after-academy',durationMinutes:50},
+  ],{
+    from:'2026-12-03',to:'2026-12-03',
+    busy:{'2026-12-03':[{start:'09:00',end:'16:15',title:'학교·학원 및 이동'}]},
+    entryStarts:[{date:'2026-12-03',time:'16:15'}],
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].start,'16:15');
+  assert.equal(result.placements[0].end,'17:05');
+});
+
+test('a date-specific Greenlamp entry time is not copied to another day', () => {
+  const result=assignPlanningTasks([
+    {id:'task',durationMinutes:50},
+  ],{
+    from:'2026-12-03',to:'2026-12-04',
+    busy:{
+      '2026-12-03':[{start:'09:00',end:'23:59',title:'busy'}],
+      '2026-12-04':[{start:'09:00',end:'23:59',title:'busy'}],
+    },
+    entryStarts:[{date:'2026-12-03',time:'16:15'}],
+  });
+  assert.equal(result.placements.length,0);
+  assert.match(result.unplaced[0].reason,/배정 가능한 교시/);
+});
