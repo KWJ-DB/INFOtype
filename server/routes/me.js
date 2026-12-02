@@ -176,8 +176,7 @@ router.patch('/settings', async (req, res) => {
 /** Everything the home screen needs in one round trip. */
 router.get('/dashboard', async (req, res) => {
   const userId = req.session.userId;
-  // 자료함's share for today becomes a task before the list is read.
-  await import('./materials.js').then((m) => m.ensureMaterialTasks(userId)).catch(() => 0);
+  // Material daily-share tasks are prepared by the background maintenance job, never during a dashboard read.
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
   const monday = mondayOf(today);
   const sunday = addDays(monday, 6);
