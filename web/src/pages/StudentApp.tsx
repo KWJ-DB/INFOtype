@@ -80,7 +80,7 @@ function TodayList() {
                 <span className="sa-time num">{hm(b.start!)}<small>{hm(b.end!)}</small></span>
                 <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title}</span>
                 {b.kind === 'task' && (
-                  <span className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : past ? '못 함' : '아직'}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}</span>
+                  <span className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : past ? '못 함' : '아직'}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={3} />}<small>{b.completed ? '완료' : past ? '미완료' : '예정'}</small></span>
                 )}
               </li>
             );
