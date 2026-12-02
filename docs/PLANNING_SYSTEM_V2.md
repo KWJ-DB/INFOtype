@@ -304,3 +304,9 @@ Minimum conflict cases to test:
 - Two tasks compete for the same subject-specific fixed slot.
 - User manually moves a task after automatic assignment; future recalculation must preserve that override unless explicitly reset.
 
+
+### Recurrence model refinement
+- Added a separate `homework_rules_v2` + `homework_rule_items_v2` model. A repeating academy homework rule can contain several books/worksheets, each with its own duration, weekday time overrides, page/question/round target, and optional material link.
+- Added `task_recurrence_rules_v2` for repeating personal tasks. These are not stored as homework and do not mutate the academy timetable.
+- Homework instances remain dated `homework_assignments_v2` rows; generated instances can be deduplicated by `(user_id, homework_rule_id, rule_occurrence_key)`.
+- Added authenticated creation endpoints for both rule types and included them in the read-only overview.
