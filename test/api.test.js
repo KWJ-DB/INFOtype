@@ -1327,8 +1327,7 @@ test('class moved: a book homework with pages moves, and the bare book slot does
   await c.post('/api/weekly-schedule', { date: D, title: '이샘 통합사회', category: '휴강', start_time: '18:00', end_time: '20:00' });
   await c.post('/api/weekly-schedule', { date: M, title: '이샘 통합사회 보강', category: '학원', start_time: '18:00', end_time: '20:00' });
   // Task list GET is read-only; run the same recurrence and material-link sync used by the background worker.
-  await (await import('../server/lib/routines.js')).ensureRoutineTasks(uid);
-  await (await import('../server/routes/materials.js')).linkExistingTasks(uid);
+  await (await import('../server/lib/watch.js')).watchUser(uid);
   const list = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.due_date <= M);
   assert.deepEqual(list.map((t) => [t.due_date, t.material_page_to]), [[M, 31]]);
   // left behind by the earlier version: a bare slot on the old day is cleared on the next look
