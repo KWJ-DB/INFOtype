@@ -34,7 +34,7 @@ function normalizeKind(value) {
 
 /**
  * @param {Array<{id:string,title?:string,kind?:string,subject?:string,pairKey?:string,homework?:boolean,inputDate?:string,academyDate?:string,availableFrom?:string,dueDate?:string,durationMinutes?:number,estimatedMinutes?:number,explicitMinutes?:number,priority?:number,focusByDateHour?:Record<string,number>,manualDate?:string}>} tasks
- * @param {{from:string,to:string,periodCount?:number,periods?:Array<{start:string,end?:string,focusEnd?:string,label?:string}>,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,focusByHour?:Record<number,number>,busy?:Record<string,{start:string,end:string,title?:string}[]>}} options
+ * @param {{from:string,to:string,now?:{date:string,time:string},periodCount?:number,periods?:Array<{start:string,end?:string,focusEnd?:string,label?:string}>,allowBreakContinuation?:boolean,focusByDateHour?:Record<string,Record<number,number>>,focusByHour?:Record<number,number>,busy?:Record<string,{start:string,end:string,title?:string}[]>}} options
  */
 export function assignPlanningTasks(tasks, options) {
   const from=options.from,to=options.to;
@@ -47,6 +47,11 @@ export function assignPlanningTasks(tasks, options) {
   const periodStarts=periods.map(p=>p.start);
   const windows={},unplaced=[],placements=[],occupied={};
   for(const d of dateRange(from,to))occupied[d]=(options.busy?.[d]??[]).map(x=>({s:minutes(x.start),e:minutes(x.end),title:x.title??'기존 일정',kind:'existing'}));
+  // Never assign work to a period that has already elapsed today.
+  if(options.now?.date&&options.now.time&&options.now.date>=from&&options.now.date<=to){
+    const elapsed=minutes(options.now.time);
+    if(elapsed>0)occupied[options.now.date].push({s:0,e:elapsed,title:'이미 지난 시간',kind:'elapsed'});
+  }
   const valid=[];
   for(const t of tasks){
     const base=t.homework?homeworkWindow(t.inputDate??from,t.academyDate,t.dueDate):{from:t.availableFrom??from,to:t.dueDate??to,valid:true,reason:''};
