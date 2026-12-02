@@ -9,8 +9,8 @@ import { useAskPermissions } from '../lib/askPermissions';
 import { addDays, nowMinutesKST, todayKST } from '../lib/format';
 import { useTaskChecks } from '../components/tasks';
 import { useAction } from '../components/ui';
-import { Scanner } from './Materials';
-import { detectFace, loadModels, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
+const Scanner = lazy(() => import('./Materials').then((m) => ({ default: m.Scanner })));
+import { detectFace, loadPresenceFaceModel, openCamera, releaseCameraIfIdle } from '../lib/studyWatch';
 import type { Active, Material } from './Materials';
 import { useSession } from '../lib/session';
 import type { Block, Day } from '../lib/types';
@@ -266,7 +266,7 @@ export default function Kiosk() {
   // 단어 homework: its round opens right here
   const [vocabOpen, setVocabOpen] = useState<string | null>(null);
   // 단어장 to study any time (공부하기 → 단어 학습)
-  const vocabBooks = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<{ id: string; title: string }[]>('/api/vocab/books'), staleTime: 5 * 60_000 });
+  const vocabBooks = useQuery({ queryKey: ['vocab-books'], queryFn: () => get<{ id: string; title: string }[]>('/api/vocab/books'), enabled: picking, staleTime: 5 * 60_000 });
   const omrRef = useRef(false);
   omrRef.current = omrOpen;
   const answerKeys = useQuery({ queryKey: ['material-answers', active.data?.material_id], queryFn: () => get<{ items: unknown[] }>(`/api/materials/${active.data!.material_id}/answers`), enabled: Boolean(active.data?.material_id), staleTime: 60_000, retry: 1 });
@@ -510,7 +510,7 @@ export default function Kiosk() {
       setStream(st);
       video.srcObject = st;
       await video.play().catch(() => undefined);
-      const m = await loadModels();
+      const face = await loadPresenceFaceModel();
       // the faces kept on the account (set up anywhere): used here at once, and checked again every 10 minutes
       const sync = async () => {
         try {
@@ -570,7 +570,7 @@ export default function Kiosk() {
         }
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
         let eyes = -1, jaw = 0;
-        const seen = (() => { try { const r = detectFace(m.face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; return r.faceLandmarks.length > 0; } catch { return false; } })();
+        const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; return r.faceLandmarks.length > 0; } catch { return false; } })();
         // 졸음 while studying, only when it is plain: eyes shut 3 seconds or more is a nod, a long yawn counts too; three
         // within five minutes (or eyes shut 10 seconds at once) asks whether to rest five minutes, again 10 minutes after 괜찮아요
         if (studyingRef.current && !restRef.current) {
@@ -594,16 +594,16 @@ export default function Kiosk() {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
             me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
-          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 600 : 200)) {
+          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 1200 : 800)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
             // Three consecutive, close matches are required every time, not just when first sitting down.
-            const clear = Boolean(sc && sc.nearest <= 0.36 && sc.near5 <= 0.42);
+            const clear = Boolean(sc && sc.nearest <= 0.34 && sc.near5 <= 0.40);
             if (d && clear) {
               otherN = 0;
               if (!matchAt || Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
-              if (matchN >= 3) {
+              if (matchN >= 4) {
                 me = Date.now(); sure = me; notMe = 0; kept = learnFace(d, kept);
                 matchAt = 0; matchN = 0;
               }
@@ -626,7 +626,7 @@ export default function Kiosk() {
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 30_000 && Date.now() - me > 30_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
-        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : studyingRef.current ? 400 : 1200);
+        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 500 : studyingRef.current ? 650 : 1200);
       };
       void tick();
     })().catch(() => undefined);
