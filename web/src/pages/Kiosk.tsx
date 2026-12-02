@@ -188,7 +188,7 @@ export default function Kiosk() {
   }
   // the sitting (the phone is handed in at the study café: the iPad starts and ends it)
   type Sitting = { task_id: string | null; subject: string; title: string; started_at: string; until: string | null };
-  const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 30_000, refetchIntervalInBackground: true });
+  const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 3_000, refetchIntervalInBackground: true });
   const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
   const allP = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
   // 학원: periods cannot be left in the middle, so the break to go out in is told ahead (15분 travel)
@@ -230,7 +230,7 @@ export default function Kiosk() {
     }
   }
   // a book's sitting (scanned with the front camera), the same as anywhere on the site
-  const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 10_000, refetchIntervalInBackground: true });
+  const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 2_000, refetchIntervalInBackground: true });
   const [scanning, setScanning] = useState(false);
   const [scanMsg, setScanMsg] = useState('');
   const [scanKey, setScanKey] = useState(0);
@@ -302,7 +302,7 @@ export default function Kiosk() {
   const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && ((supplies.data?.next.length ?? 0) + (supplies.data?.square?.length ?? 0)) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
-  const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 5 * 60_000, staleTime: 60_000 });
+  const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 30_000, staleTime: 10_000 });
   const [hwLater, setHwLater] = useState(0);
   // saved ones hide at once (the save runs behind); the one on screen stays until it is answered
   const [hwDone, setHwDone] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('infotype.kiosk-hw-done') || '[]'); } catch { return []; } });
