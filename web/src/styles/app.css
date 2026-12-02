@@ -3860,3 +3860,52 @@ h3 { font-size: 16px; }
  .planning-v2-event time { min-width:120px; }
  .planning-v2-preview-row { grid-template-columns:1fr; gap:2px; }
 }
+
+
+/* Restore the original compact checkbox appearance (pre-polish task controls). */
+.task-check {
+  flex: none;
+  width: 20px !important;
+  min-width: 20px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  margin: 2px 0 0 !important;
+  padding: 0 !important;
+  border: 1.5px solid var(--line-strong) !important;
+  border-radius: 6px !important;
+  background: var(--surface) !important;
+  color: var(--surface) !important;
+  box-shadow: none !important;
+}
+.task-check svg { width: 14px !important; height: 14px !important; }
+.task-check[aria-checked='true'] {
+  background: var(--ink) !important;
+  border-color: var(--ink) !important;
+  color: var(--surface) !important;
+}
+.task-check.high:not([aria-checked='true']) { border-color: var(--danger) !important; }
+.check input[type='checkbox'],
+.stack-sm input[type='checkbox'] {
+  width: 18px !important;
+  min-width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  accent-color: var(--ink) !important;
+}
+@media (max-width: 640px) {
+  .task-check {
+    width: 20px !important;
+    min-width: 20px !important;
+    height: 20px !important;
+    min-height: 20px !important;
+    border-radius: 6px !important;
+  }
+  .task-check svg { width: 14px !important; height: 14px !important; }
+  .check input[type='checkbox'],
+  .stack-sm input[type='checkbox'] {
+    width: 18px !important;
+    min-width: 18px !important;
+    height: 18px !important;
+    min-height: 18px !important;
+  }
+}
