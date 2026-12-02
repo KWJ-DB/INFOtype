@@ -54,7 +54,7 @@ const homeworkSchema=z.object({
 
 const homeworkRuleSchema=z.object({
  title:zTitle(220,'반복 숙제 이름'),
- weekdays:z.array(zInt(0,6)).max(7).default([]).refine(v=>new Set(v).size===v.length,'요일이 중복됐어요.'),
+ weekdays:z.array(zInt(0,6)).max(7).default([]),
  academy_schedule_rule_id:zUuidOrNull.default(null),
  starts_on:z.union([zDate,z.null()]).default(null),ends_on:z.union([zDate,z.null()]).default(null),
  timezone:z.string().default('Asia/Seoul'),source:z.enum(['manual','academy','import','system']).default('manual'),
@@ -193,24 +193,21 @@ router.post('/recurrence/expand',async(req,res)=>{
    FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id
    WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.created_at`,[uid])).rows;
   for(const rule of homeworkRules){
-   const weekdays=Array.isArray(rule.weekdays)?rule.weekdays.map(Number):[];
-   if(!weekdays.length||!rule.academy_schedule_rule_id){skipped++;continue;}
+   if(!rule.academy_schedule_rule_id){skipped++;continue;}
    for(let date=input.from;date<=input.to;date=addDays(date,1)){
-    const weekday=new Date(date+'T12:00:00Z').getUTCDay();
-    if(!weekdays.includes(weekday)||(rule.starts_on&&date< String(rule.starts_on).slice(0,10))||(rule.ends_on&&date>String(rule.ends_on).slice(0,10)))continue;
+    if((rule.starts_on&&date< String(rule.starts_on).slice(0,10))||(rule.ends_on&&date>String(rule.ends_on).slice(0,10)))continue;
     const academy=(await client.query(`SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2
-      WHERE user_id=$1 AND rule_id=$2 AND local_date>$3 AND status<>'cancelled'
-      ORDER BY local_date,start_time NULLS FIRST LIMIT 1`,[uid,rule.academy_schedule_rule_id,date])).rows[0];
+      WHERE user_id=$1 AND rule_id=$2 AND local_date=$3 AND status<>'cancelled'
+      ORDER BY start_time NULLS FIRST LIMIT 1`,[uid,rule.academy_schedule_rule_id,date])).rows[0];
     if(!academy){skipped++;continue;}
     const dueOn=addDays(academy.academy_date,-1);
-    if(dueOn<addDays(date,1)){skipped++;continue;}
     const assignmentId=uuid();
     const assignment=(await client.query(`INSERT INTO homework_assignments_v2(
       id,user_id,title,status,academy_occurrence_id,assigned_on,due_on,source,source_ref,homework_rule_id,rule_occurrence_key
      ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      ON CONFLICT(user_id,homework_rule_id,rule_occurrence_key)
        WHERE homework_rule_id IS NOT NULL AND rule_occurrence_key IS NOT NULL DO NOTHING
-     RETURNING id`,[assignmentId,uid,rule.title,rule.items.length?'assigned':'no_homework',academy.id,date,rule.items.length?dueOn:null,rule.source,rule.source_ref,rule.id,date])).rows[0];
+     RETURNING id`,[assignmentId,uid,rule.title,rule.items.length?'assigned':'no_homework',academy.id,academy.academy_date,rule.items.length?dueOn:null,rule.source,rule.source_ref,rule.id,academy.academy_date])).rows[0];
     if(!assignment)continue;
     homeworkCreated++;
     for(const item of rule.items){
