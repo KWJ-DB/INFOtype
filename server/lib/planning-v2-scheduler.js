@@ -22,6 +22,40 @@ function shiftDate(date, days) {
   return d.toISOString().slice(0, 10);
 }
 function minutes(time) { const [h,m]=time.split(':').map(Number); return h*60+m; }
+
+/**
+ * Greenlamp 집중관리반 entry policy.
+ * Standard entry is allowed in the :50-:00 break; the user's academy exceptions
+ * are 16:00-16:20 and 22:00-22:20. Academy-to-campus travel allowance is 15 min.
+ */
+export function greenLampEntryPlan(date, academyEnd, travelMinutes = 15) {
+  if (!date || !academyEnd) return null;
+  const [hh, mm] = String(academyEnd).slice(0, 5).split(':').map(Number);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm)) return null;
+  const end = hh * 60 + mm;
+  const arrival = end + Math.max(0, Number(travelMinutes) || 15);
+  const dayOffset = Math.floor(arrival / 1440);
+  const at = arrival % 1440;
+  const arrivalDate = dayOffset ? shiftDate(date, dayOffset) : date;
+  const format = n => fromMinutes(n % 1440);
+  const inBreak = at % 60 >= 50;
+  const inException = (at >= 16 * 60 && at < 16 * 60 + 20)
+    || (at >= 22 * 60 && at < 22 * 60 + 20);
+  if (inBreak || inException) {
+    return { date: arrivalDate, arrivalTime: format(at), entryTime: format(at), location: 'reading_room', prepDate: null,
+      reason: inException ? '학원 종료 후 15분 이동 · 집중관리반 입실 예외시간' : '학원 종료 후 15분 이동 · 정규 쉬는 시간 입실' };
+  }
+  const nextBreak = Math.floor(at / 60) * 60 + 50;
+  const wait = nextBreak > at ? nextBreak - at : 60 - (at % 60) + 50;
+  if (wait <= 10) {
+    const entry = (at + wait) % 1440;
+    const entryDate = at + wait >= 1440 ? shiftDate(arrivalDate, 1) : arrivalDate;
+    return { date: entryDate, arrivalTime: format(at), entryTime: format(entry), location: 'reading_room', prepDate: null,
+      reason: '정규 쉬는 시간까지 잠시 대기 후 열람실 입실' };
+  }
+  return { date: arrivalDate, arrivalTime: format(at), entryTime: format(at), location: 'green_square',
+    prepDate: shiftDate(arrivalDate, -1), reason: '입실 가능 시간과 맞지 않아 그린스퀘어 이용 · 사물함 책 전날 준비' };
+}
 function dateRange(from,to) { const out=[]; for(let d=from;d<=to;d=shiftDate(d,1))out.push(d); return out; }
 function overlap(a,b,c,d) { return a<d&&c<b; }
 function normalizeKind(value, title = '') {
