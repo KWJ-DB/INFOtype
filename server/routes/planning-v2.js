@@ -504,7 +504,8 @@ async function createAssignmentPlan(uid,input){
  }
  for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,end_time:event.end_time});
  const entryPlans=[...new Map(entryCandidates.map(row=>{
-  const learned=medianDelta.get(String(row.id))??0;\n  const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??toHHMM(toMinutes(row.end_time)+learned);
+  const learned=medianDelta.get(String(row.id))??0;
+  const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??toHHMM(toMinutes(row.end_time)+learned);
   const plan=greenLampEntryPlan(row.date,actualEnd,15);
   return [String(row.date)+'|'+String(row.title),plan?{academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan}:null];
  }).filter(([,value])=>value)).values()];
