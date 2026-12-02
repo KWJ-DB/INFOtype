@@ -127,32 +127,30 @@ router.post('/tasks',async(req,res)=>{
   if(!homeworkItem)throw badRequest('연결할 숙제 항목을 찾을 수 없어요.');
  }
  const insert=async(client)=>{
+  if(b.homework_item_id){
+   // Serialize different retry keys for the same homework item before checking for its task.
+   await client.query('SELECT id FROM homework_items_v2 WHERE id=$1 AND user_id=$2 FOR UPDATE',[b.homework_item_id,uid]);
+   const existing=(await client.query('SELECT * FROM task_items_v2 WHERE user_id=$1 AND homework_item_id=$2 FOR UPDATE',[uid,b.homework_item_id])).rows[0];
+   if(existing)return {row:existing,created:false};
+  }
   const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,task_kind,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,homework_item_id,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *',
    [id,uid,b.title,b.description,b.task_kind,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.homework_item_id,b.sort_order])).rows[0];
   await client.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'task',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,title:b.title}),'task-created:'+id]);
-  return row;
+  return {row,created:true};
  };
- let reused=false;
- const row=await tx(async client=>{
-  if(key){
+ let result;
+ if(key){
+  result=await tx(async client=>{
    await lockIdempotency(client,uid,key);
    const prior=await existingIdempotent(client,uid,key,'task','task_items_v2');
-   if(prior){reused=true;return prior;}
-  }
-  if(b.homework_item_id){
-   const existing=(await client.query('SELECT * FROM task_items_v2 WHERE user_id=$1 AND homework_item_id=$2 FOR UPDATE',[uid,b.homework_item_id])).rows[0];
-   if(existing){
-    reused=true;
-    if(key)await client.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,request_key) DO NOTHING',[uid,key,'task',existing.id]);
-    return existing;
-   }
-  }
-  const created=await insert(client);
-  if(key)await client.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4)',[uid,key,'task',id]);
-  return created;
- });
- res.status(reused?200:201).json(row);
+   if(prior)return {row:prior,created:false};
+   const created=await insert(client);
+   await client.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,request_key) DO NOTHING',[uid,key,'task',created.row.id]);
+   return created;
+  });
+ } else result=await tx(insert);
+ res.status(result.created?201:200).json(result.row);
 });
 router.patch('/tasks/:id/status',async(req,res)=>{
  const b=parse(z.object({status:z.enum(taskStatuses),reason:zText(500).default('')}),req.body),uid=req.session.userId;
