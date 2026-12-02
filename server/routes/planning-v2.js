@@ -89,6 +89,43 @@ const ruleSchema=z.object({
 });
 
 // Read-only snapshot. GET never generates recurrence or mutates data.
+router.post('/schedule/expand',async(req,res)=>{
+ const input=parse(z.object({from:zDate,to:zDate}),req.body);
+ if(input.to<input.from)throw badRequest('조회 종료일을 확인해 주세요.');
+ if((new Date(input.to+'T00:00:00Z')-new Date(input.from+'T00:00:00Z'))/86400000>92)throw badRequest('반복 일정은 한 번에 93일까지만 펼칠 수 있어요.');
+ const uid=req.session.userId;
+ const result=await one(`WITH days AS (
+   SELECT generate_series($2::date,$3::date,interval '1 day')::date AS local_date
+ ), inserted AS (
+   INSERT INTO schedule_occurrences_v2(
+     id,user_id,rule_id,occurrence_key,title,category,local_date,start_time,end_time,
+     all_day,status,location,color,source,source_ref,metadata
+   )
+   SELECT gen_random_uuid(),r.user_id,r.id,r.id::text||':'||d.local_date::text,
+     r.title,r.category,d.local_date,r.start_time,r.end_time,r.all_day,'scheduled',
+     r.location,r.color,r.source,r.source_ref,
+     jsonb_build_object('generated_from_rule',true,'period',r.recurrence->'period')
+   FROM schedule_rules_v2 r CROSS JOIN days d
+   WHERE r.user_id=$1 AND r.active=true
+     AND (r.starts_on IS NULL OR r.starts_on<=d.local_date)
+     AND (r.ends_on IS NULL OR r.ends_on>=d.local_date)
+     AND (
+       COALESCE(r.recurrence->'weekdays','[]'::jsonb) ? extract(dow from d.local_date)::int::text
+       OR r.recurrence->>'weekday'=extract(dow from d.local_date)::int::text
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM schedule_exceptions_v2 x
+       WHERE x.user_id=r.user_id AND x.rule_id=r.id AND x.local_date=d.local_date
+         AND x.exception_type='cancelled'
+     )
+   ON CONFLICT(user_id,occurrence_key) DO NOTHING
+   RETURNING id
+ )
+ SELECT count(*)::int AS created FROM inserted`,
+ [uid,input.from,input.to]);
+ res.json({created:Number(result?.created??0),from:input.from,to:input.to});
+});
+
 router.get('/overview',async(req,res)=>{
  const q=parse(z.object({from:zDate,to:zDate,include_rules:z.enum(['true','false']).default('false')}),req.query);
  if(q.to<q.from)throw badRequest('조회 종료일을 확인해 주세요.');
@@ -158,6 +195,9 @@ router.patch('/tasks/:id/status',async(req,res)=>{
   const old=(await c.query('SELECT * FROM task_items_v2 WHERE id=$1 AND user_id=$2 FOR UPDATE',[req.params.id,uid])).rows[0];
   if(!old)throw notFound('할 일을 찾을 수 없어요.');
   const updated=(await c.query("UPDATE task_items_v2 SET status=$3,completed_at=CASE WHEN $3='completed' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *",[old.id,uid,b.status])).rows[0];
+  if(old.origin==='legacy'){
+   await c.query('UPDATE tasks SET completed=$3,dropped=$4,updated_at=now() WHERE id=$1 AND user_id=$2',[old.id,uid,b.status==='completed',b.status==='cancelled']);
+  }
   await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload) VALUES($1,$2,'task',$3,'status_changed',$4)",[uuid(),uid,old.id,JSON.stringify({from:old.status,to:b.status,reason:b.reason})]);
   return updated;
  });
@@ -336,9 +376,12 @@ router.post('/assignment/apply',async(req,res)=>{
   for(const p of plan.placements){
    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
      WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
-       AND (planned_date IS NULL OR planned_date=$3) RETURNING id,title,planned_date,start_time,duration_minutes`,
+       AND (planned_date IS NULL OR planned_date=$3) RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
     [p.taskId,uid,p.date,p.start])).rows[0];
    if(!row)continue;
+   if(row.origin==='legacy'){
+    await client.query('UPDATE tasks SET due_date=$3,start_time=$4,updated_at=now() WHERE id=$1 AND user_id=$2',[row.id,uid,p.date,p.start]);
+   }
    applied.push(row);
    await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
      VALUES($1,$2,'task',$3,'auto_assigned',$4)`,
