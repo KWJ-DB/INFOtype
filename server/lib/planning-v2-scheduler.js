@@ -54,6 +54,27 @@ export function greenLampEntryPlan(date, academyEnd, travelMinutes = 15) {
   return { date: arrivalDate, arrivalTime: format(at), entryTime: format(at), location: 'green_square',
     prepDate: shiftDate(arrivalDate, -1), reason: '입실 가능 시간과 맞지 않아 그린스퀘어 이용 · 사물함 책 전날 준비' };
 }
+/**
+ * Decide whether a usable break before an academy is long enough for Green Square.
+ * The 15-minute travel buffer is reserved first; only a remaining break strictly
+ * longer than 15 minutes is used for study. Exactly 15 minutes means leave now.
+ */
+export function academyBeforeClassPlan(date, academyStart, previousBusyEnd, travelMinutes = 15, squareThresholdMinutes = 15) {
+  if (!date || !academyStart) return null;
+  const start = minutes(String(academyStart).slice(0, 5));
+  if (!Number.isFinite(start)) return null;
+  const departure = start - Math.max(0, Number(travelMinutes) || 15);
+  const priorEnd = Math.max(0, Math.min(departure, Number(previousBusyEnd) || 0));
+  const breakMinutes = Math.max(0, departure - priorEnd);
+  const location = breakMinutes > Math.max(0, Number(squareThresholdMinutes) || 15) ? 'green_square' : 'academy_travel';
+  return {
+    date, academyStart: fromMinutes(start), departureTime: fromMinutes(departure),
+    breakStart: fromMinutes(priorEnd), breakMinutes, location,
+    reason: location === 'green_square'
+      ? `학원 이동 전 쉬는 시간 ${breakMinutes}분 · 15분 초과라 그린스퀘어 공부`
+      : `학원 이동 전 쉬는 시간 ${breakMinutes}분 · 15분 이하라 바로 학원 이동`
+  };
+}
 function dateRange(from,to) { const out=[]; for(let d=from;d<=to;d=shiftDate(d,1))out.push(d); return out; }
 function overlap(a,b,c,d) { return a<d&&c<b; }
 function normalizeKind(value, title = '') {
