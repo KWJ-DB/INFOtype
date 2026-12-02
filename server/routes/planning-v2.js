@@ -545,15 +545,15 @@ async function createAssignmentPlan(uid,input){
   if(seenAcademyStarts.has(key))continue;
   seenAcademyStarts.add(key);
   const startMinute=toMinutes(academy.start_time);
-  const departureMinute=Math.max(0,startMinute-15);
+  const departureMinute=startMinute;
   const previousEnd=(busy[academy.date]??[])
     .filter(x=>x.e<=departureMinute)
     .reduce((latest,x)=>Math.max(latest,x.e),0);
-  const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),15,15);
+  const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),0,15);
   if(!plan)continue;
   preAcademyPlans.push({academyTitle:academy.title,academyDate:academy.date,...plan});
   const toHHMMMinute=value=>String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
-  // Travel + class are unavailable for study; older recurring academy rows may
+  // The academy itself is unavailable for study; older recurring academy rows may
   // not have been mirrored into schedule_occurrences_v2, so reserve them here too.
   addBusy(academy.date,toHHMMMinute(departureMinute),academy.end_time.slice(0,5),academy.title+' · 이동/수업');
   if(plan.location==='academy_travel'&&plan.breakMinutes>0){
