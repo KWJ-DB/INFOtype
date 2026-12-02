@@ -95,7 +95,7 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(duplicate.status, 201);
   assert.equal(duplicate.data.title, '손샘', 'duplicate occurrence keys do not overwrite user data');
 
-  const overview = await c.get('/api/planning-v2/overview?from=' + todayKST() + '&to=' + date);
+  const overview = await c.get('/api/planning-v2/overview?from=' + todayKST() + '&to=' + date + '&include_rules=true');
   assert.equal(overview.status, 200);
   assert.equal(overview.data.tasks.length, 3);
   assert.equal(overview.data.tasks.filter(x=>x.origin==='homework').length, 2);
