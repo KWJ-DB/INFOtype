@@ -8,7 +8,8 @@ import { withDefaults } from '../routes/me.js';
 
 /** How far ahead routine tasks are made (and placed). */
 export const ROUTINE_DAYS = 7;
-const busy = new Set();
+/** @type {Map<string, Promise<number>>} */
+const busy = new Map();
 
 /**
  * Make the next week's tasks for every 반복 숙제 and put them into free time on their own day.
@@ -20,9 +21,20 @@ export const routineMinutes = (/** @type {any} */ r, /** @type {number} */ wd, /
 /** When it starts that day, if the student set it (else it goes into free time). */
 export const routineStart = (/** @type {any} */ r, /** @type {number} */ wd) => r.start_times?.[wd] ?? r.start_times?.[String(wd)] ?? r.start_time ?? null;
 
-export async function ensureRoutineTasks(/** @type {string} */ userId) {
-  if (busy.has(userId)) return 0;
-  busy.add(userId);
+export function ensureRoutineTasks(/** @type {string} */ userId) {
+  // Do not silently skip a request while another generator is running. Queue it so
+  // a just-linked routine or a just-edited homework range is always applied next.
+  const previous = busy.get(userId) ?? Promise.resolve(0);
+  const next = previous.catch(() => 0).then(() => makeRoutineTasks(userId));
+  busy.set(userId, next);
+  void next.then(
+    () => { if (busy.get(userId) === next) busy.delete(userId); },
+    () => { if (busy.get(userId) === next) busy.delete(userId); },
+  );
+  return next;
+}
+
+async function makeRoutineTasks(/** @type {string} */ userId) {
   try {
     const routines = await many('SELECT * FROM task_routines WHERE user_id=$1', [userId]);
     if (!routines.length) return 0;
@@ -93,7 +105,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
     }
     return made.length;
   } finally {
-    busy.delete(userId);
+    // The outer per-user queue releases this run after it settles.
   }
 }
 
