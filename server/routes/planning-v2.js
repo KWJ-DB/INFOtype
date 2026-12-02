@@ -5,7 +5,7 @@ import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
-import { assignPlanningTasks } from '../lib/planning-v2-scheduler.js';
+import { assignPlanningTasks, greenLampEntryPlan } from '../lib/planning-v2-scheduler.js';
 import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats, planningFocusBySubjectHour } from '../lib/planning-v2-stats.js';
 import { busyForRange } from './schedule.js';
 
@@ -434,7 +434,7 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
- const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus]=await Promise.all([
+ const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
@@ -451,7 +451,7 @@ async function createAssignmentPlan(uid,input){
            AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR t.deadline::date BETWEEN $2 AND $3)
          ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,t.created_at`,
    [uid,input.from,input.to]),
-  many(`SELECT local_date::text AS date,title,all_day,start_time::text AS start_time,end_time::text AS end_time
+  many(`SELECT local_date::text AS date,title,category,all_day,start_time::text AS start_time,end_time::text AS end_time
           FROM schedule_occurrences_v2
          WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 AND status<>'cancelled'
          ORDER BY local_date,start_time`,[uid,input.from,input.to]),
@@ -464,8 +464,16 @@ async function createAssignmentPlan(uid,input){
   many(`SELECT subject,min(deadline)::date::text AS exam_date FROM assessments
     WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2::date AND $3::date
     GROUP BY subject`,[uid,input.from,addDays(input.to,90)]),
-  planningFocusBySubjectHour(uid)
+  planningFocusBySubjectHour(uid),
+  many(`SELECT event_id,date::text AS date,to_char(ended_at AT TIME ZONE 'Asia/Seoul','HH24:MI') AS actual_end
+    FROM academy_early WHERE user_id=$1 AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[])
  ]);
+ const earlyByEventDate=new Map(academyEarlyRows.map(x=>[String(x.event_id)+'|'+String(x.date),String(x.actual_end).slice(0,5)]));
+ const entryPlans=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>{
+  const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??String(row.end_time).slice(0,5);
+  const plan=greenLampEntryPlan(row.date,actualEnd,15);
+  return plan?{academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan}:null;
+ }).filter(Boolean);
  const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
  const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
   if(!date)return;
@@ -518,7 +526,7 @@ async function createAssignmentPlan(uid,input){
   allowBreakContinuation:input.allow_break_continuation,
   ...(input.periods.length?{periods:input.periods}:{}),
  });
- return {...result,from:input.from,to:input.to};
+ return {...result,from:input.from,to:input.to,entryPlans};
 }
 
 router.post('/assignment/preview',async(req,res)=>{
@@ -543,6 +551,14 @@ router.post('/assignment/apply',async(req,res)=>{
  }
  const plan=await createAssignmentPlan(uid,input);
  const applied=[];
+ // A Square day means the locker is inside the restricted reading room: remind the student the previous day.
+ for(const item of plan.entryPlans.filter(x=>x.location==='green_square'&&x.prepDate>=todayKST())){
+  const description='[INFOtype:auto-green-square-prep] '+item.academyTitle+' 종료 '+item.academyEnd+' · 다음 날 '+item.arrivalTime+' 그린스퀘어 이용. 사물함에서 필요한 책과 프린트를 미리 챙기기.';
+  const existing=await one(`SELECT id FROM tasks WHERE user_id=$1 AND due_date=$2::date AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT dropped LIMIT 1`,[uid,item.prepDate]);
+  if(existing) await exec(`UPDATE tasks SET description=$3,updated_at=now() WHERE id=$1 AND user_id=$2 AND NOT completed`,[existing.id,uid,description]);
+  else await exec(`INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,completed,all_day,fixed,created_at,updated_at)
+    VALUES($1,$2,'내일 그린스퀘어 공부 준비', $3,$4,NULL,5,'준비물','high',false,false,false,now(),now())`,[uuid(),uid,description,item.prepDate]);
+ }
  await tx(async client=>{
   for(const p of plan.placements){
    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
@@ -559,7 +575,7 @@ router.post('/assignment/apply',async(req,res)=>{
     [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason})]);
   }
  });
- res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,skipped:plan.placements.length-applied.length,message:applied.length?`${applied.length}개 할 일을 빈 시간에 배정했어요.`:'배정할 수 있는 빈 시간이 없어요.'});
+ res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message:applied.length?`${applied.length}개 할 일을 빈 시간에 배정했어요.`:'배정할 수 있는 빈 시간이 없어요.'});
 });
 
 
