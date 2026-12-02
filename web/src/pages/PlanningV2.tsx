@@ -49,7 +49,7 @@ export default function PlanningV2() {
   const from = addDays(today, offset), to = addDays(from, 6);
   const queryKey = ['planning-v2', from, to];
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey, queryFn: async () => { await post('/api/planning-v2/schedule/expand', { from, to }); const [overview, legacy] = await Promise.all([get<Overview>('/api/planning-v2/overview' + qs({ from, to })), get<{ days: LegacyDay[] }>('/api/schedule/week' + qs({ from, days: 7, external: 0 }))]); return { ...overview, legacyDays: legacy.days ?? [] }; },
+    queryKey, queryFn: async () => { const scheduleTo = addDays(to, 14); await post('/api/planning-v2/schedule/expand', { from, to: scheduleTo }); const generated = await post<{ homeworkCreated: number; taskCreated: number }>('/api/planning-v2/recurrence/expand', { from, to }); if (generated.homeworkCreated || generated.taskCreated) { try { await post('/api/planning-v2/assignment/apply', { from, to, allow_break_continuation: true }); } catch { /* leave generated work visible as unassigned if fresh passkey is required */ } } const [overview, legacy] = await Promise.all([get<Overview>('/api/planning-v2/overview' + qs({ from, to })), get<{ days: LegacyDay[] }>('/api/schedule/week' + qs({ from, days: 7, external: 0 }))]); return { ...overview, legacyDays: legacy.days ?? [] }; },
     staleTime: 30_000, gcTime: 5 * 60_000, refetchOnWindowFocus: false,
   });
   const [taskTitle, setTaskTitle] = useState('');
