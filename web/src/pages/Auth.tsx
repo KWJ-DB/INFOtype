@@ -191,25 +191,34 @@ export function AuthPage({ needsPasskey, onSignedIn }: { needsPasskey: boolean; 
   );
 }
 
-/** 얼굴로 로그인: on a device already known (the kiosk iPad, or one signed in with the passkey before). */
+/** Face sign-in: one tap on a trusted device, phone + face on any other device. */
 function FaceLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avatar?: string | null) => Promise<void> }) {
   const toast = useToast();
   const btn = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState('');
   const headers = (): Record<string, string> => { const t = readKioskToken(); return t ? { 'x-kiosk-token': t } : {}; };
   const { data } = useQuery({
     queryKey: ['face-login'],
     queryFn: () => fetch('/api/auth/face-login', { headers: headers(), credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json() as Promise<{ available: boolean }>),
     staleTime: 0,
   });
-  if (!data?.available) return null;
   async function go() {
+    const trusted = Boolean(data?.available);
+    if (!trusted && !phone.trim()) { toast('계정에 등록한 휴대전화 번호를 입력해 주세요.', 'error'); return; }
     setBusy(true);
     try {
       const { faceRun, setFaceSession } = await import('../lib/faceCheck');
-      const csrf = (await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json())) as { csrfToken: string };
       const d = await faceRun(async (samples) => {
-        const r = await fetch('/api/auth/face-login', { method: 'POST', credentials: 'same-origin', headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf.csrfToken }, body: JSON.stringify({ samples }) });
+        const endpoint = trusted ? '/api/auth/face-login' : '/api/auth/face-login-anywhere';
+        const csrf = trusted
+          ? await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()) as { csrfToken: string }
+          : null;
+        const r = await fetch(endpoint, {
+          method: 'POST', credentials: 'same-origin',
+          headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf.csrfToken } : {}) },
+          body: JSON.stringify(trusted ? { samples } : { phone, samples }),
+        });
         const body = (await r.json().catch(() => ({}))) as { csrfToken?: string; name?: string; avatar?: string | null; error?: string };
         if (!r.ok || !body.csrfToken) throw new Error(body.error || '얼굴로 로그인하지 못했어요.');
         return body as { csrfToken: string; name?: string; avatar?: string | null };
@@ -224,9 +233,18 @@ function FaceLogin({ onSignedIn }: { onSignedIn: (o: Origin, name?: string, avat
     }
   }
   return (
-    <button ref={btn} type="button" className="btn btn-lg btn-block" onClick={() => void go()} disabled={busy}>
-      <ScanFace /> {busy ? '확인하는 중…' : '얼굴로 로그인'}
-    </button>
+    <div className="stack-sm">
+      {!data?.available && (
+        <label className="field">
+          <span>얼굴 로그인 계정 확인</span>
+          <input className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="등록한 휴대전화 번호" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+      )}
+      <button ref={btn} type="button" className="btn btn-lg btn-block" onClick={() => void go()} disabled={busy}>
+        <ScanFace /> {busy ? '확인하는 중…' : '얼굴로 로그인'}
+      </button>
+      {!data?.available && <p className="tiny muted">처음 사용하는 기기에서도 등록된 얼굴로 로그인할 수 있어요.</p>}
+    </div>
   );
 }
 
