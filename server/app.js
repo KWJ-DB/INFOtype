@@ -18,6 +18,7 @@ import authRoutes, { passkeyAccountRoutes } from './routes/auth.js';
 import meRoutes from './routes/me.js';
 import animationRoutes from './routes/animations.js';
 import taskRoutes from './routes/tasks.js';
+import planningV2Routes from './routes/planning-v2.js';
 import scheduleRoutes from './routes/schedule.js';
 import projectRoutes from './routes/projects.js';
 import shareRoutes from './routes/share.js';
@@ -173,6 +174,7 @@ export function createApp() {
   app.use('/api', meRoutes);
   app.use('/api/animations', animationRoutes);
   app.use('/api/tasks', taskRoutes);
+  app.use('/api/planning-v2', planningV2Routes);
   app.use('/api', scheduleRoutes);
   app.use('/api/projects', projectRoutes);
   app.use('/api/assessments', assessmentRoutes);
