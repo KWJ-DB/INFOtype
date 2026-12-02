@@ -59,3 +59,46 @@ export async function planningFocusByHour(userId) {
     score: Number(row.focus), samples: Number(row.samples),
   }]));
 }
+
+
+/** Per-subject/task-kind duration estimates from the last 90 days. */
+export async function planningTaskEstimates(userId, pairs) {
+  const unique=[...new Map((pairs??[]).map(x=>[String(x.subject??'')+'|'+String(x.taskKind??'normal'),{subject:String(x.subject??''),task_kind:String(x.taskKind??'normal')}])).values()];
+  if(!unique.length)return {};
+  const rows=await many(`
+    WITH task_keys AS (
+      SELECT DISTINCT subject,task_kind
+      FROM jsonb_to_recordset($2::jsonb) AS x(subject text,task_kind text)
+    )
+    SELECT k.subject,k.task_kind,
+      count(s.id) FILTER (WHERE s.outcome='completed')::int AS samples,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY s.actual_minutes)
+        FILTER (WHERE s.outcome='completed')::float AS median_minutes
+    FROM task_keys k
+    LEFT JOIN study_sessions_v2 s ON s.user_id=$1 AND s.subject=k.subject AND s.task_kind=k.task_kind
+      AND s.outcome IN ('completed','interrupted') AND s.actual_minutes IS NOT NULL
+      AND s.ended_at>now()-interval '90 days'
+    GROUP BY k.subject,k.task_kind
+  `,[userId,JSON.stringify(unique)]);
+  return Object.fromEntries(rows.map(row=>[String(row.subject)+'|'+String(row.task_kind),{
+    samples:Number(row.samples??0),
+    minutes:Number(row.samples??0)>=3&&Number(row.median_minutes)>0?clamp(round5(Number(row.median_minutes)),5,240):null,
+  }]));
+}
+
+/** Adaptive daily study budget based on recent real study volume; conservative fallback is eight hours. */
+export async function planningDailyStudyStats(userId, from, to) {
+  const rows=await many(`
+    SELECT (started_at AT TIME ZONE 'Asia/Seoul')::date::text AS date,
+      sum(actual_minutes)::int AS minutes
+    FROM study_sessions_v2
+    WHERE user_id=$1 AND outcome IN ('completed','interrupted')
+      AND actual_minutes>0 AND ended_at>now()-interval '45 days'
+    GROUP BY 1 ORDER BY 1
+  `,[userId]);
+  const values=rows.map(row=>Number(row.minutes??0)).filter(n=>n>0).sort((a,b)=>a-b);
+  const p75=values.length?values[Math.min(values.length-1,Math.ceil(values.length*0.75)-1)]:480;
+  const dailyMaxMinutes=clamp(round5(p75),180,600);
+  const studyMinutesByDate=Object.fromEntries(rows.filter(row=>row.date>=from&&row.date<=to).map(row=>[row.date,Number(row.minutes??0)]));
+  return {dailyMaxMinutes,studyMinutesByDate,sampleDays:values.length};
+}
