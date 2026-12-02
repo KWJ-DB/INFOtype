@@ -2,21 +2,14 @@ import { showWelcome } from './components/WelcomeHost';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { SkeletonSuspense } from 'skullet/react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { get, readKioskToken, saveKioskToken, saveStudentToken, setCsrf, setKioskToken } from './lib/api';
+import { readKioskToken, saveKioskToken, saveStudentToken, setCsrf, setKioskToken } from './lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { SessionProvider, useMeQuery } from './lib/session';
 import { isNativeApp } from './lib/native';
 import { reloadIfStale } from './lib/stale';
 
-/** A screen loaded when first opened; if its file is from a version replaced since, reload to the new one. */
-const PRELOAD: (() => Promise<unknown>)[] = [];
-function skipBackgroundWarmup() {
-  const p = window.location.pathname;
-  return p === '/kiosk' || p.startsWith('/k/') || p === '/s' || p.startsWith('/s/')
-    || p === '/home-station' || p === '/home-camera' || p === '/scan';
-}
-function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = false) {
-  if (preload) PRELOAD.push(() => load().catch(() => undefined));
+/** Load each screen only when opened; do not compete with the active screen for bandwidth or CPU. */
+function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>) {
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
 }
 // the QR step-up sheet loads after the first screen (it is only shown when a passkey is asked on another device)
@@ -46,12 +39,12 @@ const QrApprove = lazyPage(() => import('./pages/QrApprove'));
 const Supplies = lazyPage(() => import('./pages/Supplies'));
 const Habits = lazyPage(() => import('./pages/Habits'));
 const Materials = lazyPage(() => import('./pages/Materials'));
-const HomeStation = lazyPage(() => import('./pages/HomeStation'), false);
-const HomeCamera = lazyPage(() => import('./pages/HomeCamera'), false);
-const Kiosk = lazyPage(() => import('./pages/Kiosk'), false);
-const StudentApp = lazyPage(() => import('./pages/StudentApp'), false);
+const HomeStation = lazyPage(() => import('./pages/HomeStation'));
+const HomeCamera = lazyPage(() => import('./pages/HomeCamera'));
+const Kiosk = lazyPage(() => import('./pages/Kiosk'));
+const StudentApp = lazyPage(() => import('./pages/StudentApp'));
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
-const OmrPrint = lazyPage(() => import('./pages/OmrPrint'), false);
+const OmrPrint = lazyPage(() => import('./pages/OmrPrint'));
 const Schedule = lazyPage(() => import('./pages/Schedule'));
 const Tasks = lazyPage(() => import('./pages/Tasks'));
 const MockExams = lazyPage(() => import('./pages/MockExams'));
@@ -66,7 +59,7 @@ const GradebookPage = lazyPage(() => import('./pages/Gradebook'));
 const Memos = lazyPage(() => import('./pages/Memos'));
 const Curriculum = lazyPage(() => import('./pages/Curriculum'));
 const Vocab = lazyPage(() => import('./pages/Vocab'));
-const Parent = lazyPage(() => import('./pages/Parent'), false);
+const Parent = lazyPage(() => import('./pages/Parent'));
 const Files = lazyPage(() => import('./pages/Files'));
 const Mail = lazyPage(() => import('./pages/Mail'));
 const School = lazyPage(() => import('./pages/School'));
@@ -105,29 +98,6 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', keep);
   window.addEventListener('pagehide', keep);
   window.setInterval(keep, 60_000);
-}
-
-/**
- * Keep the first screen light: only the six core screens are prefetched after sign-in; less-used tools load on demand.
- */
-function Warmup() {
-  const qc = useQueryClient();
-  useEffect(() => {
-    if (skipBackgroundWarmup()) return;
-    let stop = false;
-    const idle = (fn: () => void) => ('requestIdleCallback' in window ? (window as unknown as { requestIdleCallback: (f: () => void, o?: object) => void }).requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 800));
-    idle(async () => {
-      for (const load of PRELOAD) { if (stop) return; await load(); }
-    });
-    const t = setTimeout(() => {
-      if (stop) return;
-      void qc.prefetchQuery({ queryKey: ['tasks', 'all'], queryFn: () => get('/api/tasks') });
-      void qc.prefetchQuery({ queryKey: ['supplies'], queryFn: () => get('/api/supplies') });
-      void qc.prefetchQuery({ queryKey: ['materials'], queryFn: () => get('/api/materials') });
-    }, 1800);
-    return () => { stop = true; clearTimeout(t); };
-  }, [qc]);
-  return null;
 }
 
 /** While a screen's code arrives: the shape that screen had last time (skullet), or a plain outline the first time. */
@@ -175,13 +145,6 @@ export function App() {
       });
   }, [locking, isLoading, me, qc]);
 
-  // Once signed in, fetch the main screens' code in the background so moving between them is instant.
-  useEffect(() => {
-    if (!me || skipBackgroundWarmup()) return;
-    const load = () => { for (const f of [() => import('./pages/Today'), () => import('./pages/Schedule'), () => import('./pages/Tasks'), () => import('./pages/Study'), () => import('./pages/Materials'), () => import('./pages/Assessments')]) void f().catch(() => undefined); };
-    const w = window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 1200);
-  }, [me]);
 
   const [studentLink, setStudentLink] = useState<'checking' | 'in' | 'scan'>('checking');
   useEffect(() => {
@@ -345,7 +308,6 @@ export function App() {
         <PadTimerHost />
         <ScanBurstHost />
       </Suspense>
-      <Warmup />
       <Suspense fallback={<PageFallback />}>
       <Shell>
         <RouteSuspense>
