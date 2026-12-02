@@ -8,7 +8,7 @@ const sql = fs.readFileSync(migrationPath, 'utf8');
 const recurrenceSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '119_homework_task_recurrence_v2.sql'), 'utf8');
 const linksSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '120_homework_material_links_v2.sql'), 'utf8');
 const rangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '122_homework_multi_ranges_v2.sql'), 'utf8');
-const recurringRangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '123_homework_rule_ranges.sql'), 'utf8');
+const recurringRangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '124_homework_rule_ranges.sql'), 'utf8');
 const kioskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '121_kiosk_open_sittings.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
