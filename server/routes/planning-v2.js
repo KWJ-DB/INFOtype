@@ -516,7 +516,10 @@ async function createAssignmentPlan(uid,input){
  };
  for(const row of occurrenceRows){
   if(row.all_day||!row.start_time||!row.end_time)addBusy(row.date,'00:00','23:59',row.title);
-  else addBusy(row.date,row.start_time.slice(0,5),row.end_time.slice(0,5),row.title);
+  else {
+   const learnedEnd=entryPlans.find(x=>x.academyDate===row.date&&x.academyTitle===row.title)?.academyEnd;
+   addBusy(row.date,row.start_time.slice(0,5),learnedEnd??row.end_time.slice(0,5),row.title);
+  }
  }
  for(const row of plannedRows){
   if(row.all_day){addBusy(row.date,'00:00','23:59',row.title);continue;}
@@ -559,6 +562,7 @@ async function createAssignmentPlan(uid,input){
   dailyMaxMinutes:dailyStats.dailyMaxMinutes,studyMinutesByDate,
   now:{date:kstDate(new Date()),time:kstTime(new Date())},
   allowBreakContinuation:input.allow_break_continuation,
+  entryStarts:entryPlans.map(x=>({date:x.date,time:x.entryTime})),
   ...(input.periods.length?{periods:input.periods}:{}),
  });
  const placements=result.placements.map(p=>{
