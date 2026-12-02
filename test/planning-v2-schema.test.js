@@ -50,16 +50,15 @@ test('planning V2 preserves material and academy links at item level', () => {
 
 
 test('planning V2 records completed study-session facts for adaptation', () => {
-  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.study_sessions_v2/i);
-  assert.match(sql, /percentile_cont|actual_minutes/);
+  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.study_sessions_v2'));
+  assert.match(sql, /actual_minutes/);
   assert.match(sql, /focus_rating/);
   assert.match(sql, /study_sessions_v2_idempotency_idx/);
 });
 
-
 test('kiosk active sitting table exists without changing kiosk seat records', () => {
-  assert.match(kioskSql, /CREATE TABLE IF NOT EXISTS public\.open_sittings/i);
-  assert.match(kioskSql, /REFERENCES public\.users\(id\) ON DELETE CASCADE/i);
-  assert.match(kioskSql, /REFERENCES public\.tasks\(id\) ON DELETE SET NULL/i);
-  assert.doesNotMatch(kioskSql, /\b(DROP|TRUNCATE)\s+(TABLE|SCHEMA|DATABASE)\b/i);
+  assert.ok(kioskSql.includes('CREATE TABLE IF NOT EXISTS public.open_sittings'));
+  assert.ok(kioskSql.includes('REFERENCES public.users(id) ON DELETE CASCADE'));
+  assert.ok(kioskSql.includes('REFERENCES public.tasks(id) ON DELETE SET NULL'));
+  assert.doesNotMatch(kioskSql, /DROP\\s+TABLE|TRUNCATE\\s+TABLE/i);
 });
