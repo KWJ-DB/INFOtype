@@ -152,10 +152,18 @@ test('recurring homework and personal task rules do not require weekday selectio
   });
   const homeworkRule = await c.post('/api/planning-v2/homework-rules', {
     title: '학원 연결 반복 숙제', academy_schedule_rule_id: academyRule.data.id,
-    items: [{ title: '영어 교재', duration_minutes: 50, range_kind: 'pages', range_from: '10', range_to: '20' }],
+    items: [{ title: '영어 교재', duration_minutes: 50, range_kind: 'pages', range_from: '10', range_to: '20', ranges: [
+       { kind: 'pages', from: '10', to: '15', unit: '쪽' },
+       { kind: 'pages', from: '21', to: '25', unit: '쪽' },
+       { kind: 'questions', values: ['1', '4', '9'], unit: '번' },
+       { kind: 'rounds', from: '2', to: '3', unit: '회' },
+     ] }],
   });
   assert.equal(homeworkRule.status, 201);
   assert.deepEqual(homeworkRule.data.weekdays, []);
+  assert.equal(homeworkRule.data.items[0].ranges.length, 4);
+  assert.deepEqual(homeworkRule.data.items[0].ranges[2].values, ['1', '4', '9']);
+  assert.equal(homeworkRule.data.items[0].ranges[3].kind, 'rounds');
 
   const taskRule = await c.post('/api/planning-v2/task-recurrence-rules', {
     title: '완료 후 다음 회차',
