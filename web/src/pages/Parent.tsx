@@ -20,7 +20,7 @@ type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'n
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
 type View = {
   name: string; today: string; days: Day[]; viewer: string; key: string; approver: boolean; claimed: boolean; requests: Req[];
-  activeStudy?: { subject: string; title: string; startedAt: string; until: string | null } | null;
+  activeStudy?: { subject: string; title: string; startedAt: string; until: string | null; pausedAt: string | null; pausedSeconds: number } | null;
   upcoming: Upcoming[]; routines: { title: string; weekdays: number[]; minutes: number }[];
   recurring: { title: string; category: string; weekday: number; start: string; end: string }[];
   vocab: { title: string; total: number; mastered: number; learning: number }[];
@@ -323,9 +323,10 @@ export default function Parent({ token }: { token: string }) {
 function ActiveStudy({ study }: { study: NonNullable<View["activeStudy"]> }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
-  const elapsed = Math.max(0, Math.floor((now - new Date(study.startedAt).getTime()) / 60_000));
+  const pausedNow = study.pausedAt ? Math.max(0, now - new Date(study.pausedAt).getTime()) : 0;
+  const elapsed = Math.max(0, Math.floor((now - new Date(study.startedAt).getTime() - Number(study.pausedSeconds || 0) * 1000 - pausedNow) / 60_000));
   const started = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" }).format(new Date(study.startedAt));
-  return <section className="pv-card pv-active-study"><h2><BookOpen /> 지금 공부 중</h2><b>{study.title || study.subject || "학습"}</b><strong className="num">{Math.floor(elapsed / 60)}시간 {elapsed % 60}분</strong><small>시작 {started}</small></section>;
+  return <section className="pv-card pv-active-study"><h2><BookOpen /> 지금 공부 중</h2><b>{study.title || study.subject || "학습"}</b><strong className="num">{Math.floor(elapsed / 60)}시간 {elapsed % 60}분</strong><small>{study.pausedAt ? '일시정지 중' : '진행 중'} · 시작 {started}</small></section>;
 }
 
 function Dur({ m }: { m: number }) {
