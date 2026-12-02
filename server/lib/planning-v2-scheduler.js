@@ -12,7 +12,7 @@ export function homeworkWindow(inputDate, academyDate) {
 }
 function shiftDate(date, days) {
   const d = new Date(date + 'T12:00:00+09:00'); d.setUTCDate(d.getUTCDate() + days);
-  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+  return d.toISOString().slice(0, 10);
 }
 function minutes(time) { const [h,m]=time.split(':').map(Number); return h*60+m; }
 function dateRange(from,to) { const out=[]; for(let d=from;d<=to;d=shiftDate(d,1))out.push(d); return out; }
@@ -31,7 +31,7 @@ export function assignPlanningTasks(tasks, options) {
   const windows={},unplaced=[],placements=[],occupied={};
   for(const d of dateRange(from,to))occupied[d]=(options.busy?.[d]??[]).map(x=>({s:minutes(x.start),e:minutes(x.end),title:x.title??'기존 일정',kind:'existing'}));
   const valid=[];
-  for(const t of tasks){const w=homeworkWindow(t.inputDate??from,t.academyDate??to);windows[t.id]=w;if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);}
+  for(const t of tasks){const w=homeworkWindow(t.inputDate??from,t.academyDate);windows[t.id]=w;if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);}
   const duration=t=>Math.max(5,Math.min(240,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
   const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:task.kind??'normal'});list.sort((a,b)=>a.s-b.s);placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
   const dayFor=t=>dateRange(t.manualDate??windows[t.id].from,t.manualDate??windows[t.id].to).filter(d=>d>=from&&d<=to);
