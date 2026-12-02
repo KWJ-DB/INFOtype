@@ -172,3 +172,21 @@ test('long study blocks are not arbitrarily truncated at four hours', () => {
   ],{from:'2026-12-03',to:'2026-12-03'});
   assert.equal(result.placements[0].end,'14:00');
 });
+
+
+test('an explicitly earlier homework deadline narrows the academy window', () => {
+  assert.deepEqual(homeworkWindow('2026-12-02','2026-12-08','2026-12-04'), {
+    from:'2026-12-03',to:'2026-12-04',valid:true,reason:'',
+  });
+  assert.deepEqual(homeworkWindow('2026-12-02',null,'2026-12-04'), {
+    from:'2026-12-03',to:'2026-12-04',valid:true,reason:'',
+  });
+});
+
+test('a pinned homework date outside its valid deadline window is never used', () => {
+  const result=assignPlanningTasks([
+    {id:'pinned',kind:'normal',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-06',dueDate:'2026-12-04',manualDate:'2026-12-05',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-05'});
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,1);
+});
