@@ -10,6 +10,11 @@ import { reloadIfStale } from './lib/stale';
 
 /** A screen loaded when first opened; if its file is from a version replaced since, reload to the new one. */
 const PRELOAD: (() => Promise<unknown>)[] = [];
+function skipBackgroundWarmup() {
+  const p = window.location.pathname;
+  return p === '/kiosk' || p.startsWith('/k/') || p === '/s' || p.startsWith('/s/')
+    || p === '/home-station' || p === '/home-camera' || p === '/scan';
+}
 function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = false) {
   if (preload) PRELOAD.push(() => load().catch(() => undefined));
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
@@ -33,8 +38,8 @@ const NativeStepUp = lazy(() => import('./pages/NativeStepUp'));
 const SharedProject = lazy(() => import('./pages/SharedProject'));
 const SharedTimetable = lazy(() => import('./pages/SharedTimetable'));
 
-const Today = lazyPage(() => import('./pages/Today'), true);
-const Planner = lazyPage(() => import('./pages/Planner'), true);
+const Today = lazyPage(() => import('./pages/Today'));
+const Planner = lazyPage(() => import('./pages/Planner'));
 const ChatPage = lazyPage(() => import('./pages/ChatPage'));
 const QrApprove = lazyPage(() => import('./pages/QrApprove'));
 const Supplies = lazyPage(() => import('./pages/Supplies'));
@@ -46,8 +51,8 @@ const Kiosk = lazyPage(() => import('./pages/Kiosk'), false);
 const StudentApp = lazyPage(() => import('./pages/StudentApp'), false);
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const OmrPrint = lazyPage(() => import('./pages/OmrPrint'), false);
-const Schedule = lazyPage(() => import('./pages/Schedule'), true);
-const Tasks = lazyPage(() => import('./pages/Tasks'), true);
+const Schedule = lazyPage(() => import('./pages/Schedule'));
+const Tasks = lazyPage(() => import('./pages/Tasks'));
 const MockExams = lazyPage(() => import('./pages/MockExams'));
 const Assessments = lazyPage(() => import('./pages/Assessments'));
 const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
@@ -102,24 +107,23 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * 빠릿빠릿: once signed in and idle, every screen's code is fetched in the background (one after another),
- * and the lists most opened are asked for too, so moving between screens never waits on a download.
+ * Keep the first screen light: only the six core screens are prefetched after sign-in; less-used tools load on demand.
  */
 function Warmup() {
   const qc = useQueryClient();
   useEffect(() => {
+    if (skipBackgroundWarmup()) return;
     let stop = false;
     const idle = (fn: () => void) => ('requestIdleCallback' in window ? (window as unknown as { requestIdleCallback: (f: () => void, o?: object) => void }).requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 800));
     idle(async () => {
       for (const load of PRELOAD) { if (stop) return; await load(); }
     });
-    // Defer non-visible data until the first screen has settled. The task/material lists are the
-    // high-value shared caches; rarely opened screens fetch their own data on demand.
     const t = setTimeout(() => {
-      if (stop || document.hidden) return;
+      if (stop) return;
       void qc.prefetchQuery({ queryKey: ['tasks', 'all'], queryFn: () => get('/api/tasks') });
+      void qc.prefetchQuery({ queryKey: ['supplies'], queryFn: () => get('/api/supplies') });
       void qc.prefetchQuery({ queryKey: ['materials'], queryFn: () => get('/api/materials') });
-    }, 3200);
+    }, 1800);
     return () => { stop = true; clearTimeout(t); };
   }, [qc]);
   return null;
@@ -172,7 +176,7 @@ export function App() {
 
   // Once signed in, fetch the main screens' code in the background so moving between them is instant.
   useEffect(() => {
-    if (!me || ['/home-station', '/home-camera'].includes(window.location.pathname)) return;
+    if (!me || skipBackgroundWarmup()) return;
     const load = () => { for (const f of [() => import('./pages/Today'), () => import('./pages/Schedule'), () => import('./pages/Tasks'), () => import('./pages/Study'), () => import('./pages/Materials'), () => import('./pages/Assessments')]) void f().catch(() => undefined); };
     const w = window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 1200);
