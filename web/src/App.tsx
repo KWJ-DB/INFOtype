@@ -10,7 +10,12 @@ import { reloadIfStale } from './lib/stale';
 
 /** A screen loaded when first opened; if its file is from a version replaced since, reload to the new one. */
 const PRELOAD: (() => Promise<unknown>)[] = [];
-function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = true) {
+function skipBackgroundWarmup() {
+  const p = window.location.pathname;
+  return p === '/kiosk' || p.startsWith('/k/') || p === '/s' || p.startsWith('/s/')
+    || p === '/home-station' || p === '/home-camera' || p === '/scan';
+}
+function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = false) {
   if (preload) PRELOAD.push(() => load().catch(() => undefined));
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
 }
@@ -102,12 +107,12 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * 빠릿빠릿: once signed in and idle, every screen's code is fetched in the background (one after another),
- * and the lists most opened are asked for too, so moving between screens never waits on a download.
+ * Keep the first screen light: only the six core screens are prefetched after sign-in; less-used tools load on demand.
  */
 function Warmup() {
   const qc = useQueryClient();
   useEffect(() => {
+    if (skipBackgroundWarmup()) return;
     let stop = false;
     const idle = (fn: () => void) => ('requestIdleCallback' in window ? (window as unknown as { requestIdleCallback: (f: () => void, o?: object) => void }).requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 800));
     idle(async () => {
@@ -171,7 +176,7 @@ export function App() {
 
   // Once signed in, fetch the main screens' code in the background so moving between them is instant.
   useEffect(() => {
-    if (!me || ['/home-station', '/home-camera'].includes(window.location.pathname)) return;
+    if (!me || skipBackgroundWarmup()) return;
     const load = () => { for (const f of [() => import('./pages/Today'), () => import('./pages/Schedule'), () => import('./pages/Tasks'), () => import('./pages/Study'), () => import('./pages/Materials'), () => import('./pages/Assessments')]) void f().catch(() => undefined); };
     const w = window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 1200);
