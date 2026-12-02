@@ -78,7 +78,8 @@ export function assignPlanningTasks(tasks, options) {
   const periodCount=Math.max(1,Math.min(13,options.periodCount??13));
   const defaultPeriods=defaultPeriodStarts.slice(0,periodCount).map(start=>({start:minutes(start),end:minutes(start)+FOCUS_MINUTES,label:''}));
   const periods=(options.periods?.length?options.periods.map(p=>({start:minutes(p.start),end:minutes(p.focusEnd??p.end??fromMinutes(minutes(p.start)+FOCUS_MINUTES)),label:p.label??''})):defaultPeriods);
-  const periodStarts=periods.map(p=>p.start);\n  const candidatePeriods=[...periods,...(options.entryStarts??[]).map(x=>({start:minutes(x.time),end:minutes(x.time)+FOCUS_MINUTES,label:'입실 가능 시각'}))].filter((p,i,a)=>a.findIndex(x=>x.start===p.start)===i).sort((a,b)=>a.start-b.start);\n  const candidateStarts=candidatePeriods.map(p=>p.start);
+  const periodStarts=periods.map(p=>p.start);
+  const candidatePeriods=[...periods,...(options.entryStarts??[]).map(x=>({start:minutes(x.time),end:minutes(x.time)+FOCUS_MINUTES,label:'입실 가능 시각'}))].filter((p,i,a)=>a.findIndex(x=>x.start===p.start)===i).sort((a,b)=>a.start-b.start);\n  const candidateStarts=candidatePeriods.map(p=>p.start);
   const windows={},unplaced=[],placements=[],occupied={};
   const dailyMax=Math.max(180,Math.min(600,Number(options.dailyMaxMinutes)||480));
   const studyMinutes={...(options.studyMinutesByDate??{})};
