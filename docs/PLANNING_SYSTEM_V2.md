@@ -314,3 +314,11 @@ Minimum conflict cases to test:
 ### Material and academy linkage refinement
 - Added migration `120_homework_material_links_v2.sql` so each dated homework item can retain its own material/book/printout link, each assignment can point to the exact academy occurrence, and each generated task can point back to its homework item.
 - The homework create API now validates ownership for every item-level material link and persists the link per item. This supports one academy assignment containing multiple distinct books/worksheets without flattening their ranges.
+
+
+### Adaptive study history implementation
+- Added `study_sessions_v2` as an additive source of completed-session facts: subject/type, planned and actual minutes, KST start time, completion/interruption outcome, focus rating, and interruption count.
+- Added `estimatePlanningDuration`: explicit user duration wins; otherwise use the median of at least three recent completed/interrupted sessions for the same subject/type; otherwise use a conservative default.
+- Added `planningFocusByHour`: summarizes recent completed-session focus ratings by KST hour.
+- These statistics may optimize flexible slots only. Fixed listening/vocabulary/매3비 slots and homework deadline windows remain hard constraints.
+- No historical study rows are rewritten; legacy study history remains available for audited mapping.
