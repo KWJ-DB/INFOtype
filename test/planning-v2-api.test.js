@@ -49,6 +49,16 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
     recurrence: { weekdays: [2] },
   });
   assert.equal(rule.status, 201);
+  const homeworkRule = await c.post('/api/planning-v2/homework-rules', {
+    title: '손샘 영어 숙제', weekdays: [2], academy_schedule_rule_id: rule.data.id,
+    items: [{ title: '전국연합 영어', duration_minutes: 40, range_kind: 'pages' }],
+  });
+  assert.equal(homeworkRule.status, 201);
+  assert.equal(homeworkRule.data.items.length, 1);
+  const taskRule = await c.post('/api/planning-v2/task-recurrence-rules', {
+    title: '매일 복습', weekdays: [1,2,3,4,5], duration_minutes: 20,
+  });
+  assert.equal(taskRule.status, 201);
   const occurrence = await c.post('/api/planning-v2/schedule/occurrences', {
     occurrence_key: 'academy:' + rule.data.id + ':' + date, rule_id: rule.data.id,
     title: '손샘', category: 'academy', local_date: date, start_time: '17:00', end_time: '18:30',
@@ -66,7 +76,7 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(overview.data.tasks.length, 1);
   assert.equal(overview.data.homework.length, 1);
   assert.equal(overview.data.homework[0].items.length, 2);
-  assert.equal(overview.data.occurrences.length, 1);
+  assert.equal(overview.data.occurrences.length, 1);\n  assert.equal(overview.data.homeworkRules.length, 1);\n  assert.equal(overview.data.taskRecurrenceRules.length, 1);
 });
 
 test('Planning V2 rejects cross-user task changes and invalid time ranges', async () => {
