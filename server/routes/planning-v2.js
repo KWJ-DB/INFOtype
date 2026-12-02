@@ -473,7 +473,8 @@ async function createAssignmentPlan(uid,input){
     FROM weekly_schedule_entries WHERE user_id=$1 AND category IN ('학원','academy') AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[]),
   many(`SELECT entered_at,error_minutes FROM cafe_visits WHERE user_id=$1 AND entered_at>now()-interval '45 days' AND error_minutes<=15 ORDER BY entered_at DESC LIMIT 80`,[uid]).catch(()=>[])
  ]);
- const earlyByEventDate=new Map();\n for(const x of academyEarlyRows)earlyByEventDate.set(String(x.event_id)+'|'+String(x.date),String(x.actual_end).slice(0,5));
+ const earlyByEventDate=new Map();
+ for(const x of academyEarlyRows)earlyByEventDate.set(String(x.event_id)+'|'+String(x.date),String(x.actual_end).slice(0,5));
  const toMinutes=value=>{const [h,m]=String(value).slice(0,5).split(':').map(Number);return h*60+m;};
  const toHHMM=value=>{const n=((Math.round(value)%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');};
  const dateAtKST=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
