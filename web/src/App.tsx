@@ -10,7 +10,7 @@ import { reloadIfStale } from './lib/stale';
 
 /** A screen loaded when first opened; if its file is from a version replaced since, reload to the new one. */
 const PRELOAD: (() => Promise<unknown>)[] = [];
-function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = true) {
+function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = false) {
   if (preload) PRELOAD.push(() => load().catch(() => undefined));
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
 }
@@ -102,8 +102,7 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * 빠릿빠릿: once signed in and idle, every screen's code is fetched in the background (one after another),
- * and the lists most opened are asked for too, so moving between screens never waits on a download.
+ * Keep the first screen light: only the six core screens are prefetched after sign-in; less-used tools load on demand.
  */
 function Warmup() {
   const qc = useQueryClient();
