@@ -4764,6 +4764,6 @@ html body .kio-rest .kio-rest__t { display: block; margin: 8px 0 18px; font-size
 
 
 /* Kiosk: keep the top content inside the iPad safe area; avoid clipping under the status bar. */
-html body .focus-mode.kio { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding-top: max(18px, env(safe-area-inset-top, 0px)); padding-bottom: max(18px, env(safe-area-inset-bottom, 0px)); overflow-x: hidden; overflow-y: auto; }
+html body .focus-mode.kio { box-sizing: border-box; height: 100vh; height: 100dvh; min-height: 0; padding-top: max(18px, env(safe-area-inset-top, 0px)); padding-bottom: max(18px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
 html body .focus-mode.kio > .focus-hw { margin-top: 8px; }
-@media (max-height: 700px) { html body .focus-mode.kio { justify-content: flex-start; padding-top: max(22px, env(safe-area-inset-top, 0px)); padding-bottom: 18px; } }
+@media (max-height: 700px) { html body .focus-mode.kio { justify-content: center; padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); } }
