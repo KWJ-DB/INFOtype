@@ -12,9 +12,8 @@ const recurringRangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'm
 const kioskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '121_kiosk_open_sittings.sql'), 'utf8');
 const taskHomeworkUniqueSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '126_task_homework_item_unique.sql'), 'utf8');
 const itemDurationSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '123_homework_item_duration_v2.sql'), 'utf8');
-const taskKindsSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '124_planning_task_kinds_v2.sql'), 'utf8');
+const taskKindsSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '125_planning_task_kinds_v2.sql'), 'utf8');
 const progressSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '126_homework_range_progress_v2.sql'), 'utf8');
-const uniqueHomeworkTaskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '125_one_task_per_homework_item_v2.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_rules_v2/i);
@@ -105,7 +104,3 @@ test('homework range progress is stored separately from the original target rang
 });
 
 
-test('one homework item cannot produce duplicate task rows', () => {
-  assert.match(uniqueHomeworkTaskSql, /CREATE UNIQUE INDEX IF NOT EXISTS task_items_v2_homework_item_unique_idx/i);
-  assert.match(uniqueHomeworkTaskSql, /WHERE homework_item_id IS NOT NULL/i);
-});
