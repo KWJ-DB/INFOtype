@@ -4,7 +4,7 @@ import { many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
-import { addDays, todayKST } from '../lib/dates.js';
+import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
 import { assignPlanningTasks } from '../lib/planning-v2-scheduler.js';
 import { planningFocusByHour } from '../lib/planning-v2-stats.js';
 
@@ -321,7 +321,7 @@ async function createAssignmentPlan(uid,input){
   allowBreakContinuation:input.allow_break_continuation,
   ...(input.periods.length?{periods:input.periods}:{}),
  });
- return {...result,from:input.from,to:input.to};
+ return {...result,from:input.from,to:input.to,now:{date:kstDate(new Date()),time:kstTime(new Date())}};
 }
 
 router.post('/assignment/preview',async(req,res)=>{
