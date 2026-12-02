@@ -1010,7 +1010,7 @@ export default function Kiosk() {
           <div className="kio-scan__card">
             <div className="kio-scan__cam">
               <Suspense fallback={<p className="kio-scan__msg">스캐너를 준비하고 있어요…</p>}>
-                <ScanStudy bare onStarted={() => { if (sit.data) void post('/api/kiosk/sitting/end', {}).then(() => { void sit.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); }); }} />
+                <ScanStudy bare onStarted={() => { if (sit.data) void post('/api/kiosk/sitting/end', {}).then(() => { void sit.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); }).catch(() => { void sit.refetch(); }); }} />
               </Suspense>
             </div>
             <div className="kio-pop__go">
