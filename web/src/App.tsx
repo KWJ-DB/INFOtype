@@ -32,7 +32,6 @@ const SharedProject = lazy(() => import('./pages/SharedProject'));
 const SharedTimetable = lazy(() => import('./pages/SharedTimetable'));
 
 const Today = lazyPage(() => import('./pages/Today'));
-const Planner = lazyPage(() => import('./pages/Planner'));
 const PlanningV2 = lazyPage(() => import('./pages/PlanningV2'));
 const ChatPage = lazyPage(() => import('./pages/ChatPage'));
 const QrApprove = lazyPage(() => import('./pages/QrApprove'));
@@ -46,7 +45,6 @@ const StudentApp = lazyPage(() => import('./pages/StudentApp'));
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const OmrPrint = lazyPage(() => import('./pages/OmrPrint'));
 const Schedule = lazyPage(() => import('./pages/Schedule'));
-const Tasks = lazyPage(() => import('./pages/Tasks'));
 const MockExams = lazyPage(() => import('./pages/MockExams'));
 const Assessments = lazyPage(() => import('./pages/Assessments'));
 const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
@@ -319,8 +317,8 @@ export function App() {
             <Route path="/habits" element={<Habits />} />
             <Route path="/materials" element={<Materials />} />
             <Route path="/scan" element={<ScanStudy />} />
-            <Route path="/tasks" element={<Tasks />} />
-            <Route path="/planner" element={<Planner />} />
+            <Route path="/tasks" element={<Navigate to="/planning-v2" replace />} />
+            <Route path="/planner" element={<Navigate to="/planning-v2" replace />} />
             <Route path="/planning-v2" element={<PlanningV2 />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/mock-exams" element={<MockExams />} />
