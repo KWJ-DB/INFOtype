@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.schedule_rules_v2 (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on),
-  CHECK (all_day OR (start_time IS NOT NULL AND end_time IS NOT NULL AND end_time > start_time))
+  CHECK (all_day OR ((start_time IS NOT NULL AND end_time IS NOT NULL AND end_time > start_time) IS TRUE))
 );
 CREATE INDEX IF NOT EXISTS schedule_rules_v2_user_active_idx
   ON public.schedule_rules_v2(user_id, active, starts_on, ends_on);
