@@ -1267,7 +1267,6 @@ test('휴강: a cancelled 학원 class moves its homework on to the next class, 
   assert.deepEqual(after.map((t) => t.due_date), [addDays(X, 7)]);
   assert.equal(after[0].id, before[0].id);
   // running again changes nothing
-  await (await import('../server/lib/watch.js')).watchUser(uid);
   const again = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
   assert.deepEqual(again.map((t) => t.due_date), [addDays(X, 7)]);
   // taking the 휴강 back puts the homework back on its day
@@ -1327,13 +1326,16 @@ test('class moved: a book homework with pages moves, and the bare book slot does
     VALUES(gen_random_uuid(),$1,'이샘 통합사회 숙제 · 기출픽 통합사회 20–31쪽','',$2,$2,45,'숙제','normal','[]',$3,$4,ARRAY[$4::uuid],20,31,now(),now())`, [uid, X, r.id, book.id]);
   await c.post('/api/weekly-schedule', { date: D, title: '이샘 통합사회', category: '휴강', start_time: '18:00', end_time: '20:00' });
   await c.post('/api/weekly-schedule', { date: M, title: '이샘 통합사회 보강', category: '학원', start_time: '18:00', end_time: '20:00' });
-  // Task list GET is now read-only; run the same background synchronizer used in production.
-  await (await import('../server/lib/watch.js')).watchUser(uid);
+  // Task list GET is read-only; run the same recurrence and material-link sync used by the background worker.
+  await (await import('../server/lib/routines.js')).ensureRoutineTasks(uid);
+  await (await import('../server/routes/materials.js')).linkExistingTasks(uid);
   const list = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.due_date <= M);
   assert.deepEqual(list.map((t) => [t.due_date, t.material_page_to]), [[M, 31]]);
   // left behind by the earlier version: a bare slot on the old day is cleared on the next look
   await pool.query(`INSERT INTO tasks(id,user_id,title,description,due_date,deadline,duration_minutes,category,priority,subtasks,routine_id,material_id,material_ids,created_at,updated_at)
     VALUES(gen_random_uuid(),$1,'이샘 통합사회 숙제 · 기출픽 통합사회','',$2,$2,45,'숙제','normal','[]',$3,$4,ARRAY[$4::uuid],now(),now())`, [uid, X, r.id, book.id]);
+  await (await import('../server/lib/routines.js')).ensureRoutineTasks(uid);
+  await (await import('../server/routes/materials.js')).linkExistingTasks(uid);
   const again = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id && t.due_date <= M);
   assert.deepEqual(again.map((t) => [t.due_date, t.material_page_to]), [[M, 31]]);
 });
@@ -1781,7 +1783,7 @@ test('tasks already made for a book are tied to it: no double task, finishing on
   const t1 = (await c.post('/api/tasks', { title: '쎈 수학 p.1–20', due_date: day })).data;
   const t2 = (await c.post('/api/tasks', { title: '쎈 수학 p.21–40', due_date: addDays(day, 1) })).data;
   await c.post('/api/tasks', { title: '영어 단어', due_date: day });
-  await (await import('../server/lib/watch.js')).watchUser(uid);
+  await (await import('../server/routes/materials.js')).linkExistingTasks(uid);
   const list = (await c.get('/api/tasks')).data;
   assert.equal(list.find((t) => t.id === t1.id).material_id, b.id);
   assert.equal(list.find((t) => t.id === t2.id).material_id, b.id);
