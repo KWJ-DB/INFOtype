@@ -6,6 +6,7 @@ import path from 'node:path';
 const migrationPath = path.join(process.cwd(), 'server', 'migrations', '118_planning_v2_core.sql');
 const sql = fs.readFileSync(migrationPath, 'utf8');
 const recurrenceSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '119_homework_task_recurrence_v2.sql'), 'utf8');
+const linksSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '120_homework_material_links_v2.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_rules_v2/i);
@@ -38,4 +39,10 @@ test('planning V2 keeps recurring homework separate from recurring tasks', () =>
   assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\.homework_rules_v2/i);
   assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\.homework_rule_items_v2/i);
   assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\.task_recurrence_rules_v2/i);
+});
+
+test('planning V2 preserves material and academy links at item level', () => {
+  assert.match(linksSql, /homework_items_v2[\s\S]*ADD COLUMN IF NOT EXISTS material_id/);
+  assert.match(linksSql, /academy_schedule_occurrence_id/);
+  assert.match(linksSql, /task_items_v2[\s\S]*homework_item_id/);
 });
