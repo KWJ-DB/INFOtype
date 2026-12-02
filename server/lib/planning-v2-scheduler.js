@@ -42,10 +42,16 @@ export function assignPlanningTasks(tasks, options) {
   const windows={},unplaced=[],placements=[],occupied={};
   for(const d of dateRange(from,to))occupied[d]=(options.busy?.[d]??[]).map(x=>({s:minutes(x.start),e:minutes(x.end),title:x.title??'기존 일정',kind:'existing'}));
   const valid=[];
-  for(const t of tasks){const w=t.homework?homeworkWindow(t.inputDate??from,t.academyDate):{from:t.availableFrom??from,to:t.dueDate??to,valid:(t.availableFrom??from)<=(t.dueDate??to),reason:'일반 할 일의 배정 기간이 올바르지 않음'};windows[t.id]=w;if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);}
-  const duration=t=>Math.max(5,Math.min(240,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
+  for(const t of tasks){
+    const base=t.homework?homeworkWindow(t.inputDate??from,t.academyDate):{from:t.availableFrom??from,to:t.dueDate??to,valid:true,reason:''};
+    const w=base.valid?{...base,from:base.from>(t.availableFrom??base.from)?base.from:(t.availableFrom??base.from),to:base.to<(t.dueDate??base.to)?base.to:(t.dueDate??base.to)}:base;
+    if(w.valid&&w.from>w.to){w.valid=false;w.reason='숙제 입력일·학원 수업일·사용자 지정 마감일 사이에 배정 가능한 날짜가 없음';}
+    windows[t.id]=w;
+    if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);
+  }
+  const duration=t=>Math.max(1,Math.min(1440,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
   const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind)});list.sort((a,b)=>a.s-b.s);placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
-  const dayFor=t=>dateRange(t.manualDate??windows[t.id].from,t.manualDate??windows[t.id].to).filter(d=>d>=from&&d<=to);
+  const dayFor=t=>dateRange(windows[t.id].from,windows[t.id].to).filter(d=>d>=from&&d<=to&&(!t.manualDate||t.manualDate===d));
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
     if(kind!=='listening'&&ix<0){unplaced.push({taskId:task.id,reason:'고정 교시가 충분하지 않음'});return false;}
