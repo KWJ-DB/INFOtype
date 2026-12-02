@@ -270,6 +270,7 @@ export default function Kiosk() {
   const closeMorning = () => { const d = todayKST(); setMorningSeen(d); try { localStorage.setItem('infotype.kiosk-morning', d); } catch { /* storage off */ } };
   // 23:45: the day's report, then the next school day's 준비물, then what is left today
   type SupplyItem = { id: string; title: string; subject?: string; academy?: string; packed?: boolean; skipped?: boolean; items?: { name: string; packed: boolean; location?: string }[]; group?: 'school' | 'academy' | 'other'; takeOut?: boolean; at?: string | null };
+  type StudyPrepItem = { id: string; title: string; taskTitle: string; subject?: string; time?: string; location: '라운지' | '그린스퀘어' };
   const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
   const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
   const lateNight = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
@@ -278,7 +279,7 @@ export default function Kiosk() {
   // (shown the moment the student is in front; sitting down later, after midnight too, shows it then)
   const supplies = useQuery({
     queryKey: ['supplies'], enabled: supplyTime && supplyAsked !== date, staleTime: 30_000,
-    queryFn: () => get<{ day: string; next: SupplyItem[]; square?: { id: string; title: string }[] }>('/api/supplies'),
+    queryFn: () => get<{ day: string; next: SupplyItem[]; square?: { id: string; title: string }[]; studyPrep?: StudyPrepItem[] }>('/api/supplies'),
   });
   // kept on the iPad, so a reload (the kiosk restarts itself) does not show it again
   const [supplyLater, setSupplyLater] = useState(0);
@@ -288,7 +289,7 @@ export default function Kiosk() {
   const [reportSeen, setReportSeenState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-report') || ''; } catch { return ''; } });
   const setReportSeen = (d: string) => { setReportSeenState(d); try { localStorage.setItem('infotype.kiosk-report', d); } catch { /* storage off */ } };
   const showReport = supplyTime && reportSeen !== date;
-  const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && ((supplies.data?.next.length ?? 0) + (supplies.data?.square?.length ?? 0)) > 0;
+  const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && ((supplies.data?.next.length ?? 0) + (supplies.data?.studyPrep?.length ?? supplies.data?.square?.length ?? 0)) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
   const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 30_000, staleTime: 10_000 });
@@ -1109,8 +1110,24 @@ export default function Kiosk() {
                   )),
                 ];
               })}
-              {(supplies.data.square ?? []).length > 0 && [
-                <li key="h-square" className="kio-supply-head">라운지·스퀘어에서 할 것</li>,
+              {(supplies.data.studyPrep?.length ?? 0) > 0 ? [
+                <li key="h-study-prep" className="kio-supply-head">라운지·그린스퀘어에서 할 공부</li>,
+                ...(supplies.data.studyPrep ?? []).map((m) => {
+                  const on = sqPacked.includes(m.id);
+                  return (
+                    <li key={`study-prep-${m.id}`} className={on ? 'is-packed' : ''}>
+                      <div className="kio-supply-row">
+                        <button onClick={() => toggleSq(m.id)}>
+                          <i className="kio-tick">{on ? <Check size={18} strokeWidth={3} /> : null}</i>
+                          <b>{m.title}<small className="kio-supply-sub">{m.taskTitle}{m.subject ? ` · ${m.subject}` : ''}</small></b>
+                          <span>{m.location}{m.time ? ` · ${String(m.time).slice(0, 5)}` : ''} · 지금 꺼내기</span>
+                        </button>
+                      </div>
+                    </li>
+                  );
+                }),
+              ] : (supplies.data.square ?? []).length > 0 ? [
+                <li key="h-square" className="kio-supply-head">라운지·그린스퀘어에서 할 것</li>,
                 ...(supplies.data.square ?? []).map((m) => {
                   const on = sqPacked.includes(m.id);
                   return (
@@ -1125,13 +1142,13 @@ export default function Kiosk() {
                     </li>
                   );
                 }),
-              ]}
+              ] : []}
             </ul>
             {supplyScan && <div className="kio-scan__cam kio-supply-cam"><Scanner key={scanKey} manualEntry={false} hint="" onCode={(code) => { void packByScan(code); }} /></div>}
             {scanMsg && supplyScan && <p className="kio-scan__msg">{scanMsg}</p>}
             <div className="kio-pop__go">
               {supplies.data.next.some((x) => !x.packed && !x.skipped && x.items?.length) && <button className="kio-pop__btn is-quiet" onClick={() => { setScanMsg(''); setSupplyScan((v) => !v); }}>{supplyScan ? '카메라 닫기' : '라벨 찍기'}</button>}
-              {supplies.data.next.every((x) => x.packed || x.takeOut === false) && (supplies.data.square ?? []).every((m) => sqPacked.includes(m.id))
+              {supplies.data.next.every((x) => x.packed || x.takeOut === false) && (supplies.data.studyPrep?.length ? supplies.data.studyPrep.every((m) => sqPacked.includes(m.id)) : (supplies.data.square ?? []).every((m) => sqPacked.includes(m.id)))
                 ? <button className="kio-pop__btn" onClick={() => { setSupplyScan(false); setSupplyAsked(date); }}>다 챙겼어요</button>
                 : <>
                     <button className="kio-pop__btn is-quiet" onClick={() => { setSupplyScan(false); setSupplyLater(Date.now() + 10 * 60_000); }}>10분 뒤에</button>
