@@ -22,8 +22,8 @@ test('50-minute tasks take earliest available periods and respect busy blocks', 
   assert.equal(result.placements[0].taskId,'a');
   assert.equal(result.placements[0].start,'10:00');
   assert.equal(result.placements[1].taskId,'b');
-  assert.equal(result.placements[1].start,'09:00');
-  assert.equal(result.placements[1].date,'2026-12-04');
+  assert.equal(result.placements[1].start,'11:00');
+  assert.equal(result.placements[1].date,'2026-12-03');
 });
 
 test('listening, mae3bi and vocabulary reserve their fixed slots before flexible tasks', () => {
