@@ -26,6 +26,14 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
   try {
     const routines = await many('SELECT * FROM task_routines WHERE user_id=$1', [userId]);
     if (!routines.length) return 0;
+    const academyLinks = await many(`SELECT l.routine_id, e.weekday FROM academy_homework_links l
+      JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
+      WHERE l.user_id=$1 AND e.category='학원'`, [userId]);
+    const academyDays = new Map();
+    for (const link of academyLinks) {
+      const days = academyDays.get(String(link.routine_id)) ?? new Set();
+      days.add(Number(link.weekday)); academyDays.set(String(link.routine_id), days);
+    }
     const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
     // A book's homework day that passed with no range written was never homework: clear the empty slot
     // so it does not hang around as an unfinished task.
@@ -39,7 +47,9 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
       const date = addDays(today, i);
       const wd = weekdayOf(date);
       for (const r of routines) {
-        if (!(r.weekdays || []).map(Number).includes(wd)) continue;
+        const linkedDays = academyDays.get(String(r.id));
+        const dueDays = linkedDays?.size ? [...linkedDays] : (r.weekdays || []).map(Number);
+        if (!dueDays.includes(wd)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
         await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
