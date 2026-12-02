@@ -310,3 +310,7 @@ Minimum conflict cases to test:
 - Added `task_recurrence_rules_v2` for repeating personal tasks. These are not stored as homework and do not mutate the academy timetable.
 - Homework instances remain dated `homework_assignments_v2` rows; generated instances can be deduplicated by `(user_id, homework_rule_id, rule_occurrence_key)`.
 - Added authenticated creation endpoints for both rule types and included them in the read-only overview.
+
+### Material and academy linkage refinement
+- Added migration `120_homework_material_links_v2.sql` so each dated homework item can retain its own material/book/printout link, each assignment can point to the exact academy occurrence, and each generated task can point back to its homework item.
+- The homework create API now validates ownership for every item-level material link and persists the link per item. This supports one academy assignment containing multiple distinct books/worksheets without flattening their ranges.
