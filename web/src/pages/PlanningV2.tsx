@@ -66,13 +66,31 @@ export default function PlanningV2() {
   const activeHomework = useMemo(() => data?.homework ?? [], [data]);
 
   async function refresh() { await refetch(); }
+  async function autoAssignNewWork() {
+    try {
+      const result = await post<{ applied: unknown[]; unplaced: { taskId: string; reason: string }[] }>(
+        '/api/planning-v2/assignment/apply',
+        { from, to, allow_break_continuation: allowBreak },
+      );
+      await refresh();
+      return result;
+    } catch (err) {
+      await refresh();
+      setMessage('저장은 완료했지만 자동 배정은 실패했어. 배정 미리보기에서 원인을 확인할 수 있어. ' + (err instanceof Error ? err.message : ''));
+      return null;
+    }
+  }
   async function addTask(e: FormEvent) {
     e.preventDefault();
     if (!taskTitle.trim()) return;
     setSaving(true); setMessage('');
     try {
       await post('/api/planning-v2/tasks', { title: taskTitle.trim(), task_kind: taskKind, duration_minutes: Number(taskDuration) || 50 });
-      setTaskTitle(''); await refresh(); setMessage('할 일을 추가했어.');
+      setTaskTitle('');
+      const plan = await autoAssignNewWork();
+      if (plan) setMessage(plan.unplaced.length
+        ? `할 일을 추가하고 ${plan.applied.length}개를 자동 배정했어. ${plan.unplaced.length}개는 빈 시간이 없어 배정하지 않았어.`
+        : `할 일을 추가하고 ${plan.applied.length}개를 자동 배정했어.`);
     } catch (err) { setMessage(err instanceof Error ? err.message : '할 일을 저장하지 못했어.'); }
     finally { setSaving(false); }
   }
@@ -95,7 +113,11 @@ export default function PlanningV2() {
     setSaving(true); setMessage('');
     try {
       await post('/api/planning-v2/homework', { title: homeworkTitle.trim() || academy.title + ' 숙제', academy_occurrence_id: academy.id, assigned_on: assignedOn, due_on: dueOn, items });
-      setHomeworkTitle(''); setDraftItems([blankItem()]); await refresh(); setMessage('숙제와 연결된 할 일을 등록했어.');
+      setHomeworkTitle(''); setDraftItems([blankItem()]);
+      const plan = await autoAssignNewWork();
+      if (plan) setMessage(plan.unplaced.length
+        ? `숙제를 등록하고 ${plan.applied.length}개를 자동 배정했어. ${plan.unplaced.length}개는 마감 전 빈 시간이 없어.`
+        : `숙제와 연결된 할 일을 ${plan.applied.length}개 자동 배정했어.`);
     } catch (err) { setMessage(err instanceof Error ? err.message : '숙제를 저장하지 못했어.'); }
     finally { setSaving(false); }
   }
