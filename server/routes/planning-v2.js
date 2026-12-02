@@ -577,9 +577,9 @@ async function createAssignmentPlan(uid,input){
   const daysToExam=examDate?dayDistance(examDate):null;
   const dueDate=String(row.homework_due_date??row.task_due_date??input.to).slice(0,10);
   const routineHomework=Boolean(row.routine_homework);
-  const linkedAcademyDate=row.academy_date??(routineHomework?dueDate:undefined);
-  // Legacy repeating-homework rows are due on their academy day. Treat them as
-  // homework so the planner places them in the days before class, not on class day.
+  // Legacy routines create their homework slot on the day before the linked class.
+  // Use the next day as the academy date so the deadline remains the task's own due day.
+  const linkedAcademyDate=row.academy_date??(routineHomework?addDays(dueDate,1):undefined);
   const homeworkInputDate=row.input_date??(routineHomework&&linkedAcademyDate?addDays(linkedAcademyDate,-7):undefined);
   const daysToDue=dayDistance(dueDate);
   const estimate=estimates[subject+'|'+String(row.task_kind??'normal')];
