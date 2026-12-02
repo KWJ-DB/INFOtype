@@ -25,7 +25,7 @@ function minutes(time) { const [h,m]=time.split(':').map(Number); return h*60+m;
 function dateRange(from,to) { const out=[]; for(let d=from;d<=to;d=shiftDate(d,1))out.push(d); return out; }
 function overlap(a,b,c,d) { return a<d&&c<b; }
 function normalizeKind(value, title = '') {
-  const raw=(String(value??'normal')+' '+String(title??'')).toLowerCase().replace(/[\\s_-]/g,'');
+  const raw=(String(value??'normal')+' '+String(title??'')).toLowerCase().replace(/[\s_-]/g,'');
   if(/listening|listen|듣기/.test(raw))return 'listening';
   if(/mae3bi|매3비|매3/.test(raw))return 'mae3bi';
   if(/vocabulary|vocab|단어|어휘/.test(raw))return 'vocabulary';
