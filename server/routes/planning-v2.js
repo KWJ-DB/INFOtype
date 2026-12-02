@@ -6,6 +6,20 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 
 const router = Router();
+function requestIdempotencyKey(req) {
+ const raw=req.get('Idempotency-Key');
+ return raw ? parse(z.string().trim().min(1).max(240),raw) : null;
+}
+async function lockIdempotency(client,userId,key) {
+ await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[userId,key]);
+}
+async function existingIdempotent(client,userId,key,type,table) {
+ const prior=(await client.query('SELECT entity_type,entity_id FROM planning_idempotency_v2 WHERE user_id=$1 AND request_key=$2',[userId,key])).rows[0];
+ if(!prior)return null;
+ if(prior.entity_type!==type)throw badRequest('이 요청 키는 다른 종류의 작업에 이미 사용됐어요.');
+ return (await client.query(`SELECT * FROM ${table} WHERE id=$1 AND user_id=$2`,[prior.entity_id,userId])).rows[0] ?? null;
+}
+
 const taskStatuses = /** @type {['todo','in_progress','completed','postponed','cancelled','skipped']} */ (['todo','in_progress','completed','postponed','cancelled','skipped']);
 const homeworkStatuses = /** @type {['draft','assigned','in_progress','completed','cancelled','no_homework']} */ (['draft','assigned','in_progress','completed','cancelled','no_homework']);
 const taskSchema = z.object({
@@ -51,11 +65,26 @@ router.get('/overview',async(req,res)=>{
 });
 
 router.post('/tasks',async(req,res)=>{
- const b=parse(taskSchema,req.body),uid=req.session.userId,id=uuid();
- const row=await one('INSERT INTO task_items_v2(id,user_id,title,description,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',
- [id,uid,b.title,b.description,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.sort_order]);
- await one("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'task',$3,'created',$4,$5) RETURNING id",
- [uuid(),uid,id,JSON.stringify({status:b.status,title:b.title}),'task-created:'+id]);
+ const b=parse(taskSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
+ if(b.origin==='homework'&&!key)throw badRequest('숙제에서 생성하는 할 일은 중복 방지 키가 필요해요.');
+ const insert=async(client)=>{
+  const row=(await client.query('INSERT INTO task_items_v2(id,user_id,title,description,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',
+   [id,uid,b.title,b.description,b.status,b.priority,b.planned_date,b.start_time,b.duration_minutes,b.deadline,b.fixed_time,b.all_day,b.origin,b.origin_ref,b.sort_order])).rows[0];
+  await client.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'task',$3,'created',$4,$5)",
+   [uuid(),uid,id,JSON.stringify({status:b.status,title:b.title}),'task-created:'+id]);
+  return row;
+ };
+ let row;
+ if(key){
+  row=await tx(async client=>{
+   await lockIdempotency(client,uid,key);
+   const prior=await existingIdempotent(client,uid,key,'task','task_items_v2');
+   if(prior)return prior;
+   const created=await insert(client);
+   await client.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4)',[uid,key,'task',id]);
+   return created;
+  });
+ } else row=await tx(insert);
  res.status(201).json(row);
 });
 router.patch('/tasks/:id/status',async(req,res)=>{
@@ -70,9 +99,18 @@ router.patch('/tasks/:id/status',async(req,res)=>{
  res.json(row);
 });
 router.post('/homework',async(req,res)=>{
- const b=parse(homeworkSchema,req.body),uid=req.session.userId,id=uuid();
+ const b=parse(homeworkSchema,req.body),uid=req.session.userId,id=uuid(),key=requestIdempotencyKey(req);
+ if(b.source==='scan'&&!key)throw badRequest('스캔 숙제는 중복 등록 방지 키가 필요해요.');
  if(b.material_id&&!(await one('SELECT id FROM materials WHERE id=$1 AND user_id=$2',[b.material_id,uid])))throw badRequest('연결할 자료를 찾을 수 없어요.');
  const result=await tx(async c=>{
+  if(key){
+   await lockIdempotency(c,uid,key);
+   const prior=await existingIdempotent(c,uid,key,'homework','homework_assignments_v2');
+   if(prior){
+    const oldItems=(await c.query('SELECT * FROM homework_items_v2 WHERE assignment_id=$1 AND user_id=$2 ORDER BY item_order',[prior.id,uid])).rows;
+    return {...prior,items:oldItems};
+   }
+  }
   const h=(await c.query('INSERT INTO homework_assignments_v2(id,user_id,title,subject,status,material_id,assigned_on,due_on,source,source_ref,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *',
    [id,uid,b.title,b.subject,b.status,b.material_id,b.assigned_on,b.due_on,b.source,b.source_ref,b.notes])).rows[0];
   const items=[];
@@ -80,6 +118,7 @@ router.post('/homework',async(req,res)=>{
    [uuid(),uid,id,x.title,i,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.target)])).rows[0]);}
   await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'homework',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,itemCount:items.length}),'homework-created:'+id]);
+  if(key)await c.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4)',[uid,key,'homework',id]);
   return {...h,items};
  });
  res.status(201).json(result);
