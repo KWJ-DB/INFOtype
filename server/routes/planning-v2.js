@@ -650,7 +650,11 @@ const applied=[];
     [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason,location:p.location??null})]);
   }
  });
- res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message:applied.length?`${applied.length}개 할 일을 빈 시간에 배정했어요.${unplaced.length?` · ${unplaced.length}개 미배정: ${[...new Set(unplaced.map(x=>x.reason))].slice(0,2).join(', ')}`:''}`:`배정할 수 있는 빈 시간이 없어요.${unplaced.length?` 미배정 사유: ${[...new Set(unplaced.map(x=>x.reason))].slice(0,2).join(', ')}`:''}});
+ const unplacedReasons=[...new Set(plan.unplaced.map(x=>x.reason))].slice(0,2);
+ const message=applied.length
+  ? `${applied.length}개 할 일을 빈 시간에 배정했어요.${plan.unplaced.length?` · ${plan.unplaced.length}개 미배정: ${unplacedReasons.join(', ')}`:''}`
+  : `배정할 수 있는 빈 시간이 없어요.${plan.unplaced.length?` 미배정 사유: ${unplacedReasons.join(', ')}`:''}`;
+ res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message});
 });
 
 
