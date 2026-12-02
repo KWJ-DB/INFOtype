@@ -126,6 +126,82 @@ router.post('/schedule/expand',async(req,res)=>{
  res.json({created:Number(result?.created??0),from:input.from,to:input.to});
 });
 
+router.post('/recurrence/expand',async(req,res)=>{
+ const input=parse(z.object({from:zDate,to:zDate}),req.body);
+ if(input.to<input.from)throw badRequest('조회 종료일을 확인해 주세요.');
+ if((Date.parse(input.to+'T00:00:00Z')-Date.parse(input.from+'T00:00:00Z'))/86400000>92)throw badRequest('반복 작업은 한 번에 93일까지만 생성할 수 있어요.');
+ const uid=req.session.userId;
+ const result=await tx(async client=>{
+  let homeworkCreated=0,taskCreated=0,skipped=0;
+  const homeworkRules=(await client.query(`SELECT r.*,COALESCE(jsonb_agg(jsonb_build_object(
+    'material_id',i.material_id,'title',i.title,'item_order',i.item_order,'duration_minutes',i.duration_minutes,
+    'task_kind',i.task_kind,'range_kind',i.range_kind,'range_from',i.range_from,'range_to',i.range_to,
+    'ranges',i.ranges,'target',i.target
+   ) ORDER BY i.item_order) FILTER(WHERE i.id IS NOT NULL),'[]'::jsonb) AS items
+   FROM homework_rules_v2 r LEFT JOIN homework_rule_items_v2 i ON i.rule_id=r.id AND i.user_id=r.user_id
+   WHERE r.user_id=$1 AND r.active=true GROUP BY r.id ORDER BY r.created_at`,[uid])).rows;
+  for(const rule of homeworkRules){
+   const weekdays=Array.isArray(rule.weekdays)?rule.weekdays.map(Number):[];
+   if(!weekdays.length||!rule.academy_schedule_rule_id){skipped++;continue;}
+   for(let date=input.from;date<=input.to;date=addDays(date,1)){
+    const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+    if(!weekdays.includes(weekday)||(rule.starts_on&&date< String(rule.starts_on).slice(0,10))||(rule.ends_on&&date>String(rule.ends_on).slice(0,10)))continue;
+    const academy=(await client.query(`SELECT id,local_date::text AS academy_date FROM schedule_occurrences_v2
+      WHERE user_id=$1 AND rule_id=$2 AND local_date>$3 AND status<>'cancelled'
+      ORDER BY local_date,start_time NULLS FIRST LIMIT 1`,[uid,rule.academy_schedule_rule_id,date])).rows[0];
+    if(!academy){skipped++;continue;}
+    const dueOn=addDays(academy.academy_date,-1);
+    if(dueOn<addDays(date,1)){skipped++;continue;}
+    const assignmentId=uuid();
+    const assignment=(await client.query(`INSERT INTO homework_assignments_v2(
+      id,user_id,title,status,academy_occurrence_id,assigned_on,due_on,source,source_ref,homework_rule_id,rule_occurrence_key
+     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     ON CONFLICT(user_id,homework_rule_id,rule_occurrence_key)
+       WHERE homework_rule_id IS NOT NULL AND rule_occurrence_key IS NOT NULL DO NOTHING
+     RETURNING id`,[assignmentId,uid,rule.title,rule.items.length?'assigned':'no_homework',academy.id,date,rule.items.length?dueOn:null,rule.source,rule.source_ref,rule.id,date])).rows[0];
+    if(!assignment)continue;
+    homeworkCreated++;
+    for(const item of rule.items){
+     const itemId=uuid();
+     await client.query(`INSERT INTO homework_items_v2(
+       id,user_id,assignment_id,material_id,title,item_order,task_kind,duration_minutes,
+       range_kind,range_from,range_to,ranges,target
+      ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [itemId,uid,assignment.id,item.material_id,item.title,item.item_order,item.task_kind,item.duration_minutes,
+       item.range_kind,item.range_from,item.range_to,JSON.stringify(item.ranges??[]),JSON.stringify(item.target??{})]);
+     const taskId=uuid();
+     await client.query(`INSERT INTO task_items_v2(
+       id,user_id,title,task_kind,duration_minutes,deadline,origin,origin_ref,homework_item_id
+      ) VALUES($1,$2,$3,$4,$5,(($6::date + time '23:59:00') AT TIME ZONE 'Asia/Seoul'),'homework',$7,$8)`,
+      [taskId,uid,item.title?rule.title+' · '+item.title:rule.title,item.task_kind,item.duration_minutes,dueOn,assignment.id,itemId]);
+    }
+   }
+  }
+  const taskRules=(await client.query('SELECT * FROM task_recurrence_rules_v2 WHERE user_id=$1 AND active=true ORDER BY created_at',[uid])).rows;
+  for(const rule of taskRules){
+   const weekdays=Array.isArray(rule.weekdays)?rule.weekdays.map(Number):[];
+   if(!weekdays.length){skipped++;continue;}
+   for(let date=input.from;date<=input.to;date=addDays(date,1)){
+    const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+    if(!weekdays.includes(weekday)||(rule.starts_on&&date<String(rule.starts_on).slice(0,10))||(rule.ends_on&&date>String(rule.ends_on).slice(0,10)))continue;
+    const key=rule.id+':'+date;
+    const generation=(await client.query(`INSERT INTO planning_generation_runs_v2(id,user_id,generator,generation_key,range_start,range_end,result)
+      VALUES($1,$2,'task_recurrence',$3,$4,$4,$5) ON CONFLICT(user_id,generator,generation_key) DO NOTHING RETURNING id`,
+      [uuid(),uid,key,date,JSON.stringify({ruleId:rule.id})])).rows[0];
+    if(!generation)continue;
+    await client.query(`INSERT INTO task_items_v2(
+      id,user_id,title,description,status,priority,planned_date,start_time,duration_minutes,fixed_time,
+      origin,origin_ref,task_kind
+     ) VALUES($1,$2,$3,$4,'todo',$5,$6,$7,$8,$9,'system',$10,'normal')`,
+     [uuid(),uid,rule.title,rule.description,rule.priority,date,rule.start_time,rule.duration_minutes,Boolean(rule.start_time),rule.id]);
+    taskCreated++;
+   }
+  }
+  return {homeworkCreated,taskCreated,skipped};
+ });
+ res.json({...result,from:input.from,to:input.to});
+});
+
 router.get('/overview',async(req,res)=>{
  const q=parse(z.object({from:zDate,to:zDate,include_rules:z.enum(['true','false']).default('false')}),req.query);
  if(q.to<q.from)throw badRequest('조회 종료일을 확인해 주세요.');
