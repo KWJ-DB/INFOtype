@@ -37,7 +37,12 @@ export function FocusAskHost() {
   }, []);
   useEffect(() => {
     if (!q) return;
-    const t = setTimeout(finish, 90_000);
+    const t = setTimeout(() => {
+      const key = activeKey.current;
+      if (key) { try { localStorage.setItem(key, '1'); } catch { /* storage off */ } }
+      activeKey.current = null;
+      setQ(null);
+    }, 90_000);
     return () => clearTimeout(t);
   }, [q]);
   if (!q) return null;
