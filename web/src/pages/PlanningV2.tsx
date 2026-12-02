@@ -46,7 +46,7 @@ export default function PlanningV2() {
   const from = addDays(today, offset), to = addDays(from, 6);
   const queryKey = ['planning-v2', from, to];
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey, queryFn: () => get<Overview>('/api/planning-v2/overview' + qs({ from, to })),
+    queryKey, queryFn: async () => { await post('/api/planning-v2/schedule/expand', { from, to }); return get<Overview>('/api/planning-v2/overview' + qs({ from, to })); },
     staleTime: 30_000, gcTime: 5 * 60_000, refetchOnWindowFocus: false,
   });
   const [taskTitle, setTaskTitle] = useState('');
