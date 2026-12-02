@@ -21,6 +21,7 @@ type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'appro
 type View = {
   name: string; today: string; days: Day[]; viewer: string; key: string; approver: boolean; claimed: boolean; requests: Req[];
   activeStudy?: { subject: string; title: string; startedAt: string; until: string | null; pausedAt: string | null; pausedSeconds: number } | null;
+  unassignedTasks?: { id: string; title: string; minutes: number; kind: string; deadline: string | null }[];
   upcoming: Upcoming[]; routines: { title: string; weekdays: number[]; minutes: number }[];
   recurring: { title: string; category: string; weekday: number; start: string; end: string }[];
   vocab: { title: string; total: number; mastered: number; learning: number }[];
@@ -197,6 +198,13 @@ export default function Parent({ token }: { token: string }) {
 
       {tab === 'day' && <>
         {day.date === v.today && v.activeStudy && <ActiveStudy study={v.activeStudy} />}
+        {day.date === v.today && Boolean(v.unassignedTasks?.length) && (
+          <section className="pv-card pv-unassigned">
+            <h2><ListChecks /> 미배정 과제</h2>
+            <p className="pv-none">아직 시간표에 배정되지 않았어요. 완료한 것으로 처리하지 않고 미배정 상태로 표시해요.</p>
+            <ul>{v.unassignedTasks!.map((task) => <li key={task.id}><strong>{task.title}</strong><small>{task.minutes}분 · 미배정</small></li>)}</ul>
+          </section>
+        )}
       {day.date <= v.today && (
           <section className="pv-stats">
             <div><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
