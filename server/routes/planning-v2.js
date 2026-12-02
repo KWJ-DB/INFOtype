@@ -434,7 +434,7 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
- const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows]=await Promise.all([
+ const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
@@ -466,14 +466,27 @@ async function createAssignmentPlan(uid,input){
     GROUP BY subject`,[uid,input.from,addDays(input.to,90)]),
   planningFocusBySubjectHour(uid),
   many(`SELECT event_id,date::text AS date,to_char(ended_at AT TIME ZONE 'Asia/Seoul','HH24:MI') AS actual_end
-    FROM academy_early WHERE user_id=$1 AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[])
+    FROM academy_early WHERE user_id=$1 AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[]),
+  many(`SELECT id,title,weekday,start_time::text AS start_time,end_time::text AS end_time,valid_from::text AS valid_from,valid_until::text AS valid_until
+    FROM recurring_events WHERE user_id=$1 AND category IN ('학원','academy')`,[uid]).catch(()=>[]),
+  many(`SELECT id,title,date::text AS date,start_time::text AS start_time,end_time::text AS end_time
+    FROM weekly_schedule_entries WHERE user_id=$1 AND category IN ('학원','academy') AND date BETWEEN $2::date AND $3::date`,[uid,input.from,input.to]).catch(()=>[])
  ]);
  const earlyByEventDate=new Map(academyEarlyRows.map(x=>[String(x.event_id)+'|'+String(x.date),String(x.actual_end).slice(0,5)]));
- const entryPlans=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>{
+ const entryCandidates=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>({id:row.rule_id??row.id,title:row.title,date:row.date,end_time:row.end_time}));
+ for(const event of legacyAcademies){
+  for(const date of dateRange(input.from,input.to)){
+   const wd=new Date(date+'T12:00:00+09:00').getDay();
+   if(Number(event.weekday)!==wd||(event.valid_from&&String(event.valid_from).slice(0,10)>date)||(event.valid_until&&String(event.valid_until).slice(0,10)<date))continue;
+   entryCandidates.push({id:event.id,title:event.title,date,end_time:event.end_time});
+  }
+ }
+ for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,end_time:event.end_time});
+ const entryPlans=[...new Map(entryCandidates.map(row=>{
   const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??String(row.end_time).slice(0,5);
   const plan=greenLampEntryPlan(row.date,actualEnd,15);
-  return plan?{academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan}:null;
- }).filter(Boolean);
+  return [String(row.date)+'|'+String(row.title),plan?{academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan}:null];
+ }).filter(([,value])=>value)).values()];
  const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
  const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
   if(!date)return;
