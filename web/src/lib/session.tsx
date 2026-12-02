@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, setCsrf } from './api';
 import type { Me, Settings } from './types';
 import { setDayReset } from './format';
+import { LiveSync } from '../components/LiveSync';
 
 type SessionValue = { me: Me; settings: Settings; refresh: () => Promise<unknown> };
 const Ctx = createContext<SessionValue | null>(null);
@@ -24,7 +25,7 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
     document.addEventListener('visibilitychange', onVisible);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
-  return <Ctx.Provider value={{ me, settings: me.settings, refresh: () => qc.invalidateQueries({ queryKey: ['me'] }) }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, settings: me.settings, refresh: () => qc.invalidateQueries({ queryKey: ['me'] }) }}><LiveSync />{children}</Ctx.Provider>;
 }
 
 const ME_KEY = 'infotype.me-last';

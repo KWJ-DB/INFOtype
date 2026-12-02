@@ -621,14 +621,14 @@ router.post('/assignment/apply',async(req,res)=>{
   await exec(`UPDATE tasks SET start_time=NULL,updated_at=now()
     WHERE user_id=$1 AND id IN (SELECT id FROM task_items_v2 WHERE user_id=$1 AND origin='legacy'
       AND status IN ('todo','in_progress') AND fixed_time=false
-      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
+      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
   await exec(`UPDATE task_items_v2 SET planned_date=NULL,start_time=NULL,updated_at=now()
     WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
-      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3)
+      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)
       AND start_time IS NOT NULL`,[uid,input.from,input.to]);
   await exec(`UPDATE task_items_v2 SET planned_date=NULL,updated_at=now()
     WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
-      AND planned_date BETWEEN $2 AND $3`,[uid,input.from,input.to]);
+      AND (planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)`,[uid,input.from,input.to]);
  }
  const plan=await createAssignmentPlan(uid,input);
  // Retire only legacy auto-generated prep reminders from the previous implementation.
@@ -650,7 +650,7 @@ const applied=[];
     [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason,location:p.location??null})]);
   }
  });
- res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message:applied.length?`${applied.length}개 할 일을 빈 시간에 배정했어요.`:'배정할 수 있는 빈 시간이 없어요.'});
+ res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message:applied.length?`${applied.length}개 할 일을 빈 시간에 배정했어요.${unplaced.length?` · ${unplaced.length}개 미배정: ${[...new Set(unplaced.map(x=>x.reason))].slice(0,2).join(', ')}`:''}`:`배정할 수 있는 빈 시간이 없어요.${unplaced.length?` 미배정 사유: ${[...new Set(unplaced.map(x=>x.reason))].slice(0,2).join(', ')}`:''}});
 });
 
 

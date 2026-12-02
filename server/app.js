@@ -47,6 +47,7 @@ import greenlampRoutes from './routes/greenlamp.js';
 import { publicRoutes as parentPublic, studentRoutes as parentStudent } from './routes/parent.js';
 import { planGate, replayRoutes, setReplayRoutes } from './lib/plans.js';
 import { clearBusy } from './routes/schedule.js';
+import { emit, subscribe } from './lib/live.js';
 import homeCameraRoutes from './routes/home-camera.js';
 import mockExamRoutes, { serveMockFile } from './routes/mock-exams.js';
 
@@ -153,6 +154,17 @@ export function createApp() {
 
   // Everything else requires a signed-in session and a CSRF token on writes.
   app.use('/api', requireAuth, csrfGuard, carryOverMiddleware);
+  // One authenticated event stream per device. Mutations broadcast to every open
+  // student/parent/kiosk screen so cached views refresh without slow polling.
+  app.get('/api/live', (req, res) => subscribe(req.session.userId, req, res));
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'GET') return next();
+    const userId = req.session?.userId;
+    if (userId) res.on('finish', () => {
+      if (res.statusCode < 400) emit(userId, { type: 'changed' });
+    });
+    next();
+  });
   // any save drops the kept timetable answers of that student (before and after it runs)
   app.use('/api', (req, res, next) => {
     const uid = req.session?.userId;
