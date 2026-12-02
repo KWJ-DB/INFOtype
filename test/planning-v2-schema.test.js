@@ -35,7 +35,7 @@ test('planning V2 has request-level idempotency for retried writes', () => {
 });
 
 test('planning V2 keeps recurring homework separate from recurring tasks', () => {
-  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\\.homework_rules_v2/i);
-  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\\.homework_rule_items_v2/i);
-  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\\.task_recurrence_rules_v2/i);
+  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\.homework_rules_v2/i);
+  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\.homework_rule_items_v2/i);
+  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\.task_recurrence_rules_v2/i);
 });
