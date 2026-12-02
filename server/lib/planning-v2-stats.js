@@ -37,7 +37,7 @@ export async function estimatePlanningDuration(userId, input) {
     minutes: clamp(round5(Number(row.median_minutes)), 5, 240),
     source: 'history',
     samples,
-    completionRatio: Number(row.completed ?? 0) / Math.max(1, Number(stats.completed ?? 0) + Number(row.interrupted ?? 0)),
+    completionRatio: Number(row.completed ?? 0) / Math.max(1, Number(row.completed ?? 0) + Number(row.interrupted ?? 0)),
     averageFocus: row.avg_focus == null ? null : Number(row.avg_focus),
     averageInterruptions: Number(row.avg_interruptions ?? 0),
   };
