@@ -546,8 +546,9 @@ async function createAssignmentPlan(uid,input){
   const startMinute=toMinutes(academy.start_time);
   const departureMinute=startMinute;
   const previousEnd=(busy[academy.date]??[])
-    .filter(x=>x.e<=departureMinute)
-    .reduce((latest,x)=>Math.max(latest,x.e),0);
+    .map(x=>toMinutes(x.end))
+    .filter(end=>end<=departureMinute)
+    .reduce((latest,end)=>Math.max(latest,end),0);
   const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),0,15);
   if(!plan)continue;
   preAcademyPlans.push({academyTitle:academy.title,academyDate:academy.date,...plan});
