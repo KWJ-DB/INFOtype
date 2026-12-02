@@ -32,7 +32,7 @@ export async function ensureRoutineTasks(/** @type {string} */ userId) {
     const academyDays = new Map();
     for (const link of academyLinks) {
       const days = academyDays.get(String(link.routine_id)) ?? new Set();
-      days.add(Number(link.weekday)); academyDays.set(String(link.routine_id), days);
+      days.add((Number(link.weekday) + 6) % 7); academyDays.set(String(link.routine_id), days);
     }
     const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
     // A book's homework day that passed with no range written was never homework: clear the empty slot
