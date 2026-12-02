@@ -322,3 +322,28 @@ Minimum conflict cases to test:
 - Added `planningFocusByHour`: summarizes recent completed-session focus ratings by KST hour.
 - These statistics may optimize flexible slots only. Fixed listening/vocabulary/매3비 slots and homework deadline windows remain hard constraints.
 - No historical study rows are rewritten; legacy study history remains available for audited mapping.
+
+
+## Learning assistant behavior and universal homework representation
+
+### One homework can contain many materials and many separate ranges
+- An assignment is the single obligation; its ordered items represent individual books, printouts, subjects, rounds or named subtasks.
+- Each item supports multiple independent `ranges[]` segments. A segment has a type (`pages`, `questions`, `rounds`, `custom`), optional from/to, unit, label, explicit values and metadata.
+- Examples: pages 12–20 plus 31–38; English questions 1–8 and 15–22; mock exam 3회; math 4단원 2·5·7번; worksheet sections A and C. Do not flatten disjoint ranges into a false continuous range.
+- A material link is optional for generic tasks but required before changing a book/printout's progress. A QR code resolves to the material first, then the matching homework item and academy occurrence.
+- Completion is tracked per segment and item, with assignment-level completion derived from all required items. Repeated scans and repeated completion submissions remain idempotent.
+- `no_homework` is an explicit decision, never inferred from a missing registration. Missing or ambiguous information stays in draft and asks only for the missing fact.
+
+### Planning is constraint-first, then adaptive
+- Hard constraints: academy-linked deadline window; cafe operating hours; fixed listening/vocabulary/매3비 slots; fixed user events; dependencies; already-started or completed work.
+- Soft optimization: earliest-first 50-minute tasks, focus-by-hour/subject, recent actual duration, completion/interruption patterns, task switching cost and remaining workload.
+- If no valid schedule exists, show the conflicting constraints and options; never silently violate a fixed slot or homework deadline.
+- Replan only affected future work after a new homework entry, academy change/cancellation, completed task, missed task, or changed availability. Preserve completed/history and manual overrides.
+- Estimates include sample count and confidence. Explicit user-entered duration always wins; sparse history falls back to a conservative default.
+
+### The assistant is proactive, not just a calendar
+- Daily overview: what is due, what must be done today, what can be moved, and why.
+- Now/next/upcoming guidance with a clear action, expected duration, material/range and deadline.
+- Notifications are event-driven (new homework, approaching deadline, schedule change, next task) and deduplicated; no noisy repeated reminders.
+- After a task is completed or delayed, update remaining workload and re-evaluate only the future schedule.
+- Kiosk mode stays a lightweight, isolated client. It must not download the full app's page bundles or trigger planner prefetch; camera, barcode, seat tracking and timer APIs remain separate from planner internals.
