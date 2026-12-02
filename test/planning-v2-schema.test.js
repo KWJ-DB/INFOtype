@@ -27,3 +27,8 @@ test('planning V2 models explicit homework states and immutable event history', 
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.planning_events_v2/i);
   assert.match(sql, /occurred_at timestamptz NOT NULL DEFAULT now\(\)/i);
 });
+
+test('planning V2 has request-level idempotency for retried writes', () => {
+  assert.match(sql, /planning_idempotency_v2/);
+  assert.match(sql, /PRIMARY KEY\(user_id, request_key\)/);
+});
