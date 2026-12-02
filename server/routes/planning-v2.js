@@ -167,9 +167,9 @@ router.post('/homework',async(req,res)=>{
 
 router.post('/homework-rules',async(req,res)=>{
  const b=parse(homeworkRuleSchema,req.body),uid=req.session.userId,id=uuid();
- if(b.academy_schedule_rule_id&&!(await one('SELECT id FROM schedule_rules_v2 WHERE id=$1 AND user_id=$2',[b.academy_schedule_rule_id,uid])))throw badRequest('연결할 학원 일정 규칙을 찾을 수 없어요.');
+ if(b.academy_schedule_rule_id){ const academyRule=await one('SELECT id FROM schedule_rules_v2 WHERE id=$1 AND user_id=$2',[b.academy_schedule_rule_id,uid]); if(!academyRule)throw badRequest('연결할 학원 일정 규칙을 찾을 수 없어요.'); }
  const materialIds=[...new Set(b.items.map(x=>x.material_id).filter(Boolean))];
- if(materialIds.length&&(await many('SELECT id FROM materials WHERE user_id=$1 AND id=ANY($2::uuid[])',[uid,materialIds])).length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.');
+ if(materialIds.length){ const ownedMaterials=await many('SELECT id FROM materials WHERE user_id=$1 AND id=ANY($2::uuid[])',[uid,materialIds]); if(ownedMaterials.length!==materialIds.length)throw badRequest('연결할 자료 중 찾을 수 없거나 접근할 수 없는 자료가 있어요.'); }
  const result=await tx(async client=>{
   const rule=(await client.query('INSERT INTO homework_rules_v2(id,user_id,title,weekdays,timezone,academy_schedule_rule_id,starts_on,ends_on,source,source_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
    [id,uid,b.title,b.weekdays,b.timezone,b.academy_schedule_rule_id,b.starts_on,b.ends_on,b.source,b.source_ref])).rows[0];
@@ -201,7 +201,7 @@ router.post('/schedule/occurrences',async(req,res)=>{
   metadata:z.record(z.string(),z.unknown()).default({})
  }).superRefine((v,ctx)=>{if(!v.all_day&&(!v.start_time||!v.end_time||v.end_time<=v.start_time))ctx.addIssue({code:'custom',path:['end_time'],message:'시간을 확인해 주세요.'});}),req.body);
  const uid=req.session.userId;
- if(b.rule_id&&!(await one('SELECT id FROM schedule_rules_v2 WHERE id=$1 AND user_id=$2',[b.rule_id,uid])))throw badRequest('연결할 일정 규칙을 찾을 수 없어요.');
+ if(b.rule_id){ const rule=await one('SELECT id FROM schedule_rules_v2 WHERE id=$1 AND user_id=$2',[b.rule_id,uid]); if(!rule)throw badRequest('연결할 일정 규칙을 찾을 수 없어요.'); }
  const row=await one('INSERT INTO schedule_occurrences_v2(id,user_id,rule_id,occurrence_key,title,category,local_date,start_time,end_time,all_day,location,color,source,source_ref,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT(user_id,occurrence_key) DO UPDATE SET occurrence_key=EXCLUDED.occurrence_key RETURNING *',
  [uuid(),uid,b.rule_id,b.occurrence_key,b.title,b.category,b.local_date,b.start_time,b.end_time,b.all_day,b.location,b.color,b.source,b.source_ref,JSON.stringify(b.metadata)]);
  res.status(201).json(row);
