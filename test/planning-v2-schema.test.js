@@ -10,6 +10,7 @@ const linksSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations'
 const rangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '122_homework_multi_ranges_v2.sql'), 'utf8');
 const recurringRangesSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '124_homework_rule_ranges.sql'), 'utf8');
 const kioskSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '121_kiosk_open_sittings.sql'), 'utf8');
+const taskHomeworkUniqueSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '126_task_homework_item_unique.sql'), 'utf8');
 const itemDurationSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '123_homework_item_duration_v2.sql'), 'utf8');
 const taskKindsSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '124_planning_task_kinds_v2.sql'), 'utf8');
 
@@ -86,4 +87,11 @@ test('homework duration and task classification are explicit and indexed', () =>
   assert.match(taskKindsSql, /task_items_v2[\s\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
   assert.match(taskKindsSql, /homework_items_v2[\s\S]*ADD COLUMN IF NOT EXISTS task_kind/i);
   assert.match(taskKindsSql, /task_items_v2_user_kind_status_idx/i);
+});
+
+
+test('one homework item cannot create duplicate task rows', () => {
+  assert.ok(taskHomeworkUniqueSql.includes('task_items_v2_homework_item_unique'));
+  assert.match(taskHomeworkUniqueSql, /UNIQUE INDEX/i);
+  assert.ok(taskHomeworkUniqueSql.includes('WHERE homework_item_id IS NOT NULL'));
 });
