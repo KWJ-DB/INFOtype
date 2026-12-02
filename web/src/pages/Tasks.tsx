@@ -162,7 +162,6 @@ export default function Tasks() {
 
 type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; books?: { id: string; title: string }[]; book_minutes?: Record<string, number>; start_time?: string | null; start_times?: Record<string, string>; day_minutes?: Record<string, number>; items?: RItem[]; vocab_book_id?: string | null; after_routine_ids?: string[] };
 type RItem = { id: string; title: string; minutes: number; after?: string | null; pos?: 'first' | 'last' | null };
-const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 반복 숙제: the same homework on fixed weekdays. Each day's task is made a week ahead and placed into that day's free time. */
 function RoutinesDialog({ onClose }: { onClose: () => void }) {
