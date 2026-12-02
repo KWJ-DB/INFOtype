@@ -289,7 +289,7 @@ export default function Kiosk() {
   const [reportSeen, setReportSeenState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-report') || ''; } catch { return ''; } });
   const setReportSeen = (d: string) => { setReportSeenState(d); try { localStorage.setItem('infotype.kiosk-report', d); } catch { /* storage off */ } };
   const showReport = supplyTime && reportSeen !== date;
-  const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && ((supplies.data?.next.length ?? 0) + (supplies.data?.studyPrep?.length ?? supplies.data?.square?.length ?? 0)) > 0;
+  const showSupplies = supplyTime && !showReport && supplyAsked !== date && Date.now() > supplyLater && ((supplies.data?.next.length ?? 0) + ((supplies.data?.studyPrep?.length || supplies.data?.square?.length) ?? 0)) > 0;
   // 학원 that ended today without its homework entered: asked here at the 독서실, with steppers (no keyboard)
   type HwDue = { material_id: string; title: string; academy: string; prompt_key: string; from: number; total: number | null; unit: string };
   const hwDue = useQuery({ queryKey: ['kiosk-homework-due'], queryFn: () => get<HwDue[]>('/api/kiosk/homework-due'), refetchInterval: 30_000, staleTime: 10_000 });
