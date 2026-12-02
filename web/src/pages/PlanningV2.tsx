@@ -9,11 +9,14 @@ type V2Item = { id: string; title: string; task_kind: string; duration_minutes: 
 type V2Task = { id: string; title: string; task_kind: string; status: string; planned_date: string|null; start_time: string|null; duration_minutes: number; origin: string };
 type V2Homework = { id: string; title: string; status: string; due_on: string|null; items: V2Item[] };
 type V2Occurrence = { id: string; title: string; category: string; local_date: string; start_time: string|null; end_time: string|null; all_day: boolean; status: string };
-type Overview = { from: string; to: string; tasks: V2Task[]; homework: V2Homework[]; occurrences: V2Occurrence[] };
+type LegacyBlock = { id: string; title: string; kind: string; category?: string; start: number|null; end: number|null; cancelled?: boolean; period?: number|null };
+type LegacyDay = { date: string; blocks: LegacyBlock[]; allDay?: { title: string; kind?: string; category?: string }[] };
+type Overview = { from: string; to: string; tasks: V2Task[]; homework: V2Homework[]; occurrences: V2Occurrence[]; legacyDays?: LegacyDay[] };
 type Placement = { taskId: string; date: string; start: string; end: string; title: string; reason: string };
 type Assignment = { placements: Placement[]; unplaced: { taskId: string; reason: string }[] };
 
 type DraftItem = { title: string; task_kind: string; duration: string; rangesText: string };
+const hm = (minutes: number) => `${String(Math.floor((minutes % 1440) / 60)).padStart(2,'0')}:${String(minutes % 60).padStart(2,'0')}`;
 const blankItem = (): DraftItem => ({ title: '', task_kind: 'normal', duration: '50', rangesText: '' });
 
 function parseRanges(text: string): V2Range[] {
@@ -46,7 +49,7 @@ export default function PlanningV2() {
   const from = addDays(today, offset), to = addDays(from, 6);
   const queryKey = ['planning-v2', from, to];
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey, queryFn: async () => { await post('/api/planning-v2/schedule/expand', { from, to }); return get<Overview>('/api/planning-v2/overview' + qs({ from, to })); },
+    queryKey, queryFn: async () => { await post('/api/planning-v2/schedule/expand', { from, to }); const [overview, legacy] = await Promise.all([get<Overview>('/api/planning-v2/overview' + qs({ from, to })), get<{ days: LegacyDay[] }>('/api/schedule/week' + qs({ from, days: 7, external: 0 }))]); return { ...overview, legacyDays: legacy.days ?? [] }; },
     staleTime: 30_000, gcTime: 5 * 60_000, refetchOnWindowFocus: false,
   });
   const [taskTitle, setTaskTitle] = useState('');
@@ -64,6 +67,17 @@ export default function PlanningV2() {
   const academies = useMemo(() => (data?.occurrences ?? []).filter(x => x.category === 'academy' && x.status !== 'cancelled'), [data]);
   const sortedTasks = useMemo(() => [...(data?.tasks ?? [])].sort((a,b) => (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999') || (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99')), [data]);
   const activeHomework = useMemo(() => data?.homework ?? [], [data]);
+  const scheduleEvents = useMemo(() => {
+    const current = data?.occurrences ?? [];
+    const keys = new Set(current.map(x => [x.local_date, x.title, (x.start_time ?? '').slice(0,5)].join('|')));
+    const legacy = (data?.legacyDays ?? []).flatMap(day => day.blocks
+      .filter(block => !block.cancelled && block.start != null && block.end != null && block.kind !== 'task')
+      .map(block => ({ id: block.id + ':' + day.date, title: block.title, category: block.kind === 'lesson' ? 'school' : block.category === '학원' || block.kind === 'recurring' ? 'academy' : 'other',
+        local_date: day.date, start_time: hm(block.start!), end_time: hm(block.end!), all_day: false, status: 'scheduled' })))
+      .filter(x => !keys.has([x.local_date, x.title, x.start_time].join('|')));
+    return [...current.filter(x => x.status !== 'cancelled'), ...legacy]
+      .sort((a,b) => a.local_date.localeCompare(b.local_date) || (a.start_time ?? '').localeCompare(b.start_time ?? ''));
+  }, [data]);
 
   async function refresh() { await refetch(); }
   async function autoAssignNewWork() {
@@ -236,7 +250,7 @@ export default function PlanningV2() {
 
           <section className="planning-v2-column planning-v2-schedule">
             <div className="planning-v2-section-head"><div><h2>시간표</h2><span>학원·학교·개인 일정</span></div></div>
-            {data?.occurrences.length ? data.occurrences.map(event=><article className="planning-v2-event" key={event.id}>
+            {scheduleEvents.length ? scheduleEvents.map(event=><article className="planning-v2-event" key={event.id}>
               <time>{event.local_date} {event.all_day?'종일':(event.start_time??'').slice(0,5)}</time><strong>{event.title}</strong><small>{event.category==='academy'?'학원':event.category==='school'?'학교':'일정'}</small>
             </article>) : <p className="planning-v2-empty">등록된 일정이 없어. 시간표에서 학원·학교 일정을 먼저 연결해 줘.</p>}
           </section>
