@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { post } from '../lib/api';
 
 /** 집중도: asked when a task (or a book's sitting) ends, to find the hours focus goes best. */
@@ -10,22 +10,40 @@ export function askFocus(info: FocusInfo) {
 
 const LEVELS: [number, string][] = [[1, '안 됨'], [2, '조금'], [3, '보통'], [4, '잘 됨'], [5, '아주 잘 됨']];
 
+const focusKey = (info: FocusInfo) => `infotype.focus-asked:${info.taskId || 'session'}:${info.startedAt || info.title.trim()}`;
+
 export function FocusAskHost() {
   const [q, setQ] = useState<FocusInfo | null>(null);
+  const seen = useRef<Set<string>>(new Set());
+  const activeKey = useRef<string | null>(null);
   useEffect(() => {
-    const on = (e: Event) => setQ((e as CustomEvent<FocusInfo>).detail);
+    const on = (e: Event) => {
+      const info = (e as CustomEvent<FocusInfo>).detail;
+      const key = focusKey(info);
+      try { if (localStorage.getItem(key) === '1') return; } catch { /* storage off */ }
+      if (seen.current.has(key) || activeKey.current === key) return;
+      seen.current.add(key);
+      activeKey.current = key;
+      setQ(info);
+    };
     window.addEventListener('infotype:focus-ask', on);
     return () => window.removeEventListener('infotype:focus-ask', on);
   }, []);
   useEffect(() => {
     if (!q) return;
-    const t = setTimeout(() => setQ(null), 90_000);
+    const t = setTimeout(finish, 90_000);
     return () => clearTimeout(t);
   }, [q]);
   if (!q) return null;
+  const finish = () => {
+    const key = activeKey.current;
+    if (key) { try { localStorage.setItem(key, '1'); } catch { /* storage off */ } }
+    activeKey.current = null;
+    setQ(null);
+  };
   const answer = (rating: number) => {
     const body = { task_id: q.taskId ?? null, title: q.title.slice(0, 200), started_at: q.startedAt ?? null, minutes: q.minutes ? Math.max(1, Math.min(600, Math.round(q.minutes))) : null, rating };
-    setQ(null);
+    finish();
     void post('/api/focus', body).catch(() => undefined);
   };
   return (
@@ -41,7 +59,7 @@ export function FocusAskHost() {
             </button>
           ))}
         </div>
-        <div className="kio-pop__go"><button type="button" className="kio-pop__btn is-quiet" onClick={() => setQ(null)}>건너뛰기</button></div>
+        <div className="kio-pop__go"><button type="button" className="kio-pop__btn is-quiet" onClick={finish}>건너뛰기</button></div>
       </div>
     </div>
   );
