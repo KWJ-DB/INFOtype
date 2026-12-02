@@ -92,7 +92,7 @@ const ruleSchema=z.object({
 router.post('/schedule/expand',async(req,res)=>{
  const input=parse(z.object({from:zDate,to:zDate}),req.body);
  if(input.to<input.from)throw badRequest('조회 종료일을 확인해 주세요.');
- if((new Date(input.to+'T00:00:00Z')-new Date(input.from+'T00:00:00Z'))/86400000>92)throw badRequest('반복 일정은 한 번에 93일까지만 펼칠 수 있어요.');
+ if((Date.parse(input.to+'T00:00:00Z')-Date.parse(input.from+'T00:00:00Z'))/86400000>92)throw badRequest('반복 일정은 한 번에 93일까지만 펼칠 수 있어요.');
  const uid=req.session.userId;
  const result=await one(`WITH days AS (
    SELECT generate_series($2::date,$3::date,interval '1 day')::date AS local_date
