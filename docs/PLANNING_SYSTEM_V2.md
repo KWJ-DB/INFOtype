@@ -216,3 +216,21 @@
 - 시간표 변경 시 이미 만들어진 숙제의 적용 범위
 
 위 정책은 기존 사용 흐름과 사용자가 확정한 요구사항을 기준으로 정하며, 구현 전에 결정 로그에 기록한다.
+
+
+## Implementation progress (2026-12-02)
+
+### Added in the isolated V2 branch
+- Additive migration `118_planning_v2_core.sql`: schedule rules/occurrences/exceptions, homework assignments/items, task items/dependencies, entity links, event history, and idempotent generation runs.
+- Authenticated API namespace `/api/planning-v2`:
+  - `GET /overview?from=YYYY-MM-DD&to=YYYY-MM-DD` — read-only snapshot; no recurrence generation side effects.
+  - `POST /tasks` and `PATCH /tasks/:id/status` — create task and append status history.
+  - `POST /homework` — create assignment and its ordered page/question/round items in one transaction.
+  - `POST /schedule/rules` and `POST /schedule/occurrences` — create recurrence rule and idempotent dated occurrence.
+- Integration tests cover create/read flows, multi-range homework items, duplicate occurrence keys, user isolation, and invalid time ranges.
+
+### Not yet done
+- No production database migration has been applied.
+- No legacy data backfill or frontend cutover has occurred.
+- The API is a foundation, not yet the replacement for existing Planner/Schedule/Tasks screens.
+- Automated server test/typecheck execution is still required before merging; a successful Netlify preview status alone does not prove those checks passed.
