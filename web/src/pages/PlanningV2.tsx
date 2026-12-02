@@ -104,7 +104,7 @@ export default function PlanningV2() {
     if (!academy) { setMessage('학원 수업을 먼저 선택해 줘.'); return; }
     setSaving(true);
     try {
-      await post('/api/planning-v2/homework', { title: academy.title + ' · 숙제없음', status: 'no_homework', academy_occurrence_id: academy.id, assigned_on: today, due_on: addDays(academy.local_date, -1), items: [] });
+      await post('/api/planning-v2/homework', { title: academy.title + ' · 숙제없음', status: 'no_homework', academy_occurrence_id: academy.id, assigned_on: today, due_on: null, items: [] });
       await refresh(); setMessage('숙제없음으로 기록했어.');
     } catch (err) { setMessage(err instanceof Error ? err.message : '기록하지 못했어.'); }
     finally { setSaving(false); }
