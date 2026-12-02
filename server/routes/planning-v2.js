@@ -1,6 +1,6 @@
 // @ts-check
 import { Router } from 'express';
-import { many, one, tx } from '../db/pool.js';
+import { exec, many, one, tx } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
