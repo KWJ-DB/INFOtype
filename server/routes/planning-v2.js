@@ -6,7 +6,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
 import { assignPlanningTasks } from '../lib/planning-v2-scheduler.js';
-import { planningFocusByHour } from '../lib/planning-v2-stats.js';
+import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats } from '../lib/planning-v2-stats.js';
 import { busyForRange } from './schedule.js';
 
 const router = Router();
@@ -434,7 +434,7 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
- const [taskRows,occurrenceRows,plannedRows,focusStats]=await Promise.all([
+ const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
