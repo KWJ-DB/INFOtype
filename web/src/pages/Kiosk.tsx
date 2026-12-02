@@ -589,7 +589,7 @@ export default function Kiosk() {
         if (moving()) movedAt = Date.now();
         // (only while a face was seen in the last three minutes: the seat keeping itself alive on its own, a flicker of
         // light in an empty seat, never holds it)
-        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 45_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
+        if (!seen && me && Date.now() - movedAt < 20_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 10_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
         if (seen) {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
@@ -598,7 +598,7 @@ export default function Kiosk() {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
-            // Three consecutive, close matches are required every time, not just when first sitting down.
+            // Four consecutive, close matches are required every time, not just when first sitting down.
             const clear = Boolean(sc && sc.nearest <= 0.34 && sc.near5 <= 0.40);
             if (d && clear) {
               otherN = 0;
