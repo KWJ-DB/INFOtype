@@ -215,13 +215,13 @@ export default function Parent({ token }: { token: string }) {
         {day.date === v.today && Boolean(v.unassignedTasks?.length) && (
           <section className="pv-card pv-unassigned">
             <h2><ListChecks /> 미배정 과제</h2>
-            <p className="pv-none">아직 시간표에 배정되지 않았어요. 완료한 것으로 처리하지 않고 미배정 상태로 표시해요.</p>
+            <p className="pv-none">아직 시간표에 배정되지 않았어요.</p>
             <ul>{v.unassignedTasks!.map((task) => <li key={task.id}><strong>{task.title}</strong><small>{task.minutes}분 · 미배정</small></li>)}</ul>
           </section>
         )}
       {day.date <= v.today && (
           <section className="pv-stats">
-            <div><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
+            <div><b>{day.done}<small>/{day.tasks.length}</small></b></div>
             <div className={day.missed ? 'is-x' : ''}><b>{day.missed}</b><span>안 함</span></div>
             <div><b><Dur m={day.studied + liveMinutes} /></b><span>공부</span></div>
           </section>
@@ -393,7 +393,6 @@ function Agenda({ day, today }: { day: Day; today: string }) {
   );
 }
 
-const TSTAT: Record<Row['status'], string> = { done: '완료', missed: '미완료', late: '늦게 완료', open: '예정' };
 /** The day's tasks, one per line, with whether each was done at its time. */
 function TaskList({ day, today }: { day: Day; today: string }) {
   const nowM = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
@@ -406,13 +405,13 @@ function TaskList({ day, today }: { day: Day; today: string }) {
         <ul className="pv-tl">
           {list.map((t, i) => {
             const now = day.date === today && t.status === 'open' && t.start && m(t.start) <= nowM && nowM < m(t.end);
-            const label = now ? '지금' : TSTAT[t.status];
+            const label = now ? '지금' : '';
             const sub = (t.status === 'missed' || t.status === 'late') && t.note ? `사유 · ${t.note}` : t.status !== 'open' && t.start ? `그 시간 공부 ${t.studied ?? 0}분` : '';
             return (
               <li key={i} className={`is-${now ? 'now' : t.status}`}>
                 <span className="pv-tl__time num">{t.start ?? '—'}{t.end ? <small>{t.end}</small> : null}</span>
                 <span className="pv-tl__what"><b>{t.title}</b>{sub && <small>{sub}</small>}</span>
-                <span className="pv-tl__s" title={label} aria-label={label}><i className="pv-dot">{t.status === 'done' ? <Check size={16} strokeWidth={3} /> : t.status === 'missed' || t.status === 'late' ? <X size={16} strokeWidth={3} /> : null}</i><small>{label}</small></span>
+                <span className="pv-tl__s" title={label || undefined} aria-label={label || undefined}><i className="pv-dot">{t.status === 'done' ? <Check size={16} strokeWidth={3} /> : t.status === 'missed' || t.status === 'late' ? <X size={16} strokeWidth={3} /> : null}</i></span>
               </li>
             );
           })}
