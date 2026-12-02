@@ -142,8 +142,8 @@ router.post('/homework',async(req,res)=>{
   const h=(await c.query('INSERT INTO homework_assignments_v2(id,user_id,title,subject,status,material_id,assigned_on,due_on,source,source_ref,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *',
    [id,uid,b.title,b.subject,b.status,b.material_id,b.assigned_on,b.due_on,b.source,b.source_ref,b.notes])).rows[0];
   const items=[];
-  for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,title,item_order,range_kind,range_from,range_to,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
-   [uuid(),uid,id,x.title,i,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.target)])).rows[0]);}
+  for(let i=0;i<b.items.length;i++){const x=b.items[i];items.push((await c.query('INSERT INTO homework_items_v2(id,user_id,assignment_id,material_id,title,item_order,range_kind,range_from,range_to,target) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+   [uuid(),uid,id,x.material_id,x.title,i,x.range_kind,x.range_from,x.range_to,JSON.stringify(x.target)])).rows[0]);}
   await c.query("INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload,idempotency_key) VALUES($1,$2,'homework',$3,'created',$4,$5)",
    [uuid(),uid,id,JSON.stringify({status:b.status,itemCount:items.length}),'homework-created:'+id]);
   if(key)await c.query('INSERT INTO planning_idempotency_v2(user_id,request_key,entity_type,entity_id) VALUES($1,$2,$3,$4)',[uid,key,'homework',id]);
