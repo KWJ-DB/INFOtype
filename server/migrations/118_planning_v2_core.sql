@@ -198,3 +198,38 @@ CREATE TABLE IF NOT EXISTS public.planning_idempotency_v2 (
 );
 CREATE INDEX IF NOT EXISTS planning_idempotency_v2_entity_idx
   ON public.planning_idempotency_v2(user_id, entity_type, entity_id);
+
+
+-- New V2 study-session facts power duration estimates and focus statistics.
+-- Legacy study history remains untouched and can be mapped/read separately during cutover.
+CREATE TABLE IF NOT EXISTS public.study_sessions_v2 (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  task_id uuid REFERENCES public.task_items_v2(id) ON DELETE SET NULL,
+  homework_item_id uuid REFERENCES public.homework_items_v2(id) ON DELETE SET NULL,
+  subject text NOT NULL DEFAULT '',
+  task_kind text NOT NULL DEFAULT 'normal',
+  planned_minutes integer CHECK (planned_minutes IS NULL OR planned_minutes BETWEEN 1 AND 1440),
+  actual_minutes integer CHECK (actual_minutes IS NULL OR actual_minutes BETWEEN 1 AND 1440),
+  started_at timestamptz NOT NULL,
+  ended_at timestamptz,
+  outcome text NOT NULL DEFAULT 'in_progress'
+    CHECK (outcome IN ('in_progress','completed','interrupted','cancelled')),
+  focus_rating smallint CHECK (focus_rating IS NULL OR focus_rating BETWEEN 1 AND 5),
+  interruption_count integer NOT NULL DEFAULT 0 CHECK (interruption_count >= 0),
+  source text NOT NULL DEFAULT 'manual',
+  source_ref text,
+  idempotency_key text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (ended_at IS NULL OR ended_at >= started_at),
+  CHECK (outcome <> 'completed' OR (ended_at IS NOT NULL AND actual_minutes IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS study_sessions_v2_idempotency_idx
+  ON public.study_sessions_v2(user_id, idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS study_sessions_v2_user_subject_history_idx
+  ON public.study_sessions_v2(user_id, subject, task_kind, ended_at DESC)
+  WHERE outcome = 'completed';
+CREATE INDEX IF NOT EXISTS study_sessions_v2_user_task_idx
+  ON public.study_sessions_v2(user_id, task_id, started_at DESC);
