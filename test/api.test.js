@@ -1489,11 +1489,12 @@ test('반복 숙제: no weekday input derives homework date from the linked acad
   const weekday = new Date(academyDate + 'T12:00:00Z').getUTCDay();
   const ev = (await c.post('/api/recurring-events', { title: '영어학원', category: '학원', weekday, start_time: '18:00', end_time: '20:00' })).data;
   const classDate = Array.from({ length: 8 }, (_, i) => addDays(today, i)).find((d) => new Date(d + 'T12:00:00Z').getUTCDay() === ev.weekday);
+  assert.equal(ev.weekday, weekday, JSON.stringify({ today, academyDate, weekday, ev }));
   const routine = (await c.post('/api/tasks/routines', { title: '영어 숙제', weekdays: [], duration_minutes: 30 })).data;
   assert.equal(routine.made, 0);
   assert.equal((await c.put('/api/materials/academy-links/' + ev.id, { routine_id: routine.id })).status, 200);
   const tasks = (await c.get('/api/tasks?from=' + today + '&to=' + addDays(today, 13))).data.filter((t) => t.routine_id === routine.id);
-  assert.deepEqual(tasks.map((t) => String(t.deadline).slice(0, 10)), [addDays(classDate, -1)]);
+  assert.deepEqual(tasks.map((t) => String(t.deadline).slice(0, 10)), [addDays(classDate, -1)], JSON.stringify({ today, academyDate, weekday, evWeekday: ev.weekday, classDate, tasks }));
 });
 test('반복 숙제: weekdays are optional for academy-linked routines and legacy weekdays still work', async () => {
   const c = new Client(base);
