@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const migrationPath = path.join(process.cwd(), 'server', 'migrations', '118_planning_v2_core.sql');
-const sql = fs.readFileSync(migrationPath, 'utf8');
+const sql = fs.readFileSync(migrationPath, 'utf8');\nconst recurrenceSql = fs.readFileSync(path.join(process.cwd(), 'server', 'migrations', '119_homework_task_recurrence_v2.sql'), 'utf8');
 
 test('planning V2 migration is additive and never destroys legacy data', () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.schedule_rules_v2/i);
@@ -31,4 +31,10 @@ test('planning V2 models explicit homework states and immutable event history', 
 test('planning V2 has request-level idempotency for retried writes', () => {
   assert.match(sql, /planning_idempotency_v2/);
   assert.match(sql, /PRIMARY KEY\(user_id, request_key\)/);
+});
+
+test('planning V2 keeps recurring homework separate from recurring tasks', () => {
+  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\\.homework_rules_v2/i);
+  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\\.homework_rule_items_v2/i);
+  assert.match(recurrenceSql, /CREATE TABLE IF NOT EXISTS public\\.task_recurrence_rules_v2/i);
 });
