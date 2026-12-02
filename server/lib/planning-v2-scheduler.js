@@ -56,10 +56,10 @@ export function greenLampEntryPlan(date, academyEnd, travelMinutes = 15) {
 }
 /**
  * Decide whether a usable break before an academy is long enough for Green Square.
- * The 15-minute travel buffer is reserved first; only a remaining break strictly
- * longer than 15 minutes is used for study. Exactly 15 minutes means leave now.
+ * A break strictly longer than 15 minutes is used for Green Square; exactly
+ * 15 minutes or less means leave for the academy immediately.
  */
-export function academyBeforeClassPlan(date, academyStart, previousBusyEnd, travelMinutes = 15, squareThresholdMinutes = 15) {
+export function academyBeforeClassPlan(date, academyStart, previousBusyEnd, travelMinutes = 0, squareThresholdMinutes = 15) {
   if (!date || !academyStart) return null;
   const start = minutes(String(academyStart).slice(0, 5));
   if (!Number.isFinite(start)) return null;
