@@ -3094,15 +3094,17 @@ test('반복 숙제: the student sets its times in detail (length, start time, p
 test('반복 숙제: homeworks by name (not books) inside one 학원 homework, each with its own time', async () => {
   const c = new Client(base);
   await c.login();
-  const r = (await c.post('/api/tasks/routines', { title: '손샘', weekdays: [0, 1, 2, 3, 4, 5, 6], duration_minutes: 40 })).data;
+  const today = todayKST();
+  const targetDay = addDays(today, 1);
+  const weekday = new Date(`${targetDay}T12:00:00+09:00`).getUTCDay();
+  const r = (await c.post('/api/tasks/routines', { title: '손샘', weekdays: [weekday], duration_minutes: 40 })).data;
   assert.equal((await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'a1b2', title: '오답노트', minutes: 30 }, { id: 'c3d4', title: '프린트', minutes: 70 }] })).status, 200);
   let tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed);
-  const today = todayKST();
-  const day = tasks.filter((t) => t.due_date === today);
+  const day = tasks.filter((t) => t.due_date === targetDay);
   assert.deepEqual(day.map((t) => [t.title, t.duration_minutes]).sort(), [['손샘 · 오답노트', 30], ['손샘 · 프린트', 70]]);
   // rename one, drop the other
   await c.patch(`/api/tasks/routines/${r.id}`, { items: [{ id: 'a1b2', title: '오답노트 2회', minutes: 45 }] });
-  tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date === today);
+  tasks = (await c.get('/api/tasks')).data.filter((t) => t.routine_id === r.id && !t.completed && t.due_date === targetDay);
   assert.deepEqual(tasks.map((t) => [t.title, t.duration_minutes]), [['손샘 · 오답노트 2회', 45]]);
   assert.equal((await c.get('/api/tasks/routines')).data.find((x) => x.id === r.id).items.length, 1);
 });
