@@ -438,11 +438,15 @@ async function createAssignmentPlan(uid,input){
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
+               COALESCE(NULLIF(h.subject,''),NULLIF(a.subject,''),'') AS subject,
+               a.deadline::date::text AS exam_deadline,
                o.local_date::text AS academy_date
           FROM task_items_v2 t
           LEFT JOIN homework_items_v2 hi ON hi.id=t.homework_item_id AND hi.user_id=t.user_id
           LEFT JOIN homework_assignments_v2 h ON h.id=hi.assignment_id AND h.user_id=t.user_id
           LEFT JOIN schedule_occurrences_v2 o ON o.id=h.academy_occurrence_id AND o.user_id=h.user_id
+          LEFT JOIN tasks legacy_task ON legacy_task.id=t.id AND legacy_task.user_id=t.user_id
+          LEFT JOIN assessments a ON a.id=legacy_task.assessment_id AND a.user_id=legacy_task.user_id
          WHERE t.user_id=$1 AND t.status IN ('todo','in_progress')
            AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR t.deadline::date BETWEEN $2 AND $3)
          ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,t.created_at`,
@@ -455,7 +459,11 @@ async function createAssignmentPlan(uid,input){
           FROM task_items_v2
          WHERE user_id=$1 AND status IN ('todo','in_progress') AND planned_date BETWEEN $2 AND $3
            AND (start_time IS NOT NULL OR all_day=true)`,[uid,input.from,input.to]),
-  planningFocusByHour(uid)
+  planningFocusByHour(uid),
+  planningDailyStudyStats(uid,input.from,input.to),
+  many(`SELECT subject,min(deadline)::date::text AS exam_date FROM assessments
+    WHERE user_id=$1 AND status<>'submitted' AND deadline BETWEEN $2::date AND $3::date
+    GROUP BY subject`,[uid,input.from,addDays(input.to,90)])
  ]);
  const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
  const addBusy=(/** @type {string} */ date,/** @type {string} */ start,/** @type {string} */ end,/** @type {string} */ title)=>{
@@ -472,18 +480,36 @@ async function createAssignmentPlan(uid,input){
   const hh=String(Math.floor(end/60)).padStart(2,'0'),mm=String(end%60).padStart(2,'0');
   addBusy(row.date,row.start_time.slice(0,5),hh+':'+mm,row.title);
  }
- const tasks=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({
-  id:row.id,title:row.title,kind:row.task_kind,homework:Boolean(row.input_date),
-  inputDate:row.input_date??undefined,academyDate:row.academy_date??undefined,
-  availableFrom:row.planned_date??input.from,dueDate:row.homework_due_date??row.task_due_date??input.to,
-  durationMinutes:Number(row.duration_minutes)||30,priority:row.priority==='high'?3:row.priority==='low'?1:2,
-  manualDate:row.planned_date??undefined
- }));
+ const estimatePairs=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
+ const estimates=await planningTaskEstimates(uid,estimatePairs);
+ const examBySubject=new Map(subjectExams.filter(x=>x.subject).map(x=>[String(x.subject),String(x.exam_date).slice(0,10)]));
+ const planningToday=todayKST();
+ const dayDistance=(date)=>Math.max(0,Math.ceil((Date.parse(date+'T00:00:00Z')-Date.parse(planningToday+'T00:00:00Z'))/86400000));
+ const tasks=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>{
+  const subject=String(row.subject??'');
+  const examDate=row.exam_deadline?String(row.exam_deadline).slice(0,10):(examBySubject.get(subject)??'');
+  const daysToExam=examDate?dayDistance(examDate):null;
+  const estimate=estimates[subject+'|'+String(row.task_kind??'normal')];
+  const storedMinutes=Number(row.duration_minutes)||30;
+  return {
+   id:row.id,title:row.title,kind:row.task_kind,subject,homework:Boolean(row.input_date),
+   inputDate:row.input_date??undefined,academyDate:row.academy_date??undefined,
+   availableFrom:row.planned_date??input.from,dueDate:row.homework_due_date??row.task_due_date??input.to,
+   durationMinutes:storedMinutes===30&&estimate?.minutes?estimate.minutes:storedMinutes,
+   priority:row.priority==='high'?3:row.priority==='low'?1:2,
+   subjectPriority:daysToExam==null?0:Math.max(0,60-daysToExam),
+   urgencyScore:daysToExam==null?0:Math.max(0,(row.exam_deadline?120:80)-daysToExam*2),
+   manualDate:row.planned_date??undefined
+  };
+ });
  /** @type {Record<number,number>} */
  const focusByHour={};
  for(const [hour,stat] of Object.entries(focusStats))focusByHour[Number(hour)]=Number(stat.score);
+ const studyMinutesByDate={...(dailyStats.studyMinutesByDate??{})};
+ for(const row of plannedRows){if(row.date)studyMinutesByDate[row.date]=(studyMinutesByDate[row.date]??0)+Number(row.duration_minutes||30);}
  const result=assignPlanningTasks(tasks,{
   from:input.from,to:input.to,busy,focusByHour,
+  dailyMaxMinutes:dailyStats.dailyMaxMinutes,studyMinutesByDate,
   now:{date:kstDate(new Date()),time:kstTime(new Date())},
   allowBreakContinuation:input.allow_break_continuation,
   ...(input.periods.length?{periods:input.periods}:{}),
