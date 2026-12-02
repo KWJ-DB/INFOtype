@@ -83,7 +83,7 @@ test('Planning V2 endpoints create and read isolated tasks, homework ranges and 
   assert.equal(overview.data.tasks.length, 1);
   assert.equal(overview.data.homework.length, 1);
   assert.equal(overview.data.homework[0].items.length, 2);
-  assert.equal(overview.data.occurrences.length, 1);
+  assert.equal(overview.data.occurrences.length, 2);
   assert.equal(overview.data.homeworkRules.length, 1);
   assert.equal(overview.data.taskRecurrenceRules.length, 1);
 });
