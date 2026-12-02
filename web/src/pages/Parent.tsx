@@ -20,6 +20,7 @@ type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'n
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
 type View = {
   name: string; today: string; days: Day[]; viewer: string; key: string; approver: boolean; claimed: boolean; requests: Req[];
+  activeStudy?: { subject: string; title: string; startedAt: string; until: string | null } | null;
   upcoming: Upcoming[]; routines: { title: string; weekdays: number[]; minutes: number }[];
   recurring: { title: string; category: string; weekday: number; start: string; end: string }[];
   vocab: { title: string; total: number; mastered: number; learning: number }[];
@@ -56,7 +57,7 @@ export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchInterval: 20_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
+  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchInterval: 5_000, refetchOnWindowFocus: true, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
   // 자리 is asked for every few seconds while its tab is open (the rest of the page every 20 seconds)
@@ -194,7 +195,8 @@ export default function Parent({ token }: { token: string }) {
         </nav>}
 
       {tab === 'day' && <>
-        {day.date <= v.today && (
+        {day.date === v.today && v.activeStudy && <ActiveStudy study={v.activeStudy} />}
+      {day.date <= v.today && (
           <section className="pv-stats">
             <div><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
             <div className={day.missed ? 'is-x' : ''}><b>{day.missed}</b><span>안 함</span></div>
@@ -317,6 +319,14 @@ export default function Parent({ token }: { token: string }) {
 }
 
 
+
+function ActiveStudy({ study }: { study: NonNullable<View["activeStudy"]> }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
+  const elapsed = Math.max(0, Math.floor((now - new Date(study.startedAt).getTime()) / 60_000));
+  const started = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" }).format(new Date(study.startedAt));
+  return <section className="pv-card pv-active-study"><h2><BookOpen /> 지금 공부 중</h2><b>{study.title || study.subject || "학습"}</b><strong className="num">{Math.floor(elapsed / 60)}시간 {elapsed % 60}분</strong><small>시작 {started}</small></section>;
+}
 
 function Dur({ m }: { m: number }) {
   if (m < 60) return <>{m}<small>분</small></>;
