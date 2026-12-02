@@ -34,6 +34,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/schedule', label: '시간표', icon: <CalendarRange /> },
         { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
         { to: '/planner', label: '플래너', icon: <NotebookPen /> },
+        { to: '/planning-v2', label: '통합 계획', icon: <CalendarRange /> },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },
