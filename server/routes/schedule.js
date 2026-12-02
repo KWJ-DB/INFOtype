@@ -332,7 +332,7 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
     many(`SELECT id,title,due_date,start_time,duration_minutes,completed,priority,category,all_day,material_id,vocab_book_id,material_range,material_page_from,material_page_to
       FROM tasks WHERE user_id=$1 AND due_date BETWEEN $2 AND $3 AND NOT dropped
     UNION ALL
-    SELECT id,title,planned_date AS due_date,start_time,duration_minutes,(status='completed') AS completed,priority,task_kind AS category,all_day,
+    SELECT id,title,planned_date AS due_date,start_time::text AS start_time,duration_minutes,(status='completed') AS completed,priority,task_kind AS category,all_day,
       NULL::uuid AS material_id,NULL::uuid AS vocab_book_id,''::text AS material_range,NULL::integer AS material_page_from,NULL::integer AS material_page_to
       FROM task_items_v2 WHERE user_id=$1 AND origin<>'legacy' AND planned_date BETWEEN $2 AND $3 AND status NOT IN ('cancelled','skipped')
     ORDER BY start_time NULLS LAST`, [userId, from, to]),
