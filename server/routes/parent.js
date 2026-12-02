@@ -216,7 +216,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
   out.forEach((day, i) => { /** @type {any} */ (day).managed = mgs[i]; });
   const [assess, routines, recurring, vocab] = await Promise.all([
     many(`SELECT kind, title, subject, deadline::text AS deadline, status FROM assessments WHERE user_id=$1 AND deadline BETWEEN $2 AND $3 ORDER BY deadline`, [userId, today, addDays(today, 60)]),
-    many(`SELECT title, weekdays, duration_minutes FROM task_routines WHERE user_id=$1 ORDER BY created_at`, [userId]),
+    many(`SELECT r.title, r.weekdays, r.duration_minutes, EXISTS(SELECT 1 FROM academy_homework_links l WHERE l.user_id=r.user_id AND l.routine_id=r.id) AS academy_linked FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [userId]),
     many(`SELECT title, category, weekday, start_time, end_time FROM recurring_events WHERE user_id=$1 ORDER BY weekday, start_time`, [userId]),
     many(`SELECT b.title, COUNT(w.id)::int AS total, COUNT(w.id) FILTER (WHERE w.box >= $2)::int AS mastered, COUNT(w.id) FILTER (WHERE w.box > 0)::int AS learning
       FROM vocab_books b LEFT JOIN vocab_words w ON w.book_id=b.id WHERE b.user_id=$1 GROUP BY b.id ORDER BY b.created_at`, [userId, MASTERED]),
@@ -237,7 +237,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     name: user?.display_name || '', today, days: out,
     unassignedTasks: v2Unassigned.map((t) => ({ id: t.id, title: t.title, minutes: Number(t.duration_minutes || 0), kind: t.task_kind, deadline: t.deadline })),
     activeStudy: liveStudy ? { subject: liveStudy.subject, title: liveStudy.title, startedAt: liveStudy.started_at, until: liveStudy.until, pausedAt: liveStudy.paused_at, pausedSeconds: Number(liveStudy.paused_seconds || 0) } : null, upcoming,
-    routines: routines.map((r) => ({ title: r.title, weekdays: r.weekdays, minutes: r.duration_minutes })),
+    routines: routines.map((r) => ({ title: r.title, weekdays: r.weekdays, academyLinked: Boolean(r.academy_linked), minutes: r.duration_minutes })),
     recurring: recurring.map((r) => ({ title: r.title, category: r.category, weekday: r.weekday, start: r.start_time, end: r.end_time })),
     vocab: vocab.filter((v) => v.total > 0),
     managed: settings.managed?.on ? { times: settings.managed.times, days: settings.managed.days } : null,
