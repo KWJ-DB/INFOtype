@@ -10,7 +10,7 @@ import { reloadIfStale } from './lib/stale';
 
 /** A screen loaded when first opened; if its file is from a version replaced since, reload to the new one. */
 const PRELOAD: (() => Promise<unknown>)[] = [];
-function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = true) {
+function lazyPage<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>, preload = false) {
   if (preload) PRELOAD.push(() => load().catch(() => undefined));
   return lazy(() => load().catch((e) => { if (reloadIfStale(e)) return new Promise<{ default: T }>(() => {}); throw e; }));
 }
@@ -33,8 +33,8 @@ const NativeStepUp = lazy(() => import('./pages/NativeStepUp'));
 const SharedProject = lazy(() => import('./pages/SharedProject'));
 const SharedTimetable = lazy(() => import('./pages/SharedTimetable'));
 
-const Today = lazyPage(() => import('./pages/Today'));
-const Planner = lazyPage(() => import('./pages/Planner'));
+const Today = lazyPage(() => import('./pages/Today'), true);
+const Planner = lazyPage(() => import('./pages/Planner'), true);
 const ChatPage = lazyPage(() => import('./pages/ChatPage'));
 const QrApprove = lazyPage(() => import('./pages/QrApprove'));
 const Supplies = lazyPage(() => import('./pages/Supplies'));
@@ -46,8 +46,8 @@ const Kiosk = lazyPage(() => import('./pages/Kiosk'), false);
 const StudentApp = lazyPage(() => import('./pages/StudentApp'), false);
 const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const OmrPrint = lazyPage(() => import('./pages/OmrPrint'), false);
-const Schedule = lazyPage(() => import('./pages/Schedule'));
-const Tasks = lazyPage(() => import('./pages/Tasks'));
+const Schedule = lazyPage(() => import('./pages/Schedule'), true);
+const Tasks = lazyPage(() => import('./pages/Tasks'), true);
 const MockExams = lazyPage(() => import('./pages/MockExams'));
 const Assessments = lazyPage(() => import('./pages/Assessments'));
 const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
@@ -113,12 +113,13 @@ function Warmup() {
     idle(async () => {
       for (const load of PRELOAD) { if (stop) return; await load(); }
     });
+    // Defer non-visible data until the first screen has settled. The task/material lists are the
+    // high-value shared caches; rarely opened screens fetch their own data on demand.
     const t = setTimeout(() => {
-      if (stop) return;
+      if (stop || document.hidden) return;
       void qc.prefetchQuery({ queryKey: ['tasks', 'all'], queryFn: () => get('/api/tasks') });
-      void qc.prefetchQuery({ queryKey: ['supplies'], queryFn: () => get('/api/supplies') });
       void qc.prefetchQuery({ queryKey: ['materials'], queryFn: () => get('/api/materials') });
-    }, 1800);
+    }, 3200);
     return () => { stop = true; clearTimeout(t); };
   }, [qc]);
   return null;
