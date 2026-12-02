@@ -1,7 +1,8 @@
 // @ts-check
 import { fromMinutes } from './dates.js';
 
-const DAY_START = 9 * 60;\nconst DAY_END = 24 * 60;
+const DAY_START = 9 * 60;
+const DAY_END = 24 * 60;
 const FOCUS_MINUTES = 50;
 
 /** Inclusive KST date window. */
