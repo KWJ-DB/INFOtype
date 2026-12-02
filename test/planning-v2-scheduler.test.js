@@ -109,3 +109,13 @@ test('custom 13-period layouts and Korean task labels keep fixed slots correct',
   assert.equal(at('mae3bi').start,'21:00');
   assert.equal(at('vocab').start,'23:00');
 });
+
+
+test('default schedule has 13 periods and reserves the last two fixed study slots', () => {
+  const result=assignPlanningTasks([
+    {id:'mae3bi',kind:'매3비',durationMinutes:50},
+    {id:'vocab',kind:'단어',durationMinutes:50},
+  ],{from:'2026-12-03',to:'2026-12-03'});
+  assert.equal(result.placements.find(x=>x.taskId==='mae3bi').start,'21:00');
+  assert.equal(result.placements.find(x=>x.taskId==='vocab').start,'23:00');
+});
