@@ -1,8 +1,8 @@
 // @ts-check
 import { many, one } from '../db/pool.js';
 
-const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const round5 = n => Math.round(n / 5) * 5;
+const clamp = (/** @type {number} */ n, /** @type {number} */ min, /** @type {number} */ max) => Math.max(min, Math.min(max, n));
+const round5 = (/** @type {number} */ n) => Math.round(n / 5) * 5;
 
 /**
  * Estimate a task's duration from reliable completed V2 sessions.
