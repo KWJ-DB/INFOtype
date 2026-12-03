@@ -10,6 +10,7 @@ import { useAppIdentity } from '../lib/appIdentity';
 import { AppStatus } from '../components/AppStatus';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { TodayManaged } from './Today';
+import { useTaskChecks } from '../components/tasks';
 import type { Block, Day } from '../lib/types';
 
 const ScanStudy = lazy(() => import('./ScanStudy'));
@@ -52,6 +53,8 @@ function TodayList() {
   const date = todayKST();
   const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`sa-day.${date}`), refetchInterval: 15_000, staleTime: 5_000 });
   const now = nowMinutesKST();
+  const checks = useTaskChecks();
+  const missedIds = new Set((checks.data ?? []).filter((x) => x.date === date && x.result === 'missed' && x.task_id).map((x) => x.task_id as string));
   const blocks = (day.data?.days?.[0]?.blocks ?? [])
     .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
     .sort((a, b) => a.start! - b.start!);
@@ -79,13 +82,14 @@ function TodayList() {
           {blocks.map((b) => {
             const live = b.start! <= now && now < b.end!;
             const past = b.end! <= now;
+            const missed = b.kind === 'task' && !b.completed && (past || missedIds.has(b.id));
             return (
               <li key={`${b.kind}-${b.id}`} className={`sa-item is-${b.kind}${live ? ' is-now' : ''}${past ? ' is-past' : ''}${b.completed ? ' is-done' : ''}`}>
                 <span className="sa-time num">{hm(b.start!)}<small>{hm(b.end!)}</small></span>
                 <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title}</span>
-                {b.kind === 'task' && past && !b.completed && <small className="sa-task-missed">미완료</small>}
+                {missed && <small className="sa-task-missed">미완료</small>}
                 {b.kind === 'task' && (
-                  <span className={`sa-check${b.completed ? ' is-on' : past ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : past ? '못 함' : undefined}>{!b.completed && past ? <X size={18} strokeWidth={3} /> : b.completed ? <Check size={18} strokeWidth={3} /> : null}</span>
+                  <span className={`sa-check${b.completed ? ' is-on' : missed ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : missed ? '미완료' : undefined}>{!b.completed && missed ? <X size={18} strokeWidth={3} /> : b.completed ? <Check size={18} strokeWidth={3} /> : null}</span>
                 )}
               </li>
             );
