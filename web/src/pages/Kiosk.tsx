@@ -590,12 +590,13 @@ export default function Kiosk() {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
-            // Three consecutive close matches keep identity verification strict while reducing recognition latency.
-            const clear = Boolean(sc && sc.nearest <= 0.34 && sc.near5 <= 0.40);
+            // Allow normal camera angle and lighting variation; require two consecutive descriptor matches
+            // so a single passing face or one noisy frame cannot claim the student's seat.
+            const clear = Boolean(sc && sc.nearest <= 0.42 && sc.near5 <= 0.46);
             if (d && clear) {
               otherN = 0;
-              if (!matchAt || Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
-              if (matchN >= 3) {
+              if (!matchAt || Date.now() - matchAt > 8000) { matchAt = Date.now(); matchN = 1; } else matchN++;
+              if (matchN >= 2) {
                 me = Date.now(); sure = me; notMe = 0; kept = learnFace(d, kept);
                 matchAt = 0; matchN = 0;
               }
