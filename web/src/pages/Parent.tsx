@@ -549,7 +549,8 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
   return (
     <div className="pv-cam" role="dialog" aria-modal="true" aria-label="카메라">
       <div className="pv-cam__box">
-        {err ? <p>{err}</p> : src ? <img src={src} alt="" /> : <span className="chat-spin" aria-label="불러오는 중" />}
+        {src ? <img src={src} alt="키오스크 카메라 화면" /> : <span className="chat-spin" aria-label="불러오는 중" />}
+        {err && <p className="pv-cam__status" role="status">{err}</p>}
       </div>
       <button className="pv-cam__close" onClick={onClose} aria-label="닫기"><X size={22} /></button>
     </div>

@@ -46,7 +46,7 @@ const idle = () => {
   return !document.querySelector('[role="dialog"], .dialog, .scan-burst, .focus-mode');
 };
 // Refresh active screens less aggressively; saves and live events still invalidate immediately.
-window.setInterval(() => { if (idle()) void queryClient.invalidateQueries({ type: 'active' }); }, 300_000);
+window.setInterval(() => { if (idle()) void queryClient.refetchQueries({ type: 'active', stale: true }); }, 300_000);
 const myBuild = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? '';
 window.setInterval(async () => {
   if (!myBuild || !idle()) return;

@@ -361,20 +361,20 @@ publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
 publicRoutes.post('/:token/watch', async (req, res) => {
   const l = await linkOf(String(req.params.token));
   if (!(await seatedNow(l.user_id))) {
-    stopWatch(l.user_id);
+    await stopWatch(l.user_id);
     throw badRequest('지금은 자리에 없어요.');
   }
-  startWatch(l.user_id, l.name || '엄마');
+  await startWatch(l.user_id, l.name || '엄마');
   res.json({ ok: true });
 });
 publicRoutes.delete('/:token/watch', async (req, res) => {
   const l = await linkOf(String(req.params.token));
-  stopWatch(l.user_id);
+  await stopWatch(l.user_id);
   res.json({ ok: true });
 });
 publicRoutes.get('/:token/watch/frame', async (req, res) => {
   const l = await linkOf(String(req.params.token));
-  const w = watchFrame(l.user_id);
+  const w = await watchFrame(l.user_id);
   res.setHeader('Cache-Control', 'no-store');
   if (!w?.frame) return res.status(204).end();
   res.setHeader('Content-Type', 'image/jpeg');

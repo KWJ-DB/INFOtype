@@ -4772,3 +4772,9 @@ html body .kio-rest .kio-rest__t { display: block; margin: 8px 0 18px; font-size
 html body .focus-mode.kio { box-sizing: border-box; height: 100vh; height: 100dvh; min-height: 0; padding-top: max(18px, env(safe-area-inset-top, 0px)); padding-bottom: max(18px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
 html body .focus-mode.kio > .focus-hw { margin-top: 8px; }
 @media (max-height: 700px) { html body .focus-mode.kio { justify-content: center; padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); } }
+
+/* Parent camera: one stable frame surface, no duplicate competing declarations or heavy blur. */
+.pv-cam { background: rgba(10, 14, 24, .96); padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+.pv-cam__box { position: relative; display: grid; place-items: center; width: min(100%, 760px); max-height: min(78dvh, 760px); aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid rgba(255,255,255,.12); border-radius: 18px; background: #111; color: #fff; box-shadow: 0 18px 60px rgba(0,0,0,.28); }
+.pv-cam__box img { display: block; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+.pv-cam__status { position: absolute; left: 10px; right: 10px; bottom: 10px; margin: 0; padding: 9px 12px; border-radius: 10px; background: rgba(0,0,0,.72); color: #fff; text-align: center; font-size: 13px; line-height: 1.4; }

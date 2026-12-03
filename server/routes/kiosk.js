@@ -154,33 +154,36 @@ router.post('/kiosk/academy', async (req, res) => {
 });
 
 /*
- * 엄마가 카메라로 보기: while the student sits at the kiosk, a parent can ask to look. The kiosk then sends a small
- * picture every second (kept in memory only, the last one) and shows the student that they are being watched.
+ * Parent camera watch state and the last JPEG live in Postgres so parent, kiosk and API requests
+ * see the same stream across Render restarts and service instances.
  */
-/** @type {Map<string, { until: number, by: string, frame: Buffer | null, at: number }>} */
-const watches = new Map();
-export function startWatch(/** @type {string} */ userId, /** @type {string} */ by) {
-  const w = watches.get(userId);
-  watches.set(userId, { until: Date.now() + 45_000, by, frame: w && Date.now() < w.until ? w.frame : null, at: w?.at ?? 0 });
+export async function startWatch(/** @type {string} */ userId, /** @type {string} */ by) {
+  await exec(`INSERT INTO kiosk_camera_watch(user_id, expires_at, by_name, frame, frame_at)
+    VALUES($1, now() + interval '45 seconds', $2, NULL, NULL)
+    ON CONFLICT(user_id) DO UPDATE SET expires_at=EXCLUDED.expires_at, by_name=EXCLUDED.by_name, frame=NULL, frame_at=NULL`, [userId, by]);
 }
-export function stopWatch(/** @type {string} */ userId) { watches.delete(userId); }
-export function watchFrame(/** @type {string} */ userId) {
-  const w = watches.get(userId);
-  return w && Date.now() < w.until ? w : null;
+export async function stopWatch(/** @type {string} */ userId) {
+  await exec('DELETE FROM kiosk_camera_watch WHERE user_id=$1', [userId]);
+}
+export async function watchFrame(/** @type {string} */ userId) {
+  return await one(`SELECT by_name AS "by", frame, (EXTRACT(EPOCH FROM frame_at) * 1000)::bigint AS at
+    FROM kiosk_camera_watch WHERE user_id=$1 AND expires_at > now()`, [userId]) ?? null;
 }
 export async function seatedNow(/** @type {string} */ userId) {
   const current = await currentSeat(userId);
   return current?.kind === 'seated';
 }
-router.get('/kiosk/watch', (req, res) => {
+router.get('/kiosk/watch', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const w = watchFrame(req.session.userId);
+  const w = await watchFrame(req.session.userId);
   res.json(w ? { watching: true, by: w.by } : { watching: false });
 });
-router.post('/kiosk/frame', smallUpload.single('frame'), (req, res) => {
-  const w = watchFrame(req.session.userId);
+router.post('/kiosk/frame', smallUpload.single('frame'), async (req, res) => {
+  const w = await watchFrame(req.session.userId);
   if (!w) return res.json({ watching: false });
-  if (req.file && /^image\/jpeg$/.test(req.file.mimetype) && req.file.size < 400_000) { w.frame = req.file.buffer; w.at = Date.now(); }
+  if (req.file && /^image\\/jpeg$/.test(req.file.mimetype) && req.file.size < 400_000) {
+    await exec('UPDATE kiosk_camera_watch SET frame=$2, frame_at=now() WHERE user_id=$1 AND expires_at > now()', [req.session.userId, req.file.buffer]);
+  }
   res.json({ watching: true });
 });
 
@@ -304,7 +307,7 @@ export async function currentSeat(/** @type {string} */ userId) {
     ? { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
     : latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
 }
-/** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
+// A face in front of the kiosk; repeated pings extend one continuous visit.
 router.post('/kiosk/seen', async (req, res) => {
   const userId = req.session.userId;
   if (quietHours()) return res.json({ ok: true, ignored: true });

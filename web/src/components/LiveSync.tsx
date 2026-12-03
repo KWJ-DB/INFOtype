@@ -14,7 +14,10 @@ export function LiveSync() {
     const refresh = () => {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        if (!disposed && !document.hidden) void qc.invalidateQueries();
+        if (!disposed && !document.hidden) void qc.invalidateQueries({
+          predicate: (query) => query.getObserversCount() > 0 && Date.now() - query.state.dataUpdatedAt > 2500,
+          refetchType: 'active',
+        });
       }, 180);
     };
     const connect = () => {
