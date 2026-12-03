@@ -17,7 +17,7 @@ export function seatChanged(/** @type {string} */ userId) {
 }
 
 /** Resolves when the version moves past `since`, or after `ms`. */
-export function seatWait(/** @type {string} */ userId, /** @type {number} */ since, ms = 1_000) {
+export function seatWait(/** @type {string} */ userId, /** @type {number} */ since, ms = 15_000) {
   const b = of(userId);
   if (!since || b.ver !== since) return Promise.resolve();
   return new Promise((resolve) => {
