@@ -43,7 +43,10 @@ const USER_CACHE_MS = 750;
 const userCache = new Map();
 /** @type {Map<string, Promise<any | null>>} */
 const userLoads = new Map();
+/** @type {Map<string, number>} */
+const userVersions = new Map();
 export function invalidateUserCache(/** @type {string} */ userId) {
+  userVersions.set(userId, (userVersions.get(userId) ?? 0) + 1);
   userCache.delete(userId);
   userLoads.delete(userId);
 }
@@ -52,10 +55,13 @@ export async function getUser(/** @type {string} */ userId) {
   if (cached && Date.now() - cached.at < USER_CACHE_MS) return cached.row;
   const pending = userLoads.get(userId);
   if (pending) return pending;
+  const version = userVersions.get(userId) ?? 0;
   const load = one('SELECT * FROM users WHERE id=$1', [userId]).then((row) => {
-    userCache.set(userId, { at: Date.now(), row: row ?? null });
-    // Keep this bounded if the service ever hosts more accounts.
-    if (userCache.size > 256) userCache.delete(userCache.keys().next().value);
+    if ((userVersions.get(userId) ?? 0) === version) {
+      userCache.set(userId, { at: Date.now(), row: row ?? null });
+      // Keep this bounded if the service ever hosts more accounts.
+      if (userCache.size > 256) userCache.delete(userCache.keys().next().value);
+    }
     return row ?? null;
   }).finally(() => {
     if (userLoads.get(userId) === load) userLoads.delete(userId);
