@@ -353,7 +353,10 @@ publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
 /* 카메라로 보기: only while the student sits at the kiosk; the student is told (the picture is not shown to them) */
 publicRoutes.post('/:token/watch', async (req, res) => {
   const l = await linkOf(String(req.params.token));
-  if (!watchFrame(l.user_id) && !(await seatedNow(l.user_id))) throw badRequest('지금은 자리에 없어요.');
+  if (!(await seatedNow(l.user_id))) {
+    stopWatch(l.user_id);
+    throw badRequest('지금은 자리에 없어요.');
+  }
   startWatch(l.user_id, l.name || '엄마');
   res.json({ ok: true });
 });
