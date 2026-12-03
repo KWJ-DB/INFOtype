@@ -424,20 +424,28 @@ export default function Kiosk() {
   useEffect(() => {
     if (!watching) return;
     const c = document.createElement('canvas');
-    const t = setInterval(() => {
+    let stopped = false;
+    let timer = 0;
+    const send = async () => {
       const v = camVideo.current;
-      if (!v || !v.videoWidth) return;
-      const k = Math.min(1, 640 / v.videoWidth);
-      c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
-      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
-      c.toBlob((b) => {
-        if (!b) return;
-        const fd = new FormData();
-        fd.append('frame', b, 'f.jpg');
-        void post<{ watching: boolean }>('/api/kiosk/frame', fd).then((r) => { if (!r.watching) void watch.refetch(); }).catch(() => undefined);
-      }, 'image/jpeg', 0.6);
-    }, 1000);
-    return () => clearInterval(t);
+      if (v?.videoWidth) {
+        const scale = Math.min(1, 480 / v.videoWidth);
+        c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
+        c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+        const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/jpeg', 0.48));
+        if (blob && !stopped) {
+          const fd = new FormData();
+          fd.append('frame', blob, 'f.jpg');
+          try {
+            const r = await post<{ watching: boolean }>('/api/kiosk/frame', fd);
+            if (!r.watching) void watch.refetch();
+          } catch { /* the next frame retries */ }
+        }
+      }
+      if (!stopped) timer = window.setTimeout(() => void send(), 1100);
+    };
+    void send();
+    return () => { stopped = true; window.clearTimeout(timer); };
   }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
