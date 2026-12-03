@@ -181,7 +181,7 @@ router.get('/kiosk/watch', async (req, res) => {
 router.post('/kiosk/frame', smallUpload.single('frame'), async (req, res) => {
   const w = await watchFrame(req.session.userId);
   if (!w) return res.json({ watching: false });
-  if (req.file && /^image\\/jpeg$/.test(req.file.mimetype) && req.file.size < 400_000) {
+  if (req.file && /^image\/jpeg$/.test(req.file.mimetype) && req.file.size < 400_000) {
     await exec('UPDATE kiosk_camera_watch SET frame=$2, frame_at=now() WHERE user_id=$1 AND expires_at > now()', [req.session.userId, req.file.buffer]);
   }
   res.json({ watching: true });
