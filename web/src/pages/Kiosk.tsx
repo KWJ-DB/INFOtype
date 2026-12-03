@@ -229,13 +229,12 @@ export default function Kiosk() {
   const [scanning, setScanning] = useState(false);
   // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
   const [picking, setPicking] = useState(false);
+  type KioskMaterial = Pick<Material, 'id' | 'title' | 'subject' | 'kind' | 'status' | 'time_limit_minutes' | 'created_at' | 'updated_at'>;
   const books = useQuery({
-    queryKey: ['materials'], enabled: picking, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true, retry: 2,
-    queryFn: () => get<Material[]>('/api/materials'),
-    // every book and print: the ones in use first (latest used on top), finished or filed ones after
-    select: (l) => [...l].sort((a, b) => Number(['done', 'filed'].includes(String(a.status))) - Number(['done', 'filed'].includes(String(b.status))) || String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at))),
+    queryKey: ['kiosk-material-picker'], enabled: picking, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true, retry: 2,
+    queryFn: () => get<KioskMaterial[]>('/api/materials/picker'),
   });
-  async function pickBook(m: Material) {
+  async function pickBook(m: KioskMaterial) {
     if (await run(() => post(`/api/materials/${m.id}/start`, { use_time_limit: Boolean(m.time_limit_minutes) }))) {
       if (sit.data) await post('/api/kiosk/sitting/end', {}).catch(() => undefined);
       setPicking(false); setPop(null);
