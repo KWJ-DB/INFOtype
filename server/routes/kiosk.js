@@ -113,25 +113,25 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
-  // 15 minutes or less is only 자리비움; no outing reason is required.
-  // From over 15 minutes to under 2 hours, the kiosk asks for the reason on return.
-  if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
-    await exec(`UPDATE kiosk_seat SET reason='자리비움' WHERE id=$1 AND reason=''`, [last.id]);
-    return { ok: true, away, awayId: null, shortAbsence: true };
+  // PRIORITY 1: a Green Lamp exit overrides every kiosk absence category.
+  if (awayMs != null && last) {
+    const t = new Date(last.at).getTime();
+    const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
+    if (out) {
+      await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]);
+      return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true };
+    }
   }
-  // Do not auto-label breaks: ask the student for the actual reason as requested.
-  // :50~ 정각 구간도 사유를 확인한 뒤 분류한다.
-  // Two full hours away is a completed visit: close the old seat session and let this seated record start a new one.
-  // Compare milliseconds, not rounded minutes, so 1:59:59 is still a short absence and exactly 2:00:00 is 퇴실.
+  // 15 minutes or less: keep the category as 자리비움, but still ask and save the student's reason.
+  if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
+    return { ok: true, away, awayId: last.id, shortAbsence: true };
+  }
+  // Over 15 minutes and under 2 hours: always ask for the reason on return.
+  // Lounge and Square are converted to seated by /kiosk/seat/reason.
+  // Two full hours away is 퇴실.
   if (awayMs != null && last && awayMs >= 2 * 60 * 60 * 1000) {
     await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]);
     return { ok: true, away, awayId: null, newEntry: true };
-  }
-  // away because of a 퇴실 (그린램프 counted the leaving about then): it was a 퇴실, nothing to ask about the seat
-  if (away != null && last) {
-    const t = new Date(last.at).getTime();
-    const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
-    if (out) { await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]); return { ok: true, away, awayId: null }; }
   }
   return { ok: true, away, awayId: away != null ? last?.id ?? null : null };
 }
