@@ -123,6 +123,16 @@ function remember(p: string) {
 /** An identical save that is still on its way (a double tap, a second Enter) shares the first request instead of creating a duplicate. */
 export function api<T = unknown>(path: string, opts: Options = {}, retried = false): Promise<T> {
   const method = opts.method ?? (opts.body === undefined ? 'GET' : 'POST');
+  // Share identical in-flight reads as well as writes. This prevents multiple kiosk panels
+  // from requesting the same resource at once without keeping stale data between requests.
+  if (method === 'GET' && !opts.signal) {
+    const key = `GET ${path}`;
+    const running = inFlight.get(key);
+    if (running) return running as Promise<T>;
+    const p = request<T>(path, opts, retried).finally(() => inFlight.delete(key));
+    inFlight.set(key, p);
+    return p;
+  }
   if (method === 'GET' || retried || opts.body instanceof FormData) return request<T>(path, opts, retried);
   const key = `${method} ${path} ${JSON.stringify(opts.body ?? null)}`;
   const running = inFlight.get(key);

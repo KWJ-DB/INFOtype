@@ -38,7 +38,10 @@ export function useInvalidateTime() {
   const qc = useQueryClient();
   // Refreshing the lists happens in the background: a save closes its dialog right away instead of waiting for the big week view to reload.
   return () => {
-    void Promise.all(['tasks', 'week', 'dashboard', 'project', 'assessment', 'assessments', 'materials', 'materials-today', 'material-tasks', 'homework-overview', 'planner', 'task-checks'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    // Task completion already patches dashboard/project/assessment caches above.
+    // Only reload task-bearing collections and the completion history; avoid refetching
+    // unrelated materials and assessment data on every kiosk checkbox tap.
+    void Promise.all(['tasks', 'week', 'planner', 'task-checks'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
     return Promise.resolve();
   };
 }
