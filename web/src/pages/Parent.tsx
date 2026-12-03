@@ -226,6 +226,7 @@ export default function Parent({ token }: { token: string }) {
             <div><b><Dur m={day.studied + liveMinutes} /></b><span>공부</span></div>
           </section>
         )}
+        <TaskList day={day} today={v.today} />
         {day.managed.length > 0 && (
           <section className="pv-card">
             <h2><DoorOpen /> 독서실</h2>
@@ -233,7 +234,6 @@ export default function Parent({ token }: { token: string }) {
             <PeriodList list={day.managed} showReason />
           </section>
         )}
-        <TaskList day={day} today={v.today} />
       </>}
 
       {tab === 'time' && <>
