@@ -28,3 +28,12 @@ test('away only inside the break (:50 to the hour) is 쉬는 시간', async () =
   assert.equal(inBreak(t('13:52'), t('14:03')), false);
   assert.equal(inBreak(t('13:40'), t('13:55')), false);
 });
+
+
+test('자리 비움은 2시간 미만이면 외출, 2시간부터 퇴실로 분류', async () => {
+  const { awayKind } = await import('../server/routes/kiosk.js');
+  assert.equal(awayKind(1), 'outing');
+  assert.equal(awayKind(119 * 60_000 + 59_000), 'outing');
+  assert.equal(awayKind(2 * 60 * 60_000), 'left');
+  assert.equal(awayKind(3 * 60 * 60_000), 'left');
+});
