@@ -241,6 +241,15 @@ router.get('/books/:id/study', async (req, res) => {
   res.json({ words: due, fresh, newDays });
 });
 
+/** Record new words actually viewed in 묶음. This preserves exposure without falsely advancing mastery. */
+router.post('/seen', async (req, res) => {
+  const b = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(600) }), req.body);
+  const ids = [...new Set(b.ids)];
+  const rows = await many(`UPDATE vocab_words SET seen=seen+1, last_at=now()
+    WHERE user_id=$1 AND id = ANY($2::uuid[]) RETURNING id`, [req.session.userId, ids]);
+  res.json({ ok: true, saved: rows.length });
+});
+
 /** A finished round: each word's first answer moves it up a box (or back to the start). */
 router.post('/grades', async (req, res) => {
   const userId = req.session.userId;
