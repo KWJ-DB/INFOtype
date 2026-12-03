@@ -165,7 +165,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
       if (t.start_time) { const [h, m] = String(t.start_time).split(':').map(Number); endMin = h * 60 + m + Number(t.duration_minutes || 0); if (endMin < reset * 60) endMin += 1440; end = hm(endMin % 1440); }
       // not done by its set time (without a time, by 23:45) is missed; done after a miss is late
       const missed = c.some((x) => x.result === 'missed') || (!t.completed && (d < today || (d === today && nowMin >= (endMin ?? 23 * 60 + 45))));
-      const status = t.completed ? (missed ? 'late' : 'done') : missed ? 'missed' : 'open';
+      const status = t.completed ? 'done' : missed ? 'missed' : 'open';
       // how long the student studied in its planned time (sittings for it, or not tied to a task)
       let studied = 0;
       if (t.start_time) {
@@ -339,7 +339,7 @@ publicRoutes.get('/:token/seat', async (req, res) => {
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
-  await seatWait(l.user_id, Number(req.query.since) || 0);
+  await seatWait(l.user_id, Number(req.query.since) || 0, 1500);
   const [log, current] = await Promise.all([
     seatLog(l.user_id, start, start + 86400e3),
     currentSeat(l.user_id),
