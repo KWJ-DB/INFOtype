@@ -99,6 +99,7 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind, test) VALUES($1,$2,$3,$4) RETURNING at`, [id, userId, state, test]);
   const at = new Date(row?.at ?? Date.now());
   seatChanged(userId);
+  if (state === 'away') stopWatch(userId);
   // the study timer stops while away from the seat and runs again on sitting down (the only pause there is)
   const { scanActions } = await import('./materials.js');
   await scanActions.pause(userId, state === 'away').catch(() => null);
