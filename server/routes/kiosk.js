@@ -103,7 +103,8 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   // the study timer stops while away from the seat and runs again on sitting down (the only pause there is)
   const { scanActions } = await import('./materials.js');
   await scanActions.pause(userId, state === 'away').catch(() => null);
-  const away = state === 'seated' && last?.kind === 'away' ? Math.max(0, Math.round((at.getTime() - new Date(last.at).getTime()) / 60_000)) : null;
+  const awayMs = state === 'seated' && last?.kind === 'away' ? Math.max(0, at.getTime() - new Date(last.at).getTime()) : null;
+  const away = awayMs == null ? null : Math.round(awayMs / 60_000);
   void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
@@ -114,8 +115,12 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
       return { ok: true, away, awayId: null };
     }
   }
-  // away two hours or more: that was 퇴실, nothing to ask about the seat
-  if (away != null && last && away >= 120) { await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]); return { ok: true, away, awayId: null }; }
+  // Two full hours away is a completed visit: close the old seat session and let this seated record start a new one.
+  // Compare milliseconds, not rounded minutes, so 1:59:59 is still a short absence and exactly 2:00:00 is 퇴실.
+  if (awayMs != null && last && awayMs >= 2 * 60 * 60 * 1000) {
+    await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]);
+    return { ok: true, away, awayId: null, newEntry: true };
+  }
   // away because of a 퇴실 (그린램프 counted the leaving about then): it was a 퇴실, nothing to ask about the seat
   if (away != null && last) {
     const t = new Date(last.at).getTime();
@@ -255,8 +260,8 @@ router.get('/kiosk/seat-log', async (req, res) => {
   const reset = Number(settings.dayResetHour ?? 4);
   const start = Date.parse(`${todayKST(reset)}T00:00:00+09:00`) + reset * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
-  // ?since=<version>: answered when something changes (long poll), at most 20 seconds later
-  await seatWait(req.session.userId, Number(req.query.since) || 0, 1500);
+  // ?since=<version>: wake immediately on a seat change; otherwise reuse one held request for up to 15 seconds.
+  await seatWait(req.session.userId, Number(req.query.since) || 0, 15_000);
   const [log, current] = await Promise.all([
     seatLog(req.session.userId, start, start + 86400e3),
     currentSeat(req.session.userId),
@@ -274,7 +279,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   const out = rows.map((r) => ({ t: new Date(r.at).getTime(), kind: r.kind, reason: r.reason, detail: r.detail }));
   for (const v of visits) {
     const b = new Date(v.left_at).getTime();
-    const back = later.map((w) => new Date(w.entered_at).getTime()).find((a) => a > b + 5 * 60_000 && a - b <= 2 * 3600e3);
+    const back = later.map((w) => new Date(w.entered_at).getTime()).find((a) => a > b + 5 * 60_000 && a - b < 2 * 3600e3);
     const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
     if (quick) continue;
     out.push({ t: b, kind: back ? 'outing' : 'left', reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : '' });
@@ -303,9 +308,11 @@ export async function currentSeat(/** @type {string} */ userId) {
   ]);
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
   const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
-  return cafeAt > kioskAt
-    ? { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
-    : latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
+  if (cafeAt > kioskAt) return { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
+  if (latest?.kind === 'away' && Date.now() - kioskAt >= 2 * 60 * 60 * 1000) {
+    return { ...latest, kind: 'left', reason: latest.reason || '2시간 넘게 자리 비움', at: hm(new Date(kioskAt)) };
+  }
+  return latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
 }
 // A face in front of the kiosk; repeated pings extend one continuous visit.
 router.post('/kiosk/seen', async (req, res) => {
