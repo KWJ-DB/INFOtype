@@ -375,11 +375,11 @@ function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?:
   // Never wait on the server before showing the camera: a sleeping API can take a while to wake.
 
   return (
-    <div className="scan-page">
-      <div className="scan-top">
+    <div className={bare ? 'scan-page scan-page--kiosk' : 'scan-page'}>
+      {!bare && <div className="scan-top">
         <h1>{linked ? '스캔' : '스캔'}</h1>
         {bare ? null : linked ? (EMBED ? null : <a href="/" className="btn btn-sm btn-ghost">사이트</a>) : <Link to="/materials" className="btn btn-sm btn-ghost">책·프린트</Link>}
-      </div>
+      </div>}
       {night ? (
         <NightMove info={night.info} places={night.places} busy={moving}
           onMove={async (place) => {
@@ -426,7 +426,7 @@ function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?:
           onPick={(m) => { setPickFrom(null); setItem({ m, viaCamera: false }); }}
           onBack={() => { setPickFrom(null); setScanKey((k) => k + 1); }} />
       ) : (
-        <div className="scan-alt">
+        <div className={bare ? 'scan-alt scan-alt--kiosk' : 'scan-alt'}>
           {camOn && !sheetScan && !sheet ? <Scanner key={scanKey} onCode={onCode} onSheet={onSheet} hint="" /> : <div className="scan-cam-idle" aria-hidden />}
           {sheetScan && <SheetCamera title={sheetScan.title} book={{ title: sheetScan.title, code: sheetScan.code }} onClose={() => { setSheetScan(null); setScanKey((k) => k + 1); }} onCapture={(photo) => { setSheet({ id: sheetScan.id, title: sheetScan.title, photo }); setSheetScan(null); }} />}
           {sheet && <Dialog title={`${sheet.title} 채점`} onClose={() => { setSheet(null); setScanKey((k) => k + 1); }}><BookOmr photo={sheet.photo} api={{ keys: (who) => client.answers(sheet.id, who), mark: (key, answers, seconds, who) => client.answerMark(sheet.id, key, answers, seconds, who), clear: (who) => client.answerClear(sheet.id, who), unmark: (m) => client.answerUnmark(m) }} /></Dialog>}
