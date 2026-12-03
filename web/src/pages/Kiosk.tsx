@@ -176,7 +176,7 @@ export default function Kiosk() {
 
 
   const completingTasks = useRef(new Set<string>());
-  async function done(b: Block, startedAt?: string | null): Promise<boolean> {
+  async function done(b: Block, startedAt?: string | null, askRating = true): Promise<boolean> {
     if (completingTasks.current.has(b.id)) return false;
     completingTasks.current.add(b.id);
     try {
@@ -189,7 +189,7 @@ export default function Kiosk() {
       }) : old);
       qc.setQueryData<{ task_id: string | null; result: 'done' | 'missed' | 'moved' | 'late' }[]>(['task-checks'], (old) => old?.map((c) => c.task_id === b.id ? { ...c, result: 'done' } : c));
       setPop(null);
-      askFocus({ taskId: b.id, title: b.title, startedAt: startedAt ?? null });
+      if (askRating) askFocus({ taskId: b.id, title: b.title, startedAt: startedAt ?? null });
       return true;
     } finally {
       completingTasks.current.delete(b.id);
@@ -771,7 +771,13 @@ export default function Kiosk() {
   async function askAnswer(doneIt: boolean) {
     const b = ask;
     if (!b) return;
-    if (doneIt) { if (await done(b)) setAsk(null); return; }
+    if (doneIt) {
+      if (await done(b, null, false)) {
+        setAsk(null);
+        window.setTimeout(() => askFocus({ taskId: b.id, title: b.title }), 0);
+      }
+      return;
+    }
     if (!askWhy.trim()) return;
     if (await run(() => post('/api/tasks/checks/reason', { task_id: b.id, reason: askWhy.trim() }), '보냈어요.')) { setAsk(null); void qc.invalidateQueries({ queryKey: ['task-checks'] }); }
   }
