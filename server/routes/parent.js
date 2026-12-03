@@ -339,7 +339,7 @@ publicRoutes.get('/:token/seat', async (req, res) => {
   const today = todayKST(Number(settings.dayResetHour ?? 4));
   const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
-  await seatWait(l.user_id, Number(req.query.since) || 0, 1500);
+  await seatWait(l.user_id, Number(req.query.since) || 0, 500);
   const [log, current] = await Promise.all([
     seatLog(l.user_id, start, start + 86400e3),
     currentSeat(l.user_id),
