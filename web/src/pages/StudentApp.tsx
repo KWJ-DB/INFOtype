@@ -49,8 +49,6 @@ export default function StudentApp({ token }: { token?: string }) {
 
 function TodayList() {
   const { me } = useSession();
-  const sitting = useQuery({ queryKey: ['student-open-sitting'], queryFn: () => get<{ sitting: { subject: string; title: string; started_at: string; until: string | null; paused_at?: string | null; paused_seconds?: number } | null }>('/api/kiosk/sitting'), refetchInterval: 5_000, staleTime: 2_000 });
-  const materialSitting = useQuery({ queryKey: ['student-active-material'], queryFn: () => get<{ started_at: string; title: string; subject: string; paused_at?: string | null; paused_seconds?: number } | null>('/api/materials/active'), refetchInterval: 5_000, staleTime: 2_000 });
   const date = todayKST();
   const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`sa-day.${date}`), refetchInterval: 15_000, staleTime: 5_000 });
   const now = nowMinutesKST();
@@ -65,7 +63,6 @@ function TodayList() {
         <span>{d.getUTCMonth() + 1}월 {d.getUTCDate()}일 {'일월화수목금토'[d.getUTCDay()]}요일</span>
       </header>
       <SeatNow />
-      <StudentActiveStudy sitting={materialSitting.data ?? sitting.data?.sitting ?? null} />
       <ReasonPrompt inline />
       <TodayManaged today={date} />
       {Boolean(day.data?.unassignedTasks?.length) && <section className="panel">
@@ -96,15 +93,6 @@ function TodayList() {
       </section>
     </div>
   );
-}
-
-function StudentActiveStudy({ sitting }: { sitting: { subject: string; title: string; started_at: string; until?: string | null; paused_at?: string | null; paused_seconds?: number } | null }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
-  if (!sitting) return null;
-  const pausedNow = sitting.paused_at ? Math.max(0, now - new Date(sitting.paused_at).getTime()) : 0;
-  const minutes = Math.max(0, Math.floor((now - new Date(sitting.started_at).getTime() - Number(sitting.paused_seconds || 0) * 1000 - pausedNow) / 60_000));
-  return <section className="panel sa-active"><b>지금 공부 중</b><strong>{sitting.title || sitting.subject || "학습"}</strong><span className="num">{Math.floor(minutes / 60)}시간 {minutes % 60}분</span><small>{sitting.paused_at ? '일시정지 중' : '진행 중'}</small></section>;
 }
 
 type SeatRow = { kind: 'seated' | 'away' | 'academy' | 'left' | 'outing'; at: string; reason: string; detail: string };
