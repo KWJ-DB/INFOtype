@@ -173,10 +173,10 @@ export default function Kiosk() {
     }
   }, [nowMin, blocks, date, day.data]);
   useEffect(() => {
-    if (!pop) return;
+    if (!pop || dialogKey !== 'task-start') return;
     const t = setTimeout(() => setPop(null), 90_000);
     return () => clearTimeout(t);
-  }, [pop]);
+  }, [pop, dialogKey]);
 
   async function done(b: Block, startedAt?: string | null) {
     if (await run(() => patch(`/api/tasks/${b.id}`, { completed: true }), '완료')) {
@@ -947,7 +947,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {restUntil > 0 && (
+      {dialogKey === 'rest' && restUntil > 0 && (
         <div className="kio-pop kio-rest" role="dialog" aria-modal="true" aria-label="쉬는 중">
           <div className="kio-pop__card">
             <span className="kio-pop__time">쉬는 중</span>
