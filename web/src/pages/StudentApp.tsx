@@ -114,7 +114,7 @@ const SEAT_WORD: Record<SeatRow['kind'], string> = { seated: '착석 중', away:
 function SeatNow() {
   // asked again as soon as it answers: the server holds the question until the kiosk records something (long poll)
   const seatVer = useRef(0);
-  const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[]; current?: SeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; keep('sa-seat', r.log); return r; }), placeholderData: () => { const cached = kept<SeatRow[]>('sa-seat'); return cached ? { ver: 0, log: cached, current: null } : undefined; }, refetchInterval: (q) => (q.state.status === 'error' ? 1500 : 50), staleTime: 0 });
+  const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[]; current?: SeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; keep('sa-seat', r.log); return r; }), placeholderData: () => { const cached = kept<SeatRow[]>('sa-seat'); return cached ? { ver: 0, log: cached, current: null } : undefined; }, refetchInterval: (q) => (q.state.status === 'error' ? 3000 : q.state.fetchStatus === 'fetching' ? false : 50), staleTime: 0 });
   const rows = log.data?.log ?? [];
   const state = log.data?.current ?? [...rows].reverse().find((x) => x.kind !== 'academy') ?? null;
   const [open, setOpen] = useState(false);
