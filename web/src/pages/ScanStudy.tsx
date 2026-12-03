@@ -105,7 +105,16 @@ function makeClient(token?: string): Client {
       reopenHomework: (id, promptKey) => post<Homework>(`/api/materials/${id}/homework/reopen`, { prompt_key: promptKey }),
       assign: (id, body) => post(`/api/materials/${id}/homework`, body),
       animation: (event) => post('/api/animations', event),
-      resolve: (code, o) => post<Resolved>('/api/materials/resolve', { code, autostart: !!o.autostart, skip_supply: !!o.skipSupply }),
+      resolve: async (code, o) => {
+        const opts = { autostart: !!o.autostart, skip_supply: !!o.skipSupply };
+        const result = await post<Resolved>('/api/materials/resolve', { code, ...opts });
+        if (result.material || result.folder || result.supply) return result;
+        // If the combined resolver has no result, retry the direct catalogue lookup before reporting an unknown QR.
+        const material = await get<Material>(`/api/materials/lookup/${encodeURIComponent(code)}`).catch(() => null);
+        if (!material) return result;
+        const homework = await get<Homework>(`/api/materials/${material.id}/homework`).catch(() => null);
+        return { ...result, material, homework };
+      },
       answers: (id, who) => get<AnswerData>(`/api/materials/${id}/answers${who ? `?who=${encodeURIComponent(who)}` : ''}`),
       answerMark: (id, key, answers, seconds, who) => post(`/api/materials/${id}/answers/${key}/mark`, { answers, seconds, who: who ?? null }),
       answerClear: (id, who) => del(`/api/materials/${id}/answers/marks${who ? `?who=${encodeURIComponent(who)}` : ''}`),
