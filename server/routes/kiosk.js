@@ -316,7 +316,7 @@ export async function currentSeat(/** @type {string} */ userId) {
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
   const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
   if (cafeAt > kioskAt) {
-    const cafeReturn = await one(`SELECT entered_at FROM cafe_visits WHERE user_id=$1 AND entered_at > $2 AND entered_at <= $2 + interval '2 hours' ORDER BY entered_at ASC LIMIT 1`, [userId, lastCafeExit.left_at]).catch(() => null);
+    const cafeReturn = await one(`SELECT entered_at FROM cafe_visits WHERE user_id=$1 AND entered_at > $2 AND entered_at <= $2 + interval '2 hours' ORDER BY entered_at ASC LIMIT 1`, [userId, new Date(cafeAt)]).catch(() => null);
     if (cafeReturn) {
       const minutes = Math.max(1, Math.round((new Date(cafeReturn.entered_at).getTime() - cafeAt) / 60_000));
       return { kind: 'outing', at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: `${minutes}분` };
