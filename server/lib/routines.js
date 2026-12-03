@@ -1,5 +1,5 @@
 // @ts-check
-import { exec, many, one } from '../db/pool.js';
+import { exec, many, one, withAdvisoryLock } from '../db/pool.js';
 import { getUser, userSettings } from './accounts.js';
 import { uuid } from './crypto.js';
 import { addDays, todayKST, weekdayOf } from './dates.js';
@@ -25,7 +25,7 @@ export function ensureRoutineTasks(/** @type {string} */ userId, /** @type {{ pl
   // Do not silently skip a request while another generator is running. Queue it so
   // a just-linked routine or a just-edited homework range is always applied next.
   const previous = busy.get(userId) ?? Promise.resolve(0);
-  const next = previous.catch(() => 0).then(() => makeRoutineTasks(userId, options));
+  const next = previous.catch(() => 0).then(() => withAdvisoryLock(`routine-tasks:${userId}`, () => makeRoutineTasks(userId, options)));
   busy.set(userId, next);
   void next.then(
     () => { if (busy.get(userId) === next) busy.delete(userId); },
@@ -98,8 +98,7 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
           const inserted = await one(
             `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,routine_item,fixed,created_at,updated_at)
              VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,$11,$10::text IS NOT NULL,now(),now())
-             ON CONFLICT (user_id,routine_id,due_date,material_id,routine_item) WHERE routine_id IS NOT NULL AND NOT completed AND NOT dropped
-             DO NOTHING RETURNING id`,
+             RETURNING id`,
             [id, userId, b ? `${r.title} · ${b.title}` : item ? `${r.title} · ${item.title}` : r.title, date, item ? Number(item.minutes) || routineMinutes(r, wd) : routineMinutes(r, wd, b?.id), r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null, parts.length > 1 ? null : routineStart(r, wd), item?.id ?? null],
           );
           if (inserted?.id) made.push(inserted.id);
