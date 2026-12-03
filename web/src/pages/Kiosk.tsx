@@ -160,6 +160,7 @@ export default function Kiosk() {
 
   // the moment something starts: open it at once
   const popped = useRef(new Set<string>());
+  const popLate = useRef(new Map<string, number>());
   useEffect(() => {
     if (!day.data) return;
     for (const b of blocks) {
@@ -168,7 +169,7 @@ export default function Kiosk() {
       if (b.start! <= nowMin) {
         seen.current.add(key);
         // only things starting right now (not everything already past when the page opened)
-        if (nowMin - b.start! <= 2 && nowMin < b.end! && !(b.kind === 'task' && b.completed)) { popped.current.add(key); setPop(b); chime(audio.current); }
+        if (nowMin - b.start! <= 2 && nowMin < b.end! && !(b.kind === 'task' && b.completed)) { popped.current.add(key); popLate.current.set(key, Math.max(0, nowMin - b.start!)); setPop(b); chime(audio.current); }
       }
     }
   }, [nowMin, blocks, date, day.data]);
@@ -480,6 +481,7 @@ export default function Kiosk() {
     const key = `${date}|${b.kind}|${b.id}|${b.start}`;
     if (popped.current.has(key)) return;
     popped.current.add(key);
+    popLate.current.set(key, Math.max(0, nowMin - b.start!));
     setPop(b);
   }, [seat, nowMin, currentTask?.id, sit.data, active.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const seatRef = useRef(seat);
@@ -795,6 +797,7 @@ export default function Kiosk() {
   const label = (b: Block) => `${b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}${b.title}${b.range && !b.title.includes(b.range.replace(/쪽.*$/, '')) ? ` ${b.range}` : ''}`;
   const wd = WD[new Date(`${date}T12:00:00Z`).getUTCDay()];
   // Exclusive kiosk prompt queue: unresolved prompts wait here in priority order.
+  const popLateMinutes = pop ? (popLate.current.get(`${date}|task|${pop.id}|${pop.start}`) ?? 0) : 0;
   const dialogKey =
     !paired ? 'pair' :
     back ? 'seat-reason' :
@@ -1011,13 +1014,18 @@ export default function Kiosk() {
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
             <h2>{label(pop)}</h2>
-            {pop.kind === 'task' && nowMin - pop.start! > 2 && <p className="kio-pop__q is-late">{nowMin - pop.start!}분 늦었어요</p>}
+            {pop.kind === 'task' && popLateMinutes > 2 && <p className="kio-pop__q is-late">{popLateMinutes}분 늦었어요</p>}
             <div className="kio-pop__go">
               <button className="kio-pop__btn" onClick={() => {
-                const late = pop.kind === 'task' ? Math.max(0, nowMin - pop.start!) : 0;
+                const late = pop.kind === 'task' ? popLateMinutes : 0;
                 if (pop.kind === 'task' && pop.vocab_book_id) { setPop(null); setVocabOpen(pop.vocab_book_id); if (late > 2) void post('/api/kiosk/late', { task_id: pop.id, minutes: late }).catch(() => undefined); }
                 else if (pop.kind === 'task' && !pop.material_id) void startSitting(pop, late);
-                else { if (late > 2 && pop.kind === 'task') void post('/api/kiosk/late', { task_id: pop.id, minutes: late }).catch(() => undefined); setScanMsg(''); setScanning(true); }
+                else {
+                  // The prompt has been answered: don't leave it queued over the scanner or show stale lateness after submission.
+                  setPop(null); setSkipWhy(null);
+                  if (late > 2 && pop.kind === 'task') void post('/api/kiosk/late', { task_id: pop.id, minutes: late }).catch(() => undefined);
+                  setScanMsg(''); setScanning(true);
+                }
               }}>시작</button>
               {pop.kind === 'task' && <button className="kio-pop__btn is-quiet" onClick={() => void done(pop)}>이미 함</button>}
               <button className={`kio-pop__btn is-quiet${skipWhy != null ? ' is-on' : ''}`} onClick={() => { if (pop.kind !== 'task') { setPop(null); setSkipWhy(null); } else setSkipWhy(skipWhy == null ? '' : null); }}>나중에</button>
