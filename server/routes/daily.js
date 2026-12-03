@@ -119,7 +119,7 @@ router.get('/supplies', async (req, res) => {
   if (schoolEnd > 0 && times.length) { for (let t = schoolEnd + 15; t < 24 * 60; t += 5) if (!inPeriod(t) || quiet(t)) { firstIn = t; break; } }
   const hm = (/** @type {number} */ m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const square = firstIn != null && firstIn > schoolEnd + 15 ? await many(`SELECT DISTINCT ON (m.id) m.id, m.title, t.start_time FROM tasks t JOIN materials m ON m.id = ANY(COALESCE(NULLIF(t.material_ids, '{}'), ARRAY[t.material_id]))
-    WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped AND t.start_time IS NOT NULL AND t.start_time::time >= $3::time AND t.start_time::time < $4::time
+    WHERE t.user_id=$1 AND t.due_date=$2::date AND NOT t.completed AND NOT t.dropped AND t.start_time IS NOT NULL AND t.start_time::time >= $3::time AND t.start_time::time < $4::time
     ORDER BY m.id, t.start_time`, [userId, day, hm(schoolEnd), hm(firstIn)]).catch(() => []) : [];
   const studyPrep = await many(`WITH latest AS (
       SELECT DISTINCT ON (entity_id) entity_id, payload
