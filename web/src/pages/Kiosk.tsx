@@ -185,7 +185,7 @@ export default function Kiosk() {
   }
   // the sitting (the phone is handed in at the study café: the iPad starts and ends it)
   type Sitting = { task_id: string | null; subject: string; title: string; started_at: string; until: string | null };
-  const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 3_000, refetchIntervalInBackground: true });
+  const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 10_000, refetchIntervalInBackground: true });
   const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 0, refetchOnMount: 'always' });
   const allP = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
   // 학원 전에는 교시를 중간에 끊지 않고, 학원 시작 전 마지막 쉬는 시간에 안내한다.
@@ -225,7 +225,7 @@ export default function Kiosk() {
     }
   }
   // a book's sitting (scanned with the front camera), the same as anywhere on the site
-  const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 2_000, refetchIntervalInBackground: true });
+  const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 5_000, refetchIntervalInBackground: true });
   const [scanning, setScanning] = useState(false);
   // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
   const [picking, setPicking] = useState(false);
@@ -419,7 +419,7 @@ export default function Kiosk() {
   const sleepRef = useRef(true);
   const camVideo = useRef<HTMLVideoElement | null>(null);
   // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
-  const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: 3000, refetchIntervalInBackground: true, enabled: paired });
+  const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: (q) => (q.state.data?.watching ? 1000 : 15_000), refetchIntervalInBackground: true, enabled: paired });
   const watching = Boolean(watch.data?.watching);
   useEffect(() => {
     if (!watching) return;
