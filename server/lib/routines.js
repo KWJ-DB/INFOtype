@@ -174,7 +174,8 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
         PARTITION BY user_id,routine_id,COALESCE(deadline,due_date),routine_item,
           CASE WHEN routine_item IS NULL THEN material_id ELSE NULL::uuid END
         ORDER BY completed DESC,
-          (material_page_to IS NOT NULL) DESC,
+          (material_page_from IS NOT NULL OR material_page_to IS NOT NULL) DESC,
+          (material_id IS NOT NULL) DESC,
           EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.task_id=tasks.id) DESC,
           EXISTS (SELECT 1 FROM study_sessions s WHERE s.task_id=tasks.id) DESC,
           EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=tasks.id) DESC,
@@ -186,8 +187,10 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
         AND title !~ '\\s\\(남은 \\d+분\\)$'
     ) d
     WHERE t.id=d.id AND d.n>1 AND NOT t.completed
-      AND t.material_page_to IS NULL
-      AND t.id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId]);
+      AND t.material_page_from IS NULL AND t.material_page_to IS NULL
+      AND NOT EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.user_id=$1 AND p.task_id=t.id)
+      AND NOT EXISTS (SELECT 1 FROM study_sessions ss WHERE ss.task_id=t.id)
+      AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id)`, [userId]);
   // Keep only the newest overdue open placeholder; completion and page history are never deleted.
   await exec(`UPDATE tasks t SET dropped=true, updated_at=now() FROM (
       SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item
