@@ -87,7 +87,7 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
   return from.getUTCMinutes() >= 50 && to <= end;
 }
-export function awayKind(durationMs) { return durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
+export function awayKind(/** @type {number} */ durationMs) { return durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
 
 export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   if (quietHours()) return { ok: true, ignored: true, away: null, awayId: null };
