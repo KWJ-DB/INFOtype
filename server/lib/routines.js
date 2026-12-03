@@ -38,15 +38,16 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
   try {
     const routines = await many('SELECT * FROM task_routines WHERE user_id=$1', [userId]);
     if (!routines.length) return 0;
-    const academyLinks = await many(`SELECT l.routine_id, e.weekday FROM academy_homework_links l
+    const academyLinks = await many(`SELECT l.routine_id, e.weekday,
+        e.valid_from::text AS valid_from, e.valid_until::text AS valid_until
+      FROM academy_homework_links l
       JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
       WHERE l.user_id=$1 AND e.category='학원'`, [userId]);
-    const academyDays = new Map();
+    const academyRules = new Map();
     for (const link of academyLinks) {
-      const days = academyDays.get(String(link.routine_id)) ?? new Set();
-      // Academy-linked homework is due the day before class; both values use JS weekday numbering.
-      // Sunday class (0) therefore creates Saturday homework (6).
-      days.add((Number(link.weekday) + 6) % 7); academyDays.set(String(link.routine_id), days);
+      const rules = academyRules.get(String(link.routine_id)) ?? [];
+      rules.push(link);
+      academyRules.set(String(link.routine_id), rules);
     }
     const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
     // A book's homework day that passed with no range written was never homework: clear the empty slot
@@ -64,10 +65,16 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
         // New routines follow their linked academy classes. Keep saved weekdays only
         // as a compatibility fallback for older routines that were created before
         // academy linking existed; new routines default to an empty weekday list.
-        const linkedDays = academyDays.get(String(r.id));
+        const linkedRules = academyRules.get(String(r.id)) ?? [];
         const savedDays = (r.weekdays || []).map(Number);
-        const dueDays = linkedDays?.size ? [...linkedDays] : savedDays;
-        if (!dueDays.includes(wd)) continue;
+        const nextClassDate = addDays(date, 1);
+        const linkedClassTomorrow = linkedRules.some((rule) =>
+          Number(rule.weekday) === weekdayOf(nextClassDate)
+          && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= nextClassDate)
+          && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= nextClassDate));
+        // Linked homework is generated only for an actual in-range academy occurrence,
+        // on the day before that class. Saved weekdays are legacy fallback only when unlinked.
+        if (linkedRules.length ? !linkedClassTomorrow : !savedDays.includes(wd)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
         await one('INSERT INTO routine_runs(routine_id, date) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING date', [r.id, date]);
