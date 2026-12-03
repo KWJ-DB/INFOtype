@@ -536,7 +536,7 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
       } catch {
         if (!stop && Date.now() - began > 5_000) setErr('카메라 연결이 불안정해요. 다시 연결 중이에요.');
       }
-      if (!stop) pullTimer = window.setTimeout(pull, 700);
+      if (!stop) pullTimer = window.setTimeout(pull, 1000);
     };
     void ask().then(() => { if (!stop) void pull(); });
     keepTimer = window.setTimeout(renew, 20_000);
