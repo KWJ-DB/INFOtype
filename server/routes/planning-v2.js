@@ -4,10 +4,11 @@ import { exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
-import { addDays, kstDate, kstTime, todayKST } from '../lib/dates.js';
+import { addDays, kstDate, kstTime, todayKST, weekdayOf } from '../lib/dates.js';
 import { assignPlanningTasks, academyBeforeClassPlan, greenLampEntryPlan } from '../lib/planning-v2-scheduler.js';
 import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats, planningFocusBySubjectHour } from '../lib/planning-v2-stats.js';
 import { busyForRange } from './schedule.js';
+import { userSettings } from '../lib/accounts.js';
 
 const router = Router();
 function requestIdempotencyKey(req) {
@@ -434,6 +435,9 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
+ const settings=await userSettings(uid);
+ const managed=settings.managed?.on?settings.managed:null;
+ const managedTimes=Array.isArray(managed?.times)?managed.times.filter(x=>Array.isArray(x)&&x[0]&&x[1]):[];
  const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies,cafeVisits]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,
@@ -545,6 +549,17 @@ async function createAssignmentPlan(uid,input){
  }
  // Before each academy, compare the actual free interval with the 15-minute rule.
  // If it is 15 minutes or less, reserve the whole interval for immediate departure.
+  // Managed study periods are the student's real availability, not a display preference.
+  // Block periods disabled for that weekday so tasks cannot be placed outside the configured study plan.
+  if(managedTimes.length){
+   for(let date=input.from;date<=input.to;date=addDays(date,1)){
+    const allowed=managed?.days?.[String(weekdayOf(date))];
+    if(!Array.isArray(allowed))continue;
+    managedTimes.forEach(([start,end],index)=>{
+     if(!allowed.includes(index+1))addBusy(date,start,end,'관리형 사용 불가 교시');
+    });
+   }
+  }
  const academyStartCandidates=entryCandidates.filter(x=>x.start_time&&x.end_time);
  const preAcademyPlans=[];
  const seenAcademyStarts=new Set();
@@ -610,7 +625,11 @@ async function createAssignmentPlan(uid,input){
   now:{date:kstDate(new Date()),time:kstTime(new Date())},
   allowBreakContinuation:input.allow_break_continuation,
   entryStarts:entryPlans.map(x=>({date:x.date,time:x.entryTime})),
-  ...(input.periods.length?{periods:input.periods}:{}),
+   ...(input.periods.length
+     ? {periods:input.periods}
+     : managedTimes.length
+       ? {periods:managedTimes.map(([start,end],i)=>({start,end,focusEnd:end,label:'교시 '+(i+1)}))}
+       : {}),
  });
  const placements=result.placements.map(p=>{
   const before=preAcademyPlans
