@@ -129,7 +129,7 @@ router.get('/supplies', async (req, res) => {
       ORDER BY entity_id, created_at DESC
     )
     SELECT DISTINCT ON (m.id) m.id, m.title, t.title AS task_title,
-      t.subject, t.start_time, latest.payload->>'location' AS location
+      m.subject AS subject, t.start_time, latest.payload->>'location' AS location
     FROM tasks t JOIN latest ON latest.entity_id=t.id
     LEFT JOIN LATERAL unnest(COALESCE(NULLIF(t.material_ids, '{}'), ARRAY[t.material_id])) AS linked(material_id) ON true
     LEFT JOIN materials m ON m.id=linked.material_id
