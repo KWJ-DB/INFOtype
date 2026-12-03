@@ -114,19 +114,19 @@ const SEAT_WORD: Record<SeatRow['kind'], string> = { seated: '착석 중', away:
 function SeatNow() {
   // asked again as soon as it answers: the server holds the question until the kiosk records something (long poll)
   const seatVer = useRef(0);
-  const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[] }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return keep('sa-seat', r.log); }), placeholderData: () => kept<SeatRow[]>('sa-seat'), refetchInterval: (q) => (q.state.status === 'error' ? 3000 : 50), staleTime: 0 });
-  const rows = log.data ?? [];
-  const state = [...rows].reverse().find((x) => x.kind !== 'academy');
+  const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[]; current?: SeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; keep('sa-seat', r.log); return r; }), placeholderData: () => { const cached = kept<SeatRow[]>('sa-seat'); return cached ? { ver: 0, log: cached, current: null } : undefined; }, refetchInterval: (q) => (q.state.status === 'error' ? 1500 : 50), staleTime: 0 });
+  const rows = log.data?.log ?? [];
+  const state = [...rows].reverse().find((x) => x.kind !== 'academy') ?? log.data?.current ?? null;
   const [open, setOpen] = useState(false);
-  if (!rows.length) return null;
   return (
     <section className="panel sa-seat">
       <button type="button" className={`pv-seat is-${state?.kind ?? 'left'}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <b>{state ? SEAT_WORD[state.kind] : '자리'}</b>
         {state && <span className="num">{state.at}부터</span>}
-        <span className="sa-seat__n num">{rows.length}</span>
+        <span className="sa-seat__n num">{rows.length || (log.isLoading ? '…' : '—')}</span>
       </button>
-      {open && (
+      {!rows.length && <p className="sa-seat-empty">{log.isLoading ? '자리 상태 확인 중' : state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
+      {open && rows.length > 0 && (
         <ul className="pv-seat-log">
           {[...rows].reverse().map((x, i) => (
             <li key={i} className={`is-${x.kind}`}>
