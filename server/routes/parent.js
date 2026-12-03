@@ -18,7 +18,7 @@ import { notify, subscribe, unsubscribe, vapid } from '../lib/push.js';
 import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
 import { busyForRange } from './schedule.js';
 import { academicEvents } from './school.js';
-import { seatLog, seatedNow, startWatch, stopWatch, watchFrame } from './kiosk.js';
+import { currentSeat, seatLog, seatedNow, startWatch, stopWatch, watchFrame } from './kiosk.js';
 import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
@@ -333,8 +333,11 @@ publicRoutes.get('/:token/seat', async (req, res) => {
   const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
   await seatWait(l.user_id, Number(req.query.since) || 0);
-  const log = await seatLog(l.user_id, start, start + 86400e3);
-  res.json(req.query.v ? { ver: seatVer(l.user_id), log } : log);
+  const [log, current] = await Promise.all([
+    seatLog(l.user_id, start, start + 86400e3),
+    currentSeat(l.user_id),
+  ]);
+  res.json(req.query.v ? { ver: seatVer(l.user_id), log, current } : log);
 });
 /* the parent page as its own app on the phone (name, icon, and the link it opens) */
 publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
