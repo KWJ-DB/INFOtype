@@ -158,6 +158,7 @@ router.post('/labels/batch', async (req, res) => {
 });
 
 router.get('/', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
 });
 
