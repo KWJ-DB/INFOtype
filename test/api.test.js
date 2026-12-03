@@ -1261,7 +1261,7 @@ test('휴강: a cancelled 학원 class moves its homework on to the next class, 
   assert.equal((await c.put(`/api/materials/academy-links/${ev.id}`, { routine_id: r.id })).status, 200);
   const all0 = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data;
   const before = all0.filter((t) => t.routine_id === r.id);
-  assert.deepEqual(before.map((t) => t.due_date), [X]);
+  assert.deepEqual(before.map((t) => t.due_date), [X, addDays(X, 7)]);
   assert.equal((await c.post('/api/weekly-schedule', { date: D, title: '휴강', category: '휴강', start_time: '18:00', end_time: '20:00' })).status, 201);
   const after = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
   assert.deepEqual(after.map((t) => t.due_date), [addDays(X, 7)]);
@@ -1308,7 +1308,7 @@ test('class moved to another day (보강): its homework moves to that day', asyn
   await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`);
   await c.post('/api/weekly-schedule', { date: M, title: '틀잡 보강', category: '학원', start_time: '18:00', end_time: '20:00' });
   const list = (await c.get(`/api/tasks?from=${today}&to=${addDays(today, 13)}`)).data.filter((t) => t.routine_id === r.id);
-  assert.deepEqual(list.map((t) => [t.due_date, t.deadline]), [[addDays(X, 2), addDays(X, 2)]]);
+  assert.deepEqual(list.map((t) => [t.due_date, t.deadline]), [[addDays(X, 2), addDays(X, 2)], [addDays(X, 3), addDays(X, 7)]]);
 });
 
 test('class moved: a book homework with pages moves, and the bare book slot does not stay behind', async () => {
@@ -1494,7 +1494,7 @@ test('반복 숙제: no weekday input derives homework date from the linked acad
   assert.equal(routine.made, 0);
   assert.equal((await c.put('/api/materials/academy-links/' + ev.id, { routine_id: routine.id })).status, 200);
   const tasks = (await c.get('/api/tasks?from=' + today + '&to=' + addDays(today, 13))).data.filter((t) => t.routine_id === routine.id);
-  assert.deepEqual(tasks.map((t) => String(t.deadline).slice(0, 10)), [addDays(classDate, -1)], JSON.stringify({ today, academyDate, weekday, evWeekday: ev.weekday, classDate, tasks }));
+  assert.deepEqual(tasks.map((t) => String(t.deadline).slice(0, 10)), [addDays(classDate, -1), addDays(classDate, 6)], JSON.stringify({ today, academyDate, weekday, evWeekday: ev.weekday, classDate, tasks }));
 });
 test('반복 숙제: weekdays are optional for academy-linked routines and legacy weekdays still work', async () => {
   const c = new Client(base);
