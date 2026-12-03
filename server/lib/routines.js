@@ -83,6 +83,17 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
           const materialKey = item ? `item:${item.id}` : b?.id ?? '';
           if (await one('SELECT 1 FROM routine_task_skips WHERE routine_id=$1 AND due_date=$2 AND material_key=$3', [r.id, date, materialKey])) continue;
           if (await one('SELECT 1 FROM tasks WHERE user_id=$1 AND routine_id=$2 AND (due_date=$3 OR deadline=$3) AND material_id IS NOT DISTINCT FROM $4::uuid AND routine_item IS NOT DISTINCT FROM $5', [userId, r.id, date, b?.id ?? null, item?.id ?? null])) continue;
+          // The legacy routine and planning-v2 homework rules can describe the same
+          // academy/book/day. Do not create a second visible task for that same homework.
+          const duplicateV2 = await one(`SELECT 1
+            FROM task_items_v2 t
+            JOIN homework_items_v2 hi ON hi.id=t.homework_item_id AND hi.user_id=t.user_id
+            JOIN homework_assignments_v2 h ON h.id=hi.assignment_id AND h.user_id=hi.user_id
+            WHERE t.user_id=$1 AND h.due_on=$2 AND h.title=$3
+              AND hi.material_id IS NOT DISTINCT FROM $4::uuid
+              AND hi.title=$5 AND t.status NOT IN ('cancelled','skipped')
+            LIMIT 1`, [userId, date, r.title, b?.id ?? item?.material_id ?? null, item?.title ?? b?.title ?? r.title]);
+          if (duplicateV2) continue;
           const id = uuid();
           await exec(
             `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,routine_item,fixed,created_at,updated_at)
