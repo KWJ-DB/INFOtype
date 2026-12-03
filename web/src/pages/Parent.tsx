@@ -58,7 +58,7 @@ export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}?fresh=1`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchOnWindowFocus: true, refetchInterval: 10_000, refetchIntervalInBackground: false, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
+  const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}?fresh=1`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchOnWindowFocus: true, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
   const [pick, setPick] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('day');
   // 자리 is asked for every few seconds while its tab is open (the rest of the page every 20 seconds)
