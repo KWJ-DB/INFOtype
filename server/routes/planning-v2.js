@@ -1,6 +1,6 @@
 // @ts-check
 import { Router } from 'express';
-import { exec, many, one, tx } from '../db/pool.js';
+import { exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
@@ -436,7 +436,10 @@ const assignmentInput=z.object({
 async function createAssignmentPlan(uid,input){
  const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies,cafeVisits]=await Promise.all([
   many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
-               t.start_time::text AS start_time,t.fixed_time,t.all_day,t.deadline::date::text AS task_due_date,
+               t.start_time::text AS start_time,t.fixed_time,t.all_day,
+                CASE WHEN EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=legacy_task.id AND tc.result='moved')
+                  THEN legacy_task.due_date::text
+                  ELSE COALESCE(t.deadline::date::text,legacy_task.deadline::date::text,legacy_task.due_date::text) END AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
                COALESCE(NULLIF(h.subject,''),NULLIF(a.subject,''),'') AS subject,
                a.deadline::date::text AS exam_deadline,
@@ -627,45 +630,48 @@ router.post('/assignment/preview',async(req,res)=>{
 });
 router.post('/assignment/apply',async(req,res)=>{
  const input=parse(assignmentInput,req.body),uid=req.session.userId;
- if(input.replan){
-  // Clear mirrored legacy times too, so tasks that cannot be placed do not retain stale times in the old UI.
-  await exec(`UPDATE tasks SET start_time=NULL,updated_at=now()
-    WHERE user_id=$1 AND id IN (SELECT id FROM task_items_v2 WHERE user_id=$1 AND origin='legacy'
-      AND status IN ('todo','in_progress') AND fixed_time=false
-      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
-  await exec(`UPDATE task_items_v2 SET planned_date=NULL,start_time=NULL,updated_at=now()
-    WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
-      AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)
-      AND start_time IS NOT NULL`,[uid,input.from,input.to]);
-  await exec(`UPDATE task_items_v2 SET planned_date=NULL,updated_at=now()
-    WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
-      AND (planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)`,[uid,input.from,input.to]);
- }
- const plan=await createAssignmentPlan(uid,input);
- // Retire only legacy auto-generated prep reminders from the previous implementation.
- await exec(`UPDATE tasks SET dropped=true,updated_at=now() WHERE user_id=$1 AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT completed AND NOT dropped`,[uid]);
-const applied=[];
- await tx(async client=>{
-  for(const p of plan.placements){
-   const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
-     WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
-       AND (planned_date IS NULL OR planned_date=$3) RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
-    [p.taskId,uid,p.date,p.start])).rows[0];
-   if(!row)continue;
-   if(row.origin==='legacy'){
-    await client.query('UPDATE tasks SET due_date=$3,start_time=$4,updated_at=now() WHERE id=$1 AND user_id=$2',[row.id,uid,p.date,p.start]);
-   }
-   applied.push(row);
-   await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
-     VALUES($1,$2,'task',$3,'auto_assigned',$4)`,
-    [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason,location:p.location??null})]);
+ const result=await withAdvisoryLock(`task-placement:${uid}`,async()=>{
+  if(input.replan){
+   // Clear mirrored legacy times too, so tasks that cannot be placed do not retain stale times in the old UI.
+   await exec(`UPDATE tasks SET start_time=NULL,updated_at=now()
+     WHERE user_id=$1 AND id IN (SELECT id FROM task_items_v2 WHERE user_id=$1 AND origin='legacy'
+       AND status IN ('todo','in_progress') AND fixed_time=false
+       AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
+   await exec(`UPDATE task_items_v2 SET planned_date=NULL,start_time=NULL,updated_at=now()
+     WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
+       AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)
+       AND start_time IS NOT NULL`,[uid,input.from,input.to]);
+   await exec(`UPDATE task_items_v2 SET planned_date=NULL,updated_at=now()
+     WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
+       AND (planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)`,[uid,input.from,input.to]);
   }
+  const plan=await createAssignmentPlan(uid,input);
+  // Retire only legacy auto-generated prep reminders from the previous implementation.
+  await exec(`UPDATE tasks SET dropped=true,updated_at=now() WHERE user_id=$1 AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT completed AND NOT dropped`,[uid]);
+  const applied=[];
+  await tx(async client=>{
+   for(const p of plan.placements){
+    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
+      WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
+        AND (planned_date IS NULL OR planned_date=$3) RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
+     [p.taskId,uid,p.date,p.start])).rows[0];
+    if(!row)continue;
+    if(row.origin==='legacy'){
+     await client.query('UPDATE tasks SET due_date=$3,start_time=$4,updated_at=now() WHERE id=$1 AND user_id=$2',[row.id,uid,p.date,p.start]);
+    }
+    applied.push(row);
+    await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
+      VALUES($1,$2,'task',$3,'auto_assigned',$4)`,
+     [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason,location:p.location??null})]);
+   }
+  });
+  const unplacedReasons=[...new Set(plan.unplaced.map(x=>x.reason))].slice(0,2);
+  const message=applied.length
+   ? applied.length+'개 할 일을 빈 시간에 배정했어요.'+(plan.unplaced.length?' · '+plan.unplaced.length+'개 미배정: '+unplacedReasons.join(', '):'')
+   : '배정할 수 있는 빈 시간이 없어요.'+(plan.unplaced.length?' 미배정 사유: '+unplacedReasons.join(', '):'');
+  return {from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message};
  });
- const unplacedReasons=[...new Set(plan.unplaced.map(x=>x.reason))].slice(0,2);
- const message=applied.length
-  ? `${applied.length}개 할 일을 빈 시간에 배정했어요.${plan.unplaced.length?` · ${plan.unplaced.length}개 미배정: ${unplacedReasons.join(', ')}`:''}`
-  : `배정할 수 있는 빈 시간이 없어요.${plan.unplaced.length?` 미배정 사유: ${unplacedReasons.join(', ')}`:''}`;
- res.json({from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message});
+ res.json(result);
 });
 
 
