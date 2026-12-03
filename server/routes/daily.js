@@ -133,7 +133,7 @@ router.get('/supplies', async (req, res) => {
     FROM tasks t JOIN latest ON latest.entity_id=t.id
     LEFT JOIN LATERAL unnest(COALESCE(NULLIF(t.material_ids, '{}'), ARRAY[t.material_id])) AS linked(material_id) ON true
     LEFT JOIN materials m ON m.id=linked.material_id
-    WHERE t.user_id=$1 AND t.due_date=$2 AND NOT t.completed AND NOT t.dropped
+    WHERE t.user_id=$1 AND t.due_date=$2::date AND NOT t.completed AND NOT t.dropped
       AND linked.material_id IS NOT NULL AND m.id IS NOT NULL
       AND latest.payload->>'location' IN ('lounge','green_square')
     ORDER BY m.id, t.start_time`, [userId, day]).catch(() => []);
