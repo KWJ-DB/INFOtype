@@ -4852,3 +4852,21 @@ html body .kio-scan .kio-pop__btn.is-quiet {
   html body .kio-scan__cam .scan-frame { left: 30% !important; right: 30% !important; top: 14% !important; bottom: 14% !important; }
   html body .kio-scan .kio-pop__btn { min-width: 0; flex: 1 1 0; height: 56px; }
 }
+
+
+/* 키오스크: 완료 시각이 지났는데 끝내지 않은 할 일은 색만 바꾸지 않고 X로 명확히 표시 */
+html body .kio .kio-missed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0 auto 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 75, 75, .16);
+  color: #ff7777;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+html body .kio .kio-missed-badge svg { flex: 0 0 auto; }
