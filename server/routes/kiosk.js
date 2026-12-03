@@ -286,7 +286,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     if (quick) continue;
     out.push({ t: b, kind: back ? 'outing' : 'left', reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : '' });
   }
-  // two hours or more away: that was leaving (퇴실), not a short 자리 비움 (still away now for two hours too)
+  // Under two hours away is 외출 (including an outing still in progress); two hours or more is 퇴실.
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if (r.kind !== 'away') continue;
