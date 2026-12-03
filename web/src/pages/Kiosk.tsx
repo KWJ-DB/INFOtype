@@ -426,7 +426,7 @@ export default function Kiosk() {
     const c = document.createElement('canvas');
     const t = setInterval(() => {
       const v = camVideo.current;
-      if (!v || !v.videoWidth || seatRef.current !== 'seated') return;
+      if (!v || !v.videoWidth) return;
       const k = Math.min(1, 640 / v.videoWidth);
       c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
       c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
