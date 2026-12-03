@@ -13,7 +13,7 @@ import { config } from '../config.js';
 import { exec, many, one } from '../db/pool.js';
 import { decryptText, dobHash, encryptText, phoneHash, randomToken, safeEqual, uuid } from '../lib/crypto.js';
 import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized, unavailable } from '../lib/errors.js';
-import { getUser } from '../lib/accounts.js';
+import { getUser, invalidateUserCache } from '../lib/accounts.js';
 import { parse, z, zDate, zText } from '../lib/validate.js';
 import { authLimiter, ensureCsrf, requireFreshPasskey } from '../middleware.js';
 import { qrAccount, qrPublic } from './qr-login.js';
@@ -233,6 +233,7 @@ router.post('/register', authLimiter, async (req, res) => {
     if (keys > 0) throw conflict('이미 패스키가 등록된 계정이에요. 패스키로 로그인해 주세요.');
     if (user.dob_hash && user.dob_hash !== dobDigest) throw new HttpError(401, '휴대전화 번호 또는 생년월일을 확인해 주세요.');
     await exec('UPDATE users SET dob_hash=$1, display_name=$2, notice_consent=$3, consent_at=now() WHERE id=$4', [dobDigest, body.name, body.noticeConsent, user.id]);
+    invalidateUserCache(user.id);
   } else {
     const total = Number((await one('SELECT count(*)::int AS c FROM users'))?.c || 0);
     if (total > 0 && !config.allowAdditionalUsers) throw forbidden('이미 계정이 만들어졌어요. 등록된 패스키로 로그인해 주세요.');
@@ -555,6 +556,7 @@ passkeyAccountRoutes.put('/auth/face', async (req, res) => {
   }
   const all = [...before, ...b.samples].slice(-FACE_KEEP);
   await exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1', [req.session.userId, JSON.stringify({ enc: encryptText(JSON.stringify(all)) })]);
+  invalidateUserCache(req.session.userId);
   faceCache.set(req.session.userId, { at: Date.now(), v: all });
   req.session.faceFails = 0;
   res.json({ ok: true, enrolled: true, looks: all.length });
@@ -563,6 +565,7 @@ passkeyAccountRoutes.delete('/auth/face', async (req, res) => {
   await requireFreshPasskey(req, true);
   clearTimeout(learnWrites.get(req.session.userId)); learnWrites.delete(req.session.userId);
   await exec('UPDATE users SET face_descriptor=NULL WHERE id=$1', [req.session.userId]);
+  invalidateUserCache(req.session.userId);
   faceCache.delete(req.session.userId);
   res.json({ ok: true, enrolled: false });
 });
@@ -598,7 +601,7 @@ async function learnFace(/** @type {string} */ userId, /** @type {number[][]} */
   learnWrites.set(userId, setTimeout(() => {
     learnWrites.delete(userId);
     const v = faceCache.get(userId)?.v;
-    if (v) void exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1 AND face_descriptor IS NOT NULL', [userId, JSON.stringify({ enc: encryptText(JSON.stringify(v)) })]).catch(() => undefined);
+    if (v) void exec('UPDATE users SET face_descriptor=$2::jsonb WHERE id=$1 AND face_descriptor IS NOT NULL', [userId, JSON.stringify({ enc: encryptText(JSON.stringify(v)) })]).then(() => invalidateUserCache(userId)).catch(() => undefined);
   }, 30_000));
   learnWrites.get(userId)?.unref?.();
 }

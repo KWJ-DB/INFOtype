@@ -35,8 +35,42 @@ export async function integrationStatus(/** @type {string} */ userId) {
   return Object.fromEntries(PROVIDERS.map((p) => [p, map.has(p) ? { connected: true, updatedAt: map.get(p) } : { connected: false }]));
 }
 
+// Many screens request the same account row together (dashboard, planner, timetable and kiosk).
+// Share in-flight reads and keep a very short per-process cache to avoid repeating the same remote DB round trip.
+// Writes that change the row invalidate this cache; the TTL is only a fallback for writes from other modules.
+const USER_CACHE_MS = 750;
+/** @type {Map<string, { at: number, row: any | null }>} */
+const userCache = new Map();
+/** @type {Map<string, Promise<any | null>>} */
+const userLoads = new Map();
+/** @type {Map<string, number>} */
+const userVersions = new Map();
+export function invalidateUserCache(/** @type {string} */ userId) {
+  userVersions.set(userId, (userVersions.get(userId) ?? 0) + 1);
+  userCache.delete(userId);
+  userLoads.delete(userId);
+}
 export async function getUser(/** @type {string} */ userId) {
-  return one('SELECT * FROM users WHERE id=$1', [userId]);
+  const cached = userCache.get(userId);
+  if (cached && Date.now() - cached.at < USER_CACHE_MS) return cached.row;
+  const pending = userLoads.get(userId);
+  if (pending) return pending;
+  const version = userVersions.get(userId) ?? 0;
+  const load = one('SELECT * FROM users WHERE id=$1', [userId]).then((row) => {
+    if ((userVersions.get(userId) ?? 0) === version) {
+      userCache.set(userId, { at: Date.now(), row: row ?? null });
+      // Keep this bounded if the service ever hosts more accounts.
+      if (userCache.size > 256) {
+        const oldest = userCache.keys().next().value;
+        if (oldest) userCache.delete(oldest);
+      }
+    }
+    return row ?? null;
+  }).finally(() => {
+    if (userLoads.get(userId) === load) userLoads.delete(userId);
+  });
+  userLoads.set(userId, load);
+  return load;
 }
 
 export function userSettings(/** @type {any} */ user) {
@@ -54,6 +88,7 @@ export function userSettings(/** @type {any} */ user) {
 
 export async function saveSettings(/** @type {string} */ userId, /** @type {Record<string, unknown>} */ settings) {
   await exec('UPDATE users SET settings_json=$1 WHERE id=$2', [JSON.stringify(settings), userId]);
+  invalidateUserCache(userId);
 }
 
 export function maskPhone(/** @type {string} */ phone) {

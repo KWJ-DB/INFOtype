@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { config } from '../config.js';
 import { exec, many, one } from '../db/pool.js';
-import { getUser, integrationStatus, maskPhone, saveSettings, userPhone, userSettings } from '../lib/accounts.js';
+import { getUser, integrationStatus, invalidateUserCache, maskPhone, saveSettings, userPhone, userSettings } from '../lib/accounts.js';
 import { addDays, dayWindow, mondayOf, todayKST } from '../lib/dates.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zBool, zInt, zText, zTime } from '../lib/validate.js';
@@ -94,6 +94,7 @@ router.patch('/me', async (req, res) => {
   if (body.name !== undefined) await exec('UPDATE users SET display_name=$1 WHERE id=$2', [body.name, req.session.userId]);
   if (body.noticeConsent !== undefined) await exec('UPDATE users SET notice_consent=$1, consent_at=now() WHERE id=$2', [body.noticeConsent, req.session.userId]);
   if (body.avatarData !== undefined) await exec('UPDATE users SET avatar_data=$1 WHERE id=$2', [body.avatarData || null, req.session.userId]);
+  if (body.name !== undefined || body.noticeConsent !== undefined || body.avatarData !== undefined) invalidateUserCache(req.session.userId);
   res.json({ ok: true });
 });
 
@@ -106,6 +107,7 @@ router.get('/me/sound', async (req, res) => {
 router.put('/me/sound', async (req, res) => {
   const b = parse(z.object({ data: z.union([z.string().max(1_450_000).regex(/^data:audio\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/, 'mp3, m4a, wav 같은 소리 파일로 올려 주세요.'), z.null()]) }), req.body);
   await exec('UPDATE users SET scan_sound=$1 WHERE id=$2', [b.data, req.session.userId]);
+  invalidateUserCache(req.session.userId);
   res.json({ ok: true });
 });
 
