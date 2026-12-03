@@ -342,7 +342,7 @@ export default function Planner() {
   const saveHls = (next: Hl[]) => { setHls(next); writePref('pl.hl2', next); };
   // Highlighters start empty and come from the subjects written beside the tasks, in the colour of their lines.
   const qcTop = useQueryClient();
-  const dayQ = useQuery({ queryKey: ['planner', date], queryFn: () => fetchDay(qcTop, date), staleTime: 0 });
+  const dayQ = useQuery({ queryKey: ['planner', date], queryFn: () => fetchDay(qcTop, date), staleTime: 15_000 });
   const brushes = useMemo<Hl[]>(() => {
     const names = new Set(hls.map((h) => h.name));
     const extra: Hl[] = [];
@@ -808,7 +808,7 @@ function DayPage({ date, today, pen, typing, subjects, resetHour, hls, hl, dateC
   const run = useAction();
   const qc = useQueryClient();
   const key = useMemo(() => ['planner', date], [date]);
-  const q = useQuery({ queryKey: key, queryFn: () => fetchDay(qc, date), staleTime: 0, refetchOnWindowFocus: true });
+  const q = useQuery({ queryKey: key, queryFn: () => fetchDay(qc, date), staleTime: 15_000, refetchOnWindowFocus: true });
   const d = q.data;
   // Everything on the page is saved as you go: changes are gathered for a moment and sent together,
   // and anything still waiting is sent when the page is hidden or left.
