@@ -88,6 +88,9 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   return from.getUTCMinutes() >= 50 && to <= end;
 }
 export function awayKind(/** @type {number} */ durationMs) { return durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
+export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
+  return durationMs <= 15 * 60 * 1000 || inBreak(awayAt, backAt);
+}
 
 export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   if (quietHours()) return { ok: true, ignored: true, away: null, awayId: null };
@@ -112,7 +115,7 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
   // A break starting from :50 through the next hour is auto-labelled 쉬는 시간,
   // but the student is still asked to confirm the reason when returning.
-  if (away != null && last && process.env.NODE_ENV !== 'test' && inBreak(new Date(last.at), at)) {
+  if (awayMs != null && last && isAutomaticBreak(awayMs, new Date(last.at), at)) {
     await exec(`UPDATE kiosk_seat SET reason='쉬는 시간' WHERE id=$1 AND reason=''`, [last.id]);
     return { ok: true, away, awayId: last.id, autoBreak: true };
   }
