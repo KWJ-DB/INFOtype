@@ -3847,7 +3847,7 @@ html body .focus-mode > .kio-next { order: 12; }
 .kio .kio-next li b { color: rgba(255, 255, 255, .88); font-size: 17px; font-weight: 600; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .kio-next li small { font-size: 13.5px; color: rgba(255, 255, 255, .5); white-space: nowrap; }
 @media (orientation: landscape) and (max-height: 820px) { .kio-next li:nth-child(n+4) { display: none; } }
-.kio-pop { position: fixed; inset: 0; z-index: 950; display: grid; place-items: center; padding: 24px; background: rgba(18, 20, 28, .82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); animation: kioIn 180ms ease both; color: #f2f3f7; }
+.kio-pop { position: fixed; inset: 0; z-index: 950; display: grid; place-items: center; padding: 24px; background: rgba(14, 16, 22, .96); -webkit-backdrop-filter: none; backdrop-filter: none; animation: kioIn 80ms ease-out both; color: #f2f3f7; }
 .kio-pop__card { width: min(720px, 100%); display: grid; gap: 16px; justify-items: center; text-align: center; animation: kioPop 260ms cubic-bezier(.2, .9, .3, 1.15) both; }
 .kio-pop__time { padding: 5px 14px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .85); font-size: 16px; font-weight: 600; }
 .kio .kio-pop__card h2, .kio-pop__card h2 { margin: 0; color: #fff; font-size: clamp(36px, 6vw, 68px); font-weight: 800; line-height: 1.12; letter-spacing: -.03em; word-break: keep-all; overflow-wrap: anywhere; }
@@ -3949,10 +3949,10 @@ html body .reason-prompt.is-inline { position: static; transform: none; width: a
 .kio-scan__card { width: min(560px, 100%); display: grid; gap: 14px; justify-items: center; }
 .kio-scan__cam { width: 100%; aspect-ratio: 4 / 3; border-radius: 26px; overflow: hidden; background: #000; position: relative; }
 .kio-scan__cam video { width: 100%; height: 100%; object-fit: cover; }
-.kio-scan__cam > .scan-page { width: 100%; max-width: none; height: 100%; min-height: 0; margin: 0; padding: 0; overflow-y: auto; gap: 8px; }
-.kio-scan__cam > .scan-page > .scan-top { display: none; }
-.kio-scan__cam > .scan-page .scan-box { aspect-ratio: 4 / 3; max-height: none; }
-.kio-scan__cam > .scan-page .scan-alt { min-height: 100%; }
+.kio-scan__cam > .scan-page--kiosk { display: contents; }
+.kio-scan__cam > .scan-page--kiosk .scan-top { display: none; }
+.kio-scan__cam > .scan-page--kiosk .scan-alt--kiosk { display: contents; }
+.kio-scan__cam .scan-box { aspect-ratio: 4 / 3; max-height: none; }
 .kio-scan__msg { margin: 0; color: #ffb4ad; font-size: 16px; text-align: center; }
 .kio-sleep { position: fixed; inset: 0; z-index: 990; border: 0; background: #000; cursor: default; animation: kioIn 600ms ease both; }
 
@@ -4519,12 +4519,10 @@ html body .kio-step:active { background: rgba(255, 255, 255, .28); }
 html body .kio-pop .kio-chip.is-on { background: #fff !important; color: var(--blue) !important; }
 html body .kio-pop .kio-send { display: grid; place-items: center; margin: 14px auto 0; width: 56px; height: 56px; }
 /* kiosk, smoother: soft swaps between states */
-html body .kio-pop { animation: kioIn 220ms ease-out both; }
-html body .kio-pop__card { animation: kioCard 260ms cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes kioCard { from { opacity: 0; transform: translateY(10px) scale(.985); } }
-.kio-swap { animation: kioSwap 420ms cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes kioSwap { from { opacity: 0; transform: translateY(6px); } }
-html body .focus-mode.kio .focus-clock { font-variant-numeric: tabular-nums; will-change: contents; }
+html body .kio-pop { animation: kioIn 80ms ease-out both; }
+html body .kio-pop__card { animation: none; }
+.kio-swap { animation: none; }
+html body .focus-mode.kio .focus-clock { font-variant-numeric: tabular-nums; will-change: auto; }
 html body .kio-step, html body .kio-chip, html body .kio-pop__btn, html body .kio-done { transition: transform 120ms ease, background-color 160ms ease; touch-action: manipulation; }
 html body .kio-step:active, html body .kio-chip:active, html body .kio-pop__btn:active, html body .kio-done:active { transform: scale(.96); }
 html body .focus-mode.kio .focus-bar i { transition: width 1s linear; }
