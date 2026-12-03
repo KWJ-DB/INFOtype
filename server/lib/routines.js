@@ -196,9 +196,16 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
       SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item
         ORDER BY COALESCE(deadline, due_date) DESC, created_at DESC, id DESC) AS n
       FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL AND NOT completed AND NOT dropped
-        AND material_page_to IS NULL AND COALESCE(deadline, due_date) <= $2::date
-        AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)
+        AND material_page_from IS NULL AND material_page_to IS NULL AND COALESCE(deadline, due_date) <= $2::date
+        AND NOT EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.user_id=$1 AND p.task_id=tasks.id)
+        AND NOT EXISTS (SELECT 1 FROM study_sessions ss WHERE ss.task_id=tasks.id)
+        AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=tasks.id)
     ) d WHERE t.id=d.id AND d.n>1`, [userId, today]);
+  // Keep the V2 planner mirror in sync so a soft-dropped legacy duplicate cannot be re-assigned.
+  await exec(`UPDATE task_items_v2 v SET status='cancelled',planned_date=NULL,start_time=NULL,updated_at=now()
+    FROM tasks t WHERE t.id=v.id AND t.user_id=v.user_id
+      AND t.user_id=$1 AND t.routine_id IS NOT NULL AND t.dropped=true
+      AND v.origin='legacy' AND v.status IN ('todo','in_progress')`, [userId]);
 }
 
 async function linkRoutineOrder(/** @type {string} */ userId, /** @type {string} */ today) {
