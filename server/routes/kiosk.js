@@ -87,6 +87,8 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
   return from.getUTCMinutes() >= 50 && to <= end;
 }
+export function awayKind(/** @type {number} */ durationMs) { return durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
+
 export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   if (quietHours()) return { ok: true, ignored: true, away: null, awayId: null };
   const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
@@ -282,15 +284,20 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     const back = later.map((w) => new Date(w.entered_at).getTime()).find((a) => a > b + 5 * 60_000 && a - b < 2 * 3600e3);
     const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
     if (quick) continue;
-    out.push({ t: b, kind: back ? 'outing' : 'left', reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : '' });
+    const duration = back ? back - b : Math.max(0, Date.now() - b);
+    const kind = back || awayKind(duration) === 'outing' ? 'outing' : 'left';
+    out.push({ t: b, kind, reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : kind === 'outing' ? '외출 중' : '' });
   }
-  // two hours or more away: that was leaving (퇴실), not a short 자리 비움 (still away now for two hours too)
+  // Under two hours away is 외출 (including an outing still in progress); two hours or more is 퇴실.
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if (r.kind !== 'away') continue;
     const next = out.slice(i + 1).find((x) => x.t > r.t);
     const until = next ? next.t : Date.now();
-    if (until - r.t >= 2 * 3600e3) { r.kind = 'left'; r.reason = r.reason || '2시간 넘게 자리 비움'; }
+    const duration = Math.max(0, until - r.t);
+    r.kind = awayKind(duration);
+    if (r.kind === 'left') r.reason = r.reason || '2시간 이상 자리 비움';
+    else r.detail = r.reason || (next ? `${Math.max(1, Math.round(duration / 60_000))}분` : '외출 중');
   }
   // 자리 비움 and 퇴실 (or 외출, 학원) at the same time: the 퇴실 is what happened (the seat emptied because of it)
   const gone = out.filter((r) => r.kind === 'left' || r.kind === 'outing' || r.kind === 'academy').map((r) => r.t);
@@ -308,9 +315,23 @@ export async function currentSeat(/** @type {string} */ userId) {
   ]);
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
   const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
-  if (cafeAt > kioskAt) return { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
-  if (latest?.kind === 'away' && Date.now() - kioskAt >= 2 * 60 * 60 * 1000) {
-    return { ...latest, kind: 'left', reason: latest.reason || '2시간 넘게 자리 비움', at: hm(new Date(kioskAt)) };
+  if (cafeAt > kioskAt) {
+    const cafeReturn = await one(`SELECT entered_at FROM cafe_visits WHERE user_id=$1 AND entered_at > $2 AND entered_at <= $2 + interval '2 hours' ORDER BY entered_at ASC LIMIT 1`, [userId, new Date(cafeAt)]).catch(() => null);
+    if (cafeReturn) {
+      const minutes = Math.max(1, Math.round((new Date(cafeReturn.entered_at).getTime() - cafeAt) / 60_000));
+      return { kind: 'outing', at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: `${minutes}분` };
+    }
+    const kind = awayKind(Math.max(0, Date.now() - cafeAt));
+    return kind === 'left'
+      ? { kind, at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
+      : { kind, at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: '외출 중' };
+  }
+  if (latest?.kind === 'away') {
+    const duration = Math.max(0, Date.now() - kioskAt);
+    const kind = awayKind(duration);
+    return kind === 'left'
+      ? { ...latest, kind, reason: latest.reason || '2시간 이상 자리 비움', at: hm(new Date(kioskAt)) }
+      : { ...latest, kind, detail: latest.reason || '외출 중', at: hm(new Date(kioskAt)) };
   }
   return latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
 }

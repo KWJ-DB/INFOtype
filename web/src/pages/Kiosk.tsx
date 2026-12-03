@@ -175,18 +175,29 @@ export default function Kiosk() {
   }, [nowMin, blocks, date, day.data]);
 
 
-  async function done(b: Block, startedAt?: string | null) {
-    if (await run(() => patch(`/api/tasks/${b.id}`, { completed: true }), '완료')) {
+  const completingTasks = useRef(new Set<string>());
+  async function done(b: Block, startedAt?: string | null, askRating = true): Promise<boolean> {
+    if (completingTasks.current.has(b.id)) return false;
+    completingTasks.current.add(b.id);
+    try {
+      const saved = await run(() => patch<{ id: string; completed: boolean }>(`/api/tasks/${b.id}`, { completed: true }), '완료');
+      if (!saved) return false;
+      // Reflect completion from the successful PATCH response immediately; don't refetch three whole lists.
+      qc.setQueriesData<{ days: Day[] }>({ queryKey: ['week'] }, (old) => old ? ({
+        ...old,
+        days: old.days.map((d) => ({ ...d, blocks: d.blocks.map((x) => x.id === b.id ? { ...x, completed: true } : x) })),
+      }) : old);
+      qc.setQueryData<{ task_id: string | null; result: 'done' | 'missed' | 'moved' | 'late' }[]>(['task-checks'], (old) => old?.map((c) => c.task_id === b.id ? { ...c, result: 'done' } : c));
       setPop(null);
-      askFocus({ taskId: b.id, title: b.title, startedAt: startedAt ?? null });
-      void qc.invalidateQueries({ queryKey: ['week'] });
-      void qc.invalidateQueries({ queryKey: ['tasks'] });
-      void qc.invalidateQueries({ queryKey: ['task-checks'] });
+      if (askRating) askFocus({ taskId: b.id, title: b.title, startedAt: startedAt ?? null });
+      return true;
+    } finally {
+      completingTasks.current.delete(b.id);
     }
   }
   // the sitting (the phone is handed in at the study café: the iPad starts and ends it)
   type Sitting = { task_id: string | null; subject: string; title: string; started_at: string; until: string | null };
-  const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 10_000, refetchIntervalInBackground: true });
+  const sit = useQuery({ queryKey: ['kiosk-sitting'], queryFn: () => get<{ sitting: Sitting | null }>('/api/kiosk/sitting').then((r) => r.sitting), refetchInterval: 15_000, refetchIntervalInBackground: true });
   const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 15_000 });
   const allP = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
   // 학원 전에는 교시를 중간에 끊지 않고, 학원 시작 전 마지막 쉬는 시간에 안내한다.
@@ -226,7 +237,7 @@ export default function Kiosk() {
     }
   }
   // a book's sitting (scanned with the front camera), the same as anywhere on the site
-  const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 5_000, refetchIntervalInBackground: true });
+  const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 15_000, refetchIntervalInBackground: true });
   const [scanning, setScanning] = useState(false);
   // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
   const [picking, setPicking] = useState(false);
@@ -256,7 +267,7 @@ export default function Kiosk() {
   const hasKey = (answerKeys.data?.items.length ?? 0) > 0;
   // 채팅 with the parents, answered right here
   const [chatOpen, setChatOpen] = useState(false);
-  const unread = useQuery({ queryKey: ['chat-unread'], queryFn: () => get<{ n: number }>('/api/chat/unread'), refetchInterval: 15_000 });
+  const unread = useQuery({ queryKey: ['chat-unread'], queryFn: () => get<{ n: number }>('/api/chat/unread'), refetchInterval: 30_000 });
   // 아침 8:55: today at a glance (shown when the student's face turns the screen on, until the first popup is closed)
   const morningTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 8 * 60 + 55 && m < 23 * 60 + 45; })();
   const [morningSeen, setMorningSeen] = useState(() => { try { return localStorage.getItem('infotype.kiosk-morning') || ''; } catch { return ''; } });
@@ -760,7 +771,13 @@ export default function Kiosk() {
   async function askAnswer(doneIt: boolean) {
     const b = ask;
     if (!b) return;
-    if (doneIt) { await done(b); setAsk(null); return; }
+    if (doneIt) {
+      if (await done(b, null, false)) {
+        setAsk(null);
+        window.setTimeout(() => askFocus({ taskId: b.id, title: b.title }), 0);
+      }
+      return;
+    }
     if (!askWhy.trim()) return;
     if (await run(() => post('/api/tasks/checks/reason', { task_id: b.id, reason: askWhy.trim() }), '보냈어요.')) { setAsk(null); void qc.invalidateQueries({ queryKey: ['task-checks'] }); }
   }

@@ -10,7 +10,10 @@ export function askFocus(info: FocusInfo) {
 
 const LEVELS: [number, string][] = [[1, '안 됨'], [2, '조금'], [3, '보통'], [4, '잘 됨'], [5, '아주 잘 됨']];
 
-const focusKey = (info: FocusInfo) => `infotype.focus-asked:${info.taskId || 'session'}:${info.startedAt || info.title.trim()}`;
+// A task is rated once per task ID, even if two kiosk completion paths report different start timestamps.
+const focusKey = (info: FocusInfo) => info.taskId
+  ? `infotype.focus-asked:task:${info.taskId}`
+  : `infotype.focus-asked:session:${info.startedAt || info.title.trim()}`;
 
 export function FocusAskHost() {
   const [q, setQ] = useState<FocusInfo | null>(null);
