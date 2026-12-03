@@ -7,6 +7,8 @@ import { withDefaults } from '../routes/me.js';
 
 /** userId -> the day already carried over to (once per day per server). */
 const done = new Map();
+const resetHours = new Map();
+const RESET_HOUR_TTL = 60_000;
 
 /**
  * What was left undone on a past day moves to today on its own (the first request of the day does it).
@@ -15,7 +17,13 @@ const done = new Map();
  * @param {string} userId
  */
 export async function carryOverUndone(userId) {
-  const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
+  let reset = resetHours.get(userId);
+  if (!reset || Date.now() - reset.at > RESET_HOUR_TTL) {
+    const user = await getUser(userId);
+    reset = { hour: Number(withDefaults(userSettings(user)).dayResetHour ?? 4), at: Date.now() };
+    resetHours.set(userId, reset);
+  }
+  const today = todayKST(reset.hour);
   if (done.get(userId) === today) return 0;
   done.set(userId, today);
   return exec(
@@ -34,4 +42,4 @@ export function carryOverMiddleware(req, _res, next) {
 }
 
 /** For tests. */
-export const resetCarryOver = () => done.clear();
+export const resetCarryOver = () => { done.clear(); resetHours.clear(); };
