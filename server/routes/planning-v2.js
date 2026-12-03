@@ -586,9 +586,10 @@ async function createAssignmentPlan(uid,input){
   const end=toMinutes(actualEnd);
   afterByDate[academy.date]=Math.max(afterByDate[academy.date]??0,end);
  }
- // Sunday 22:00–23:50 is reserved for the student's own catch-up time.
+ // Sunday 22:00–23:50 is reserved for flexible catch-up work; fixed daily vocab stays fixed.
+ const blockedForFlexible={};
  for(let date=input.from;date<=input.to;date=addDays(date,1)){
-  if(weekdayOf(date)===0)addBusy(date,'22:00','23:50','일요일 밀린 숙제 시간');
+  if(weekdayOf(date)===0)blockedForFlexible[date]=[{start:'22:00',end:'23:50'}];
  }
  // Apply weekday-specific managed availability after academy break calculations.
  if(managedTimes.length){
@@ -642,6 +643,7 @@ async function createAssignmentPlan(uid,input){
   allowBreakContinuation:input.allow_break_continuation,
   entryStarts:entryPlans.map(x=>({date:x.date,time:x.entryTime})),
    afterByDate,
+   blockedForFlexible,
    ...(input.periods.length
      ? {periods:input.periods}
      : managedTimes.length
