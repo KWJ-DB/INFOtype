@@ -549,17 +549,6 @@ async function createAssignmentPlan(uid,input){
  }
  // Before each academy, compare the actual free interval with the 15-minute rule.
  // If it is 15 minutes or less, reserve the whole interval for immediate departure.
-  // Managed study periods are the student's real availability, not a display preference.
-  // Block periods disabled for that weekday so tasks cannot be placed outside the configured study plan.
-  if(managedTimes.length){
-   for(let date=input.from;date<=input.to;date=addDays(date,1)){
-    const allowed=managed?.days?.[String(weekdayOf(date))];
-    if(!Array.isArray(allowed))continue;
-    managedTimes.forEach(([start,end],index)=>{
-     if(!allowed.includes(index+1))addBusy(date,start,end,'관리형 사용 불가 교시');
-    });
-   }
-  }
  const academyStartCandidates=entryCandidates.filter(x=>x.start_time&&x.end_time);
  const preAcademyPlans=[];
  const seenAcademyStarts=new Set();
@@ -583,6 +572,32 @@ async function createAssignmentPlan(uid,input){
   // not have been mirrored into schedule_occurrences_v2, so reserve them here too.
   const blockedFrom=plan.location==='green_square'?plan.departureTime:plan.breakStart;
   addBusy(academy.date,blockedFrom,academy.end_time.slice(0,5),academy.title+' · 이동/수업');
+ }
+ // Homework should follow the last school/academy class of the day whenever a later slot exists.
+ const afterByDate={};
+ for(const row of occurrenceRows){
+  if(!['school','academy'].includes(String(row.category||'').toLowerCase())||!row.end_time)continue;
+  const learnedEnd=entryPlans.find(x=>x.academyDate===row.date&&x.academyTitle===row.title)?.academyEnd;
+  const end=toMinutes(learnedEnd??row.end_time);
+  afterByDate[row.date]=Math.max(afterByDate[row.date]??0,end);
+ }
+ for(const academy of academyStartCandidates){
+  const end=toMinutes(academy.end_time);
+  afterByDate[academy.date]=Math.max(afterByDate[academy.date]??0,end);
+ }
+ // Sunday 22:00–23:50 is reserved for the student's own catch-up time.
+ for(let date=input.from;date<=input.to;date=addDays(date,1)){
+  if(weekdayOf(date)===0)addBusy(date,'22:00','23:50','일요일 밀린 숙제 시간');
+ }
+ // Apply weekday-specific managed availability after academy break calculations.
+ if(managedTimes.length){
+  for(let date=input.from;date<=input.to;date=addDays(date,1)){
+   const allowed=managed?.days?.[String(weekdayOf(date))];
+   if(!Array.isArray(allowed))continue;
+   managedTimes.forEach(([start,end],index)=>{
+    if(!allowed.includes(index+1))addBusy(date,start,end,'관리형 사용 불가 교시');
+   });
+  }
  }
  const estimatePairs=taskRows.filter(row=>!row.start_time&&!row.all_day).map(row=>({subject:row.subject??'',taskKind:row.task_kind??'normal'}));
  const estimates=await planningTaskEstimates(uid,estimatePairs);
@@ -625,6 +640,7 @@ async function createAssignmentPlan(uid,input){
   now:{date:kstDate(new Date()),time:kstTime(new Date())},
   allowBreakContinuation:input.allow_break_continuation,
   entryStarts:entryPlans.map(x=>({date:x.date,time:x.entryTime})),
+   afterByDate,
    ...(input.periods.length
      ? {periods:input.periods}
      : managedTimes.length
