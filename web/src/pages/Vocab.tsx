@@ -651,6 +651,15 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
   const right = [...first.values()].filter(Boolean).length;
   const missed = words.filter((w) => first.get(w.id) === false);
   const set = sets[setAt];
+  const learnedInSession = useRef(new Set<string>());
+  useEffect(() => {
+    if (mode !== 'learn' || !set?.length) return;
+    const ids = set.map((w) => w.id).filter((id) => !learnedInSession.current.has(id));
+    if (!ids.length) return;
+    ids.forEach((id) => learnedInSession.current.add(id));
+    void post('/api/vocab/seen', { ids }).catch(() => { ids.forEach((id) => learnedInSession.current.delete(id)); });
+  }, [mode, setAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   return createPortal(
     <div className="vb-study" role="dialog" aria-label={title}>
