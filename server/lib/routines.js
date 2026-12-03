@@ -95,12 +95,14 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
             LIMIT 1`, [userId, date, r.title, b?.id ?? item?.material_id ?? null, item?.title ?? b?.title ?? r.title]);
           if (duplicateV2) continue;
           const id = uuid();
-          await exec(
+          const inserted = await one(
             `INSERT INTO tasks(id,user_id,title,description,due_date,deadline,start_time,duration_minutes,category,priority,recurrence,subtasks,routine_id,material_id,material_ids,vocab_book_id,routine_item,fixed,created_at,updated_at)
-             VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,$11,$10::text IS NOT NULL,now(),now())`,
+             VALUES($1,$2,$3,'',$4,$4,$10,$5,$6,'normal',NULL,'[]',$7,$8::uuid,CASE WHEN $8::uuid IS NULL THEN '{}'::uuid[] ELSE ARRAY[$8::uuid] END,$9::uuid,$11,$10::text IS NOT NULL,now(),now())
+             ON CONFLICT (user_id,routine_id,due_date,material_id,routine_item) WHERE routine_id IS NOT NULL AND NOT completed AND NOT dropped
+             DO NOTHING RETURNING id`,
             [id, userId, b ? `${r.title} · ${b.title}` : item ? `${r.title} · ${item.title}` : r.title, date, item ? Number(item.minutes) || routineMinutes(r, wd) : routineMinutes(r, wd, b?.id), r.category || '숙제', r.id, b?.id ?? null, r.vocab_book_id ?? null, parts.length > 1 ? null : routineStart(r, wd), item?.id ?? null],
           );
-          made.push(id);
+          if (inserted?.id) made.push(inserted.id);
         }
       }
     }
