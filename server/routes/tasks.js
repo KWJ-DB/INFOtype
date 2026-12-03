@@ -1,7 +1,7 @@
 // @ts-check
 import { Router } from 'express';
 import { emit } from '../lib/live.js';
-import { buildSet, exec, many, one, tx } from '../db/pool.js';
+import { buildSet, exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, todayKST } from '../lib/dates.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
@@ -454,9 +454,12 @@ router.post('/postpone', async (req, res) => {
  * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean, noFix?: boolean, fix?: boolean }} body
  */
 export function autoPlaceTasks(/** @type {string} */ userId, /** @type {Parameters<typeof placeTasks>[1]} */ body) {
-  // one placing at a time per student: two at once would both see the same free time and put two tasks in it
+  // Serialize both within this process and across Render instances. Otherwise two devices
+  // can calculate the same free slot and persist overlapping task placements.
   const prev = placing.get(userId) ?? Promise.resolve();
-  const p = prev.catch(() => undefined).then(() => placeTasks(userId, body));
+  const p = prev.catch(() => undefined).then(() =>
+    withAdvisoryLock(`task-placement:${userId}`, () => placeTasks(userId, body)),
+  );
   const tail = p.catch(() => undefined);
   placing.set(userId, tail);
   void tail.then(() => { if (placing.get(userId) === tail) placing.delete(userId); });
