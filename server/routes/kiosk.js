@@ -143,7 +143,10 @@ router.post('/kiosk/seat', async (req, res) => {
 router.post('/kiosk/seat/reason', async (req, res) => {
   const userId = req.session.userId;
   const b = parse(z.object({ id: z.string().uuid(), reason: zText(100).min(1, '사유를 골라 주세요.') }), req.body);
-  const row = await one(`UPDATE kiosk_seat SET reason=$3 WHERE id=$1 AND user_id=$2 AND kind='away' RETURNING at`, [b.id, userId, b.reason.trim()]);
+  const inside = ['라운지', '스퀘어'].includes(b.reason.trim());
+  // 라운지·스퀘어는 독서실 건물 안의 학습 공간이므로 외출/자리 비움으로 집계하지 않는다.
+  const row = await one(`UPDATE kiosk_seat SET reason=$3, kind=CASE WHEN $4 THEN 'seated' ELSE kind END
+    WHERE id=$1 AND user_id=$2 AND kind='away' RETURNING at`, [b.id, userId, b.reason.trim(), inside]);
   if (!row) throw badRequest('그 기록을 찾을 수 없어요.');
   seatChanged(userId);
   await notify(userId, 'parents', { title: '자리 비움 사유', body: `${hm(new Date(row.at))} · ${b.reason.trim()}`, tag: `seat-why-${b.id}` });
