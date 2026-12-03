@@ -313,10 +313,11 @@ const HOME_SEAT_LABEL: Record<HomeSeatRow['kind'], string> = { seated: '착석 �
 
 /** The main dashboard always shows the same persisted kiosk seat state as the student/parent views. */
 function SeatStatusCard() {
+  const seatVer = useRef(0);
   const seat = useQuery({
     queryKey: ['home-seat-status'],
-    queryFn: () => get<{ ver: number; log: HomeSeatRow[]; current: HomeSeatRow | null }>('/api/kiosk/seat-log?v=1'),
-    refetchInterval: 1_000,
+    queryFn: () => get<{ ver: number; log: HomeSeatRow[]; current: HomeSeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
+    refetchInterval: (q) => (q.state.status === 'error' ? 3000 : 50),
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: 'always',
     staleTime: 0,
