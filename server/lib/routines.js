@@ -201,7 +201,26 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
         AND NOT EXISTS (SELECT 1 FROM study_sessions ss WHERE ss.task_id=tasks.id)
         AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=tasks.id)
     ) d WHERE t.id=d.id AND d.n>1`, [userId, today]);
-  // Keep the V2 planner mirror in sync so a soft-dropped legacy duplicate cannot be re-assigned.
+  // A linked routine task is valid only when its deadline is the day before an actual
+  // academy occurrence inside that event's valid_from/valid_until range. Retire stale
+  // future tasks left by old weekday-only generation, but keep anything with work history.
+  await exec(`UPDATE tasks t SET dropped=true,updated_at=now()
+    WHERE t.user_id=$1 AND t.routine_id IS NOT NULL AND NOT t.completed AND NOT t.dropped
+      AND COALESCE(t.deadline,t.due_date) BETWEEN $2::date AND ($2::date + 14)
+      AND EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.user_id=t.user_id AND l.routine_id=t.routine_id)
+      AND NOT EXISTS (
+        SELECT 1 FROM academy_homework_links l
+        JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id
+        WHERE l.user_id=t.user_id AND l.routine_id=t.routine_id AND e.category IN ('학원','academy')
+          AND e.weekday=EXTRACT(DOW FROM (COALESCE(t.deadline,t.due_date)+1))
+          AND (e.valid_from IS NULL OR e.valid_from<=COALESCE(t.deadline,t.due_date)+1)
+          AND (e.valid_until IS NULL OR e.valid_until>=COALESCE(t.deadline,t.due_date)+1)
+      )
+      AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id)
+      AND NOT EXISTS (SELECT 1 FROM study_sessions ss WHERE ss.task_id=t.id)
+      AND NOT EXISTS (SELECT 1 FROM material_homework_prompts p WHERE p.user_id=$1 AND p.task_id=t.id)
+      AND t.material_page_from IS NULL AND t.material_page_to IS NULL`, [userId,today]);
+  // Keep the V2 planner mirror in sync so a soft-dropped legacy duplicate or stale task cannot be re-assigned.
   await exec(`UPDATE task_items_v2 v SET status='cancelled',planned_date=NULL,start_time=NULL,updated_at=now()
     FROM tasks t WHERE t.id=v.id AND t.user_id=v.user_id
       AND t.user_id=$1 AND t.routine_id IS NOT NULL AND t.dropped=true
