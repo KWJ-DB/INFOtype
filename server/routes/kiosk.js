@@ -284,7 +284,9 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     const back = later.map((w) => new Date(w.entered_at).getTime()).find((a) => a > b + 5 * 60_000 && a - b < 2 * 3600e3);
     const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
     if (quick) continue;
-    out.push({ t: b, kind: back ? 'outing' : 'left', reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : '' });
+    const duration = back ? back - b : Math.max(0, Date.now() - b);
+    const kind = back || awayKind(duration) === 'outing' ? 'outing' : 'left';
+    out.push({ t: b, kind, reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : kind === 'outing' ? '외출 중' : '' });
   }
   // Under two hours away is 외출 (including an outing still in progress); two hours or more is 퇴실.
   for (let i = 0; i < out.length; i++) {
@@ -313,7 +315,12 @@ export async function currentSeat(/** @type {string} */ userId) {
   ]);
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
   const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
-  if (cafeAt > kioskAt) return { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
+  if (cafeAt > kioskAt) {
+    const kind = awayKind(Math.max(0, Date.now() - cafeAt));
+    return kind === 'left'
+      ? { kind, at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
+      : { kind, at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: '외출 중' };
+  }
   if (latest?.kind === 'away') {
     const duration = Math.max(0, Date.now() - kioskAt);
     const kind = awayKind(duration);
