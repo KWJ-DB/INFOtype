@@ -430,10 +430,10 @@ export default function Kiosk() {
     const send = async () => {
       const v = camVideo.current;
       if (v?.videoWidth) {
-        const scale = Math.min(1, 480 / v.videoWidth);
+        const scale = Math.min(1, 420 / v.videoWidth);
         c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
         c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
-        const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/jpeg', 0.48));
+        const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/jpeg', 0.42));
         if (blob && !stopped) {
           const fd = new FormData();
           fd.append('frame', blob, 'f.jpg');
@@ -443,7 +443,7 @@ export default function Kiosk() {
           } catch { /* the next frame retries */ }
         }
       }
-      if (!stopped) timer = window.setTimeout(() => void send(), 1100);
+      if (!stopped) timer = window.setTimeout(() => void send(), 1800);
     };
     void send();
     return () => { stopped = true; window.clearTimeout(timer); };
@@ -596,7 +596,7 @@ export default function Kiosk() {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
             me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
-          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 450 : 400)) {
+          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 750 : 1000)) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
@@ -629,7 +629,7 @@ export default function Kiosk() {
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 30_000 && Date.now() - me > 30_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
-        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 500 : studyingRef.current ? 650 : 1200);
+        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 650 : studyingRef.current ? 800 : 1300);
       };
       void tick();
     })().catch(() => undefined);
