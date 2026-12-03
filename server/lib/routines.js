@@ -44,9 +44,9 @@ async function makeRoutineTasks(/** @type {string} */ userId) {
     const academyDays = new Map();
     for (const link of academyLinks) {
       const days = academyDays.get(String(link.routine_id)) ?? new Set();
-      // recurring_events.weekday and weekdayOf() both use JS numbering: 0=Sunday … 6=Saturday.
-      // Do not shift this by one day; that placed homework on the wrong day and left it unassigned.
-      days.add(Number(link.weekday)); academyDays.set(String(link.routine_id), days);
+      // Academy-linked homework is due the day before class; both values use JS weekday numbering.
+      // Sunday class (0) therefore creates Saturday homework (6).
+      days.add((Number(link.weekday) + 6) % 7); academyDays.set(String(link.routine_id), days);
     }
     const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
     // A book's homework day that passed with no range written was never homework: clear the empty slot
@@ -241,8 +241,8 @@ export async function shiftForCancelledClasses(userId, today) {
     // and a new move is made below if the class is still off.
     const done = await many('SELECT class_date::text AS class_date, next_date::text AS next_date, log FROM routine_class_shifts WHERE routine_id=$1', [l.routine_id]);
     const savedWeekdays = (l.weekdays || []).map(Number);
-    // Both values use JS weekday numbering (0=Sunday … 6=Saturday).
-    const weekdays = savedWeekdays.length ? savedWeekdays : [Number(l.weekday)];
+    // When no explicit homework weekdays were supplied, the homework remains due the day before class.
+    const weekdays = savedWeekdays.length ? savedWeekdays : [(Number(l.weekday) + 6) % 7];
     const keys = (l.material_ids || []).length ? l.material_ids.map(String) : [''];
     /**
      * Move what is still open for one homework day on to its new day. A book's empty slot (no range written) is
