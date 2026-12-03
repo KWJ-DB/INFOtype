@@ -256,7 +256,7 @@ router.get('/kiosk/seat-log', async (req, res) => {
   const start = Date.parse(`${todayKST(reset)}T00:00:00+09:00`) + reset * 3600e3;
   res.setHeader('Cache-Control', 'no-store');
   // ?since=<version>: answered when something changes (long poll), at most 20 seconds later
-  await seatWait(req.session.userId, Number(req.query.since) || 0);
+  await seatWait(req.session.userId, Number(req.query.since) || 0, 1500);
   const [log, current] = await Promise.all([
     seatLog(req.session.userId, start, start + 86400e3),
     currentSeat(req.session.userId),
