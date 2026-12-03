@@ -253,18 +253,10 @@ router.get('/kiosk/seat-log', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   // ?since=<version>: answered when something changes (long poll), at most 20 seconds later
   await seatWait(req.session.userId, Number(req.query.since) || 0);
-  const [log, latest, lastCafeExit] = await Promise.all([
+  const [log, current] = await Promise.all([
     seatLog(req.session.userId, start, start + 86400e3),
-    one(`SELECT kind, at, reason, detail
-      FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away','left','outing')
-      ORDER BY at DESC LIMIT 1`, [req.session.userId]),
-    one(`SELECT left_at FROM cafe_visits WHERE user_id=$1 AND left_at IS NOT NULL ORDER BY left_at DESC LIMIT 1`, [req.session.userId]).catch(() => null),
+    currentSeat(req.session.userId),
   ]);
-  const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
-  const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
-  const current = cafeAt > kioskAt
-    ? { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
-    : latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
   res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current } : log);
 });
 
@@ -298,7 +290,20 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   return kept.sort((a, b) => a.t - b.t || order(a.kind) - order(b.kind)).map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));
 }
 
-/** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
+/** Latest persisted seat state, including a newer Green Lamp exit that supersedes a kiosk seat record. */
+export async function currentSeat(/** @type {string} */ userId) {
+  const [latest, lastCafeExit] = await Promise.all([
+    one(`SELECT kind, at, reason, detail FROM kiosk_seat
+      WHERE user_id=$1 AND kind IN ('seated','away','left','outing') ORDER BY at DESC LIMIT 1`, [userId]),
+    one(`SELECT left_at FROM cafe_visits WHERE user_id=$1 AND left_at IS NOT NULL ORDER BY left_at DESC LIMIT 1`, [userId]).catch(() => null),
+  ]);
+  const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
+  const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
+  return cafeAt > kioskAt
+    ? { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
+    : latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
+}
+sk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
 router.post('/kiosk/seen', async (req, res) => {
   const userId = req.session.userId;
   if (quietHours()) return res.json({ ok: true, ignored: true });
