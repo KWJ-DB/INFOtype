@@ -317,7 +317,7 @@ function SeatStatusCard() {
   const seat = useQuery({
     queryKey: ['home-seat-status'],
     queryFn: () => get<{ ver: number; log: HomeSeatRow[]; current: HomeSeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
-    refetchInterval: (q) => (q.state.status === 'error' ? 3000 : 50),
+    refetchInterval: (q) => (q.state.status === 'error' ? 3000 : q.state.fetchStatus === 'fetching' ? false : 50),
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: 'always',
     staleTime: 0,
