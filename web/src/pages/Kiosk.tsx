@@ -66,10 +66,10 @@ export default function Kiosk() {
   const seen = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    // looked at four times a second, so the seconds turn on time (a one-second timer drifts and skips)
+    // The display changes once per second; do not wake React four times for the same second.
     let sec = -1;
     const tickNow = () => { const d = new Date(); const s2 = Math.floor(d.getTime() / 1000); if (s2 !== sec) { sec = s2; setNow(d); setDate(todayKST()); } };
-    const t = setInterval(tickNow, 250);
+    const t = setInterval(tickNow, 1000);
     const vis = () => { if (document.visibilityState === 'visible') tickNow(); };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('pageshow', vis);
@@ -230,7 +230,7 @@ export default function Kiosk() {
   // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
   const [picking, setPicking] = useState(false);
   const books = useQuery({
-    queryKey: ['materials'], enabled: picking, staleTime: 60_000,
+    queryKey: ['materials'], enabled: picking, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true, retry: 2,
     queryFn: () => get<Material[]>('/api/materials'),
     // every book and print: the ones in use first (latest used on top), finished or filed ones after
     select: (l) => [...l].sort((a, b) => Number(['done', 'filed'].includes(String(a.status))) - Number(['done', 'filed'].includes(String(b.status))) || String(b.updated_at ?? b.created_at).localeCompare(String(a.updated_at ?? a.created_at))),
@@ -514,6 +514,11 @@ export default function Kiosk() {
       cleanups.push(() => window.clearInterval(resync));
       let lostAt = 0, keepThrough = false;
       let matchAt = 0, matchN = 0, otherN = 0, notMe = 0;
+      // Camera checks can run twice a second; publish presence to React only when it materially changes.
+      let publishedMeAt = 0;
+      const publishMeAt = (value: number) => {
+        if (Math.abs(value - publishedMeAt) >= 1500) { publishedMeAt = value; setMeAt(value); }
+      };
       let shutAt = 0, nods: number[] = [], askedSleepy = 0, yawnAt = 0;
       // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
       // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
@@ -537,11 +542,11 @@ export default function Kiosk() {
       };
       const tick = async () => {
         if (stop) return;
-        if (demo?.has('seated')) { me = Date.now(); sure = me; last = Date.now(); setMeAt(me); setAsleep(false); window.setTimeout(() => void tick(), 1000); return; }
+        if (demo?.has('seated')) { me = Date.now(); sure = me; last = Date.now(); publishMeAt(me); setAsleep(false); window.setTimeout(() => void tick(), 1000); return; }
         // another screen is open on the kiosk (a scan, chat, 단어, OMR, 준비물) and the student is using it: the seat
         // stays as it is and the screen stays on (the face camera may be busy or covered meanwhile)
         if ((restRef.current || (holdRef.current && Date.now() - touchRef.current < 10 * 60_000)) && me && Date.now() - me < 15 * 60_000) {
-          me = Date.now(); sure = me; last = Date.now(); setMeAt(me); setAsleep(false);
+          me = Date.now(); sure = me; last = Date.now(); publishMeAt(me); setAsleep(false);
           window.setTimeout(() => void tick(), 1500);
           return;
         }
@@ -551,7 +556,7 @@ export default function Kiosk() {
           // the camera taken away (another app beside or over the kiosk, Flipedu …): the student was here, so the seat
           // stays as it is, for up to three hours, until the camera sees again
           if (!lostAt) { lostAt = Date.now(); keepThrough = Boolean(me && lostAt - me < 120_000); if (keepThrough) void post('/api/kiosk/hold', { on: true }).catch(() => undefined); }
-          if (keepThrough && Date.now() - lostAt < 3 * 3600e3) { me = Date.now(); setMeAt(me); }
+          if (keepThrough && Date.now() - lostAt < 3 * 3600e3) { me = Date.now(); publishMeAt(me); }
           const st = await openCamera(true).catch(() => null);
           if (st && !stop) { video.srcObject = st; setStream(st); await video.play().catch(() => undefined); }
           window.setTimeout(() => void tick(), 1500);
@@ -577,7 +582,7 @@ export default function Kiosk() {
         // never after another face was seen in front of it
         if (moving()) movedAt = Date.now();
         // (up to the requested 15-minute absence window after verified identity; only local desk movement renews it)
-        if (!seen && me && Date.now() - movedAt < 30_000 && Date.now() - anyAt < 15 * 60_000 && Date.now() - sure < 15 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); setMeAt(me); }
+        if (!seen && me && Date.now() - movedAt < 30_000 && Date.now() - anyAt < 15 * 60_000 && Date.now() - sure < 15 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
         if (seen) {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
@@ -609,7 +614,7 @@ export default function Kiosk() {
           // already on and the student was here in the last two minutes: a face in front keeps it on (far or turned
           // away, the face is not always told apart)
           else if (Date.now() - me < 120_000) last = Date.now();
-          setMeAt(me);
+          publishMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 30_000 && Date.now() - me > 30_000) setAsleep(true);
@@ -1234,6 +1239,9 @@ export default function Kiosk() {
           <div className="kio-pick__card">
             <h2>무엇을 공부해요?</h2>
             <ul className="kio-pick__list">
+              {books.isLoading && !books.data && <li><span>자료함을 불러오고 있어요…</span></li>}
+              {books.isError && <li><button onClick={() => void books.refetch()}><b>자료함을 불러오지 못했어요</b><span>눌러서 다시 불러오기</span></button></li>}
+              {!books.isLoading && !books.isError && !(books.data?.length) && <li><span>등록된 책과 프린트가 없어요.</span></li>}
               {(vocabBooks.data ?? []).map((v) => (
                 <li key={`v-${v.id}`} className="is-vocab"><button onClick={() => { setPicking(false); setVocabOpen(v.id); }}><b>단어 학습</b><span>{v.title}</span></button></li>
               ))}
