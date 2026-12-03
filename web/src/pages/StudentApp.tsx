@@ -49,10 +49,10 @@ export default function StudentApp({ token }: { token?: string }) {
 
 function TodayList() {
   const { me } = useSession();
-  const sitting = useQuery({ queryKey: ['student-open-sitting'], queryFn: () => get<{ sitting: { subject: string; title: string; started_at: string; until: string | null; paused_at?: string | null; paused_seconds?: number } | null }>('/api/kiosk/sitting'), refetchInterval: 2_000, staleTime: 0 });
-  const materialSitting = useQuery({ queryKey: ['student-active-material'], queryFn: () => get<{ started_at: string; title: string; subject: string; paused_at?: string | null; paused_seconds?: number } | null>('/api/materials/active'), refetchInterval: 2_000, staleTime: 0 });
+  const sitting = useQuery({ queryKey: ['student-open-sitting'], queryFn: () => get<{ sitting: { subject: string; title: string; started_at: string; until: string | null; paused_at?: string | null; paused_seconds?: number } | null }>('/api/kiosk/sitting'), refetchInterval: 5_000, staleTime: 2_000 });
+  const materialSitting = useQuery({ queryKey: ['student-active-material'], queryFn: () => get<{ started_at: string; title: string; subject: string; paused_at?: string | null; paused_seconds?: number } | null>('/api/materials/active'), refetchInterval: 5_000, staleTime: 2_000 });
   const date = todayKST();
-  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`sa-day.${date}`), refetchInterval: 3_000 });
+  const day = useQuery({ queryKey: ['week', date, 1, false], queryFn: () => get<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`/api/schedule/week?from=${date}&days=1&external=0`).then((v) => keep(`sa-day.${date}`, v)), placeholderData: () => kept<{ days: Day[]; unassignedTasks?: { id: string; title: string; duration_minutes: number }[] }>(`sa-day.${date}`), refetchInterval: 15_000, staleTime: 5_000 });
   const now = nowMinutesKST();
   const blocks = (day.data?.days?.[0]?.blocks ?? [])
     .filter((b) => SHOWN.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
@@ -116,7 +116,7 @@ function SeatNow() {
   const seatVer = useRef(0);
   const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[]; current?: SeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; keep('sa-seat', r.log); return r; }), placeholderData: () => { const cached = kept<SeatRow[]>('sa-seat'); return cached ? { ver: 0, log: cached, current: null } : undefined; }, refetchInterval: (q) => (q.state.status === 'error' ? 1500 : 50), staleTime: 0 });
   const rows = log.data?.log ?? [];
-  const state = [...rows].reverse().find((x) => x.kind !== 'academy') ?? log.data?.current ?? null;
+  const state = log.data?.current ?? [...rows].reverse().find((x) => x.kind !== 'academy') ?? null;
   const [open, setOpen] = useState(false);
   return (
     <section className="panel sa-seat">
