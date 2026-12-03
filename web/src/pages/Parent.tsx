@@ -538,7 +538,7 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
       }
       if (!stop) pullTimer = window.setTimeout(pull, 700);
     };
-    void ask().then((ok) => { if (ok && !stop) void pull(); });
+    void ask().then(() => { if (!stop) void pull(); });
     keepTimer = window.setTimeout(renew, 20_000);
     return () => {
       stop = true; window.clearTimeout(keepTimer); window.clearTimeout(pullTimer);
