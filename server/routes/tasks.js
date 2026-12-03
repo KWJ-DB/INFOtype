@@ -22,7 +22,7 @@ router.post('/routines/expand', async (req, res) => {
       cardinality(COALESCE(r.weekdays, '{}'::smallint[])) AS weekday_count,
       EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.user_id=r.user_id AND l.routine_id=r.id) AS academy_linked
     FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [userId]);
-  const made = await ensureRoutineTasks(userId);
+  const made = await ensureRoutineTasks(userId, { place: false });
   const unlinked = routines.filter((r) => Number(r.weekday_count) === 0 && !r.academy_linked).map((r) => r.title);
   res.json({ made, routines: routines.length, unlinked });
 });
