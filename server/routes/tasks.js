@@ -472,6 +472,29 @@ const placing = new Map();
  * @param {string} userId
  * @param {{ from?: string, to?: string, ids?: string[], whole?: boolean, replan?: boolean, fromToday?: boolean, noFix?: boolean, fix?: boolean }} body
  */
+/** Keep planner-v2 aware of legacy tasks created by the legacy splitter. */
+async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = taskId) {
+  await client.query(`INSERT INTO task_items_v2
+      (id,user_id,title,description,status,priority,planned_date,start_time,duration_minutes,deadline,fixed_time,all_day,origin,origin_ref,sort_order,completed_at,created_at,updated_at,homework_item_id,task_kind)
+    SELECT t.id,t.user_id,t.title,COALESCE(t.description,''),
+      CASE WHEN $1=$3 THEN COALESCE(src.status,'todo') ELSE 'todo' END,
+      CASE WHEN t.priority IN ('high','normal','low') THEN t.priority ELSE 'normal' END,
+      t.due_date,t.start_time,COALESCE(t.duration_minutes,30),
+      ((COALESCE(t.deadline,t.due_date)+time '23:59') AT TIME ZONE 'Asia/Seoul'),
+      COALESCE(t.fixed,false),COALESCE(t.all_day,false),'legacy',$3,
+      COALESCE(src.sort_order,0),NULL,COALESCE(src.created_at,t.created_at),now(),
+      src.homework_item_id,COALESCE(src.task_kind,'normal')
+    FROM tasks t LEFT JOIN task_items_v2 src ON src.id=$3 AND src.user_id=$2
+    WHERE t.id=$1 AND t.user_id=$2
+    ON CONFLICT(id) DO UPDATE SET
+      title=EXCLUDED.title,description=EXCLUDED.description,planned_date=EXCLUDED.planned_date,
+      start_time=EXCLUDED.start_time,duration_minutes=EXCLUDED.duration_minutes,deadline=EXCLUDED.deadline,
+      fixed_time=EXCLUDED.fixed_time,all_day=EXCLUDED.all_day,origin='legacy',origin_ref=EXCLUDED.origin_ref,
+      homework_item_id=COALESCE(task_items_v2.homework_item_id,EXCLUDED.homework_item_id),
+      task_kind=COALESCE(task_items_v2.task_kind,EXCLUDED.task_kind),updated_at=now()
+    WHERE task_items_v2.status IN ('todo','in_progress')`, [taskId,userId,sourceTaskId]);
+}
+
 async function placeTasks(userId, body) {
   const today = todayKST(withDefaults(userSettings(await getUser(userId))).dayResetHour);
   const from = body.from && body.from > today ? body.from : today;
@@ -686,27 +709,32 @@ async function placeTasks(userId, body) {
           [p.date, p.start_time, body.whole ? t.duration_minutes : p.minutes, body.whole ? t.title : title, p.id, userId, Boolean(t.rank != null && p.parts === 1)],
           client,
         );
+        await syncLegacyTaskToV2(client,userId,p.id,p.id);
       } else {
-        // Further sittings are their own tasks, linked to the same project or 수행평가, due by the same day.
+        // Further sittings are their own tasks, linked to the same homework item and due date.
+        const splitId=uuid();
         await exec(
           `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,routine_id,material_id,material_ids,material_page_from,material_page_to,material_range,routine_item,created_at,updated_at)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,'[]',$13,$14::uuid,COALESCE($15::uuid[],'{}'::uuid[]),$16,$17,$18,$19,now(),now())`,
-          [uuid(), userId, title, t.description ?? '', p.date, p.start_time, p.minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.deadline_text ?? t.due_date,
+          [splitId, userId, title, t.description ?? '', p.date, p.start_time, p.minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.deadline_text ?? t.due_date,
             t.routine_id ?? null, t.material_id ?? null, t.material_ids ?? [], t.material_page_from ?? null, t.material_page_to ?? null, t.material_range ?? '', t.routine_item ?? null],
           client,
         );
+        await syncLegacyTaskToV2(client,userId,splitId,p.id);
       }
     }
     // What did not fit before the deadline stays as one untimed task for the rest of the time.
     for (const [id, minutes] of Object.entries(body.whole ? {} : result.remaining)) {
       const t = /** @type {any} */ (byId.get(id));
       const base = String(t.title).replace(/\s*\((\d+\/\d+|남은 \d+분)\)$/, '');
+      const remainingId=uuid();
       await exec(
         `INSERT INTO tasks(id,user_id,title,description,due_date,start_time,duration_minutes,category,priority,project_id,assessment_id,deadline,recurrence,subtasks,created_at,updated_at)
          VALUES($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,NULL,'[]',now(),now())`,
-        [uuid(), userId, `${base} (남은 ${minutes}분)`, t.description ?? '', t.due_date, minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.deadline_text ?? t.due_date],
+        [remainingId, userId, `${base} (남은 ${minutes}분)`, t.description ?? '', t.due_date, minutes, t.category || '개인', t.priority ?? 'normal', t.project_id, t.assessment_id, t.deadline_text ?? t.due_date],
         client,
       );
+      await syncLegacyTaskToV2(client,userId,remainingId,id);
     }
   });
   clearBusy(userId);
