@@ -608,6 +608,19 @@ async function placeTasks(userId, body) {
   // Tasks keep the same 15 minutes between them as other plans do.
   // By default nothing is planned for today: work goes from tomorrow on (what is due today still lands today).
   const settings = withDefaults(userSettings(await getUser(userId)));
+  // 관리형 요일별 허용 교시 밖은 빈 시간이더라도 배정하지 않는다.
+  if(settings.managed?.on && Array.isArray(settings.managed.times) && settings.managed.days){
+    const toMinute=(hm)=>Number(hm.slice(0,2))*60+Number(hm.slice(3,5));
+    for(const date of Object.keys(free)){
+      const allowed=settings.managed.days[String(weekdayOf(date))];
+      if(!Array.isArray(allowed))continue;
+      settings.managed.times.forEach(([start,end],index)=>{
+        if(allowed.includes(index+1))return;
+        const lo=toMinute(start),hi=toMinute(end);
+        free[date]=free[date].flatMap(([a,b])=>b<=lo||a>=hi?[[a,b]]:[...(a<lo?[[a,lo]]:[]),...(b>hi?[[hi,b]]:[])]);
+      });
+    }
+  }
   // 다시 배정 with 관리형 periods: today's periods left from now on are used too
   const notBefore = settings.autoPlaceNextDay === false || body.fromToday || (body.replan && settings.managed?.on) ? undefined : addDays(today, 1);
   // homework that needs other homework first: where the already-timed open ones end
