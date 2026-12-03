@@ -489,8 +489,8 @@ async function placeTasks(userId, body) {
     await exec(
       `UPDATE tasks SET start_time=NULL, updated_at=now()
         WHERE user_id=$1 AND completed=false AND NOT all_day AND NOT fixed AND start_time IS NOT NULL AND due_date = $2::date
-          AND start_time <= $3::time AND start_time + make_interval(mins => COALESCE(duration_minutes, 30)) <= $3::time
-          AND start_time + make_interval(mins => COALESCE(duration_minutes, 30)) > start_time
+          AND start_time::time <= $3::time AND start_time::time + make_interval(mins => COALESCE(duration_minutes, 30)) <= $3::time
+          AND start_time::time + make_interval(mins => COALESCE(duration_minutes, 30)) > start_time::time
           AND (material_id IS NULL OR material_id NOT IN (SELECT material_id FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND material_id IS NOT NULL))`,
       [userId, todayKST(), hm]).catch(() => undefined);
   }
