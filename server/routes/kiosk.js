@@ -113,16 +113,13 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
-  // A short absence of 15 minutes or less is only 자리 비움, not 외출 and needs no reason prompt.
+  // Ask for a reason whenever the student returns, including short absences.
+  // Up to 15 minutes remains 자리비움; 15 minutes to 2 hours is classified after the reason is selected.
   if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
-    await exec(`UPDATE kiosk_seat SET reason='자리비움' WHERE id=$1 AND reason=''`, [last.id]);
-    return { ok: true, away, awayId: null, shortAbsence: true };
+    return { ok: true, away, awayId: last.id, shortAbsence: true };
   }
-  // A break starting from :50 through the next hour is auto-labelled 쉬는 시간.
-  if (awayMs != null && last && isAutomaticBreak(awayMs, new Date(last.at), at)) {
-    await exec(`UPDATE kiosk_seat SET reason='쉬는 시간' WHERE id=$1 AND reason=''`, [last.id]);
-    return { ok: true, away, awayId: last.id, autoBreak: true };
-  }
+  // Do not auto-label breaks: ask the student for the actual reason as requested.
+  // :50~ 정각 구간도 사유를 확인한 뒤 분류한다.
   // Two full hours away is a completed visit: close the old seat session and let this seated record start a new one.
   // Compare milliseconds, not rounded minutes, so 1:59:59 is still a short absence and exactly 2:00:00 is 퇴실.
   if (awayMs != null && last && awayMs >= 2 * 60 * 60 * 1000) {
