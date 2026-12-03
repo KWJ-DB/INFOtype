@@ -142,6 +142,7 @@ export default function Today() {
       <div className="layout-2">
         <div className="stack-lg">
         <ReasonPrompt inline />
+        <SeatStatusCard />
         <TodayManaged today={today} />
         <section className="panel" aria-labelledby="tl-title" ref={daySwipe}>
           <div className="panel-head">
@@ -304,6 +305,50 @@ export default function Today() {
         />
       )}
     </div>
+  );
+}
+
+type HomeSeatRow = { kind: 'seated' | 'away' | 'academy' | 'left' | 'outing'; at: string; reason: string; detail: string };
+const HOME_SEAT_LABEL: Record<HomeSeatRow['kind'], string> = { seated: '착석 중', away: '자리 비움', left: '퇴실', outing: '외출', academy: '학원' };
+
+/** The main dashboard always shows the same persisted kiosk seat state as the student/parent views. */
+function SeatStatusCard() {
+  const seat = useQuery({
+    queryKey: ['home-seat-status'],
+    queryFn: () => get<{ ver: number; log: HomeSeatRow[]; current: HomeSeatRow | null }>('/api/kiosk/seat-log?v=1'),
+    refetchInterval: 1_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: 'always',
+    staleTime: 0,
+  });
+  const state = seat.data?.current ?? null;
+  const latest = seat.data?.log?.at(-1) ?? null;
+  return (
+    <section className="panel home-seat-status" aria-live="polite">
+      <div className="panel-head">
+        <h2>자리 상태</h2>
+        <span className={`home-seat-status__state is-${state?.kind ?? 'unknown'}`}>
+          {seat.isLoading ? '확인 중' : state ? HOME_SEAT_LABEL[state.kind] : '기록 없음'}
+        </span>
+      </div>
+      <div className="panel-body">
+        {seat.error && !seat.data ? (
+          <div className="row">
+            <span className="muted small">자리 기록을 불러오지 못했어요.</span>
+            <button className="btn btn-sm" onClick={() => void seat.refetch()}>다시 확인</button>
+          </div>
+        ) : state ? (
+          <div className="home-seat-status__detail">
+            <b>{state.kind === 'seated' ? '키오스크에서 본인 확인 후 착석 상태예요.' : state.kind === 'away' ? '키오스크에서 자리 비움으로 기록했어요.' : state.kind === 'left' ? '독서실 퇴실 상태예요.' : state.kind === 'outing' ? '독서실 외출 상태예요.' : state.detail || '학원 관련 기록이에요.'}</b>
+            <span className="muted small num">{state.at} 기록</span>
+            {state.reason && <span className="muted small">사유: {state.reason}</span>}
+          </div>
+        ) : (
+          <p className="muted small">{seat.isLoading ? '키오스크 기록을 확인하고 있어요.' : '키오스크에서 본인 확인이 완료되면 착석 상태와 기록이 여기에 표시돼요.'}</p>
+        )}
+        {latest && <p className="home-seat-status__last muted small">오늘 마지막 기록 · {latest.at} · {HOME_SEAT_LABEL[latest.kind]}{latest.reason ? ` · ${latest.reason}` : ''}</p>}
+      </div>
+    </section>
   );
 }
 
