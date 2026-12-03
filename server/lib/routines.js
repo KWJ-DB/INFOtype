@@ -21,11 +21,11 @@ export const routineMinutes = (/** @type {any} */ r, /** @type {number} */ wd, /
 /** When it starts that day, if the student set it (else it goes into free time). */
 export const routineStart = (/** @type {any} */ r, /** @type {number} */ wd) => r.start_times?.[wd] ?? r.start_times?.[String(wd)] ?? r.start_time ?? null;
 
-export function ensureRoutineTasks(/** @type {string} */ userId) {
+export function ensureRoutineTasks(/** @type {string} */ userId, /** @type {{ place?: boolean }} */ options = {}) {
   // Do not silently skip a request while another generator is running. Queue it so
   // a just-linked routine or a just-edited homework range is always applied next.
   const previous = busy.get(userId) ?? Promise.resolve(0);
-  const next = previous.catch(() => 0).then(() => makeRoutineTasks(userId));
+  const next = previous.catch(() => 0).then(() => makeRoutineTasks(userId, options));
   busy.set(userId, next);
   void next.then(
     () => { if (busy.get(userId) === next) busy.delete(userId); },
@@ -34,7 +34,7 @@ export function ensureRoutineTasks(/** @type {string} */ userId) {
   return next;
 }
 
-async function makeRoutineTasks(/** @type {string} */ userId) {
+async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place?: boolean }} */ options = {}) {
   try {
     const routines = await many('SELECT * FROM task_routines WHERE user_id=$1', [userId]);
     if (!routines.length) return 0;
@@ -66,7 +66,7 @@ async function makeRoutineTasks(/** @type {string} */ userId) {
         // academy linking existed; new routines default to an empty weekday list.
         const linkedDays = academyDays.get(String(r.id));
         const savedDays = (r.weekdays || []).map(Number);
-        const dueDays = savedDays.length ? savedDays : [...(linkedDays ?? [])];
+        const dueDays = linkedDays?.size ? [...linkedDays] : savedDays;
         if (!dueDays.includes(wd)) continue;
         // Record that this routine/day is due. Missing tasks are repaired below, except
         // for an exact routine/day/book the student deliberately deleted.
@@ -98,7 +98,7 @@ async function makeRoutineTasks(/** @type {string} */ userId) {
     await collapseRoutineCopies(userId, today);
     await linkItemOrder(userId, today);
     await linkRoutineOrder(userId, today);
-    if (made.length) {
+    if (made.length && options.place !== false) {
       const { autoPlaceTasks } = await import('../routes/tasks.js');
       await autoPlaceTasks(userId, { from: today, to: addDays(today, ROUTINE_DAYS - 1), ids: made }).catch((e) => logger.warn({ userId, err: e.message }, 'routine placement failed'));
       // the ones made with their own time (시간 고정) take it; anything movable under them goes to free time
