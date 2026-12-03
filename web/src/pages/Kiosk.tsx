@@ -667,8 +667,17 @@ export default function Kiosk() {
   useEffect(() => {
     let hiddenAt = 0;
     // open again (or reloaded): the camera sees for itself
-    if (document.visibilityState === 'visible') void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
+    if (document.visibilityState === 'visible' && vocabRef.current) void post('/api/kiosk/hold', { on: true }).catch(() => undefined);
+    else if (document.visibilityState === 'visible') void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
     const vis = () => {
+      // 단어 학습 중에는 화면 전환/복귀와 관계없이 착석 유지 잠금을 해제하지 않는다.
+      if (vocabRef.current) {
+        if (document.visibilityState === 'visible') {
+          void post('/api/kiosk/hold', { on: true }).catch(() => undefined);
+          graceUntil.current = Date.now() + 45_000;
+        }
+        return;
+      }
       // put away for another app (Flipedu, …): the seat stays as it is and the student stays at the desk until back
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (Date.now() - meAtRef.current < 120_000) void post('/api/kiosk/hold', { on: true }).catch(() => undefined); return; }
       void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
