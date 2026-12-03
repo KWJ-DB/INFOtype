@@ -60,7 +60,10 @@ export async function getUser(/** @type {string} */ userId) {
     if ((userVersions.get(userId) ?? 0) === version) {
       userCache.set(userId, { at: Date.now(), row: row ?? null });
       // Keep this bounded if the service ever hosts more accounts.
-      if (userCache.size > 256) userCache.delete(userCache.keys().next().value);
+      if (userCache.size > 256) {
+        const oldest = userCache.keys().next().value;
+        if (oldest) userCache.delete(oldest);
+      }
     }
     return row ?? null;
   }).finally(() => {
