@@ -158,9 +158,8 @@ async function linkItemOrder(/** @type {string} */ userId, /** @type {string} */
  * (no range written) whose day is today or past, only the newest stays; the older copies are set aside (their X records stay).
  */
 export async function collapseRoutineCopies(/** @type {string} */ userId, /** @type {string} */ today) {
-  // Same named homework can be linked to a material after its placeholder was created.
-  // Treat it as one item even if one copy has material_id=NULL; preserve completed/history-rich rows.
-  // Split sittings are intentionally separate and are excluded.
+  // A named homework remains one item even if its material_id is linked after creation.
+  // Keep the richer/earlier record and soft-drop only open placeholders. Split sittings stay separate.
   await exec(`UPDATE tasks t SET dropped=true, updated_at=now()
     FROM (
       SELECT id, row_number() OVER (
@@ -175,12 +174,21 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
       ) AS n
       FROM tasks
       WHERE user_id=$1 AND routine_id IS NOT NULL AND NOT dropped
-        AND title !~ '\\s\\(\\d+/\\d+\\)
-      SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item, COALESCE(deadline, due_date) ORDER BY completed DESC, created_at, id) AS n
-      FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL AND NOT dropped AND material_page_to IS NULL
         AND title !~ '\\s\\(\\d+/\\d+\\)$'
-    ) d WHERE t.id = d.id AND d.n > 1 AND NOT t.completed
+        AND title !~ '\\s\\(남은 \\d+분\\)$'
+    ) d
+    WHERE t.id=d.id AND d.n>1 AND NOT t.completed
+      AND t.material_page_to IS NULL
       AND t.id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId]);
+  // Old bare book placeholders that passed their day without a submitted page range are retired.
+  await exec(`UPDATE tasks t SET dropped=true, updated_at=now() FROM (
+      SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item, COALESCE(deadline, due_date)
+        ORDER BY completed DESC, created_at, id) AS n
+      FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL AND NOT dropped
+        AND material_page_to IS NULL AND title !~ '\\s\\(\\d+/\\d+\\)$'
+    ) d WHERE t.id=d.id AND d.n>1 AND NOT t.completed
+      AND t.id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId]);
+  // Repeated unfinished homework does not pile up forever: keep the newest open occurrence.
   await exec(`UPDATE tasks t SET dropped=true, updated_at=now() FROM (
       SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item
         ORDER BY COALESCE(deadline, due_date) DESC, created_at DESC, id DESC) AS n
