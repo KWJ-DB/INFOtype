@@ -320,8 +320,8 @@ router.post('/kiosk/seen', async (req, res) => {
  * student counts as at the desk (the watch job keeps the stretch going) until the page is back, three hours at most.
  */
 /**
- * 학원이 일찍 끝남 (asked on sitting down back at the desk during the class): the class ends now for today, the
- * parents hear it, and today's tasks still ahead (not 시간 고정) are laid into the time that opened up.
+ * 학원이 일찍 끝남: end today's class and notify the parents.
+ * Existing task start times are preserved; an early finish never pulls another task forward.
  */
 router.post('/kiosk/academy-early', async (req, res) => {
   const b = parse(z.object({ event_id: z.string().uuid() }), req.body);
@@ -335,15 +335,8 @@ router.post('/kiosk/academy-early', async (req, res) => {
   void notify(userId, 'parents', { title: `학원 일찍 끝남 · ${ev.title}`, body: `${String(ev.end_time).slice(0, 5)} 끝 예정 · ${hmNow}에 끝나고 독서실로 왔어요.`, tag: `early-${ev.id}` }).catch(() => undefined);
   const { clearBusy } = await import('./schedule.js');
   clearBusy(userId);
-  const ahead = await many(`SELECT id FROM tasks WHERE user_id=$1 AND due_date=$2 AND NOT completed AND NOT dropped AND NOT fixed AND start_time IS NOT NULL AND start_time::time > $3::time`, [userId, today, hmNow]);
-  let placed = 0;
-  if (ahead.length) {
-    await exec('UPDATE tasks SET start_time=NULL, updated_at=now() WHERE id = ANY($1::uuid[])', [ahead.map((r) => r.id)]);
-    const { autoPlaceTasks } = await import('./tasks.js');
-    const r = await autoPlaceTasks(userId, { from: today, to: today, ids: ahead.map((x) => String(x.id)), fromToday: true }).catch(() => null);
-    placed = r?.placed?.length ?? 0;
-  }
-  res.json({ ok: true, moved: placed });
+  // Keep every task's assigned start_time unchanged. The newly free interval is free time.
+  res.json({ ok: true, moved: 0 });
 });
 /** 늦게 시작: a task begun minutes after its time (the student sat down late); the parents hear it. */
 router.post('/kiosk/late', async (req, res) => {
