@@ -691,8 +691,9 @@ export default function Kiosk() {
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    // Allow reading/writing posture changes; mark away only after 15 minutes without verified presence or desk movement.
-    const away = (!meAt || gap > 15 * 60_000) && Date.now() > graceUntil.current;
+    // A verified student leaving the camera view is marked away quickly.
+    // The 15-minute return rule is handled when they come back; it must not delay the away state itself.
+    const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
