@@ -419,7 +419,7 @@ export default function Kiosk() {
   const sleepRef = useRef(true);
   const camVideo = useRef<HTMLVideoElement | null>(null);
   // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
-  const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: (q) => (q.state.data?.watching ? 1000 : 15_000), refetchIntervalInBackground: true, enabled: paired });
+  const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: (q) => (q.state.data?.watching ? 1000 : 3000), refetchIntervalInBackground: true, enabled: paired });
   const watching = Boolean(watch.data?.watching);
   useEffect(() => {
     if (!watching) return;
