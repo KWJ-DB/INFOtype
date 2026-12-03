@@ -1066,7 +1066,7 @@ export default function Kiosk() {
           <Suspense fallback={null}><ChatPage /></Suspense>
         </div>
       )}
-      {dialogKey === 'morning' && <MorningBrief onClose={closeMorning} />}}
+      {dialogKey === 'morning' && <MorningBrief onClose={closeMorning} />}
       {dialogKey === 'night-report' && showReport && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
