@@ -15,6 +15,19 @@ import { getUser, userSettings } from '../lib/accounts.js';
 
 const router = Router();
 
+/** Explicitly generate repeating homework before a manual timetable replan. */
+router.post('/routines/expand', async (req, res) => {
+  const userId = req.session.userId;
+  const routines = await many(`SELECT r.id, r.title,
+      cardinality(COALESCE(r.weekdays, '{}'::smallint[])) AS weekday_count,
+      EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.user_id=r.user_id AND l.routine_id=r.id) AS academy_linked
+    FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [userId]);
+  const made = await ensureRoutineTasks(userId);
+  const unlinked = routines.filter((r) => Number(r.weekday_count) === 0 && !r.academy_linked).map((r) => r.title);
+  res.json({ made, routines: routines.length, unlinked });
+});
+
+
 const taskSchema = z.object({
   title: zTitle(220, '할 일'),
   description: zText(5000).default(''),
@@ -302,17 +315,6 @@ router.post('/routines', async (req, res) => {
   res.status(201).json({ ...row, made });
 });
 
-/** Explicitly generate repeating homework before a manual timetable replan. */
-router.post('/routines/expand', async (req, res) => {
-  const userId = req.session.userId;
-  const routines = await many(`SELECT r.id, r.title,
-      cardinality(COALESCE(r.weekdays, '{}'::smallint[])) AS weekday_count,
-      EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.user_id=r.user_id AND l.routine_id=r.id) AS academy_linked
-    FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [userId]);
-  const made = await ensureRoutineTasks(userId);
-  const unlinked = routines.filter((r) => Number(r.weekday_count) === 0 && !r.academy_linked).map((r) => r.title);
-  res.json({ made, routines: routines.length, unlinked });
-});
 
 /** The books (자료) of a 반복 숙제: each day gets one task per book; days not yet filled in are remade. */
 async function ownBooks(/** @type {string} */ userId, /** @type {string[]} */ ids) {
