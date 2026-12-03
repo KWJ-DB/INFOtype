@@ -66,7 +66,7 @@ export default function Parent({ token }: { token: string }) {
   const seatVer = useRef(0);
   const seatLive = useQuery({
     queryKey: ['parent-seat', token],
-    queryFn: () => call<{ ver: number; log: NonNullable<View['seat']> }>(`/api/parent-view/${token}/seat?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r.log; }),
+    queryFn: () => call<{ ver: number; log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null }>(`/api/parent-view/${token}/seat?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
     refetchInterval: (q) => (q.state.status === 'error' ? 3000 : 50), refetchIntervalInBackground: true, enabled: true, gcTime: 0,
   });
   const strip = useRef<HTMLElement>(null);
@@ -257,7 +257,7 @@ export default function Parent({ token }: { token: string }) {
 
       </>}
 
-      {tab === 'seat' && <SeatCard log={seatLive.data ?? v.seat ?? []} token={token} />}
+      {tab === 'seat' && <SeatCard log={seatLive.data?.log ?? v.seat ?? []} current={seatLive.data?.current ?? null} token={token} />}
       {tab === 'week' && <AcademyWeek days={v.days} today={v.today} recurring={v.recurring} />}
 
       {tab === 'plan' && <>
@@ -456,8 +456,8 @@ function AcademyWeek({ days, today, recurring }: { days: Day[]; today: string; r
 }
 
 /** 자리: what the kiosk saw today — sitting at the desk or away (and why), and 학원 ending early. */
-function SeatCard({ log, token }: { log: NonNullable<View['seat']>; token: string }) {
-  const state = [...log].reverse().find((x) => x.kind !== 'academy');
+function SeatCard({ log, current, token }: { log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null; token: string }) {
+  const state = current ?? [...log].reverse().find((x) => x.kind !== 'academy');
   const [cam, setCam] = useState(false);
   return (
     <section className="pv-card">
@@ -470,7 +470,7 @@ function SeatCard({ log, token }: { log: NonNullable<View['seat']>; token: strin
         </div>
       )}
       {cam && <WatchCam token={token} onClose={() => setCam(false)} />}
-      {!log.length && <p className="pv-none">오늘 기록 없음</p>}
+      {!log.length && <p className="pv-none">{state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       <ul className="pv-seat-log">
         {[...log].reverse().map((x, i) => (
           <li key={i} className={`is-${x.kind}`}>
@@ -491,21 +491,57 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
   useEffect(() => {
     let stop = false;
     let url = '';
-    const ask = () => fetch(`/api/parent-view/${token}/watch`, { method: 'POST' }).then(async (r) => { if (!r.ok) { const d = await r.json().catch(() => ({})); if (!stop) setErr(d?.error ?? '볼 수 없어요.'); } });
-    void ask();
-    const keep = setInterval(() => void ask(), 20_000);
-    const pull = setInterval(() => {
-      void fetch(`/api/parent-view/${token}/watch/frame`, { cache: 'no-store' }).then(async (r) => {
-        if (r.status !== 200 || stop) return;
-        const b = await r.blob();
-        const next = URL.createObjectURL(b);
-        setSrc(next);
-        if (url) URL.revokeObjectURL(url);
-        url = next;
-      }).catch(() => undefined);
-    }, 1000);
+    let keepTimer = 0;
+    let pullTimer = 0;
+    const began = Date.now();
+    const ask = async () => {
+      try {
+        const r = await fetch(`/api/parent-view/${token}/watch`, { method: 'POST', cache: 'no-store' });
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          if (!stop) setErr(d?.error ?? '카메라를 연결할 수 없어요.');
+          return false;
+        }
+        if (!stop) setErr('');
+        return true;
+      } catch {
+        if (!stop) setErr('카메라 연결을 확인하고 있어요.');
+        return false;
+      }
+    };
+    const renew = async () => { await ask(); if (!stop) keepTimer = window.setTimeout(renew, 20_000); };
+    const pull = async () => {
+      if (stop) return;
+      try {
+        const r = await fetch(`/api/parent-view/${token}/watch/frame`, { cache: 'no-store' });
+        if (r.status === 200) {
+          const at = Number(r.headers.get('X-Frame-At') || 0);
+          if (at && Date.now() - at > 5_000) {
+            if (!stop) setErr('키오스크 카메라 신호가 끊겼어요. 키오스크 화면을 확인해 주세요.');
+          } else {
+            const b = await r.blob();
+            if (!stop) {
+              const next = URL.createObjectURL(b);
+              setSrc(next);
+              setErr('');
+              if (url) URL.revokeObjectURL(url);
+              url = next;
+            }
+          }
+        } else if (r.status === 204 && Date.now() - began > 5_000 && !stop) {
+          setErr('키오스크에서 카메라 화면을 보내지 않고 있어요. 키오스크가 켜져 있는지 확인해 주세요.');
+        } else if (!r.ok && !stop) {
+          setErr('카메라 화면을 불러오지 못했어요.');
+        }
+      } catch {
+        if (!stop && Date.now() - began > 5_000) setErr('카메라 연결이 불안정해요. 다시 연결 중이에요.');
+      }
+      if (!stop) pullTimer = window.setTimeout(pull, 700);
+    };
+    void ask().then((ok) => { if (ok && !stop) void pull(); });
+    keepTimer = window.setTimeout(renew, 20_000);
     return () => {
-      stop = true; clearInterval(keep); clearInterval(pull);
+      stop = true; window.clearTimeout(keepTimer); window.clearTimeout(pullTimer);
       if (url) URL.revokeObjectURL(url);
       void fetch(`/api/parent-view/${token}/watch`, { method: 'DELETE' }).catch(() => undefined);
     };
