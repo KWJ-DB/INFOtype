@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
-import { addDays, isValidDate, todayKST } from '../lib/dates.js';
+import { addDays, isValidDate, todayKST, weekdayOf } from '../lib/dates.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
@@ -544,26 +544,39 @@ async function placeTasks(userId, body) {
   }
   // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
   if (tasks.some((/** @type {any} */ t) => t.routine_id && t.only_on)) {
-    const links = await many(`SELECT l.routine_id, e.weekday, e.title FROM academy_homework_links l JOIN recurring_events e ON e.id=l.academy_event_id AND e.user_id=l.user_id WHERE l.user_id=$1`, [userId]).catch(() => []);
-    /** @type {Map<string, Set<number>>} */
-    const classDays = new Map();
-    /** @type {Map<string, string>} the 학원 each homework belongs to (two of one 학원 are not put back to back) */
+    const links = await many(`SELECT l.routine_id, e.weekday, e.title,
+        e.valid_from::text AS valid_from, e.valid_until::text AS valid_until
+      FROM academy_homework_links l JOIN recurring_events e
+        ON e.id=l.academy_event_id AND e.user_id=l.user_id
+      WHERE l.user_id=$1 AND e.category='학원'`, [userId]).catch(() => []);
+    /** @type {Map<string, any[]>} */
+    const classRules = new Map();
+    /** @type {Map<string, string>} the academy each homework belongs to (two of one academy are not put back to back) */
     const academyOf = new Map();
-    for (const l of links) { classDays.set(l.routine_id, (classDays.get(l.routine_id) ?? new Set()).add(Number(l.weekday))); academyOf.set(l.routine_id, String(l.title || '').trim()); }
+    for (const l of links) {
+      classRules.set(l.routine_id, [...(classRules.get(l.routine_id) ?? []), l]);
+      academyOf.set(l.routine_id, String(l.title || '').trim());
+    }
+    const classOn = (/** @type {any[]} */ rules, /** @type {string} */ date) =>
+      rules.some((rule) => Number(rule.weekday) === weekdayOf(date)
+        && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= date)
+        && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= date));
     for (const t of /** @type {any[]} */ (tasks)) {
       if (t.routine_id && academyOf.get(t.routine_id)) t.group = academyOf.get(t.routine_id);
-      const days = t.routine_id && t.only_on ? classDays.get(t.routine_id) : null;
-      if (!days?.size) continue;
-      for (let i = 1; i <= 14; i++) {
+      const rules = t.routine_id && t.only_on ? classRules.get(t.routine_id) : null;
+      if (!rules?.length) continue;
+      // Use actual class occurrences, not weekday numbers alone: expired and not-yet-started
+      // academy rules must not move homework into the wrong week's window.
+      for (let i = 1; i <= 56; i++) {
         const d = addDays(t.only_on, i);
-        if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_by = addDays(d, -1); break; }
+        if (classOn(rules, d)) { t.move_by = addDays(d, -1); break; }
       }
       if (t.deadline_text && (!t.move_by || t.move_by > t.deadline_text)) t.move_by = t.deadline_text;
       if (t.move_by && t.move_by < t.only_on) t.move_by = null;
-      // and from the day after the class that gave it (the homework is done any day in between)
-      for (let i = 0; i <= 14; i++) {
+      // Homework is available from the day after the previous valid class.
+      for (let i = 0; i <= 56; i++) {
         const d = addDays(t.only_on, -i);
-        if (days.has(new Date(`${d}T12:00:00Z`).getUTCDay())) { t.move_from = addDays(d, 1); break; }
+        if (classOn(rules, d)) { t.move_from = addDays(d, 1); break; }
       }
       if (t.move_from && t.move_by && t.move_from > t.move_by) { t.move_from = null; t.move_by = null; }
     }
