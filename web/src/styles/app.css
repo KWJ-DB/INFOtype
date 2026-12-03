@@ -3909,3 +3909,10 @@ h3 { font-size: 16px; }
     min-height: 18px !important;
   }
 }
+
+/* Main dashboard: persistent live seat status from the kiosk */
+.home-seat-status__state { display:inline-flex; align-items:center; border-radius:999px; padding:5px 10px; font-size:13px; font-weight:700; background:var(--surface-2, var(--panel)); color:var(--muted); }
+.home-seat-status__state.is-seated { color:var(--success, #16834a); background:color-mix(in srgb, var(--success, #16834a) 10%, transparent); }
+.home-seat-status__state.is-away,.home-seat-status__state.is-left,.home-seat-status__state.is-outing { color:var(--danger, #b54747); background:color-mix(in srgb, var(--danger, #b54747) 9%, transparent); }
+.home-seat-status__detail { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:14px; }
+.home-seat-status__last { margin:10px 0 0; padding-top:8px; border-top:1px solid var(--line, #e8e8e8); }
