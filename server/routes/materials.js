@@ -578,6 +578,7 @@ function labelCode(/** @type {unknown} */ text) {
   if (/^https?:\/\//i.test(t)) { try { return new URL(t).searchParams.get('c') || t; } catch { return t; } }
   return t;
 }
+/** @param {unknown} text @returns {string} */
 function normalizedLabelCode(text) {
   return String(labelCode(text) ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
