@@ -187,6 +187,7 @@ export default function Kiosk() {
         ...old,
         days: old.days.map((d) => ({ ...d, blocks: d.blocks.map((x) => x.id === b.id ? { ...x, completed: true } : x) })),
       }) : old);
+      qc.setQueryData<{ task_id: string | null; result: string }[]>(['task-checks'], (old) => old?.map((c) => c.task_id === b.id ? { ...c, result: 'done' } : c));
       setPop(null);
       askFocus({ taskId: b.id, title: b.title, startedAt: startedAt ?? null });
       return true;
