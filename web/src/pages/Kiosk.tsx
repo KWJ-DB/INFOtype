@@ -700,7 +700,7 @@ export default function Kiosk() {
     setSeat(next);
     void post<{ away: number | null; awayId: string | null; ignored?: boolean; autoBreak?: boolean }>('/api/kiosk/seat', { state: next }).then((r) => {
       if (r.ignored) { setSeat(null); return; }
-      if (next === 'seated' && r.awayId && r.away != null && r.away >= 1) {
+      if (next === 'seated' && r.awayId && r.away != null) {
         setBack({ id: r.awayId, away: r.away, autoBreak: Boolean(r.autoBreak) });
         setBackWhy(r.autoBreak ? '쉬는 시간' : '');
       }
