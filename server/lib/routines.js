@@ -171,8 +171,8 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
   await exec(`UPDATE tasks t SET dropped=true, updated_at=now()
     FROM (
       SELECT id, row_number() OVER (
-        PARTITION BY user_id,routine_id,COALESCE(deadline,due_date),routine_item,
-          CASE WHEN routine_item IS NULL THEN material_id ELSE NULL::uuid END
+        PARTITION BY user_id,routine_id,COALESCE(deadline,due_date),
+          COALESCE(routine_item::text,'title:'||title)
         ORDER BY completed DESC,
           (material_page_from IS NOT NULL OR material_page_to IS NOT NULL) DESC,
           (material_id IS NOT NULL) DESC,
@@ -193,7 +193,7 @@ export async function collapseRoutineCopies(/** @type {string} */ userId, /** @t
       AND NOT EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=t.id)`, [userId]);
   // Keep only the newest overdue open placeholder; completion and page history are never deleted.
   await exec(`UPDATE tasks t SET dropped=true, updated_at=now() FROM (
-      SELECT id, row_number() OVER (PARTITION BY routine_id, material_id, routine_item
+      SELECT id, row_number() OVER (PARTITION BY routine_id, COALESCE(routine_item::text,'title:'||title)
         ORDER BY COALESCE(deadline, due_date) DESC, created_at DESC, id DESC) AS n
       FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND vocab_book_id IS NULL AND NOT completed AND NOT dropped
         AND material_page_from IS NULL AND material_page_to IS NULL AND COALESCE(deadline, due_date) <= $2::date
