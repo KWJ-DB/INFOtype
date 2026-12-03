@@ -582,7 +582,8 @@ async function createAssignmentPlan(uid,input){
   afterByDate[row.date]=Math.max(afterByDate[row.date]??0,end);
  }
  for(const academy of academyStartCandidates){
-  const end=toMinutes(academy.end_time);
+  const actualEnd=entryPlans.find(x=>x.academyDate===academy.date&&x.academyTitle===academy.title)?.academyEnd??academy.end_time;
+  const end=toMinutes(actualEnd);
   afterByDate[academy.date]=Math.max(afterByDate[academy.date]??0,end);
  }
  // Sunday 22:00–23:50 is reserved for the student's own catch-up time.
