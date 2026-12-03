@@ -499,7 +499,7 @@ export default function Kiosk() {
   seatRef.current = seat;
   // a build for filming the screens only (VITE_DEMO): ?seated keeps the student there, ?back=N shows coming back
   const demo = import.meta.env.VITE_DEMO === '1' ? new URLSearchParams(window.location.search) : null;
-  const [back, setBack] = useState<{ id: string; away: number } | null>(() => (demo?.get('back') ? { id: '00000000-0000-0000-0000-000000000000', away: Number(demo.get('back')) } : null));
+  const [back, setBack] = useState<{ id: string; away: number; autoBreak?: boolean } | null>(() => (demo?.get('back') ? { id: '00000000-0000-0000-0000-000000000000', away: Number(demo.get('back')) } : null));
   useEffect(() => {
     let stop = false;
     let last = Date.now();
@@ -675,9 +675,12 @@ export default function Kiosk() {
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
     setSeat(next);
-    void post<{ away: number | null; awayId: string | null; ignored?: boolean }>('/api/kiosk/seat', { state: next }).then((r) => {
+    void post<{ away: number | null; awayId: string | null; ignored?: boolean; autoBreak?: boolean }>('/api/kiosk/seat', { state: next }).then((r) => {
       if (r.ignored) { setSeat(null); return; }
-      if (next === 'seated' && r.awayId && r.away != null && r.away >= 1) setBack({ id: r.awayId, away: r.away });
+      if (next === 'seated' && r.awayId && r.away != null && r.away >= 1) {
+        setBack({ id: r.awayId, away: r.away, autoBreak: Boolean(r.autoBreak) });
+        setBackWhy(r.autoBreak ? '쉬는 시간' : '');
+      }
     }).catch(() => setSeat(null)); // not saved: retry from the next camera tick
   }, [meAt, now, seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // while sitting, the state is said again every half minute (the server keeps one record; a 퇴실 in between makes it new)
