@@ -168,8 +168,8 @@ export function watchFrame(/** @type {string} */ userId) {
   return w && Date.now() < w.until ? w : null;
 }
 export async function seatedNow(/** @type {string} */ userId) {
-  const last = await one(`SELECT kind FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
-  return last?.kind === 'seated';
+  const current = await currentSeat(userId);
+  return current?.kind === 'seated';
 }
 router.get('/kiosk/watch', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -303,7 +303,7 @@ export async function currentSeat(/** @type {string} */ userId) {
     ? { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
     : latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
 }
-sk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
+/** A face in front of the kiosk (at most once a minute): one stretch while the pings keep coming (gap under 3 minutes). */
 router.post('/kiosk/seen', async (req, res) => {
   const userId = req.session.userId;
   if (quietHours()) return res.json({ ok: true, ignored: true });
