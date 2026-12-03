@@ -3066,6 +3066,20 @@ test('관리형: meals go in the timetable\'s lunch or dinner break, or right af
   assert.equal(meal(tue, '저녁')?.start, 21 * 60);
 });
 
+test('학부모: submitted tasks stay completed even if an earlier missed marker exists', async () => {
+  const c = new Client(base);
+  await c.login();
+  const today = todayKST();
+  const task = (await c.post('/api/tasks', { title: '제출 후 상태 테스트', due_date: today, start_time: '09:00', duration_minutes: 30 })).data;
+  await c.post('/api/tasks/checks/reason', { task_id: task.id, reason: '자동 미완료 기록' });
+  await c.patch(`/api/tasks/${task.id}`, { completed: true });
+  await c.post('/api/parent-links', { name: '엄마' });
+  const link = (await c.get('/api/parent-links')).data[0];
+  const view = (await new Client(base).get(`/api/parent-view/${link.token}?fresh=1`)).data;
+  const row = view.days.find((d) => d.date === today).tasks.find((t) => t.title === '제출 후 상태 테스트');
+  assert.equal(row.status, 'done');
+});
+
 test('할 일: a reason for not doing a task at its time is kept with its X and the parents hear it', async () => {
   const c = new Client(base);
   await c.login();
