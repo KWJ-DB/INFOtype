@@ -406,7 +406,7 @@ function TaskList({ day, today }: { day: Day; today: string }) {
           {list.map((t, i) => {
             const now = day.date === today && t.status === 'open' && t.start && m(t.start) <= nowM && nowM < m(t.end);
             const label = now ? '지금' : '';
-            const sub = (t.status === 'missed' || t.status === 'late') && t.note ? `사유 · ${t.note}` : t.status !== 'open' && t.start ? `그 시간 공부 ${t.studied ?? 0}분` : '';
+            const sub = t.status === 'missed' ? (t.note ? `미완료 · 사유 ${t.note}` : '미완료') : t.status === 'late' ? (t.note ? `늦게 완료 · 사유 ${t.note}` : '늦게 완료') : t.status === 'done' && t.start ? `그 시간 공부 ${t.studied ?? 0}분` : '';
             return (
               <li key={i} className={`is-${now ? 'now' : t.status}`}>
                 <span className="pv-tl__time num">{t.start ?? '—'}{t.end ? <small>{t.end}</small> : null}</span>
