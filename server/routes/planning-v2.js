@@ -8,7 +8,7 @@ import { addDays, kstDate, kstTime, todayKST, weekdayOf } from '../lib/dates.js'
 import { assignPlanningTasks, academyBeforeClassPlan, greenLampEntryPlan } from '../lib/planning-v2-scheduler.js';
 import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats, planningFocusBySubjectHour } from '../lib/planning-v2-stats.js';
 import { busyForRange } from './schedule.js';
-import { userSettings } from '../lib/accounts.js';
+import { getUser, userSettings } from '../lib/accounts.js';
 
 const router = Router();
 function requestIdempotencyKey(req) {
@@ -435,7 +435,7 @@ const assignmentInput=z.object({
 });
 
 async function createAssignmentPlan(uid,input){
- const settings=await userSettings(uid);
+ const settings=userSettings(await getUser(uid));
  const managed=settings.managed?.on?settings.managed:null;
  const managedTimes=Array.isArray(managed?.times)?managed.times.filter(x=>Array.isArray(x)&&x[0]&&x[1]):[];
  const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies,cafeVisits]=await Promise.all([
