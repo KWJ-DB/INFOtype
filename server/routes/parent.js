@@ -93,17 +93,24 @@ studentRoutes.post('/parent-links', async (req, res) => {
   res.status(201).json(row);
 });
 studentRoutes.delete('/parent-links/:id', async (req, res) => {
-  await exec('DELETE FROM parent_links WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+  const deleted = await one('DELETE FROM parent_links WHERE id=$1 AND user_id=$2 RETURNING token', [req.params.id, req.session.userId]);
+  if (deleted?.token) linkCache.delete(deleted.token);
   res.json({ ok: true });
 });
 
 /* the parent (by link) --------------------------------------------------------------------- */
 export const publicRoutes = Router();
 
+/** Token resolution is reused across the parent page's frequent camera frame requests. */
+const linkCache = new Map();
 async function linkOf(/** @type {string} */ token) {
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(token)) throw notFound('링크를 찾을 수 없어요.');
+  const hit = linkCache.get(token);
+  if (hit && Date.now() - hit.at < 30_000) return hit.link;
   const l = await one('SELECT id, user_id, name, approvers FROM parent_links WHERE token=$1', [token]);
-  if (!l) throw notFound('링크를 찾을 수 없어요.');
+  if (!l) { linkCache.delete(token); throw notFound('링크를 찾을 수 없어요.'); }
+  if (linkCache.size > 1000) for (const [key, value] of linkCache) if (Date.now() - value.at > 30_000) linkCache.delete(key);
+  linkCache.set(token, { at: Date.now(), link: l });
   return l;
 }
 
