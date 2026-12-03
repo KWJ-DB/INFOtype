@@ -67,7 +67,7 @@ export default function Parent({ token }: { token: string }) {
   const seatLive = useQuery({
     queryKey: ['parent-seat', token],
     queryFn: () => call<{ ver: number; log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null }>(`/api/parent-view/${token}/seat?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
-    refetchInterval: (q) => (q.state.status === 'error' ? 3000 : 50), refetchIntervalInBackground: true, enabled: true, gcTime: 0,
+    refetchInterval: (q) => (q.state.status === 'error' ? 3000 : q.state.fetchStatus === 'fetching' ? false : 50), refetchIntervalInBackground: true, enabled: true, gcTime: 0,
   });
   const strip = useRef<HTMLElement>(null);
   const [push, setPush] = useState<boolean | null>(null);
