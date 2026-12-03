@@ -80,6 +80,26 @@ export async function tx(fn) {
 }
 
 /**
+ * Serialize a multi-query workflow across all API instances, not just this Node process.
+ * The dedicated connection holds a session advisory lock while the callback uses the pool.
+ * @template T
+ * @param {string} key
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export async function withAdvisoryLock(key, fn) {
+  const client = await pool.connect();
+  const lockKey = `infotype:${key}`;
+  try {
+    await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [lockKey]);
+    return await fn();
+  } finally {
+    await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [lockKey]).catch(() => {});
+    client.release();
+  }
+}
+
+/**
  * Build `SET a=$n, b=$n+1` for a partial update from an already validated patch object.
  * @param {Record<string, unknown>} patch
  * @param {number} [startIndex]
