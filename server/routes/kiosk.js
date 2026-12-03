@@ -113,10 +113,11 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
-  // Ask for a reason whenever the student returns, including short absences.
-  // Up to 15 minutes remains 자리비움; 15 minutes to 2 hours is classified after the reason is selected.
+  // 15 minutes or less is only 자리비움; no outing reason is required.
+  // From over 15 minutes to under 2 hours, the kiosk asks for the reason on return.
   if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
-    return { ok: true, away, awayId: last.id, shortAbsence: true };
+    await exec(`UPDATE kiosk_seat SET reason='자리비움' WHERE id=$1 AND reason=''`, [last.id]);
+    return { ok: true, away, awayId: null, shortAbsence: true };
   }
   // Do not auto-label breaks: ask the student for the actual reason as requested.
   // :50~ 정각 구간도 사유를 확인한 뒤 분류한다.
