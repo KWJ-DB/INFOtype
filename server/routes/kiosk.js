@@ -89,7 +89,7 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
 }
 export function awayKind(/** @type {number} */ durationMs) { return durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
 export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
-  return durationMs <= 15 * 60 * 1000 || inBreak(awayAt, backAt);
+  return inBreak(awayAt, backAt);
 }
 
 export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
@@ -113,8 +113,12 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
-  // A break starting from :50 through the next hour is auto-labelled 쉬는 시간,
-  // but the student is still asked to confirm the reason when returning.
+  // A short absence of 15 minutes or less is only 자리 비움, not 외출 and needs no reason prompt.
+  if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
+    await exec(`UPDATE kiosk_seat SET reason='자리비움' WHERE id=$1 AND reason=''`, [last.id]);
+    return { ok: true, away, awayId: null, shortAbsence: true };
+  }
+  // A break starting from :50 through the next hour is auto-labelled 쉬는 시간.
   if (awayMs != null && last && isAutomaticBreak(awayMs, new Date(last.at), at)) {
     await exec(`UPDATE kiosk_seat SET reason='쉬는 시간' WHERE id=$1 AND reason=''`, [last.id]);
     return { ok: true, away, awayId: last.id, autoBreak: true };
