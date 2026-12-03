@@ -172,11 +172,7 @@ export default function Kiosk() {
       }
     }
   }, [nowMin, blocks, date, day.data]);
-  useEffect(() => {
-    if (!pop || dialogKey !== 'task-start') return;
-    const t = setTimeout(() => setPop(null), 90_000);
-    return () => clearTimeout(t);
-  }, [pop, dialogKey]);
+
 
   async function done(b: Block, startedAt?: string | null) {
     if (await run(() => patch(`/api/tasks/${b.id}`, { completed: true }), '완료')) {
@@ -785,6 +781,35 @@ export default function Kiosk() {
   // a homework shows its range (쪽) too, unless the name already has it
   const label = (b: Block) => `${b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}${b.title}${b.range && !b.title.includes(b.range.replace(/쪽.*$/, '')) ? ` ${b.range}` : ''}`;
   const wd = WD[new Date(`${date}T12:00:00Z`).getUTCDay()];
+  // Exclusive kiosk prompt queue: unresolved prompts wait here in priority order.
+  const dialogKey =
+    !paired ? 'pair' :
+    back ? 'seat-reason' :
+    restUntil > 0 ? 'rest' :
+    showMiss && miss && !asleep ? 'managed-reason' :
+    ask ? 'task-check' :
+    pop ? 'task-start' :
+    pageAsk != null && active.data ? 'page-submit' :
+    showEarly && classNow && !asleep ? 'academy-early' :
+    askAcademy && academyNow && !asleep ? 'academy-confirm' :
+    periodPop ? 'period-start' :
+    dayPop ? 'day-report' :
+    sleepy && !restUntil ? 'sleepy' :
+    showAcademyMove ? 'academy-move' :
+    showAcademyDeparture ? 'academy-departure' :
+    showSupplies && supplies.data ? 'supplies' :
+    hwNow && range && !showReport && Date.now() > hwLater ? 'homework' :
+    showMove ? 'move-tasks' :
+    picking ? 'pick-book' :
+    showReport && !asleep ? 'night-report' :
+    showMorning && !asleep ? 'morning' : null;
+
+  useEffect(() => {
+    if (!pop || dialogKey !== 'task-start') return;
+    const t = setTimeout(() => setPop(null), 90_000);
+    return () => clearTimeout(t);
+  }, [pop, dialogKey]);
+
   idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
     <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
@@ -865,7 +890,7 @@ export default function Kiosk() {
         );
       })()}
 
-      {ask && !pop && !(showMiss && miss) && (
+      {dialogKey === 'task-check' && ask && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
@@ -887,7 +912,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {pageAsk != null && active.data && (
+      {dialogKey === 'page-submit' && pageAsk != null && active.data && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={active.data.title}>
           <div className="kio-pop__card">
             <h2>{active.data.title}</h2>
@@ -906,7 +931,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {periodPop && !pop && !ask && (
+      {dialogKey === 'period-start' && periodPop && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${periodPop.n}교시`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{periodPop.start} – {periodPop.end}</span>
@@ -918,7 +943,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {dayPop && !pop && !ask && !periodPop && (() => {
+      {dialogKey === 'day-report' && dayPop && (() => {
         const mine = (periods.data ?? []).filter((p) => p.status === 'done' || p.status === 'missed' || p.status === 'pending');
         return (
           <div className="kio-pop" role="dialog" aria-modal="true" aria-label="오늘 끝">
@@ -935,7 +960,7 @@ export default function Kiosk() {
         );
       })()}
 
-      {sleepy && !restUntil && !scanning && (
+      {dialogKey === 'sleepy' && sleepy && !restUntil && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="졸음">
           <div className="kio-pop__card">
             <h2>많이 졸려요?</h2>
@@ -956,7 +981,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {showEarly && classNow && !asleep && !scanning && (
+      {dialogKey === 'academy-early' && showEarly && classNow && !asleep && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="학원">
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{classNow.title} {hm(classNow.start!)} – {hm(classNow.end!)}</span>
@@ -968,7 +993,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {pop && !showEarly && (
+      {dialogKey === 'task-start' && pop && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={pop.title}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(pop.start!)} – {hm(pop.end!)}</span>
@@ -1041,11 +1066,11 @@ export default function Kiosk() {
           <Suspense fallback={null}><ChatPage /></Suspense>
         </div>
       )}
-      {showMorning && !asleep && !scanning && !pop && !ask && !back && !chatOpen && <MorningBrief onClose={closeMorning} />}
-      {showReport && !asleep && !scanning && !pop && !ask && !back && !chatOpen && !(showMiss && miss) && (
+      {dialogKey === 'morning' && <MorningBrief onClose={closeMorning} />}}
+      {dialogKey === 'night-report' && showReport && (
         <DayReport date={date} blocks={blocks} missedIds={missed} periods={periods.data ?? []} onClose={() => setReportSeen(date)} />
       )}
-      {(showAcademyDeparture || showAcademyMove) && academyNext && !asleep && !pop && !ask && !scanning && !back && !chatOpen && (
+      {(dialogKey === 'academy-departure' || dialogKey === 'academy-move') && (showAcademyDeparture || showAcademyMove) && academyNext && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="쉬는 시간 이동 안내 및 학원 준비물">
           <div className="kio-pick__card">
             <span className="kio-pop__time">{showAcademyMove ? '학원 이동 시간' : `쉬는 시간 · ${hm(leaveAt!)}부터`}</span>
@@ -1090,7 +1115,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {showSupplies && supplies.data && !asleep && !pop && !scanning && !back && (
+      {dialogKey === 'supplies' && showSupplies && supplies.data && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="준비물">
           <div className="kio-pick__card">
             <h2>준비물 챙겼어요?</h2>
@@ -1162,7 +1187,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {hwNow && range && !showReport && !showEarly && !asleep && !pop && !ask && !scanning && !back && !showSupplies && !showMove && Date.now() > hwLater && (
+      {dialogKey === 'homework' && hwNow && range && Date.now() > hwLater && (
         <div className="kio-pop" role="dialog" aria-modal="true" aria-label="학원 숙제">
           <div className="kio-pop__card">
             <span className="kio-pop__time">{hwNow.academy}</span>
@@ -1183,7 +1208,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {showMove && !asleep && !pop && !scanning && !back && (
+      {dialogKey === 'move-tasks' && showMove && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="남은 할 일">
           <div className="kio-pick__card">
             <h2>남은 할 일, 내일로 미룰까요?</h2>
@@ -1204,7 +1229,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {picking && (
+      {dialogKey === 'pick-book' && picking && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="책 고르기">
           <div className="kio-pick__card">
             <h2>무엇을 공부해요?</h2>
@@ -1228,7 +1253,7 @@ export default function Kiosk() {
         </div>
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
-      {showMiss && miss && !asleep && !pop && !scanning && (
+      {dialogKey === 'managed-reason' && showMiss && miss && !asleep && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
@@ -1250,7 +1275,7 @@ export default function Kiosk() {
         </div>
       )}
 
-      {back && !asleep && !pop && !scanning && (
+      {dialogKey === 'seat-reason' && back && !asleep && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="자리 비움 사유">
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{back.away}분 자리 비움</span>
@@ -1268,7 +1293,7 @@ export default function Kiosk() {
         </div>
       )}
 
-      {askAcademy && academyNow && !back && !pop && !ask && !scanning && (
+      {dialogKey === 'academy-confirm' && askAcademy && academyNow && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="학원">
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{academyNow.title} · {clockOf(academyNow.start!)} – {clockOf(academyNow.end!)}</span>
@@ -1286,7 +1311,7 @@ export default function Kiosk() {
         <div className="kio-watch" role="status"><Eye size={18} /> {watch.data?.by || '엄마'}가 카메라로 보고 있어요</div>
       )}
 
-      {!paired && (
+      {dialogKey === 'pair' && !paired && (
         <div className="kio-pop kio-pair" role="dialog" aria-modal="true" aria-label="키오스크 시작">
           <div className="kio-pop__card">
             <h2>이 아이패드를 키오스크로 쓸까요?</h2>
