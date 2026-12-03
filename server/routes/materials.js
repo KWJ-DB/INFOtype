@@ -162,6 +162,14 @@ router.get('/', async (req, res) => {
   res.json(await many(`SELECT ${COLS} FROM materials WHERE user_id=$1 ORDER BY created_at DESC LIMIT 2000`, [req.session.userId]));
 });
 
+/** Small, fresh catalogue response for the kiosk picker; do not load covers, notes, aliases or folder aggregates. */
+router.get('/picker', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await many(`SELECT id, title, subject, kind, status, time_limit_minutes, created_at, updated_at
+    FROM materials WHERE user_id=$1
+    ORDER BY (status IN ('done','filed')) ASC, updated_at DESC, created_at DESC LIMIT 2000`, [req.session.userId]));
+});
+
 /* Sittings: scan → start → finish with the page reached ---------------------------------- */
 const SESSION_COLS = `s.id, s.material_id, s.started_at, s.ended_at, s.page_from, s.page_to, s.minutes, s.pass_no, s.note, s.time_limit_minutes, s.paused_at, s.paused_seconds`;
 
