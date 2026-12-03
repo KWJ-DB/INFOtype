@@ -14,7 +14,7 @@ export const pool = new pg.Pool({
   max: config.databasePoolMax,
   // Opening a connection to the database (~70 ms away, with TLS) takes several round trips, about 0.4 s.
   // So a few connections stay open between requests instead of closing after 30 s of quiet.
-  min: Math.min(4, config.databasePoolMax),
+  min: Math.min(2, config.databasePoolMax),
   idleTimeoutMillis: 10 * 60_000,
   keepAlive: true,
   connectionTimeoutMillis: 15_000,
@@ -23,7 +23,7 @@ pool.on('error', (err) => logger.error({ err: err.message }, 'postgres pool erro
 
 /** Open the kept connections now (at start) and touch them every few minutes so neither side drops them. */
 export function keepConnectionsWarm() {
-  const n = Math.min(4, config.databasePoolMax);
+  const n = Math.min(2, config.databasePoolMax);
   const warm = () => Promise.all(Array.from({ length: n }, () => pool.query('select 1'))).catch(() => undefined);
   void warm();
   setInterval(warm, 4 * 60_000).unref();
