@@ -443,7 +443,7 @@ export default function Kiosk() {
           } catch { /* the next frame retries */ }
         }
       }
-      if (!stopped) timer = window.setTimeout(() => void send(), 1100);
+      if (!stopped) timer = window.setTimeout(() => void send(), 1800);
     };
     void send();
     return () => { stopped = true; window.clearTimeout(timer); };
