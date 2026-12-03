@@ -578,6 +578,9 @@ function labelCode(/** @type {unknown} */ text) {
   if (/^https?:\/\//i.test(t)) { try { return new URL(t).searchParams.get('c') || t; } catch { return t; } }
   return t;
 }
+function normalizedLabelCode(text) {
+  return String(labelCode(text) ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 /* The scan actions, shared by the signed-in routes and the link-based quick scan (/calendar/feed/<token>.scan). */
 export const scanActions = {
@@ -638,7 +641,9 @@ export const scanActions = {
   /** Resolve an L-file label, including in the public quick-scan flow. */
   async folderLookup(/** @type {string} */ userId, /** @type {string} */ code) {
     code = labelCode(code);
-    const folder = await one('SELECT id, code, name, subject, color, location, note FROM material_folders WHERE user_id=$1 AND code=$2', [userId, String(code || '').trim()]);
+    const folder = await one(`SELECT id, code, name, subject, color, location, note FROM material_folders
+      WHERE user_id=$1 AND regexp_replace(upper(code),'[^A-Z0-9]','','g')=$2`,
+      [userId, normalizedLabelCode(code)]);
     if (!folder) throw notFound('이 바코드에 연결된 L자파일이 없어요.');
     return folder;
   },
@@ -657,7 +662,8 @@ export const scanActions = {
   /** Night move (23:00–01:00): what a label is and where it is now — a material (by code, ISBN or alias) or an L-file. */
   async where(/** @type {string} */ userId, /** @type {string} */ code) {
     code = String(labelCode(code) || '').trim();
-    const f = await one('SELECT id, name, location FROM material_folders WHERE user_id=$1 AND upper(code)=upper($2)', [userId, code]);
+    const f = await one(`SELECT id, name, location FROM material_folders
+      WHERE user_id=$1 AND regexp_replace(upper(code),'[^A-Z0-9]','','g')=$2`, [userId, normalizedLabelCode(code)]);
     if (f) return { kind: 'folder', id: f.id, name: f.name, location: f.location || '' };
     const m = await scanActions.lookup(userId, code).catch(() => null);
     if (!m) throw notFound('등록된 자료가 없어요.');
@@ -683,11 +689,24 @@ export const scanActions = {
   async lookup(/** @type {string} */ userId, /** @type {string} */ code) {
     code = labelCode(code);
     const raw = String(code || '').trim().toUpperCase();
+    const normalized = normalizedLabelCode(raw);
     const isbn = raw.replace(/[^0-9X]/g, '');
     const row = await one(
-      `SELECT ${COLS} FROM materials WHERE user_id=$1 AND (upper(code)=$2 OR (isbn<>'' AND isbn=$3) OR $4 = ANY(alt_codes))
-       ORDER BY (upper(code)=$2) DESC, (isbn<>'' AND isbn=$3) DESC LIMIT 1`,
-      [userId, raw, isbn, String(code || '').trim()],
+      `SELECT ${COLS} FROM materials WHERE user_id=$1 AND (
+         upper(code)=$2
+         OR regexp_replace(upper(code),'[^A-Z0-9]','','g')=$3
+         OR (isbn<>'' AND regexp_replace(upper(isbn),'[^0-9X]','','g')=$4)
+         OR $5 = ANY(alt_codes)
+         OR EXISTS (
+           SELECT 1 FROM unnest(COALESCE(alt_codes, ARRAY[]::text[])) AS a(value)
+           WHERE regexp_replace(upper(a.value),'[^A-Z0-9]','','g')=$3
+         )
+       )
+       ORDER BY (upper(code)=$2) DESC,
+         (regexp_replace(upper(code),'[^A-Z0-9]','','g')=$3) DESC,
+         (isbn<>'' AND regexp_replace(upper(isbn),'[^0-9X]','','g')=$4) DESC
+       LIMIT 1`,
+      [userId, raw, normalized, isbn, String(code || '').trim()],
     );
     if (!row) throw notFound('등록된 자료가 없어요.');
     return row;
@@ -1643,8 +1662,9 @@ router.get('/folders', async (req, res) => {
 router.get('/folders/lookup/:code', async (req, res) => {
   const folder = await one(
     `SELECT id, code, name, subject, color, location, note
-       FROM material_folders WHERE user_id=$1 AND code=$2`,
-    [req.session.userId, String(req.params.code || '').trim()],
+       FROM material_folders WHERE user_id=$1
+         AND regexp_replace(upper(code),'[^A-Z0-9]','','g')=$2`,
+    [req.session.userId, normalizedLabelCode(req.params.code)],
   );
   if (!folder) throw notFound('이 바코드에 연결된 L자파일이 없어요.');
   res.json(folder);

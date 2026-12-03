@@ -1529,6 +1529,7 @@ test('자료함: all new codes are prefix-free random IDs, found again by code o
   await c.login();
   const p1 = (await c.post('/api/materials', { kind: 'print', title: '수학 단원평가 1', subject: '수학', location: '파란 파일' })).data;
   const p2 = (await c.post('/api/materials', { kind: 'print', title: '영어 본문 정리' })).data;
+  await c.patch(`/api/materials/${p1.id}`, { alt_codes: ['B P-0007'] });
   const b1 = (await c.post('/api/materials', { kind: 'book', title: '쎈 수학 3-2', isbn: '978-89-6747-1234', pages_total: 300 })).data;
   const m1 = (await c.post('/api/materials', { kind: 'other', title: '기타 자료집' })).data;
   const randomCode = /^[2-9A-HJ-NP-Z]{4}(?:-[2-9A-HJ-NP-Z]{4}){2}$/;
@@ -1539,6 +1540,7 @@ test('자료함: all new codes are prefix-free random IDs, found again by code o
   assert.match(m1.code, randomCode, 'other materials use the same random format');
   assert.equal(b1.isbn, '978896747 1234'.replace(' ', ''));
   assert.equal((await c.get(`/api/materials/lookup/${p2.code.toLowerCase()}`)).data.title, '영어 본문 정리');
+  assert.equal((await c.get('/api/materials/lookup/BP0007')).data.id, p1.id, 'publisher labels match despite case, spaces, or hyphens');
   assert.equal((await c.get('/api/materials/lookup/9788967471234')).data.code, b1.code);
   assert.equal((await c.get('/api/materials/lookup/X-9999')).status, 404);
   const done = (await c.patch(`/api/materials/${p1.id}`, { status: 'done', pages_done: 2 })).data;
