@@ -253,13 +253,18 @@ router.get('/kiosk/seat-log', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   // ?since=<version>: answered when something changes (long poll), at most 20 seconds later
   await seatWait(req.session.userId, Number(req.query.since) || 0);
-  const [log, latest] = await Promise.all([
+  const [log, latest, lastCafeExit] = await Promise.all([
     seatLog(req.session.userId, start, start + 86400e3),
-    one(`SELECT kind, to_char(at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS at, reason, detail
+    one(`SELECT kind, at, reason, detail
       FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away','left','outing')
       ORDER BY at DESC LIMIT 1`, [req.session.userId]),
+    one(`SELECT left_at FROM cafe_visits WHERE user_id=$1 AND left_at IS NOT NULL ORDER BY left_at DESC LIMIT 1`, [req.session.userId]).catch(() => null),
   ]);
-  const current = latest ? { ...latest } : null;
+  const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
+  const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
+  const current = cafeAt > kioskAt
+    ? { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
+    : latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
   res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current } : log);
 });
 
