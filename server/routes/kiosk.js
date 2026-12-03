@@ -110,12 +110,11 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
-  // away only inside a break (:50 to the hour): the reason is 쉬는 시간, nothing to ask
-  if (away != null && last) {
-    if (process.env.NODE_ENV !== 'test' && inBreak(new Date(last.at), at)) {
-      await exec(`UPDATE kiosk_seat SET reason='쉬는 시간' WHERE id=$1 AND reason=''`, [last.id]);
-      return { ok: true, away, awayId: null };
-    }
+  // A break starting from :50 through the next hour is auto-labelled 쉬는 시간,
+  // but the student is still asked to confirm the reason when returning.
+  if (away != null && last && process.env.NODE_ENV !== 'test' && inBreak(new Date(last.at), at)) {
+    await exec(`UPDATE kiosk_seat SET reason='쉬는 시간' WHERE id=$1 AND reason=''`, [last.id]);
+    return { ok: true, away, awayId: last.id, autoBreak: true };
   }
   // Two full hours away is a completed visit: close the old seat session and let this seated record start a new one.
   // Compare milliseconds, not rounded minutes, so 1:59:59 is still a short absence and exactly 2:00:00 is 퇴실.
