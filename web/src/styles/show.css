@@ -4870,3 +4870,77 @@ html body .kio .kio-missed-badge {
   letter-spacing: .01em;
 }
 html body .kio .kio-missed-badge svg { flex: 0 0 auto; }
+
+
+/* Kiosk OMR: keep the close control reachable and the scan actions inside the viewport. */
+html body .kio-chat.kio-omr {
+  align-items: stretch;
+  overflow: hidden;
+  min-height: 0;
+}
+html body .kio-chat.kio-omr .kio-omr__body {
+  box-sizing: border-box;
+  width: min(820px, 100%);
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(22px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+}
+html body .kio-chat.kio-omr > .kio-chat__close {
+  position: fixed !important;
+  top: max(12px, env(safe-area-inset-top)) !important;
+  right: max(12px, env(safe-area-inset-right)) !important;
+  z-index: 3000 !important;
+  width: 52px !important;
+  height: 52px !important;
+  min-width: 52px !important;
+  min-height: 52px !important;
+  display: grid !important;
+  place-items: center !important;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+}
+html body .kio-chat.kio-omr .omr-sheet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+html body .kio-chat.kio-omr .omr-sheet-row > button {
+  min-height: 52px;
+  flex: 1 1 180px;
+  white-space: nowrap;
+}
+html body .sheet-cam { z-index: 4000; }
+html body .sheet-cam__top {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+html body .sheet-cam__top > * { pointer-events: auto; }
+html body .sheet-cam__top .icon-btn {
+  position: relative;
+  z-index: 3;
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+html body .sheet-cam__shutter {
+  position: relative;
+  z-index: 2;
+  margin-bottom: max(22px, env(safe-area-inset-bottom));
+  width: 76px;
+  height: 76px;
+  min-width: 76px;
+  min-height: 76px;
+  touch-action: manipulation;
+}
