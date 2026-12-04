@@ -118,7 +118,10 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     const t = new Date(last.at).getTime();
     const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
     if (out) {
-      await exec(`UPDATE kiosk_seat SET kind='left', reason='그린램프 퇴실', detail='' WHERE id=$1 AND user_id=$2`, [last.id, userId]);
+      // kiosk_seat.kind only stores seated/away/academy. The cafe visit is the
+      // authoritative exit record; discard this false re-entry and let currentSeat/seatLog
+      // surface the Green Lamp exit without writing an invalid "left" enum to the table.
+      await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='seated'`, [id, userId]);
       seatChanged(userId);
       await notify(userId, 'parents', { title: '독서실 퇴실', body: `${hm(at)} · 그린램프 퇴실`, tag: `seat-green-exit-${id}` }).catch(() => undefined);
       return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true, kind: 'left' };
@@ -346,7 +349,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
 export async function currentSeat(/** @type {string} */ userId) {
   const [latest, lastCafeExit] = await Promise.all([
     one(`SELECT kind, at, reason, detail FROM kiosk_seat
-      WHERE user_id=$1 AND kind IN ('seated','away','left','outing') ORDER BY at DESC LIMIT 1`, [userId]),
+      WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]),
     one(`SELECT left_at FROM cafe_visits WHERE user_id=$1 AND left_at IS NOT NULL ORDER BY left_at DESC LIMIT 1`, [userId]).catch(() => null),
   ]);
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
