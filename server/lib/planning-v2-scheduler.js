@@ -128,7 +128,8 @@ export function assignPlanningTasks(tasks, options) {
   }
   const duration=t=>Math.max(1,Math.min(1440,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
   const reserve=(task,date,start,end,reason,forceDailyMax=false)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;const mins=end-start;if(!forceDailyMax&&studyMinutes[date]+mins>dailyMax)return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind,task.title)});list.sort((a,b)=>a.s-b.s);studyMinutes[date]+=mins;placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
-  // Previous planned date is a preference, not a hard lock. Retry other eligible days before the deadline.\n  const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to).sort((a,b)=>(a===t.manualDate?-1:b===t.manualDate?1:0)||a.localeCompare(b));
+  // Previous planned date is a preference, not a hard lock. Retry other eligible days before the deadline.
+  const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to).sort((a,b)=>(a===t.manualDate?-1:b===t.manualDate?1:0)||a.localeCompare(b));
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
     if(kind!=='listening'&&ix<0){unplaced.push({taskId:task.id,reason:'고정 교시가 충분하지 않음'});return false;}
