@@ -138,6 +138,19 @@ export function assignPlanningTasks(tasks, options) {
     if(t.keepDate)return t.manualDate?eligible.filter(d=>d===t.manualDate):[];
     return eligible.filter(d=>isDueToday(t)||!t.manualDate||d>=t.manualDate);
   };
+  const deadlineGroup=t=>{
+    const due=String(windows[t.id]?.to??to);
+    const today=String(options.now?.date??from);
+    return due<today?2:due===today?0:1;
+  };
+  const compareDeadline=(a,b)=>
+    deadlineGroup(a)-deadlineGroup(b) ||
+    String(windows[a.id]?.to??to).localeCompare(String(windows[b.id]?.to??to)) ||
+    (Number(b.priority)||0)-(Number(a.priority)||0) ||
+    (duration(a)===50?0:1)-(duration(b)===50?0:1) ||
+    a.id.localeCompare(b.id);
+  // Apply the same deadline-first order to fixed-slot work and flexible work.
+  valid.sort(compareDeadline);
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
     if(kind!=='listening'&&ix<0){unplaced.push({taskId:task.id,reason:'고정 교시가 충분하지 않음'});return false;}
@@ -182,20 +195,8 @@ export function assignPlanningTasks(tasks, options) {
     }
   }
   const flexible=valid.filter(t=>!['listening','mae3bi','vocabulary'].includes(normalizeKind(t.kind,t.title)));
-  const deadlineGroup=t=>{
-    const due=String(windows[t.id]?.to??to);
-    const today=String(options.now?.date??from);
-    return due<today?2:due===today?0:1;
-  };
-  // Today's deadlines always get first claim on available time. Then fill remaining
-  // capacity by nearest future deadline; genuinely overdue work is last.
-  flexible.sort((a,b)=>
-    deadlineGroup(a)-deadlineGroup(b) ||
-    String(windows[a.id]?.to??to).localeCompare(String(windows[b.id]?.to??to)) ||
-    (Number(b.priority)||0)-(Number(a.priority)||0) ||
-    (duration(a)===50?0:1)-(duration(b)===50?0:1) ||
-    a.id.localeCompare(b.id)
-  );
+  // Today's deadlines first, then nearest future deadline; overdue tasks last.
+  flexible.sort(compareDeadline);
   for(const task of flexible){const need=duration(task),days=dayFor(task);let done=false;const candidates=[];for(const d of days)for(const periodStart of candidateStarts.filter(s=>periods.some(p=>p.start===s)||(options.entryStarts??[]).some(x=>x.date===d&&minutes(x.time)===s))){const periodEnd=candidatePeriods.find(p=>p.start===periodStart)?.end??periodStart+FOCUS_MINUTES;const starts=need===FOCUS_MINUTES||need>FOCUS_MINUTES?[periodStart]:[periodStart,...(occupied[d]??[]).filter(x=>x.e>periodStart&&x.e<periodEnd).map(x=>x.e)];for(const s of [...new Set(starts)].sort((a,b)=>a-b)){const e=s+need;if(e>DAY_END)continue;if(e>periodEnd&&options.allowBreakContinuation===false)continue;if(need>FOCUS_MINUTES&&options.allowBreakContinuation===false)continue;if((occupied[d]??[]).some(x=>overlap(s,e,x.s,x.e)))continue;if((options.blockedForFlexible?.[d]??[]).some(x=>overlap(s,e,minutes(x.start),minutes(x.end))))continue;const hour=Math.floor(periodStart/60),focus=options.focusByDateHour?.[d]?.[hour]??task.focusByHour?.[hour]??options.focusByHour?.[hour]??task.focusByDateHour?.[d+':'+hour]??0;candidates.push({d,s,e,focus});}}candidates.sort((a,b)=>{
       const afterA=Number(options.afterByDate?.[a.d]??0),afterB=Number(options.afterByDate?.[b.d]??0);
       const beforeClassA=afterA>0&&a.s<afterA?1:0,beforeClassB=afterB>0&&b.s<afterB?1:0;
