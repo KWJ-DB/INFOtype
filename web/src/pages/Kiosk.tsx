@@ -923,7 +923,6 @@ export default function Kiosk() {
         <div key="clock" className="focus-clock num kio-swap" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
       )}
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
-      {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
       <div className="kio-actions">
         {active.data ? (
           <>
