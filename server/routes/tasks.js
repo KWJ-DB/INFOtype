@@ -559,7 +559,7 @@ async function placeTasks(userId, body) {
   if (body.replan && !body.ids?.length) {
     const parts = await many(
       `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, COALESCE(deadline, due_date)::text AS deadline_day, category, project_id, assessment_id, routine_id, material_id, routine_item, created_at
-         FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\(\\d+/\\d+\\)$'
+         FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\((\\d+/\\d+|남은 \\d+분)\\)$'
           AND due_date >= $2::date - 14 ORDER BY created_at`, [userId, from]);
     /** @type {Map<string, any[]>} */
     const groups = new Map();
@@ -573,7 +573,7 @@ async function placeTasks(userId, body) {
       if (list.length < 2) {
         // A piece left on its own (its sibling deleted) is simply the task again.
         const t = list[0];
-        const done = await one(`SELECT 1 FROM tasks WHERE user_id=$1 AND completed AND regexp_replace(title, '\\s*\\(\\d+/\\d+\\)$', '')=$2 LIMIT 1`, [userId, t.base]);
+        const done = await one(`SELECT 1 FROM tasks WHERE user_id=$1 AND completed AND regexp_replace(title, '\\s*\\((\\d+\\/\\d+|남은 \\d+분)\\)$', '')=$2 LIMIT 1`, [userId, t.base]);
         if (!done) await exec('UPDATE tasks SET title=$2, updated_at=now() WHERE id=$1 AND user_id=$3', [t.id, t.base, userId]);
         continue;
       }
