@@ -197,6 +197,12 @@ export default function Kiosk() {
         days: old.days.map((d) => ({ ...d, blocks: d.blocks.map((x) => x.id === b.id ? { ...x, completed: true } : x) })),
       }) : old);
       qc.setQueryData<{ task_id: string | null; result: 'done' | 'missed' | 'moved' | 'late' }[]>(['task-checks'], (old) => old?.map((c) => c.task_id === b.id ? { ...c, result: 'done' } : c));
+      // Refresh both task stores in the background so the task tab and the
+      // v2 planner immediately agree with the kiosk completion.
+      void Promise.all([
+        qc.invalidateQueries({ queryKey: ['tasks'] }),
+        qc.invalidateQueries({ queryKey: ['planning-v2'] }),
+      ]);
       setPop(null);
       if (askRating) askFocus({ taskId: b.id, title: b.title, startedAt: startedAt ?? null });
       return true;
