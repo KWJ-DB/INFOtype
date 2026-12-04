@@ -326,7 +326,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if (r.kind !== 'away') continue;
-    if (r.reason === '퇴실') { r.kind = 'left'; r.reason = '그린램프 퇴실'; continue; }
+    if (r.reason === '퇴실') { r.kind = 'left'; r.reason = '2시간 이상 자리 비움'; continue; }
     const next = out.slice(i + 1).find((x) => x.t > r.t);
     const until = next ? next.t : Date.now();
     const duration = Math.max(0, until - r.t);
