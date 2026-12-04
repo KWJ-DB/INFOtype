@@ -40,7 +40,8 @@ export function loadPresenceFaceModel(): Promise<FaceLandmarker> {
       const make = (delegate: 'GPU' | 'CPU') => v.FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: '/vision/face_landmarker.task', delegate },
         runningMode: 'IMAGE', numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
-        minFaceDetectionConfidence: 0.35, minFacePresenceConfidence: 0.35, minTrackingConfidence: 0.35,
+        // Diagonal iPad views and steep head angles can partly occlude the face; Kiosk.tsx still verifies identity.
+        minFaceDetectionConfidence: 0.25, minFacePresenceConfidence: 0.25, minTrackingConfidence: 0.25,
       });
       return make('GPU').catch(() => make('CPU'));
     })().catch((error) => { presenceFace = null; throw error; });
