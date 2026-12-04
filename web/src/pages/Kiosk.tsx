@@ -266,6 +266,14 @@ export default function Kiosk() {
   const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
   // OMR 채점 for a book with an answer key (the sheet photographed with the back camera)
   const [omrOpen, setOmrOpen] = useState(false);
+  useEffect(() => {
+    if (!omrOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOmrOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [omrOpen]);
   // 단어 homework: its round opens right here
   const [vocabOpen, setVocabOpen] = useState<string | null>(null);
   // 단어장 to study any time (공부하기 → 단어 학습)
@@ -1134,7 +1142,7 @@ export default function Kiosk() {
       {vocabOpen && <Suspense fallback={null}><VocabRun bookId={vocabOpen} onClose={() => { setVocabOpen(null); void day.refetch(); }} /></Suspense>}
       {omrOpen && active.data && (
         <div className="kio-chat kio-omr" role="dialog" aria-modal="true" aria-label="OMR 채점">
-          <button className="focus-close kio-icon kio-chat__close" onClick={() => setOmrOpen(false)} aria-label="닫기"><X /></button>
+          <button type="button" className="focus-close kio-icon kio-chat__close" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setOmrOpen(false); }} aria-label="닫기"><X /></button>
           <div className="kio-omr__body">
             <h1>{active.data.title}</h1>
             <Suspense fallback={null}>
