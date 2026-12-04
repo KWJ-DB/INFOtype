@@ -127,8 +127,8 @@ export function assignPlanningTasks(tasks, options) {
     if(!w.valid)unplaced.push({taskId:t.id,reason:w.reason});else valid.push(t);
   }
   const duration=t=>Math.max(1,Math.min(1440,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
-  const reserve=(task,date,start,end,reason)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;const minutes=end-start;if(studyMinutes[date]+minutes>dailyMax)return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind,task.title)});list.sort((a,b)=>a.s-b.s);studyMinutes[date]+=minutes;placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
-  const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to&&(!t.manualDate||t.manualDate===d));
+  const reserve=(task,date,start,end,reason,forceDailyMax=false)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;const mins=end-start;if(!forceDailyMax&&studyMinutes[date]+mins>dailyMax)return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind,task.title)});list.sort((a,b)=>a.s-b.s);studyMinutes[date]+=mins;placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
+  // Previous planned date is a preference, not a hard lock. Retry other eligible days before the deadline.\n  const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to).sort((a,b)=>(a===t.manualDate?-1:b===t.manualDate?1:0)||a.localeCompare(b));
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
     if(kind!=='listening'&&ix<0){unplaced.push({taskId:task.id,reason:'고정 교시가 충분하지 않음'});return false;}
@@ -178,6 +178,12 @@ export function assignPlanningTasks(tasks, options) {
       const afterA=Number(options.afterByDate?.[a.d]??0),afterB=Number(options.afterByDate?.[b.d]??0);
       const beforeClassA=afterA>0&&a.s<afterA?1:0,beforeClassB=afterB>0&&b.s<afterB?1:0;
       return beforeClassA-beforeClassB||(need===50?(a.d.localeCompare(b.d)||a.s-b.s):((b.focus-a.focus)||a.d.localeCompare(b.d)||a.s-b.s));
-    });for(const c of candidates)if(reserve(task,c.d,c.s,c.e,need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}if(!done)unplaced.push({taskId:task.id,reason:(days.some(d=>studyMinutes[d]+need>dailyMax)?'하루 최대 학습량에 도달함':need>50&&options.allowBreakContinuation===false?'쉬는 시간 연속 사용이 허용되지 않아 배정할 수 없음':'마감 전 배정 가능한 교시 없음')});}
+    });
+    // When every normal period is occupied, scan real gaps on all eligible days.
+    if(!candidates.length){for(const d of days)for(let start=8*60;start+need<=DAY_END;start+=15){const end=start+need;if((occupied[d]??[]).some(x=>overlap(start,end,x.s,x.e)))continue;if((options.blockedForFlexible?.[d]??[]).some(x=>overlap(start,end,minutes(x.start),minutes(x.end))))continue;candidates.push({d,s:start,e:end,focus:0,fallback:true});}}
+    for(const c of candidates)if(reserve(task,c.d,c.s,c.e,c.fallback?'마감 전 다른 날짜의 실제 빈 시간으로 이동 배정':need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}
+    // Final fallback: exceed the daily cap only when needed; never overlap a real commitment.
+    if(!done){for(const c of candidates)if(reserve(task,c.d,c.s,c.e,'마감 임박 과제 강제 배정 · 기존 일정과 겹치지 않는 빈 시간',true)){done=true;break;}}
+    if(!done)unplaced.push({taskId:task.id,reason:'마감 전 모든 날짜에 기존 일정과 겹치지 않는 실제 빈 시간이 없음'});}
   return {placements:placements.sort((a,b)=>a.date.localeCompare(b.date)||minutes(a.start)-minutes(b.start)),unplaced,windows,dailyMaxMinutes:dailyMax,studyMinutesByDate:studyMinutes};
 }
