@@ -741,6 +741,7 @@ export default function Kiosk() {
   // when a task's time ends: was it done? when a period starts with nothing planned: study time. when the day's last period ends: the day.
   const [ask, setAsk] = useState<Block | null>(null);
   const [askWhy, setAskWhy] = useState('');
+  const [askResult, setAskResult] = useState<'done' | 'late' | 'missed' | null>(null);
   // a 관리 교시 that went by away from 독서실: the kiosk asks why (the parents read it)
   const absent = useQuery({ queryKey: ['managed-pending'], queryFn: () => get<{ date: string; n: number; start: string; end: string }[]>('/api/managed/pending'), refetchInterval: 60_000, staleTime: 30_000 });
   const miss = absent.data?.[0] ?? null;
@@ -766,7 +767,7 @@ export default function Kiosk() {
       const key = `${date}|end|${b.id}|${b.end}`;
       if (seenEnd.current.has(key) || nowMin < b.end!) continue;
       seenEnd.current.add(key);
-      if (nowMin - b.end! <= 2) { setAsk(b); setAskWhy(''); chime(audio.current); }
+      if (nowMin - b.end! <= 2) { setAsk(b); setAskWhy(''); setAskResult(null); chime(audio.current); }
     }
     const mine = (periods.data ?? []).filter((p) => !['free', 'school', 'away'].includes(p.status));
     const m1 = nowMin % 1440;
@@ -797,18 +798,17 @@ export default function Kiosk() {
   }
   useEffect(() => { if (restUntil && now.getTime() >= restUntil) void endRest(); }, [now, restUntil]); // eslint-disable-line react-hooks/exhaustive-deps
   holdRef.current = scanning || omrOpen || supplyScan || Boolean(vocabOpen) || chatOpen || picking;
-  async function askAnswer(doneIt: boolean) {
+  async function askAnswer() {
     const b = ask;
-    if (!b) return;
-    if (doneIt) {
-      if (await done(b, null, false)) {
-        setAsk(null);
-        window.setTimeout(() => askFocus({ taskId: b.id, title: b.title }), 0);
-      }
-      return;
-    }
-    if (!askWhy.trim()) return;
-    if (await run(() => post('/api/tasks/checks/reason', { task_id: b.id, reason: askWhy.trim() }), '보냈어요.')) { setAsk(null); void qc.invalidateQueries({ queryKey: ['task-checks'] }); }
+    if (!b || !askResult || !askWhy.trim()) return;
+    if (askResult === 'done' && !(await done(b, null, false))) return;
+    const saved = await run(() => post('/api/tasks/checks/answer', {
+      task_id: b.id, result: askResult, reason: askWhy.trim(),
+    }), '사유를 저장했어요.');
+    if (!saved) return;
+    setAsk(null); setAskWhy(''); setAskResult(null);
+    void qc.invalidateQueries({ queryKey: ['task-checks'] });
+    if (askResult === 'done') window.setTimeout(() => askFocus({ taskId: b.id, title: b.title }), 0);
   }
 
   // its time is up: it ends by itself
@@ -958,19 +958,28 @@ export default function Kiosk() {
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{hm(ask.start!)} – {hm(ask.end!)} 끝</span>
             <h2>{label(ask)}</h2>
-            <p className="kio-pop__q">다 했어요?</p>
-            <div className="kio-chips" role="group" aria-label="못 했으면 사유">
-              {['시간 부족', '어려웠어요', '다른 일 먼저', '몸이 안 좋아요', '다른 좌석 이용', '기타'].map((r) => (
-                <button key={r} type="button" className={`kio-chip${askWhy === r ? ' is-on' : ''}`} aria-pressed={askWhy === r} onClick={() => setAskWhy(askWhy === r ? '' : r)}>{r}</button>
-              ))}
-            </div>
-            <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (askWhy.trim()) void askAnswer(false); }}>
-              <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
-            </form>
+            <p className="kio-pop__q">어떻게 됐어요?</p>
             <div className="kio-pop__go">
-              <button className="kio-pop__btn is-quiet" onClick={() => setAsk(null)}>조금 더 할게요</button>
-              <button className="kio-pop__btn is-quiet" disabled={!askWhy.trim()} onClick={() => void askAnswer(false)}>못 했어요</button>
-              <button className="kio-pop__btn" onClick={() => void askAnswer(true)}>다 했어요</button>
+              <button className={`kio-pop__btn${askResult === 'done' ? ' is-selected' : ''}`} onClick={() => { setAskResult('done'); setAskWhy(''); }}>다 했어요</button>
+              <button className={`kio-pop__btn${askResult === 'late' ? ' is-selected' : ''}`} onClick={() => { setAskResult('late'); setAskWhy(''); }}>덜 했어요</button>
+              <button className={`kio-pop__btn is-quiet${askResult === 'missed' ? ' is-selected' : ''}`} onClick={() => { setAskResult('missed'); setAskWhy(''); }}>못 했어요</button>
+            </div>
+            {askResult && (
+              <>
+                <p className="kio-pop__q">{askResult === 'done' ? '완료한 이유나 메모를 적어 주세요.' : '왜 다 하지 못했는지 사유를 알려 주세요.'}</p>
+                <div className="kio-chips" role="group" aria-label="사유 선택">
+                  {['시간 부족', '어려웠어요', '다른 일 먼저', '몸이 안 좋아요', '기타'].map((r) => (
+                    <button key={r} type="button" className={`kio-chip${askWhy === r ? ' is-on' : ''}`} aria-pressed={askWhy === r} onClick={() => setAskWhy(askWhy === r ? '' : r)}>{r}</button>
+                  ))}
+                </div>
+                <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void askAnswer(); }}>
+                  <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="사유를 입력해 주세요" aria-label="사유" />
+                </form>
+              </>
+            )}
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn is-quiet" onClick={() => { setAsk(null); setAskResult(null); setAskWhy(''); }}>나중에</button>
+              <button className="kio-pop__btn" disabled={!askResult || !askWhy.trim()} onClick={() => void askAnswer()}>저장</button>
             </div>
           </div>
         </div>
