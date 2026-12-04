@@ -409,3 +409,41 @@ test('homework due today is assigned before later-deadline work and uses today f
   assert.equal(result.placements[0].date,'2026-12-04');
   assert.equal(result.placements[0].start,'09:00');
 });
+
+
+test('time-only reassignment keeps each task on its existing date', () => {
+  const result=assignPlanningTasks([
+    {id:'today',kind:'normal',durationMinutes:50,availableFrom:'2026-12-04',dueDate:'2026-12-04',manualDate:'2026-12-04',keepDate:true},
+    {id:'tomorrow',kind:'normal',durationMinutes:50,availableFrom:'2026-12-04',dueDate:'2026-12-08',manualDate:'2026-12-05',keepDate:true},
+  ],{
+    from:'2026-12-04',to:'2026-12-08',
+    now:{date:'2026-12-04',time:'08:00'},
+  });
+  assert.equal(result.placements.find(x=>x.taskId==='today').date,'2026-12-04');
+  assert.equal(result.placements.find(x=>x.taskId==='tomorrow').date,'2026-12-05');
+});
+
+test('today deadline is assigned before later deadlines when both keep their saved date', () => {
+  const result=assignPlanningTasks([
+    {id:'later-deadline',kind:'normal',durationMinutes:50,availableFrom:'2026-12-04',dueDate:'2026-12-09',manualDate:'2026-12-04',keepDate:true,priority:3},
+    {id:'today-deadline',kind:'normal',durationMinutes:50,availableFrom:'2026-12-04',dueDate:'2026-12-04',manualDate:'2026-12-04',keepDate:true,priority:1},
+  ],{
+    from:'2026-12-04',to:'2026-12-09',
+    now:{date:'2026-12-04',time:'08:00'},
+  });
+  assert.equal(result.placements[0].taskId,'today-deadline');
+  assert.equal(result.placements[0].date,'2026-12-04');
+  assert.equal(result.placements[1].taskId,'later-deadline');
+  assert.equal(result.placements[1].date,'2026-12-04');
+});
+
+test('time-only reassignment leaves undated tasks untouched', () => {
+  const result=assignPlanningTasks([
+    {id:'undated',kind:'normal',durationMinutes:50,dueDate:'2026-12-08',keepDate:true},
+  ],{
+    from:'2026-12-04',to:'2026-12-08',
+    now:{date:'2026-12-04',time:'08:00'},
+  });
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced[0].taskId,'undated');
+});
