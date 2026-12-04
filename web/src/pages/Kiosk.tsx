@@ -109,6 +109,29 @@ export default function Kiosk() {
     refetchIntervalInBackground: true,
     staleTime: 30_000,
   });
+
+  // Today's tasks that have a date but no assigned time are offered before free study.
+  type UnassignedTask = { id: string; title: string; description?: string; task_kind?: string; status: string; priority: string; planned_date: string | null; start_time: string | null; duration_minutes: number | null; deadline: string | null; all_day?: boolean };
+  const plannerOverview = useQuery({
+    queryKey: ['kiosk-unassigned', date],
+    queryFn: () => get<{ tasks: UnassignedTask[] }>(`/api/planning-v2/overview?from=${date}&to=${date}`),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: true,
+    staleTime: 15_000,
+    enabled: paired,
+  });
+  const unassignedTasks = (plannerOverview.data?.tasks ?? [])
+    .filter((t) => t.status === 'todo' || t.status === 'in_progress')
+    .filter((t) => t.planned_date === date && !t.start_time)
+    .sort((a, b) => {
+      const da = a.deadline ? Date.parse(a.deadline) : Number.POSITIVE_INFINITY;
+      const db = b.deadline ? Date.parse(b.deadline) : Number.POSITIVE_INFINITY;
+      if (da !== db) return da - db;
+      const p = (x: string) => x === 'high' ? 0 : x === 'normal' ? 1 : 2;
+      return p(a.priority) - p(b.priority);
+    });
+  const [unassignedPrompt, setUnassignedPrompt] = useState(false);
+  const firstUnassigned = unassignedTasks[0] ?? null;
   const checks = useTaskChecks();
   const missed = useMemo(() => new Set((checks.data ?? []).filter((c) => c.date === date && c.result === 'missed').map((c) => c.task_id)), [checks.data, date]);
 
@@ -234,6 +257,21 @@ export default function Kiosk() {
   const instant = (mins: number) => new Date(Date.parse(`${date}T00:00:00+09:00`) + mins * 60_000).toISOString();
   const [etc, setEtc] = useState<string | null>(null);
   const [skipWhy, setSkipWhy] = useState<string | null>(null);
+  async function startUnassignedTask(task: UnassignedTask) {
+    const minutes = Math.max(5, task.duration_minutes ?? 30);
+    const until = new Date(Date.now() + minutes * 60_000).toISOString();
+    const ok = await run(() => post('/api/kiosk/sitting', {
+      task_id: task.id, subject: task.task_kind ?? '', title: task.title, until,
+    }));
+    if (ok) {
+      setUnassignedPrompt(false);
+      void sit.refetch();
+    }
+  }
+  function beginStudy() {
+    if (firstUnassigned) { setUnassignedPrompt(true); return; }
+    setScanMsg(''); setScanning(true);
+  }
   async function startSitting(b?: Block | null, late = 0, what = '') {
     const target = what ? null : b && b.kind === 'task' ? b : null;
     const until = target ? instant(target.end!) : period ? instant(period.e) : null;
@@ -249,6 +287,14 @@ export default function Kiosk() {
     if (complete && s?.task_id) {
       const b = blocks.find((x) => x.kind === 'task' && x.id === s.task_id);
       if (b) await done(b, s.started_at);
+      else {
+        const saved = await run(() => patch(`/api/tasks/${s.task_id}`, { completed: true }), '완료');
+        if (saved) {
+          void qc.invalidateQueries({ queryKey: ['kiosk-unassigned'] });
+          void qc.invalidateQueries({ queryKey: ['tasks'] });
+          void qc.invalidateQueries({ queryKey: ['planning-v2'] });
+        }
+      }
     }
   }
   // a book's sitting (scanned with the front camera), the same as anywhere on the site
@@ -939,13 +985,13 @@ export default function Kiosk() {
           <>
             {currentTask?.kind === 'task' && !currentTask.completed && currentTask.vocab_book_id
               ? <button className="focus-done kio-done is-primary" onClick={() => setVocabOpen(currentTask.vocab_book_id!)}><Play /> 단어 학습</button>
-              : !(currentTask?.kind === 'task' && currentTask.completed) && <button className="focus-done kio-done is-primary" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부 시작</button>}
+              : !(currentTask?.kind === 'task' && currentTask.completed) && <button className="focus-done kio-done is-primary" onClick={beginStudy}><Play /> 공부 시작</button>}
             {currentTask?.kind === 'task' && !currentTask.completed && <button className="focus-done kio-done" onClick={() => void done(currentTask)}><Check /> 완료</button>}
             {currentTask?.kind === 'task' && currentTask.completed && (
               // done before its time is up: the rest of the time can go to other study
               <div className="kio-after">
                 <span className="kio-ok"><Check /> 완료함</span>
-                <button className="focus-done kio-done" onClick={() => { setScanMsg(''); setScanning(true); }}><Play /> 공부하기</button>
+                <button className="focus-done kio-done" onClick={beginStudy}><Play /> 공부하기</button>
               </div>
             )}
           </>
@@ -973,6 +1019,20 @@ export default function Kiosk() {
         );
       })()}
 
+      {unassignedPrompt && firstUnassigned && !active.data && !sit.data && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="미배정 할 일">
+          <div className="kio-pop__card">
+            <span className="kio-pop__time">먼저 할 미배정 할 일</span>
+            <h2>{firstUnassigned.title}</h2>
+            {firstUnassigned.description && <p className="kio-pop__q">{firstUnassigned.description}</p>}
+            <p className="kio-pop__q">이 할 일을 먼저 진행할까요?</p>
+            <div className="kio-pop__go">
+              <button className="kio-pop__btn" onClick={() => void startUnassignedTask(firstUnassigned)}>이 할 일 먼저 하기</button>
+              <button className="kio-pop__btn is-quiet" onClick={() => { setUnassignedPrompt(false); setScanMsg(''); setScanning(true); }}>다른 공부 시작</button>
+            </div>
+          </div>
+        </div>
+      )}
       {dialogKey === 'task-check' && ask && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={ask.title}>
           <div className="kio-pop__card">
