@@ -88,8 +88,9 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   const rk = (/** @type {any} */ t) => (t.rank != null ? t.rank : t.last ? 0 : null);
   // 오늘 마감/다가오는 마감 작업을 먼저 배치한다. 밀린 작업(late)은 오늘·미래 마감 작업을
   // 모두 배치한 뒤에만 시도한다. rank는 같은 마감 우선순위 안에서만 적용한다.
+  const overdueByDate = (t) => Boolean(opts.notBefore && t.due_date < opts.notBefore);
   ordered.sort((a, b) =>
-    Number(Boolean(a.late)) - Number(Boolean(b.late)) ||
+    Number(overdueByDate(a)) - Number(overdueByDate(b)) ||
     a.due_date.localeCompare(b.due_date) ||
     ((rk(a) ?? 99) - (rk(b) ?? 99)) ||
     b.duration_minutes - a.duration_minutes
@@ -200,6 +201,8 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   const freeOn = (/** @type {string} */ d) => (slots[d] ?? []).reduce((a, x) => a + Math.max(0, x[1] - x[0]), 0);
   for (const task of ordered) {
     const need = Math.max(step, Number(task.duration_minutes) || 30);
+    // '오늘 마감'은 미룸 표시가 있더라도 밀린 과거 마감보다 먼저 배정한다.
+    const overdue = overdueByDate(task);
     // `notBefore` keeps work off earlier days (e.g. today), unless the task is due before that day anyway.
     // not before what it needs done first
     let first = null;
@@ -214,14 +217,14 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     // Routine homework goes after that day's classes when there is room then.
     const after = task.only_on && !task.move_by ? Math.max(opts.afterByDate?.[task.only_on] ?? 0, floor(task.only_on)) : 0;
     if (after) {
-      const t = take(/** @type {string} */ (task.only_on), need, need, after, task.group ?? null, Boolean(task.last), rk(task), Boolean(task.late));
+      const t = take(/** @type {string} */ (task.only_on), need, need, after, task.group ?? null, Boolean(task.last), rk(task), overdue);
       if (t) got.push({ date: /** @type {string} */ (task.only_on), ...t });
     }
     /** @returns {boolean} false when nothing of it could be placed in `list` */
     const fill = (/** @type {string[]} */ list) => {
       // First choice: the whole task in one free gap, the earliest one before it is due.
       for (const d of got.length ? [] : list) {
-        const t = take(d, need, need, floor(d), task.group ?? null, Boolean(task.last), rk(task), Boolean(task.late));
+        const t = take(d, need, need, floor(d), task.group ?? null, Boolean(task.last), rk(task), overdue);
         if (t) { got.push({ date: d, ...t }); break; }
       }
       if (!got.length && rk(task) != null) {
@@ -241,7 +244,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     let ok;
     // Overdue/moved work is catch-up work, not a reason to consume the next day's
     // normal study slots. Place it only in an explicitly reserved catch-up window.
-    if (task.late && !got.length) {
+    if (overdue && !got.length) {
       for (const d of days.filter((x) => reserveDays[x])) {
         const t = take(d, need, need, Math.max(floor(d), reserveDays[d][0]), task.group ?? null, false, null, true);
         if (t) { got.push({ date: d, ...t }); break; }
