@@ -661,7 +661,8 @@ async function placeTasks(userId, body) {
     if (ends.length) afterByDate[d.date] = Math.max(...ends);
   }
   // Tasks keep the same 15 minutes between them as other plans do.
-  // By default nothing is planned for today: work goes from tomorrow on (what is due today still lands today).
+  // Plan from today: tasks due tomorrow get first claim on today's free time.
+  // Overdue tasks are handled separately by the scheduler's reserved catch-up rule.
   const settings = withDefaults(userSettings(await getUser(userId)));
   // 관리형 요일별 허용 교시 밖은 빈 시간이더라도 배정하지 않는다.
   if(settings.managed?.on && Array.isArray(settings.managed.times) && settings.managed.days){
@@ -677,7 +678,7 @@ async function placeTasks(userId, body) {
     }
   }
   // 다시 배정 with 관리형 periods: today's periods left from now on are used too
-  const notBefore = settings.autoPlaceNextDay === false || body.fromToday || (body.replan && settings.managed?.on) ? undefined : addDays(today, 1);
+  const notBefore = today;
   // homework that needs other homework first: where the already-timed open ones end
   const needs = [...new Set(tasks.flatMap((/** @type {any} */ t) => t.after_ids ?? []))];
   /** @type {Record<string, { date: string, end: number }>} */
