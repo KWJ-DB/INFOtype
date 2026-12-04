@@ -663,7 +663,7 @@ export default function Kiosk() {
           publishMeAt(me);
           // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
           if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && Date.now() - last > 30_000 && Date.now() - me > 30_000) setAsleep(true);
+        } else if (sleepRef.current && !studyingRef.current && !vocabRef.current && !restRef.current && !holdRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 650 : studyingRef.current ? 800 : 1300);
       };
