@@ -336,6 +336,17 @@ test('reassignment never pulls a future task into an earlier free day', () => {
   assert.equal(result.placements[0].date,'2026-12-05');
 });
 
+test('fallback placement uses natural boundaries and does not fragment time into 15-minute starts', () => {
+  const result=assignPlanningTasks([
+    {id:'task',kind:'normal',durationMinutes:50},
+  ],{
+    from:'2026-12-03',to:'2026-12-03',
+    busy:{'2026-12-03':[{start:'09:00',end:'09:35',title:'fixed'},{start:'10:00',end:'23:59',title:'occupied'}]},
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].start,'09:35');
+});
+
 test('forced fallback never overlaps a real fixed commitment', () => {
   const result=assignPlanningTasks([
     {id:'urgent',kind:'normal',durationMinutes:50,homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
