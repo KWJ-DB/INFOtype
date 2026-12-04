@@ -146,7 +146,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
           const br = opts.breaks[date].find(([a, b]) => start < b && start + Math.min(want, slot[1] - start) > a);
           if (br) start = Math.max(start, br[1]);
         }
-        const room = Math.floor((slot[1] - start) / step) * step;
+        const room = slot[1] - start;
         if (room >= least && !cands.some((c) => c.slot === slot && c.start === start)) cands.push({ slot, start, len: Math.min(want, room) });
       }
     }
