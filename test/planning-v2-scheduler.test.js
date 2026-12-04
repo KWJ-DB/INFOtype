@@ -310,7 +310,7 @@ test('a date-specific Greenlamp entry time is not copied to another day', () => 
 });
 
 
-test('reassignment treats the previous date as a preference and moves work to another free day before the deadline', () => {
+test('reassignment may move a task later when its original date is full', () => {
   const result=assignPlanningTasks([
     {id:'move-me',kind:'normal',durationMinutes:50,manualDate:'2026-12-03',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-06'},
   ],{
@@ -323,6 +323,17 @@ test('reassignment treats the previous date as a preference and moves work to an
   assert.equal(result.placements[0].date,'2026-12-04');
   assert.equal(result.placements[0].start,'09:00');
   assert.equal(result.unplaced.length,0);
+});
+
+test('reassignment never pulls a future task into an earlier free day', () => {
+  const result=assignPlanningTasks([
+    {id:'future-task',kind:'normal',durationMinutes:50,manualDate:'2026-12-05',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-08'},
+  ],{
+    from:'2026-12-03',to:'2026-12-07',
+    now:{date:'2026-12-04',time:'08:00'},
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].date,'2026-12-05');
 });
 
 test('forced fallback never overlaps a real fixed commitment', () => {
