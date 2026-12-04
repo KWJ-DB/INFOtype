@@ -93,7 +93,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const nowMinutes = nowMinutesKST();
   const overdue = !done && task.due_date < today;
   const daysLeft = diffDays(today, task.deadline || task.due_date);
-  const displayTitle = task.title.replace(/\\s*\\((?:남은\\s*\\d+분|\\d+\\/\\d+)\\)\\s*$/, '');
+  const displayTitle = task.title.replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)\s*$/, '');
   const taskCountdown = done ? '완료' : daysLeft < 0
     ? `기한 ${Math.abs(daysLeft)}일 초과`
     : daysLeft > 0 ? `마감까지 ${daysLeft}일`
