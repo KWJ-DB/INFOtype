@@ -626,11 +626,11 @@ export default function Kiosk() {
         }
         // A detected face is not proof of identity. Only a repeated descriptor match may renew the student's presence.
         if (seen) anyAt = Date.now();
-        // No face can simply mean the student is bent over the book or outside the diagonal camera angle.
-        // Sensitive local desk movement extends a previously verified sitting for up to five minutes; identity
-        // matching remains mandatory and a different face immediately cancels this grace period.
+        // A brief desk movement can cover a bent head, but must never keep the seat marked occupied
+        // while the student has left (e.g. for the toilet). Keep this grace short and require a recent
+        // verified identity match; motion alone is never proof of presence.
         if (moving()) movedAt = Date.now();
-        if (!seen && me && Date.now() - movedAt < 5 * 60_000 && Date.now() - anyAt < 15 * 60_000 && Date.now() - sure < 15 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
+        if (!seen && me && Date.now() - movedAt < 45_000 && Date.now() - anyAt < 2 * 60_000 && Date.now() - sure < 2 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
         if (seen) {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
