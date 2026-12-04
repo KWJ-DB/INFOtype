@@ -461,7 +461,7 @@ async function createAssignmentPlan(uid,input){
           LEFT JOIN tasks legacy_task ON legacy_task.id=t.id AND legacy_task.user_id=t.user_id
           LEFT JOIN assessments a ON a.id=legacy_task.assessment_id AND a.user_id=legacy_task.user_id
          WHERE t.user_id=$1 AND t.status IN ('todo','in_progress')
-           AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR t.deadline::date BETWEEN $2 AND $3)
+           AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR (t.deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3)
          ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,t.created_at`,
    [uid,input.from,input.to]),
   many(`SELECT id,rule_id,local_date::text AS date,title,category,all_day,start_time::text AS start_time,end_time::text AS end_time
@@ -680,7 +680,7 @@ router.post('/assignment/apply',async(req,res)=>{
    await exec(`UPDATE tasks SET start_time=NULL,updated_at=now()
      WHERE user_id=$1 AND id IN (SELECT id FROM task_items_v2 WHERE user_id=$1 AND origin='legacy'
        AND status IN ('todo','in_progress') AND fixed_time=false
-       AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
+       AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR (deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
    // Clear only the time. Keep planned_date as the earliest allowed date so future work
    // cannot be pulled forward merely because another task was completed early.
    await exec(`UPDATE task_items_v2 SET start_time=NULL,updated_at=now()
