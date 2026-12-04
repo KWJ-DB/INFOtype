@@ -703,7 +703,7 @@ router.post('/assignment/apply',async(req,res)=>{
   const applied=[];
   await tx(async client=>{
    for(const p of plan.placements){
-    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
+    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4::time,updated_at=now()
       WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
         AND (planned_date IS NULL OR planned_date<=$3 OR ((deadline AT TIME ZONE 'Asia/Seoul')::date < planned_date AND (deadline AT TIME ZONE 'Asia/Seoul')::date >= $3)) RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
      [p.taskId,uid,p.date,p.start])).rows[0];
