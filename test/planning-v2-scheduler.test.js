@@ -306,7 +306,7 @@ test('a date-specific Greenlamp entry time is not copied to another day', () => 
     entryStarts:[{date:'2026-12-03',time:'16:15'}],
   });
   assert.equal(result.placements.length,0);
-  assert.match(result.unplaced[0].reason,/배정 가능한 교시/);
+  assert.match(result.unplaced[0].reason,/실제 빈 시간/);
 });
 
 
