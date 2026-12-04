@@ -114,9 +114,16 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   const { scanActions } = await import('./materials.js');
   await scanActions.pause(userId, state === 'away').catch(() => null);
   const awayMs = state === 'seated' && last?.kind === 'away' ? Math.max(0, at.getTime() - new Date(last.at).getTime()) : null;
+  // A momentary face-detection dropout is not a real absence. Remove the transient away marker
+  // and never ask for a reason or notify parents about a zero-minute return.
+  if (awayMs != null && awayMs < 60_000 && last) {
+    await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
+    void notify(userId, 'parents', { title: '자리 착석', body: hm(at), tag: 'seat' }).catch(() => undefined);
+    return { ok: true, away: null, awayId: null, transient: true };
+  }
   const away = awayMs == null ? null : Math.round(awayMs / 60_000);
   void notify(userId, 'parents', state === 'seated'
-    ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
+    ? { title: '자리 착석', body: away != null && away > 0 ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
   // PRIORITY 1: a Green Lamp exit overrides every kiosk absence category.
   if (awayMs != null && last) {
