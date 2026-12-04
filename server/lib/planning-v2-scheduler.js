@@ -128,10 +128,10 @@ export function assignPlanningTasks(tasks, options) {
   }
   const duration=t=>Math.max(1,Math.min(1440,Number(t.explicitMinutes)>0?Number(t.explicitMinutes):Number(t.estimatedMinutes)>0?Number(t.estimatedMinutes):Number(t.durationMinutes)>0?Number(t.durationMinutes):30));
   const reserve=(task,date,start,end,reason,forceDailyMax=false)=>{const list=occupied[date]??(occupied[date]=[]);if(list.some(x=>overlap(start,end,x.s,x.e)))return false;const mins=end-start;if(!forceDailyMax&&studyMinutes[date]+mins>dailyMax)return false;list.push({s:start,e:end,title:task.title??task.id,taskId:task.id,kind:normalizeKind(task.kind,task.title)});list.sort((a,b)=>a.s-b.s);studyMinutes[date]+=mins;placements.push({taskId:task.id,date,start:fromMinutes(start),end:fromMinutes(end),title:task.title??task.id,kind:task.kind??'normal',reason});return true;};
-  // An existing planned date is a hard earliest-date boundary: early completion of other work
-  // must never pull this task forward. If its slot is unavailable, it may move later before its deadline.
-  const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to&&(!t.manualDate||d>=t.manualDate));
-  const isDueToday=t=>Boolean(t.homework&&options.now?.date&&windows[t.id]?.to===options.now.date);
+  // Deadline-day work overrides a stale later planned date: it must be considered today first.
+  // Other tasks keep their existing date as an earliest-date boundary and can only move later.
+  const isDueToday=t=>Boolean(options.now?.date&&windows[t.id]?.to===options.now.date);
+  const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to&&(isDueToday(t)||!t.manualDate||d>=t.manualDate));
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
     if(kind!=='listening'&&ix<0){unplaced.push({taskId:task.id,reason:'고정 교시가 충분하지 않음'});return false;}
