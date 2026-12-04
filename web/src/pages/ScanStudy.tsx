@@ -310,9 +310,9 @@ function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?:
     if (!code) return;
     window.history.replaceState(null, '', window.location.pathname);
     void (async () => {
-      if (isMoveNight() && await askNight(code)) return;
+      if (!bare && isMoveNight() && await askNight(code)) return;
       studyLock.current = true;
-      const r = await client.resolve(code, { autostart: true }).catch(() => null);
+      const r = await client.resolve(code, { autostart: true, skipSupply: bare }).catch(() => null);
       studyLock.current = false;
       if (r?.supply) { setSupply({ s: r.supply, code }); return; }
       if (r?.started && r.material) {
@@ -331,18 +331,18 @@ function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?:
 
   async function onCode(code: string, viaCamera: boolean, skipSupply = false, known?: Resolved | null) {
     if (studyLock.current || visibleActive) { setScanKey((k) => k + 1); return; }
-    if (!skipSupply && isMoveNight() && await askNight(code)) return;
+    if (!bare && !skipSupply && isMoveNight() && await askNight(code)) return;
     // One request answers everything (준비물, L자파일, 자료, 숙제) and, when nothing needs asking, starts at once.
     // A scan with the camera goes straight into studying once the homework for the class is entered.
     const autostart = viaCamera;
     let r: Resolved | null = known ?? null;
     if (!r) {
       studyLock.current = true;
-      try { r = await client.resolve(code, { autostart, skipSupply }); }
+      try { r = await client.resolve(code, { autostart, skipSupply: skipSupply || bare }); }
       catch (e) { studyLock.current = false; toast((e as Error).message, 'error'); setScanKey((k) => k + 1); return; }
       studyLock.current = false;
     }
-    if (r.supply && !skipSupply) { setSupply({ s: r.supply, code }); return; }
+    if (r.supply && !skipSupply && !bare) { setSupply({ s: r.supply, code }); return; }
     // L-file labels win over material aliases: an L-file may share an older B-/P- code on purpose.
     if (r.folder) { setFolder(r.folder); return; }
     try {
