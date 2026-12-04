@@ -338,7 +338,9 @@ export async function currentSeat(/** @type {string} */ userId) {
     const kind = awayKind(Math.max(0, Date.now() - cafeAt));
     return kind === 'left'
       ? { kind, at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
-      : { kind, at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: '외출 중' };
+      : kind === 'away'
+        ? { kind, at: hm(new Date(cafeAt)), reason: '그린램프 자리비움', detail: '자리비움 중' }
+        : { kind, at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: '외출 중' };
   }
   if (latest?.kind === 'away') {
     const duration = Math.max(0, Date.now() - kioskAt);
