@@ -439,7 +439,7 @@ async function createAssignmentPlan(uid,input){
  const managed=settings.managed?.on?settings.managed:null;
  const managedTimes=Array.isArray(managed?.times)?managed.times.filter(x=>Array.isArray(x)&&x[0]&&x[1]):[];
  const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies,cafeVisits]=await Promise.all([
-  many(`SELECT t.id,t.title,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
+  many(`SELECT t.id,t.title,t.origin,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,
                 CASE WHEN EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=legacy_task.id AND tc.result='moved')
                   THEN legacy_task.due_date::text
@@ -615,13 +615,18 @@ async function createAssignmentPlan(uid,input){
   // Legacy routines create their homework slot on the day before the linked class.
   // Use the next day as the academy date so the deadline remains the task's own due day.
   const linkedAcademyDate=row.academy_date??(routineHomework?addDays(dueDate,1):undefined);
-  const homeworkInputDate=row.input_date??(routineHomework&&linkedAcademyDate?addDays(linkedAcademyDate,-7):undefined);
+  const titleLooksLikeHomework=/숙제|과제/.test(String(row.title??''));
+  const isHomework=Boolean(homeworkInputDate||routineHomework||titleLooksLikeHomework||row.origin==='homework');
+  // Legacy homework rows may have a due date but no homework-assignment relation.
+  // Treat the current planning day as their first eligible day instead of dropping
+  // them into the ordinary-task queue or delaying them by one extra day.
+  const effectiveHomeworkInputDate=homeworkInputDate??(isHomework?addDays(input.from,-1):undefined);
   const daysToDue=dayDistance(dueDate);
   const estimate=estimates[subject+'|'+String(row.task_kind??'normal')];
   const storedMinutes=Number(row.duration_minutes)||30;
   return {
-   id:row.id,title:row.title,kind:row.task_kind,subject,homework:Boolean(homeworkInputDate),
-   inputDate:homeworkInputDate,academyDate:linkedAcademyDate,
+   id:row.id,title:row.title,kind:row.task_kind,subject,homework:isHomework,
+   inputDate:effectiveHomeworkInputDate,academyDate:linkedAcademyDate,
    availableFrom:homeworkInputDate??row.planned_date??input.from,dueDate,
    durationMinutes:storedMinutes===30&&estimate?.minutes?estimate.minutes:storedMinutes,
    priority:row.priority==='high'?3:row.priority==='low'?1:2,
