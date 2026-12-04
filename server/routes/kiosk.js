@@ -100,11 +100,8 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     ? await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND left_at <= now() LIMIT 1`, [userId, last.at]).catch(() => null)
     : null;
   if (last?.kind === state && !leftSince) return { ok: true, same: true, away: null, awayId: null };
-  // 얼굴 인식이 잠깐 끊겼다가 다시 잡히는 흔들림으로 같은 자리비움 알림이 연속 생성되지 않게 한다.
-  // 착석 직후 60초 이내의 재감지는 새 외출로 기록하지 않는다.
-  if (state === 'away' && last?.kind === 'seated' && Date.now() - new Date(last.at).getTime() < 60_000) {
-    return { ok: true, same: true, debounced: true, away: null, awayId: null };
-  }
+  // 자리비움 판정의 유예는 카메라 감지 단계에서 처리한다.
+  // 착석 직후라는 이유로 서버가 실제 화장실 이동을 60초간 무시하지 않도록 한다.
   const id = uuid();
   const row = await one(`INSERT INTO kiosk_seat(id, user_id, kind, test) VALUES($1,$2,$3,$4) RETURNING at`, [id, userId, state, test]);
   const at = new Date(row?.at ?? Date.now());
