@@ -441,6 +441,7 @@ async function createAssignmentPlan(uid,input){
  const [taskRows,occurrenceRows,plannedRows,focusStats,dailyStats,subjectExams,subjectFocus,academyEarlyRows,legacyAcademies,oneOffAcademies,cafeVisits]=await Promise.all([
   many(`SELECT t.id,t.title,t.origin,t.task_kind,t.duration_minutes,t.priority,t.planned_date::text AS planned_date,
                t.start_time::text AS start_time,t.fixed_time,t.all_day,
+               EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=legacy_task.id AND tc.result='moved') AS was_postponed,
                 CASE WHEN EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=legacy_task.id AND tc.result='moved')
                   THEN legacy_task.due_date::text
                   ELSE COALESCE((t.deadline AT TIME ZONE 'Asia/Seoul')::date::text,(legacy_task.deadline AT TIME ZONE 'Asia/Seoul')::date::text,legacy_task.due_date::text) END AS task_due_date,
@@ -634,7 +635,8 @@ async function createAssignmentPlan(uid,input){
    subjectPriority:daysToExam==null?0:Math.max(0,60-daysToExam),
    urgencyScore:Math.max(daysToExam==null?0:Math.max(0,(row.exam_deadline?120:80)-daysToExam*2),Math.max(0,60-daysToDue)),
    focusByHour:subjectFocus[subject]??{},
-   manualDate:row.planned_date??undefined
+   // Re-run original placement rules after postponing an incomplete task; do not pin it to tomorrow.
+   manualDate:row.was_postponed?undefined:(row.planned_date??undefined)
   };
  });
  /** @type {Record<number,number>} */
