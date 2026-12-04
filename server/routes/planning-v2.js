@@ -685,10 +685,13 @@ router.post('/assignment/apply',async(req,res)=>{
        AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR (deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
    // Clear only the time. Keep planned_date as the earliest allowed date so future work
    // cannot be pulled forward merely because another task was completed early.
-   await exec(`UPDATE task_items_v2 SET start_time=NULL,updated_at=now()
-     WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
-       AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR (deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3)
-       AND start_time IS NOT NULL`,[uid,input.from,input.to]);
+   await exec(`UPDATE task_items_v2 t SET
+       planned_date=CASE WHEN EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=t.id AND tc.result='moved') THEN NULL ELSE t.planned_date END,
+       start_time=NULL,updated_at=now()
+     WHERE t.user_id=$1 AND t.status IN ('todo','in_progress') AND t.fixed_time=false
+       AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR (t.deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3
+         OR EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=t.id AND tc.result='moved'))
+       AND (t.start_time IS NOT NULL OR EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=t.id AND tc.result='moved'))`,[uid,input.from,input.to]);
   }
   const plan=await createAssignmentPlan(uid,input);
   // Retire only legacy auto-generated prep reminders from the previous implementation.
