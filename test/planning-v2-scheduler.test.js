@@ -338,6 +338,19 @@ test('forced fallback never overlaps a real fixed commitment', () => {
   assert.equal(result.unplaced.length,1);
 });
 
+test('homework whose academy is tomorrow is treated as due today even without an explicit dueDate', () => {
+  const result=assignPlanningTasks([
+    {id:'later',kind:'normal',homework:true,inputDate:'2026-12-01',academyDate:'2026-12-08',durationMinutes:50},
+    {id:'derived-today',kind:'normal',homework:true,inputDate:'2026-12-01',academyDate:'2026-12-05',durationMinutes:50},
+  ],{
+    from:'2026-12-04',to:'2026-12-07',
+    now:{date:'2026-12-04',time:'08:00'},
+  });
+  assert.equal(result.placements[0].taskId,'derived-today');
+  assert.equal(result.placements[0].date,'2026-12-04');
+  assert.equal(result.placements[0].start,'09:00');
+});
+
 test('homework due today is assigned before later-deadline work and uses today first', () => {
   const result=assignPlanningTasks([
     {id:'later-homework',title:'다음 주 숙제',kind:'normal',homework:true,inputDate:'2026-12-01',academyDate:'2026-12-10',dueDate:'2026-12-09',durationMinutes:50,priority:3},
