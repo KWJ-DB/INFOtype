@@ -93,6 +93,7 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
   const nowMinutes = nowMinutesKST();
   const overdue = !done && task.due_date < today;
   const daysLeft = diffDays(today, task.deadline || task.due_date);
+  const displayTitle = task.title.replace(/\\s*\\((?:남은\\s*\\d+분|\\d+\\/\\d+)\\)\\s*$/, '');
   const taskCountdown = done ? '완료' : daysLeft < 0
     ? `기한 ${Math.abs(daysLeft)}일 초과`
     : daysLeft > 0 ? `마감까지 ${daysLeft}일`
@@ -229,8 +230,8 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
       onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); e.preventDefault(); } }}
     >
       {menu && createPortal(
-        <QuickSheet label={`${task.title} 메뉴`} onClose={() => setMenu(false)}>
-            <b className="quick-sheet__title">{task.title}</b>
+        <QuickSheet label={`${displayTitle} 메뉴`} onClose={() => setMenu(false)}>
+            <b className="quick-sheet__title">{displayTitle}</b>
             <button onClick={() => { setMenu(false); void toggle(); }}>{done ? <RotateCcw size={18} /> : <Check size={18} />}{done ? '완료 취소' : '완료'}</button>
             <button onClick={postponeTomorrow}><Clock size={18} />내일로 미루기</button>
             <button onClick={() => { setMenu(false); onOpen(task); }}><ListChecks size={18} />자세히 보기</button>
@@ -245,13 +246,13 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
         className={`task-check ${task.priority === 'high' && !done ? 'high' : ''}${missed ? ' is-miss' : ''}`}
         role="checkbox"
         aria-checked={done}
-        aria-label={`${task.title} ${done ? '완료 취소' : '완료'}`}
+        aria-label={`${displayTitle} ${done ? '완료 취소' : '완료'}`}
         onClick={toggle}
       >
         {done ? <Check strokeWidth={3} /> : missed ? <X strokeWidth={3} /> : null}
       </button>
       <button className="task-main" onClick={() => onOpen(task)}>
-        <span className="task-title">{task.title}{task.vocab_book_id && task.material_range && !task.title.includes(task.material_range) ? ` · ${task.material_range}` : ''}</span>
+        <span className="task-title">{displayTitle}{task.vocab_book_id && task.material_range && !task.title.includes(task.material_range) ? ` · ${task.material_range}` : ''}</span>
         <span className="task-meta">
           {waiting.length > 0 && <span className="task-wait">먼저 {waiting.map((w) => w.title).join(', ')}</span>}
           <span className={`task-countdown ${!done && daysLeft < 0 ? 'overdue' : done ? 'complete' : ''}`}>{taskCountdown}</span>
