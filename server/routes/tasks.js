@@ -126,7 +126,7 @@ router.post('/checks/later', async (req, res) => {
 router.post('/checks/answer', async (req, res) => {
   const b = parse(z.object({
     task_id: z.string().uuid(),
-    result: z.enum(['done', 'late', 'missed']),
+    result: z.enum(['late', 'missed']),
     reason: zText(200).min(1, '사유를 적어 주세요.'),
   }), req.body);
   const t = await one(`SELECT id, title, due_date::text AS date, start_time, duration_minutes FROM tasks WHERE id=$1 AND user_id=$2`, [b.task_id, req.session.userId]);
