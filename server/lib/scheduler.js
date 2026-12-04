@@ -232,12 +232,14 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       return true;
     };
     let ok;
-    // 밀린 것: the catch-up time first (일요일 오후), then any day up to it
+    // Overdue/moved work is catch-up work, not a reason to consume the next day's
+    // normal study slots. Place it only in an explicitly reserved catch-up window.
     if (task.late && !got.length) {
       for (const d of days.filter((x) => reserveDays[x])) {
         const t = take(d, need, need, Math.max(floor(d), reserveDays[d][0]), task.group ?? null, false, null, true);
         if (t) { got.push({ date: d, ...t }); break; }
       }
+      if (!got.length) { unplaced.push(task.id); continue; }
     }
     if (got.length) ok = true;
     else if (task.only_on && task.move_by && !got.length) {
