@@ -564,7 +564,7 @@ async function placeTasks(userId, body) {
     /** @type {Map<string, any[]>} */
     const groups = new Map();
     for (const t of parts) {
-      const base = String(t.title).replace(/\s*\(\d+\/\d+\)$/, '');
+      const base = String(t.title).replace(/\s*\((?:\d+\/\d+|남은 \d+분)\)$/, '');
       // Pieces of a repeating homework belong to one day of it (its deadline), so pieces of different days are not joined.
       const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? '', t.routine_id ? `${t.routine_id}|${t.material_id ?? ''}|${t.routine_item ?? ''}|${t.deadline_day ?? t.due_date}` : ''].join('|');
       groups.set(k, [...(groups.get(k) ?? []), { ...t, base }]);
@@ -709,7 +709,6 @@ async function placeTasks(userId, body) {
     throw badRequest('할 일은 나누지 않고 전체 시간을 한 번에 배정해야 해요.');
   }
   const byId = new Map(tasks.map((t) => [t.id, t]));
-  const byId = new Map(tasks.map((t) => [t.id, t]));
   await tx(async (client) => {
     for (const p of result.placed) {
       const t = /** @type {any} */ (byId.get(p.id));
@@ -792,7 +791,7 @@ export async function fixOverlaps(userId, from, to, /** @type {Set<string> | nul
 
 router.post('/auto-place', async (req, res) => {
   const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional(), replan: z.boolean().optional() }), req.body);
-  res.json(await autoPlaceTasks(req.session.userId, { ...body, fix: !body.ids?.length }));
+  res.json(await autoPlaceTasks(req.session.userId, { ...body, fix: Boolean(body.replan) }));
 });
 
 export default router;
