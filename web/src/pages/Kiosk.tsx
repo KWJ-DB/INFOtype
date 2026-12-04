@@ -125,18 +125,27 @@ export default function Kiosk() {
     Object.assign(keep.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0.01', pointerEvents: 'none', left: '0', top: '0' });
     document.body.appendChild(keep);
     const play = () => { if (keep.paused) void keep.play().catch(() => undefined); };
+    const requestLock = () => {
+      if (document.visibilityState !== 'visible' || lock) return;
+      void nav.wakeLock?.request('screen').then((l) => {
+        lock = l;
+        (l as unknown as EventTarget).addEventListener?.('release', () => { lock = null; });
+      }).catch(() => undefined);
+    };
     const take = () => {
       if (document.visibilityState !== 'visible') return;
-      void nav.wakeLock?.request('screen').then((l) => { lock = l; (l as unknown as EventTarget).addEventListener?.('release', () => { lock = null; }); }).catch(() => undefined);
+      requestLock();
       play();
     };
+    // Safari requires a user gesture for reliable media playback and often for wake-lock acquisition.
+    // Acquire both immediately on the first touch, not just on the next 30-second retry.
     take();
     document.addEventListener('visibilitychange', take);
-    document.addEventListener('pointerdown', play);
-    // said again every half minute: the video (Safari pauses it now and then) and the wake lock (dropped when lost)
-    const again = setInterval(() => { play(); if (!lock && document.visibilityState === 'visible') void nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); }, 30_000);
+    document.addEventListener('pointerdown', take);
+    document.addEventListener('touchstart', take, { passive: true });
+    const again = setInterval(() => { play(); requestLock(); }, 15_000);
     return () => {
-      document.removeEventListener('visibilitychange', take); document.removeEventListener('pointerdown', play); clearInterval(again);
+      document.removeEventListener('visibilitychange', take); document.removeEventListener('pointerdown', take); document.removeEventListener('touchstart', take); clearInterval(again);
       keep.remove(); void lock?.release().catch(() => undefined);
     };
   }, []);
