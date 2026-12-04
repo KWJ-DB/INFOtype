@@ -114,6 +114,19 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   const { scanActions } = await import('./materials.js');
   await scanActions.pause(userId, state === 'away').catch(() => null);
   const awayMs = state === 'seated' && last?.kind === 'away' ? Math.max(0, at.getTime() - new Date(last.at).getTime()) : null;
+  const away = awayMs == null ? null : Math.round(awayMs / 60_000);
+  // PRIORITY 1: a Green Lamp exit is always 퇴실. Check before the short
+  // face-dropout debounce so it can never become 자리비움/외출 or trigger a reason prompt.
+  if (awayMs != null && last) {
+    const t = new Date(last.at).getTime();
+    const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
+    if (out) {
+      await exec(`UPDATE kiosk_seat SET kind='left', reason='그린램프 퇴실', detail='' WHERE id=$1 AND user_id=$2`, [last.id, userId]);
+      seatChanged(userId);
+      void notify(userId, 'parents', { title: '그린램프 퇴실', body: hm(new Date(last.at)), tag: 'seat' }).catch(() => undefined);
+      return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true, kind: 'left' };
+    }
+  }
   // A momentary face-detection dropout is not a real absence. Remove the transient away marker
   // and never ask for a reason or notify parents about a zero-minute return.
   if (awayMs != null && awayMs < 60_000 && last) {
@@ -121,19 +134,9 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
     void notify(userId, 'parents', { title: '자리 착석', body: hm(at), tag: 'seat' }).catch(() => undefined);
     return { ok: true, away: null, awayId: null, transient: true };
   }
-  const away = awayMs == null ? null : Math.round(awayMs / 60_000);
   void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null && away > 0 ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
-  // PRIORITY 1: a Green Lamp exit overrides every kiosk absence category.
-  if (awayMs != null && last) {
-    const t = new Date(last.at).getTime();
-    const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
-    if (out) {
-      await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]);
-      return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true };
-    }
-  }
   // 15 minutes or less: keep the category as 자리비움, but still ask and save the student's reason.
   if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
     return { ok: true, away, awayId: last.id, shortAbsence: true };
@@ -303,10 +306,9 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     const back = later.map((w) => new Date(w.entered_at).getTime()).find((a) => a > b + 5 * 60_000 && a - b < 2 * 3600e3);
     const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
     if (quick) continue;
-    const duration = back ? back - b : Math.max(0, Date.now() - b);
-    const category = awayKind(duration);
-    const kind = category === 'away' ? 'away' : category;
-    out.push({ t: b, kind, reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : kind === 'outing' ? '외출 중' : kind === 'away' ? '자리비움 중' : '' });
+    // A Green Lamp-recorded exit is an explicit 퇴실 event, not a kiosk absence.
+    // Do not reclassify it by elapsed minutes or a later re-entry.
+    out.push({ t: b, kind: 'left', reason: '그린램프 퇴실', detail: '' });
   }
   // Up to 15 minutes is 자리비움; over 15 minutes and under two hours is 외출; two hours or more is 퇴실.
   for (let i = 0; i < out.length; i++) {
@@ -337,17 +339,7 @@ export async function currentSeat(/** @type {string} */ userId) {
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
   const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
   if (cafeAt > kioskAt) {
-    const cafeReturn = await one(`SELECT entered_at FROM cafe_visits WHERE user_id=$1 AND entered_at > $2 AND entered_at <= $2 + interval '2 hours' ORDER BY entered_at ASC LIMIT 1`, [userId, new Date(cafeAt)]).catch(() => null);
-    if (cafeReturn) {
-      const minutes = Math.max(1, Math.round((new Date(cafeReturn.entered_at).getTime() - cafeAt) / 60_000));
-      return { kind: 'outing', at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: `${minutes}분` };
-    }
-    const kind = awayKind(Math.max(0, Date.now() - cafeAt));
-    return kind === 'left'
-      ? { kind, at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' }
-      : kind === 'away'
-        ? { kind, at: hm(new Date(cafeAt)), reason: '그린램프 자리비움', detail: '자리비움 중' }
-        : { kind, at: hm(new Date(cafeAt)), reason: '그린램프 외출', detail: '외출 중' };
+    return { kind: 'left', at: hmKST(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
   }
   if (latest?.kind === 'away') {
     const duration = Math.max(0, Date.now() - kioskAt);
