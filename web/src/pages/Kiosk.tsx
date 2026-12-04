@@ -629,6 +629,7 @@ export default function Kiosk() {
         // Verify identity once when arriving. During the same seat session, a visible face
         // is enough to confirm presence; do not repeatedly compare face descriptors every frame.
         if (seen) anyAt = Date.now();
+        if (moving()) movedAt = Date.now();
         if (!seen && lastFaceAt && Date.now() - lastFaceAt > 90_000) {
           identityVerified = false;
           matchAt = 0; matchN = 0; otherN = 0;
