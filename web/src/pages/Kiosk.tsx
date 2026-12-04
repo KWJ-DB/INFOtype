@@ -628,7 +628,7 @@ export default function Kiosk() {
         // while the student has left (e.g. for the toilet). Keep this grace short and require a recent
         // verified identity match; motion alone is never proof of presence.
         if (moving()) movedAt = Date.now();
-        if (!seen && me && Date.now() - movedAt < 45_000 && Date.now() - anyAt < 2 * 60_000 && Date.now() - sure < 2 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
+        if (!seen && me && Date.now() - movedAt < 90_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 3 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
         if (seen) {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
@@ -672,7 +672,8 @@ export default function Kiosk() {
     })().catch(() => undefined);
     return () => { stop = true; cleanups.forEach((f) => f()); releaseCameraIfIdle(true); };
   }, []);
-  // 자리 착석 as soon as the student's face is there; 자리 비움 after thirty seconds with no sign of them
+  // 자리 착석 as soon as the student's face is there; allow up to 90 seconds without a clear face
+  // because focused reading/writing often hides the face while the student remains at the desk.
   // (a moving or hidden face, or one too far for a moment, is still them while it stays in the picture)
   // the kiosk not on screen (the iPad used for something else, studying on it) is not 자리 비움: nothing changes
   // while it is hidden, and coming back gives the camera time to see the face again
@@ -704,9 +705,10 @@ export default function Kiosk() {
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    // A verified student leaving the camera view is marked away quickly.
-    // The 15-minute return rule is handled when they come back; it must not delay the away state itself.
-    const away = (!meAt || gap > 30_000) && Date.now() > graceUntil.current;
+    // Head-down reading and writing can hide the face. Require a longer no-face interval,
+    // while desk/hand motion can extend a recently verified student's seated presence.
+    // The 15-minute return rule is handled separately when they come back.
+    const away = (!meAt || gap > 90_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
