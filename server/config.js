@@ -76,7 +76,9 @@ export const config = Object.freeze({
   encryptionKey: loadEncryptionKey(),
   databaseUrl: env.DATABASE_URL || 'postgres://localhost:5432/infotype',
   databaseSsl: env.DATABASE_SSL === 'disable' ? false : (env.DATABASE_SSL === 'require' || isProd || /supabase\.(co|com)/.test(env.DATABASE_URL || '')),
-  databasePoolMax: Number(env.DATABASE_POOL_MAX || 5),
+  // Supabase session pooler caps clients at 15; leave headroom for other services and
+  // transient parallel requests instead of letting one API instance exhaust the pool.
+  databasePoolMax: Math.min(10, Math.max(2, Number(env.DATABASE_POOL_MAX || 5))),
   initialRegistrationSecret: env.INITIAL_REGISTRATION_SECRET || '',
   allowAdditionalUsers: env.ALLOW_ADDITIONAL_USERS !== 'false',
   storage: {
