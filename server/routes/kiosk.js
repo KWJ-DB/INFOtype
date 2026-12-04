@@ -114,13 +114,13 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
   const away = awayMs == null ? null : Math.round(awayMs / 60_000);
   // PRIORITY 1: a Green Lamp exit is always 퇴실. Check before the short
   // face-dropout debounce so it can never become 자리비움/외출 or trigger a reason prompt.
-  if (awayMs != null && last && last.reason !== '퇴실') {
+  if (awayMs != null && last && last.reason !== '그린램프 퇴실') {
     const t = new Date(last.at).getTime();
     const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
     if (out) {
       // Persist only a valid away row with a 퇴실 marker. The cafe visit supplies
       // the explicit left event in seatLog/currentSeat; remove this false seated re-entry.
-      await exec(`UPDATE kiosk_seat SET reason='퇴실', detail='그린램프 퇴실' WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
+      await exec(`UPDATE kiosk_seat SET reason='그린램프 퇴실', detail='그린램프 퇴실' WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
       await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='seated'`, [id, userId]);
       seatChanged(userId);
       await notify(userId, 'parents', { title: '독서실 퇴실', body: `${hm(at)} · 그린램프 퇴실`, tag: `seat-green-exit-${id}` }).catch(() => undefined);
@@ -309,7 +309,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   const out = rows.map((r) => ({ t: new Date(r.at).getTime(), kind: r.kind, reason: r.reason, detail: r.detail }));
   for (const v of visits) {
     const b = new Date(v.left_at).getTime();
-    const matchedAway = out.find((r) => r.kind === 'away' && r.reason === '퇴실' && Math.abs(r.t - b) <= 5 * 60_000);
+    const matchedAway = out.find((r) => r.kind === 'away' && r.reason === '그린램프 퇴실' && Math.abs(r.t - b) <= 5 * 60_000);
     if (matchedAway) {
       matchedAway.t = b; matchedAway.kind = 'left'; matchedAway.reason = '그린램프 퇴실'; matchedAway.detail = '';
       continue;
@@ -367,7 +367,7 @@ export async function currentSeat(/** @type {string} */ userId) {
   if (cafeAt > kioskAt) {
     return { kind: 'left', at: hmKST(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
   }
-  if (latest?.kind === 'away' && latest.reason === '퇴실') {
+  if (latest?.kind === 'away' && latest.reason === '그린램프 퇴실') {
     return { ...latest, kind: 'left', reason: '그린램프 퇴실', at: hm(new Date(kioskAt)) };
   }
   if (latest?.kind === 'away') {
