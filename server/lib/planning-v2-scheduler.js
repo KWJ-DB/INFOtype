@@ -131,6 +131,7 @@ export function assignPlanningTasks(tasks, options) {
   // An existing planned date is a hard earliest-date boundary: early completion of other work
   // must never pull this task forward. If its slot is unavailable, it may move later before its deadline.
   const dayFor=t=>dateRange(windows[t.id].from??from,windows[t.id].to??to).filter(d=>d>=from&&d<=to&&(!t.manualDate||d>=t.manualDate));
+  const isDueToday=t=>Boolean(t.homework&&options.now?.date&&windows[t.id]?.to===options.now.date);
   const placeSingleFixed=(task,kind)=>{
     const ix=kind==='vocabulary'?periodStarts.length-1:periodStarts.length-2;
     if(kind!=='listening'&&ix<0){unplaced.push({taskId:task.id,reason:'고정 교시가 충분하지 않음'});return false;}
@@ -181,8 +182,10 @@ export function assignPlanningTasks(tasks, options) {
       const beforeClassA=afterA>0&&a.s<afterA?1:0,beforeClassB=afterB>0&&b.s<afterB?1:0;
       return beforeClassA-beforeClassB||(need===50?(a.d.localeCompare(b.d)||a.s-b.s):((b.focus-a.focus)||a.d.localeCompare(b.d)||a.s-b.s));
     });
-    // When every normal period is occupied, scan real gaps on all eligible days.
-    if(!candidates.length){for(const d of days)for(let start=DAY_START;start+need<=DAY_END;start+=15){const end=start+need;if((occupied[d]??[]).some(x=>overlap(start,end,x.s,x.e)))continue;if((options.blockedForFlexible?.[d]??[]).some(x=>overlap(start,end,minutes(x.start),minutes(x.end))))continue;candidates.push({d,s:start,e:end,focus:0,fallback:true});}}
+    // When standard periods cannot fit the task, use only natural boundaries
+    // (day start, configured period starts, and the ends of commitments). Never
+    // create arbitrary 15-minute fragments just to squeeze a task into the day.
+    if(!candidates.length){for(const d of days){const boundaries=[DAY_START,...candidateStarts,...(occupied[d]??[]).map(x=>x.e),...(options.blockedForFlexible?.[d]??[]).map(x=>minutes(x.end))];for(const start of [...new Set(boundaries)].sort((a,b)=>a-b)){const end=start+need;if(start<DAY_START||end>DAY_END)continue;if((occupied[d]??[]).some(x=>overlap(start,end,x.s,x.e)))continue;if((options.blockedForFlexible?.[d]??[]).some(x=>overlap(start,end,minutes(x.start),minutes(x.end))))continue;candidates.push({d,s:start,e:end,focus:0,fallback:true});}}}
     for(const c of candidates)if(reserve(task,c.d,c.s,c.e,c.fallback?'마감 전 다른 날짜의 실제 빈 시간으로 이동 배정':need===50?'50분 과제는 가장 빠른 빈 교시에 우선 배정':'집중도 통계 '+(c.focus||'미수집')+' 기준으로 배정')){done=true;break;}
     // Final fallback: exceed the daily cap only when needed; never overlap a real commitment.
     if(!done){for(const c of candidates)if(reserve(task,c.d,c.s,c.e,'마감 임박 과제 강제 배정 · 기존 일정과 겹치지 않는 빈 시간',true)){done=true;break;}}
