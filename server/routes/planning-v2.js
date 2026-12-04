@@ -462,9 +462,10 @@ async function createAssignmentPlan(uid,input){
           LEFT JOIN tasks legacy_task ON legacy_task.id=t.id AND legacy_task.user_id=t.user_id
           LEFT JOIN assessments a ON a.id=legacy_task.assessment_id AND a.user_id=legacy_task.user_id
          WHERE t.user_id=$1 AND t.status IN ('todo','in_progress')
+           AND ($4::boolean OR t.start_time IS NULL)
            AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR (t.deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3)
          ORDER BY CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,t.created_at`,
-   [uid,input.from,input.to]),
+   [uid,input.from,input.to,input.replan]),
   many(`SELECT id,rule_id,local_date::text AS date,title,category,all_day,start_time::text AS start_time,end_time::text AS end_time
           FROM schedule_occurrences_v2
          WHERE user_id=$1 AND local_date BETWEEN $2 AND $3 AND status<>'cancelled'
