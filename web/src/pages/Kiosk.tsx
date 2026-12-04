@@ -440,17 +440,11 @@ export default function Kiosk() {
   const vocabRef = useRef(Boolean(vocabOpen));
   vocabRef.current = Boolean(vocabOpen);
   const touchRef = useRef(Date.now());
-  // 단어 학습은 화면을 계속 보고 생각하는 동안 터치가 없어도 착석 상태를 유지한다.
+  // 단어 학습은 얼굴 본인 인증 없이 진행한다. 착석은 별도의 카메라 점유 감지가 판단한다.
+  // 과거 버전에서 남은 hold도 화면을 열 때 해제해, 자리를 비운 상태가 고정되지 않게 한다.
   useEffect(() => {
-    if (!vocabOpen) return;
-    holdRef.current = true;
-    touchRef.current = Date.now();
-    void post('/api/kiosk/hold', { on: true }).catch(() => undefined);
-    return () => {
-      holdRef.current = false;
-      void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
-    };
-  }, [vocabOpen]);
+    void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
+  }, []);
   useEffect(() => {
     const on = () => { touchRef.current = Date.now(); };
     document.addEventListener('pointerdown', on, true);
@@ -631,8 +625,14 @@ export default function Kiosk() {
         // verified identity match; motion alone is never proof of presence.
         if (moving()) movedAt = Date.now();
         if (!seen && me && Date.now() - movedAt < 45_000 && Date.now() - anyAt < 2 * 60_000 && Date.now() - sure < 2 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
-        if (seen) {
-          // Without enrolled account descriptors, nobody can be identified as the student.
+        if (seen && vocabRef.current) {
+          // 단어 학습 중에는 얼굴 특징값/계정 얼굴과 대조하지 않는다.
+          // 얼굴이 화면 앞에 있는지만 감지해 착석을 갱신하고, 사라지면 일반 자리비움 판정으로 넘어간다.
+          me = Date.now();
+          last = me;
+          publishMeAt(me);
+        } else if (seen) {
+          // 일반 키오스크 화면에서는 등록된 얼굴 일치로 본인 여부를 확인한다.
           if (!kept.length) {
             me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
           } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 750 : 1000)) {
@@ -681,18 +681,9 @@ export default function Kiosk() {
   const graceUntil = useRef(Date.now() + 45_000);
   useEffect(() => {
     let hiddenAt = 0;
-    // open again (or reloaded): the camera sees for itself
-    if (document.visibilityState === 'visible' && vocabRef.current) void post('/api/kiosk/hold', { on: true }).catch(() => undefined);
-    else if (document.visibilityState === 'visible') void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
+    // 화면을 다시 열면 카메라가 실제 점유 상태를 다시 판단한다.
+    if (document.visibilityState === 'visible') void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
     const vis = () => {
-      // 단어 학습 중에는 화면 전환/복귀와 관계없이 착석 유지 잠금을 해제하지 않는다.
-      if (vocabRef.current) {
-        if (document.visibilityState === 'visible') {
-          void post('/api/kiosk/hold', { on: true }).catch(() => undefined);
-          graceUntil.current = Date.now() + 45_000;
-        }
-        return;
-      }
       // put away for another app (Flipedu, …): the seat stays as it is and the student stays at the desk until back
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (Date.now() - meAtRef.current < 120_000) void post('/api/kiosk/hold', { on: true }).catch(() => undefined); return; }
       void post('/api/kiosk/hold', { on: false }).catch(() => undefined);
@@ -809,7 +800,7 @@ export default function Kiosk() {
     if (active.data) { await post('/api/materials/active/pause', { paused: false }).catch(() => undefined); void active.refetch(); }
   }
   useEffect(() => { if (restUntil && now.getTime() >= restUntil) void endRest(); }, [now, restUntil]); // eslint-disable-line react-hooks/exhaustive-deps
-  holdRef.current = scanning || omrOpen || supplyScan || Boolean(vocabOpen) || chatOpen || picking;
+  holdRef.current = scanning || omrOpen || supplyScan || chatOpen || picking;
   async function askAnswer() {
     const b = ask;
     if (!b || !askResult || !askWhy.trim()) return;
