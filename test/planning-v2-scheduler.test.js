@@ -221,7 +221,7 @@ test('automatic planning skips periods already elapsed today in Korea time', () 
 });
 
 
-test('daily study budget includes completed study and limits new assignments', () => {
+test('deadline tasks are still assigned when the daily study budget is reached', () => {
   const result=assignPlanningTasks([
     {id:'a',kind:'normal',durationMinutes:50},
     {id:'b',kind:'normal',durationMinutes:50},
@@ -230,10 +230,11 @@ test('daily study budget includes completed study and limits new assignments', (
     dailyMaxMinutes:180,
     studyMinutesByDate:{'2026-12-03':90},
   });
-  assert.equal(result.placements.length,1);
+  assert.equal(result.placements.length,2);
   assert.equal(result.placements[0].start,'09:00');
-  assert.equal(result.studyMinutesByDate['2026-12-03'],140);
-  assert.match(result.unplaced[0].reason,/하루 최대 학습량/);
+  assert.equal(result.placements[1].start,'10:00');
+  assert.equal(result.studyMinutesByDate['2026-12-03'],190);
+  assert.equal(result.unplaced.length,0);
 });
 
 test('50-minute tasks are placed before shorter tasks even when shorter work has higher urgency', () => {
