@@ -101,8 +101,8 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           const [h, m] = task.start_time!.split(':').map(Number);
           const start = h * 60 + m;
           const end = start + (task.duration_minutes || 30);
-          if (nowMinutes < start) return `시작까지 ${durationLabel(start - nowMinutes)}`;
-          if (nowMinutes < end) return `${durationLabel(end - nowMinutes)} 남음`;
+          if (nowMinutes < start) return '시작 전';
+          if (nowMinutes < end) return '진행 중';
           return '오늘 일정 종료';
         })()
       : '오늘 마감';
