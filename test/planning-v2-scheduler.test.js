@@ -307,3 +307,32 @@ test('a date-specific Greenlamp entry time is not copied to another day', () => 
   assert.equal(result.placements.length,0);
   assert.match(result.unplaced[0].reason,/배정 가능한 교시/);
 });
+
+
+test('reassignment treats the previous date as a preference and moves work to another free day before the deadline', () => {
+  const result=assignPlanningTasks([
+    {id:'move-me',kind:'normal',durationMinutes:50,manualDate:'2026-12-03',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-06'},
+  ],{
+    from:'2026-12-03',to:'2026-12-05',
+    busy:{
+      '2026-12-03':[{start:'08:00',end:'23:59',title:'고정 일정'}],
+    },
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].date,'2026-12-04');
+  assert.equal(result.placements[0].start,'09:00');
+  assert.equal(result.unplaced.length,0);
+});
+
+test('forced fallback never overlaps a real fixed commitment', () => {
+  const result=assignPlanningTasks([
+    {id:'urgent',kind:'normal',durationMinutes:50,homework:true,inputDate:'2026-12-02',academyDate:'2026-12-04'},
+  ],{
+    from:'2026-12-03',to:'2026-12-03',
+    dailyMaxMinutes:180,
+    studyMinutesByDate:{'2026-12-03':180},
+    busy:{'2026-12-03':[{start:'09:00',end:'23:59',title:'고정 일정'}]},
+  });
+  assert.equal(result.placements.length,0);
+  assert.equal(result.unplaced.length,1);
+});
