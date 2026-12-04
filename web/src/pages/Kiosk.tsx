@@ -539,6 +539,10 @@ export default function Kiosk() {
     let anyAt = 0;
     // the last time the face was actually told to be the student (the chain below lives on it for a minute at most)
     let sure = 0;
+    // Verify the student's identity on arrival, then use face visibility for presence.
+    // A new identity check is required only after the face has been absent for 90 seconds.
+    let identityVerified = false;
+    let lastFaceAt = 0;
     let kept = enrolledFaces();
     const cleanups: (() => void)[] = [];
     const video = document.createElement('video');
@@ -622,48 +626,52 @@ export default function Kiosk() {
           else if (yawnAt) { const len = at - yawnAt; yawnAt = 0; if (len >= 2000) nod(); }
           if ((nods.length >= 3 || (shutAt && at - shutAt >= 10_000)) && at - askedSleepy > 10 * 60_000) { askedSleepy = at; nods = []; shutAt = 0; yawnAt = 0; setSleepy(true); }
         }
-        // A detected face is not proof of identity. Only a repeated descriptor match may renew the student's presence.
+        // Verify identity once when arriving. During the same seat session, a visible face
+        // is enough to confirm presence; do not repeatedly compare face descriptors every frame.
         if (seen) anyAt = Date.now();
-        // A brief desk movement can cover a bent head, but must never keep the seat marked occupied
-        // while the student has left (e.g. for the toilet). Keep this grace short and require a recent
-        // verified identity match; motion alone is never proof of presence.
-        if (moving()) movedAt = Date.now();
-        if (!seen && me && Date.now() - movedAt < 90_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 3 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
+        if (!seen && lastFaceAt && Date.now() - lastFaceAt > 90_000) {
+          identityVerified = false;
+          matchAt = 0; matchN = 0; otherN = 0;
+          sure = 0;
+        }
+        // Desk movement may bridge a short head-down moment, but never creates a seat by itself.
+        if (!seen && me && Date.now() - movedAt < 90_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 3 * 60_000 && Date.now() - notMe > 60_000) {
+          me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me);
+        }
         if (seen) {
-          // Without enrolled account descriptors, nobody can be identified as the student.
-          if (!kept.length) {
-            me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
-          } else if (Date.now() - lastId > (Date.now() - me < 20_000 ? 750 : 1000)) {
+          if (identityVerified && Date.now() - lastFaceAt <= 90_000) {
+            // The arrival was already verified: visible face = present.
+            me = Date.now(); sure = me; lastFaceAt = me; notMe = 0;
+          } else if (!kept.length) {
+            // No enrolled face means the kiosk cannot safely establish who arrived.
+            identityVerified = false; me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
+          } else if (Date.now() - lastId > 900) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
-            // Allow normal camera angle and lighting variation; require two consecutive descriptor matches
-            // so a single passing face or one noisy frame cannot claim the student's seat.
             const clear = Boolean(sc && sc.nearest <= 0.42 && sc.near5 <= 0.46);
             if (d && clear) {
               otherN = 0;
               if (!matchAt || Date.now() - matchAt > 8000) { matchAt = Date.now(); matchN = 1; } else matchN++;
               if (matchN >= 2) {
-                me = Date.now(); sure = me; notMe = 0; kept = learnFace(d, kept);
+                identityVerified = true;
+                me = Date.now(); sure = me; lastFaceAt = me; notMe = 0;
+                kept = learnFace(d, kept);
                 matchAt = 0; matchN = 0;
               }
             } else {
               matchAt = 0; matchN = 0; otherN++;
-              // A non-matching passer-by breaks presence instead of inheriting the previous student's state.
               if (otherN >= 2) {
                 notMe = Date.now(); sure = 0; movedAt = 0;
                 me = Math.min(me, Date.now() - 31_000);
               }
             }
           }
-          // with a face kept, only that face turns the screen on (a passing manager does not)
-          if (Date.now() - me < 3000) { last = Date.now(); setAsleep(false); }
-          // already on and the student was here in the last two minutes: a face in front keeps it on (far or turned
-          // away, the face is not always told apart)
-          else if (Date.now() - me < 120_000) last = Date.now();
+          // Only a verified arrival wakes the display and renews the seat presence.
+          if (identityVerified && Date.now() - lastFaceAt < 3000) { last = Date.now(); setAsleep(false); }
+          else if (identityVerified && Date.now() - lastFaceAt < 120_000) last = Date.now();
           publishMeAt(me);
-          // the iPad stays at 독서실: the student in front of it is being there (counted for the 관리 교시)
-          if (me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
+          if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && !studyingRef.current && !vocabRef.current && !restRef.current && !holdRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000) setAsleep(true);
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 650 : studyingRef.current ? 800 : 1300);
