@@ -640,7 +640,8 @@ async function createAssignmentPlan(uid,input){
    urgencyScore:Math.max(daysToExam==null?0:Math.max(0,(row.exam_deadline?120:80)-daysToExam*2),Math.max(0,60-daysToDue)),
    focusByHour:subjectFocus[subject]??{},
    // Re-run original placement rules after postponing an incomplete task; do not pin it to tomorrow.
-   manualDate:row.was_postponed?undefined:(row.planned_date??undefined)
+   manualDate:row.planned_date?String(row.planned_date).slice(0,10):undefined,
+   keepDate:true
   };
  });
  /** @type {Record<number,number>} */
@@ -687,15 +688,10 @@ router.post('/assignment/apply',async(req,res)=>{
      WHERE user_id=$1 AND id IN (SELECT id FROM task_items_v2 WHERE user_id=$1 AND origin='legacy'
        AND status IN ('todo','in_progress') AND fixed_time=false
        AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR (deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3) AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
-   // Clear only the time. Keep planned_date as the earliest allowed date so future work
-   // cannot be pulled forward merely because another task was completed early.
-   await exec(`UPDATE task_items_v2 t SET
-       planned_date=CASE WHEN EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=t.id AND tc.result='moved') THEN NULL ELSE t.planned_date END,
-       start_time=NULL,updated_at=now()
+   // Reassignment changes only start_time. Keep planned_date/deadline exactly as saved.
+   await exec(`UPDATE task_items_v2 t SET start_time=NULL,updated_at=now()
      WHERE t.user_id=$1 AND t.status IN ('todo','in_progress') AND t.fixed_time=false
-       AND (t.planned_date IS NULL OR t.planned_date BETWEEN $2 AND $3 OR (t.deadline AT TIME ZONE 'Asia/Seoul')::date BETWEEN $2 AND $3
-         OR EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=t.id AND tc.result='moved'))
-       AND (t.start_time IS NOT NULL OR EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=t.id AND tc.result='moved'))`,[uid,input.from,input.to]);
+       AND t.planned_date BETWEEN $2 AND $3 AND t.start_time IS NOT NULL`,[uid,input.from,input.to]);
   }
   const plan=await createAssignmentPlan(uid,input);
   // Retire only legacy auto-generated prep reminders from the previous implementation.
@@ -703,13 +699,13 @@ router.post('/assignment/apply',async(req,res)=>{
   const applied=[];
   await tx(async client=>{
    for(const p of plan.placements){
-    const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4::time,updated_at=now()
+    const row=(await client.query(`UPDATE task_items_v2 SET start_time=$4::time,updated_at=now()
       WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
-        AND (planned_date IS NULL OR planned_date<=$3 OR ((deadline AT TIME ZONE 'Asia/Seoul')::date < planned_date AND (deadline AT TIME ZONE 'Asia/Seoul')::date >= $3)) RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
+        AND planned_date=$3 RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
      [p.taskId,uid,p.date,p.start])).rows[0];
     if(!row)continue;
     if(row.origin==='legacy'){
-     await client.query('UPDATE tasks SET due_date=$3,start_time=$4,updated_at=now() WHERE id=$1 AND user_id=$2',[row.id,uid,p.date,p.start]);
+     await client.query('UPDATE tasks SET start_time=$3,updated_at=now() WHERE id=$1 AND user_id=$2',[row.id,uid,p.start]);
     }
     applied.push(row);
     await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
