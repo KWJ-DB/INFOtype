@@ -19,6 +19,9 @@ const days = (/** @type {number[] | undefined} */ w) => (w?.length ? [1, 2, 3, 4
 /** Which saves are plan changes (method, path under /api). */
 export function isPlanChange(/** @type {string} */ method, /** @type {string} */ path, /** @type {any} */ body) {
   if (method === 'GET') return false;
+  // Expanding existing routines only materializes their due tasks; it does not edit the routine plan.
+  // Keep this operational action out of parent-approval summarization, where "expand" was mistaken for a UUID.
+  if (path === '/tasks/routines/expand') return false;
   if (/^\/tasks\/routines(\/|$)/.test(path)) return true;
   if (/^\/recurring-events(\/|$)/.test(path)) return true;
   if (method === 'PATCH' && path === '/settings' && body && typeof body === 'object' && 'managed' in body) return true;
