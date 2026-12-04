@@ -684,9 +684,8 @@ router.post('/assignment/apply',async(req,res)=>{
      WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
        AND (planned_date IS NULL OR planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)
        AND start_time IS NOT NULL`,[uid,input.from,input.to]);
-   await exec(`UPDATE task_items_v2 SET planned_date=NULL,updated_at=now()
-     WHERE user_id=$1 AND status IN ('todo','in_progress') AND fixed_time=false
-       AND (planned_date BETWEEN $2 AND $3 OR deadline::date BETWEEN $2 AND $3)`,[uid,input.from,input.to]);
+   // Keep planned_date as the earliest allowed date. Replanning may move a task later,
+   // but must never pull a future task into an earlier free slot.
   }
   const plan=await createAssignmentPlan(uid,input);
   // Retire only legacy auto-generated prep reminders from the previous implementation.
@@ -696,7 +695,7 @@ router.post('/assignment/apply',async(req,res)=>{
    for(const p of plan.placements){
     const row=(await client.query(`UPDATE task_items_v2 SET planned_date=$3,start_time=$4,updated_at=now()
       WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
-        AND (planned_date IS NULL OR planned_date=$3) RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
+        AND (planned_date IS NULL OR planned_date<=$3) RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
      [p.taskId,uid,p.date,p.start])).rows[0];
     if(!row)continue;
     if(row.origin==='legacy'){
