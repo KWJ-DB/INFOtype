@@ -893,7 +893,7 @@ export default function Kiosk() {
 
   idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
-    <div className={`focus-mode kio${currentTask && missed.has(currentTask.id) ? ' is-x' : ''}`} onPointerDown={arm}>
+    <div className="focus-mode kio" onPointerDown={arm}>
       <AppStatus update={false} />
       <div className="kio-tools">
         <button className="focus-close kio-icon kio-chat-btn" onClick={() => setChatOpen(true)} aria-label={`채팅${(unread.data?.n ?? 0) > 0 ? ` 새 메시지 ${unread.data!.n}개` : ''}`}>
