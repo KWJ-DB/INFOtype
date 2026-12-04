@@ -321,6 +321,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if (r.kind !== 'away') continue;
+    if (r.reason === '퇴실') { r.kind = 'left'; r.reason = '그린램프 퇴실'; continue; }
     const next = out.slice(i + 1).find((x) => x.t > r.t);
     const until = next ? next.t : Date.now();
     const duration = Math.max(0, until - r.t);
@@ -360,6 +361,9 @@ export async function currentSeat(/** @type {string} */ userId) {
   const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
   if (cafeAt > kioskAt) {
     return { kind: 'left', at: hmKST(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
+  }
+  if (latest?.kind === 'away' && latest.reason === '퇴실') {
+    return { ...latest, kind: 'left', reason: '그린램프 퇴실', at: hm(new Date(kioskAt)) };
   }
   if (latest?.kind === 'away') {
     const duration = Math.max(0, Date.now() - kioskAt);
