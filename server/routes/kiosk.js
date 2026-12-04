@@ -94,7 +94,7 @@ export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Da
 
 async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   if (quietHours()) return { ok: true, ignored: true, away: null, awayId: null };
-  const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
+  const last = await one(`SELECT id, kind, at, reason FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
   // the same as the last kiosk record, unless the student left the 독서실 (그린램프 퇴실) after it: sitting down again is new
   const leftSince = last?.kind === 'seated' && state === 'seated'
     ? await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND left_at <= now() LIMIT 1`, [userId, last.at]).catch(() => null)
@@ -114,13 +114,13 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
   const away = awayMs == null ? null : Math.round(awayMs / 60_000);
   // PRIORITY 1: a Green Lamp exit is always 퇴실. Check before the short
   // face-dropout debounce so it can never become 자리비움/외출 or trigger a reason prompt.
-  if (awayMs != null && last) {
+  if (awayMs != null && last && last.reason !== '퇴실') {
     const t = new Date(last.at).getTime();
     const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
     if (out) {
-      // kiosk_seat.kind only stores seated/away/academy. The cafe visit is the
-      // authoritative exit record; discard this false re-entry and let currentSeat/seatLog
-      // surface the Green Lamp exit without writing an invalid "left" enum to the table.
+      // Persist only a valid away row with a 퇴실 marker. The cafe visit supplies
+      // the explicit left event in seatLog/currentSeat; remove this false seated re-entry.
+      await exec(`UPDATE kiosk_seat SET reason='퇴실', detail='그린램프 퇴실' WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
       await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='seated'`, [id, userId]);
       seatChanged(userId);
       await notify(userId, 'parents', { title: '독서실 퇴실', body: `${hm(at)} · 그린램프 퇴실`, tag: `seat-green-exit-${id}` }).catch(() => undefined);
@@ -306,23 +306,27 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   // leaving 독서실 by 그린램프's own count (퇴실, or 외출 when back within 2 hours) is part of the log too, so the
   // parents see it even when the kiosk did not notice
   const visits = await many(`SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at >= $2 AND left_at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]).catch(() => []);
-  const later = await many(`SELECT entered_at FROM cafe_visits WHERE user_id=$1 AND entered_at >= $2`, [userId, new Date(dayStart)]).catch(() => []);
   const out = rows.map((r) => ({ t: new Date(r.at).getTime(), kind: r.kind, reason: r.reason, detail: r.detail }));
   for (const v of visits) {
     const b = new Date(v.left_at).getTime();
-    const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
-    if (quick || out.some((r) => r.kind === 'left' && Math.abs(r.t - b) <= 5 * 60_000)) continue;
+    if (out.some((r) => r.kind === 'left' && Math.abs(r.t - b) <= 5 * 60_000)) continue;
     // A Green Lamp-recorded exit is an explicit 퇴실 event, not a kiosk absence.
     // Do not reclassify it by elapsed minutes or a later re-entry.
     out.push({ t: b, kind: 'left', reason: '그린램프 퇴실', detail: '' });
   }
-  // Up to 15 minutes is 자리비움; over 15 minutes and under two hours is 외출; two hours or more is 퇴실.
+  // Sort first so an away marker can see the exact next Green Lamp exit event.
+  out.sort((a, b) => a.t - b.t);
+  // A Green Lamp exit always means 퇴실, regardless of how briefly the kiosk had marked away.
+  // Otherwise: up to 15 minutes is 자리비움; under two hours is 외출; two hours or more is 퇴실.
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if (r.kind !== 'away') continue;
     const next = out.slice(i + 1).find((x) => x.t > r.t);
     const until = next ? next.t : Date.now();
     const duration = Math.max(0, until - r.t);
+    if (next?.kind === 'left' && next.reason === '그린램프 퇴실') {
+      r.kind = 'left'; r.reason = '그린램프 퇴실'; continue;
+    }
     r.kind = awayKind(duration);
     if (r.kind === 'left') r.reason = r.reason || '2시간 이상 자리 비움';
     else if (r.kind === 'away') r.detail = r.reason || (next ? `${Math.round(duration / 60_000)}분 자리비움` : '자리비움 중');
