@@ -88,7 +88,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   const rk = (/** @type {any} */ t) => (t.rank != null ? t.rank : t.last ? 0 : null);
   // 오늘 마감/다가오는 마감 작업을 먼저 배치한다. 밀린 작업(late)은 오늘·미래 마감 작업을
   // 모두 배치한 뒤에만 시도한다. rank는 같은 마감 우선순위 안에서만 적용한다.
-  const overdueByDate = (t) => Boolean(opts.notBefore && t.due_date < opts.notBefore);
+  const overdueByDate = (/** @type {{ due_date: string }} */ t) => Boolean(opts.notBefore && t.due_date < opts.notBefore);
   ordered.sort((a, b) =>
     Number(overdueByDate(a)) - Number(overdueByDate(b)) ||
     a.due_date.localeCompare(b.due_date) ||
