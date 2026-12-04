@@ -87,7 +87,7 @@ export function inBreak(/** @type {Date} */ awayAt, /** @type {Date} */ backAt) 
   const end = new Date(from); end.setUTCMinutes(0, 0, 0); end.setUTCHours(end.getUTCHours() + 1);
   return from.getUTCMinutes() >= 50 && to <= end;
 }
-export function awayKind(/** @type {number} */ durationMs) { return durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
+export function awayKind(/** @type {number} */ durationMs) { return durationMs <= 15 * 60 * 1000 ? 'away' : durationMs >= 2 * 60 * 60 * 1000 ? 'left' : 'outing'; }
 export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Date} */ awayAt, /** @type {Date} */ backAt) {
   return inBreak(awayAt, backAt);
 }
@@ -115,8 +115,7 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   await scanActions.pause(userId, state === 'away').catch(() => null);
   const awayMs = state === 'seated' && last?.kind === 'away' ? Math.max(0, at.getTime() - new Date(last.at).getTime()) : null;
   const away = awayMs == null ? null : Math.round(awayMs / 60_000);
-  const zeroMinuteReturn = awayMs != null && away === 0;
-  if (!zeroMinuteReturn) void notify(userId, 'parents', state === 'seated'
+  void notify(userId, 'parents', state === 'seated'
     ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
   // PRIORITY 1: a Green Lamp exit overrides every kiosk absence category.
@@ -127,13 +126,6 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
       await exec(`UPDATE kiosk_seat SET reason='퇴실' WHERE id=$1 AND reason=''`, [last.id]);
       return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true };
     }
-  }
-  // A return that rounds to 0 minutes is invalid: keep the state transition, but explicitly mark both log entries as an error.
-  if (zeroMinuteReturn && last) {
-    await exec(`UPDATE kiosk_seat SET reason='오류 · 0분 복귀' WHERE id=$1 AND reason=''`, [last.id]);
-    await exec(`UPDATE kiosk_seat SET reason='오류 · 0분 복귀' WHERE id=$1`, [id]);
-    void notify(userId, 'parents', { title: '복귀 오류', body: `${hm(at)} · 0분 복귀 오류`, tag: 'seat' }).catch(() => undefined);
-    return { ok: true, away, awayId: null, error: 'zero_minute_return' };
   }
   // 15 minutes or less: keep the category as 자리비움, but still ask and save the student's reason.
   if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
@@ -305,10 +297,11 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
     if (quick) continue;
     const duration = back ? back - b : Math.max(0, Date.now() - b);
-    const kind = back || awayKind(duration) === 'outing' ? 'outing' : 'left';
-    out.push({ t: b, kind, reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : kind === 'outing' ? '외출 중' : '' });
+    const category = awayKind(duration);
+    const kind = category === 'away' ? 'away' : category;
+    out.push({ t: b, kind, reason: '', detail: back ? `${Math.round((back - b) / 60_000)}분` : kind === 'outing' ? '외출 중' : kind === 'away' ? '자리비움 중' : '' });
   }
-  // Under two hours away is 외출 (including an outing still in progress); two hours or more is 퇴실.
+  // Up to 15 minutes is 자리비움; over 15 minutes and under two hours is 외출; two hours or more is 퇴실.
   for (let i = 0; i < out.length; i++) {
     const r = out[i];
     if (r.kind !== 'away') continue;
@@ -317,6 +310,7 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     const duration = Math.max(0, until - r.t);
     r.kind = awayKind(duration);
     if (r.kind === 'left') r.reason = r.reason || '2시간 이상 자리 비움';
+    else if (r.kind === 'away') r.detail = r.reason || (next ? `${Math.round(duration / 60_000)}분 자리비움` : '자리비움 중');
     else r.detail = r.reason || (next ? `${Math.max(1, Math.round(duration / 60_000))}분` : '외출 중');
   }
   // 자리 비움 and 퇴실 (or 외출, 학원) at the same time: the 퇴실 is what happened (the seat emptied because of it)
