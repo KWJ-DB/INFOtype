@@ -612,6 +612,9 @@ async function createAssignmentPlan(uid,input){
   const examDate=row.exam_deadline?String(row.exam_deadline).slice(0,10):(examBySubject.get(subject)??'');
   const daysToExam=examDate?dayDistance(examDate):null;
   const dueDate=String(row.homework_due_date??row.task_due_date??input.to).slice(0,10);
+  // The query aliases homework_assignments_v2.assigned_on as input_date.
+  // Read that row field here; an unbound homeworkInputDate caused assignment/apply to throw at runtime.
+  const homeworkInputDate=row.input_date?String(row.input_date).slice(0,10):undefined;
   const routineHomework=Boolean(row.routine_homework);
   // Legacy routines create their homework slot on the day before the linked class.
   // Use the next day as the academy date so the deadline remains the task's own due day.
