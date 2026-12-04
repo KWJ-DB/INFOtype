@@ -447,3 +447,18 @@ test('time-only reassignment leaves undated tasks untouched', () => {
   assert.equal(result.placements.length,0);
   assert.equal(result.unplaced[0].taskId,'undated');
 });
+
+
+test('today deadline wins a shared fixed slot over a later deadline', () => {
+  const result=assignPlanningTasks([
+    {id:'later-vocab',kind:'vocabulary',durationMinutes:50,availableFrom:'2026-12-04',dueDate:'2026-12-09',manualDate:'2026-12-04',keepDate:true,priority:3},
+    {id:'today-vocab',kind:'vocabulary',durationMinutes:50,availableFrom:'2026-12-04',dueDate:'2026-12-04',manualDate:'2026-12-04',keepDate:true,priority:1},
+  ],{
+    from:'2026-12-04',to:'2026-12-09',
+    now:{date:'2026-12-04',time:'08:00'},
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].taskId,'today-vocab');
+  assert.equal(result.placements[0].date,'2026-12-04');
+  assert.equal(result.unplaced[0].taskId,'later-vocab');
+});
