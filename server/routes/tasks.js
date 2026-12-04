@@ -556,10 +556,247 @@ async function placeTasks(userId, body) {
   }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
-  if (!body.ids?.length) {
+  if (body.replan && !body.ids?.length) {
     const parts = await many(
       `SELECT id, title, duration_minutes, due_date::text AS due_date, deadline, COALESCE(deadline, due_date)::text AS deadline_day, category, project_id, assessment_id, routine_id, material_id, routine_item, created_at
-         FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\(\\d+/\\d+\\)$'
+         FROM tasks WHERE user_id=$1 AND completed=false AND title ~ '\\s\\((\\d+/\\d+|남은 \\d+분)\\)
+          AND due_date >= $2::date - 14 ORDER BY created_at`, [userId, from]);
+    /** @type {Map<string, any[]>} */
+    const groups = new Map();
+    for (const t of parts) {
+      const base = String(t.title).replace(/\s*\(\d+\/\d+\)$/, '');
+      // Pieces of a repeating homework belong to one day of it (its deadline), so pieces of different days are not joined.
+      const k = [base, t.category, t.project_id ?? '', t.assessment_id ?? '', t.routine_id ? `${t.routine_id}|${t.material_id ?? ''}|${t.routine_item ?? ''}|${t.deadline_day ?? t.due_date}` : ''].join('|');
+      groups.set(k, [...(groups.get(k) ?? []), { ...t, base }]);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) {
+        // A piece left on its own (its sibling deleted) is simply the task again.
+        const t = list[0];
+        const done = await one(`SELECT 1 FROM tasks WHERE user_id=$1 AND completed AND regexp_replace(title, '\\s*\\(\\d+/\\d+\\)$', '')=$2 LIMIT 1`, [userId, t.base]);
+        if (!done) await exec('UPDATE tasks SET title=$2, updated_at=now() WHERE id=$1 AND user_id=$3', [t.id, t.base, userId]);
+        continue;
+      }
+      const [first, ...rest] = list;
+      const minutes = list.reduce((a, t) => a + Number(t.duration_minutes || 0), 0);
+      const due = list.map((t) => t.due_date).sort()[0];
+      await exec('UPDATE tasks SET title=$2, duration_minutes=$3, start_time=NULL, due_date=$4, updated_at=now() WHERE id=$1 AND user_id=$5', [first.id, first.base, minutes, due, userId]);
+      await exec('DELETE FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, rest.map((t) => t.id)]);
+    }
+  }
+  // Untimed tasks in the window, plus overdue ones from the last two weeks (those go in as soon as possible).
+  // A day's share of a split (분량 나누기) stays on its own day, like repeating homework: only its time is chosen.
+  const tasks = await many(
+    `SELECT *, (CASE WHEN COALESCE(deadline, due_date) < $2::date THEN $3::date ELSE COALESCE(deadline, due_date) END)::text AS due_date, deadline::text AS deadline_text, CASE WHEN routine_id IS NOT NULL OR (kind='split' AND due_date >= $2::date)
+          THEN LEAST(due_date, COALESCE(deadline,due_date))::text END AS only_on,
+       (COALESCE(deadline, due_date) < $2::date OR EXISTS (SELECT 1 FROM task_checks c WHERE c.task_id=tasks.id AND c.result='moved')) AS late
+     FROM tasks WHERE user_id=$1 AND completed=false AND start_time IS NULL AND NOT all_day AND due_date BETWEEN $2::date - 14 AND $3${extra}`,
+    params,
+  );
+  if (!tasks.length) {
+    const moved = body.noFix || !(body.replan || body.fix) ? 0 : await fixOverlaps(userId, from, to, null, true).catch(() => 0);
+    return { placed: [], unplaced: [], remaining: {}, message: moved ? `겹친 할 일 ${moved}개를 빈 시간으로 옮겼어요.` : '시간을 정할 할 일이 없어요.' };
+  }
+  // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
+  if (tasks.some((/** @type {any} */ t) => t.routine_id && t.only_on)) {
+    const links = await many(`SELECT l.routine_id, e.weekday, e.title,
+        e.valid_from::text AS valid_from, e.valid_until::text AS valid_until
+      FROM academy_homework_links l JOIN recurring_events e
+        ON e.id=l.academy_event_id AND e.user_id=l.user_id
+      WHERE l.user_id=$1 AND e.category='학원'`, [userId]).catch(() => []);
+    /** @type {Map<string, any[]>} */
+    const classRules = new Map();
+    /** @type {Map<string, string>} the academy each homework belongs to (two of one academy are not put back to back) */
+    const academyOf = new Map();
+    for (const l of links) {
+      classRules.set(l.routine_id, [...(classRules.get(l.routine_id) ?? []), l]);
+      academyOf.set(l.routine_id, String(l.title || '').trim());
+    }
+    const classOn = (/** @type {any[]} */ rules, /** @type {string} */ date) =>
+      rules.some((rule) => Number(rule.weekday) === weekdayOf(date)
+        && (!rule.valid_from || String(rule.valid_from).slice(0, 10) <= date)
+        && (!rule.valid_until || String(rule.valid_until).slice(0, 10) >= date));
+    for (const t of /** @type {any[]} */ (tasks)) {
+      if (t.routine_id && academyOf.get(t.routine_id)) t.group = academyOf.get(t.routine_id);
+      const rules = t.routine_id && t.only_on ? classRules.get(t.routine_id) : null;
+      if (!rules?.length) continue;
+      // Use actual class occurrences, not weekday numbers alone: expired and not-yet-started
+      // academy rules must not move homework into the wrong week's window.
+      for (let i = 1; i <= 56; i++) {
+        const d = addDays(t.only_on, i);
+        if (classOn(rules, d)) { t.move_by = addDays(d, -1); break; }
+      }
+      if (t.deadline_text && (!t.move_by || t.move_by > t.deadline_text)) t.move_by = t.deadline_text;
+      if (t.move_by && t.move_by < t.only_on) t.move_by = null;
+      // Homework is available from the day after the previous valid class.
+      for (let i = 0; i <= 56; i++) {
+        const d = addDays(t.only_on, -i);
+        if (classOn(rules, d)) { t.move_from = addDays(d, 1); break; }
+      }
+      if (t.move_from && t.move_by && t.move_from > t.move_by) { t.move_from = null; t.move_by = null; }
+    }
+  }
+  clearBusy(userId);
+  const { free: free0, days, breaks } = await busyForRange(userId, from, to);
+  // every task is over by 23:50
+  const DAY_END = 23 * 60 + 50;
+  /** @type {Record<string, [number, number][]>} */
+  const free = Object.fromEntries(Object.entries(/** @type {Record<string, [number, number][]>} */ (free0)).map(([d, list]) => [d, list.map(([a, b]) => /** @type {[number, number]} */ ([a, Math.min(b, DAY_END)])).filter(([a, b]) => b > a)]));
+  // 매일 고정, the same 교시 every day counted from the last: 단어 last, then the daily homework (매3비 …, 5 days a week
+  // or more, not a 학원's) before it in the order they were made; the 교시 before those is kept for 밀린 것
+  const daily = (await many(`SELECT r.id FROM task_routines r WHERE r.user_id=$1 AND r.vocab_book_id IS NULL AND cardinality(r.weekdays) >= 5
+      AND NOT EXISTS (SELECT 1 FROM academy_homework_links l WHERE l.routine_id=r.id) ORDER BY r.created_at`, [userId]).catch(() => [])).map((r) => String(r.id));
+  const hasVocab = (/** @type {any[]} */ (tasks)).some((t) => t.vocab_book_id && t.only_on) || Boolean(await one(`SELECT 1 FROM task_routines WHERE user_id=$1 AND vocab_book_id IS NOT NULL LIMIT 1`, [userId]).catch(() => null));
+  for (const t of /** @type {any[]} */ (tasks)) {
+    if (t.vocab_book_id && t.only_on) { t.rank = 0; t.move_by = null; t.move_from = null; }
+    else if (t.routine_id && t.only_on && daily.includes(String(t.routine_id))) { t.rank = (hasVocab ? 1 : 0) + daily.indexOf(String(t.routine_id)); t.move_by = null; t.move_from = null; }
+    else t.rank = null;
+    if (t.rank != null) t.late = false;
+  }
+  // End of each day's classes (homework is placed after it when it can be).
+  /** @type {Record<string, number>} */
+  const afterByDate = {};
+  for (const d of /** @type {any[]} */ (days)) {
+    const ends = d.blocks.filter((/** @type {any} */ b) => (b.kind === 'lesson' || b.kind === 'lunch') && !b.cancelled && b.end != null).map((/** @type {any} */ b) => b.end);
+    if (ends.length) afterByDate[d.date] = Math.max(...ends);
+  }
+  // Tasks keep the same 15 minutes between them as other plans do.
+  // By default nothing is planned for today: work goes from tomorrow on (what is due today still lands today).
+  const settings = withDefaults(userSettings(await getUser(userId)));
+  // 관리형 요일별 허용 교시 밖은 빈 시간이더라도 배정하지 않는다.
+  if(settings.managed?.on && Array.isArray(settings.managed.times) && settings.managed.days){
+    const toMinute=(/** @type {string} */ hm)=>Number(hm.slice(0,2))*60+Number(hm.slice(3,5));
+    for(const date of Object.keys(free)){
+      const allowed=settings.managed.days[String(weekdayOf(date))];
+      if(!Array.isArray(allowed))continue;
+      settings.managed.times.forEach((/** @type {[string,string]} */ [start,end],index)=>{
+        if(allowed.includes(index+1))return;
+        const lo=toMinute(start),hi=toMinute(end);
+        free[date]=free[date].flatMap(([a,b])=>b<=lo||a>=hi?[[a,b]]:[...(a<lo?[[a,lo]]:[]),...(b>hi?[[hi,b]]:[])]);
+      });
+    }
+  }
+  // 다시 배정 with 관리형 periods: today's periods left from now on are used too
+  const notBefore = settings.autoPlaceNextDay === false || body.fromToday || (body.replan && settings.managed?.on) ? undefined : addDays(today, 1);
+  // homework that needs other homework first: where the already-timed open ones end
+  const needs = [...new Set(tasks.flatMap((/** @type {any} */ t) => t.after_ids ?? []))];
+  /** @type {Record<string, { date: string, end: number }>} */
+  const doneBy = {};
+  if (needs.length) {
+    for (const p of await many(`SELECT id, due_date::text AS d, start_time, duration_minutes FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT completed AND start_time IS NOT NULL`, [userId, needs])) {
+      const [h, m] = String(p.start_time).split(':').map(Number);
+      doneBy[p.id] = { date: p.d, end: h * 60 + m + Number(p.duration_minutes || 0) };
+    }
+  }
+  // 관리형: the periods' own breaks (and travel time around other plans) are the rest; 5 minutes between one task and the next
+  const managedOn = Boolean(settings.managed?.on);
+  const periodLen = managedOn ? Math.max(20, ...(settings.managed.times ?? []).map((/** @type {[string, string]} */ [a, b]) => (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))))) : 0;
+  const periodStarts = managedOn ? (settings.managed.times ?? []).map((/** @type {[string, string]} */ [a]) => Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))) : [];
+  // 집중도: once there is enough to tell, heavy work goes to the hours focus goes best, light work to the weaker ones
+  const { focusHours } = await import('../lib/focusHours.js');
+  const fh = await focusHours(userId).catch(() => null);
+  const focus = fh?.best ? fh.hours.map((/** @type {any} */ h) => (h.minutes >= 20 ? h.avg : null)) : null;
+  // 일요일 22:00–23:50 is the student's own time to catch up: nothing is placed in it
+  for (const d of Object.keys(free)) {
+    if (new Date(`${d}T12:00:00Z`).getUTCDay() !== 0) continue;
+    const a = 22 * 60, b = 23 * 60 + 50;
+    free[d] = /** @type {[number, number][]} */ (free[d].flatMap(([x, y]) => (y <= a || x >= b ? [[x, y]] : [...(x < a ? [[x, a]] : []), ...(y > b ? [[b, y]] : [])])));
+  }
+  const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus });
+  // The scheduler must return at most one complete sitting for each task.
+  // Keep a hard guard here so a future scheduler regression cannot write split tasks.
+  if (result.placed.some((p) => p.part !== 1 || p.parts !== 1 || p.minutes !== Number(tasks.find((t) => t.id === p.id)?.duration_minutes || 30))) {
+    throw badRequest('할 일은 나누지 않고 전체 시간을 한 번에 배정해야 해요.');
+  }
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  await tx(async (client) => {
+    for (const p of result.placed) {
+      const t = /** @type {any} */ (byId.get(p.id));
+      if (!t || p.minutes !== Number(t.duration_minutes || 30)) throw badRequest('할 일 전체 시간을 확인해 주세요.');
+      await exec(
+        `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, duration_minutes=$3, title=$4, fixed=(fixed OR $7::boolean), updated_at=now()
+         WHERE id=$5 AND user_id=$6 AND completed=false AND start_time IS NULL`,
+        [p.date, p.start_time, t.duration_minutes, t.title, p.id, userId, Boolean(t.rank != null)],
+        client,
+      );
+      await syncLegacyTaskToV2(client,userId,p.id,p.id);
+    }
+  });
+  clearBusy(userId);
+  // nothing left on top of anything else (a time kept from before, a length learnt longer): moved to free time
+  // asked (다시 배정, 빈 시간에 넣기): everything on top of something moves. Otherwise only what was just placed is
+  // checked (it never sits on anything), and the others stay where they are
+  if (!body.noFix) await fixOverlaps(userId, from, to, body.replan || body.fix ? null : new Set(result.placed.map((p) => String(p.id))), true).catch(() => undefined);
+  const tasksPlaced = result.placed.length;
+  return {
+    ...result,
+    remaining: {},
+    message: result.placed.length
+      ? `${tasksPlaced}개 할 일을 각각 연속된 시간으로 배정했어요.${result.unplaced.length ? ` ${result.unplaced.length}개는 전체 시간을 확보하지 못해 배정하지 않았어요.` : ''}`
+      : '전체 시간을 한 번에 확보할 수 있는 빈 시간이 없어 배정하지 않았어요.',
+  };
+}
+
+/**
+ * Whether a timed task could be `len` minutes long where it is, without running into the next plan.
+ * @param {string} userId @param {{ id: string, due_date: string, start_time: string }} t @param {number} len
+ */
+export async function fitsAt(userId, t, len) {
+  const { days } = await busyForRange(userId, t.due_date, t.due_date, { external: false });
+  const [h, m] = String(t.start_time).split(':').map(Number);
+  const s = h * 60 + m, e = s + len;
+  const d = /** @type {any[]} */ (days)[0];
+  return !(d?.blocks ?? []).some((/** @type {any} */ b) => b.id !== t.id && b.start != null && b.end != null && !b.cancelled && b.kind !== 'free' && b.kind !== 'lunch' && b.start < e && b.end > s);
+}
+
+/**
+ * 겹침 없애기: open tasks with a time that sit on another plan (class, 학원, another task) lose that time and are
+ * placed again in free time. 시간 고정 tasks stay; of two tasks on top of each other the later one moves.
+ * @param {string} userId @param {string} from @param {string} to
+ */
+export async function fixOverlaps(userId, from, to, /** @type {Set<string> | null} */ only = null, inner = false) {
+  clearBusy(userId);
+  const { days } = await busyForRange(userId, from, to, { external: false });
+  const fixedIds = new Set((await many(`SELECT id FROM tasks WHERE user_id=$1 AND fixed AND due_date BETWEEN $2::date AND $3::date`, [userId, from, to])).map((r) => String(r.id)));
+  const now = new Date(Date.now() + 9 * 3600e3);
+  const today = now.toISOString().slice(0, 10);
+  const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const isNew = (/** @type {any} */ id) => !only || only.has(String(id));
+  /** @type {Set<string>} */
+  const move = new Set();
+  for (const d of /** @type {any[]} */ (days)) {
+    const blocks = (d.blocks ?? []).filter((/** @type {any} */ b) => b.start != null && b.end != null && !b.cancelled && b.kind !== 'free');
+    const ahead = (/** @type {any} */ b) => d.date > today || b.start > nowMin;
+    const tasks = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed && ahead(b)).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
+    const others = blocks.filter((/** @type {any} */ b) => b.kind !== 'task' && b.kind !== 'lunch');
+    const hit = (/** @type {any} */ t, /** @type {any} */ x) => x.id !== t.id && x.start < t.end && x.end > t.start;
+    // a new task kept at its time (시간 고정) pushes the movable ones under it out
+    if (only) for (const f of tasks.filter((/** @type {any} */ t) => isNew(t.id) && fixedIds.has(String(t.id)))) {
+      for (const x of tasks) if (!isNew(x.id) && !fixedIds.has(String(x.id)) && hit(f, x)) move.add(String(x.id));
+    }
+    /** @type {any[]} */
+    const kept = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !move.has(String(b.id)) && (b.completed || fixedIds.has(String(b.id)) || !ahead(b) || !isNew(b.id)));
+    for (const t of tasks) {
+      if (fixedIds.has(String(t.id)) || !isNew(t.id) || move.has(String(t.id))) continue;
+      if (others.some((x) => hit(t, x)) || kept.some((x) => hit(t, x))) move.add(String(t.id));
+      else kept.push(t);
+    }
+  }
+  if (!move.size) return 0;
+  await exec('UPDATE tasks SET start_time=NULL, updated_at=now() WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT fixed', [userId, [...move]]);
+  const again = { from, to, ids: [...move], fromToday: true, noFix: true };
+  await (inner ? placeTasks(userId, again) : autoPlaceTasks(userId, again));
+  return move.size;
+}
+
+router.post('/auto-place', async (req, res) => {
+  const body = parse(z.object({ from: zDate.optional(), to: zDate.optional(), ids: z.array(z.string().uuid()).max(200).optional(), replan: z.boolean().optional() }), req.body);
+  res.json(await autoPlaceTasks(req.session.userId, { ...body, fix: !body.ids?.length }));
+});
+
+export default router;
+
           AND due_date >= $2::date - 14 ORDER BY created_at`, [userId, from]);
     /** @type {Map<string, any[]>} */
     const groups = new Map();
