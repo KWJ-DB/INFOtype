@@ -67,9 +67,7 @@ export default function Today() {
   const isNow = (b: Block) => selectedDate === today && b.start != null && b.end != null && b.start <= now && now < b.end;
   const lessons = visibleBlocks.filter((b) => b.kind === 'lesson');
   const others = visibleBlocks.filter((b) => b.kind !== 'lesson');
-  // One short word beside the row that matters: what is on now, and what comes next.
-  const nextOther = selectedDate === today && !visibleBlocks.some(isNow) ? visibleBlocks.find((b) => b.start != null && b.start > now) : undefined;
-  const rowStatus = (b: Block) => isNow(b) ? `${durationLabel((b.end as number) - now)} 남음` : b === nextOther ? `${durationLabel((b.start as number) - now)} 뒤` : '';
+  // Keep the timetable focused on the scheduled task and its fixed clock time; no countdown fragments.
   // The live status belongs to today only; a selected future/past day has no current-time chip.
   const timed = selectedDate === today ? visibleBlocks.filter((b) => b.start != null && b.end != null && b.kind !== 'lunch') : [];
   const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];
@@ -77,9 +75,9 @@ export default function Today() {
   // One quiet line: what is on now (or that the time is free) and how long until it changes.
   const prevEnd = timed.filter((b) => (b.end as number) <= now).reduce((m, b) => Math.max(m, b.end as number), upNext ? (upNext.start as number) - 120 : now);
   const nowChip = current
-    ? { label: '지금', what: blockTitle(current), time: `${durationLabel((current.end as number) - now)} 남음`, p: (now - (current.start as number)) / Math.max(1, (current.end as number) - (current.start as number)) }
+    ? { label: '지금', what: blockTitle(current), p: (now - (current.start as number)) / Math.max(1, (current.end as number) - (current.start as number)) }
     : upNext
-      ? { label: '다음', what: blockTitle(upNext), time: `${durationLabel((upNext.start as number) - now)} 뒤`, p: (now - prevEnd) / Math.max(1, (upNext.start as number) - prevEnd) }
+      ? { label: '다음', what: blockTitle(upNext), p: (now - prevEnd) / Math.max(1, (upNext.start as number) - prevEnd) }
       : null;
   const freeLeft = day?.free.reduce((sum, [s, e]) => {
     if (selectedDayOffset < 0) return sum;
@@ -109,7 +107,6 @@ export default function Today() {
                 <span className="home-now__row">
                   <b>{nowChip.label}</b>
                   <span className="home-now__what">{nowChip.what}</span>
-                  <em>{nowChip.time}</em>
                 </span>
                 <i className="home-now__bar" aria-hidden><i style={{ width: `${Math.round(Math.max(0, Math.min(1, nowChip.p)) * 100)}%` }} /></i>
               </span>
@@ -175,7 +172,7 @@ export default function Today() {
                       <button key={b.id} className={`day-period${isNow(b) ? ' is-now' : isPast(b) ? ' is-past' : b === nextOther ? ' is-next' : ''}${b.changed ? ' is-changed' : ''}`} onClick={() => openBlock(b)}>
                         <span>{b.period ?? ''}</span>
                         <b>{blockTitle(b)}</b>
-                        <small>{rowStatus(b) || (b.start != null ? fromMinutes(b.start) : '')}</small>
+                        <small>{b.start != null ? fromMinutes(b.start) : ''}</small>
                         {isNow(b) && <i style={{ width: `${Math.min(100, Math.max(0, ((now - (b.start as number)) / Math.max(1, (b.end as number) - (b.start as number))) * 100))}%` }} />}
                       </button>
                     ))}
@@ -188,7 +185,6 @@ export default function Today() {
                         <span className="day-row__time">{b.start == null ? '종일' : fromMinutes(b.start)}{b.end != null && b.start != null ? <small>{fromMinutes(b.end)}</small> : null}</span>
                         <i className="day-row__bar" style={{ background: blockColor(b, settings) || 'var(--blue)' }} aria-hidden />
                         <b>{blockTitle(b)}</b>
-                        <em>{rowStatus(b)}</em>
                       </button>
                     ))}
                   </div>
