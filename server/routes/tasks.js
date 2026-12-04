@@ -231,7 +231,22 @@ export function pagesInTitle(/** @type {string} */ title, /** @type {string[]} *
 router.patch('/:id', async (req, res) => {
   const patch = parse(patchSchema, req.body);
   const before = await one('SELECT * FROM tasks WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
-  if (!before) throw notFound('할 일을 찾을 수 없어요.');
+  if (!before) {
+    // Kiosk week blocks also include native planning-v2 tasks. Accept their
+    // completion through the same endpoint so kiosk and planner share one
+    // completion path instead of failing against the legacy tasks table.
+    const v2 = await one('SELECT id, origin, status FROM task_items_v2 WHERE id=$1 AND user_id=$2', [req.params.id, req.session.userId]);
+    if (!v2) throw notFound('할 일을 찾을 수 없어요.');
+    if (patch.completed === undefined || Object.keys(patch).some((key) => key !== 'completed')) {
+      throw badRequest('새 플래너 할 일은 플래너에서 수정해 주세요.');
+    }
+    const updated = await one(`UPDATE task_items_v2
+      SET status=CASE WHEN $3 THEN 'completed' WHEN status='completed' THEN 'todo' ELSE status END,
+          completed_at=CASE WHEN $3 THEN COALESCE(completed_at,now()) WHEN status='completed' THEN NULL ELSE completed_at END,
+          updated_at=now()
+      WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, patch.completed]);
+    return res.json(updated);
+  }
   await checkLinks(req.session.userId, { ...before, ...patch });
   if (patch.after_ids) { patch.after_ids = [...new Set(patch.after_ids)]; await checkOrder(req.session.userId, req.params.id, patch.after_ids); }
   // homework in order: what comes first must be done before this one is
@@ -258,6 +273,16 @@ router.patch('/:id', async (req, res) => {
   if (!count) throw badRequest('바꿀 내용이 없어요.');
   const row = await one(`UPDATE tasks SET ${sql}, updated_at=now() WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, ...values]);
   if (!row) throw notFound('할 일을 찾을 수 없어요.');
+  // Legacy task rows are also exposed in planning-v2. Keep both completion
+  // states aligned for kiosk, task tab and planner, including undo.
+  if (patch.completed !== undefined) {
+    await exec(`UPDATE task_items_v2
+      SET status=CASE WHEN $3 THEN 'completed' WHEN status='completed' THEN 'todo' ELSE status END,
+          completed_at=CASE WHEN $3 THEN COALESCE(completed_at,now()) WHEN status='completed' THEN NULL ELSE completed_at END,
+          updated_at=now()
+      WHERE id=$1 AND user_id=$2 AND origin='legacy'`,
+    [row.id, req.session.userId, patch.completed]);
+  }
   // the latest homework of that book: the next one starts after the fixed page
   if (pagesFixed && row.material_page_to != null) {
     await exec(`UPDATE homework_series SET page_to=$3, last_title=$4 WHERE user_id=$1 AND material_id=$2
