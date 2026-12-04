@@ -325,6 +325,29 @@ test('reassignment may move a task later when its original date is full', () => 
   assert.equal(result.unplaced.length,0);
 });
 
+test('a task with a deadline today overrides a stale planned date tomorrow', () => {
+  const result=assignPlanningTasks([
+    {id:'today-deadline',kind:'normal',durationMinutes:45,availableFrom:'2026-12-04',dueDate:'2026-12-04',manualDate:'2026-12-05'},
+  ],{
+    from:'2026-12-04',to:'2026-12-04',
+    now:{date:'2026-12-04',time:'19:00'},
+    busy:{'2026-12-04':[{start:'09:00',end:'22:30',title:'학교·학원·저녁'}]},
+  });
+  assert.equal(result.placements.length,1);
+  assert.equal(result.placements[0].date,'2026-12-04');
+  assert.equal(result.placements[0].start,'23:00');
+});
+
+test('early completion never pulls a non-urgent future task forward', () => {
+  const result=assignPlanningTasks([
+    {id:'future-task',kind:'normal',durationMinutes:50,availableFrom:'2026-12-04',dueDate:'2026-12-08',manualDate:'2026-12-05'},
+  ],{
+    from:'2026-12-04',to:'2026-12-08',
+    now:{date:'2026-12-04',time:'08:00'},
+  });
+  assert.equal(result.placements[0].date,'2026-12-05');
+});
+
 test('reassignment never pulls a future task into an earlier free day', () => {
   const result=assignPlanningTasks([
     {id:'future-task',kind:'normal',durationMinutes:50,manualDate:'2026-12-05',homework:true,inputDate:'2026-12-02',academyDate:'2026-12-08'},
