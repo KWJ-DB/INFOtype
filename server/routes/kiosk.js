@@ -115,9 +115,16 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   await scanActions.pause(userId, state === 'away').catch(() => null);
   const awayMs = state === 'seated' && last?.kind === 'away' ? Math.max(0, at.getTime() - new Date(last.at).getTime()) : null;
   const away = awayMs == null ? null : Math.round(awayMs / 60_000);
+  // A return that rounds to 0 minutes is invalid: keep the state transition, but explicitly mark both log entries as an error.
+  const zeroMinuteReturn = awayMs != null && away === 0;
+  if (zeroMinuteReturn && last) {
+    await exec(`UPDATE kiosk_seat SET reason='오류 · 0분 복귀' WHERE id=$1 AND reason=''`, [last.id]);
+    await exec(`UPDATE kiosk_seat SET reason='오류 · 0분 복귀' WHERE id=$1`, [id]);
+  }
   void notify(userId, 'parents', state === 'seated'
-    ? { title: '자리 착석', body: away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
+    ? { title: zeroMinuteReturn ? '복귀 오류' : '자리 착석', body: zeroMinuteReturn ? `${hm(at)} · 0분 복귀 오류` : away != null ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }
     : { title: '자리 비움', body: hm(at), tag: 'seat' }).catch(() => undefined);
+  if (zeroMinuteReturn) return { ok: true, away, awayId: null, error: 'zero_minute_return' };
   // PRIORITY 1: a Green Lamp exit overrides every kiosk absence category.
   if (awayMs != null && last) {
     const t = new Date(last.at).getTime();
