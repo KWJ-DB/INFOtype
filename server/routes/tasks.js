@@ -245,7 +245,7 @@ router.patch('/:id', async (req, res) => {
           completed_at=CASE WHEN $3 THEN COALESCE(completed_at,now()) WHEN status='completed' THEN NULL ELSE completed_at END,
           updated_at=now()
       WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, patch.completed]);
-    return res.json(updated);
+    return res.json({ ...updated, completed: updated.status === 'completed' });
   }
   await checkLinks(req.session.userId, { ...before, ...patch });
   if (patch.after_ids) { patch.after_ids = [...new Set(patch.after_ids)]; await checkOrder(req.session.userId, req.params.id, patch.after_ids); }
