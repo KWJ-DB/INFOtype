@@ -511,7 +511,7 @@ async function syncLegacyTaskToV2(client, userId, taskId, sourceTaskId = taskId)
     SELECT t.id,t.user_id,t.title,COALESCE(t.description,''),
       CASE WHEN $1=$3 THEN COALESCE(src.status,'todo') ELSE 'todo' END,
       CASE WHEN t.priority IN ('high','normal','low') THEN t.priority ELSE 'normal' END,
-      t.due_date,NULLIF(t.start_time,'')::time,COALESCE(t.duration_minutes,30),
+      t.due_date,NULLIF(t.start_time::text,'')::time,COALESCE(t.duration_minutes,30),
       ((COALESCE(t.deadline,t.due_date)+time '23:59') AT TIME ZONE 'Asia/Seoul'),
       COALESCE(t.fixed,false),COALESCE(t.all_day,false),'legacy',$3,
       COALESCE(src.sort_order,0),NULL,COALESCE(src.created_at,t.created_at),now(),
