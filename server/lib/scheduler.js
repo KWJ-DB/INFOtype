@@ -86,7 +86,14 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   for (const t of sorted) visit(t, new Set());
   // 매일 고정 (단어 last, 매3비 … before it) first, then 밀린 것, so nothing else takes their 교시
   const rk = (/** @type {any} */ t) => (t.rank != null ? t.rank : t.last ? 0 : null);
-  ordered.sort((a, b) => ((rk(a) ?? 99) - (rk(b) ?? 99)) || (Number(Boolean(b.late)) - Number(Boolean(a.late))));
+  // 오늘 마감/다가오는 마감 작업을 먼저 배치한다. 밀린 작업(late)은 오늘·미래 마감 작업을
+  // 모두 배치한 뒤에만 시도한다. rank는 같은 마감 우선순위 안에서만 적용한다.
+  ordered.sort((a, b) =>
+    Number(Boolean(a.late)) - Number(Boolean(b.late)) ||
+    a.due_date.localeCompare(b.due_date) ||
+    ((rk(a) ?? 99) - (rk(b) ?? 99)) ||
+    b.duration_minutes - a.duration_minutes
+  );
   // two homeworks of one 학원 in a row: another due the same day goes between them (when what it waits for is already before)
   for (let i = 1; i < ordered.length; i++) {
     const g = ordered[i].group;
