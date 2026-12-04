@@ -86,8 +86,7 @@ function TodayList() {
             return (
               <li key={`${b.kind}-${b.id}`} className={`sa-item is-${b.kind}${live ? ' is-now' : ''}${past ? ' is-past' : ''}${b.completed ? ' is-done' : ''}`}>
                 <span className="sa-time num">{hm(b.start!)}<small>{hm(b.end!)}</small></span>
-                <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title}</span>
-                {missed && <small className="sa-task-missed">미완료</small>}
+                <span className="sa-title">{b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}{b.title.replace(/\\s*\\(남은\\s*\\d+분\\)/g, '')}</span>
                 {b.kind === 'task' && (
                   <span className={`sa-check${b.completed ? ' is-on' : missed ? ' is-miss' : ''}`} role="img" aria-label={b.completed ? '완료' : missed ? '미완료' : undefined}>{!b.completed && missed ? <X size={18} strokeWidth={3} /> : b.completed ? <Check size={18} strokeWidth={3} /> : null}</span>
                 )}
