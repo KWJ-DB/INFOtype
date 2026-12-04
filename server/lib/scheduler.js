@@ -221,28 +221,15 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       if (!got.length && rk(task) != null) {
         // 매일 고정 (단어 …) is never cut into pieces or left with a rest: the latest gap that day, as long as it is
         for (const d of [...list].reverse()) {
-          const t = take(d, need, Math.min(need, minPart), floor(d), task.group ?? null, true, rk(task));
+          const t = take(d, need, need, floor(d), task.group ?? null, true, rk(task));
           if (t) { got.push({ date: d, ...t }); break; }
         }
         return got.length > 0;
       }
-      if (!got.length) {
-        // No single gap is long enough: fill the earliest gaps before the deadline, in pieces of at least `minPart`.
-        let left = need;
-        for (const d of list) {
-          while (left > 0) {
-            const t = take(d, left, Math.min(left, minPart), floor(d), task.group ?? null);
-            if (!t) break;
-            got.push({ date: d, ...t });
-            left -= t.len;
-          }
-          if (left <= 0) break;
-        }
-        if (left > 0) {
-          if (!got.length) return false;
-          remaining[task.id] = left;
-        }
-      }
+      // A task is indivisible: if no single continuous free interval can fit its full
+      // duration before the deadline, leave the entire task unassigned. Never create
+      // numbered pieces or a separate "remaining N minutes" task.
+      if (!got.length) return false;
       return true;
     };
     let ok;
