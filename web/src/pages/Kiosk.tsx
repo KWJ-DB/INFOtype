@@ -555,23 +555,26 @@ export default function Kiosk() {
       let shutAt = 0, nods: number[] = [], askedSleepy = 0, yawnAt = 0;
       // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
       // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
-      const mc = document.createElement('canvas'); mc.width = 32; mc.height = 24;
+      // The iPad is often diagonal and the student reads with the head lowered or looks above the screen.
+      // Use a wider desk area and a more sensitive local-motion cue; identity is still required before this can
+      // extend an existing verified sitting, so a passer-by cannot claim the seat.
+      const mc = document.createElement('canvas'); mc.width = 40; mc.height = 30;
       const mctx = mc.getContext('2d', { willReadFrequently: true });
       let prevPx: Uint8ClampedArray | null = null;
       let movedAt = 0;
       const moving = () => {
         if (!mctx || video.readyState < 2) return false;
         const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
-        mctx.drawImage(video, vw * 0.15, vh * 0.2, vw * 0.7, vh * 0.8, 0, 0, 32, 24);
-        const px = mctx.getImageData(0, 0, 32, 24).data;
+        mctx.drawImage(video, vw * 0.05, vh * 0.08, vw * 0.9, vh * 0.9, 0, 0, 40, 30);
+        const px = mctx.getImageData(0, 0, 40, 30).data;
         let changed = 0;
-        if (prevPx) for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] + px[i + 1] + px[i + 2] - prevPx[i] - prevPx[i + 1] - prevPx[i + 2]) / 3 > 18) changed++;
+        if (prevPx) for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] + px[i + 1] + px[i + 2] - prevPx[i] - prevPx[i + 1] - prevPx[i + 2]) / 3 > 12) changed++;
         const was = prevPx;
         prevPx = new Uint8ClampedArray(px);
         if (!was) return false;
-        // a few spots changed clearly (a hand, a head, a page): someone is there; the whole picture changing at once is
-        // the light, not a person
-        return changed >= 6 && changed < 32 * 24 * 0.6;
+        // Small movements such as writing, turning a page, or changing a lowered-head posture count.
+        // Broad, near-total brightness changes are ignored.
+        return changed >= 3 && changed < 40 * 30 * 0.55;
       };
       const tick = async () => {
         if (stop) return;
@@ -611,11 +614,11 @@ export default function Kiosk() {
         }
         // A detected face is not proof of identity. Only a repeated descriptor match may renew the student's presence.
         if (seen) anyAt = Date.now();
-        // No face can simply mean the student is bent over the book. Local desk movement (writing, turning pages,
-        // shifting posture) is a presence signal for two minutes; this bridges sparse movement without treating a
-        // motionless empty chair as occupied. A different face immediately cancels this grace period.
+        // No face can simply mean the student is bent over the book or outside the diagonal camera angle.
+        // Sensitive local desk movement extends a previously verified sitting for up to five minutes; identity
+        // matching remains mandatory and a different face immediately cancels this grace period.
         if (moving()) movedAt = Date.now();
-        if (!seen && me && Date.now() - movedAt < 120_000 && Date.now() - anyAt < 15 * 60_000 && Date.now() - sure < 15 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
+        if (!seen && me && Date.now() - movedAt < 5 * 60_000 && Date.now() - anyAt < 15 * 60_000 && Date.now() - sure < 15 * 60_000 && Date.now() - notMe > 60_000) { me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me); }
         if (seen) {
           // Without enrolled account descriptors, nobody can be identified as the student.
           if (!kept.length) {
