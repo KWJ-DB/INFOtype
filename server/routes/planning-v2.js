@@ -443,7 +443,7 @@ async function createAssignmentPlan(uid,input){
                t.start_time::text AS start_time,t.fixed_time,t.all_day,
                 CASE WHEN EXISTS (SELECT 1 FROM task_checks tc WHERE tc.task_id=legacy_task.id AND tc.result='moved')
                   THEN legacy_task.due_date::text
-                  ELSE COALESCE((t.deadline AT TIME ZONE 'Asia/Seoul')::date::text,legacy_task.deadline::date::text,legacy_task.due_date::text) END AS task_due_date,
+                  ELSE COALESCE((t.deadline AT TIME ZONE 'Asia/Seoul')::date::text,(legacy_task.deadline AT TIME ZONE 'Asia/Seoul')::date::text,legacy_task.due_date::text) END AS task_due_date,
                h.assigned_on::text AS input_date,h.due_on::text AS homework_due_date,
                COALESCE(NULLIF(h.subject,''),NULLIF(a.subject,''),'') AS subject,
                a.deadline::date::text AS exam_deadline,
