@@ -120,18 +120,22 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     if (out) {
       await exec(`UPDATE kiosk_seat SET kind='left', reason='그린램프 퇴실', detail='' WHERE id=$1 AND user_id=$2`, [last.id, userId]);
       seatChanged(userId);
-      // 자동 그린램프 퇴실은 기록만 남긴다. 보호자 알림은 키오스크에서 사유를 직접 확정한 경우에만 보낸다.
+      await notify(userId, 'parents', { title: '독서실 퇴실', body: `${hm(at)} · 그린램프 퇴실`, tag: `seat-green-exit-${id}` }).catch(() => undefined);
       return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true, kind: 'left' };
     }
   }
-  // A momentary face-detection dropout is not a real absence. Remove the transient away marker
-  // and never ask for a reason or notify parents about a zero-minute return.
-  if (awayMs != null && awayMs < 60_000 && last) {
+  // A momentary face-detection dropout shorter than 30 seconds is not a real absence.
+  // Remove the transient away marker and do not notify parents about this brief interruption.
+  if (awayMs != null && awayMs < 30_000 && last) {
     await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
     return { ok: true, away: null, awayId: null, transient: true };
   }
-  // 착석/자리비움 자동 판정이나 1분 미만 감지 이벤트는 보호자에게 알리지 않는다.
-  // 보호자 알림은 아래 /kiosk/seat/reason 에서 사유가 실제 저장된 뒤에만 발송한다.
+  // 30초 미만의 순간 감지만 제외하고, 실제 착석·자리비움 상태 변경은 보호자에게 알린다.
+  await notify(userId, 'parents', {
+    title: state === 'seated' ? '자리 착석' : '자리 비움',
+    body: hm(at),
+    tag: `seat-${state}-${id}`,
+  }).catch(() => undefined);
   // 15 minutes or less: keep the category as 자리비움, but still ask and save the student's reason.
   if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
     return { ok: true, away, awayId: last.id, shortAbsence: true };
