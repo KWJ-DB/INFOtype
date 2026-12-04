@@ -116,7 +116,7 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
   // face-dropout debounce so it can never become 자리비움/외출 or trigger a reason prompt.
   if (awayMs != null && last && last.reason !== '그린램프 퇴실') {
     const t = new Date(last.at).getTime();
-    const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at BETWEEN $2 AND $3 LIMIT 1`, [userId, new Date(t - 2 * 60_000), new Date(t + 5 * 60_000)]).catch(() => null);
+    const out = await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND left_at <= now() LIMIT 1`, [userId, new Date(t - 2 * 60_000)]).catch(() => null);
     if (out) {
       // Persist only a valid away row with a 퇴실 marker. The cafe visit supplies
       // the explicit left event in seatLog/currentSeat; remove this false seated re-entry.
