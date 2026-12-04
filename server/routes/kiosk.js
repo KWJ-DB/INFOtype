@@ -5,7 +5,7 @@
  */
 import { seatChanged, seatVer, seatWait } from '../lib/seatBus.js';
 import { Router } from 'express';
-import { exec, many, one } from '../db/pool.js';
+import { exec, many, one, withAdvisoryLock } from '../db/pool.js';
 import { parse, z, zText } from '../lib/validate.js';
 import { badRequest } from '../lib/errors.js';
 import { recordStudySession } from './study.js';
@@ -92,7 +92,7 @@ export function isAutomaticBreak(/** @type {number} */ durationMs, /** @type {Da
   return inBreak(awayAt, backAt);
 }
 
-export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
+async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
   if (quietHours()) return { ok: true, ignored: true, away: null, awayId: null };
   const last = await one(`SELECT id, kind, at FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]);
   // the same as the last kiosk record, unless the student left the 독서실 (그린램프 퇴실) after it: sitting down again is new
@@ -131,7 +131,6 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   // and never ask for a reason or notify parents about a zero-minute return.
   if (awayMs != null && awayMs < 60_000 && last) {
     await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
-    void notify(userId, 'parents', { title: '자리 착석', body: hm(at), tag: 'seat' }).catch(() => undefined);
     return { ok: true, away: null, awayId: null, transient: true };
   }
   void notify(userId, 'parents', state === 'seated'
@@ -150,6 +149,11 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   }
   return { ok: true, away, awayId: away != null ? last?.id ?? null : null };
 }
+/** Serialize face-state transitions per student across all API instances. */
+export async function recordSeat(/** @type {string} */ userId, /** @type {'seated' | 'away'} */ state, test = false) {
+  return withAdvisoryLock(`kiosk-seat:${userId}`, () => recordSeatUnlocked(userId, state, test));
+}
+
 router.post('/kiosk/seat', async (req, res) => {
   const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
   const r = await recordSeat(req.session.userId, state);
@@ -325,7 +329,17 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   const gone = out.filter((r) => r.kind === 'left' || r.kind === 'outing' || r.kind === 'academy').map((r) => r.t);
   const kept = out.filter((r) => r.kind !== 'away' || !gone.some((g) => r.t >= g - 5 * 60_000 && r.t <= g + 2 * 60_000));
   const order = (/** @type {string} */ k) => (k === 'away' ? 0 : k === 'seated' ? 1 : 2);
-  return kept.sort((a, b) => a.t - b.t || order(a.kind) - order(b.kind)).map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));
+  const sorted = kept.sort((a, b) => a.t - b.t || order(a.kind) - order(b.kind));
+  // Older duplicate face pings may already exist: show one seated row until a real away/exit transition.
+  let lastPresence = null;
+  const deduped = sorted.filter((r) => {
+    if (r.kind === 'seated') {
+      if (lastPresence === 'seated') return false;
+      lastPresence = 'seated';
+    } else if (['away', 'outing', 'left'].includes(r.kind)) lastPresence = r.kind;
+    return true;
+  });
+  return deduped.map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));
 }
 
 /** Latest persisted seat state, including a newer Green Lamp exit that supersedes a kiosk seat record. */
