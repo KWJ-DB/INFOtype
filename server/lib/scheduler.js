@@ -57,13 +57,12 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
  * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null, last?: boolean, rank?: number | null, late?: boolean }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
- * @param {{ breakMinutes?: number, step?: number, minPart?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null, reserveDays?: Record<string, [number, number]> }} [opts]
+ * @param {{ breakMinutes?: number, step?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null, reserveDays?: Record<string, [number, number]> }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
  */
 export function autoPlace(tasks, freeByDate, opts = {}) {
   const step = opts.step ?? 5;
   const gap = opts.breakMinutes ?? 10;
-  const minPart = opts.minPart ?? 20;
   const slots = Object.fromEntries(Object.entries(freeByDate).map(([d, list]) => [d, list.map((x) => /** @type {Interval} */ ([...x]))]));
   const dates = Object.keys(slots).sort();
   const sorted = [...tasks].sort(
@@ -243,7 +242,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     if (got.length) ok = true;
     else if (task.only_on && task.move_by && !got.length) {
       // 반복 숙제 of a 학원: any day from the day after the class that gave it up to the day before the next class,
-      // whole on the day with the most free time left (so the week stays even), else in pieces from the earliest day.
+      // whole on the day with the most free time left (so the week stays even); if it does not fit, leave it unplaced.
       // 분량 나누기 (no move_by) stays on its day.
       const moveBy = /** @type {string} */ (task.move_by);
       const from = task.move_from ?? /** @type {string} */ (task.only_on);
