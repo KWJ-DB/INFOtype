@@ -303,9 +303,8 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   const out = rows.map((r) => ({ t: new Date(r.at).getTime(), kind: r.kind, reason: r.reason, detail: r.detail }));
   for (const v of visits) {
     const b = new Date(v.left_at).getTime();
-    const back = later.map((w) => new Date(w.entered_at).getTime()).find((a) => a > b + 5 * 60_000 && a - b < 2 * 3600e3);
     const quick = later.some((w) => { const a = new Date(w.entered_at).getTime(); return a > b - 60_000 && a - b <= 5 * 60_000; });
-    if (quick) continue;
+    if (quick || out.some((r) => r.kind === 'left' && Math.abs(r.t - b) <= 5 * 60_000)) continue;
     // A Green Lamp-recorded exit is an explicit 퇴실 event, not a kiosk absence.
     // Do not reclassify it by elapsed minutes or a later re-entry.
     out.push({ t: b, kind: 'left', reason: '그린램프 퇴실', detail: '' });
