@@ -907,7 +907,6 @@ export default function Kiosk() {
       </div>
 
       <div className="focus-hw num">{nowP ? `${nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{(todayStudy.data?.todayMinutes ?? 0) > 0 ? <span className="kio-count"> · 공부 {minutesWord(todayStudy.data!.todayMinutes)}</span> : null}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
-      {currentTask && missed.has(currentTask.id) && <div className="kio-missed-badge"><X size={17} strokeWidth={3} /> 미완료</div>}
       <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
