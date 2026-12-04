@@ -3851,8 +3851,8 @@ html body .focus-mode > .kio-next { order: 12; }
 .kio-pop__card { width: min(720px, 100%); display: grid; gap: 16px; justify-items: center; text-align: center; animation: kioPop 260ms cubic-bezier(.2, .9, .3, 1.15) both; }
 .kio-pop__time { padding: 5px 14px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .85); font-size: 16px; font-weight: 600; }
 .kio .kio-pop__card h2, .kio-pop__card h2 { margin: 0; color: #fff; font-size: clamp(36px, 6vw, 68px); font-weight: 800; line-height: 1.12; letter-spacing: -.03em; word-break: keep-all; overflow-wrap: anywhere; }
-.kio-pop__go { display: flex; flex-wrap: nowrap; justify-content: center; gap: 8px; width: 100%; margin-top: 14px; }
-.kio-pop__btn { flex: 1 1 0; min-width: 0; white-space: nowrap; height: 56px; padding: 0 clamp(10px, 2vw, 28px); border: 0; border-radius: 16px; background: #fff; color: #12141c; font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }
+.kio-pop__go { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px; }
+.kio-pop__btn { min-width: 150px; height: 56px; padding: 0 28px; border: 0; border-radius: 16px; background: #fff; color: #12141c; font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }
 .kio-pop__btn.is-quiet { background: rgba(255, 255, 255, .12); color: #f2f3f7; }
 @keyframes kioIn { from { opacity: 0; } }
 @keyframes kioPop { from { opacity: 0; transform: scale(.94); } }
@@ -4307,8 +4307,8 @@ html body .vb-stage small { text-wrap: balance; overflow-wrap: anywhere; }
 .kface__err { margin: 12px 0 0; text-align: center; color: var(--red, #d33); font-size: 14px; }
 .kface-row { padding: 10px 0; gap: 8px; }
 /* kiosk: away-reason choices, three answers, the setup screen */
-.kio-chips { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 8px; width: 100%; max-width: none; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; }
-.kio-chip { flex: 0 0 auto; white-space: nowrap; height: 52px; padding: 0 18px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
+.kio-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 560px; }
+.kio-chip { height: 52px; padding: 0 22px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
 .kio-chip:active { background: #fff; color: #12141c; }
 .kio-pop__go.is-three .kio-pop__btn { min-width: 0; flex: 1 1 140px; }
 .kio-pair { z-index: 1500; }
