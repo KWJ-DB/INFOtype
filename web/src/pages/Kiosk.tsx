@@ -570,11 +570,9 @@ export default function Kiosk() {
         if (Math.abs(value - publishedMeAt) >= 1500) { publishedMeAt = value; setMeAt(value); }
       };
       let shutAt = 0, nods: number[] = [], askedSleepy = 0, yawnAt = 0;
-      // 머리 숙이고 공부 (writing, reading down at the desk): the face is not seen, but the picture keeps moving a little.
-      // The middle of the picture, tiny and grey, compared with the last look; an empty seat stays still.
-      // The iPad is often diagonal and the student reads with the head lowered or looks above the screen.
-      // Use a wider desk area and a more sensitive local-motion cue; identity is still required before this can
-      // extend an existing verified sitting, so a passer-by cannot claim the seat.
+      // 머리를 숙이고 읽거나 필기할 때 얼굴이 가려져도 손·팔·상체의 움직임으로 착석을 이어간다.
+      // 화면 전체의 조명·복도 움직임은 자리 점유 신호로 쓰지 않고, 학생이 앉아 있는 하단 중앙만 본다.
+      // 이 신호는 최근 본인 얼굴이 확인된 착석을 짧게 이어주는 보조 수단이며 단독으로 착석을 만들지 않는다.
       const mc = document.createElement('canvas'); mc.width = 40; mc.height = 30;
       const mctx = mc.getContext('2d', { willReadFrequently: true });
       let prevPx: Uint8ClampedArray | null = null;
@@ -582,16 +580,16 @@ export default function Kiosk() {
       const moving = () => {
         if (!mctx || video.readyState < 2) return false;
         const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
-        mctx.drawImage(video, vw * 0.05, vh * 0.08, vw * 0.9, vh * 0.9, 0, 0, 40, 30);
+        // 하단 중앙의 책·손·팔 영역. 가장자리/복도/창문 변화는 제외한다.
+        mctx.drawImage(video, vw * 0.2, vh * 0.3, vw * 0.6, vh * 0.65, 0, 0, 40, 30);
         const px = mctx.getImageData(0, 0, 40, 30).data;
         let changed = 0;
-        if (prevPx) for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] + px[i + 1] + px[i + 2] - prevPx[i] - prevPx[i + 1] - prevPx[i + 2]) / 3 > 12) changed++;
+        if (prevPx) for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] + px[i + 1] + px[i + 2] - prevPx[i] - prevPx[i + 1] - prevPx[i + 2]) / 3 > 14) changed++;
         const was = prevPx;
         prevPx = new Uint8ClampedArray(px);
         if (!was) return false;
-        // Small movements such as writing, turning a page, or changing a lowered-head posture count.
-        // Broad, near-total brightness changes are ignored.
-        return changed >= 3 && changed < 40 * 30 * 0.55;
+        // 필기·페이지 넘김 같은 국소 움직임은 인정하되 몇 픽셀의 노이즈는 무시한다.
+        return changed >= 8 && changed < 40 * 30 * 0.32;
       };
       const tick = async () => {
         if (stop) return;
