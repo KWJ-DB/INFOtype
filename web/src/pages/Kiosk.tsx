@@ -596,13 +596,8 @@ export default function Kiosk() {
       const tick = async () => {
         if (stop) return;
         if (demo?.has('seated')) { me = Date.now(); sure = me; last = Date.now(); publishMeAt(me); setAsleep(false); window.setTimeout(() => void tick(), 1000); return; }
-        // another screen is open on the kiosk (a scan, chat, 단어, OMR, 준비물) and the student is using it: the seat
-        // stays as it is and the screen stays on (the face camera may be busy or covered meanwhile)
-        if (vocabRef.current || ((restRef.current || (holdRef.current && Date.now() - touchRef.current < 10 * 60_000)) && me && Date.now() - me < 15 * 60_000)) {
-          me = Date.now(); sure = me; last = Date.now(); publishMeAt(me); setAsleep(false);
-          window.setTimeout(() => void tick(), 1500);
-          return;
-        }
+        // 단어·휴식·화면 잠금 중에도 자리에 있는지는 계속 확인한다.
+        // 화면을 사용 중이라는 이유만으로 me를 갱신하면 자리를 떠나도 영원히 착석으로 남는다.
         // the back camera took the picture (a book scan, the OMR): the front one is opened again once it is done
         const live = (video.srcObject as MediaStream | null)?.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
         if (!live && !scanningRef.current && !omrRef.current) {
