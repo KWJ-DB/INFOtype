@@ -769,10 +769,8 @@ export async function fixOverlaps(userId, from, to, /** @type {Set<string> | nul
     const tasks = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !b.completed && ahead(b)).sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
     const others = blocks.filter((/** @type {any} */ b) => b.kind !== 'task' && b.kind !== 'lunch');
     const hit = (/** @type {any} */ t, /** @type {any} */ x) => x.id !== t.id && x.start < t.end && x.end > t.start;
-    // a new task kept at its time (시간 고정) pushes the movable ones under it out
-    if (only) for (const f of tasks.filter((/** @type {any} */ t) => isNew(t.id) && fixedIds.has(String(t.id)))) {
-      for (const x of tasks) if (!isNew(x.id) && !fixedIds.has(String(x.id)) && hit(f, x)) move.add(String(x.id));
-    }
+    // Never move a previously assigned task as a side effect of adding a new one.
+    // Existing times change only when the user explicitly requests a full replan.
     /** @type {any[]} */
     const kept = blocks.filter((/** @type {any} */ b) => b.kind === 'task' && !move.has(String(b.id)) && (b.completed || fixedIds.has(String(b.id)) || !ahead(b) || !isNew(b.id)));
     for (const t of tasks) {
