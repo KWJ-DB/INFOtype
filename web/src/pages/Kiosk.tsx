@@ -636,15 +636,13 @@ export default function Kiosk() {
         // is enough to confirm presence; do not repeatedly compare face descriptors every frame.
         if (seen) anyAt = Date.now();
         if (moving()) movedAt = Date.now();
-        if (!seen && lastFaceAt && Date.now() - lastFaceAt > 90_000) {
+        if (!seen && lastFaceAt && Date.now() - lastFaceAt > 45_000) {
           identityVerified = false;
           matchAt = 0; matchN = 0; otherN = 0;
           sure = 0;
         }
-        // Desk movement may bridge a short head-down moment, but never creates a seat by itself.
-        if (!seen && me && Date.now() - movedAt < 90_000 && Date.now() - anyAt < 3 * 60_000 && Date.now() - sure < 3 * 60_000 && Date.now() - notMe > 60_000) {
-          me = Math.max(me, Date.now() - 4000); last = Date.now(); publishMeAt(me);
-        }
+        // Desk/paper/light changes keep the display awake, but never count as proof that the student is seated.
+        // Only a verified face renews meAt; ambient motion cannot keep an empty chair marked as occupied.
         if (seen) {
           if (identityVerified && Date.now() - lastFaceAt <= 90_000) {
             // The arrival was already verified: visible face = present.
@@ -687,12 +685,11 @@ export default function Kiosk() {
     })().catch(() => undefined);
     return () => { stop = true; cleanups.forEach((f) => f()); releaseCameraIfIdle(true); };
   }, []);
-  // 자리 착석 as soon as the student's face is there; allow up to 90 seconds without a clear face
-  // because focused reading/writing often hides the face while the student remains at the desk.
-  // (a moving or hidden face, or one too far for a moment, is still them while it stays in the picture)
+  // 자리 착석 as soon as the student's face is there; tolerate only a brief 45-second face-detection gap.
+  // Ambient movement or changing light must not keep an empty seat marked as occupied.
   // the kiosk not on screen (the iPad used for something else, studying on it) is not 자리 비움: nothing changes
   // while it is hidden, and coming back gives the camera time to see the face again
-  const graceUntil = useRef(Date.now() + 45_000);
+  const graceUntil = useRef(Date.now() + 20_000);
   useEffect(() => {
     let hiddenAt = 0;
     // open again (or reloaded): the camera sees for itself
@@ -703,7 +700,7 @@ export default function Kiosk() {
       if (vocabRef.current) {
         if (document.visibilityState === 'visible') {
           void post('/api/kiosk/hold', { on: true }).catch(() => undefined);
-          graceUntil.current = Date.now() + 45_000;
+          graceUntil.current = Date.now() + 20_000;
         }
         return;
       }
@@ -720,10 +717,9 @@ export default function Kiosk() {
   useEffect(() => {
     if (document.visibilityState !== 'visible') return;
     const gap = Date.now() - meAt;
-    // Head-down reading and writing can hide the face. Require a longer no-face interval,
-    // while desk/hand motion can extend a recently verified student's seated presence.
+    // A brief face-detection gap is tolerated, but desk/ambient motion cannot extend seated status.
     // The 15-minute return rule is handled separately when they come back.
-    const away = (!meAt || gap > 90_000) && Date.now() > graceUntil.current;
+    const away = (!meAt || gap > 45_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 ? 'seated' : away ? 'away' : seat;
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
