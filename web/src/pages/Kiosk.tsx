@@ -247,7 +247,7 @@ export default function Kiosk() {
   const academyNext = blocks.filter((b) => b.kind !== 'task' && (b.category === '학원' || ((b.kind === 'change' || b.kind === 'recurring') && /밥|식사|약속/.test(b.title))) && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 180).sort((a, b) => a.start! - b.start!)[0];
   const outingIsMeal = Boolean(academyNext && academyNext.category !== '학원');
   const whereK = useQuery({ queryKey: ['kiosk-where'], queryFn: () => get<{ place: string; seat: string; home: string; zone?: string } | null>('/api/kiosk/where'), refetchInterval: 60_000, staleTime: 30_000 });
-  const homeSeat = whereK.data?.home || 'C.S05';
+  const homeSeat = whereK.data?.home || '';
   // when to go out and when the way begins, from the server (the same as the notices): the latest break before the way
   const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>(`/api/kiosk/outings?date=${date}`), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
   const outPlan = academyNext ? (outings.data ?? []).find((o) => o.id === academyNext.id && o.start === academyNext.start) ?? null : null;
@@ -991,7 +991,7 @@ export default function Kiosk() {
       </div>
 
       <div className="gl-status" aria-label="날씨와 소음">
-        {whereK.data && (
+        {whereK.data && (homeSeat || whereK.data.seat) && (
           <span className="gl-status__item is-seat"><Armchair size={18} aria-hidden /><b className="num">{whereK.data.place === 'other' || whereK.data.place === 'square' ? whereK.data.seat : homeSeat}</b>{whereK.data.place === 'square' ? <em>스퀘어</em> : whereK.data.place === 'other' ? <em>다른 자리</em> : null}</span>
         )}
         {weather.data && (() => {

@@ -339,8 +339,6 @@ export function seatInfo(/** @type {string} */ raw) {
   if (m) return { label: `G${p2(m[1])}`, zone: 'square', room: '그린스퀘어', kind: '자유석' };
   return t ? { label: t, zone: 'other', room: '', kind: '' } : null;
 }
-/** the student's own seat: 클래스룸1 싱글석 C.S05 unless 그린램프 shows another while the kiosk sees them */
-export const HOME_SEAT = 'C.S05';
 
 export async function whereNow(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
@@ -351,8 +349,11 @@ export async function whereNow(/** @type {string} */ userId) {
   const atDesk = k?.kind === 'seated';
   const inside = Boolean(fresh && seat.seat);
   // the seat the kiosk is at: learnt from where 그린램프 has the student while the kiosk sees them
-  let home = seatInfo(saved?.homeSeat || HOME_SEAT)?.label ?? HOME_SEAT;
-  if (atDesk && inside && !/^G/i.test(seat.seat) && seatInfo(seat.seat)?.label !== home) {
+  // each student's own seat: set in 설정 (그린램프 · 내 자리), else learnt from where 그린램프 has them while the kiosk sees them
+  const { getUser, userSettings } = await import('./accounts.js');
+  const set = String(userSettings(await getUser(userId).catch(() => null))?.greenlampSeat ?? '').trim();
+  let home = seatInfo(set || saved?.homeSeat || '')?.label ?? '';
+  if (!set && atDesk && inside && !/^G/i.test(seat.seat) && seatInfo(seat.seat)?.label !== home) {
     home = seatInfo(seat.seat)?.label ?? seat.seat;
     await saveIntegration(userId, 'greenlamp', { ...saved, homeSeat: home }).catch(() => undefined);
   }
@@ -365,7 +366,8 @@ export async function whereNow(/** @type {string} */ userId) {
   else if (inside && home && seatInfo(seat.seat)?.label !== home) place = 'other';
   else if (inside) place = 'lounge';
   const info = inside ? seatInfo(seat.seat) : null;
-  return { place, room: inside ? (info?.room || seat.room) : '', seat: inside ? (info?.label ?? seat.seat) : '', kind: info?.kind ?? '', zone: info?.zone ?? '', home, since: seat?.at ?? null, kiosk: k?.kind ?? null };
+  const homeInfo = home ? seatInfo(home) : null;
+  return { place, room: inside ? (info?.room || seat.room) : '', seat: inside ? (info?.label ?? seat.seat) : '', kind: info?.kind ?? '', zone: info?.zone ?? '', home, homeZone: homeInfo?.zone ?? '', homeRoom: homeInfo?.room ?? '', homeKind: homeInfo?.kind ?? '', since: seat?.at ?? null, kiosk: k?.kind ?? null };
 }
 
 export async function greenlampUsers() {

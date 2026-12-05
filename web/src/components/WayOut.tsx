@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { SeatMap } from './SeatMap';
+import { SeatMap, hasSeatChart } from './SeatMap';
 import { FloorMap, type Zone } from './FloorMap';
 
 /**
@@ -8,9 +8,11 @@ import { FloorMap, type Zone } from './FloorMap';
  * is and a tap goes to that step.
  */
 export function WayOut({ seat, to, toLabel, outside }: { seat: string; to: Zone; toLabel: string; outside?: ReactNode }) {
+  // where the student sits decides where the walk starts: 클래스룸1 (with its seat chart), 클래스룸2, 스퀘어
+  const from: Zone = /^G/i.test(seat) ? 'square' : /^C\d/i.test(seat) ? 'cell' : 'desk';
   const steps = [
-    { key: 'room', name: '클래스룸1', node: <SeatMap mine={seat} way="out" landscape tilt /> },
-    { key: 'floor', name: '그린램프', node: <FloorMap to={to} label={toLabel} seat={seat} /> },
+    ...(hasSeatChart(seat) ? [{ key: 'room', name: '클래스룸1', node: <SeatMap mine={seat} way="out" landscape tilt /> }] : []),
+    { key: 'floor', name: '그린램프', node: <FloorMap from={from} to={to} label={toLabel} seat={seat || undefined} /> },
     ...(outside ? [{ key: 'out', name: '밖', node: outside }] : []),
   ];
   const [i, setI] = useState(0);

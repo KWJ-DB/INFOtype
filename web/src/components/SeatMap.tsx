@@ -28,7 +28,10 @@ function walkTo(c: Cell): [number, number][] {
   return [[ENTRY[0], ENTRY[1]], [AISLE_X, ENTRY[1]], [AISLE_X, ay], [cx, ay], [cx, down ? c.y + CH - 24 : c.y + 24]];
 }
 
-export function SeatMap({ mine = 'C.S05', lit, way = 'none', landscape = false, tilt = false }: { mine?: string; lit?: string; way?: 'in' | 'out' | 'none'; landscape?: boolean; tilt?: boolean }) {
+/** 클래스룸1 싱글석 (C.S00) only: other rooms have no chart here */
+export const hasSeatChart = (seat?: string | null) => /^C\.?S\.?\s*\d+/i.test(String(seat ?? '').trim());
+
+export function SeatMap({ mine, lit, way = 'none', landscape = false, tilt = false }: { mine: string; lit?: string; way?: 'in' | 'out' | 'none'; landscape?: boolean; tilt?: boolean }) {
   const n = Number(/(\d+)/.exec(mine)?.[1] ?? 5);
   const me = CELLS.find((c) => c.n === n) ?? CELLS.find((c) => c.n === 5)!;
   const litN = lit ? Number(/C\.?S\.?(\d+)/i.exec(lit)?.[1] ?? 0) : 0;
