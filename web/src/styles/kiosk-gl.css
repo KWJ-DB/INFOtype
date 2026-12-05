@@ -169,14 +169,67 @@ html body .kio-pop .kio-pick__list > li.kio-supply-head { background: none !impo
 /* 버튼은 한 줄, 가운데 정렬 */
 html body .kio-pop .kio-pop__go { display: flex !important; flex-wrap: nowrap !important; justify-content: center !important; gap: 12px; width: 100%; }
 html body .kio-pop .kio-pop__go .kio-pop__btn { flex: 0 1 220px; min-width: 0; }
-html body .kio-pop__card, html body .kio-pick__card { justify-items: center; text-align: center; }
 /* 별점 */
 html body .focus-ask__dots i.on { background: var(--gl-green) !important; box-shadow: 0 0 8px rgba(25, 184, 106, .6); }
-/* 아침: 왼쪽 요약도 가운데 */
-.gl-brief__side { justify-items: center; text-align: center; }
-.gl-brief__stats { width: 100%; }
 
 /* 사이트 전체 메인 색 */
 :root, html:root { --blue: #12a05c !important; --blue-2: #2fbf78 !important; --blue-soft: #e3f6ec !important; --accent: #12a05c !important; --accent-soft: #e3f6ec !important; --accent-ink: #0d7d47 !important; --primary: #12a05c !important; --primary-ink: #ffffff !important; --focus: #12a05c !important; --nav-on: #12a05c !important; --ok-green: #12a05c !important; --tonal: #e3f6ec !important; --on-tonal: #0d7d47 !important; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --blue: #2fcf82 !important; --blue-2: #5ddc9d !important; --blue-soft: #133325 !important; --accent: #2fcf82 !important; --accent-soft: #133325 !important; --accent-ink: #7fe3ad !important; --primary: #2fcf82 !important; --primary-ink: #04150c !important; --focus: #2fcf82 !important; --nav-on: #1f9d60 !important; --tonal: #133325 !important; --on-tonal: #7fe3ad !important; } }
 :root[data-theme='dark'] { --blue: #2fcf82 !important; --blue-2: #5ddc9d !important; --blue-soft: #133325 !important; --accent: #2fcf82 !important; --accent-soft: #133325 !important; --accent-ink: #7fe3ad !important; --primary: #2fcf82 !important; --primary-ink: #04150c !important; --focus: #2fcf82 !important; --nav-on: #1f9d60 !important; --tonal: #133325 !important; --on-tonal: #7fe3ad !important; }
+
+/* ================= 3D ================= */
+/* popups stand in a dark room with a lit floor grid running away from the viewer */
+html body .kio-pop { overflow: hidden; }
+html body .kio-pop::before {
+  content: ''; position: absolute; left: -50%; right: -50%; bottom: -10%; height: 70%; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(rgba(25, 184, 106, .22) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(90deg, rgba(25, 184, 106, .22) 1px, transparent 1px) 0 0 / 80px 80px;
+  transform: perspective(600px) rotateX(68deg); transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(0deg, #000 10%, transparent 85%); mask-image: linear-gradient(0deg, #000 10%, transparent 85%);
+  animation: glGrid 6s linear infinite;
+}
+html body .kio-pop::after { content: ''; position: absolute; left: 50%; top: 58%; width: 70vmin; height: 70vmin; translate: -50% -50%; z-index: -1; pointer-events: none; border-radius: 50%; background: radial-gradient(circle, rgba(25, 184, 106, .16), transparent 65%); filter: blur(10px); }
+@keyframes glGrid { to { background-position: 0 80px, 0 0; } }
+
+/* the clock stands out of the screen: extruded digits, each minute flips in */
+html body .focus-mode.kio .focus-clock {
+  text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #b9c2bd, 0 3px 0 #a3ada8, 0 4px 0 #8d9893, 0 5px 0 #77837e, 0 6px 0 #616e69,
+    0 14px 24px rgba(0, 0, 0, .6), 0 0 80px rgba(25, 184, 106, .35);
+}
+html body .focus-mode.kio .kio-flip { display: inline-block; animation: glFlip 620ms var(--gl-spring) both; transform-origin: 50% 60%; backface-visibility: hidden; }
+@keyframes glFlip { from { transform: perspective(900px) rotateX(-80deg) translateZ(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* buttons with a body: an edge under them that sinks when pressed */
+html body .focus-mode.kio .kio-done, html body .kio-pop .kio-pop__btn {
+  transform: translateY(0); transition: transform 120ms ease, box-shadow 120ms ease !important;
+}
+html body .focus-mode.kio .kio-done.is-primary, html body .kio-pop .kio-pop__btn:not(.is-quiet) {
+  box-shadow: 0 6px 0 #0b6b3d, 0 16px 30px -10px rgba(25, 184, 106, .75) !important;
+}
+html body .focus-mode.kio .kio-done:not(.is-primary), html body .kio-pop .kio-pop__btn.is-quiet {
+  box-shadow: 0 6px 0 rgba(255, 255, 255, .06), 0 14px 26px -12px rgba(0, 0, 0, .8) !important;
+}
+html body .focus-mode.kio .kio-done:active, html body .kio-pop .kio-pop__btn:active { transform: translateY(5px) !important; }
+html body .focus-mode.kio .kio-done.is-primary:active, html body .kio-pop .kio-pop__btn:not(.is-quiet):active { box-shadow: 0 1px 0 #0b6b3d, 0 6px 14px -8px rgba(25, 184, 106, .7) !important; }
+
+/* the list of what comes next leans back into the room */
+html body .focus-mode.kio .kio-next { transform: perspective(900px) rotateX(14deg); transform-origin: 50% 0; box-shadow: 0 30px 50px -30px rgba(25, 184, 106, .35); }
+
+/* morning: the big number is extruded, the timeline cards are slabs that fan in */
+.gl-brief__big { text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #b2bcb7, 0 3px 0 #95a19b, 0 4px 0 #78857f, 0 5px 0 #5b6963, 0 12px 20px rgba(0, 0, 0, .6), 0 0 50px rgba(25, 184, 106, .35); }
+.gl-brief__main { perspective: 1200px; }
+.gl-line li { transform-style: preserve-3d; box-shadow: 0 4px 0 rgba(255, 255, 255, .04), 0 12px 24px -14px rgba(0, 0, 0, .9); animation-name: glSlab; }
+@keyframes glSlab { from { opacity: 0; transform: rotateX(-40deg) translateY(20px) translateZ(-60px); } to { opacity: 1; transform: none; } }
+.gl-brief__stats div { transform: perspective(600px) rotateX(10deg); box-shadow: 0 6px 0 rgba(255, 255, 255, .04), 0 16px 26px -16px rgba(0, 0, 0, .9); }
+
+/* reason chips are little keys too */
+html body .kio-pop .kio-chip { box-shadow: 0 4px 0 rgba(255, 255, 255, .06); transition: transform 100ms ease, box-shadow 100ms ease; }
+html body .kio-pop .kio-chip:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(255, 255, 255, .06); }
+
+/* the 3D room behind the clock reads stronger on the iPad's big screen */
+@media (min-width: 900px) { .kio-scene { opacity: 1; } .kio-scene.is-dim { opacity: .45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html body .kio-pop::before, html body .focus-mode.kio .kio-flip, .gl-line li { animation: none !important; }
+}

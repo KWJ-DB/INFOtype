@@ -971,7 +971,7 @@ export default function Kiosk() {
           <div className="kio-now num" aria-label={`지금 ${h}시 ${m}분`}>{h}:{m}</div>
         </>
       ) : (
-        <div key="clock" className="focus-clock num kio-swap" aria-label={`${h}시 ${m}분`}>{h}<span className="kio-colon">:</span>{m}</div>
+        <div key="clock" className="focus-clock num kio-swap" aria-label={`${h}시 ${m}분`}><span key={`h${h}`} className="kio-flip">{h}</span><span className="kio-colon">:</span><span key={`m${m}`} className="kio-flip">{m}</span></div>
       )}
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
       {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
