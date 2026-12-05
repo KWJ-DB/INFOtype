@@ -152,3 +152,16 @@ html[data-app] .rb__f.is-n, html[data-app] .rb__f.is-w { background: #c6cec9; }
 html[data-app] .rb.is-to .rb__f.is-top { background: #33c08f; }
 html[data-app] .rb.is-to .rb__f.is-s, html[data-app] .rb.is-to .rb__f.is-e { background: linear-gradient(0deg, #007a52, #00aa73); }
 html[data-app] .rmap__road { stroke: rgba(18, 23, 20, .06); }
+.pv-week__nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 14px; }
+.pv-week__nums div { display: grid; gap: 2px; }
+.pv-week__nums b { font-size: 24px; font-weight: 800; color: var(--ink); }
+.pv-week__nums b small { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 2px; }
+.pv-week__nums span { font-size: 12.5px; color: var(--muted); }
+.pv-week__nums .is-x b { color: var(--app-x, #e0473c); }
+.pv-week__bar { position: relative; height: 10px; border-radius: 6px; background: var(--sunken); margin-bottom: 20px; }
+.pv-week__bar i { position: absolute; inset: 0 auto 0 0; width: calc(var(--p) * 100%); border-radius: 6px; background: var(--app-g, #00aa73); transform-origin: left; animation: appBar 1s 200ms var(--app-spring, ease) both; }
+.pv-week__bar em { position: absolute; top: 14px; left: calc(var(--a) * 100%); transform: translateX(-50%); font-style: normal; font-size: 11.5px; color: var(--muted); }
+.pv-week__bar em.is-max { left: auto; right: 0; transform: none; }
+.pv-week__bar::after { content: ''; position: absolute; top: -3px; bottom: -3px; left: calc(var(--a) * 100%); width: 2px; background: var(--ink-2); border-radius: 1px; }
+.pv-week { padding: 18px 20px 8px; }
+.pv-week__nums div > small { font-size: 12px; color: var(--app-x, #e0473c); }

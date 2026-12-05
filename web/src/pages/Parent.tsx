@@ -232,6 +232,7 @@ export default function Parent({ token }: { token: string }) {
             <div><b><Dur m={day.studied + liveMinutes} /></b><span>공부</span></div>
           </section>
         )}
+        {day.date === v.today && <WeekCard days={v.days.filter((d) => d.date <= v.today)} />}
         <TaskList day={day} today={v.today} />
         {day.managed.length > 0 && (
           <section className="pv-card">
@@ -564,3 +565,25 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
   );
 }
 
+
+/** 최근 7일, the way 그린램프's weekly report reads: 출석 일수, 공부 시간 against 31~40시간, 빠진 관리 교시. */
+function WeekCard({ days }: { days: { visits: unknown[]; studied: number; managed: { status: string; reason?: string }[] }[] }) {
+  const attend = days.filter((d) => d.visits.length > 0 || d.studied > 0).length;
+  const minutes = days.reduce((a, d) => a + d.studied, 0);
+  const missed = days.flatMap((d) => d.managed.filter((p) => p.status === 'missed'));
+  const noReason = missed.filter((p) => !p.reason).length;
+  const h = minutes / 60;
+  return (
+    <section className="pv-card pv-week">
+      <h2><CalendarDays /> 최근 7일</h2>
+      <div className="pv-week__nums">
+        <div><b className="num">{attend}</b><span>출석일</span></div>
+        <div><b className="num">{Math.floor(h)}<small>시간</small>{minutes % 60 ? <>{minutes % 60}<small>분</small></> : null}</b><span>공부</span></div>
+        <div className={noReason ? 'is-x' : ''}><b className="num">{missed.length}</b><span>빠진 교시</span>{noReason > 0 && <small className="num">사유 없음 {noReason}</small>}</div>
+      </div>
+      <div className="pv-week__bar" style={{ ['--p' as string]: Math.min(1, h / 40), ['--a' as string]: 31 / 40 }}>
+        <i /><em className="num">31</em><em className="num is-max">40시간</em>
+      </div>
+    </section>
+  );
+}

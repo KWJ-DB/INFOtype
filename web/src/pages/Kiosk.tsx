@@ -322,7 +322,7 @@ export default function Kiosk() {
   // how much was studied today, always in sight
   const weather = useQuery({ queryKey: ['kiosk-weather'], queryFn: () => get<{ temp: number; code: number; rain: number } | null>('/api/kiosk/weather'), refetchInterval: 15 * 60_000, staleTime: 10 * 60_000 });
   const noise = useNoise(paired);
-  const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
+  const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number; weekMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
   // OMR 채점 for a book with an answer key (the sheet photographed with the back camera)
   const [omrOpen, setOmrOpen] = useState(false);
   useEffect(() => {
@@ -1009,11 +1009,13 @@ export default function Kiosk() {
         const book = active.data;
         if (book?.pages_total) chips.push({ k: book.progress_unit === 'round' ? '회차' : '진도', v: `${book.pages_done ?? 0}/${book.pages_total}${book.progress_unit === 'round' ? '회' : '쪽'}`, p: (book.pages_done ?? 0) / book.pages_total });
         if (nowP) chips.push({ k: `${nowP.no ?? nowP.n}교시 끝`, v: `${nowP.e - (nowMin % 1440)}분` });
-        else if (brk) { const e = Number(brk.end.slice(0, 2)) * 60 + Number(brk.end.slice(3, 5)); chips.push({ k: '쉬는 시간', v: `${Math.max(0, e - (nowMin % 1440))}분` }); }
+        else if (brk) { const e = Number(brk.end.slice(0, 2)) * 60 + Number(brk.end.slice(3, 5)); chips.push({ k: '이동 시간', v: `${Math.max(0, e - (nowMin % 1440))}분` }); }
         const goal = Number((settings as { dailyStudyGoal?: number }).dailyStudyGoal ?? 0);
         const done = todayStudy.data?.todayMinutes ?? 0;
         if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}`, p: done / goal });
         else if (done > 0) chips.push({ k: '오늘 공부', v: minutesWord(done) });
+        const week = todayStudy.data?.weekMinutes ?? 0;
+        if (week > 0) chips.push({ k: '7일 공부', v: `${Math.floor(week / 60)}시간 / 31시간`, p: week / (31 * 60) });
         if (academyNext) chips.push({ k: `${academyNext.title} 출발`, v: `${hm(academyNext.start! - lead)}${academyWay.data?.found ? ` · ${academyWay.data.walk}분` : ''}` });
         if (!chips.length) return null;
         return (

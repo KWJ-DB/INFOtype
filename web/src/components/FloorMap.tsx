@@ -9,8 +9,8 @@ export type Zone = 'desk' | 'square' | 'lounge' | 'canteen' | 'food' | 'search' 
 // 그린램프 캠퍼스의 공간 (그린램프 사이트 '공간' 안내): 싱글석 클래스룸, 그린스퀘어(자유석), 라운지, 캔틴(음료), 푸드룸(식사),
 // 서치(검색·프린트), 리셉션, 출입구. The plan is schematic: where each is in the 만촌 floor is not published.
 const ZONES: { id: Zone; name: string; sub?: string; x: number; y: number; w: number; h: number }[] = [
-  { id: 'desk', name: '클래스룸', sub: 'C', x: 0, y: 0, w: 44, h: 54 },
-  { id: 'square', name: '그린스퀘어', sub: 'G', x: 52, y: 0, w: 48, h: 36 },
+  { id: 'desk', name: '클래스룸', sub: 'C · 싱글석', x: 0, y: 0, w: 44, h: 54 },
+  { id: 'square', name: '그린스퀘어', sub: 'G · 스퀘어·큐브', x: 52, y: 0, w: 48, h: 36 },
   { id: 'lounge', name: '라운지', x: 52, y: 42, w: 22, h: 22 },
   { id: 'canteen', name: '캔틴', x: 78, y: 42, w: 22, h: 22 },
   { id: 'food', name: '푸드룸', x: 0, y: 60, w: 20, h: 20 },
