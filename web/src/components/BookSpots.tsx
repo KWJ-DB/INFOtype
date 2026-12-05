@@ -6,7 +6,8 @@ import type { CSSProperties, ReactNode } from 'react';
  * open; anything kept elsewhere (집, 학원, 가방 …) waits on a tag beside the desk. Packed books are gone from the scene.
  */
 type Book = { name: string; location?: string; packed?: boolean };
-const SPINES = ['#00aa73', '#2f6e57', '#c9b98f', '#59c6a2', '#7d8a84', '#e0a84a'];
+const SPINES = ['#00aa73', '#3b6f5c', '#b98d4a', '#59c6a2', '#6f7c76', '#d26a4a'];
+const CREAM = '#e9e1cc', GREEN = '#22402f', DESK = '#f4f1e6';
 
 /** A solid box: six faces around its centre (w × h × d in px), positioned by x/y/z of its front-bottom-left corner. */
 function Box({ w, h, d, x = 0, y = 0, z = 0, c = '#f2f2ef', cls = '', children, style }: { w: number; h: number; d: number; x?: number; y?: number; z?: number; c?: string; cls?: string; children?: ReactNode; style?: CSSProperties }) {
@@ -38,31 +39,39 @@ export function BookSpots({ books }: { books: Book[] }) {
         <div className="bs__cam">
           {/* floor */}
           <i className="bs__floor" />
-          {/* partitions: back and two sides, white with a dark green top edge */}
-          <Box w={260} h={128} d={6} x={-130} y={0} z={-80} c="#dfe3df" cls="is-wall" />
-          <Box w={6} h={62} d={130} x={-136} y={66} z={-80} c="#cfd6d1" cls="is-wall" />
-          <Box w={6} h={62} d={130} x={130} y={66} z={-80} c="#cfd6d1" cls="is-wall" />
-          <Box w={272} h={6} d={6} x={-136} y={128} z={-80} c="#2f6e57" />
-          {/* shelf over the desk, its books */}
-          <Box w={250} h={5} d={36} x={-125} y={96} z={-74} c="#f6f5f1" />
-          <div className="bs__row" style={{ transform: 'translate3d(-115px, -101px, -56px)' }}>
-            {desk.map((b, i) => <i key={b.name} className="bs__spine" style={{ ['--c' as string]: SPINES[i % SPINES.length], ['--h' as string]: `${26 + ((i * 7) % 10)}px`, ['--i' as string]: i }} />)}
+          {/* 만촌 클래스룸 개인석: cream panels edged in dark green, tall sides to the floor, a dark green shelf on top of the
+              back panel with a light under it, a pale desk, and the tall locker with its keypad standing at the end */}
+          <Box w={240} h={130} d={6} x={-120} y={0} z={-90} c={CREAM} />
+          <Box w={6} h={130} d={130} x={-126} y={0} z={-90} c={CREAM} />
+          <Box w={6} h={130} d={130} x={120} y={0} z={-90} c={CREAM} />
+          {/* green edges on the front of the side panels and along their tops */}
+          <Box w={7} h={130} d={4} x={-126.5} y={0} z={38} c={GREEN} />
+          <Box w={7} h={130} d={4} x={119.5} y={0} z={38} c={GREEN} />
+          <Box w={7} h={4} d={130} x={-126.5} y={130} z={-90} c={GREEN} />
+          <Box w={7} h={4} d={130} x={119.5} y={130} z={-90} c={GREEN} />
+          {/* the dark green shelf over the back, the light bar under it, its books */}
+          <Box w={240} h={6} d={44} x={-120} y={124} z={-84} c={GREEN} />
+          <Box w={200} h={3} d={6} x={-100} y={119} z={-50} c="#f4f7f2" cls="is-light" />
+          <div className="bs__row" style={{ transform: 'translate3d(-104px, -130px, -66px)' }}>
+            {desk.map((b, i) => <i key={b.name} className="bs__spine" style={{ ['--c' as string]: SPINES[i % SPINES.length], ['--h' as string]: `${22 + ((i * 7) % 10)}px`, ['--i' as string]: i }} />)}
           </div>
-          {/* white desk top on a leg, and the locker built in under it on the right */}
-          <Box w={260} h={8} d={120} x={-130} y={58} z={-74} c="#fbfbf8" cls="is-desk" />
-          <Box w={8} h={58} d={110} x={-122} y={0} z={-70} c="#efeee9" />
-          <Box w={90} h={56} d={110} x={34} y={0} z={-70} c="#d9ded9" cls={`is-locker${locker.length ? ' is-open' : ''}`}>
-            <i className="bs__handle" />
+          {/* the desk, and the open shelf under it */}
+          <Box w={240} h={6} d={124} x={-120} y={70} z={-84} c={DESK} cls="is-desk" />
+          <Box w={240} h={4} d={60} x={-120} y={28} z={-84} c={CREAM} />
+          {/* the locker: a tall cabinet at the end, door with a keypad, green frame */}
+          <Box w={58} h={130} d={64} x={126} y={0} z={-26} c={CREAM} cls={`is-locker${locker.length ? ' is-open' : ''}`}>
+            <i className="bs__keypad" />
           </Box>
-          {locker.length > 0 && <Box w={80} h={46} d={2} x={39} y={5} z={-60} c="#0c0e0d" />}
+          <Box w={60} h={4} d={66} x={125} y={130} z={-27} c={GREEN} />
+          {locker.length > 0 && <Box w={50} h={120} d={2} x={130} y={5} z={-20} c="#0c0e0d" />}
           {locker.length > 0 && (
-            <div className="bs__out" style={{ transform: 'translate3d(70px, -48px, 10px)' }}>
+            <div className="bs__out" style={{ transform: 'translate3d(146px, -78px, 0px)' }}>
               {locker.map((b, i) => <i key={b.name} style={{ ['--c' as string]: SPINES[(i + 2) % SPINES.length], ['--i' as string]: i }} />)}
             </div>
           )}
           {/* elsewhere: tags on the floor beside the desk */}
           {places.map((p, i) => (
-            <div key={p} className="bs__tag" style={{ transform: `translate3d(${170 + i * 10}px, -14px, ${-40 + i * 60}px)`, ['--i' as string]: i }}>
+            <div key={p} className="bs__tag" style={{ transform: `translate3d(${-120 + i * 90}px, -14px, 110px)`, ['--i' as string]: i }}>
               <i /><span>{p}</span>
             </div>
           ))}

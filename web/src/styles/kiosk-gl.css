@@ -351,12 +351,13 @@ html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none 
 .b3__f.is-bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)); filter: brightness(.6); }
 .b3 { translate: 0 0 calc(var(--d) / 2); }
 /* the locker door swings open on its left hinge, the books slide out */
-.b3.is-locker .b3__f.is-front { transform-origin: right center; background: linear-gradient(#ffffff, #eef0ec); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
-.b3.is-locker.is-open .b3__f.is-front { animation: bsDoor 900ms 900ms var(--gl-spring) both; background: linear-gradient(var(--gl-green), #008a5d); }
-@keyframes bsDoor { from { transform: translateZ(calc(var(--d) / 2)); } to { transform: translateZ(calc(var(--d) / 2)) rotateY(100deg); } }
-.bs__handle { position: absolute; right: 10px; top: 30px; width: 4px; height: 16px; border-radius: 2px; background: #9aa39f; }
+.b3.is-locker .b3__f.is-front { transform-origin: left center; background: #ece5d2; box-shadow: inset 0 0 0 3px #22402f; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+.b3.is-locker.is-open .b3__f.is-front { animation: bsDoor 900ms 900ms var(--gl-spring) both; background: #ece5d2; }
+.b3.is-light .b3__f { background: #fbfdf9; filter: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5); }
+@keyframes bsDoor { from { transform: translateZ(calc(var(--d) / 2)); } to { transform: translateZ(calc(var(--d) / 2)) rotateY(-105deg); } }
+.bs__keypad { position: absolute; right: 9px; top: 26px; width: 9px; height: 15px; border-radius: 2px; background: #1b1f1d; box-shadow: inset 0 0 0 2px #3b423f; }
 .bs__out { position: absolute; display: flex; gap: 4px; transform-style: preserve-3d; }
-.bs__out i { display: block; width: 16px; height: 42px; background: var(--c); border-radius: 2px; box-shadow: inset -3px 0 0 rgba(0, 0, 0, .2); animation: bsOut 900ms var(--gl-spring) both; animation-delay: calc(1300ms + var(--i) * 140ms); }
+.bs__out i { display: block; width: 18px; height: 40px; background: var(--c); border-radius: 2px; box-shadow: inset -3px 0 0 rgba(0, 0, 0, .2); animation: bsOut 900ms var(--gl-spring) both; animation-delay: calc(1300ms + var(--i) * 140ms); }
 @keyframes bsOut { from { opacity: 0; transform: translateZ(-60px); } 20% { opacity: 1; } to { opacity: 1; transform: translateZ(70px) translateY(-10px); } }
 .bs__row { position: absolute; display: flex; align-items: flex-end; gap: 3px; height: 0; transform-style: preserve-3d; }
 .bs__spine { display: block; width: 12px; height: var(--h); margin-top: calc(-1 * var(--h)); background: var(--c); border-radius: 2px; box-shadow: inset -3px 0 0 rgba(0, 0, 0, .18); animation: bsDrop 620ms var(--gl-spring) both; animation-delay: calc(700ms + var(--i) * 80ms); }
