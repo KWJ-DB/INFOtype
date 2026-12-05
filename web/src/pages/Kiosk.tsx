@@ -1,9 +1,10 @@
 import { askFocus } from '../components/FocusAsk';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, Check, Eye, Maximize, MessageCircle, Minimize, Play, X } from 'lucide-react';
+import { ArrowUp, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
 import { BookSpots } from '../components/BookSpots';
 import { KioScene } from '../components/KioScene';
+import { useNoise } from '../lib/noise';
 import { FloorMap } from '../components/FloorMap';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceScore, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
@@ -318,6 +319,8 @@ export default function Kiosk() {
     }
   }
   // how much was studied today, always in sight
+  const weather = useQuery({ queryKey: ['kiosk-weather'], queryFn: () => get<{ temp: number; code: number; rain: number } | null>('/api/kiosk/weather'), refetchInterval: 15 * 60_000, staleTime: 10 * 60_000 });
+  const noise = useNoise(paired);
   const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
   // OMR 채점 for a book with an answer key (the sheet photographed with the back camera)
   const [omrOpen, setOmrOpen] = useState(false);
@@ -960,7 +963,7 @@ export default function Kiosk() {
   return (
     <div className="focus-mode kio" onPointerDown={arm}>
       <KioScene dim={studySec != null} />
-      {hello && <div key={hello.at} className={`gl-hello is-${hello.kind}`} aria-live="polite"><i className="gl-hello__ring" /><i className="gl-hello__ring is-2" /><b>{hello.kind === 'seated' ? '착석' : hello.kind === 'in' ? '입실' : '자리 비움'}</b><span className="num">{hello.text}</span></div>}
+      {hello && <div key={hello.at} className={`gl-toast is-${hello.kind}`} role="status"><i className="gl-toast__dot" /><b>{hello.kind === 'seated' ? '착석' : hello.kind === 'in' ? '입실' : '자리 비움'}</b><span className="num">{hello.text}</span></div>}
       <AppStatus update={false} />
       <div className="kio-tools">
         <button className="focus-close kio-icon kio-chat-btn" onClick={() => setChatOpen(true)} aria-label={`채팅${(unread.data?.n ?? 0) > 0 ? ` 새 메시지 ${unread.data!.n}개` : ''}`}>
@@ -973,6 +976,14 @@ export default function Kiosk() {
         {!/^\/k\//.test(window.location.pathname) && <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>}
       </div>
 
+      <div className="gl-status" aria-label="날씨와 소음">
+        {weather.data && (() => {
+          const c = weather.data.code;
+          const [Icon, word] = c === 0 ? [Sun, '맑음'] : c <= 3 ? [Cloud, '구름'] : c <= 48 ? [CloudFog, '안개'] : c <= 67 || (c >= 80 && c <= 82) ? [CloudRain, '비'] : c <= 77 || (c >= 85 && c <= 86) ? [CloudSnow, '눈'] : [CloudLightning, '뇌우'];
+          return <span className="gl-status__item"><Icon size={18} aria-hidden /><b className="num">{weather.data.temp}°</b><em>{word}{weather.data.rain >= 50 && word !== '비' ? ` · 비 ${weather.data.rain}%` : ''}</em></span>;
+        })()}
+        {noise != null && <span className={`gl-status__item${noise >= 60 ? ' is-loud' : ''}`}><AudioLines size={18} aria-hidden /><b className="num">{noise}</b><em>dB</em><i className="gl-status__bar" style={{ ['--v' as string]: Math.max(0, Math.min(1, (noise - 25) / 55)) }} /></span>}
+      </div>
       <div className="focus-hw num">{nowP ? `${nowP.no ?? nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
       <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (

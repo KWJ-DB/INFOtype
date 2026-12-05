@@ -1,6 +1,6 @@
 import { keep, kept } from '../lib/keep';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
 import { WherePill, type Where } from '../components/Where';
 import { get, post, setKioskToken } from '../lib/api';
@@ -67,6 +67,7 @@ function TodayList() {
         <span>{d.getUTCMonth() + 1}월 {d.getUTCDate()}일 {'일월화수목금토'[d.getUTCDay()]}요일</span>
       </header>
       <SeatNow />
+      <MealAdd />
       <ReasonPrompt inline />
       <TodayManaged today={date} />
       {Boolean(day.data?.unassignedTasks?.length) && <section className="panel">
@@ -130,6 +131,42 @@ function SeatNow() {
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+/** 밥 약속 (친구랑 밥 …): a time and a length; tasks sitting there move to free time. */
+function MealAdd() {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState('');
+  const [len, setLen] = useState(60);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState('');
+  const qc = useQueryClient();
+  const TIMES = ['12:00', '12:30', '17:30', '18:00', '18:30', '19:00', '19:30'];
+  const end = (t: string) => { const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + len; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  async function save() {
+    if (!at) return;
+    setBusy(true);
+    try {
+      const d = new Date(Date.now() + 9 * 3600e3 - 4 * 3600e3).toISOString().slice(0, 10);
+      await post('/api/weekly-schedule', { date: d, title: '친구랑 밥', category: '개인', start_time: at, end_time: end(at) });
+      setDone(`${at}–${end(at)}`); setOpen(false); setAt('');
+      void qc.invalidateQueries();
+    } finally { setBusy(false); }
+  }
+  return (
+    <section className="panel sa-meal">
+      <button type="button" className="sa-meal__head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <b>밥 약속</b>{done && <span className="num">{done}</span>}
+      </button>
+      {open && (
+        <div className="sa-meal__body">
+          <div className="sa-chips">{TIMES.map((t) => <button key={t} type="button" className={`sa-chip num${at === t ? ' is-on' : ''}`} onClick={() => setAt(t)}>{t}</button>)}</div>
+          <div className="sa-chips">{[30, 60, 90].map((m) => <button key={m} type="button" className={`sa-chip num${len === m ? ' is-on' : ''}`} onClick={() => setLen(m)}>{m}분</button>)}</div>
+          <button type="button" className="btn btn-primary" disabled={!at || busy} onClick={() => void save()}>{at ? `${at}–${end(at)} 넣기` : '시간 고르기'}</button>
+        </div>
       )}
     </section>
   );

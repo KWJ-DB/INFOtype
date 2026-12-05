@@ -189,6 +189,11 @@ router.post('/weekly-schedule', async (req, res) => {
     [uuid(), req.session.userId, b.date, b.title, b.category, b.start_time, b.end_time, b.location],
   );
   await (await import('../lib/routines.js')).ensureRoutineTasks(req.session.userId).catch(() => 0);
+  // a plan with a time (친구랑 밥 …): tasks that were set on top of it move to free time
+  if (b.start_time && b.end_time) {
+    const { fixOverlaps } = await import('./tasks.js');
+    await fixOverlaps(req.session.userId, b.date, b.date).catch(() => undefined);
+  }
   res.status(201).json(row);
 });
 router.patch('/weekly-schedule/:id', async (req, res) => {

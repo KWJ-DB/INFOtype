@@ -14,7 +14,6 @@ export function KioScene({ dim = false }: { dim?: boolean }) {
               <i className="kio-desk__top" />
               <i className="kio-desk__wall" />
               <i className="kio-desk__side" />
-              <i className="kio-desk__lamp" />
             </div>
           ))}
         </div>
