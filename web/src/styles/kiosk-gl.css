@@ -329,3 +329,4 @@ html body .kio-rest .kio-rest__t { font-size: min(96px, 13vmin) !important; colo
 .gl-info__chip i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: var(--gl-green);  transition: width 1s ease; }
 @media (max-width: 700px) { .gl-info { gap: 8px; } .gl-info__chip { min-width: 0; padding: 8px 10px 10px; } .gl-info__chip b { font-size: 16px; } }
 @media (max-height: 760px) and (orientation: landscape) { .gl-info__chip { padding: 6px 12px 8px; } .gl-info__chip b { font-size: 17px; } }
+html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none !important; border: 0 !important; padding: 0 !important; }

@@ -1297,12 +1297,11 @@ export default function Kiosk() {
                   <div className="kio-supply-row">
                     <button onClick={() => void packToday(it)} disabled={it.skipped || Boolean(it.packed)}>
                       <i className="kio-tick">{it.packed && !it.skipped ? <Check size={18} strokeWidth={3} /> : null}</i>
-                      <b>{it.title}</b>
+                      <b>{it.title}{it.items?.length ? <small className="kio-supply-sub">{it.items.map((book) => `${book.name}${book.location ? ` (${book.location})` : ''}`).join(' · ')}</small> : null}</b>
                       <span>{it.skipped ? '안 챙김' : it.items?.length ? `${it.items.filter((x) => x.packed).length}/${it.items.length}권` : it.packed ? '챙김' : '챙겨야 함'}</span>
                     </button>
                     <button className={`kio-skip${it.skipped ? ' is-on' : ''}`} onClick={() => void packToday(it, true)}>{it.skipped ? '챙길래요' : '안 챙겨요'}</button>
                   </div>
-                  {it.items?.length ? <div className="kio-supply-items">{it.items.map((book) => <span key={book.name} className={book.packed ? 'is-packed' : ''}>{book.packed ? '✓ ' : '○ '}{book.name}{book.location ? ` · ${book.location}` : ''}</span>)}</div> : null}
                 </li>
               ))}
             </ul>}
