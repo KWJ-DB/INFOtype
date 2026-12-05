@@ -38,7 +38,7 @@ html body .focus-mode.kio {
 .kio-desk__top { inset: 0; background: linear-gradient(135deg, #2a2c2b, #1c1e1d); border-radius: 4px; transform: translateZ(34px); box-shadow: 0 0 0 1px rgba(0, 0, 0, .06); }
 .kio-desk__wall { left: 0; top: 0; width: 100%; height: 58px; background: linear-gradient(180deg, rgba(0, 170, 115, .55), rgba(0, 170, 115, .18)); transform-origin: top; transform: translateZ(34px) rotateX(-90deg); border-radius: 3px 3px 0 0; }
 .kio-desk__side { left: 0; top: 0; width: 58px; height: var(--d); background: #161817; transform-origin: left; transform: translateZ(34px) rotateY(90deg); }
-.kio-desk__lamp { left: 70%; top: 18%; width: 14px; height: 14px; border-radius: 50%; background: var(--gl-mint); transform: translateZ(60px); box-shadow: 0 0 22px 6px rgba(89, 198, 162, .45); animation: kioLamp 6s ease-in-out infinite; animation-delay: calc((var(--r) * 6 + var(--c)) * -.37s); }
+.kio-desk__lamp { left: 70%; top: 18%; width: 14px; height: 14px; border-radius: 50%; background: var(--gl-mint); transform: translateZ(60px);  animation: kioLamp 6s ease-in-out infinite; animation-delay: calc((var(--r) * 6 + var(--c)) * -.37s); }
 .kio-scene__glow { position: absolute; inset: 0; background: radial-gradient(60% 50% at 50% 42%, rgba(0, 0, 0, .2), rgba(0, 0, 0, .82) 70%), linear-gradient(180deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .15) 40%, rgba(0, 0, 0, .9)); }
 .kio-scene { opacity: .9; transition: opacity .8s ease; }
 .kio-scene.is-dim { opacity: .35; }
@@ -46,16 +46,16 @@ html body .focus-mode.kio {
 @keyframes kioLamp { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
 /* ---------- type on the room ---------- */
-html body .focus-mode.kio .focus-clock { color: var(--gl-text); text-shadow: 0 0 60px rgba(0, 170, 115, .35), 0 6px 30px rgba(0, 0, 0, .35); letter-spacing: -.02em; }
+html body .focus-mode.kio .focus-clock { color: var(--gl-text); text-shadow: 0 6px 30px rgba(0, 0, 0, .35); letter-spacing: -.02em; }
 html body .focus-mode.kio .kio-colon { color: var(--gl-mint); }
 html body .focus-mode.kio .focus-hw { background: rgba(89, 198, 162, .12); color: var(--gl-mint); border: 1px solid rgba(89, 198, 162, .22); border-radius: 999px; padding: 8px 18px; }
 html body .focus-mode.kio .focus-hw .kio-count { color: var(--gl-soft); }
 html body .focus-mode.kio .kio-title { color: var(--gl-text); }
 html body .focus-mode.kio .focus-sub, html body .focus-mode.kio .kio-now { color: var(--gl-soft); }
 html body .focus-mode.kio .focus-bar { background: rgba(244, 247, 242, .1); border-radius: 999px; overflow: hidden; }
-html body .focus-mode.kio .focus-bar i { background: linear-gradient(90deg, var(--gl-green), var(--gl-mint)); box-shadow: 0 0 18px rgba(89, 198, 162, .5); }
+html body .focus-mode.kio .focus-bar i { background: var(--gl-green); box-shadow: 0 0 18px rgba(89, 198, 162, .5); }
 html body .focus-mode.kio .kio-done { background: rgba(244, 247, 242, .08) !important; color: var(--gl-text) !important; border: 1px solid var(--gl-line) !important; }
-html body .focus-mode.kio .kio-done.is-primary { background: var(--gl-green) !important; color: #000 !important; border-color: transparent !important; box-shadow: 0 10px 30px -8px rgba(0, 170, 115, .7) !important; }
+html body .focus-mode.kio .kio-done.is-primary { background: var(--gl-green) !important; color: #000 !important; border-color: transparent !important; box-shadow: none !important; }
 html body .focus-mode.kio .kio-next { background: rgba(0, 0, 0, .55); border: 1px solid var(--gl-line); border-radius: 18px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 html body .focus-mode.kio .kio-next li span { color: var(--gl-mint); }
 html body .focus-mode.kio .kio-next small { color: var(--gl-soft); }
@@ -87,7 +87,7 @@ html body .kio-pop__card > :nth-child(n+6), html body .kio-pick__card > :nth-chi
 html body .kio-pop .kio-pop__time { background: rgba(89, 198, 162, .14); color: var(--gl-mint); border: 1px solid rgba(89, 198, 162, .25); }
 html body .kio-pop h2 { color: var(--gl-text); }
 html body .kio-pop .kio-pop__q, html body .kio-pop .kio-scan__msg { color: var(--gl-soft); }
-html body .kio-pop .kio-pop__btn { background: var(--gl-green) !important; color: #000 !important; box-shadow: 0 12px 30px -10px rgba(0, 170, 115, .75) !important; }
+html body .kio-pop .kio-pop__btn { background: var(--gl-green) !important; color: #000 !important; box-shadow: none !important; }
 html body .kio-pop .kio-pop__btn.is-quiet { background: rgba(244, 247, 242, .1) !important; color: var(--gl-text) !important; box-shadow: none !important; border: 1px solid var(--gl-line) !important; }
 html body .kio-pop .kio-chip { background: rgba(244, 247, 242, .08) !important; color: var(--gl-text) !important; border: 1px solid var(--gl-line); }
 html body .kio-pop .kio-chip.is-on { background: var(--gl-mint) !important; color: #0c1410 !important; }
@@ -99,7 +99,7 @@ html body .kio-pop .is-packed .kio-tick { background: var(--gl-mint); color: #0c
 .gl-brief { width: min(1080px, 100%); max-height: calc(100dvh - 48px); display: grid; grid-template-columns: minmax(260px, 340px) 1fr; grid-template-rows: 1fr auto; gap: 18px 28px; text-align: left; animation: glCard 600ms var(--gl-spring) both; }
 .gl-brief__side { display: grid; align-content: start; gap: 16px; }
 .gl-brief__kicker { color: var(--gl-mint); font-weight: 700; font-size: 17px; }
-.gl-brief__big { font-size: 112px; line-height: .9; font-weight: 800; letter-spacing: -.04em; color: var(--gl-text); text-shadow: 0 0 50px rgba(0, 170, 115, .35); }
+.gl-brief__big { font-size: 112px; line-height: .9; font-weight: 800; letter-spacing: -.04em; color: var(--gl-text);  }
 .gl-brief__big small { font-size: 30px; font-weight: 700; margin-left: 6px; color: var(--gl-soft); letter-spacing: 0; }
 .gl-brief__sub { color: var(--gl-soft); font-size: 17px; }
 .gl-brief__stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -143,13 +143,13 @@ html body .kio-pick__card { max-height: calc(100dvh - 48px); overflow-y: auto; }
 .fmap__zone::after { content: ''; position: absolute; inset: 0; border-radius: 8px; background: linear-gradient(135deg, rgba(239, 230, 212, .18), rgba(239, 230, 212, .04)); transform: translateZ(10px); transition: transform .6s var(--gl-spring); }
 .fmap__name, .fmap__sub { position: relative; transform: translateZ(24px) rotateZ(30deg) rotateX(-52deg); font-weight: 700; color: var(--gl-text); font-size: 13px; text-align: center; white-space: nowrap; }
 .fmap__sub { position: absolute; right: 8px; top: 6px; font-size: 12px; color: var(--gl-mint); }
-.fmap__zone.is-to { background: rgba(0, 170, 115, .35); border-color: var(--gl-mint); animation: fmapGlow 1.6s ease-in-out infinite; }
+.fmap__zone.is-to { background: rgba(0, 170, 115, .35); border-color: var(--gl-mint);  }
 .fmap__zone.is-to::after { transform: translateZ(26px); background: linear-gradient(135deg, rgba(89, 198, 162, .55), rgba(0, 170, 115, .25)); }
 .fmap__zone.is-from::after { background: linear-gradient(135deg, rgba(239, 230, 212, .3), rgba(239, 230, 212, .1)); }
 @keyframes fmapGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(89, 198, 162, .0); } 50% { box-shadow: 0 0 30px 4px rgba(89, 198, 162, .55); } }
 .fmap__path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: translateZ(30px); }
 .fmap__trail { fill: none; stroke: rgba(89, 198, 162, .25); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.fmap__run { fill: none; stroke: var(--gl-mint); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: .06 .05; vector-effect: non-scaling-stroke; animation: fmapRun 1.4s linear infinite; filter: drop-shadow(0 0 4px rgba(89, 198, 162, .9)); }
+.fmap__run { fill: none; stroke: var(--gl-mint); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: .06 .05; vector-effect: non-scaling-stroke; animation: fmapRun 1.4s linear infinite;  }
 @keyframes fmapRun { to { stroke-dashoffset: -.22; } }
 .fmap__me, .fmap__pin { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
 .fmap__me::before { content: ''; position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--gl-beige); box-shadow: 0 0 0 6px rgba(239, 230, 212, .2); transform: translateZ(34px); }
@@ -170,7 +170,7 @@ html body .kio-pop .kio-pick__list > li.kio-supply-head { background: none !impo
 html body .kio-pop .kio-pop__go { display: flex !important; flex-wrap: nowrap !important; justify-content: center !important; gap: 12px; width: 100%; }
 html body .kio-pop .kio-pop__go .kio-pop__btn { flex: 0 1 220px; min-width: 0; }
 /* 별점 */
-html body .focus-ask__dots i.on { background: var(--gl-green) !important; box-shadow: 0 0 8px rgba(0, 170, 115, .6); }
+html body .focus-ask__dots i.on { background: var(--gl-green) !important;  }
 
 /* 사이트 전체 메인 색 */
 :root, html:root { --blue: #00aa73 !important; --blue-2: #59c6a2 !important; --blue-soft: #e8f7f2 !important; --accent: #00aa73 !important; --accent-soft: #e8f7f2 !important; --accent-ink: #008a5d !important; --primary: #00aa73 !important; --primary-ink: #ffffff !important; --focus: #00aa73 !important; --nav-on: #00aa73 !important; --ok-green: #00aa73 !important; --tonal: #e8f7f2 !important; --on-tonal: #008a5d !important; }
@@ -183,19 +183,18 @@ html body .kio-pop { overflow: hidden; }
 html body .kio-pop::before {
   content: ''; position: absolute; left: -50%; right: -50%; bottom: -10%; height: 70%; z-index: -1; pointer-events: none;
   background:
-    linear-gradient(rgba(0, 170, 115, .22) 1px, transparent 1px) 0 0 / 80px 80px,
-    linear-gradient(90deg, rgba(0, 170, 115, .22) 1px, transparent 1px) 0 0 / 80px 80px;
+    linear-gradient(rgba(244, 247, 242, .07) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(90deg, rgba(244, 247, 242, .07) 1px, transparent 1px) 0 0 / 80px 80px;
   transform: perspective(600px) rotateX(68deg); transform-origin: 50% 100%;
   -webkit-mask-image: linear-gradient(0deg, #000 10%, transparent 85%); mask-image: linear-gradient(0deg, #000 10%, transparent 85%);
   animation: glGrid 6s linear infinite;
 }
-html body .kio-pop::after { content: ''; position: absolute; left: 50%; top: 58%; width: 70vmin; height: 70vmin; translate: -50% -50%; z-index: -1; pointer-events: none; border-radius: 50%; background: radial-gradient(circle, rgba(0, 170, 115, .16), transparent 65%); filter: blur(10px); }
 @keyframes glGrid { to { background-position: 0 80px, 0 0; } }
 
 /* the clock stands out of the screen: extruded digits, each minute flips in */
 html body .focus-mode.kio .focus-clock {
   text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #b9c2bd, 0 3px 0 #a3ada8, 0 4px 0 #8d9893, 0 5px 0 #77837e, 0 6px 0 #616e69,
-    0 14px 24px rgba(0, 0, 0, .6), 0 0 80px rgba(0, 170, 115, .35);
+    0 14px 24px rgba(0, 0, 0, .6);
 }
 html body .focus-mode.kio .kio-flip { display: inline-block; animation: glFlip 620ms var(--gl-spring) both; transform-origin: 50% 60%; backface-visibility: hidden; }
 @keyframes glFlip { from { transform: perspective(900px) rotateX(-80deg) translateZ(40px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -205,19 +204,19 @@ html body .focus-mode.kio .kio-done, html body .kio-pop .kio-pop__btn {
   transform: translateY(0); transition: transform 120ms ease, box-shadow 120ms ease !important;
 }
 html body .focus-mode.kio .kio-done.is-primary, html body .kio-pop .kio-pop__btn:not(.is-quiet) {
-  box-shadow: 0 6px 0 #007a52, 0 16px 30px -10px rgba(0, 170, 115, .75) !important;
+  box-shadow: 0 6px 0 #007a52 !important;
 }
 html body .focus-mode.kio .kio-done:not(.is-primary), html body .kio-pop .kio-pop__btn.is-quiet {
   box-shadow: 0 6px 0 rgba(255, 255, 255, .06), 0 14px 26px -12px rgba(0, 0, 0, .8) !important;
 }
 html body .focus-mode.kio .kio-done:active, html body .kio-pop .kio-pop__btn:active { transform: translateY(5px) !important; }
-html body .focus-mode.kio .kio-done.is-primary:active, html body .kio-pop .kio-pop__btn:not(.is-quiet):active { box-shadow: 0 1px 0 #007a52, 0 6px 14px -8px rgba(0, 170, 115, .7) !important; }
+html body .focus-mode.kio .kio-done.is-primary:active, html body .kio-pop .kio-pop__btn:not(.is-quiet):active { box-shadow: 0 1px 0 #007a52 !important; }
 
 /* the list of what comes next leans back into the room */
-html body .focus-mode.kio .kio-next { transform: perspective(900px) rotateX(14deg); transform-origin: 50% 0; box-shadow: 0 30px 50px -30px rgba(0, 170, 115, .35); }
+html body .focus-mode.kio .kio-next { transform: perspective(900px) rotateX(14deg); transform-origin: 50% 0;  }
 
 /* morning: the big number is extruded, the timeline cards are slabs that fan in */
-.gl-brief__big { text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #b2bcb7, 0 3px 0 #95a19b, 0 4px 0 #78857f, 0 5px 0 #5b6963, 0 12px 20px rgba(0, 0, 0, .6), 0 0 50px rgba(0, 170, 115, .35); }
+.gl-brief__big { text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #b2bcb7, 0 3px 0 #95a19b, 0 4px 0 #78857f, 0 5px 0 #5b6963, 0 12px 20px rgba(0, 0, 0, .6); }
 .gl-brief__main { perspective: 1200px; }
 .gl-line li { transform-style: preserve-3d; box-shadow: 0 4px 0 rgba(255, 255, 255, .04), 0 12px 24px -14px rgba(0, 0, 0, .9); animation-name: glSlab; }
 @keyframes glSlab { from { opacity: 0; transform: rotateX(-40deg) translateY(20px) translateZ(-60px); } to { opacity: 1; transform: none; } }
@@ -253,7 +252,7 @@ html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-repo
 html body .kio-pop .kio-pick__list li button { transition: transform 160ms var(--gl-spring), background-color 240ms ease, box-shadow 200ms ease; }
 html body .kio-pop .kio-pick__list li button:active { transform: translateY(3px) scale(.99); }
 html body .kio-pop .kio-pick__list li.is-packed > .kio-supply-row > button:first-child,
-html body .kio-pop .kio-pick__list li.is-packed > button { background: linear-gradient(90deg, rgba(0, 170, 115, .22), rgba(0, 170, 115, .06)) !important; box-shadow: inset 0 0 0 1px rgba(89, 198, 162, .35); }
+html body .kio-pop .kio-pick__list li.is-packed > button { background: rgba(0, 170, 115, .16) !important; box-shadow: inset 0 0 0 1px rgba(89, 198, 162, .35); }
 html body .kio-pop .is-packed .kio-tick { animation: glTick 520ms var(--gl-spring) both; }
 html body .kio-pop .is-packed .kio-tick svg { animation: glDraw 420ms 120ms ease-out both; }
 @keyframes glTick { 0% { transform: scale(.4) rotate(-30deg); } 60% { transform: scale(1.25) rotate(6deg); } 100% { transform: none; } }
@@ -267,12 +266,12 @@ html body .focus-mode.kio .focus-bar i::after { content: ''; position: absolute;
 @keyframes glShine { 60%, 100% { transform: translateX(100%); } }
 
 /* the 교시 pill breathes; the title swaps in with depth */
-html body .focus-mode.kio .focus-hw { animation: glBreath 4s ease-in-out infinite; }
+
 @keyframes glBreath { 0%, 100% { box-shadow: 0 0 0 0 rgba(0, 170, 115, 0); } 50% { box-shadow: 0 0 24px 2px rgba(0, 170, 115, .25); } }
 
 /* the report's big number counts in from depth, its bar grows */
 html body .kio-pop .kio-report__big { animation: glFlip 700ms var(--gl-spring) both; }
-html body .kio-pop .kio-report__bar i { transform-origin: left; animation: glGrow 1100ms 250ms var(--gl-spring) both; background: linear-gradient(90deg, var(--gl-green), var(--gl-mint)) !important; }
+html body .kio-pop .kio-report__bar i { transform-origin: left; animation: glGrow 1100ms 250ms var(--gl-spring) both; background: var(--gl-green) !important; }
 @keyframes glGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 html body .kio-pop .kio-report__stats > div { animation: glSlab 560ms var(--gl-spring) both; }
 html body .kio-pop .kio-report__stats > div:nth-child(2) { animation-delay: 80ms; }
@@ -287,11 +286,11 @@ html body .kio-sleep { animation: glFade 900ms ease both; }
 
 /* 착석 / 자리 비움: rings open from the centre, the word lifts and goes */
 .gl-hello { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; align-content: center; gap: 6px; pointer-events: none; animation: glHelloOut 2200ms ease both; }
-.gl-hello b { font-size: clamp(56px, 10vw, 120px); font-weight: 800; letter-spacing: -.03em; color: var(--gl-text); text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #a3ada8, 0 3px 0 #77837e, 0 10px 30px rgba(0, 0, 0, .6), 0 0 60px rgba(0, 170, 115, .5); animation: glFlip 700ms var(--gl-spring) both; }
+.gl-hello b { font-size: clamp(56px, 10vw, 120px); font-weight: 800; letter-spacing: -.03em; color: var(--gl-text); text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #a3ada8, 0 3px 0 #77837e, 0 10px 30px rgba(0, 0, 0, .6); animation: glFlip 700ms var(--gl-spring) both; }
 .gl-hello span { font-size: 22px; color: var(--gl-mint); animation: glRise 600ms 200ms var(--gl-spring) both; }
-.gl-hello__ring { position: absolute; left: 50%; top: 50%; width: 40vmin; height: 40vmin; margin: -20vmin 0 0 -20vmin; border-radius: 50%; border: 3px solid var(--gl-green); box-shadow: 0 0 40px rgba(0, 170, 115, .6), inset 0 0 40px rgba(0, 170, 115, .4); animation: glRing 1600ms cubic-bezier(.2, .8, .2, 1) both; }
+.gl-hello__ring { position: absolute; left: 50%; top: 50%; width: 40vmin; height: 40vmin; margin: -20vmin 0 0 -20vmin; border-radius: 50%; border: 3px solid var(--gl-green);  animation: glRing 1600ms cubic-bezier(.2, .8, .2, 1) both; }
 .gl-hello__ring.is-2 { animation-delay: 220ms; border-color: var(--gl-mint); }
-.gl-hello::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(0, 170, 115, .28), rgba(0, 0, 0, .75) 60%); animation: glFade 300ms ease both; }
+.gl-hello::before { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, .78); animation: glFade 300ms ease both; }
 .gl-hello.is-away .gl-hello__ring { border-color: rgba(244, 247, 242, .5); box-shadow: none; }
 .gl-hello.is-away::before { background: radial-gradient(circle at 50% 50%, rgba(244, 247, 242, .08), rgba(0, 0, 0, .8) 60%); }
 .gl-hello.is-away b { text-shadow: 0 10px 30px rgba(0, 0, 0, .6); color: var(--gl-soft); }
@@ -300,7 +299,7 @@ html body .kio-sleep { animation: glFade 900ms ease both; }
 
 /* 졸음: a moon rocks, z's drift up */
 .gl-moon { position: relative; width: 120px; height: 120px; margin-bottom: 6px; }
-.gl-moon i { position: absolute; inset: 14px; border-radius: 50%; box-shadow: inset -22px -6px 0 0 var(--gl-mint); filter: drop-shadow(0 0 18px rgba(89, 198, 162, .5)); animation: glRock 3s ease-in-out infinite; }
+.gl-moon i { position: absolute; inset: 14px; border-radius: 50%; box-shadow: inset -22px -6px 0 0 var(--gl-mint);  animation: glRock 3s ease-in-out infinite; }
 .gl-moon b { position: absolute; right: 4px; top: 30px; font-size: 20px; font-weight: 800; color: var(--gl-text); opacity: 0; animation: glZ 2.4s ease-out infinite; }
 .gl-moon b:nth-of-type(2) { animation-delay: .8s; font-size: 26px; }
 .gl-moon b:nth-of-type(3) { animation-delay: 1.6s; font-size: 32px; }
@@ -311,7 +310,7 @@ html body .kio-sleep { animation: glFade 900ms ease both; }
 .gl-ring { width: min(460px, 58vmin); aspect-ratio: 1; animation: glBreathe 4s ease-in-out infinite; }
 .gl-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .gl-ring__bg { fill: none; stroke: rgba(244, 247, 242, .1); stroke-width: 6; }
-.gl-ring__fg { fill: none; stroke: var(--gl-green); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--p, 1)); transition: stroke-dashoffset 1s linear; filter: drop-shadow(0 0 10px rgba(0, 170, 115, .7)); }
+.gl-ring__fg { fill: none; stroke: var(--gl-green); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--p, 1)); transition: stroke-dashoffset 1s linear;  }
 @keyframes glBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
 .gl-ring-wrap { display: grid; place-items: center; }
 .gl-ring-wrap > * { grid-area: 1 / 1; }
@@ -327,6 +326,6 @@ html body .kio-rest .kio-rest__t { font-size: min(96px, 13vmin) !important; colo
 .gl-info__chip:nth-child(3) { animation-delay: 160ms; }
 .gl-info__chip span { font-size: 13px; color: var(--gl-soft); }
 .gl-info__chip b { font-size: 20px; color: var(--gl-text); white-space: nowrap; }
-.gl-info__chip i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, var(--gl-green), var(--gl-mint)); box-shadow: 0 0 10px rgba(0, 170, 115, .7); transition: width 1s ease; }
+.gl-info__chip i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: var(--gl-green);  transition: width 1s ease; }
 @media (max-width: 700px) { .gl-info { gap: 8px; } .gl-info__chip { min-width: 0; padding: 8px 10px 10px; } .gl-info__chip b { font-size: 16px; } }
 @media (max-height: 760px) and (orientation: landscape) { .gl-info__chip { padding: 6px 12px 8px; } .gl-info__chip b { font-size: 17px; } }
