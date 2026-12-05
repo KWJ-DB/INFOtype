@@ -4,9 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, ArrowUp, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
 import { KioScene } from '../components/KioScene';
 import { useNoise } from '../lib/noise';
-import { FloorMap } from '../components/FloorMap';
 import { CoverFan } from '../components/CoverFan';
-import { SeatMap } from '../components/SeatMap';
+import { WayOut } from '../components/WayOut';
 import { RouteMap, useRoute } from '../components/RouteMap';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceScore, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
@@ -1329,12 +1328,12 @@ export default function Kiosk() {
             <div className="kio-move__map">
             {showAcademyMove ? (
               <>
-                {academyWay.data?.found ? <RouteMap route={academyWay.data} start={academyNext.start!} title={academyNext.title} /> : <SeatMap mine={homeSeat} way="out" landscape tilt />}
+                <WayOut seat={homeSeat} to="door" toLabel="출입구로" outside={academyWay.data?.found ? <RouteMap route={academyWay.data} start={academyNext.start!} title={academyNext.title} /> : undefined} />
                 <p className="kio-pop__q num">{academyNext.location || academyNext.title} · {hm(academyNext.start!)}</p>
               </>
             ) : (
               <>
-                <FloorMap to="square" label="스퀘어로" seat={homeSeat} />
+                <WayOut seat={homeSeat} to="square" toLabel="스퀘어로" />
                 <p className="kio-pop__q num">다음 교시 중엔 못 나가요 · 라운지 또는 스퀘어 · {hm(goAt)} {outingIsMeal ? '출발' : '학원 출발'}{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
               </>
             )}

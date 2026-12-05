@@ -624,3 +624,13 @@ html[data-app] .sm__dot { fill: #1d4033; }
 html[data-app] .sm__trail { stroke: rgba(0, 170, 115, .16); }
 html[data-app] .sm__walk { stroke: #00aa73; }
 @media (prefers-reduced-motion: reduce) { .sm *, .sm__svg { animation: none !important; } .sm__walk { stroke-dashoffset: 0; } }
+/* 나가는 길: steps */
+.wo { display: grid; gap: 10px; width: 100%; }
+.wo__view { min-height: 300px; display: grid; align-items: center; animation: woIn 520ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes woIn { from { opacity: 0; transform: translateX(26px); } }
+.wo__steps { display: flex; justify-content: center; gap: 6px; }
+.wo__step { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(244, 247, 242, .06); color: #8b938d; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.wo__step i { width: 8px; height: 8px; border-radius: 50%; background: #3b423e; transition: background .3s, transform .3s; }
+.wo__step.is-done i { background: #3b6f5c; }
+.wo__step.is-on { background: rgba(0, 170, 115, .16); color: #f4f7f2; }
+.wo__step.is-on i { background: #00aa73; transform: scale(1.3); }
