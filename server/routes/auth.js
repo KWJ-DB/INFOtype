@@ -93,8 +93,8 @@ router.get('/student-link/:token/manifest.webmanifest', async (req, res) => {
       : { name: 'CheckIn 학생', short_name: '학생', start_url: `/s/${token}`, id: `/s/${token}` }),
     scope: '/', display: 'standalone', background_color: '#F8FAFF', theme_color: '#E8EEFF', lang: 'ko',
     icons: req.query.kiosk
-      ? [{ src: '/icon-kiosk-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-kiosk-512.png', sizes: '512x512', type: 'image/png' }]
-      : [{ src: '/icon-student-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-student-512.png', sizes: '512x512', type: 'image/png' }],
+      ? [{ src: '/icon-kiosk-192.png?v=2', sizes: '192x192', type: 'image/png' }, { src: '/icon-kiosk-512.png?v=2', sizes: '512x512', type: 'image/png' }]
+      : [{ src: '/icon-student-192.png?v=2', sizes: '192x192', type: 'image/png' }, { src: '/icon-student-512.png?v=2', sizes: '512x512', type: 'image/png' }],
   });
 });
 

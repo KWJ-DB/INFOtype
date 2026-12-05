@@ -7,7 +7,7 @@ export type PeriodRow = {
   n: number; no?: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free';
   present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string;
 };
-const STAT: Record<PeriodRow['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '자율' };
+const STAT: Record<PeriodRow['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자율' };
 const MOVE = { in: '입실', out: '퇴실', outing: '외출', back: '복귀' } as const;
 
 function Pill({ x }: { x: Move }) {

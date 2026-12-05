@@ -56,7 +56,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 /** 학부모 확인: read-only, opened by the link the student made. */
 export default function Parent({ token }: { token: string }) {
-  useAppIdentity('CheckIn 학부모', '/icon-parent-180.png', `/api/parent-view/${token}/manifest.webmanifest`);
+  useAppIdentity('CheckIn 학부모', '/icon-parent-180.png?v=2', `/api/parent-view/${token}/manifest.webmanifest`);
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}?fresh=1`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchOnWindowFocus: true, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });
@@ -212,11 +212,15 @@ export default function Parent({ token }: { token: string }) {
         </nav>}
 
       {tab === 'day' && <>
+        {day.date === v.today && seatLive.data?.where && seatLive.data.where.place !== 'unknown' && (
+          <button type="button" className="pv-where" onClick={() => { setTab('seat'); window.scrollTo({ top: 0 }); }}>
+            <WherePill where={seatLive.data.where} />
+          </button>
+        )}
         {day.date === v.today && v.activeStudy && <ActiveStudy study={v.activeStudy} />}
         {day.date === v.today && Boolean(v.unassignedTasks?.length) && (
           <section className="pv-card pv-unassigned">
             <h2><ListChecks /> 미배정 과제</h2>
-            <p className="pv-none">아직 시간표에 배정되지 않았어요.</p>
             <ul>{v.unassignedTasks!.map((task) => <li key={task.id}><strong>{task.title}</strong><small>{task.minutes}분 · 미배정</small></li>)}</ul>
           </section>
         )}

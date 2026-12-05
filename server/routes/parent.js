@@ -355,7 +355,7 @@ publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {
   res.json({
     name: 'CheckIn 학부모', short_name: '학부모', start_url: `/parent/${token}`, id: `/parent/${token}`, scope: `/parent/${token}`, display: 'standalone',
     background_color: '#F8FAFF', theme_color: '#E8EEFF', lang: 'ko',
-    icons: [{ src: '/icon-parent-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-parent-512.png', sizes: '512x512', type: 'image/png' }],
+    icons: [{ src: '/icon-parent-192.png?v=2', sizes: '192x192', type: 'image/png' }, { src: '/icon-parent-512.png?v=2', sizes: '512x512', type: 'image/png' }],
   });
 });
 /* 카메라로 보기: only while the student sits at the kiosk; the student is told (the picture is not shown to them) */

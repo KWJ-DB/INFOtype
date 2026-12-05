@@ -54,7 +54,7 @@ const START = 6 * 60;
 const END = 30 * 60;
 const STEP = 10;
 const LINES = 16;
-const PENS = ['#1c1c1e', '#12a05c', '#e5484d'];
+const PENS = ['#1c1c1e', '#00aa73', '#e5484d'];
 const SIZES = [2.2, 4];
 const MARKERS = ['#ffd43b', '#8ce99a', '#74c0fc'];
 /** Highlighter ink is stored as an 8-digit colour (with alpha); it lies flat and under the pen. */
@@ -85,7 +85,7 @@ const homeSlot = (k: string) => [...k].reduce((h, ch) => (h * 31 + ch.charCodeAt
 const lineKey = (text: string) => text.replace(/\s·\s.*$/u, '').replace(/[0-9]+(\s*[–~-]\s*[0-9]+)?\s*(p|쪽|페이지)?/giu, '').replace(/\s+/g, ' ').trim();
 const PRESETS = [
   '#1c1c1e', '#48484a', '#8e8e93', '#c7c7cc', '#ffffff', '#5b3a29',
-  '#1d3a8a', '#12a05c', '#4f9cf9', '#7cc4f8', '#0f766e', '#34a37a',
+  '#1d3a8a', '#00aa73', '#4f9cf9', '#7cc4f8', '#0f766e', '#34a37a',
   '#7dc67a', '#c7d94a', '#f5c13b', '#f08c2e', '#e5484d', '#d6336c',
   '#f28bb1', '#9b5de5', '#6c4ab6', '#b197fc', '#a47148', '#d4a373',
 ];
