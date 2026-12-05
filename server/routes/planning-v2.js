@@ -576,7 +576,7 @@ async function createAssignmentPlan(uid,input){
   addBusy(academy.date,blockedFrom,academy.end_time.slice(0,5),academy.title+' · 이동/수업');
  }
  // Homework should follow the last school/academy class of the day whenever a later slot exists.
- const afterByDate={};
+ const afterByDate=/** @type {Record<string, number>} */ ({});
  for(const row of occurrenceRows){
   if(!['school','academy'].includes(String(row.category||'').toLowerCase())||!row.end_time)continue;
   const learnedEnd=entryPlans.find(x=>x.academyDate===row.date&&x.academyTitle===row.title)?.academyEnd;
@@ -589,7 +589,7 @@ async function createAssignmentPlan(uid,input){
   afterByDate[academy.date]=Math.max(afterByDate[academy.date]??0,end);
  }
  // Sunday 22:00–23:50 is reserved for flexible catch-up work; fixed daily vocab stays fixed.
- const blockedForFlexible={};
+ const blockedForFlexible=/** @type {Record<string, {start:string,end:string}[]>} */ ({});
  for(let date=input.from;date<=input.to;date=addDays(date,1)){
   if(weekdayOf(date)===0)blockedForFlexible[date]=[{start:'22:00',end:'23:50'}];
  }
@@ -651,7 +651,7 @@ async function createAssignmentPlan(uid,input){
  for(const row of plannedRows){if(row.date)studyMinutesByDate[row.date]=(studyMinutesByDate[row.date]??0)+Number(row.duration_minutes||30);}
  const result=assignPlanningTasks(tasks,{
   from:input.from,to:input.to,busy,focusByHour,
-  dailyMaxMinutes:dailyStats.dailyMaxMinutes,studyMinutesByDate,
+  dailyMaxMinutes:dailyStats.dailyMaxMinutes,studyMinutesByDate:/** @type {Record<string, number>} */ (studyMinutesByDate),
   now:{date:kstDate(new Date()),time:kstTime(new Date())},
   allowBreakContinuation:input.allow_break_continuation,
   entryStarts:entryPlans.map(x=>({date:x.date,time:x.entryTime})),
@@ -680,46 +680,17 @@ router.post('/assignment/preview',async(req,res)=>{
  res.json(result);
 });
 router.post('/assignment/apply',async(req,res)=>{
+ // One placer for every screen: the task list's own (the one the kiosk, the timetable and the background pass use), so
+ // two placers never write over each other's times. The planner rows follow what it decided.
  const input=parse(assignmentInput,req.body),uid=req.session.userId;
- const result=await withAdvisoryLock(`task-placement:${uid}`,async()=>{
-  if(input.replan){
-   // Clear mirrored legacy times too, so tasks that cannot be placed do not retain stale times in the old UI.
-   await exec(`UPDATE tasks SET start_time=NULL,updated_at=now()
-     WHERE user_id=$1 AND id IN (SELECT id FROM task_items_v2 WHERE user_id=$1 AND origin='legacy'
-       AND status IN ('todo','in_progress') AND fixed_time=false
-       AND planned_date BETWEEN $2 AND $3 AND start_time IS NOT NULL)`,[uid,input.from,input.to]);
-   // Reassignment changes only start_time. Keep planned_date/deadline exactly as saved.
-   await exec(`UPDATE task_items_v2 t SET start_time=NULL,updated_at=now()
-     WHERE t.user_id=$1 AND t.status IN ('todo','in_progress') AND t.fixed_time=false
-       AND t.planned_date BETWEEN $2 AND $3 AND t.start_time IS NOT NULL`,[uid,input.from,input.to]);
-  }
-  const plan=await createAssignmentPlan(uid,input);
-  // Retire only legacy auto-generated prep reminders from the previous implementation.
-  await exec(`UPDATE tasks SET dropped=true,updated_at=now() WHERE user_id=$1 AND description LIKE '[INFOtype:auto-green-square-prep]%' AND NOT completed AND NOT dropped`,[uid]);
-  const applied=[];
-  await tx(async client=>{
-   for(const p of plan.placements){
-    const row=(await client.query(`UPDATE task_items_v2 SET start_time=$4::time,updated_at=now()
-      WHERE id=$1 AND user_id=$2 AND status IN ('todo','in_progress') AND start_time IS NULL
-        AND planned_date=$3 RETURNING id,title,planned_date,start_time,duration_minutes,origin`,
-     [p.taskId,uid,p.date,p.start])).rows[0];
-    if(!row)continue;
-    if(row.origin==='legacy'){
-     await client.query('UPDATE tasks SET start_time=$3,updated_at=now() WHERE id=$1 AND user_id=$2',[row.id,uid,p.start]);
-    }
-    applied.push(row);
-    await client.query(`INSERT INTO planning_events_v2(id,user_id,entity_type,entity_id,event_type,payload)
-      VALUES($1,$2,'task',$3,'auto_assigned',$4)`,
-     [uuid(),uid,row.id,JSON.stringify({date:p.date,start:p.start,end:p.end,reason:p.reason,location:p.location??null})]);
-   }
-  });
-  const unplacedReasons=[...new Set(plan.unplaced.map(x=>x.reason))].slice(0,2);
-  const message=applied.length
-   ? applied.length+'개 할 일을 빈 시간에 배정했어요.'+(plan.unplaced.length?' · '+plan.unplaced.length+'개 미배정: '+unplacedReasons.join(', '):'')
-   : '배정할 수 있는 빈 시간이 없어요.'+(plan.unplaced.length?' 미배정 사유: '+unplacedReasons.join(', '):'');
-  return {from:plan.from,to:plan.to,applied,unplaced:plan.unplaced,entryPlans:plan.entryPlans,skipped:plan.placements.length-applied.length,message};
- });
- res.json(result);
+ const {autoPlaceTasks}=await import('./tasks.js');
+ const r=await autoPlaceTasks(uid,{from:input.from,to:input.to,replan:input.replan,fix:input.replan,fromToday:true});
+ await exec(`UPDATE task_items_v2 v SET start_time=t.start_time::time,planned_date=t.due_date,updated_at=now()
+   FROM tasks t WHERE t.id=v.id AND t.user_id=v.user_id AND v.user_id=$1 AND v.origin='legacy' AND v.status IN ('todo','in_progress')
+     AND (v.start_time IS DISTINCT FROM t.start_time::time OR v.planned_date IS DISTINCT FROM t.due_date)`,[uid]).catch(()=>undefined);
+ const placed=Array.isArray(r?.placed)?r.placed:[];
+ const unplaced=(Array.isArray(r?.unplaced)?r.unplaced:[]).map((/** @type {any} */ x)=>({taskId:typeof x==='string'?x:x.id,reason:'빈 시간이 없어요'}));
+ res.json({from:input.from,to:input.to,applied:placed,unplaced,entryPlans:[],skipped:0,message:r?.message??''});
 });
 
 

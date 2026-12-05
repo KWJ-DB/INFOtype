@@ -18,24 +18,36 @@ END
 $$;
 
 -- Evaluate auth.uid() once per statement rather than once per candidate row.
-ALTER POLICY "own assessments" ON public.assessments
-  USING ((SELECT auth.uid()) = user_id)
-  WITH CHECK ((SELECT auth.uid()) = user_id);
-ALTER POLICY "own grades" ON public.grades
-  USING ((SELECT auth.uid()) = user_id)
-  WITH CHECK ((SELECT auth.uid()) = user_id);
-ALTER POLICY "own project logs" ON public.project_logs
-  USING ((SELECT auth.uid()) = user_id)
-  WITH CHECK ((SELECT auth.uid()) = user_id);
-ALTER POLICY "own projects" ON public.projects
-  USING ((SELECT auth.uid()) = user_id)
-  WITH CHECK ((SELECT auth.uid()) = user_id);
-ALTER POLICY "own tasks" ON public.tasks
-  USING ((SELECT auth.uid()) = user_id)
-  WITH CHECK ((SELECT auth.uid()) = user_id);
-ALTER POLICY "own timetable" ON public.timetable
-  USING ((SELECT auth.uid()) = user_id)
-  WITH CHECK ((SELECT auth.uid()) = user_id);
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='assessments' AND policyname='own assessments') THEN
+    EXECUTE 'ALTER POLICY "own assessments" ON public.assessments USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id)';
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='grades' AND policyname='own grades') THEN
+    EXECUTE 'ALTER POLICY "own grades" ON public.grades USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id)';
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='project_logs' AND policyname='own project logs') THEN
+    EXECUTE 'ALTER POLICY "own project logs" ON public.project_logs USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id)';
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='projects' AND policyname='own projects') THEN
+    EXECUTE 'ALTER POLICY "own projects" ON public.projects USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id)';
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='tasks' AND policyname='own tasks') THEN
+    EXECUTE 'ALTER POLICY "own tasks" ON public.tasks USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id)';
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='timetable' AND policyname='own timetable') THEN
+    EXECUTE 'ALTER POLICY "own timetable" ON public.timetable USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id)';
+  END IF;
+END $$;
 
 -- Remove exact duplicate, non-constraint-backed indexes. Keep the PK/unique constraints
 -- and the duplicate index names most used by the planner.

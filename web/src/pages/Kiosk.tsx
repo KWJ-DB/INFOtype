@@ -20,7 +20,7 @@ const ChatPage = lazy(() => import('./ChatPage'));
 const BookOmr = lazy(() => import('../components/BookOmr').then((m) => ({ default: m.BookOmr })));
 const VocabRun = lazy(() => import('./Vocab').then((m) => ({ default: m.VocabRun })));
 
-type MP = { n: number; start: string; end: string; s: number; e: number; status: string };
+type MP = { n: number; no?: number; start: string; end: string; s: number; e: number; status: string };
 const NO_SOUND = true;
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -276,7 +276,7 @@ export default function Kiosk() {
     const target = what ? null : b && b.kind === 'task' ? b : null;
     const until = target ? instant(target.end!) : period ? instant(period.e) : null;
     if (target && late > 2) void post('/api/kiosk/late', { task_id: target.id, minutes: late }).catch(() => undefined);
-    const ok = await run(() => post('/api/kiosk/sitting', { task_id: target?.id ?? null, subject: target?.category ?? '', title: target ? target.title : what || (period ? `${period.n}교시 자습` : '자습'), until }));
+    const ok = await run(() => post('/api/kiosk/sitting', { task_id: target?.id ?? null, subject: target?.category ?? '', title: target ? target.title : what || (period ? `${period.no ?? period.n}교시 자습` : '자습'), until }));
     if (ok) { setPop(null); void sit.refetch(); }
   }
   async function endSitting(complete = false) {
@@ -588,9 +588,6 @@ export default function Kiosk() {
     let told = 0;
     let lastId = 0;
     let me = 0;
-    let anyAt = 0;
-    // the last time the face was actually told to be the student (the chain below lives on it for a minute at most)
-    let sure = 0;
     // Verify the student's identity on arrival, then use face visibility for presence.
     // A new identity check is required only after the face has been absent for 90 seconds.
     let identityVerified = false;
@@ -649,7 +646,7 @@ export default function Kiosk() {
       };
       const tick = async () => {
         if (stop) return;
-        if (demo?.has('seated')) { me = Date.now(); sure = me; last = Date.now(); publishMeAt(me); setAsleep(false); window.setTimeout(() => void tick(), 1000); return; }
+        if (demo?.has('seated')) { me = Date.now(); last = Date.now(); publishMeAt(me); setAsleep(false); window.setTimeout(() => void tick(), 1000); return; }
         // 단어·휴식·화면 잠금 중에도 자리에 있는지는 계속 확인한다.
         // 화면을 사용 중이라는 이유만으로 me를 갱신하면 자리를 떠나도 영원히 착석으로 남는다.
         // the back camera took the picture (a book scan, the OMR): the front one is opened again once it is done
@@ -680,40 +677,44 @@ export default function Kiosk() {
         }
         // Verify identity once when arriving. During the same seat session, a visible face
         // is enough to confirm presence; do not repeatedly compare face descriptors every frame.
-        if (seen) anyAt = Date.now();
         if (moving()) movedAt = Date.now();
-        if (!seen && lastFaceAt && Date.now() - lastFaceAt > 45_000) {
+        // head down over the book (no face, the hands and the page moving at the desk): still the verified student,
+        // for up to three minutes since the face was last seen (an empty chair is never kept longer by light or a corridor)
+        const headDown = !seen && identityVerified && lastFaceAt > 0 && Date.now() - lastFaceAt < 3 * 60_000 && Date.now() - movedAt < 20_000 && Date.now() - notMe > 120_000;
+        if (headDown) { me = Date.now(); last = Date.now(); publishMeAt(me); }
+        if (!seen && !headDown && lastFaceAt && Date.now() - lastFaceAt > 45_000) {
           identityVerified = false;
           matchAt = 0; matchN = 0; otherN = 0;
-          sure = 0;
+         
         }
         // Desk/paper/light changes keep the display awake, but never count as proof that the student is seated.
         // Only a verified face renews meAt; ambient motion cannot keep an empty chair marked as occupied.
         if (seen) {
           if (identityVerified && Date.now() - lastFaceAt <= 90_000) {
             // The arrival was already verified: visible face = present.
-            me = Date.now(); sure = me; lastFaceAt = me; notMe = 0;
+            me = Date.now(); lastFaceAt = me; notMe = 0;
           } else if (!kept.length) {
             // No enrolled face means the kiosk cannot safely establish who arrived.
-            identityVerified = false; me = 0; sure = 0; matchAt = 0; matchN = 0; otherN = 0;
+            identityVerified = false; me = 0; matchAt = 0; matchN = 0; otherN = 0;
           } else if (Date.now() - lastId > 900) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
-            const clear = Boolean(sc && sc.nearest <= 0.42 && sc.near5 <= 0.46);
+            // sitting down: three clearly matching looks within six seconds, closer than anyone who only looks alike
+            const clear = Boolean(sc && sc.nearest <= 0.4 && sc.near5 <= 0.44);
             if (d && clear) {
               otherN = 0;
-              if (!matchAt || Date.now() - matchAt > 8000) { matchAt = Date.now(); matchN = 1; } else matchN++;
-              if (matchN >= 2) {
+              if (!matchAt || Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
+              if (matchN >= 3) {
                 identityVerified = true;
-                me = Date.now(); sure = me; lastFaceAt = me; notMe = 0;
+                me = Date.now(); lastFaceAt = me; notMe = 0;
                 kept = learnFace(d, kept);
                 matchAt = 0; matchN = 0;
               }
             } else {
               matchAt = 0; matchN = 0; otherN++;
               if (otherN >= 2) {
-                notMe = Date.now(); sure = 0; movedAt = 0;
+                notMe = Date.now(); movedAt = 0;
                 me = Math.min(me, Date.now() - 31_000);
               }
             }
@@ -812,7 +813,7 @@ export default function Kiosk() {
   const [askWhy, setAskWhy] = useState('');
   const [askResult, setAskResult] = useState<'done' | 'late' | 'missed' | null>(null);
   // a 관리 교시 that went by away from 독서실: the kiosk asks why (the parents read it)
-  const absent = useQuery({ queryKey: ['managed-pending'], queryFn: () => get<{ date: string; n: number; start: string; end: string }[]>('/api/managed/pending'), refetchInterval: 60_000, staleTime: 30_000 });
+  const absent = useQuery({ queryKey: ['managed-pending'], queryFn: () => get<{ date: string; n: number; no?: number; start: string; end: string }[]>('/api/managed/pending'), refetchInterval: 60_000, staleTime: 30_000 });
   const miss = absent.data?.[0] ?? null;
   const missKey = miss ? `${miss.date}-${miss.n}` : '';
   const [laterKey, setLaterKey] = useState<{ key: string; until: number } | null>(null);
@@ -954,7 +955,7 @@ export default function Kiosk() {
         {!/^\/k\//.test(window.location.pathname) && <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>}
       </div>
 
-      <div className="focus-hw num">{nowP ? `${nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{(todayStudy.data?.todayMinutes ?? 0) > 0 ? <span className="kio-count"> · 공부 {minutesWord(todayStudy.data!.todayMinutes)}</span> : null}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
+      <div className="focus-hw num">{nowP ? `${nowP.no ?? nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{(todayStudy.data?.todayMinutes ?? 0) > 0 ? <span className="kio-count"> · 공부 {minutesWord(todayStudy.data!.todayMinutes)}</span> : null}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
       <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
@@ -1083,10 +1084,10 @@ export default function Kiosk() {
         </div>
       )}
       {dialogKey === 'period-start' && periodPop && (
-        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${periodPop.n}교시`}>
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${periodPop.no ?? periodPop.n}교시`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{periodPop.start} – {periodPop.end}</span>
-            <h2>{periodPop.n}교시</h2>
+            <h2>{periodPop.no ?? periodPop.n}교시</h2>
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setPeriodPop(null)}>닫기</button>
               <button className="kio-pop__btn" onClick={() => { setPeriodPop(null); setScanMsg(''); setScanning(true); }}>공부 시작</button>
@@ -1413,10 +1414,10 @@ export default function Kiosk() {
       )}
       {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
       {dialogKey === 'managed-reason' && showMiss && miss && !asleep && (
-        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.n}교시 사유`}>
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.no ?? miss.n}교시 사유`}>
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
-            <h2>{miss.n}교시 사유</h2>
+            <h2>{miss.no ?? miss.n}교시 사유</h2>
             <p className="kio-pop__q">사유를 적어 주세요</p>
             <div className="kio-chips" role="group" aria-label="사유">
               {['학원', '학교', '병원', '집에서 공부', '이동 중', '다른 좌석 이용', '기타'].map((r) => (

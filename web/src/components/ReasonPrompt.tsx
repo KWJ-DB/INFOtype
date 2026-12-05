@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get, post } from '../lib/api';
 import { useAction } from './ui';
 
-type Pending = { date: string; n: number; start: string; end: string; studied: number; cafe: number };
+type Pending = { date: string; n: number; no?: number; start: string; end: string; studied: number; cafe: number };
 
 /** A 관리형 period that went by without study: the student writes why (the parents read it). */
 export function ReasonPrompt({ dark = false, inline = false }: { dark?: boolean; inline?: boolean }) {
@@ -19,9 +19,9 @@ export function ReasonPrompt({ dark = false, inline = false }: { dark?: boolean;
     if (await run(() => post('/api/managed/reason', { date: p.date, n: p.n, reason: text.trim() }), '보냈어요.')) { setText(''); void q.refetch(); }
   }
   return (
-    <div className={`reason-prompt${dark ? ' is-dark' : ''}${inline ? ' is-inline' : ''}`} role="dialog" aria-label={`${p.n}교시 사유`}>
+    <div className={`reason-prompt${dark ? ' is-dark' : ''}${inline ? ' is-inline' : ''}`} role="dialog" aria-label={`${p.no ?? p.n}교시 사유`}>
       <div className="reason-prompt__head">
-        <b>{p.n}교시 사유</b>
+        <b>{p.no ?? p.n}교시 사유</b>
         <span className="num">{m}/{d} {p.start}–{p.end}</span>
         {(q.data?.length ?? 0) > 1 && <em className="num">{q.data!.length}</em>}
       </div>

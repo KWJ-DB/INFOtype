@@ -89,10 +89,12 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
   // 오늘 마감/다가오는 마감 작업을 먼저 배치한다. 밀린 작업(late)은 오늘·미래 마감 작업을
   // 모두 배치한 뒤에만 시도한다. rank는 같은 마감 우선순위 안에서만 적용한다.
   const overdueByDate = (/** @type {{ due_date: string }} */ t) => Boolean(opts.notBefore && t.due_date < opts.notBefore);
+  // 매일 고정 (their own 교시 every day) first; then the nearest deadline first (today's before tomorrow's); 밀린 것
+  // (overdue) after everything that is still on time, into the catch-up time first and else the next free time
   ordered.sort((a, b) =>
-    Number(overdueByDate(a)) - Number(overdueByDate(b)) ||
-    a.due_date.localeCompare(b.due_date) ||
     ((rk(a) ?? 99) - (rk(b) ?? 99)) ||
+    Number(overdueByDate(a) || Boolean(a.late)) - Number(overdueByDate(b) || Boolean(b.late)) ||
+    a.due_date.localeCompare(b.due_date) ||
     b.duration_minutes - a.duration_minutes
   );
   // two homeworks of one 학원 in a row: another due the same day goes between them (when what it waits for is already before)
@@ -249,7 +251,6 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
         const t = take(d, need, need, Math.max(floor(d), reserveDays[d][0]), task.group ?? null, false, null, true);
         if (t) { got.push({ date: d, ...t }); break; }
       }
-      if (!got.length) { unplaced.push(task.id); continue; }
     }
     if (got.length) ok = true;
     else if (task.only_on && task.move_by && !got.length) {

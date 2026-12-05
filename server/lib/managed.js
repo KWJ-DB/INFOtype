@@ -17,6 +17,18 @@ export const GRACE = 10;
 const minutesOf = (/** @type {string} */ t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 const at = (/** @type {string} */ date, /** @type {number} */ m) => new Date(`${date}T00:00:00+09:00`).getTime() + m * 60_000;
 
+/**
+ * The 독서실's own number of a period: its timetable counts 점심시간 and 저녁시간 as periods too (15 in all), so each
+ * long break (an hour or more between two periods) before this one adds one.
+ */
+export function periodNo(/** @type {[string, string][]} */ times, /** @type {number} */ n) {
+  let no = n;
+  for (let i = 1; i < n && i < times.length; i++) if (minutesOf(times[i][0]) - minutesOf(times[i - 1][1]) >= 60) no++;
+  return no;
+}
+/** "N교시" as the 독서실 says it, from the settings */
+export const periodName = (/** @type {any} */ settings, /** @type {number} */ n) => `${periodNo(settings?.managed?.times ?? [], n)}교시`;
+
 /** The ticked periods of that date: number (교시), minutes, and the clock times. */
 export function periodsOf(/** @type {any} */ settings, /** @type {string} */ date) {
   const m = settings?.managed;
@@ -25,7 +37,7 @@ export function periodsOf(/** @type {any} */ settings, /** @type {string} */ dat
   const picks = (m.days?.[wd] ?? m.days?.[String(wd)] ?? []).map(Number).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
   return picks.filter((/** @type {number} */ n) => m.times[n - 1]).map((/** @type {number} */ n) => {
     const [st, en] = m.times[n - 1];
-    return { n, start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
+    return { n, no: periodNo(m.times, n), start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
   });
 }
 
@@ -133,7 +145,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   for (const k of Object.keys(moves)) moves[Number(k)].sort((x, y) => x.at.localeCompare(y.at));
   const out = [];
   for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
-    const p = { n: i + 1, start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
+    const p = { n: i + 1, no: periodNo(m.times, i + 1), start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
     const k = kept.find((x) => x.period === p.n);
     if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, moves: moves[p.n] ?? [], status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
     const s = at(date, p.s), e = at(date, p.e);
@@ -183,7 +195,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   return out;
 }
 
-const line = (/** @type {any} */ p) => `${p.n}교시 ${p.start}–${p.end}`;
+const line = (/** @type {any} */ p) => `${p.no ?? p.n}교시 ${p.start}–${p.end}`;
 
 /** Keep the checks of the periods that are over; tell the parents of a missed one and ask the student why. */
 export async function checkManaged(/** @type {string} */ userId, now = Date.now()) {
@@ -210,8 +222,8 @@ export async function checkManaged(/** @type {string} */ userId, now = Date.now(
         ON CONFLICT DO NOTHING RETURNING period`, [userId, date, p.n, p.start, p.end, p.studied, p.cafe, p.status === 'away' ? 'school' : p.status, p.status === 'away' ? p.note : '']);
       if (row && p.status === 'missed') {
         missed++;
-        await notify(userId, 'parents', { title: `${p.n}교시 독서실 없음`, body: `${line(p)} · 독서실 ${p.cafe}분 · 공부 ${p.studied}분`, tag: `mg-${date}-${p.n}` });
-        await notify(userId, 'student', { title: `${p.n}교시 사유`, body: `${line(p)} 독서실에 없었어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
+        await notify(userId, 'parents', { title: `${p.no ?? p.n}교시 독서실 없음`, body: `${line(p)} · 독서실 ${p.cafe}분 · 공부 ${p.studied}분`, tag: `mg-${date}-${p.n}` });
+        await notify(userId, 'student', { title: `${p.no ?? p.n}교시 사유`, body: `${line(p)} 독서실에 없었어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
       }
     }
   }
@@ -222,15 +234,17 @@ export async function checkManaged(/** @type {string} */ userId, now = Date.now(
 export async function pendingReasons(/** @type {string} */ userId) {
   const settings = userSettings(await getUser(userId));
   const today = todayKST(Number(settings.dayResetHour ?? 4));
-  return many(`SELECT date::text AS date, period AS n, start_time AS start, end_time AS "end", studied, cafe FROM managed_checks
+  const rows = await many(`SELECT date::text AS date, period AS n, start_time AS start, end_time AS "end", studied, cafe FROM managed_checks
     WHERE user_id=$1 AND result='missed' AND reason='' AND date >= $2 ORDER BY date, period`, [userId, addDays(today, -1)]);
+  return rows.map((r) => ({ ...r, no: periodNo(settings?.managed?.times ?? [], r.n) }));
 }
 
 /** The student's reason for a missed period; the parents hear it. */
 export async function setReason(/** @type {string} */ userId, /** @type {string} */ date, /** @type {number} */ n, /** @type {string} */ reason) {
   const row = await one(`UPDATE managed_checks SET reason=$4, reason_at=now() WHERE user_id=$1 AND date=$2 AND period=$3 AND result='missed' RETURNING start_time, end_time`, [userId, date, n, reason]);
   if (!row) return false;
-  await notify(userId, 'parents', { title: `${n}교시 사유`, body: `${row.start_time}–${row.end_time} · ${reason}`, tag: `mg-${date}-${n}` });
+  const st = userSettings(await getUser(userId));
+  await notify(userId, 'parents', { title: `${periodName(st, n)} 사유`, body: `${row.start_time}–${row.end_time} · ${reason}`, tag: `mg-${date}-${n}` });
   return true;
 }
 

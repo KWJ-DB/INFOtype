@@ -68,6 +68,7 @@ export default function Today() {
   const lessons = visibleBlocks.filter((b) => b.kind === 'lesson');
   const others = visibleBlocks.filter((b) => b.kind !== 'lesson');
   // Keep the timetable focused on the scheduled task and its fixed clock time; no countdown fragments.
+  const nextOther = selectedDate === today && !visibleBlocks.some(isNow) ? visibleBlocks.find((b) => b.start != null && b.start > now) : undefined;
   // The live status belongs to today only; a selected future/past day has no current-time chip.
   const timed = selectedDate === today ? visibleBlocks.filter((b) => b.start != null && b.end != null && b.kind !== 'lunch') : [];
   const current = timed.filter((b) => (b.start as number) <= now && now < (b.end as number)).sort((a, b) => (b.start as number) - (a.start as number))[0];

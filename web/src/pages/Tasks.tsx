@@ -67,7 +67,7 @@ export default function Tasks() {
   const unscheduled = (data ?? []).filter((t) => !t.completed && !t.start_time && t.due_date >= today && t.due_date <= addDays(today, 13)).length;
 
   const confirm = useConfirm();
-  // 다시 배정: preserve every task date and only recalculate its start time.
+  // 다시 배정: every open task of the next two weeks again, into free time before its deadline (one placer for all)
   async function runPlanning(replan = false) {
     const range = { from: today, to: addDays(today, 13) };
     const r = await run(async () => {
@@ -86,7 +86,7 @@ export default function Tasks() {
     }
   }
   async function replan() {
-    if (!(await confirm({ title: '할 일을 다시 배정할까요?', body: '할 일 날짜와 마감일은 그대로 두고, 앞으로 2주의 배정 시간만 다시 정해요. 시간 고정한 할 일은 그대로예요.', confirm: '다시 배정' }))) return;
+    if (!(await confirm({ title: '할 일을 다시 배정할까요?', body: '앞으로 2주 할 일을 마감 전 빈 시간에 다시 넣어요. 시간 고정한 할 일은 그대로예요.', confirm: '다시 배정' }))) return;
     await runPlanning(true);
   }
   async function autoPlace() {

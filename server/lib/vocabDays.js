@@ -28,14 +28,18 @@ export async function labelVocabDays(userId) {
     const fresh = (await many('SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND box = 0 ORDER BY day', [book])).map((r) => Number(r.day));
     const begun = (await many(`SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date = $2::date
       AND day NOT IN (SELECT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date < $2::date) ORDER BY day`, [book, today, reset])).map((r) => Number(r.day));
+    // 한 시간 분량: new words take about 45 seconds each in the careful quiz, and a quarter of the hour is kept for the
+    // review that comes due; so each day takes the Days whose words fit in 45 minutes (at least one Day)
+    const words = new Map((await many('SELECT day, COUNT(*)::int AS n FROM vocab_words WHERE book_id=$1 GROUP BY day', [book])).map((r) => [Number(r.day), Number(r.n)]));
+    const fits = (/** @type {number[]} */ ds) => ds.reduce((a, d) => a + (words.get(d) ?? 30), 0) * 0.75 <= 45;
     let at = 0;
     for (const t of list) {
-      const pace = Math.max(1, Number(t.daily_days) || 1);
-      const own = t.d === today ? begun.slice(0, pace) : [];
-      const take = fresh.slice(at, at + Math.max(0, pace - own.length));
-      at += take.length;
+      const own = t.d === today ? begun.filter((d, i) => i === 0 || fits(begun.slice(0, i + 1))) : [];
+      const take = [];
+      while (at < fresh.length && (own.length + take.length === 0 || fits([...own, ...take, fresh[at]]))) take.push(fresh[at++]);
       const l = label([...own, ...take]);
       if (l !== t.range) await exec('UPDATE tasks SET material_range=$2, updated_at=now() WHERE id=$1', [t.id, l]);
+      await exec('UPDATE tasks SET duration_minutes=60, updated_at=now() WHERE id=$1 AND duration_minutes <> 60 AND start_time IS NULL', [t.id]);
     }
   }
 }

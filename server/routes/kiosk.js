@@ -133,12 +133,25 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
     return { ok: true, away: null, awayId: null, transient: true };
   }
-  // 30초 미만의 순간 감지만 제외하고, 실제 착석·자리비움 상태 변경은 보호자에게 알린다.
-  await notify(userId, 'parents', {
-    title: state === 'seated' ? '자리 착석' : '자리 비움',
-    body: hm(at),
-    tag: `seat-${state}-${id}`,
-  }).catch(() => undefined);
+  // the parents hear only what is sure: 자리 비움 once it has lasted three minutes (still away then), and 착석 when
+  // they were told of the 비움 (or it is the first sitting down of a stay); a face lost for a moment never reaches them
+  if (state === 'away') {
+    const t = setTimeout(() => {
+      void (async () => {
+        const now = await one(`SELECT id FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
+        if (now?.id !== id) return;
+        await exec(`UPDATE kiosk_seat SET detail=CASE WHEN detail='' THEN 'told' ELSE detail END WHERE id=$1`, [id]).catch(() => undefined);
+        await notify(userId, 'parents', { title: '자리 비움', body: `${hm(at)}부터`, tag: 'seat' }).catch(() => undefined);
+      })();
+    }, process.env.NODE_ENV === 'test' ? 10 : 3 * 60_000);
+    t.unref?.();
+  } else {
+    const told = last?.kind === 'away' ? await one(`SELECT detail FROM kiosk_seat WHERE id=$1`, [last.id]).catch(() => null) : null;
+    const first = !last || last.kind !== 'away' || Date.now() - new Date(last.at).getTime() > 2 * 3600e3;
+    if (first || told?.detail === 'told' || (awayMs != null && awayMs >= 3 * 60_000)) {
+      await notify(userId, 'parents', { title: '자리 착석', body: away != null && !first ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }).catch(() => undefined);
+    }
+  }
   // 15 minutes or less: keep the category as 자리비움, but still ask and save the student's reason.
   if (awayMs != null && last && awayMs <= 15 * 60 * 1000) {
     return { ok: true, away, awayId: last.id, shortAbsence: true };
@@ -365,7 +378,7 @@ export async function currentSeat(/** @type {string} */ userId) {
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
   const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
   if (cafeAt > kioskAt) {
-    return { kind: 'left', at: hmKST(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
+    return { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
   }
   if (latest?.kind === 'away' && latest.reason === '그린램프 퇴실') {
     return { ...latest, kind: 'left', reason: '그린램프 퇴실', at: hm(new Date(kioskAt)) };

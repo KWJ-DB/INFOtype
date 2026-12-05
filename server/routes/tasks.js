@@ -148,7 +148,7 @@ router.post('/checks/answer', async (req, res) => {
       [uuid(), req.session.userId, t.id, t.title, t.date, t.start_time, end, b.result, reason]);
   }
   const { notify } = await import('../lib/push.js');
-  const label = b.result === 'done' ? '할 일 완료' : b.result === 'late' ? '할 일 일부 완료' : '할 일 못 함';
+  const label = b.result === 'late' ? '할 일 일부 완료' : '할 일 못 함';
   await notify(req.session.userId, 'parents', { title: label, body: `${t.start_time ?? ''} ${t.title} · ${reason}`.trim(), tag: `task-answer-${t.id}` });
   res.json({ ok: true });
 });
@@ -245,6 +245,7 @@ router.patch('/:id', async (req, res) => {
           completed_at=CASE WHEN $3 THEN COALESCE(completed_at,now()) WHEN status='completed' THEN NULL ELSE completed_at END,
           updated_at=now()
       WHERE id=$1 AND user_id=$2 RETURNING *`, [req.params.id, req.session.userId, patch.completed]);
+    if (!updated) throw notFound('할 일을 찾을 수 없어요.');
     return res.json({ ...updated, completed: updated.status === 'completed' });
   }
   await checkLinks(req.session.userId, { ...before, ...patch });
@@ -579,6 +580,8 @@ async function placeTasks(userId, body) {
           AND (material_id IS NULL OR material_id NOT IN (SELECT material_id FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND material_id IS NOT NULL))`,
       [userId, todayKST(), hm]).catch(() => undefined);
   }
+  // 단어: each day's Days and its hour are set before placing (so the hour is what gets placed)
+  { const { labelVocabDays } = await import('../lib/vocabDays.js'); await labelVocabDays(userId).catch(() => undefined); }
   // A task that was split into "(1/2)" "(2/2)" before is joined back into one before placing again,
   // so it goes into one sitting whenever a long enough free time exists now (and is split again only if not).
   if (body.replan && !body.ids?.length) {
@@ -698,7 +701,7 @@ async function placeTasks(userId, body) {
       settings.managed.times.forEach((/** @type {[string,string]} */ [start,end],index)=>{
         if(allowed.includes(index+1))return;
         const lo=toMinute(start),hi=toMinute(end);
-        free[date]=free[date].flatMap(([a,b])=>b<=lo||a>=hi?[[a,b]]:[...(a<lo?[[a,lo]]:[]),...(b>hi?[[hi,b]]:[])]);
+        free[date]=free[date].flatMap(([a,b])=>/** @type {[number, number][]} */ (b<=lo||a>=hi?[[a,b]]:[...(a<lo?[[a,lo]]:[]),...(b>hi?[[hi,b]]:[])]));
       });
     }
   }

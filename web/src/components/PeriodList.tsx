@@ -4,7 +4,7 @@ import { isMeal, withMeals } from '../lib/meals';
 
 export type Move = { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number };
 export type PeriodRow = {
-  n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free';
+  n: number; no?: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free';
   present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string;
 };
 const STAT: Record<PeriodRow['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '의무', now: '지금', free: '자율' };
@@ -39,7 +39,7 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
             className={`is-${p.status}${broke ? ' is-broke' : ''}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}${reason || isOpen ? ' has-reason' : ''}${moves.length > 1 ? ' is-tap' : ''}`}
             onClick={moves.length > 1 ? () => setOpen((o) => (o === p.n ? null : p.n)) : undefined}
             aria-expanded={moves.length > 1 ? isOpen : undefined}>
-            <b>{p.n}교시</b>
+            <b>{p.no ?? p.n}교시</b>
             <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
             <em>{label}</em>
             {moves[0] && !isOpen && <Pill x={moves[0]} />}

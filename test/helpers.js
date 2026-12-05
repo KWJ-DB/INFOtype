@@ -16,6 +16,13 @@ const { createApp } = await import('../server/app.js');
 
 export async function resetDatabase() {
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  // what Supabase gives every database (the RLS migrations name them); a plain local Postgres has none
+  await pool.query(`CREATE SCHEMA IF NOT EXISTS auth;
+    CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+    END $$;`);
   await migrate();
 }
 
