@@ -2,9 +2,7 @@ import { keep, kept } from '../lib/keep';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
-import { SeatMap } from '../components/SeatMap';
 import { WherePill, type Where } from '../components/Where';
-import { RouteMap, useRoute } from '../components/RouteMap';
 import { del, get, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
@@ -73,7 +71,6 @@ function TodayList() {
       <NowCard blocks={blocks} now={now} date={date} />
       <SeatNow />
       <MealAdd />
-      <AcademyWay blocks={blocks} now={now} />
       <ReasonPrompt inline />
       <TodayManaged today={date} />
       {Boolean(day.data?.unassignedTasks?.length) && <section className="panel">
@@ -126,7 +123,6 @@ function SeatNow() {
         <span className="sa-seat__n num">{rows.length || (log.isLoading ? '…' : '—')}</span>
       </button>
       <WherePill where={log.data?.where ?? null} />
-      {open && <SeatMap landscape mine={log.data?.where?.home || 'C.S05'} />}
       {!rows.length && <p className="sa-seat-empty">{log.isLoading ? '자리 상태 확인 중' : state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       {open && rows.length > 0 && (
         <ul className="pv-seat-log">
@@ -202,18 +198,6 @@ function MealAdd() {
   );
 }
 
-/** 다음 학원 가는 길: the walk from the 독서실 and when to leave. */
-function AcademyWay({ blocks, now }: { blocks: Block[]; now: number }) {
-  const next = blocks.find((b) => b.category === '학원' && b.kind !== 'task' && b.start! > now);
-  const way = useRoute(next ? (next.location || next.title) : null);
-  if (!next || !way.data?.found) return null;
-  return (
-    <section className="panel sa-way">
-      <div className="panel-head"><h2>{next.title} 가는 길</h2></div>
-      <RouteMap route={way.data} start={next.start!} title={next.title} />
-    </section>
-  );
-}
 
 type MP = { n: number; no?: number; s: number; e: number; status: string };
 const WMO = (c: number) => (c === 0 ? '맑음' : c <= 3 ? '구름' : c <= 48 ? '안개' : c <= 67 ? '비' : c <= 77 ? '눈' : c <= 82 ? '소나기' : c <= 86 ? '눈' : '뇌우');
