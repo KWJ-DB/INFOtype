@@ -129,6 +129,13 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
     lists = {};
     for (const [k, path] of LISTS) lists[k] = parseRows(await get(`/contents/front/mypage/${path}`).catch(() => ''));
     lists.nearby = parseNearby(bell);
+    // pages that may show which seats are free (register a seat, 스퀘어석): what they say, and where their scripts ask
+    for (const [k, path] of /** @type {const} */ ([['location', '/contents/front/mypage/registrationLocation.asp'], ['squarePage', '/contents/front/mypage/squareUseList.asp?menu=lm0108']])) {
+      const html = await get(path).catch(() => '');
+      const urls = [...new Set([...html.matchAll(/["'](\/?[\w\/.-]*\.asp[^"'\s]*)["']/g)].map((m) => m[1]).filter((u) => !/menu\/|user\/|common\//.test(u)))].slice(0, 30);
+      const text = textOf(html.replace(/<header[\s\S]*?<\/header>/i, '').replace(/<footer[\s\S]*?<\/footer>/i, '')).slice(0, 1500);
+      lists[k] = [[text], ...urls.map((u) => [u])];
+    }
   }
   return { ...info, seat, lists };
 }

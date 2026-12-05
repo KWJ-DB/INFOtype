@@ -495,7 +495,7 @@ function GreenlampPanel() {
       {d?.seat && <p className="small num">{d.seat.seat ? `지금 ${[d.seat.room, d.seat.seat].filter(Boolean).join(' ')}` : '지금 독서실 밖'}</p>}
       {d?.lists && Object.entries(d.lists).filter(([, rows]) => rows.length).map(([k, rows]) => (
         <details key={k} className="gl-list">
-          <summary className="small">{({ square: '스퀘어 이용', watch: '관리 내역', registration: '등록 내역', membership: '회원 정보', nearby: '내 자리 주변' } as Record<string, string>)[k] ?? k} <span className="muted num">{rows.length}</span></summary>
+          <summary className="small">{({ square: '스퀘어 이용', watch: '관리 내역', registration: '등록 내역', membership: '회원 정보', nearby: '내 자리 주변', location: '좌석 등록 화면', squarePage: '스퀘어석 화면' } as Record<string, string>)[k] ?? k} <span className="muted num">{rows.length}</span></summary>
           <div className="table-wrap"><table className="table small"><tbody>{rows.slice(0, 40).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
         </details>
       ))}
