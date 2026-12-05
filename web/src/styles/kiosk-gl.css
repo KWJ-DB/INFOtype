@@ -510,3 +510,32 @@ html body .kio-scan .kio-pop__btn.is-quiet { background: #1a1f1c !important; col
 .kio-round.is-cur { background: #00aa73; color: #fff; transform: translateY(-2px); }
 html body .kio-pick__card.is-split .kio-move__sup > h3 { margin: 0 0 34px; position: relative; z-index: 2; }
 html body .kio-pick__card.is-split .kio-move__sup .bs { margin-top: 0; }
+/* 개인석 v3 (from the 만촌 photos) */
+html body .bs__view { height: 320px; perspective: 1400px; perspective-origin: 50% 30%; }
+html body .bs__cam { top: 78%; transform: rotateX(-16deg) rotateY(30deg) scale(.95); }
+@keyframes bsCam { from { transform: rotateX(-40deg) rotateY(80deg) scale(.95); } to { transform: rotateX(-16deg) rotateY(30deg) scale(.95); } }
+html body .b3__f { box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .1); }
+html body .b3__f.is-front { filter: brightness(.97); }
+html body .b3__f.is-left { filter: brightness(.8); }
+html body .b3__f.is-right { filter: brightness(.86); }
+html body .b3__f.is-top { filter: brightness(1.04); }
+html body .b3.is-desk .b3__f.is-top { background: linear-gradient(180deg, #fbfaf5, #f0ece2); }
+html body .b3.is-lamp .b3__f.is-bottom { background: #f6fff9; filter: none; box-shadow: 0 0 10px 2px rgba(255, 255, 255, .6); }
+html body .bs__glow { height: 46px; background: radial-gradient(60% 100% at 50% 0%, rgba(255, 255, 250, .45), transparent 70%); transform-origin: top; rotate: x 90deg; }
+.bs__hinge { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.bs__swing { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; transform-origin: 0 0; }
+.bs__swing.is-open { animation: bsSwing 1100ms 900ms var(--gl-spring) both; }
+@keyframes bsSwing { from { transform: rotateY(0); } to { transform: rotateY(-100deg); } }
+html body .b3.is-door .b3__f.is-front { filter: brightness(1); box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .12); }
+html body .b3.is-door .bs__keypad { left: auto; right: 9px; top: 22px; width: 10px; height: 16px; border-radius: 2px; background: #2a2e2c; box-shadow: inset 0 0 0 1.5px #59605c, inset 0 -5px 0 #3d4441; }
+html body .b3.is-locker-body .b3__f { filter: brightness(.9); }
+html body .b3.is-locker-body .b3__f.is-top { background: var(--c); }
+html body .b3.is-mesh .b3__f.is-front, html body .b3.is-mesh .b3__f.is-back { box-shadow: inset 0 0 0 2.5px #e9ebe8; }
+html body .b3.is-shelf .b3__f.is-top { filter: brightness(1.15); }
+html body .b3.is-lamp .b3__f { background: #f7fbf6; filter: none; }
+html body .b3.is-door .b3__f.is-front { box-shadow: inset 0 0 0 1px rgba(29, 64, 51, .9); }
+/* goes slowly around the desk after it lands; a finger takes over */
+html body .bs__cam { animation: bsCam 1200ms var(--gl-spring) both, bsOrbit 16s 1400ms ease-in-out infinite alternate; }
+@keyframes bsOrbit { 0% { transform: rotateX(-16deg) rotateY(30deg) scale(.95); } 50% { transform: rotateX(-24deg) rotateY(-20deg) scale(.95); } 100% { transform: rotateX(-12deg) rotateY(60deg) scale(.95); } }
+html body .bs__cam.is-held { animation: none !important; }
+html body .bs__view { touch-action: none; cursor: grab; }

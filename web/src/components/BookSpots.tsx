@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 /**
  * 책 위치, as the student's own 개인석 in 3D: the white desk with its partitions and the shelf over it, and the locker
@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from 'react';
  */
 type Book = { name: string; location?: string; packed?: boolean };
 const SPINES = ['#00aa73', '#3b6f5c', '#b98d4a', '#59c6a2', '#6f7c76', '#d26a4a'];
-const CREAM = '#e9e1cc', GREEN = '#22402f', DESK = '#f4f1e6';
+const CREAM = '#e9e2d0', GREEN = '#1d4033', DESK = '#ece4d1';
 
 /** A solid box: six faces around its centre (w × h × d in px), positioned by x/y/z of its front-bottom-left corner. */
 function Box({ w, h, d, x = 0, y = 0, z = 0, c = '#f2f2ef', cls = '', children, style }: { w: number; h: number; d: number; x?: number; y?: number; z?: number; c?: string; cls?: string; children?: ReactNode; style?: CSSProperties }) {
@@ -27,62 +27,86 @@ const where = (loc = '') => {
 };
 
 export function BookSpots({ books }: { books: Book[] }) {
+  // turned by a finger: drag sideways to go around the desk, up and down to look from higher or lower
+  const [view, setView] = useState<[number, number] | null>(null);
+  const drag = useRef<{ x: number; y: number; rx: number; ry: number } | null>(null);
   const left = books.filter((b) => !b.packed);
   if (!left.length) return null;
   const desk = left.filter((b) => where(b.location) === 'desk').slice(0, 8);
   const locker = left.filter((b) => where(b.location) === 'locker').slice(0, 3);
   const others = left.filter((b) => where(b.location) === 'other');
   const places = [...new Set(others.map((b) => b.location!.trim()))].slice(0, 3);
+  // 그린램프 싱글석 (만촌), in centimetres, as in the photos: ㄱ자 — the desk between two cream panels 140 high edged in
+  // dark green, and at its left the tall locker turned 90°, its door (green outline, keypad near the front) facing the
+  // aisle at the side; open shelves under the desk's left end; the green shelf fixed to the back panel below its top
+  // with the light bar under it; the cream desk at 72 with a green front edge.
+  const K = 1.3, W = 92, H = 140, T = 2.2, D = 66, LD = 44, LW = 50;
+  const OX = -(W - LD) / 2, OZ = -D / 2;
+  const B = (w: number, h: number, d: number, x: number, y: number, z: number, c: string, cls = '', children?: ReactNode) => (
+    <Box w={w * K} h={h * K} d={d * K} x={(x + OX) * K} y={y * K} z={(z + OZ) * K} c={c} cls={cls}>{children}</Box>
+  );
+  const X0 = 0;
+  const LX = -T - LD; // the locker's outer (door) side
   return (
     <figure className="bs" aria-label="책 위치">
-      <div className="bs__view">
-        <div className="bs__cam">
-          {/* floor */}
+      <div className="bs__view"
+        onPointerDown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, rx: view?.[0] ?? -16, ry: view?.[1] ?? 30 }; }}
+        onPointerMove={(e) => { const d = drag.current; if (!d) return; setView([Math.max(-70, Math.min(-2, d.rx - (e.clientY - d.y) * 0.3)), d.ry + (e.clientX - d.x) * 0.4]); }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+        <div className={`bs__cam${view ? ' is-held' : ''}`} style={view ? { transform: `rotateX(${view[0]}deg) rotateY(${view[1]}deg) scale(.95)` } : undefined}>
           <i className="bs__floor" />
-          {/* 만촌 클래스룸 개인석: cream panels edged in dark green, tall sides to the floor, a dark green shelf on top of the
-              back panel with a light under it, a pale desk, and the tall locker with its keypad standing at the end */}
-          {/* back panel, side panels down to the floor */}
-          <Box w={240} h={130} d={6} x={-120} y={0} z={-90} c={CREAM} />
-          <Box w={6} h={130} d={130} x={-126} y={0} z={-90} c={CREAM} />
-          <Box w={6} h={130} d={130} x={120} y={0} z={-90} c={CREAM} />
-          {/* dark green edges: the front of each side panel and along its top */}
-          <Box w={7} h={134} d={4} x={-126.5} y={0} z={38} c={GREEN} />
-          <Box w={7} h={134} d={4} x={119.5} y={0} z={38} c={GREEN} />
-          <Box w={7} h={4} d={130} x={-126.5} y={130} z={-90} c={GREEN} />
-          <Box w={7} h={4} d={130} x={119.5} y={130} z={-90} c={GREEN} />
-          {/* the dark green top shelf over the back panel, the light under it */}
-          <Box w={240} h={7} d={46} x={-120} y={124} z={-86} c={GREEN} />
-          <Box w={210} h={3} d={8} x={-105} y={119} z={-52} c="#f4f7f2" cls="is-light" />
-          <i className="bs__glow" style={{ transform: 'translate3d(-105px, -76px, -83px)' }} />
-          {/* the desk; under it on the right an open cubby with a shelf */}
-          <Box w={240} h={6} d={124} x={-120} y={70} z={-84} c={DESK} cls="is-desk" />
-          <Box w={4} h={70} d={110} x={44} y={0} z={-84} c={CREAM} />
-          <Box w={76} h={4} d={110} x={44} y={32} z={-84} c={CREAM} />
-          {/* books kept at the desk stand at its back, under the light */}
-          <div className="bs__row" style={{ transform: 'translate3d(-100px, -76px, -78px)' }}>
-            {desk.map((b, i) => <i key={b.name} className="bs__spine" style={{ ['--c' as string]: SPINES[i % SPINES.length], ['--h' as string]: `${24 + ((i * 7) % 10)}px`, ['--i' as string]: i }} />)}
+          {/* the locker, turned to the side: body flush with the desk's front, door on its outer side */}
+          {B(LD, H, LW, LX, 0, D - LW, CREAM, 'is-locker-body')}
+          {B(0.8, H - 6, LW, LX - 0.8, 6, D - LW, GREEN)}
+          {B(0.8, 6, LW, LX - 0.8, 0, D - LW, GREEN)}
+          {B(LD + 0.8, 0.6, 0.8, LX - 0.8, H, D - 0.8, GREEN)}
+          {locker.length > 0 && B(0.3, H - 10, LW - 4, LX - 1.1, 8, D - LW + 2, '#0b0d0c')}
+          <div className="bs__hinge" style={{ transform: `translate3d(${(OX + LX - 1) * K}px, ${-8 * K}px, ${(OZ + D - LW + 2) * K}px) rotateY(-90deg)` }}>
+            <div className={`bs__swing${locker.length ? ' is-open' : ''}`}>
+              <Box w={(LW - 4) * K} h={(H - 10) * K} d={1.2 * K} x={0} y={0} z={0} c={CREAM} cls="is-door"><i className="bs__keypad" /></Box>
+            </div>
           </div>
-          {/* the chair: white frame, black mesh back */}
-          <Box w={56} h={6} d={52} x={-40} y={40} z={30} c="#2a2d2c" />
-          <Box w={4} h={40} d={4} x={-14} y={0} z={52} c="#e9ebe8" />
-          <Box w={48} h={4} d={4} x={-36} y={0} z={52} c="#e9ebe8" />
-          <Box w={4} h={4} d={46} x={-14} y={0} z={30} c="#e9ebe8" />
-          <Box w={54} h={58} d={5} x={-39} y={50} z={84} c="#151716" cls="is-mesh" />
-          <Box w={60} h={4} d={6} x={-42} y={108} z={83} c="#e9ebe8" />
-          {/* the locker beside the desk: tall, cream door in a dark green frame, keypad near the top */}
-          <Box w={58} h={130} d={64} x={126} y={0} z={-26} c={CREAM} cls={`is-locker${locker.length ? ' is-open' : ''}`}>
-            <i className="bs__keypad" />
-          </Box>
-          <Box w={60} h={3} d={66} x={125} y={130} z={-27} c={CREAM} />
-          {locker.length > 0 && <Box w={50} h={120} d={2} x={130} y={5} z={-20} c="#0c0e0d" />}
+          {/* left and right side panels, back panel; green edges */}
+          {B(T, H, D, X0 - T, 0, 0, CREAM)}
+          {B(T, H, D, X0 + W, 0, 0, CREAM)}
+          {B(W, H, T, X0, 0, 0, CREAM)}
+          {B(T + 0.5, H, 0.8, X0 - T - 0.25, 0, D, GREEN)}
+          {B(T + 0.5, H, 0.8, X0 + W - 0.25, 0, D, GREEN)}
+          {B(T + 0.5, 0.6, D + 0.8, X0 + W - 0.25, H, 0, GREEN)}
+          {B(T + 0.5, 0.6, D - LW, X0 - T - 0.25, H, 0, GREEN)}
+          {/* the green shelf on the back panel, below its top, and the light bar under it */}
+          {B(W, 3, 30, X0, 108, T, GREEN, 'is-shelf')}
+          {B(W * 0.62, 1.6, 4, X0 + W * 0.19, 106.4, T + 24, '#f4f7f2', 'is-lamp')}
+          {B(5, 2, 4.4, X0 + W * 0.19 - 5, 106, T + 23.8, '#1b1e1c')}
+          {B(5, 2, 4.4, X0 + W * 0.81, 106, T + 23.8, '#1b1e1c')}
+          <i className="bs__glow" style={{ transform: `translate3d(${(OX + X0 + 6) * K}px, ${-(72 + 2.6) * K}px, ${(OZ + T + 1) * K}px)`, width: `${(W - 12) * K}px` }} />
+          {/* the desk with its green front edge; open shelves under its left end */}
+          {B(W, 2.6, D - 2, X0, 72, T, DESK, 'is-desk')}
+          {B(W, 2.6, 0.6, X0, 72, D + T - 2, GREEN)}
+          {B(T, 72, D - 8, X0 + 32, 0, T, CREAM)}
+          {B(32, 2, D - 8, X0, 24, T, CREAM)}
+          {B(32, 2, D - 8, X0, 48, T, CREAM)}
+          {B(32, 0.6, 0.6, X0, 50, D - 6 + T, GREEN)}
+          {B(32, 0.6, 0.6, X0, 26, D - 6 + T, GREEN)}
+          {/* books kept at the desk stand at its back, under the light */}
+          <div className="bs__row" style={{ transform: `translate3d(${(OX + X0 + 40) * K}px, ${-(72 + 2.6) * K}px, ${(OZ + T + 3) * K}px)` }}>
+            {desk.map((b, i) => <i key={b.name} className="bs__spine" style={{ ['--c' as string]: SPINES[i % SPINES.length], ['--h' as string]: `${(24 + ((i * 7) % 8)) * K}px`, ['--i' as string]: i }} />)}
+          </div>
+          {/* the chair, pushed in: white frame, dark mesh back */}
+          {B(42, 5, 40, X0 + 30, 44, D - 14, '#2a2d2c')}
+          {B(3.5, 44, 3.5, X0 + 49, 0, D + 4, '#e9ebe8')}
+          {B(40, 3, 3.5, X0 + 31, 0, D + 4, '#e9ebe8')}
+          {B(3.5, 3, 40, X0 + 49, 0, D - 14, '#e9ebe8')}
+          {B(40, 42, 3, X0 + 31, 52, D + 24, '#151716', 'is-mesh')}
+          {B(43, 3, 4, X0 + 29.5, 93, D + 23.5, '#e9ebe8')}
           {locker.length > 0 && (
-            <div className="bs__out" style={{ transform: 'translate3d(146px, -84px, 14px)' }}>
+            <div className="bs__out" style={{ transform: `translate3d(${(OX + LX - 14) * K}px, ${-80 * K}px, ${(OZ + D - 28) * K}px)` }}>
               {locker.map((b, i) => <i key={b.name} style={{ ['--c' as string]: SPINES[(i + 2) % SPINES.length], ['--i' as string]: i }} />)}
             </div>
           )}
-          {/* elsewhere: tags on the floor beside the desk */}
+          {/* elsewhere: tags on the floor in front */}
           {places.map((p, i) => (
-            <div key={p} className="bs__tag" style={{ transform: `translate3d(${-120 + i * 90}px, -14px, 110px)`, ['--i' as string]: i }}>
+            <div key={p} className="bs__tag" style={{ transform: `translate3d(${(OX + X0 + W + 14) * K}px, -10px, ${(OZ + D + 20 + i * 26) * K}px)`, ['--i' as string]: i }}>
               <i /><span>{p}</span>
             </div>
           ))}
