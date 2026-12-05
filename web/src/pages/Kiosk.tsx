@@ -1049,7 +1049,6 @@ export default function Kiosk() {
             </div>
             {askResult && (
               <>
-                <p className="kio-pop__q">왜 다 하지 못했는지 사유를 알려 주세요.</p>
                 <div className="kio-chips" role="group" aria-label="사유 선택">
                   {['시간 부족', '어려웠어요', '다른 일 먼저', '몸이 안 좋아요', '기타'].map((r) => (
                     <button key={r} type="button" className={`kio-chip${askWhy === r ? ' is-on' : ''}`} aria-pressed={askWhy === r} onClick={() => setAskWhy(askWhy === r ? '' : r)}>{r}</button>
@@ -1238,19 +1237,16 @@ export default function Kiosk() {
             {showAcademyMove ? (
               <>
                 <FloorMap to="door" label="출입구로" />
-                <p className="kio-pop__q">목적지: {academyNext.location || academyNext.title}</p>
-                <p className="kio-scan__msg">{academyNext.title} 수업 시작 {hm(academyNext.start!)} · 15분 남았어요. 지금 학원으로 이동하세요.</p>
+                <p className="kio-pop__q num">{academyNext.location || academyNext.title} · {hm(academyNext.start!)}</p>
               </>
             ) : (
               <>
                 <FloorMap to="square" label="스퀘어로" />
-                <p className="kio-pop__q">목적지: 라운지 또는 스퀘어</p>
-                <p className="kio-scan__msg">{academyNext.title} 수업 시작 {hm(academyNext.start!)} · 쉬는 시간이 15분보다 길어 스퀘어에서 공부할 수 있어요. 15분 남으면 학원으로 이동해요.</p>
+                <p className="kio-pop__q num">라운지 또는 스퀘어 · {hm(academyNext.start! - 15)} 학원 출발</p>
               </>
             )}
             {!showAcademyMove && forAcademy.length > 0 && <>
-              <h3>{academyNext.title} 준비물</h3>
-              <p className="kio-scan__msg">책 {academyBookPacked}/{academyBookTotal}권 챙김 · 연결된 책을 모두 확인해요</p>
+              <h3 className="num">{academyNext.title} 준비물 {academyBookPacked}/{academyBookTotal}</h3>
             </>}
             {!showAcademyMove && <ul className="kio-pick__list">
               {forAcademy.map((it) => (
@@ -1318,7 +1314,7 @@ export default function Kiosk() {
                   );
                 }),
               ] : (supplies.data.square ?? []).length > 0 ? [
-                <li key="h-square" className="kio-supply-head">라운지·그린스퀘어에서 할 것</li>,
+                <li key="h-square" className="kio-supply-head">라운지·스퀘어에서 할 것</li>,
                 ...(supplies.data.square ?? []).map((m) => {
                   const on = sqPacked.includes(m.id);
                   return (
@@ -1423,7 +1419,6 @@ export default function Kiosk() {
           <div className="kio-pop__card">
             <span className="kio-pop__time num">{Number(miss.date.slice(5, 7))}/{Number(miss.date.slice(8, 10))} {miss.start} – {miss.end}</span>
             <h2>{miss.no ?? miss.n}교시 사유</h2>
-            <p className="kio-pop__q">사유를 적어 주세요</p>
             <div className="kio-chips" role="group" aria-label="사유">
               {['학원', '학교', '병원', '집에서 공부', '이동 중', '다른 좌석 이용', '기타'].map((r) => (
                 <button key={r} type="button" className={`kio-chip${missWhy === r ? ' is-on' : ''}`} aria-pressed={missWhy === r} onClick={() => setMissWhy(r)}>{r}</button>

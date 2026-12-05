@@ -25,7 +25,7 @@ router.get('/greenlamp/log', async (req, res) => {
   if (!saved) return res.json(null);
   const { many } = await import('../db/pool.js');
   const visits = await many(`SELECT entered_at, left_at, minutes, error_minutes FROM cafe_visits WHERE user_id=$1 ORDER BY left_at DESC LIMIT 10`, [req.session.userId]);
-  res.json({ syncedAt: saved.syncedAt ?? null, total: saved.total ?? null, error: saved.error ?? null, errorAt: saved.errorAt ?? null, looks: (saved.looks ?? []).slice(-24), visits });
+  res.json({ seat: saved.seat ?? null, lists: saved.lists ?? null, listsAt: saved.listsAt ?? null, syncedAt: saved.syncedAt ?? null, total: saved.total ?? null, error: saved.error ?? null, errorAt: saved.errorAt ?? null, looks: (saved.looks ?? []).slice(-24), visits });
 });
 
 router.delete('/greenlamp', async (req, res) => {

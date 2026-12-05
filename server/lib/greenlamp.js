@@ -62,6 +62,27 @@ export function parseSeat(/** @type {string} */ html) {
   return { room: clean(room), seat: clean(seat) };
 }
 
+/**
+ * 그린벨's "방해 회원 위치" part, signed in: the seats around the student's own (what each choice says, its value, and
+ * whether it is taken or free when the page marks it), so the room around the seat can be shown.
+ */
+export function parseNearby(/** @type {string} */ html) {
+  const i = html.indexOf('noise-group');
+  if (i < 0) return [];
+  const part = html.slice(i, html.indexOf('greenbellGroup2', i) > 0 ? html.indexOf('greenbellGroup2', i) : i + 20000);
+  /** @type {string[][]} */
+  const rows = [];
+  for (const m of part.matchAll(/<(input|button|li|label|span|div)\b([^>]*)>([\s\S]*?)<\/\1>|<input\b([^>]*)>/gi)) {
+    const attrs = m[2] ?? m[4] ?? '';
+    const text = textOf(m[3] ?? '');
+    const value = (attrs.match(/value="([^"]*)"/) ?? [])[1] ?? '';
+    const cls = (attrs.match(/class="([^"]*)"/) ?? [])[1] ?? '';
+    const off = /disabled|checked/.test(attrs) ? (attrs.match(/disabled|checked/) ?? [''])[0] : '';
+    if (text || value) rows.push([text, value, cls, off]);
+  }
+  return rows.slice(0, 200);
+}
+
 /** The rows of every table on a page, as text cells (the 마이페이지 lists: 스퀘어 이용, 관리 내역 …). */
 export function parseRows(/** @type {string} */ html) {
   /** @type {string[][]} */
@@ -100,12 +121,14 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
     return r.ok ? r.text() : '';
   };
   // where the student sits right now (그린벨 shows it to the signed-in member)
-  const seat = parseSeat(await get('/contents/front/contact/greenbell.asp').catch(() => '')) ;
+  const bell = await get('/contents/front/contact/greenbell.asp').catch(() => '');
+  const seat = parseSeat(bell);
   /** @type {Record<string, string[][]> | null} */
   let lists = null;
   if (withLists) {
     lists = {};
     for (const [k, path] of LISTS) lists[k] = parseRows(await get(`/contents/front/mypage/${path}`).catch(() => ''));
+    lists.nearby = parseNearby(bell);
   }
   return { ...info, seat, lists };
 }

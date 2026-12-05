@@ -161,3 +161,7 @@ html body .kio-pick__card { max-height: calc(100dvh - 48px); overflow-y: auto; }
   .gl-brief, .gl-line li, .fmap__floor, .fmap__zone.is-to, .fmap__run, .fmap__pin b { animation: none !important; }
 }
 html body .kio-pop h3 { color: var(--gl-mint) !important; }
+/* the old blue inside the kiosk is green now */
+html body .focus-mode.kio, html body .kio-pop { --blue: var(--gl-green); --accent: var(--gl-green); --primary: var(--gl-green); }
+/* 준비물: group names as quiet labels, not bars */
+html body .kio-pop .kio-pick__list > li.kio-supply-head { background: none !important; border: 0 !important; color: var(--gl-mint) !important; font-weight: 700; text-align: left; padding: 10px 4px 2px !important; font-size: 14px; }

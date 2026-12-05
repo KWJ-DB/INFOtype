@@ -478,7 +478,7 @@ function CredentialForm({ kind, onClose }: { kind: 'icloud_mail' | 'apple_caldav
 function GreenlampPanel() {
   const run = useAction();
   const qc = useQueryClient();
-  type Log = { syncedAt: string | null; total: number | null; error: string | null; errorAt: string | null; looks: { t: string; total: number }[]; visits: { entered_at: string; left_at: string; minutes: number; error_minutes: number }[] };
+  type Log = { seat?: { room: string; seat: string; at: string } | null; lists?: Record<string, string[][]> | null; listsAt?: string | null; syncedAt: string | null; total: number | null; error: string | null; errorAt: string | null; looks: { t: string; total: number }[]; visits: { entered_at: string; left_at: string; minutes: number; error_minutes: number }[] };
   const log = useQuery({ queryKey: ['greenlamp-log'], queryFn: () => get<Log | null>('/api/integrations/greenlamp/log'), refetchInterval: 60_000 });
   const hm = (v: string) => new Date(v).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
   const md = (v: string) => new Date(v).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
@@ -492,6 +492,13 @@ function GreenlampPanel() {
         }}><RefreshCw /> 지금 가져오기</button>
       </div>
       {d?.error && (!d.syncedAt || (d.errorAt && d.errorAt > d.syncedAt)) && <p className="small danger-text">{d.error}</p>}
+      {d?.seat && <p className="small num">{d.seat.seat ? `지금 ${[d.seat.room, d.seat.seat].filter(Boolean).join(' ')}` : '지금 독서실 밖'}</p>}
+      {d?.lists && Object.entries(d.lists).filter(([, rows]) => rows.length).map(([k, rows]) => (
+        <details key={k} className="gl-list">
+          <summary className="small">{({ square: '스퀘어 이용', watch: '관리 내역', registration: '등록 내역', membership: '회원 정보', nearby: '내 자리 주변' } as Record<string, string>)[k] ?? k} <span className="muted num">{rows.length}</span></summary>
+          <div className="table-wrap"><table className="table small"><tbody>{rows.slice(0, 40).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
+        </details>
+      ))}
       {!!d?.visits.length && (
         <ul className="gl-visits">
           {d.visits.map((v, i) => <li key={i} className="num"><span>{md(v.left_at)}</span><b>{hm(v.entered_at)} – {hm(v.left_at)}</b><small>{v.minutes}분 · ±{v.error_minutes}분</small></li>)}
