@@ -1044,8 +1044,9 @@ export default function Kiosk() {
             <h2>{label(ask)}</h2>
             <p className="kio-pop__q">어떻게 됐어요?</p>
             <div className="kio-pop__go">
-              <button className={`kio-pop__btn${askResult === 'late' ? ' is-selected' : ''}`} onClick={() => { setAskResult('late'); setAskWhy(''); }}>덜 했어요</button>
-              <button className={`kio-pop__btn is-quiet${askResult === 'missed' ? ' is-selected' : ''}`} onClick={() => { setAskResult('missed'); setAskWhy(''); }}>못 했어요</button>
+              <button className={`kio-pop__btn${askResult === 'late' ? '' : ' is-quiet'}`} onClick={() => { setAskResult('late'); setAskWhy(''); }}>덜 했어요</button>
+              <button className={`kio-pop__btn${askResult === 'missed' ? '' : ' is-quiet'}`} onClick={() => { setAskResult('missed'); setAskWhy(''); }}>못 했어요</button>
+              <button className="kio-pop__btn is-quiet" onClick={() => { setAsk(null); setAskResult(null); setAskWhy(''); }}>나중에</button>
             </div>
             {askResult && (
               <>
@@ -1055,14 +1056,15 @@ export default function Kiosk() {
                   ))}
                 </div>
                 <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void askAnswer(); }}>
-                  <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="사유를 입력해 주세요" aria-label="사유" />
+                  <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
                 </form>
               </>
             )}
-            <div className="kio-pop__go">
-              <button className="kio-pop__btn is-quiet" onClick={() => { setAsk(null); setAskResult(null); setAskWhy(''); }}>나중에</button>
-              <button className="kio-pop__btn" disabled={!askResult || !askWhy.trim()} onClick={() => void askAnswer()}>저장</button>
-            </div>
+            {askResult && (
+              <div className="kio-pop__go">
+                <button className="kio-pop__btn" disabled={!askWhy.trim()} onClick={() => void askAnswer()}>저장</button>
+              </div>
+            )}
           </div>
         </div>
       )}

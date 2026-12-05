@@ -165,3 +165,18 @@ html body .kio-pop h3 { color: var(--gl-mint) !important; }
 html body .focus-mode.kio, html body .kio-pop { --blue: var(--gl-green); --accent: var(--gl-green); --primary: var(--gl-green); }
 /* 준비물: group names as quiet labels, not bars */
 html body .kio-pop .kio-pick__list > li.kio-supply-head { background: none !important; border: 0 !important; color: var(--gl-mint) !important; font-weight: 700; text-align: left; padding: 10px 4px 2px !important; font-size: 14px; }
+
+/* 버튼은 한 줄, 가운데 정렬 */
+html body .kio-pop .kio-pop__go { display: flex !important; flex-wrap: nowrap !important; justify-content: center !important; gap: 12px; width: 100%; }
+html body .kio-pop .kio-pop__go .kio-pop__btn { flex: 0 1 220px; min-width: 0; }
+html body .kio-pop__card, html body .kio-pick__card { justify-items: center; text-align: center; }
+/* 별점 */
+html body .focus-ask__dots i.on { background: var(--gl-green) !important; box-shadow: 0 0 8px rgba(25, 184, 106, .6); }
+/* 아침: 왼쪽 요약도 가운데 */
+.gl-brief__side { justify-items: center; text-align: center; }
+.gl-brief__stats { width: 100%; }
+
+/* 사이트 전체 메인 색 */
+:root, html:root { --blue: #12a05c !important; --blue-2: #2fbf78 !important; --blue-soft: #e3f6ec !important; --accent: #12a05c !important; --accent-soft: #e3f6ec !important; --accent-ink: #0d7d47 !important; --primary: #12a05c !important; --primary-ink: #ffffff !important; --focus: #12a05c !important; --nav-on: #12a05c !important; --ok-green: #12a05c !important; --tonal: #e3f6ec !important; --on-tonal: #0d7d47 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --blue: #2fcf82 !important; --blue-2: #5ddc9d !important; --blue-soft: #133325 !important; --accent: #2fcf82 !important; --accent-soft: #133325 !important; --accent-ink: #7fe3ad !important; --primary: #2fcf82 !important; --primary-ink: #04150c !important; --focus: #2fcf82 !important; --nav-on: #1f9d60 !important; --tonal: #133325 !important; --on-tonal: #7fe3ad !important; } }
+:root[data-theme='dark'] { --blue: #2fcf82 !important; --blue-2: #5ddc9d !important; --blue-soft: #133325 !important; --accent: #2fcf82 !important; --accent-soft: #133325 !important; --accent-ink: #7fe3ad !important; --primary: #2fcf82 !important; --primary-ink: #04150c !important; --focus: #2fcf82 !important; --nav-on: #1f9d60 !important; --tonal: #133325 !important; --on-tonal: #7fe3ad !important; }
