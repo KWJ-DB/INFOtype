@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { keep, kept } from '../lib/keep';
 import { useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, X, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle, ArrowUp } from 'lucide-react';
+import { WherePill, type Where } from '../components/Where';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
@@ -66,7 +67,7 @@ export default function Parent({ token }: { token: string }) {
   const seatVer = useRef(0);
   const seatLive = useQuery({
     queryKey: ['parent-seat', token],
-    queryFn: () => call<{ ver: number; log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null }>(`/api/parent-view/${token}/seat?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
+    queryFn: () => call<{ ver: number; log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null; where?: Where | null }>(`/api/parent-view/${token}/seat?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
     refetchInterval: (q) => (q.state.status === 'error' ? 3000 : q.state.fetchStatus === 'fetching' ? false : 50), refetchIntervalInBackground: false, enabled: true, gcTime: 0,
   });
   const strip = useRef<HTMLElement>(null);
@@ -257,7 +258,7 @@ export default function Parent({ token }: { token: string }) {
 
       </>}
 
-      {tab === 'seat' && <SeatCard log={seatLive.data?.log ?? v.seat ?? []} current={seatLive.data?.current ?? null} token={token} />}
+      {tab === 'seat' && <SeatCard log={seatLive.data?.log ?? v.seat ?? []} current={seatLive.data?.current ?? null} where={seatLive.data?.where ?? null} token={token} />}
       {tab === 'week' && <AcademyWeek days={v.days} today={v.today} recurring={v.recurring} />}
 
       {tab === 'plan' && <>
@@ -456,7 +457,7 @@ function AcademyWeek({ days, today, recurring }: { days: Day[]; today: string; r
 }
 
 /** 자리: what the kiosk saw today — sitting at the desk or away (and why), and 학원 ending early. */
-function SeatCard({ log, current, token }: { log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null; token: string }) {
+function SeatCard({ log, current, where, token }: { log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null; where: Where | null; token: string }) {
   const state = current ?? [...log].reverse().find((x) => x.kind !== 'academy');
   const [cam, setCam] = useState(false);
   return (
@@ -469,6 +470,7 @@ function SeatCard({ log, current, token }: { log: NonNullable<View['seat']>; cur
           {state.kind === 'seated' && <button className="pv-cam-btn" onClick={() => setCam(true)}><Video size={16} /> 카메라 보기</button>}
         </div>
       )}
+      <WherePill where={where} />
       {cam && <WatchCam token={token} onClose={() => setCam(false)} />}
       {!log.length && <p className="pv-none">{state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       <ul className="pv-seat-log">

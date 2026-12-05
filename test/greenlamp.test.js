@@ -41,3 +41,14 @@ test('today gets the part of the total not on earlier days', () => {
   assert.equal(todayMinutes(743, 720), 23, 'today keeps only the 23 minutes beyond earlier recorded time');
   assert.equal(todayMinutes(100, 150), 0);
 });
+
+test('greenlamp: 그린벨 shows the room and seat while inside, "-" when out', async () => {
+  const { parseSeat } = await import('../server/lib/greenlamp.js');
+  const page = (room, seat) => `<div class="info-section"><div class="label">내가 이용 중 열람실</div>
+    <div class="value">${room}</div></div><div class="divider"></div><div class="info-section"><div class="label">내 좌석</div>
+    <div class="value">\n<div class="value">${seat}</div>\n</div></div>`;
+  assert.deepEqual(parseSeat(page('-', '-')), { room: '', seat: '' });
+  assert.deepEqual(parseSeat(page('클래스룸', 'C12')), { room: '클래스룸', seat: 'C12' });
+  assert.deepEqual(parseSeat(page('스퀘어', 'G05')), { room: '스퀘어', seat: 'G05' });
+  assert.equal(parseSeat('<html>login</html>'), null);
+});

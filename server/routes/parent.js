@@ -344,7 +344,8 @@ publicRoutes.get('/:token/seat', async (req, res) => {
     seatLog(l.user_id, start, start + 86400e3),
     currentSeat(l.user_id),
   ]);
-  res.json(req.query.v ? { ver: seatVer(l.user_id), log, current } : log);
+  const { whereNow } = await import('../lib/greenlamp.js');
+  res.json(req.query.v ? { ver: seatVer(l.user_id), log, current, where: await whereNow(l.user_id).catch(() => null) } : log);
 });
 /* the parent page as its own app on the phone (name, icon, and the link it opens) */
 publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {

@@ -2,6 +2,7 @@ import { keep, kept } from '../lib/keep';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
+import { WherePill, type Where } from '../components/Where';
 import { get, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
@@ -106,7 +107,7 @@ const SEAT_WORD: Record<SeatRow['kind'], string> = { seated: '착석 중', away:
 function SeatNow() {
   // asked again as soon as it answers: the server holds the question until the kiosk records something (long poll)
   const seatVer = useRef(0);
-  const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[]; current?: SeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; keep('sa-seat', r.log); return r; }), placeholderData: () => { const cached = kept<SeatRow[]>('sa-seat'); return cached ? { ver: 0, log: cached, current: null } : undefined; }, refetchInterval: (q) => (q.state.status === 'error' ? 3000 : q.state.fetchStatus === 'fetching' ? false : 50), staleTime: 0 });
+  const log = useQuery({ queryKey: ['seat-log-live'], queryFn: () => get<{ ver: number; log: SeatRow[]; current?: SeatRow | null; where?: Where | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; keep('sa-seat', r.log); return r; }), placeholderData: () => { const cached = kept<SeatRow[]>('sa-seat'); return cached ? { ver: 0, log: cached, current: null } : undefined; }, refetchInterval: (q) => (q.state.status === 'error' ? 3000 : q.state.fetchStatus === 'fetching' ? false : 50), staleTime: 0 });
   const rows = log.data?.log ?? [];
   const state = log.data?.current ?? [...rows].reverse().find((x) => x.kind !== 'academy') ?? null;
   const [open, setOpen] = useState(false);
@@ -117,6 +118,7 @@ function SeatNow() {
         {state && <span className="num">{state.at}부터</span>}
         <span className="sa-seat__n num">{rows.length || (log.isLoading ? '…' : '—')}</span>
       </button>
+      <WherePill where={log.data?.where ?? null} />
       {!rows.length && <p className="sa-seat-empty">{log.isLoading ? '자리 상태 확인 중' : state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       {open && rows.length > 0 && (
         <ul className="pv-seat-log">

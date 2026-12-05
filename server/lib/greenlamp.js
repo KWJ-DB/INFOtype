@@ -43,8 +43,40 @@ export function parseUseInfo(/** @type {string} */ html) {
   };
 }
 
+const textOf = (/** @type {string} */ h) => h.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+/**
+ * 그린벨 page: the reading room and the seat the student is in right now ("-" for both when not inside: 외출 or 퇴실).
+ * @returns {{ room: string, seat: string } | null}
+ */
+export function parseSeat(/** @type {string} */ html) {
+  const after = (/** @type {string} */ label) => {
+    const i = html.indexOf(label);
+    if (i < 0) return null;
+    const m = html.slice(i).match(/<div class="value">\s*(?:<div class="value">)?\s*([\s\S]*?)\s*<\/div>/);
+    return m ? textOf(m[1]) : null;
+  };
+  const room = after('내가 이용 중 열람실'), seat = after('내 좌석');
+  if (room == null && seat == null) return null;
+  const clean = (/** @type {string | null} */ v) => (!v || v === '-' ? '' : v);
+  return { room: clean(room), seat: clean(seat) };
+}
+
+/** The rows of every table on a page, as text cells (the 마이페이지 lists: 스퀘어 이용, 관리 내역 …). */
+export function parseRows(/** @type {string} */ html) {
+  /** @type {string[][]} */
+  const rows = [];
+  for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
+    const cells = (tr.match(/<t[hd][\s\S]*?<\/t[hd]>/gi) ?? []).map(textOf);
+    if (cells.some(Boolean)) rows.push(cells);
+  }
+  return rows.slice(0, 60);
+}
+
+const LISTS = /** @type {const} */ ([['square', 'squareUseList.asp?menu=lm0108'], ['watch', 'watchList.asp?menu=lm0103'], ['registration', 'registrationList.asp?menu=lm0102'], ['membership', 'membershipInfo.asp?menu=lm0107']]);
+
 /** Sign in to greenlamp.kr and read the study summary. */
-export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string} */ pw) {
+export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string} */ pw, withLists = false) {
   const jar = new Map();
   const headers = { 'User-Agent': 'Mozilla/5.0 (INFOtype)', Accept: 'text/html,application/json' };
   const first = await fetch(`${BASE}/contents/front/user/login.asp`, { headers, redirect: 'manual', signal: AbortSignal.timeout(12_000) });
@@ -63,7 +95,19 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
   const page = await fetch(`${BASE}/contents/front/mypage/useInfo.asp?menu=lm0101`, { headers: { ...headers, Cookie: cookieHeader(jar) }, redirect: 'manual', signal: AbortSignal.timeout(12_000) });
   const info = parseUseInfo(await page.text());
   if (!info) throw upstream('그린램프 이용정보를 읽지 못했어요.');
-  return info;
+  const get = async (/** @type {string} */ path) => {
+    const r = await fetch(`${BASE}${path}`, { headers: { ...headers, Cookie: cookieHeader(jar) }, redirect: 'manual', signal: AbortSignal.timeout(12_000) });
+    return r.ok ? r.text() : '';
+  };
+  // where the student sits right now (그린벨 shows it to the signed-in member)
+  const seat = parseSeat(await get('/contents/front/contact/greenbell.asp').catch(() => '')) ;
+  /** @type {Record<string, string[][]> | null} */
+  let lists = null;
+  if (withLists) {
+    lists = {};
+    for (const [k, path] of LISTS) lists[k] = parseRows(await get(`/contents/front/mypage/${path}`).catch(() => ''));
+  }
+  return { ...info, seat, lists };
 }
 
 /**
@@ -154,7 +198,10 @@ export const todayMinutes = (/** @type {number} */ total, /** @type {number} */ 
 export async function syncGreenlamp(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp');
   if (!saved?.id) return null;
-  const info = await fetchGreenlamp(saved.id, saved.pw);
+  // the 마이페이지 lists change slowly: read every ten minutes; the seat every look
+  const withLists = !saved.listsAt || Date.now() - Date.parse(saved.listsAt) > 10 * 60_000;
+  const info = await fetchGreenlamp(saved.id, saved.pw, withLists);
+  await noteSeat(userId, saved.seat ?? null, info.seat).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp seat failed'));
   const yesterday = addDays(todayKST(), -1);
   const days = planDays(saved, info, yesterday);
   const today = todayKST();
@@ -168,7 +215,7 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   const looks = [...(saved.periodStart === info.periodStart && Array.isArray(saved.looks) ? saved.looks : []), { t: at, total: info.total }]
     .filter((x) => Date.now() - Date.parse(x.t) < 36 * 3600e3).slice(-2400);
   await noteVisit(userId, looks).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp visit failed'));
-  await saveIntegration(userId, 'greenlamp', { ...saved, total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: at, looks, error: null });
+  await saveIntegration(userId, 'greenlamp', { ...saved, ...(info.seat ? { seat: { ...info.seat, at } } : {}), ...(info.lists ? { lists: info.lists, listsAt: at } : {}), total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: at, looks, error: null });
   return { ...info, days: days.length };
 }
 
@@ -229,6 +276,41 @@ async function noteVisit(/** @type {string} */ userId, /** @type {{ t: string, t
   const { notify } = await import('./push.js');
   const h = Math.floor(v.minutes / 60), m = v.minutes % 60;
   await notify(userId, 'parents', { title: `독서실 나감 ${hmKST(v.left)}`, body: `${hmKST(v.entered)} 입실 · ${h ? `${h}시간 ` : ''}${m}분 있었어요.`, tag: `cafe-${v.left.getTime()}` });
+}
+
+/**
+ * The seat as 그린램프 shows it, minute by minute: coming in (a seat appears) and going out (it goes) are kept with
+ * their time, and the parents hear of coming in at once (going out is told when the visit's minutes are counted).
+ */
+async function noteSeat(/** @type {string} */ userId, /** @type {any} */ before, /** @type {{ room: string, seat: string } | null} */ now) {
+  if (!now) return;
+  const was = before?.seat ?? '';
+  if (was === now.seat) return;
+  await exec('INSERT INTO greenlamp_seats(id, user_id, room, seat) VALUES($1,$2,$3,$4)', [uuid(), userId, now.room, now.seat]);
+  const { seatChanged } = await import('./seatBus.js');
+  seatChanged(userId);
+  if (!was && now.seat) {
+    const { notify } = await import('./push.js');
+    await notify(userId, 'parents', { title: '독서실 입실', body: `${hmKST(new Date())} · ${[now.room, now.seat].filter(Boolean).join(' ')}`, tag: 'cafe-in' });
+  }
+}
+
+/** Where the student is in the 독서실 now, from the 그린램프 seat and the kiosk. */
+export async function whereNow(/** @type {string} */ userId) {
+  const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
+  const seat = saved?.seat ?? null;
+  const fresh = seat?.at && Date.now() - Date.parse(seat.at) < 10 * 60_000;
+  const { currentSeat } = await import('../routes/kiosk.js');
+  const k = await currentSeat(userId).catch(() => null);
+  const atDesk = k?.kind === 'seated';
+  const inside = Boolean(fresh && seat.seat);
+  /** @type {'desk' | 'square' | 'lounge' | 'out' | 'unknown'} */
+  let place = 'unknown';
+  if (atDesk) place = 'desk';
+  else if (fresh && !seat.seat) place = 'out';
+  else if (inside && /^G/i.test(seat.seat)) place = 'square';
+  else if (inside) place = 'lounge';
+  return { place, room: inside ? seat.room : '', seat: inside ? seat.seat : '', since: seat?.at ?? null, kiosk: k?.kind ?? null };
 }
 
 export async function greenlampUsers() {

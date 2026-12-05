@@ -170,6 +170,13 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
   return withAdvisoryLock(`kiosk-seat:${userId}`, () => recordSeatUnlocked(userId, state, test));
 }
 
+/* where the student is in the 독서실 now (그린램프 seat + the kiosk) */
+router.get('/kiosk/where', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const { whereNow } = await import('../lib/greenlamp.js');
+  res.json(await whereNow(req.session.userId));
+});
+
 router.post('/kiosk/seat', async (req, res) => {
   const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
   const r = await recordSeat(req.session.userId, state);
@@ -310,7 +317,8 @@ router.get('/kiosk/seat-log', async (req, res) => {
     seatLog(req.session.userId, start, start + 86400e3),
     currentSeat(req.session.userId),
   ]);
-  res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current } : log);
+  const { whereNow } = await import('../lib/greenlamp.js');
+  res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current, where: await whereNow(req.session.userId).catch(() => null) } : log);
 });
 
 /** Today's seat log, for the parents' page. */

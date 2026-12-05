@@ -4870,3 +4870,12 @@ html body .kio .kio-missed-badge {
   letter-spacing: .01em;
 }
 html body .kio .kio-missed-badge svg { flex: 0 0 auto; }
+
+/* 지금 있는 곳 (그린램프 좌석 + 키오스크) */
+.where-pill { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 14px; border-radius: var(--r-item, 14px); background: var(--bg); font-size: 15px; }
+.where-pill b { font-weight: 700; }
+.where-pill span { color: var(--muted); margin-left: auto; }
+.where-pill.is-desk { color: var(--ok, #1f8a4c); }
+.where-pill.is-square, .where-pill.is-lounge { color: var(--accent, #3b5bdb); }
+.where-pill.is-out { color: var(--muted); }
+.where-pill b, .where-pill svg { color: inherit; }
