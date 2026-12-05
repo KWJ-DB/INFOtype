@@ -484,8 +484,9 @@ export default function Kiosk() {
   // the screen back on: the clock and what is open are fresh at once
   useEffect(() => { if (!asleep) { setNow(new Date()); void qc.invalidateQueries({ queryKey: ['material-active'] }); void qc.invalidateQueries({ queryKey: ['kiosk-sitting'] }); } }, [asleep]); // eslint-disable-line react-hooks/exhaustive-deps
   // 졸음: asked to rest five minutes; resting keeps the seat and pauses the book's timer
-  const [sleepy, setSleepy] = useState(false);
-  const [restUntil, setRestUntil] = useState(0);
+  const demoQ = import.meta.env.VITE_DEMO === '1' ? new URLSearchParams(window.location.search) : null;
+  const [sleepy, setSleepy] = useState(() => Boolean(demoQ?.has('sleepy')));
+  const [restUntil, setRestUntil] = useState(() => (demoQ?.has('rest') ? Date.now() + 3 * 60_000 : 0));
   const studyingRef = useRef(false);
   const restRef = useRef(false);
   restRef.current = restUntil > Date.now();
@@ -581,6 +582,18 @@ export default function Kiosk() {
   }, [seat, nowMin, currentTask?.id, sit.data, active.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const seatRef = useRef(seat);
   seatRef.current = seat;
+  // 착석·자리 비움 as it happens: a ring opens over the screen for a moment
+  const [hello, setHello] = useState<{ kind: 'seated' | 'away' | 'in'; text: string; at: number } | null>(null);
+  const lastSeat = useRef<string | null>(null);
+  useEffect(() => {
+    const was = lastSeat.current;
+    lastSeat.current = seat;
+    if (!seat || was === seat || was === null) return;
+    const d = new Date();
+    setHello({ kind: seat === 'seated' ? 'seated' : 'away', text: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, at: d.getTime() });
+    const t = window.setTimeout(() => setHello(null), 2200);
+    return () => window.clearTimeout(t);
+  }, [seat]);
   // a build for filming the screens only (VITE_DEMO): ?seated keeps the student there, ?back=N shows coming back
   const demo = import.meta.env.VITE_DEMO === '1' ? new URLSearchParams(window.location.search) : null;
   const [back, setBack] = useState<{ id: string; away: number; autoBreak?: boolean } | null>(() => (demo?.get('back') ? { id: '00000000-0000-0000-0000-000000000000', away: Number(demo.get('back')) } : null));
@@ -946,6 +959,7 @@ export default function Kiosk() {
   return (
     <div className="focus-mode kio" onPointerDown={arm}>
       <KioScene dim={studySec != null} />
+      {hello && <div key={hello.at} className={`gl-hello is-${hello.kind}`} aria-live="polite"><i className="gl-hello__ring" /><i className="gl-hello__ring is-2" /><b>{hello.kind === 'seated' ? '착석' : hello.kind === 'in' ? '입실' : '자리 비움'}</b><span className="num">{hello.text}</span></div>}
       <AppStatus update={false} />
       <div className="kio-tools">
         <button className="focus-close kio-icon kio-chat-btn" onClick={() => setChatOpen(true)} aria-label={`채팅${(unread.data?.n ?? 0) > 0 ? ` 새 메시지 ${unread.data!.n}개` : ''}`}>
@@ -1119,6 +1133,7 @@ export default function Kiosk() {
       {dialogKey === 'sleepy' && sleepy && !restUntil && !scanning && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="졸음">
           <div className="kio-pop__card">
+            <div className="gl-moon" aria-hidden><i /><b>z</b><b>z</b><b>z</b></div>
             <h2>많이 졸려요?</h2>
             <p className="kio-pop__q">5분 쉬고 다시 해요</p>
             <div className="kio-pop__go">
@@ -1132,7 +1147,10 @@ export default function Kiosk() {
         <div className="kio-pop kio-rest" role="dialog" aria-modal="true" aria-label="쉬는 중">
           <div className="kio-pop__card">
             <span className="kio-pop__time">쉬는 중</span>
+            <div className="gl-ring-wrap">
+            <div className="gl-ring" style={{ ['--p' as string]: Math.max(0, Math.min(1, (restUntil - now.getTime()) / (5 * 60_000))) }} aria-hidden><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" className="gl-ring__bg" /><circle cx="60" cy="60" r="52" className="gl-ring__fg" pathLength={1} /></svg></div>
             <b className="kio-rest__t num">{clock(Math.max(0, Math.round((restUntil - now.getTime()) / 1000)))}</b>
+            </div>
             <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => void endRest()}>다시 공부</button></div>
           </div>
         </div>

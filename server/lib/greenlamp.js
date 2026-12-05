@@ -305,7 +305,7 @@ async function noteVisit(/** @type {string} */ userId, /** @type {{ t: string, t
   await exec('INSERT INTO cafe_visits(id, user_id, date, entered_at, left_at, minutes, error_minutes) VALUES($1,$2,$3,$4,$5,$6,$7)', [uuid(), userId, day, v.entered, v.left, v.minutes, v.error]);
   const { notify } = await import('./push.js');
   const h = Math.floor(v.minutes / 60), m = v.minutes % 60;
-  await notify(userId, 'parents', { title: `독서실 나감 ${hmKST(v.left)}`, body: `${hmKST(v.entered)} 입실 · ${h ? `${h}시간 ` : ''}${m}분 있었어요.`, tag: `cafe-${v.left.getTime()}` });
+  await notify(userId, 'parents', { title: `독서실 나감 ${hmKST(v.left)}`, body: `${hmKST(v.entered)} 입실 · ${h ? `${h}시간 ` : ''}${m}분 있었어요.`, tag: 'cafe-out' });
 }
 
 /**
@@ -319,10 +319,11 @@ async function noteSeat(/** @type {string} */ userId, /** @type {any} */ before,
   await exec('INSERT INTO greenlamp_seats(id, user_id, room, seat) VALUES($1,$2,$3,$4)', [uuid(), userId, now.room, now.seat]);
   const { seatChanged } = await import('./seatBus.js');
   seatChanged(userId);
-  if (!was && now.seat) {
-    const { notify } = await import('./push.js');
-    await notify(userId, 'parents', { title: '독서실 입실', body: `${hmKST(new Date())} · ${[now.room, now.seat].filter(Boolean).join(' ')}`, tag: 'cafe-in' });
-  }
+  const { notify } = await import('./push.js');
+  if (!was && now.seat) await notify(userId, 'parents', { title: '독서실 입실', body: `${hmKST(new Date())} · ${[now.room, now.seat].filter(Boolean).join(' ')}`, tag: 'cafe-in' });
+  // going out: told the minute the seat goes (the visit's length follows under the same notice once it is counted)
+  else if (was && !now.seat) await notify(userId, 'parents', { title: '독서실 나감', body: `${hmKST(new Date())} · ${[before?.room, was].filter(Boolean).join(' ')}`, tag: 'cafe-out' });
+  else if (was && now.seat) await notify(userId, 'parents', { title: '좌석 이동', body: `${hmKST(new Date())} · ${[now.room, now.seat].filter(Boolean).join(' ')}`, tag: 'cafe-move' });
 }
 
 /** Where the student is in the 독서실 now, from the 그린램프 seat and the kiosk. */

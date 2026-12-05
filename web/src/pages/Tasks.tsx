@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { BookOpen, CalendarClock, CheckSquare, Plus, Repeat, RotateCcw, Trash2 } from 'lucide-react';
 import { SplitDialog } from '../components/study';
 import { del, get, patch, post } from '../lib/api';
@@ -130,7 +131,7 @@ export default function Tasks() {
           <Empty icon={<CheckSquare />} title={filter === 'done' ? '완료한 할 일이 없어요' : '할 일이 없어요'} />
         ) : (
           groups.map(([key, tasks]) => (
-            <div key={key}>
+            <AnimatedGroup key={key}>
               <div className={`date-group ${key === today ? 'today' : ''}`}>
                 <span className={key === 'overdue' ? 'danger-text' : ''}>{key === 'overdue' ? '밀린 일' : `${longDate(key)}${key === today ? ' · 오늘' : ''}`}</span>
                 <span className="faint">{key !== 'overdue' && key !== today && dday(key)}</span>
@@ -142,7 +143,7 @@ export default function Tasks() {
                 )}
               </div>
               {tasks.map((t) => <TaskRow key={t.id} task={t} onOpen={setEditing} showDate={key === 'overdue'} />)}
-            </div>
+            </AnimatedGroup>
           ))
         )}
       </section>
@@ -363,4 +364,10 @@ function RoutineItems({ r, onSaved }: { r: Routine; onSaved: () => void }) {
       <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()}>저장</button>
     </div>
   );
+}
+
+/** A day of tasks: rows slide to their new place (done ones moving down, new ones coming in) instead of jumping. */
+function AnimatedGroup({ children }: { children: React.ReactNode }) {
+  const [ref] = useAutoAnimate<HTMLDivElement>({ duration: 260, easing: 'cubic-bezier(.2, .9, .3, 1)' });
+  return <div ref={ref}>{children}</div>;
 }

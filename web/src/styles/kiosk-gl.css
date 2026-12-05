@@ -233,3 +233,89 @@ html body .kio-pop .kio-chip:active { transform: translateY(3px); box-shadow: 0 
 @media (prefers-reduced-motion: reduce) {
   html body .kio-pop::before, html body .focus-mode.kio .kio-flip, .gl-line li { animation: none !important; }
 }
+
+/* ================= motion everywhere in the kiosk ================= */
+/* lists come in one after another, tilting up off the floor */
+html body .kio-pop .kio-pick__list > li, html body .focus-mode.kio .kio-next li, html body .kio-pop .kio-report__log li, html body .kio-pop .kio-report__list li, html body .kio-pop .kio-chips .kio-chip {
+  animation: glSlab 520ms var(--gl-spring) both;
+}
+html body .kio-pop .kio-pick__list, html body .focus-mode.kio .kio-next, html body .kio-pop .kio-report__log { perspective: 1000px; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(1) { animation-delay: 120ms; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(2) { animation-delay: 170ms; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(3) { animation-delay: 220ms; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(4) { animation-delay: 270ms; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(5) { animation-delay: 320ms; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(6) { animation-delay: 370ms; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(7) { animation-delay: 420ms; }
+html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip):nth-child(n+8) { animation-delay: 460ms; }
+
+/* 준비물: a packed item lifts, its tick pops, and it settles lit green */
+html body .kio-pop .kio-pick__list li button { transition: transform 160ms var(--gl-spring), background-color 240ms ease, box-shadow 200ms ease; }
+html body .kio-pop .kio-pick__list li button:active { transform: translateY(3px) scale(.99); }
+html body .kio-pop .kio-pick__list li.is-packed > .kio-supply-row > button:first-child,
+html body .kio-pop .kio-pick__list li.is-packed > button { background: linear-gradient(90deg, rgba(25, 184, 106, .22), rgba(25, 184, 106, .06)) !important; box-shadow: inset 0 0 0 1px rgba(127, 227, 173, .35); }
+html body .kio-pop .is-packed .kio-tick { animation: glTick 520ms var(--gl-spring) both; }
+html body .kio-pop .is-packed .kio-tick svg { animation: glDraw 420ms 120ms ease-out both; }
+@keyframes glTick { 0% { transform: scale(.4) rotate(-30deg); } 60% { transform: scale(1.25) rotate(6deg); } 100% { transform: none; } }
+@keyframes glDraw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+html body .kio-pop .kio-supply-items span { transition: color 200ms ease, background-color 200ms ease; }
+html body .kio-pop .kio-supply-items span.is-packed { color: var(--gl-mint); }
+
+/* the progress bar fills with a running shine */
+html body .focus-mode.kio .focus-bar i { position: relative; overflow: hidden; }
+html body .focus-mode.kio .focus-bar i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); transform: translateX(-100%); animation: glShine 2.6s ease-in-out infinite; }
+@keyframes glShine { 60%, 100% { transform: translateX(100%); } }
+
+/* the 교시 pill breathes; the title swaps in with depth */
+html body .focus-mode.kio .focus-hw { animation: glBreath 4s ease-in-out infinite; }
+@keyframes glBreath { 0%, 100% { box-shadow: 0 0 0 0 rgba(25, 184, 106, 0); } 50% { box-shadow: 0 0 24px 2px rgba(25, 184, 106, .25); } }
+
+/* the report's big number counts in from depth, its bar grows */
+html body .kio-pop .kio-report__big { animation: glFlip 700ms var(--gl-spring) both; }
+html body .kio-pop .kio-report__bar i { transform-origin: left; animation: glGrow 1100ms 250ms var(--gl-spring) both; background: linear-gradient(90deg, var(--gl-green), var(--gl-mint)) !important; }
+@keyframes glGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+html body .kio-pop .kio-report__stats > div { animation: glSlab 560ms var(--gl-spring) both; }
+html body .kio-pop .kio-report__stats > div:nth-child(2) { animation-delay: 80ms; }
+html body .kio-pop .kio-report__stats > div:nth-child(3) { animation-delay: 160ms; }
+
+/* the dark screen while away fades in slowly, the clock on it floats */
+html body .kio-sleep { animation: glFade 900ms ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  html body :is(.kio-pick__list > li, .kio-next li, .kio-report__log li, .kio-report__list li, .kio-chips .kio-chip, .kio-report__big, .kio-report__bar i, .kio-report__stats > div, .focus-hw, .is-packed .kio-tick, .is-packed .kio-tick svg), html body .focus-mode.kio .focus-bar i::after { animation: none !important; }
+}
+
+/* 착석 / 자리 비움: rings open from the centre, the word lifts and goes */
+.gl-hello { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; align-content: center; gap: 6px; pointer-events: none; animation: glHelloOut 2200ms ease both; }
+.gl-hello b { font-size: clamp(56px, 10vw, 120px); font-weight: 800; letter-spacing: -.03em; color: var(--gl-text); text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #a3ada8, 0 3px 0 #77837e, 0 10px 30px rgba(0, 0, 0, .6), 0 0 60px rgba(25, 184, 106, .5); animation: glFlip 700ms var(--gl-spring) both; }
+.gl-hello span { font-size: 22px; color: var(--gl-mint); animation: glRise 600ms 200ms var(--gl-spring) both; }
+.gl-hello__ring { position: absolute; left: 50%; top: 50%; width: 40vmin; height: 40vmin; margin: -20vmin 0 0 -20vmin; border-radius: 50%; border: 3px solid var(--gl-green); box-shadow: 0 0 40px rgba(25, 184, 106, .6), inset 0 0 40px rgba(25, 184, 106, .4); animation: glRing 1600ms cubic-bezier(.2, .8, .2, 1) both; }
+.gl-hello__ring.is-2 { animation-delay: 220ms; border-color: var(--gl-mint); }
+.gl-hello::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(25, 184, 106, .28), rgba(0, 0, 0, .75) 60%); animation: glFade 300ms ease both; }
+.gl-hello.is-away .gl-hello__ring { border-color: rgba(244, 247, 242, .5); box-shadow: none; }
+.gl-hello.is-away::before { background: radial-gradient(circle at 50% 50%, rgba(244, 247, 242, .08), rgba(0, 0, 0, .8) 60%); }
+.gl-hello.is-away b { text-shadow: 0 10px 30px rgba(0, 0, 0, .6); color: var(--gl-soft); }
+@keyframes glRing { from { transform: scale(.2) rotateX(60deg); opacity: 1; } to { transform: scale(2.6) rotateX(60deg); opacity: 0; } }
+@keyframes glHelloOut { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 졸음: a moon rocks, z's drift up */
+.gl-moon { position: relative; width: 120px; height: 120px; margin-bottom: 6px; }
+.gl-moon i { position: absolute; inset: 14px; border-radius: 50%; box-shadow: inset -22px -6px 0 0 var(--gl-mint); filter: drop-shadow(0 0 18px rgba(127, 227, 173, .5)); animation: glRock 3s ease-in-out infinite; }
+.gl-moon b { position: absolute; right: 4px; top: 30px; font-size: 20px; font-weight: 800; color: var(--gl-text); opacity: 0; animation: glZ 2.4s ease-out infinite; }
+.gl-moon b:nth-of-type(2) { animation-delay: .8s; font-size: 26px; }
+.gl-moon b:nth-of-type(3) { animation-delay: 1.6s; font-size: 32px; }
+@keyframes glRock { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(10deg); } }
+@keyframes glZ { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(26px, -60px) scale(1.1); opacity: 0; } }
+
+/* 쉬는 중: a ring that runs down with the five minutes, breathing slowly */
+.gl-ring { width: min(460px, 58vmin); aspect-ratio: 1; animation: glBreathe 4s ease-in-out infinite; }
+.gl-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.gl-ring__bg { fill: none; stroke: rgba(244, 247, 242, .1); stroke-width: 6; }
+.gl-ring__fg { fill: none; stroke: var(--gl-green); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--p, 1)); transition: stroke-dashoffset 1s linear; filter: drop-shadow(0 0 10px rgba(25, 184, 106, .7)); }
+@keyframes glBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.gl-ring-wrap { display: grid; place-items: center; }
+.gl-ring-wrap > * { grid-area: 1 / 1; }
+html body .kio-rest .kio-rest__t { position: relative; z-index: 1; margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { .gl-hello, .gl-hello *, .gl-hello::before, .gl-moon *, .gl-ring { animation: none !important; } }
+html body .kio-rest .kio-rest__t { font-size: min(96px, 13vmin) !important; color: var(--gl-text) !important; }
