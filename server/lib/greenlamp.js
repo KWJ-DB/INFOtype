@@ -340,6 +340,23 @@ export function seatInfo(/** @type {string} */ raw) {
   return t ? { label: t, zone: 'other', room: '', kind: '' } : null;
 }
 
+/**
+ * The seat the student is registered to (등록 내역 · 회원 정보 · 좌석 등록 화면): the first 클래스룸 seat name found there,
+ * newest rows first. 스퀘어 (G) is never a registered seat.
+ */
+export function registeredSeat(/** @type {Record<string, string[][]> | null | undefined} */ lists) {
+  if (!lists) return '';
+  for (const k of ['registration', 'membership', 'location']) {
+    for (const row of lists[k] ?? []) {
+      for (const cell of row) {
+        const m = /(?:^|[^A-Za-z])(C\s?\.?\s?S\s?\.?\s?\d{1,3}|C\s?\d{1,3})(?!\d)/i.exec(String(cell));
+        if (m) { const info = seatInfo(m[1]); if (info && info.zone !== 'square') return info.label; }
+      }
+    }
+  }
+  return '';
+}
+
 export async function whereNow(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
   const seat = saved?.seat ?? null;
@@ -349,11 +366,14 @@ export async function whereNow(/** @type {string} */ userId) {
   const atDesk = k?.kind === 'seated';
   const inside = Boolean(fresh && seat.seat);
   // the seat the kiosk is at: learnt from where 그린램프 has the student while the kiosk sees them
-  // each student's own seat: set in 설정 (그린램프 · 내 자리), else learnt from where 그린램프 has them while the kiosk sees them
+  // each student's own seat, from 그린램프 (the seat they are registered to); else learnt from where 그린램프 has them while
+  // the kiosk sees them
   const { getUser, userSettings } = await import('./accounts.js');
   const set = String(userSettings(await getUser(userId).catch(() => null))?.greenlampSeat ?? '').trim();
-  let home = seatInfo(set || saved?.homeSeat || '')?.label ?? '';
-  if (!set && atDesk && inside && !/^G/i.test(seat.seat) && seatInfo(seat.seat)?.label !== home) {
+  // 그린램프's own record of the seat comes first after 설정; learnt only when neither has one
+  const reg = registeredSeat(saved?.lists);
+  let home = seatInfo(set || reg || saved?.homeSeat || '')?.label ?? '';
+  if (!set && !reg && atDesk && inside && !/^G/i.test(seat.seat) && seatInfo(seat.seat)?.label !== home) {
     home = seatInfo(seat.seat)?.label ?? seat.seat;
     await saveIntegration(userId, 'greenlamp', { ...saved, homeSeat: home }).catch(() => undefined);
   }

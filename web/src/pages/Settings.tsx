@@ -492,7 +492,6 @@ function GreenlampPanel() {
         }}><RefreshCw /> 지금 가져오기</button>
       </div>
       {d?.error && (!d.syncedAt || (d.errorAt && d.errorAt > d.syncedAt)) && <p className="small danger-text">{d.error}</p>}
-      <MySeat />
       {d?.seat && <p className="small num">{d.seat.seat ? `지금 ${[d.seat.room, d.seat.seat].filter(Boolean).join(' ')}` : '지금 독서실 밖'}</p>}
       {d?.lists && Object.entries(d.lists).filter(([, rows]) => rows.length).map(([k, rows]) => (
         <details key={k} className="gl-list">
@@ -749,21 +748,5 @@ function PoseSection() {
       {rec && <PoseTrain kind={rec} onClose={() => { setRec(null); refresh(); }} />}
       {diag && <WatchDiag onClose={() => setDiag(false)} />}
     </>
-  );
-}
-
-/** 그린램프 내 자리: each student's own seat name as 그린램프 writes it (C.S05 클래스룸1 싱글석, C12 클래스룸2 셀석). */
-function MySeat() {
-  const { settings, refresh } = useSession();
-  const run = useAction();
-  const saved = String((settings as { greenlampSeat?: string }).greenlampSeat ?? '');
-  const [v, setV] = useState(saved);
-  useEffect(() => { setV(saved); }, [saved]);
-  return (
-    <div className="row-wrap">
-      <label className="small" htmlFor="gl-seat">내 자리</label>
-      <input id="gl-seat" className="input num" style={{ width: 120 }} value={v} maxLength={12} placeholder="C.S05" onChange={(e) => setV(e.target.value.toUpperCase())} />
-      {v.trim() !== saved && <button className="btn btn-sm btn-primary" onClick={async () => { if (await run(() => patch('/api/settings', { greenlampSeat: v.trim() }), '저장했어요.')) refresh(); }}>저장</button>}
-    </div>
   );
 }
