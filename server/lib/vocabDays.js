@@ -1,7 +1,49 @@
 // @ts-check
 import { exec, many } from '../db/pool.js';
-import { todayKST } from './dates.js';
+import { addDays, todayKST } from './dates.js';
 import { getUser, userSettings } from './accounts.js';
+
+
+// 한 시간 분량: a new word takes about 45 seconds in the careful quiz, a word coming back for review about 24
+export const HOUR = 60, NEW_MIN = 0.75, REVIEW_MIN = 0.4;
+const GAPS = [0, 1, 2, 4, 7, 15, 30];
+
+/**
+ * The new Days that fit in the hour on each coming day, after that day's reviews: the reviews pile up as Days are
+ * learnt (each word comes back after 1, 2, 4, 7 … days), so later days take fewer new Days, or none.
+ * @param {{ day: number, box: number, due: string | null }[]} words  the book's words now
+ * @param {string[]} dates  the days to plan, in order (the first may be today)
+ * @param {number[]} begunToday  Days already started today (they count in today's hour)
+ * @returns {Record<string, number[]>} new Days by date
+ */
+export function planHour(words, dates, begunToday = []) {
+  const w = words.map((x) => ({ ...x }));
+  const byDay = new Map();
+  for (const x of w) byDay.set(x.day, [...(byDay.get(x.day) ?? []), x]);
+  const freshDays = [...new Set(w.filter((x) => x.box === 0).map((x) => x.day))].sort((a, b) => a - b);
+  /** @type {Record<string, number[]>} */
+  const out = {};
+  let at = 0;
+  dates.forEach((d, i) => {
+    const due = w.filter((x) => x.box > 0 && x.box < 6 && x.due && x.due <= d);
+    let left = HOUR - due.length * REVIEW_MIN;
+    for (const x of due) { x.box = Math.min(6, x.box + 1); x.due = addDays(d, GAPS[x.box]); }
+    const take = [];
+    const own = i === 0 ? begunToday : [];
+    for (const day of own) left -= (byDay.get(day) ?? []).length * NEW_MIN;
+    while (at < freshDays.length) {
+      const day = freshDays[at];
+      if (own.includes(day)) { at++; continue; }
+      const cost = (byDay.get(day) ?? []).length * NEW_MIN;
+      // the first new Day may run ten minutes over the hour; more only while they fit
+      if (cost > left + (take.length === 0 && own.length === 0 ? 10 : 0)) break;
+      take.push(day); left -= cost; at++;
+      for (const x of byDay.get(day) ?? []) { x.box = 1; x.due = addDays(d, 1); }
+    }
+    out[d] = [...own, ...take];
+  });
+  return out;
+}
 
 const label = (/** @type {number[]} */ days) => {
   if (!days.length) return '복습';
@@ -25,19 +67,17 @@ export async function labelVocabDays(userId) {
   const byBook = new Map();
   for (const t of tasks) byBook.set(t.book, [...(byBook.get(t.book) ?? []), t]);
   for (const [book, list] of byBook) {
-    const fresh = (await many('SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND box = 0 ORDER BY day', [book])).map((r) => Number(r.day));
     const begun = (await many(`SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date = $2::date
       AND day NOT IN (SELECT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date < $2::date) ORDER BY day`, [book, today, reset])).map((r) => Number(r.day));
-    // 한 시간 분량: new words take about 45 seconds each in the careful quiz, and a quarter of the hour is kept for the
-    // review that comes due; so each day takes the Days whose words fit in 45 minutes (at least one Day)
-    const words = new Map((await many('SELECT day, COUNT(*)::int AS n FROM vocab_words WHERE book_id=$1 GROUP BY day', [book])).map((r) => [Number(r.day), Number(r.n)]));
-    const fits = (/** @type {number[]} */ ds) => ds.reduce((a, d) => a + (words.get(d) ?? 30), 0) * 0.75 <= 45;
-    let at = 0;
+    const words = (await many('SELECT day, box, due::text AS due FROM vocab_words WHERE book_id=$1', [book])).map((r) => ({ day: Number(r.day), box: Number(r.box), due: r.due }));
+    const dates = [...new Set(list.map((t) => t.d))].sort();
+    const plan = planHour(words, dates, begun);
+    const usedOn = new Set();
     for (const t of list) {
-      const own = t.d === today ? begun.filter((d, i) => i === 0 || fits(begun.slice(0, i + 1))) : [];
-      const take = [];
-      while (at < fresh.length && (own.length + take.length === 0 || fits([...own, ...take, fresh[at]]))) take.push(fresh[at++]);
-      const l = label([...own, ...take]);
+      // two tasks of one book on one day: the Days go with the first
+      const days = usedOn.has(t.d) ? [] : plan[t.d] ?? [];
+      usedOn.add(t.d);
+      const l = label(days);
       if (l !== t.range) await exec('UPDATE tasks SET material_range=$2, updated_at=now() WHERE id=$1', [t.id, l]);
       await exec('UPDATE tasks SET duration_minutes=60, updated_at=now() WHERE id=$1 AND duration_minutes <> 60 AND start_time IS NULL', [t.id]);
     }

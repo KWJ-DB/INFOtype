@@ -235,8 +235,13 @@ router.get('/books/:id/study', async (req, res) => {
   // the Days started today count towards today's pace
   const startedToday = await one(`SELECT COUNT(DISTINCT day)::int AS n FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date = $2::date
     AND day NOT IN (SELECT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date < $2::date)`, [book.id, d, reset]);
-  const left = Math.max(0, Number(book.daily_days) - Number(startedToday?.n ?? 0));
-  const newDays = left ? (await many('SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND box = 0 ORDER BY day LIMIT $2', [book.id, left])).map((r) => r.day) : [];
+  // today's new Days: what fits in the hour after the reviews due (the Days started today count in it)
+  const begun = (await many(`SELECT DISTINCT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date = $2::date
+    AND day NOT IN (SELECT day FROM vocab_words WHERE book_id=$1 AND seen > 0 AND ((last_at AT TIME ZONE 'Asia/Seoul') - make_interval(hours => $3))::date < $2::date)`, [book.id, d, reset])).map((r) => Number(r.day));
+  const { planHour } = await import('../lib/vocabDays.js');
+  const all = (await many('SELECT day, box, due::text AS due FROM vocab_words WHERE book_id=$1', [book.id])).map((r) => ({ day: Number(r.day), box: Number(r.box), due: r.due }));
+  void startedToday;
+  const newDays = (planHour(all, [d], begun)[d] ?? []).filter((x) => !begun.includes(x));
   const fresh = newDays.length ? await many(`SELECT ${cols} FROM vocab_words WHERE book_id=$1 AND box = 0 AND day = ANY($2::int[]) ORDER BY day, no`, [book.id, newDays]) : [];
   res.json({ words: due, fresh, newDays });
 });
