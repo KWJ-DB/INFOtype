@@ -222,14 +222,6 @@ export default function Parent({ token }: { token: string }) {
             <ul>{v.unassignedTasks!.map((task) => <li key={task.id}><strong>{task.title}</strong><small>{task.minutes}분 · 미배정</small></li>)}</ul>
           </section>
         )}
-      {day.date <= v.today && (
-          <section className="pv-stats">
-            <div style={{ ['--p' as string]: day.tasks.length ? day.done / day.tasks.length : 0 }}><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
-            <div className={day.missed ? 'is-x' : ''} style={{ ['--p' as string]: day.tasks.length ? day.missed / day.tasks.length : 0 }}><b>{day.missed}</b><span>안 함</span></div>
-            <div style={{ ['--p' as string]: Math.min(1, (day.studied + liveMinutes) / (v.goalMinutes || 180)) }}><b><Dur m={day.studied + liveMinutes} /></b><span>공부 · 목표 <Dur m={v.goalMinutes || 180} /></span></div>
-          </section>
-        )}
-        {day.date === v.today && <WeekCard days={v.days.filter((d) => d.date <= v.today)} today={v.today} />}
         <TaskList day={day} today={v.today} />
         {day.managed.length > 0 && (
           <section className="pv-card">
@@ -261,6 +253,7 @@ export default function Parent({ token }: { token: string }) {
 
       </>}
 
+      {tab === 'seat' && <WeekCard days={v.days.filter((d) => d.date <= v.today)} today={v.today} />}
       {tab === 'seat' && <SeatCard log={seatLive.data?.log ?? v.seat ?? []} current={seatLive.data?.current ?? null} where={seatLive.data?.where ?? null} token={token} />}
       {tab === 'week' && <AcademyWeek days={v.days} today={v.today} recurring={v.recurring} />}
 
@@ -290,7 +283,6 @@ export default function Parent({ token }: { token: string }) {
             </form>
           </section>
         )}
-        <PlanAhead days={v.days} today={v.today} />
         <section className="pv-card">
           <h2><Flag /> 다가오는 시험·평가</h2>
           {v.upcoming.length ? (
@@ -364,10 +356,6 @@ function ActiveStudy({ study }: { study: NonNullable<View["activeStudy"]> }) {
   return <section className="pv-card pv-active-study"><h2><BookOpen /> 지금 공부 중</h2><b>{study.title || study.subject || "학습"}</b><strong className="num">{Math.floor(elapsed / 60)}시간 {elapsed % 60}분</strong><small>{study.pausedAt ? '일시정지 중' : '진행 중'} · 시작 {started}</small></section>;
 }
 
-function Dur({ m }: { m: number }) {
-  if (m < 60) return <>{m}<small>분</small></>;
-  return <>{Math.floor(m / 60)}<small>시간</small>{m % 60 ? <>{m % 60}<small>분</small></> : null}</>;
-}
 
 type Item = { start: string | null; end: string | null; title: string; tag: string; tone: string; mark?: React.ReactNode; sub?: string };
 /** One day as "몇 시 · 무엇": classes, 학원, meals, tasks (with whether they were done then). */
@@ -412,7 +400,7 @@ function TaskList({ day, today }: { day: Day; today: string }) {
   const list = [...day.tasks].sort((a, b) => String(a.start ?? '99').localeCompare(String(b.start ?? '99')));
   return (
     <section className="pv-card">
-      <h2><Clock /> 할 일</h2>
+      <h2><Clock /> 할 일{list.length > 0 && <span className="pv-count num">{day.done}/{list.length}</span>}</h2>
       {!list.length ? <p className="pv-none">할 일 없음</p> : (
         <ul className="pv-tl">
           {list.map((t, i) => {
@@ -587,37 +575,9 @@ function WeekCard({ days, today }: { days: { date: string; visits: unknown[]; st
       <h2><CalendarDays /> 최근 7일</h2>
       <div className="pv-week__nums">
         <div><b className="num">{attend}<small>일</small></b><span>출석</span>{absent > 0 && <small className="num">안 온 날 {absent}</small>}</div>
-        <div><b className="num">{Math.floor(h)}<small>시간</small>{minutes % 60 ? <>{minutes % 60}<small>분</small></> : null}</b><span>공부</span></div>
+        <div><b className="num">{Math.floor(h)}<small>시간</small>{minutes % 60 ? <>{minutes % 60}<small>분</small></> : null}</b><span>공부 · 목표 31시간</span></div>
         <div className={noReason ? 'is-x' : ''}><b className="num">{missed.length}</b><span>빠진 교시</span>{noReason > 0 && <small className="num">사유 없음 {noReason}</small>}</div>
       </div>
-      <div className="pv-week__bar" style={{ ['--p' as string]: Math.min(1, h / 40), ['--a' as string]: 31 / 40 }} role="img" aria-label={`목표 31시간 중 ${Math.floor(h)}시간`}>
-        <i />
-      </div>
-      <div className="pv-week__scale num"><span>0</span><span style={{ left: `${(31 / 40) * 100}%` }}>목표 31</span><span>40시간</span></div>
-    </section>
-  );
-}
-
-/** 다음 7일 계획: what is set for each day ahead (time, title, minutes) and how much in all. */
-function PlanAhead({ days, today }: { days: { date: string; tasks: { title: string; start?: string | null; end?: string | null; minutes: number; status: string }[] }[]; today: string }) {
-  const ahead = days.filter((d) => d.date > today).slice(0, 7);
-  if (!ahead.length) return null;
-  return (
-    <section className="pv-card pv-ahead">
-      <h2><ListChecks /> 다음 7일 계획</h2>
-      <ul>
-        {ahead.map((d) => {
-          const [, m, dd] = d.date.split('-').map(Number);
-          const wd = '일월화수목금토'[new Date(`${d.date}T12:00:00Z`).getUTCDay()];
-          const total = d.tasks.reduce((a, t) => a + (t.minutes || 0), 0);
-          return (
-            <li key={d.date}>
-              <div className="pv-ahead__day"><b className="num">{m}/{dd}</b><span>{wd}</span><em className="num">{d.tasks.length ? `${d.tasks.length}개 · ${Math.floor(total / 60) ? `${Math.floor(total / 60)}시간 ` : ''}${total % 60 ? `${total % 60}분` : ''}` : '없음'}</em></div>
-              {d.tasks.length > 0 && <ol>{d.tasks.slice().sort((a, b) => String(a.start ?? '99').localeCompare(String(b.start ?? '99'))).map((t, i) => <li key={i}><span className="num">{t.start ? String(t.start).slice(0, 5) : '미정'}</span>{t.title}</li>)}</ol>}
-            </li>
-          );
-        })}
-      </ul>
     </section>
   );
 }
