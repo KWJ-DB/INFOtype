@@ -16,7 +16,7 @@ type Row = { title: string; start: string | null; end: string | null; minutes: n
 type Group = 'school' | 'academy' | 'home';
 type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
-type Period = { n: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number }[]; left?: string; came?: string; reason: string; note: string; error?: string };
+type Period = { n: number; no?: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number }[]; left?: string; came?: string; reason: string; note: string; error?: string };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
 type Req = { id: string; summary: string; status: 'pending' | 'applied' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'reverted'; result: string; created_at: string };
 type View = {
@@ -164,7 +164,7 @@ export default function Parent({ token }: { token: string }) {
       <header className="pv-head">
         <div>
           <h1>{v.name || '공부 확인'}</h1>
-          <span>{now.top === '오늘' ? '오늘' : `${now.num} (${now.top})`}</span>
+          <span>{(() => { const d = new Date(`${day.date}T12:00:00Z`); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일${now.top === '오늘' ? '' : ` · ${now.top}`}`; })()}</span>
         </div>
         <div className="pv-head__tools">
           <button className={`pv-round${push ? ' is-on' : ''}`} onClick={() => void toggle()} aria-label={push ? '알림 끄기' : '알림 받기'}>{push ? <Bell /> : <BellOff />}</button>
@@ -214,11 +214,7 @@ export default function Parent({ token }: { token: string }) {
         </nav>}
 
       {tab === 'day' && <>
-        {day.date === v.today && seatLive.data?.where && seatLive.data.where.place !== 'unknown' && (
-          <button type="button" className="pv-where" onClick={() => { setTab('seat'); window.scrollTo({ top: 0 }); }}>
-            <WherePill where={seatLive.data.where} />
-          </button>
-        )}
+        {day.date === v.today && <ParentHero day={day} current={seatLive.data?.current ?? null} where={seatLive.data?.where ?? null} goal={v.goalMinutes || 180} live={liveMinutes} onSeat={() => { setTab('seat'); window.scrollTo({ top: 0 }); }} />}
         {day.date === v.today && v.activeStudy && <ActiveStudy study={v.activeStudy} />}
         {day.date === v.today && Boolean(v.unassignedTasks?.length) && (
           <section className="pv-card pv-unassigned">
@@ -622,6 +618,43 @@ function PlanAhead({ days, today }: { days: { date: string; tasks: { title: stri
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+const HERO_WORD = { seated: '자리에서 공부 중', away: '잠깐 자리 비움', outing: '외출', academy: '학원', left: '독서실 밖' } as const;
+
+/** 지금: where the student is (seat log and 그린램프), since when, the 교시 and the task now, and the day's study against
+ * its goal as a ring. */
+function ParentHero({ day, current, where, goal, live, onSeat }: { day: Day; current: NonNullable<View['seat']>[number] | null; where: Where | null; goal: number; live: number; onSeat: () => void }) {
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const nowMin = k.getUTCHours() * 60 + k.getUTCMinutes();
+  const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const period = day.managed.find((p) => !p.error && p.start && m(p.start) <= nowMin && nowMin < m(p.end));
+  const task = day.tasks.find((t) => t.start && t.end && m(String(t.start)) <= nowMin && nowMin < m(String(t.end)));
+  const nextTask = day.tasks.filter((t) => t.start && m(String(t.start)) > nowMin).sort((a, b) => String(a.start).localeCompare(String(b.start)))[0];
+  const state = current?.kind ?? (where?.place === 'out' ? 'left' : null);
+  const studied = day.studied + live;
+  const p = Math.min(1, studied / goal);
+  const R = 34, C = 2 * Math.PI * R;
+  const seat = where && where.place !== 'unknown' ? [where.room, where.seat].filter(Boolean).join(' ') : '';
+  return (
+    <section className={`pv-hero is-${state ?? 'none'}`}>
+      <button type="button" className="pv-hero__main" onClick={onSeat}>
+        <span className="pv-hero__state"><i />{state ? HERO_WORD[state] : '기록 없음'}</span>
+        <span className="pv-hero__sub num">{[current?.at ? `${current.at}부터` : '', seat, current?.kind === 'away' && current.reason ? current.reason : ''].filter(Boolean).join(' · ')}</span>
+        {(period || task) && (
+          <span className="pv-hero__now">
+            {period && <b className="num">{period.no ?? period.n}교시 · {m(period.end) - nowMin}분 남음</b>}
+            {task && <em>{task.title}</em>}
+          </span>
+        )}
+        {!task && nextTask && <span className="pv-hero__next num">다음 {String(nextTask.start).slice(0, 5)} {nextTask.title}</span>}
+      </button>
+      <div className="pv-hero__ring" role="img" aria-label={`오늘 공부 ${studied}분, 목표 ${goal}분`}>
+        <svg viewBox="0 0 80 80"><circle cx="40" cy="40" r={R} className="pv-hero__track" /><circle cx="40" cy="40" r={R} className="pv-hero__fill" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - p) }} /></svg>
+        <span><b className="num">{Math.floor(studied / 60)}<small>h</small>{studied % 60}<small>m</small></b><small className="num">/ {Math.round(goal / 60)}시간</small></span>
+      </div>
     </section>
   );
 }
