@@ -420,6 +420,7 @@ export async function progressFromTask(/** @type {string} */ userId, /** @type {
 
 /** After a sitting reaches a page: the book's tasks whose range is now covered are ticked. */
 async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string} */ materialId, /** @type {number | null} */ pageTo) {
+  const u = (await one('SELECT progress_unit FROM materials WHERE id=$1', [materialId]).catch(() => null))?.progress_unit === 'round' ? '회' : '쪽';
   if (pageTo == null) return [];
   const open = await many(
     `SELECT id, title, description, material_page_from, material_page_to, routine_id, material_range
@@ -435,8 +436,8 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
       && !String(t.description ?? '').startsWith('자료함 오늘 분량')
       && !String(t.title ?? '').endsWith(' 숙제 없음')) {
       const from = t.material_page_from == null ? null : Number(t.material_page_from);
-      const range = t.material_range || (from == null ? `${end}쪽` : `${from}–${end}쪽`);
-      const baseTitle = String(t.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*쪽?$/, '').trim();
+      const range = t.material_range || (from == null ? `${end}${u}` : `${from}–${end}${u}`);
+      const baseTitle = String(t.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*(?:쪽|회)?$/, '').trim();
       const title = t.routine_id ? (baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`) : t.title;
       const row = await one('UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1 AND NOT completed RETURNING id,title,description,material_page_to', [t.id, title]);
       if (row) completed.push(row);
@@ -789,7 +790,7 @@ export const scanActions = {
       // what the camera saw (numbers and a short log only)
       focus: zFocus.optional(),
     }), body ?? {});
-    const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [sid, userId]);
+    const s = await one(`SELECT s.*, m.kind, m.subject, m.title, m.pages_total, m.status, m.progress_unit FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.id=$1 AND s.user_id=$2`, [sid, userId]);
     if (!s) throw notFound('진행 중인 기록을 찾을 수 없어요.');
     const started = new Date(s.started_at);
     const ended = s.ended_at ? new Date(s.ended_at) : new Date();
@@ -852,8 +853,9 @@ export const scanActions = {
     for (const task of doneHw) {
       const from = task.material_page_from == null ? null : Number(task.material_page_from);
       const to = task.material_page_to == null ? Number(pageTo) : Number(task.material_page_to);
-      const range = task.material_range || (from == null ? `${to}쪽` : `${from}–${to}쪽`);
-      const baseTitle = String(task.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*쪽?$/, '').trim();
+      const u = s.progress_unit === 'round' ? '회' : '쪽';
+      const range = task.material_range || (from == null ? `${to}${u}` : `${from}–${to}${u}`);
+      const baseTitle = String(task.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*(?:쪽|회)?$/, '').trim();
       const title = baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`;
       // Complete the generated instance of the linked repeating homework.
       // Keep its routine/category links intact; never create an academic event.

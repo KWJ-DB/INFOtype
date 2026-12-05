@@ -940,7 +940,7 @@ export default function Kiosk() {
   const progress = currentTask ? Math.min(1, Math.max(0, (nowMin - currentTask.start!) / Math.max(1, currentTask.end! - currentTask.start!))) : 0;
 
   // a homework shows its range (쪽) too, unless the name already has it
-  const label = (b: Block) => `${b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}${b.title}${b.range && !b.title.includes(b.range.replace(/쪽.*$/, '')) ? ` ${b.range}` : ''}`;
+  const label = (b: Block) => `${b.kind === 'lesson' && b.period ? `${b.period}교시 ` : ''}${b.title}${b.range && !b.title.includes(b.range.replace(/(쪽|회).*$/, '')) ? ` ${b.range}` : ''}`;
   const wd = WD[new Date(`${date}T12:00:00Z`).getUTCDay()];
   // Exclusive kiosk prompt queue: unresolved prompts wait here in priority order.
   const popLateMinutes = pop ? (popLate.current.get(`${date}|task|${pop.id}|${pop.start}`) ?? 0) : 0;
@@ -1025,8 +1025,6 @@ export default function Kiosk() {
         const done = todayStudy.data?.todayMinutes ?? 0;
         if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}`, p: done / goal });
         else if (done > 0) chips.push({ k: '오늘 공부', v: minutesWord(done) });
-        const week = todayStudy.data?.weekMinutes ?? 0;
-        if (week > 0) chips.push({ k: '7일 공부', v: `${Math.floor(week / 60)}시간 / 31시간`, p: week / (31 * 60) });
         if (academyNext) chips.push({ k: goesEarly ? `${academyNext.title} · ${hm(departAt!)} 나가기` : `${academyNext.title} · 나가기`, v: `${hm(goesEarly ? goAt : departAt ?? goAt)}${academyWay.data?.found ? ` · ${academyWay.data.walk}분` : ''}` });
         if (!chips.length) return null;
         return (
@@ -1139,14 +1137,28 @@ export default function Kiosk() {
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={active.data.title}>
           <div className="kio-pop__card">
             <h2>{active.data.title}</h2>
-            <p className="kio-pop__q">몇 쪽까지 했어요?</p>
-            <div className="kio-page" role="group" aria-label="쪽">
-              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.max(0, Number(pageAsk || 0) - 10)))} aria-label="10쪽 빼기">-10</button>
-              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.max(0, Number(pageAsk || 0) - 1)))} aria-label="1쪽 빼기">-1</button>
-              <b className="kio-page__n num" aria-live="polite">{pageAsk || 0}{active.data.pages_total ? <small> / {active.data.pages_total}</small> : null}</b>
-              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.min(active.data?.pages_total || 9999, Number(pageAsk || 0) + 1)))} aria-label="1쪽 더하기">+1</button>
-              <button type="button" className="kio-step" onClick={() => setPageAsk(String(Math.min(active.data?.pages_total || 9999, Number(pageAsk || 0) + 10)))} aria-label="10쪽 더하기">+10</button>
-            </div>
+            {(() => {
+              const round = active.data.progress_unit === 'round';
+              const u = round ? '회' : '쪽';
+              const max = active.data.pages_total || 9999;
+              const steps = round ? [-1, 1] : [-10, -1, 1, 10];
+              const set = (d: number) => setPageAsk(String(Math.max(0, Math.min(max, Number(pageAsk || 0) + d))));
+              return <>
+                <p className="kio-pop__q">{round ? '몇 회차까지 했어요?' : '몇 쪽까지 했어요?'}</p>
+                <div className="kio-page" role="group" aria-label={u}>
+                  {steps.filter((d) => d < 0).map((d) => <button key={d} type="button" className="kio-step" onClick={() => set(d)} aria-label={`${-d}${u} 빼기`}>{d}</button>)}
+                  <b className="kio-page__n num" aria-live="polite">{pageAsk || 0}<small>{u}</small>{active.data.pages_total ? <small> / {active.data.pages_total}</small> : null}</b>
+                  {steps.filter((d) => d > 0).map((d) => <button key={d} type="button" className="kio-step" onClick={() => set(d)} aria-label={`${d}${u} 더하기`}>+{d}</button>)}
+                </div>
+                {round && active.data.pages_total ? (
+                  <div className="kio-rounds" role="group" aria-label="회차">
+                    {Array.from({ length: Math.min(active.data.pages_total, 30) }, (_, k) => k + 1).map((n) => (
+                      <button key={n} type="button" className={`kio-round num${Number(pageAsk || 0) >= n ? ' is-on' : ''}${Number(pageAsk || 0) === n ? ' is-cur' : ''}`} onClick={() => setPageAsk(String(n))}>{n}</button>
+                    ))}
+                  </div>
+                ) : null}
+              </>;
+            })()}
             <div className="kio-pop__go">
               <button className="kio-pop__btn is-quiet" onClick={() => setPageAsk(null)}>취소</button>
               <button className="kio-pop__btn" onClick={() => void endBook(Math.max(0, Math.round(Number(pageAsk || 0))))}>제출</button>
@@ -1268,6 +1280,7 @@ export default function Kiosk() {
       {scanning && (
         <div className="kio-pop kio-scan" role="dialog" aria-modal="true" aria-label="책 스캔">
           <div className="kio-scan__card">
+            <h2 className="kio-scan__title">책 스캔</h2>
             <div className="kio-scan__cam">
               <Suspense fallback={<p className="kio-scan__msg">스캐너를 준비하고 있어요…</p>}>
                 <ScanStudy bare onStarted={() => { void post('/api/kiosk/sitting/end', {}).then(() => { void sit.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); }).catch(() => { void sit.refetch(); }); }} />
@@ -1304,9 +1317,10 @@ export default function Kiosk() {
       )}
       {(dialogKey === 'academy-departure' || dialogKey === 'academy-move') && (showAcademyDeparture || showAcademyMove) && academyNext && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="쉬는 시간 이동 안내 및 학원 준비물">
-          <div className="kio-pick__card">
+          <div className={`kio-pick__card${showAcademyMove && !academySupplyResolved && forAcademy.length > 0 ? ' is-split' : ''}`}>
             <span className="kio-pop__time">{showAcademyMove ? (outingIsMeal ? '나갈 시간' : '학원 이동 시간') : `쉬는 시간 · ${hm(departAt!)}부터`}</span>
             <h2>{showAcademyMove ? (outingIsMeal ? `${academyNext.title} · 지금 나가요` : '이제 학원으로 이동해요') : '이동 안내'}</h2>
+            <div className="kio-move__map">
             {showAcademyMove ? (
               <>
                 {academyWay.data?.found ? <RouteMap route={academyWay.data} start={academyNext.start!} title={academyNext.title} /> : <FloorMap to="door" label="출입구로" />}
@@ -1318,6 +1332,8 @@ export default function Kiosk() {
                 <p className="kio-pop__q num">다음 교시 중엔 못 나가요 · 라운지 또는 스퀘어 · {hm(goAt)} {outingIsMeal ? '출발' : '학원 출발'}{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
               </>
             )}
+            </div>
+            <div className="kio-move__sup">
             {(!showAcademyMove || !academySupplyResolved) && forAcademy.length > 0 && <>
               <h3 className="num">{academyNext.title} 준비물 {academyBookPacked}/{academyBookTotal}</h3>
             </>}
@@ -1336,6 +1352,7 @@ export default function Kiosk() {
                 </li>
               ))}
             </ul>}
+            </div>
             <div className="kio-pop__go">
               <button className="kio-pop__btn" onClick={() => {
                 setSupplyScan(false);
@@ -1424,12 +1441,12 @@ export default function Kiosk() {
           <div className="kio-pop__card">
             <span className="kio-pop__time">{hwNow.academy}</span>
             <h2>{hwNow.title}</h2>
-            <p className="kio-pop__q">숙제가 어디부터 어디까지예요?</p>
+            <p className="kio-pop__q">{/회/.test(hwNow.unit) ? '숙제가 몇 회차부터 몇 회차까지예요?' : '숙제가 어디부터 어디까지예요?'}</p>
             {(['from', 'to'] as const).map((k) => (
               <div key={k} className="kio-page" role="group" aria-label={k === 'from' ? '시작' : '끝'}>
-                {[-10, -1].map((d) => <button key={d} type="button" className="kio-step" onClick={() => setHwRange({ ...range, [k]: clampHw(range[k] + d) })}>{d}</button>)}
+                {(/회/.test(hwNow.unit) ? [-1] : [-10, -1]).map((d) => <button key={d} type="button" className="kio-step" onClick={() => setHwRange({ ...range, [k]: clampHw(range[k] + d) })}>{d}</button>)}
                 <b className="kio-page__n num">{range[k]}<small>{hwNow.unit}{k === 'from' ? '부터' : '까지'}</small></b>
-                {[1, 10].map((d) => <button key={d} type="button" className="kio-step" onClick={() => setHwRange({ ...range, [k]: clampHw(range[k] + d) })}>+{d}</button>)}
+                {(/회/.test(hwNow.unit) ? [1] : [1, 10]).map((d) => <button key={d} type="button" className="kio-step" onClick={() => setHwRange({ ...range, [k]: clampHw(range[k] + d) })}>+{d}</button>)}
               </div>
             ))}
             <div className="kio-pop__go">
@@ -1648,7 +1665,7 @@ function MorningBrief({ onClose }: { onClose: () => void }) {
   // one line of the day: 학원 and 할 일 in time order (untimed ones last)
   const line = [
     ...m.academies.map((a) => ({ at: a.at, title: a.title, tail: `${a.until}까지`, academy: true })),
-    ...m.tasks.map((t) => ({ at: t.at, title: `${t.title}${t.range && !t.title.includes(t.range.replace(/쪽.*$/, '')) ? ` ${t.range}` : ''}`, tail: minutesWord(t.m || 0), academy: false })),
+    ...m.tasks.map((t) => ({ at: t.at, title: `${t.title}${t.range && !t.title.includes(t.range.replace(/(쪽|회).*$/, '')) ? ` ${t.range}` : ''}`, tail: minutesWord(t.m || 0), academy: false })),
   ].sort((x, y) => (x.at ?? '99') .localeCompare(y.at ?? '99'));
   return (
     <div className="kio-pop" role="dialog" aria-modal="true" aria-label="오늘 일정">

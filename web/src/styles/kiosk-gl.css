@@ -448,3 +448,65 @@ html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none 
 .mg-ex__head { display: flex; justify-content: space-between; align-items: center; }
 .mg-ex__row { display: flex; gap: 8px; align-items: center; }
 .mg-ex__row .input { width: 120px; }
+
+/* 학원 이동 + 준비물: the way on the left, the books on the right (iPad landscape) */
+.kio-move__map, .kio-move__sup { display: contents; }
+html body .kio-pick__card.is-split { width: min(1180px, calc(100vw - 48px)); display: grid; grid-template-columns: 1.05fr 1fr; column-gap: 28px; row-gap: 10px; align-items: start; }
+html body .kio-pick__card.is-split > .kio-pop__time, html body .kio-pick__card.is-split > h2, html body .kio-pick__card.is-split > .kio-pop__go { grid-column: 1 / -1; }
+html body .kio-pick__card.is-split .kio-move__map, html body .kio-pick__card.is-split .kio-move__sup { display: grid; gap: 14px; min-width: 0; align-content: start; }
+html body .kio-pick__card.is-split .rmap__stage { height: 300px; }
+html body .kio-pick__card.is-split .bs__view { height: 220px; }
+html body .kio-pick__card.is-split .kio-pick__list { max-height: 220px; overflow: auto; }
+@media (max-width: 900px) { html body .kio-pick__card.is-split { grid-template-columns: 1fr; } }
+
+/* 채팅 on the kiosk: dark like the rest */
+html body .kio-chat {
+  --bg: #050605; --surface: #0e110f; --surface-2: #151916; --sunken: #1b201c;
+  --ink: #f2f5f1; --ink-2: #c9cfca; --muted: #8b938d; --faint: #5c635e;
+  --line: rgba(242, 245, 241, .1); --line-strong: rgba(242, 245, 241, .18);
+  background: #050605 !important; color: #f2f5f1;
+}
+html body .kio-chat .chat-page, html body .kio-chat .chat-list, html body .kio-chat .chat-stack, html body .kio-chat .page, html body .kio-chat .panel { background: transparent !important; color: #f2f5f1; border-color: rgba(242, 245, 241, .1) !important; box-shadow: none !important; }
+html body .kio-chat h1, html body .kio-chat h2 { color: #f2f5f1; }
+html body .kio-chat .chat-bubble { background: #1a1f1c !important; color: #f2f5f1 !important; }
+html body .kio-chat .chat-item.is-me .chat-bubble, html body .kio-chat .chat-item.me .chat-bubble { background: #00aa73 !important; color: #fff !important; }
+html body .kio-chat .chat-day { color: #8b938d !important; background: transparent !important; }
+html body .kio-chat .chat-compose, html body .kio-chat .chat-bar { background: #0e110f !important; border-color: rgba(242, 245, 241, .1) !important; }
+html body .kio-chat .chat-field, html body .kio-chat textarea, html body .kio-chat input { background: #151916 !important; color: #f2f5f1 !important; border-color: rgba(242, 245, 241, .14) !important; }
+html body .kio-chat .chat-send { background: #00aa73 !important; color: #fff !important; }
+html body .kio-chat .chat-icon { color: #c9cfca !important; }
+
+/* 책 스캔 */
+html body .kio-pop.kio-scan { background: #050605 !important; }
+html body .kio-scan__card { width: min(880px, calc(100vw - 48px)); gap: 14px; animation: glCard 520ms var(--gl-spring) both; }
+html body .kio-pop.kio-scan .kio-scan__title { margin: 0; font-size: 30px; font-weight: 800; color: #f2f5f1 !important; opacity: 1 !important; letter-spacing: -.01em; }
+html body .kio-scan__cam { background: #0b0d0c; border: 1px solid var(--gl-line); border-radius: 24px; padding: 12px; aspect-ratio: auto; overflow: visible; }
+html body .kio-scan__cam .scan-box { border-radius: 16px !important; background: #000 !important; max-height: min(50vh, 470px) !important; position: relative; }
+html body .kio-scan__cam .scan-frame {
+  left: 30% !important; right: 30% !important; top: 12% !important; bottom: 12% !important;
+  border: 0 !important; border-radius: 0 !important; overflow: hidden;
+  background:
+    linear-gradient(#00aa73, #00aa73) left top / 34px 4px, linear-gradient(#00aa73, #00aa73) left top / 4px 34px,
+    linear-gradient(#00aa73, #00aa73) right top / 34px 4px, linear-gradient(#00aa73, #00aa73) right top / 4px 34px,
+    linear-gradient(#00aa73, #00aa73) left bottom / 34px 4px, linear-gradient(#00aa73, #00aa73) left bottom / 4px 34px,
+    linear-gradient(#00aa73, #00aa73) right bottom / 34px 4px, linear-gradient(#00aa73, #00aa73) right bottom / 4px 34px !important;
+  background-repeat: no-repeat !important;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .42) !important;
+}
+html body .kio-scan__cam .scan-frame::after { content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 2px; background: linear-gradient(90deg, transparent, #59c6a2, transparent); animation: kioScanLine 2.2s ease-in-out infinite; }
+html body .kio-scan__cam .scan-frame.is-hit { background-color: rgba(0, 170, 115, .18) !important; }
+@keyframes kioScanLine { 0% { top: 4%; } 50% { top: 94%; } 100% { top: 4%; } }
+html body .kio-scan__cam .row { margin-top: 12px; gap: 10px; }
+html body .kio-scan__cam .row .input { background: #151916 !important; color: #f2f5f1 !important; border: 1px solid rgba(242, 245, 241, .14) !important; box-shadow: none !important; border-radius: 14px !important; }
+html body .kio-scan__cam .row .input::placeholder { color: #6f7872; }
+html body .kio-pop.kio-scan .kio-scan__cam .row .btn { background: #00aa73 !important; color: #fff !important; border-radius: 14px !important; padding: 0 22px; }
+html body .kio-scan__cam .small, html body .kio-scan__cam .muted { color: #8b938d !important; }
+html body .kio-scan .kio-pop__btn.is-quiet { background: #1a1f1c !important; color: #f2f5f1 !important; }
+
+/* 회차 고르기 */
+.kio-rounds { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 620px; margin: 4px auto 0; }
+.kio-round { width: 52px; height: 52px; border-radius: 14px; border: 1px solid var(--gl-line); background: rgba(244, 247, 242, .05); color: var(--gl-soft); font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; transition: background .15s, transform .15s; }
+.kio-round.is-on { background: rgba(0, 170, 115, .22); color: var(--gl-text); border-color: rgba(0, 170, 115, .5); }
+.kio-round.is-cur { background: #00aa73; color: #fff; transform: translateY(-2px); }
+html body .kio-pick__card.is-split .kio-move__sup > h3 { margin: 0 0 34px; position: relative; z-index: 2; }
+html body .kio-pick__card.is-split .kio-move__sup .bs { margin-top: 0; }

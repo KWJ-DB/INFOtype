@@ -232,7 +232,7 @@ function NowCard({ blocks, now, date }: { blocks: Block[]; now: number; date: st
   const cur = tasks.find((b) => b.start! <= now && now < b.end! && !b.completed);
   const next = blocks.find((b) => b.start! > now && b.kind !== 'lesson');
   const done = tasks.filter((b) => b.completed).length;
-  const today = stats.data?.todayMinutes ?? 0, goal = stats.data?.goalMinutes ?? 180, week = stats.data?.weekMinutes ?? 0;
+  const today = stats.data?.todayMinutes ?? 0, goal = stats.data?.goalMinutes ?? 180;
   const head = inP ? { k: `${inP.no ?? inP.n}교시`, v: `${inP.e - now}분 남음`, p: (now - inP.s) / (inP.e - inP.s) }
     : brk ? { k: '쉬는 시간', v: `${brk.left}분 남음`, p: null } : null;
   const clean = (t: string) => t.replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)/g, '');
@@ -257,7 +257,6 @@ function NowCard({ blocks, now, date }: { blocks: Block[]; now: number; date: st
       )}
       <div className="sa-now__tiles">
         <div style={{ ['--p' as string]: Math.min(1, today / goal) }}><span>오늘 공부</span><b className="num">{durW(today)}</b><small className="num">목표 {durW(goal)}</small><i /></div>
-        <div style={{ ['--p' as string]: Math.min(1, week / (31 * 60)) }}><span>7일 공부</span><b className="num">{Math.floor(week / 60)}시간</b><small className="num">목표 31시간</small><i /></div>
         <div style={{ ['--p' as string]: tasks.length ? done / tasks.length : 0 }}><span>할 일</span><b className="num">{done}/{tasks.length}</b><small>완료</small><i /></div>
         {weather.data && <div className="is-weather"><span>날씨</span><b className="num">{weather.data.temp}°</b><small className="num">{weather.data.sky || WMO(weather.data.code)}{weather.data.min != null && weather.data.max != null ? ` · ${weather.data.min}°/${weather.data.max}°` : ''}{weather.data.rain >= 50 ? ` · 강수 ${weather.data.rain}%` : ''}{weather.data.pm10 && weather.data.pm10 !== '좋음' ? ` · 미세먼지 ${weather.data.pm10}` : ''}</small></div>}
       </div>

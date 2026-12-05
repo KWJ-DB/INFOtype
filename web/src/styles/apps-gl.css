@@ -256,3 +256,4 @@ html[data-app] .pv-tasks li.is-missed { box-shadow: inset 3px 0 0 var(--app-x, #
 html[data-app] .pv-empty, html[data-app] .pv-none { color: var(--muted); }
 .pv-count { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--muted); }
 html[data-app] .pv-card h2 { display: flex; align-items: center; gap: 8px; }
+.sa-now__tiles { grid-template-columns: repeat(3, 1fr) !important; }

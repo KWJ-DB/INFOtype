@@ -559,7 +559,7 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
 }
 
 
-/** 최근 7일, the way 그린램프's weekly report reads: 출석 일수, 공부 시간 against 31~40시간, 빠진 관리 교시 (on days
+/** 최근 7일, the way 그린램프's weekly report reads: 출석 일수, 공부 시간, 빠진 관리 교시 (on days
  * the student came) and the days not come at all. */
 function WeekCard({ days, today }: { days: { date: string; visits: unknown[]; studied: number; managed: { status: string; reason?: string }[] }[]; today: string }) {
   const came = (d: (typeof days)[number]) => d.visits.length > 0 || d.studied > 0 || d.managed.some((p) => p.status === 'done');
@@ -575,7 +575,7 @@ function WeekCard({ days, today }: { days: { date: string; visits: unknown[]; st
       <h2><CalendarDays /> 최근 7일</h2>
       <div className="pv-week__nums">
         <div><b className="num">{attend}<small>일</small></b><span>출석</span>{absent > 0 && <small className="num">안 온 날 {absent}</small>}</div>
-        <div><b className="num">{Math.floor(h)}<small>시간</small>{minutes % 60 ? <>{minutes % 60}<small>분</small></> : null}</b><span>공부 · 목표 31시간</span></div>
+        <div><b className="num">{Math.floor(h)}<small>시간</small>{minutes % 60 ? <>{minutes % 60}<small>분</small></> : null}</b><span>공부</span></div>
         <div className={noReason ? 'is-x' : ''}><b className="num">{missed.length}</b><span>빠진 교시</span>{noReason > 0 && <small className="num">사유 없음 {noReason}</small>}</div>
       </div>
     </section>

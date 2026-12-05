@@ -361,6 +361,8 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
     // 점심·저녁·귀가 moved by hand for one day.
     many('SELECT date::text AS date, key, start_minute FROM day_adjustments WHERE user_id=$1 AND date BETWEEN $2 AND $3', [userId, from, to]).catch(() => []),
   ]);
+  // books counted by 회차, not 쪽: their ranges say 회
+  const roundBooks = new Set((await many("SELECT id FROM materials WHERE user_id=$1 AND progress_unit='round'", [userId]).catch(() => [])).map((r) => String(r.id)));
   /** @type {Map<string, number>} */
   const adjusted = new Map(adjustRows.map((/** @type {any} */ r) => /** @type {[string, number]} */ ([`${r.date}:${r.key}`, Number(r.start_minute)])));
   const copiedKeys = new Set(copied.map((/** @type {any} */ c) => c.key));
@@ -567,7 +569,7 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
         continue;
       }
       const [s, e] = late(interval(t.start_time, null, t.duration_minutes));
-      blocks.push({ kind: 'task', id: t.id, title: String(t.title).replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)\s*$/, ''), category: t.category, start: s, end: e, completed: t.completed, priority: t.priority, material_id: t.material_id ?? null, vocab_book_id: t.vocab_book_id ?? null, range: t.material_range || (t.material_page_to != null ? (t.material_page_from != null && t.material_page_from !== t.material_page_to ? `${t.material_page_from}–${t.material_page_to}쪽` : `${t.material_page_to}쪽까지`) : null) });
+      blocks.push({ kind: 'task', id: t.id, title: String(t.title).replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)\s*$/, ''), category: t.category, start: s, end: e, completed: t.completed, priority: t.priority, material_id: t.material_id ?? null, vocab_book_id: t.vocab_book_id ?? null, range: t.material_range || (t.material_page_to != null ? (t.material_page_from != null && t.material_page_from !== t.material_page_to ? `${t.material_page_from}–${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회' : '쪽'}` : `${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회까지' : '쪽까지'}`) : null) });
     }
     // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.
     const due = deadlines.filter((/** @type {any} */ a) => a.deadline === date);
