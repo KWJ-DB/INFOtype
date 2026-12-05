@@ -2,7 +2,6 @@ import { askFocus } from '../components/FocusAsk';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, ArrowUp, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
-import { KioScene } from '../components/KioScene';
 import { useNoise } from '../lib/noise';
 import { CoverFan } from '../components/CoverFan';
 import { WayOut } from '../components/WayOut';
@@ -250,7 +249,7 @@ export default function Kiosk() {
   const whereK = useQuery({ queryKey: ['kiosk-where'], queryFn: () => get<{ place: string; seat: string; home: string; zone?: string } | null>('/api/kiosk/where'), refetchInterval: 60_000, staleTime: 30_000 });
   const homeSeat = whereK.data?.home || 'C.S05';
   // when to go out and when the way begins, from the server (the same as the notices): the latest break before the way
-  const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>('/api/kiosk/outings'), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
+  const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>(`/api/kiosk/outings?date=${date}`), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
   const outPlan = academyNext ? (outings.data ?? []).find((o) => o.id === academyNext.id && o.start === academyNext.start) ?? null : null;
   const leaveAt = academyNext ? (() => {
     const nowDay = nowMin % 1440;
@@ -978,7 +977,6 @@ export default function Kiosk() {
   idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
     <div className="focus-mode kio" onPointerDown={arm}>
-      <KioScene dim={studySec != null} />
       {hello && <div key={hello.at} className={`gl-toast is-${hello.kind}`} role="status"><i className="gl-toast__dot" /><b>{hello.kind === 'seated' ? '착석' : hello.kind === 'in' ? '입실' : '자리 비움'}</b><span className="num">{hello.text}</span></div>}
       <AppStatus update={false} />
       <div className="kio-tools">

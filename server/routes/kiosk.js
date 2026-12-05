@@ -192,14 +192,18 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
 router.get('/kiosk/outings', async (req, res) => {
   const userId = req.session.userId;
   const { todayKST } = await import('../lib/dates.js');
-  const date = todayKST();
   const { busyForRange } = await import('./schedule.js');
   const { isOuting, leavePlan } = await import('../jobs/academy-leave.js');
   const { getUser, userSettings } = await import('../lib/accounts.js');
   const settings = userSettings(await getUser(userId));
+  // the student's day (it runs past midnight until the reset hour); the kiosk may say which day it is on
+  const reset = Number(settings.dayResetHour ?? 4);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date ?? '')) ? String(req.query.date) : todayKST(reset);
   const { days } = await busyForRange(userId, date, date, { external: false });
   const k = new Date(Date.now() + 9 * 3600e3);
-  const nowMin = k.getUTCHours() * 60 + k.getUTCMinutes();
+  let nowMin = k.getUTCHours() * 60 + k.getUTCMinutes();
+  if (req.query.date) nowMin = 0;
+  else if (nowMin < reset * 60) nowMin += 1440;
   const list = (/** @type {any[]} */ (days)[0]?.blocks ?? []).filter((b) => isOuting(b) && b.end > nowMin);
   const out = [];
   for (const b of list) {

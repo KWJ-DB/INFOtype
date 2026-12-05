@@ -634,3 +634,9 @@ html[data-app] .sm__walk { stroke: #00aa73; }
 .wo__step.is-done i { background: #3b6f5c; }
 .wo__step.is-on { background: rgba(0, 170, 115, .16); color: #f4f7f2; }
 .wo__step.is-on i { background: #00aa73; transform: scale(1.3); }
+/* plain black: no room behind the clock, no floor grid under the popups */
+html body .focus-mode.kio { background: #000 !important; }
+html body .kio-pop::before { display: none !important; }
+html body .kio-pop, html body .kio-pop.kio-scan, html body .kio-chat { background: #000 !important; }
+html body .rmap__stage { background: #000 !important; }
+html body .fm__floor::before { background: #050605; }
