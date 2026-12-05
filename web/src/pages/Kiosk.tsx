@@ -244,7 +244,12 @@ export default function Kiosk() {
   const periods = useQuery({ queryKey: ['managed-day', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 15_000 });
   const allP = [...(periods.data ?? [])].sort((a, b) => a.s - b.s);
   // 학원 전에는 교시를 중간에 끊지 않고, 학원 시작 전 마지막 쉬는 시간에 안내한다.
-  const academyNext = blocks.filter((b) => b.kind !== 'task' && b.category === '학원' && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 120).sort((a, b) => a.start! - b.start!)[0];
+  // 나갈 일: a 학원, or a 밥 약속 (밥·식사·약속 in a plan's name)
+  const academyNext = blocks.filter((b) => b.kind !== 'task' && (b.category === '학원' || ((b.kind === 'change' || b.kind === 'recurring') && /밥|식사|약속/.test(b.title))) && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 180).sort((a, b) => a.start! - b.start!)[0];
+  const outingIsMeal = Boolean(academyNext && academyNext.category !== '학원');
+  // when to go out and when the way begins, from the server (the same as the notices): the latest break before the way
+  const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>('/api/kiosk/outings'), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
+  const outPlan = academyNext ? (outings.data ?? []).find((o) => o.id === academyNext.id && o.start === academyNext.start) ?? null : null;
   const leaveAt = academyNext ? (() => {
     const nowDay = nowMin % 1440;
     const exits = allP.map((p) => p.e)
@@ -431,7 +436,8 @@ export default function Kiosk() {
     setScanMsg('챙길 준비물의 라벨이 아니에요'); setScanKey((k) => k + 1);
   }
   // going out to the 학원 (at the break told on the screen): its 준비물 asked right then
-  const leaveSoon = academyNext != null && leaveAt != null && (nowMin % 1440) >= leaveAt && (nowMin % 1440) < leaveAt + 10;
+  const departAt = outPlan?.leave ?? leaveAt;
+  const leaveSoon = academyNext != null && departAt != null && (nowMin % 1440) >= departAt && (nowMin % 1440) < departAt + 10;
   const todaySupplies = useQuery({
     queryKey: ['supplies-today', date], enabled: leaveSoon || (academyNext != null && academyNext.start! - (nowMin % 1440) <= 60), staleTime: 30_000, refetchInterval: 30_000,
     queryFn: () => get<{ today: { day: string; items: SupplyItem[] } }>('/api/supplies').then((r) => r.today),
@@ -552,11 +558,15 @@ export default function Kiosk() {
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
   const nowDayForAcademy = nowMin % 1440;
-  const academyWay = useRoute(academyNext ? (academyNext.location || academyNext.title) : null);
-  const lead = academyWay.data?.found ? academyWay.data.lead : 15;
+  const academyWay = useRoute(academyNext ? (academyNext.location || (outingIsMeal ? null : academyNext.title)) : null);
+  const lead = outPlan?.lead ?? (academyWay.data?.found ? academyWay.data.lead : outingIsMeal ? 5 : 15);
   const minutesToAcademy = academyNext ? academyNext.start! - nowDayForAcademy : Infinity;
-  const showAcademyDeparture = leaveSoon && seat === 'seated' && goAsked !== leaveKey && minutesToAcademy > lead;
-  const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy <= lead && minutesToAcademy > 0 && academyMoveAsked !== leaveKey;
+  const goAt = outPlan?.go ?? (academyNext ? academyNext.start! - lead : 0);
+  // going out early because the next 교시 holds the time the way begins: the rest in the 라운지 or 스퀘어
+  const goesEarly = departAt != null && goAt - departAt > 10;
+  const showAcademyDeparture = leaveSoon && goesEarly && seat === 'seated' && goAsked !== leaveKey;
+  const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy > 0 && academyMoveAsked !== leaveKey
+    && nowDayForAcademy >= (goesEarly ? goAt : departAt ?? goAt);
   // back at the desk while a 학원 class is still on the timetable: did it let out early?
   const classNow = blocks.find((b) => b.kind === 'recurring' && b.category === '학원' && !b.cancelled && b.start != null && b.end != null && b.start <= nowMin % 1440 && nowMin % 1440 < b.end);
   const earlyKey = classNow ? `${date}|${classNow.id}` : '';
@@ -1016,7 +1026,7 @@ export default function Kiosk() {
         else if (done > 0) chips.push({ k: '오늘 공부', v: minutesWord(done) });
         const week = todayStudy.data?.weekMinutes ?? 0;
         if (week > 0) chips.push({ k: '7일 공부', v: `${Math.floor(week / 60)}시간 / 31시간`, p: week / (31 * 60) });
-        if (academyNext) chips.push({ k: `${academyNext.title} 출발`, v: `${hm(academyNext.start! - lead)}${academyWay.data?.found ? ` · ${academyWay.data.walk}분` : ''}` });
+        if (academyNext) chips.push({ k: goesEarly ? `${academyNext.title} · ${hm(departAt!)} 나가기` : `${academyNext.title} · 나가기`, v: `${hm(goesEarly ? goAt : departAt ?? goAt)}${academyWay.data?.found ? ` · ${academyWay.data.walk}분` : ''}` });
         if (!chips.length) return null;
         return (
           <div className="gl-info" aria-label="공부 정보">
@@ -1294,8 +1304,8 @@ export default function Kiosk() {
       {(dialogKey === 'academy-departure' || dialogKey === 'academy-move') && (showAcademyDeparture || showAcademyMove) && academyNext && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="쉬는 시간 이동 안내 및 학원 준비물">
           <div className="kio-pick__card">
-            <span className="kio-pop__time">{showAcademyMove ? '학원 이동 시간' : `쉬는 시간 · ${hm(leaveAt!)}부터`}</span>
-            <h2>{showAcademyMove ? '이제 학원으로 이동해요' : '이동 안내'}</h2>
+            <span className="kio-pop__time">{showAcademyMove ? (outingIsMeal ? '나갈 시간' : '학원 이동 시간') : `쉬는 시간 · ${hm(departAt!)}부터`}</span>
+            <h2>{showAcademyMove ? (outingIsMeal ? `${academyNext.title} · 지금 나가요` : '이제 학원으로 이동해요') : '이동 안내'}</h2>
             {showAcademyMove ? (
               <>
                 {academyWay.data?.found ? <RouteMap route={academyWay.data} start={academyNext.start!} title={academyNext.title} /> : <FloorMap to="door" label="출입구로" />}
@@ -1304,7 +1314,7 @@ export default function Kiosk() {
             ) : (
               <>
                 <FloorMap to="square" label="스퀘어로" />
-                <p className="kio-pop__q num">라운지 또는 스퀘어 · {hm(academyNext.start! - lead)} 학원 출발{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
+                <p className="kio-pop__q num">다음 교시 중엔 못 나가요 · 라운지 또는 스퀘어 · {hm(goAt)} {outingIsMeal ? '출발' : '학원 출발'}{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
               </>
             )}
             {(!showAcademyMove || !academySupplyResolved) && forAcademy.length > 0 && <>
@@ -1330,7 +1340,7 @@ export default function Kiosk() {
                 setSupplyScan(false);
                 if (showAcademyMove) setAcademyMoveAsked(leaveKey);
                 else setGoAsked(leaveKey);
-              }}>{showAcademyMove ? '학원으로 이동할게요' : (forAcademy.length && !academySupplyResolved ? `확인 · 미챙김 ${Math.max(0, academyBookTotal - academyBookPacked)}권` : '확인')}</button>
+              }}>{showAcademyMove ? (outingIsMeal ? '나갈게요' : '학원으로 이동할게요') : (forAcademy.length && !academySupplyResolved ? `확인 · 미챙김 ${Math.max(0, academyBookTotal - academyBookPacked)}권` : '확인')}</button>
             </div>
           </div>
         </div>

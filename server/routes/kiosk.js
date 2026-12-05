@@ -188,6 +188,26 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
 }
 
 /* 날씨 at the 독서실 (만촌): now and whether rain comes within a few hours, looked up at most every 15 minutes */
+// 나갈 때 (학원·밥 약속), the same plan the notices use: when to go out (the latest break), when the way begins
+router.get('/kiosk/outings', async (req, res) => {
+  const userId = req.session.userId;
+  const { todayKST } = await import('../lib/dates.js');
+  const date = todayKST();
+  const { busyForRange } = await import('./schedule.js');
+  const { isOuting, leavePlan } = await import('../jobs/academy-leave.js');
+  const { getUser, userSettings } = await import('../lib/accounts.js');
+  const settings = userSettings(await getUser(userId));
+  const { days } = await busyForRange(userId, date, date, { external: false });
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const nowMin = k.getUTCHours() * 60 + k.getUTCMinutes();
+  const list = (/** @type {any[]} */ (days)[0]?.blocks ?? []).filter((b) => isOuting(b) && b.end > nowMin);
+  const out = [];
+  for (const b of list) {
+    const p = await leavePlan(b, settings);
+    out.push({ id: b.id, title: b.title, start: b.start, end: b.end, location: b.location ?? '', meal: p.meal, go: p.go, leave: p.leave, lead: p.lead, how: p.how, walk: p.way?.walk ?? null });
+  }
+  res.json(out);
+});
 // 학원 가는 길 (도보·차), from the event's location or name
 router.get('/kiosk/route', async (req, res) => {
   const to = String(req.query.to ?? '').slice(0, 120);

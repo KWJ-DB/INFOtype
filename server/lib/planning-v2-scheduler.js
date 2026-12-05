@@ -25,10 +25,10 @@ function minutes(time) { const [h,m]=time.split(':').map(Number); return h*60+m;
 
 /**
  * Greenlamp 집중관리반 entry policy.
- * Standard entry is allowed in the :50-:00 break; the user's academy exceptions
- * are 16:00-16:20 and 22:00-22:20. Academy-to-campus travel allowance is 15 min.
+ * Standard entry is allowed in the :50-:00 break; the 입실 예외 시간 (설정, default
+ * 10:00-10:20 and 16:00-16:20) also let one in. Academy-to-campus travel allowance is 15 min.
  */
-export function greenLampEntryPlan(date, academyEnd, travelMinutes = 15) {
+export function greenLampEntryPlan(date, academyEnd, travelMinutes = 15, exceptions = [['10:00', '10:20'], ['16:00', '16:20']]) {
   if (!date || !academyEnd) return null;
   const [hh, mm] = String(academyEnd).slice(0, 5).split(':').map(Number);
   if (!Number.isInteger(hh) || !Number.isInteger(mm)) return null;
@@ -39,8 +39,8 @@ export function greenLampEntryPlan(date, academyEnd, travelMinutes = 15) {
   const arrivalDate = dayOffset ? shiftDate(date, dayOffset) : date;
   const format = n => fromMinutes(n % 1440);
   const inBreak = at % 60 >= 50;
-  const inException = (at >= 16 * 60 && at < 16 * 60 + 20)
-    || (at >= 22 * 60 && at < 22 * 60 + 20);
+  // 입실 예외 시간 (설정, default 10:00–10:20 · 16:00–16:20)
+  const inException = exceptions.some(([a, b]) => { const s = Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5)), e = Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5)); return at >= s && at <= e; });
   if (inBreak || inException) {
     return { date: arrivalDate, arrivalTime: format(at), entryTime: format(at), location: 'reading_room', prepDate: null,
       reason: inException ? '학원 종료 후 15분 이동 · 집중관리반 입실 예외시간' : '학원 종료 후 15분 이동 · 정규 쉬는 시간 입실' };

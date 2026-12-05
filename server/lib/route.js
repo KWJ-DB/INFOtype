@@ -50,7 +50,7 @@ export async function findPlace(text) {
 export async function routeTo(/** @type {string} */ text) {
   const q = String(text || '').trim();
   const hit = routes.get(q);
-  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
+  if (hit && Date.now() - hit.at < 12 * 3600e3) return hit.v;
   const to = await findPlace(q);
   if (!to) { routes.set(q, { at: Date.now(), v: null }); return null; }
   const ll = `${HOME.lon},${HOME.lat};${to.lon},${to.lat}`;
@@ -118,5 +118,24 @@ async function buildingsNear(/** @type {[number, number][]} */ line) {
   return v;
 }
 
-/** Minutes to leave before the class: on foot (by car when the walk is over 35 minutes), plus 5 to get out. */
-export const leadMinutes = (/** @type {any} */ r) => (r ? (r.walk > 35 && r.car ? r.car + 10 : r.walk + 5) : 15);
+/** One way, by the map: on foot, by car when the walk is over 35 minutes (and 5 to park or get off). */
+export const travelOf = (/** @type {any} */ r) => (r.walk > 35 && r.car ? r.car + 5 : r.walk);
+/** Minutes to leave before the class: the way there and 5 to get out. */
+export const leadMinutes = (/** @type {any} */ r) => (r ? travelOf(r) + 5 : 15);
+
+/** @type {Set<string>} */
+const asking = new Set();
+/**
+ * The way's minutes from what is already known, without waiting (null when not yet known; then it is looked up in the
+ * background so the next time has it). For the schedule's sums, which must not wait on the map.
+ */
+export function travelNow(/** @type {string} */ text) {
+  const q = String(text || '').trim();
+  if (!q || process.env.NODE_ENV === 'test') return null;
+  const hit = routes.get(q);
+  if ((!hit || Date.now() - hit.at > 12 * 3600e3) && !asking.has(q)) {
+    asking.add(q);
+    routeTo(q).catch(() => null).finally(() => asking.delete(q));
+  }
+  return hit?.v ? travelOf(hit.v) : null;
+}

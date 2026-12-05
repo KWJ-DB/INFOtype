@@ -438,3 +438,13 @@ html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none 
 .rmap__cap { display: flex; justify-content: center; gap: 16px; align-items: baseline; color: var(--gl-soft, #aaa); font-size: 16px; }
 .rmap__cap b { font-size: 34px; color: var(--gl-text, #fff); font-weight: 800; margin-right: 2px; }
 @media (prefers-reduced-motion: reduce) { .rmap *, .rmap__cam, .rmap__ground { animation-duration: 1ms !important; animation-delay: 0ms !important; } }
+.sa-meal__list { list-style: none; margin: 0; padding: 0 16px 12px; display: grid; gap: 6px; }
+.sa-meal__list li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, rgba(127,127,127,.08)); }
+.sa-meal__list span { color: var(--muted); font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-meal__list button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px; }
+.sa-meal__row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sa-meal__row .input { width: 120px; }
+.mg-ex { display: grid; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mg-ex__head { display: flex; justify-content: space-between; align-items: center; }
+.mg-ex__row { display: flex; gap: 8px; align-items: center; }
+.mg-ex__row .input { width: 120px; }

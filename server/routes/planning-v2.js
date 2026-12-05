@@ -6,6 +6,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { addDays, kstDate, kstTime, todayKST, weekdayOf } from '../lib/dates.js';
 import { assignPlanningTasks, academyBeforeClassPlan, greenLampEntryPlan } from '../lib/planning-v2-scheduler.js';
+import { travelNow } from '../lib/route.js';
 import { planningFocusByHour, planningTaskEstimates, planningDailyStudyStats, planningFocusBySubjectHour } from '../lib/planning-v2-stats.js';
 import { busyForRange } from './schedule.js';
 import { getUser, userSettings } from '../lib/accounts.js';
@@ -510,15 +511,15 @@ async function createAssignmentPlan(uid,input){
  const medianDelta=new Map([...deltasByEvent].filter(([,values])=>values.length>=2).map(([key,values])=>{
   const sorted=[...values].sort((a,b)=>a-b);return [key,Math.max(-45,Math.min(60,sorted[Math.floor(sorted.length/2)]))];
  }));
- const entryCandidates=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>({id:row.rule_id??row.id,title:row.title,date:row.date,start_time:row.start_time,end_time:row.end_time}));
+ const entryCandidates=occurrenceRows.filter(row=>row.category==='academy'&&!row.all_day&&row.end_time).map(row=>({id:row.rule_id??row.id,title:row.title,date:row.date,start_time:row.start_time,end_time:row.end_time,location:row.location??''}));
  for(const event of legacyAcademies){
   for(let date=input.from;date<=input.to;date=addDays(date,1)){
    const wd=new Date(date+'T12:00:00+09:00').getDay();
    if(Number(event.weekday)!==wd||(event.valid_from&&String(event.valid_from).slice(0,10)>date)||(event.valid_until&&String(event.valid_until).slice(0,10)<date))continue;
-   entryCandidates.push({id:event.id,title:event.title,date,start_time:event.start_time,end_time:event.end_time});
+   entryCandidates.push({id:event.id,title:event.title,date,start_time:event.start_time,end_time:event.end_time,location:event.location??''});
   }
  }
- for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,start_time:event.start_time,end_time:event.end_time});
+ for(const event of oneOffAcademies)entryCandidates.push({id:event.id,title:event.title,date:event.date,start_time:event.start_time,end_time:event.end_time,location:event.location??''});
  /** @type {any[]} */
  const entryPlans=[];
  const seenEntryPlans=new Set();
@@ -528,7 +529,7 @@ async function createAssignmentPlan(uid,input){
   seenEntryPlans.add(key);
   const learned=medianDelta.get(String(row.id))??0;
   const actualEnd=earlyByEventDate.get(String(row.id)+'|'+String(row.date))??toHHMM(toMinutes(row.end_time)+learned);
-  const plan=greenLampEntryPlan(row.date,actualEnd,15);
+  const plan=greenLampEntryPlan(row.date,actualEnd,travelNow(String(row.location||row.title))??15,settings.entryExceptions??undefined);
   if(plan)entryPlans.push({academyTitle:row.title,academyDate:row.date,academyEnd:actualEnd,...plan});
  }
  const busy /** @type {Record<string,{start:string,end:string,title?:string}[]>} */ = Object.create(null);
@@ -566,7 +567,7 @@ async function createAssignmentPlan(uid,input){
     .map(x=>toMinutes(x.end))
     .filter(end=>end<=departureMinute)
     .reduce((latest,end)=>Math.max(latest,end),0);
-  const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),15,15);
+  const plan=academyBeforeClassPlan(academy.date,academy.start_time,toHHMM(previousEnd),(travelNow(String(academy.location||academy.title))??10)+5,15);
   if(!plan)continue;
   preAcademyPlans.push({academyTitle:academy.title,academyDate:academy.date,...plan});
   const toHHMMMinute=value=>String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');

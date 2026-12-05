@@ -51,8 +51,36 @@ export function ManagedTimetable() {
           </table>
         </div>
         <p className="small muted num">일주일 {total}교시 · {Math.round((total * 50) / 60)}시간</p>
+        <EntryExceptions />
       </div>
     </section>
+  );
+}
+
+/** 입실 예외 시간: a 교시 has begun, yet one may come in quietly (10:00–10:20, 16:00–16:20 at first). */
+function EntryExceptions() {
+  const { settings, refresh } = useSession();
+  const run = useAction();
+  const saved = ((settings as { entryExceptions?: [string, string][] }).entryExceptions ?? [['10:00', '10:20'], ['16:00', '16:20']]);
+  const [list, setList] = useState<[string, string][]>(saved);
+  useEffect(() => { setList(saved); }, [JSON.stringify(saved)]);
+  const changed = JSON.stringify(list) !== JSON.stringify(saved);
+  const set = (i: number, k: 0 | 1, v: string) => setList((l) => l.map((x, j) => (j === i ? (k === 0 ? [v, x[1]] : [x[0], v]) : x)));
+  return (
+    <div className="mg-ex">
+      <div className="mg-ex__head"><b>입실 예외 시간</b>
+        {changed && <button className="btn btn-sm btn-primary" onClick={async () => { if (await run(() => patch('/api/settings', { entryExceptions: list.filter(([a, b]) => a && b && a < b) }), '저장했어요.')) refresh(); }}>저장</button>}
+      </div>
+      {list.map(([a, b], i) => (
+        <div key={i} className="mg-ex__row">
+          <input className="input num" type="time" value={a} onChange={(e) => set(i, 0, e.target.value)} aria-label="시작" />
+          <span>–</span>
+          <input className="input num" type="time" value={b} onChange={(e) => set(i, 1, e.target.value)} aria-label="끝" />
+          <button type="button" className="btn btn-sm" onClick={() => setList((l) => l.filter((_, j) => j !== i))}>빼기</button>
+        </div>
+      ))}
+      {list.length < 6 && <button type="button" className="btn btn-sm" onClick={() => setList((l) => [...l, ['22:00', '22:20']])}>추가</button>}
+    </div>
   );
 }
 

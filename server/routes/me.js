@@ -64,6 +64,8 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     subjectAliases: {},
     subjects: ['국어', '수학', '영어', '과학', '사회', '정보'],
     managed: MANAGED_DEFAULT,
+    // 입실 예외 시간: a 교시 has begun, yet one may come in quietly
+    entryExceptions: [['10:00', '10:20'], ['16:00', '16:20']],
     // 키오스크: no face in front of it → the screen goes dark (off when studying on the iPad itself)
     kioskFaceSleep: true,
     ...rest,
@@ -153,6 +155,7 @@ const settingsSchema = z
       times: z.array(z.tuple([zTime, zTime])).min(1).max(16),
       days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(zInt(1, 16)).max(16)),
     }),
+    entryExceptions: z.array(z.tuple([zTime, zTime])).max(6),
     subjectAliases: z.record(zText(30).min(1), zText(30).min(1)).refine((o) => Object.keys(o).length <= 40, '너무 많아요.'),
   })
   .partial()

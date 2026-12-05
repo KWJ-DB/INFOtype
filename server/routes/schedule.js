@@ -16,6 +16,7 @@ import { academicEvents, isSaturdayOff } from './school.js';
 
 const router = Router();
 
+import { travelNow } from '../lib/route.js';
 export const EVENT_CATEGORIES = ['학교', '학원', '집', '대회', '수업', '회의', '개인', '이동', '휴강', '보강', '기타'];
 
 // Recurring weekly events (학원, 동아리, 고정 회의 …) ------------------------------
@@ -610,7 +611,15 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
     const buffer = Number.isFinite(Number(settings.travelBufferMinutes)) ? Number(settings.travelBufferMinutes) : 15;
     const pad = (/** @type {[number, number]} */ [a, b], by = buffer) => /** @type {[number, number]} */ ([a - by, b + by]);
     // 학원 and other plans keep the travel time (15분) around them; between tasks at the 독서실 a 5-minute rest is enough
-    const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end], b.kind === 'task' ? 5 : buffer));
+    // the way to and from a 학원 (or any plan with a place) and from school: by the map once it is known
+    const schoolWay = travelNow(String(settings.schoolName || ''));
+    const wayOf = (/** @type {any} */ b) => {
+      if (b.kind === 'task') return 5;
+      if (b.kind === 'lesson') return schoolWay ?? buffer;
+      if (b.category === '학원' || b.location) return travelNow(String(b.location || b.title)) ?? buffer;
+      return buffer;
+    };
+    const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end], wayOf(b)));
     // Dinner: 30 minutes in the evening, at the first time from 17:30 that is clear of everything (with travel time).
     // Meals: 30 minutes each, at the first clear time in their window. Weekends get lunch too (school has its own).
     if (settings.autoDinner !== false) {
