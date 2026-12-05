@@ -433,7 +433,7 @@ export default function Kiosk() {
   // going out to the 학원 (at the break told on the screen): its 준비물 asked right then
   const leaveSoon = academyNext != null && leaveAt != null && (nowMin % 1440) >= leaveAt && (nowMin % 1440) < leaveAt + 10;
   const todaySupplies = useQuery({
-    queryKey: ['supplies-today', date], enabled: leaveSoon, staleTime: 30_000, refetchInterval: leaveSoon ? 30_000 : false,
+    queryKey: ['supplies-today', date], enabled: leaveSoon || (academyNext != null && academyNext.start! - (nowMin % 1440) <= 60), staleTime: 30_000, refetchInterval: 30_000,
     queryFn: () => get<{ today: { day: string; items: SupplyItem[] } }>('/api/supplies').then((r) => r.today),
   });
   const leaveKey = academyNext ? `${date}|${academyNext.id}` : '';
@@ -555,7 +555,7 @@ export default function Kiosk() {
   const academyWay = useRoute(academyNext ? (academyNext.location || academyNext.title) : null);
   const lead = academyWay.data?.found ? academyWay.data.lead : 15;
   const minutesToAcademy = academyNext ? academyNext.start! - nowDayForAcademy : Infinity;
-  const showAcademyDeparture = leaveSoon && seat === 'seated' && goAsked !== leaveKey && minutesToAcademy > 15;
+  const showAcademyDeparture = leaveSoon && seat === 'seated' && goAsked !== leaveKey && minutesToAcademy > lead;
   const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy <= lead && minutesToAcademy > 0 && academyMoveAsked !== leaveKey;
   // back at the desk while a 학원 class is still on the timetable: did it let out early?
   const classNow = blocks.find((b) => b.kind === 'recurring' && b.category === '학원' && !b.cancelled && b.start != null && b.end != null && b.start <= nowMin % 1440 && nowMin % 1440 < b.end);
@@ -936,6 +936,8 @@ export default function Kiosk() {
   const popLateMinutes = pop ? (popLate.current.get(`${date}|task|${pop.id}|${pop.start}`) ?? 0) : 0;
   const dialogKey =
     !paired ? 'pair' :
+    // time to leave for the 학원 comes before anything else
+    showAcademyMove ? 'academy-move' :
     back ? 'seat-reason' :
     restUntil > 0 ? 'rest' :
     showMiss && miss && !asleep ? 'managed-reason' :
@@ -944,11 +946,10 @@ export default function Kiosk() {
     pageAsk != null && active.data ? 'page-submit' :
     showEarly && classNow && !asleep ? 'academy-early' :
     askAcademy && academyNow && !asleep ? 'academy-confirm' :
+    showAcademyDeparture ? 'academy-departure' :
     periodPop ? 'period-start' :
     dayPop ? 'day-report' :
     sleepy && !restUntil ? 'sleepy' :
-    showAcademyMove ? 'academy-move' :
-    showAcademyDeparture ? 'academy-departure' :
     showSupplies && supplies.data ? 'supplies' :
     hwNow && range && !showReport && Date.now() > hwLater ? 'homework' :
     showMove ? 'move-tasks' :
@@ -1304,11 +1305,11 @@ export default function Kiosk() {
                 <p className="kio-pop__q num">라운지 또는 스퀘어 · {hm(academyNext.start! - lead)} 학원 출발{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
               </>
             )}
-            {!showAcademyMove && forAcademy.length > 0 && <>
+            {(!showAcademyMove || !academySupplyResolved) && forAcademy.length > 0 && <>
               <h3 className="num">{academyNext.title} 준비물 {academyBookPacked}/{academyBookTotal}</h3>
             </>}
-            {!showAcademyMove && <BookSpots books={forAcademy.flatMap((it) => (it.skipped ? [] : it.items?.length ? it.items.map((b) => ({ name: b.name, location: b.location, packed: b.packed })) : [{ name: it.title, packed: Boolean(it.packed) }]))} />}
-            {!showAcademyMove && <ul className="kio-pick__list">
+            {(!showAcademyMove || !academySupplyResolved) && <BookSpots books={forAcademy.flatMap((it) => (it.skipped ? [] : it.items?.length ? it.items.map((b) => ({ name: b.name, location: b.location, packed: b.packed })) : [{ name: it.title, packed: Boolean(it.packed) }]))} />}
+            {(!showAcademyMove || !academySupplyResolved) && <ul className="kio-pick__list">
               {forAcademy.map((it) => (
                 <li key={it.id} className={`${it.packed ? 'is-packed' : ''}${it.skipped ? ' is-skipped' : ''}`}>
                   <div className="kio-supply-row">
