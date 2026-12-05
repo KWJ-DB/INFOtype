@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { keep, kept } from '../lib/keep';
 import { useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, BookOpen, CalendarDays, Check, Clock, DoorOpen, Flag, ListPlus, Repeat, ShieldCheck, X, Armchair, Video, ListChecks, CalendarClock, School, NotebookPen, MessageCircle, ArrowUp } from 'lucide-react';
+import { SeatMap } from '../components/SeatMap';
 import { WherePill, type Where } from '../components/Where';
 import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
@@ -470,6 +471,7 @@ function SeatCard({ log, current, where, token }: { log: NonNullable<View['seat'
         </div>
       )}
       <WherePill where={where} />
+      <SeatMap mine={where?.home || 'C.S05'} lit={where?.place === 'other' && /^C\.?S/i.test(where.seat) ? where.seat : undefined} />
       {cam && <WatchCam token={token} onClose={() => setCam(false)} />}
       {!log.length && <p className="pv-none">{state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       <ul className="pv-seat-log">

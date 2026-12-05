@@ -21,7 +21,7 @@ export function nextSchoolDay(/** @type {string} */ today) {
 }
 
 const LINK_COLS = `l.id, l.supply_id, l.material_id, l.folder_id, l.packed_date::text AS packed_date, l.sort,
-  coalesce(m.title, f.name) AS name, coalesce(m.code, f.code) AS code, coalesce(m.location, f.location) AS location`;
+  coalesce(m.title, f.name) AS name, coalesce(m.code, f.code) AS code, coalesce(m.location, f.location) AS location, m.cover_url, m.subject`;
 /**
  * 하루가 끝나면(밤 10시) 가방에 있던 자료는 '독서실 사물함'으로 돌아간다. 10시 넘어 내일 것으로 미리 챙긴 건 가방에 남는다.
  * Runs lazily when 준비물 or 자료함 is opened, so no scheduler is needed.
@@ -48,7 +48,7 @@ async function linksOf(/** @type {string} */ userId, /** @type {string[]} */ ids
   for (const r of rows) {
     if (!r.name) continue; // the material was deleted
     const list = map.get(r.supply_id) ?? [];
-    list.push({ id: r.id, kind: r.folder_id ? 'folder' : 'material', name: r.name, code: r.code, location: r.location || '', packed: r.packed_date === day });
+    list.push({ id: r.id, kind: r.folder_id ? 'folder' : 'material', name: r.name, code: r.code, location: r.location || '', cover: r.cover_url || '', subject: r.subject || '', packed: r.packed_date === day });
     map.set(r.supply_id, list);
   }
   return map;

@@ -1,10 +1,12 @@
 import { askFocus } from '../components/FocusAsk';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
+import { Armchair, ArrowUp, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
 import { KioScene } from '../components/KioScene';
 import { useNoise } from '../lib/noise';
 import { FloorMap } from '../components/FloorMap';
+import { CoverFan } from '../components/CoverFan';
+import { SeatMap } from '../components/SeatMap';
 import { RouteMap, useRoute } from '../components/RouteMap';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceScore, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
@@ -246,6 +248,8 @@ export default function Kiosk() {
   // 나갈 일: a 학원, or a 밥 약속 (밥·식사·약속 in a plan's name)
   const academyNext = blocks.filter((b) => b.kind !== 'task' && (b.category === '학원' || ((b.kind === 'change' || b.kind === 'recurring') && /밥|식사|약속/.test(b.title))) && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 180).sort((a, b) => a.start! - b.start!)[0];
   const outingIsMeal = Boolean(academyNext && academyNext.category !== '학원');
+  const whereK = useQuery({ queryKey: ['kiosk-where'], queryFn: () => get<{ place: string; seat: string; home: string; zone?: string } | null>('/api/kiosk/where'), refetchInterval: 60_000, staleTime: 30_000 });
+  const homeSeat = whereK.data?.home || 'C.S05';
   // when to go out and when the way begins, from the server (the same as the notices): the latest break before the way
   const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>('/api/kiosk/outings'), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
   const outPlan = academyNext ? (outings.data ?? []).find((o) => o.id === academyNext.id && o.start === academyNext.start) ?? null : null;
@@ -354,7 +358,7 @@ export default function Kiosk() {
   const showMorning = morningTime && morningSeen !== todayKST();
   const closeMorning = () => { const d = todayKST(); setMorningSeen(d); try { localStorage.setItem('infotype.kiosk-morning', d); } catch { /* storage off */ } };
   // 23:45: the day's report, then the next school day's 준비물, then what is left today
-  type SupplyItem = { id: string; title: string; subject?: string; academy?: string; packed?: boolean; skipped?: boolean; items?: { name: string; packed: boolean; location?: string }[]; group?: 'school' | 'academy' | 'other'; takeOut?: boolean; at?: string | null };
+  type SupplyItem = { id: string; title: string; subject?: string; academy?: string; packed?: boolean; skipped?: boolean; items?: { name: string; packed: boolean; location?: string; cover?: string; subject?: string }[]; group?: 'school' | 'academy' | 'other'; takeOut?: boolean; at?: string | null };
   type StudyPrepItem = { id: string; title: string; taskTitle: string; subject?: string; time?: string; location: '라운지' | '그린스퀘어' };
   const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
   const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
@@ -990,6 +994,9 @@ export default function Kiosk() {
       </div>
 
       <div className="gl-status" aria-label="날씨와 소음">
+        {whereK.data && (
+          <span className="gl-status__item is-seat"><Armchair size={18} aria-hidden /><b className="num">{whereK.data.place === 'other' || whereK.data.place === 'square' ? whereK.data.seat : homeSeat}</b>{whereK.data.place === 'square' ? <em>스퀘어</em> : whereK.data.place === 'other' ? <em>다른 자리</em> : null}</span>
+        )}
         {weather.data && (() => {
           const c = weather.data.code;
           const [Icon, word] = c === 0 ? [Sun, '맑음'] : c <= 3 ? [Cloud, '구름'] : c <= 48 ? [CloudFog, '안개'] : c <= 67 || (c >= 80 && c <= 82) ? [CloudRain, '비'] : c <= 77 || (c >= 85 && c <= 86) ? [CloudSnow, '눈'] : [CloudLightning, '뇌우'];
@@ -1322,12 +1329,12 @@ export default function Kiosk() {
             <div className="kio-move__map">
             {showAcademyMove ? (
               <>
-                {academyWay.data?.found ? <RouteMap route={academyWay.data} start={academyNext.start!} title={academyNext.title} /> : <FloorMap to="door" label="출입구로" />}
+                {academyWay.data?.found ? <RouteMap route={academyWay.data} start={academyNext.start!} title={academyNext.title} /> : <SeatMap mine={homeSeat} way="out" landscape tilt />}
                 <p className="kio-pop__q num">{academyNext.location || academyNext.title} · {hm(academyNext.start!)}</p>
               </>
             ) : (
               <>
-                <FloorMap to="square" label="스퀘어로" />
+                <FloorMap to="square" label="스퀘어로" seat={homeSeat} />
                 <p className="kio-pop__q num">다음 교시 중엔 못 나가요 · 라운지 또는 스퀘어 · {hm(goAt)} {outingIsMeal ? '출발' : '학원 출발'}{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
               </>
             )}
@@ -1336,6 +1343,7 @@ export default function Kiosk() {
             {(!showAcademyMove || !academySupplyResolved) && forAcademy.length > 0 && <>
               <h3 className="num">{academyNext.title} 준비물 {academyBookPacked}/{academyBookTotal}</h3>
             </>}
+            {(!showAcademyMove || !academySupplyResolved) && <CoverFan books={forAcademy.flatMap((it) => (it.skipped ? [] : it.items?.length ? it.items.map((x) => ({ name: x.name, cover: x.cover, location: x.location, packed: x.packed, subject: x.subject ?? it.subject })) : [{ name: it.title, packed: Boolean(it.packed), subject: it.subject }]))} />}
             {(!showAcademyMove || !academySupplyResolved) && <ul className="kio-pick__list">
               {forAcademy.map((it) => (
                 <li key={it.id} className={`${it.packed ? 'is-packed' : ''}${it.skipped ? ' is-skipped' : ''}`}>
@@ -1365,6 +1373,7 @@ export default function Kiosk() {
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="준비물">
           <div className="kio-pick__card">
             <h2>준비물 챙겼어요?</h2>
+            <CoverFan books={supplies.data.next.flatMap((it) => (it.skipped ? [] : (it.items ?? []).map((x) => ({ name: x.name, cover: x.cover, location: x.location, packed: x.packed, subject: x.subject ?? it.subject }))))} />
             <ul className="kio-pick__list">
               {([['school', '학교'], ['academy', '학원'], ['other', '그 밖에']] as const).map(([g, name]) => {
                 const list = supplies.data!.next.filter((x) => (x.group ?? 'other') === g);

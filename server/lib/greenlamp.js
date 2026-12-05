@@ -327,6 +327,21 @@ async function noteSeat(/** @type {string} */ userId, /** @type {any} */ before,
 }
 
 /** Where the student is in the 독서실 now, from the 그린램프 seat and the kiosk. */
+/** 그린램프 만촌 좌석 이름: C.S05 = 클래스룸1 싱글석 5번, C12 = 클래스룸2 셀석 12번, G03 = 그린스퀘어. */
+export function seatInfo(/** @type {string} */ raw) {
+  const t = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+  const p2 = (/** @type {string} */ n) => String(Number(n)).padStart(2, '0');
+  let m = /^C\.?S\.?-?(\d+)/.exec(t);
+  if (m) return { label: `C.S${p2(m[1])}`, zone: 'desk', room: '클래스룸1', kind: '싱글석' };
+  m = /^C-?(\d+)/.exec(t);
+  if (m) return { label: `C${p2(m[1])}`, zone: 'cell', room: '클래스룸2', kind: '셀석' };
+  m = /^G-?(\d+)/.exec(t);
+  if (m) return { label: `G${p2(m[1])}`, zone: 'square', room: '그린스퀘어', kind: '자유석' };
+  return t ? { label: t, zone: 'other', room: '', kind: '' } : null;
+}
+/** the student's own seat: 클래스룸1 싱글석 C.S05 unless 그린램프 shows another while the kiosk sees them */
+export const HOME_SEAT = 'C.S05';
+
 export async function whereNow(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
   const seat = saved?.seat ?? null;
@@ -336,9 +351,9 @@ export async function whereNow(/** @type {string} */ userId) {
   const atDesk = k?.kind === 'seated';
   const inside = Boolean(fresh && seat.seat);
   // the seat the kiosk is at: learnt from where 그린램프 has the student while the kiosk sees them
-  let home = saved?.homeSeat ?? '';
-  if (atDesk && inside && !/^G/i.test(seat.seat) && seat.seat !== home) {
-    home = seat.seat;
+  let home = seatInfo(saved?.homeSeat || HOME_SEAT)?.label ?? HOME_SEAT;
+  if (atDesk && inside && !/^G/i.test(seat.seat) && seatInfo(seat.seat)?.label !== home) {
+    home = seatInfo(seat.seat)?.label ?? seat.seat;
     await saveIntegration(userId, 'greenlamp', { ...saved, homeSeat: home }).catch(() => undefined);
   }
   /** @type {'desk' | 'square' | 'other' | 'lounge' | 'out' | 'unknown'} */
@@ -347,9 +362,10 @@ export async function whereNow(/** @type {string} */ userId) {
   else if (fresh && !seat.seat) place = 'out';
   else if (inside && /^G/i.test(seat.seat)) place = 'square';
   // sitting at another seat (not the kiosk's): studying there, not away
-  else if (inside && home && seat.seat !== home) place = 'other';
+  else if (inside && home && seatInfo(seat.seat)?.label !== home) place = 'other';
   else if (inside) place = 'lounge';
-  return { place, room: inside ? seat.room : '', seat: inside ? seat.seat : '', home, since: seat?.at ?? null, kiosk: k?.kind ?? null };
+  const info = inside ? seatInfo(seat.seat) : null;
+  return { place, room: inside ? (info?.room || seat.room) : '', seat: inside ? (info?.label ?? seat.seat) : '', kind: info?.kind ?? '', zone: info?.zone ?? '', home, since: seat?.at ?? null, kiosk: k?.kind ?? null };
 }
 
 export async function greenlampUsers() {

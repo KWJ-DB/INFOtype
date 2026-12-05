@@ -2,6 +2,7 @@ import { keep, kept } from '../lib/keep';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
+import { SeatMap } from '../components/SeatMap';
 import { WherePill, type Where } from '../components/Where';
 import { RouteMap, useRoute } from '../components/RouteMap';
 import { del, get, post, setKioskToken } from '../lib/api';
@@ -125,6 +126,7 @@ function SeatNow() {
         <span className="sa-seat__n num">{rows.length || (log.isLoading ? '…' : '—')}</span>
       </button>
       <WherePill where={log.data?.where ?? null} />
+      {open && <SeatMap mine={log.data?.where?.home || 'C.S05'} />}
       {!rows.length && <p className="sa-seat-empty">{log.isLoading ? '자리 상태 확인 중' : state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       {open && rows.length > 0 && (
         <ul className="pv-seat-log">
