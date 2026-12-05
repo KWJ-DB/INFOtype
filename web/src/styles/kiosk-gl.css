@@ -334,8 +334,8 @@ html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none 
 /* ================= 책 위치: the 개인석 in 3D (boxes of six faces) ================= */
 .bs { margin: 0 auto 4px; width: min(640px, 100%); display: grid; gap: 8px; }
 .bs__view { position: relative; height: 300px; perspective: 1200px; perspective-origin: 50% 40%; }
-.bs__cam { position: absolute; left: 50%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(-26deg) rotateY(-34deg); animation: bsCam 1200ms var(--gl-spring) both; }
-@keyframes bsCam { from { transform: rotateX(-70deg) rotateY(-120deg); } to { transform: rotateX(-26deg) rotateY(-34deg); } }
+.bs__cam { position: absolute; left: 50%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(-26deg) rotateY(-34deg) scale(.88); animation: bsCam 1200ms var(--gl-spring) both; }
+@keyframes bsCam { from { transform: rotateX(-70deg) rotateY(-120deg) scale(.88); } to { transform: rotateX(-26deg) rotateY(-34deg) scale(.88); } }
 .bs__floor { position: absolute; left: -230px; top: -230px; width: 460px; height: 460px; transform: rotateX(90deg); border-radius: 50%;
   background: radial-gradient(closest-side, rgba(244, 247, 242, .08), transparent), repeating-linear-gradient(0deg, rgba(244, 247, 242, .05) 0 1px, transparent 1px 30px), repeating-linear-gradient(90deg, rgba(244, 247, 242, .05) 0 1px, transparent 1px 30px); }
 .b3 { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); transform-style: preserve-3d; }
@@ -354,7 +354,7 @@ html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none 
 .b3.is-locker .b3__f.is-front { transform-origin: left center; background: #ece5d2; box-shadow: inset 0 0 0 3px #22402f; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
 .b3.is-locker.is-open .b3__f.is-front { animation: bsDoor 900ms 900ms var(--gl-spring) both; background: #ece5d2; }
 .b3.is-light .b3__f { background: #fbfdf9; filter: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5); }
-@keyframes bsDoor { from { transform: translateZ(calc(var(--d) / 2)); } to { transform: translateZ(calc(var(--d) / 2)) rotateY(-105deg); } }
+@keyframes bsDoor { from { transform: translateZ(calc(var(--d) / 2)); } to { transform: translateZ(calc(var(--d) / 2)) rotateY(-100deg); } }
 .bs__keypad { position: absolute; right: 9px; top: 26px; width: 9px; height: 15px; border-radius: 2px; background: #1b1f1d; box-shadow: inset 0 0 0 2px #3b423f; }
 .bs__out { position: absolute; display: flex; gap: 4px; transform-style: preserve-3d; }
 .bs__out i { display: block; width: 18px; height: 40px; background: var(--c); border-radius: 2px; box-shadow: inset -3px 0 0 rgba(0, 0, 0, .2); animation: bsOut 900ms var(--gl-spring) both; animation-delay: calc(1300ms + var(--i) * 140ms); }
@@ -368,3 +368,8 @@ html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none 
 .bs__legend b { color: var(--gl-mint); margin-right: 6px; }
 @keyframes bsDrop { from { opacity: 0; transform: translateY(-40px); } 70% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .bs__cam, .bs__cam * { animation: none !important; } }
+
+.b3.is-far .b3__f { filter: brightness(.55); }
+.b3.is-mesh .b3__f.is-front, .b3.is-mesh .b3__f.is-back { background: repeating-linear-gradient(45deg, #1b1d1c 0 2px, #2b2e2d 2px 4px); box-shadow: inset 0 0 0 3px #e9ebe8; }
+.bs__glow { position: absolute; width: 210px; height: 50px; background: linear-gradient(rgba(255, 255, 255, .28), transparent); pointer-events: none; }
+.bs__floor { background: radial-gradient(closest-side, #2a2c2b, #161817 70%, transparent) !important; }
