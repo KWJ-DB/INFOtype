@@ -249,6 +249,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     recurring: recurring.map((r) => ({ title: r.title, category: r.category, weekday: r.weekday, start: r.start_time, end: r.end_time })),
     vocab: vocab.filter((v) => v.total > 0),
     managed: settings.managed?.on ? { times: settings.managed.times, days: settings.managed.days } : null,
+    goalMinutes: Number(settings.dailyStudyGoal) || 180,
     // 자리 착석 / 비움 today, from the kiosk
     seat: await (async () => {
       const start = Date.parse(`${today}T00:00:00+09:00`) + Number(settings.dayResetHour ?? 4) * 3600e3;

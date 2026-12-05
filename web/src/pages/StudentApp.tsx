@@ -14,6 +14,7 @@ import { ReasonPrompt } from '../components/ReasonPrompt';
 import { TodayManaged } from './Today';
 import { useTaskChecks } from '../components/tasks';
 import type { Block, Day } from '../lib/types';
+import type { Active } from './materials-common';
 
 const ScanStudy = lazy(() => import('./ScanStudy'));
 const ChatPage = lazy(() => import('./ChatPage'));
@@ -68,6 +69,7 @@ function TodayList() {
         <h1>{me?.name || '오늘'}</h1>
         <span>{d.getUTCMonth() + 1}월 {d.getUTCDate()}일 {'일월화수목금토'[d.getUTCDay()]}요일</span>
       </header>
+      <NowCard blocks={blocks} now={now} date={date} />
       <SeatNow />
       <MealAdd />
       <AcademyWay blocks={blocks} now={now} />
@@ -207,6 +209,63 @@ function AcademyWay({ blocks, now }: { blocks: Block[]; now: number }) {
     <section className="panel sa-way">
       <div className="panel-head"><h2>{next.title} 가는 길</h2></div>
       <RouteMap route={way.data} start={next.start!} title={next.title} />
+    </section>
+  );
+}
+
+type MP = { n: number; no?: number; s: number; e: number; status: string };
+const WMO = (c: number) => (c === 0 ? '맑음' : c <= 3 ? '구름' : c <= 48 ? '안개' : c <= 67 ? '비' : c <= 77 ? '눈' : c <= 82 ? '소나기' : c <= 86 ? '눈' : '뇌우');
+const durW = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
+
+/** 지금: the 교시 or break with its minutes left, the task now with how far in, what is next, and the day in numbers. */
+function NowCard({ blocks, now, date }: { blocks: Block[]; now: number; date: string }) {
+  const periods = useQuery({ queryKey: ['sa-periods', date], queryFn: () => get<MP[]>(`/api/managed/day?date=${date}`), refetchInterval: 60_000, staleTime: 30_000 });
+  const stats = useQuery({ queryKey: ['sa-stats', date], queryFn: () => get<{ todayMinutes: number; weekMinutes: number; goalMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
+  const book = useQuery({ queryKey: ['sa-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 30_000 });
+  const weather = useQuery({ queryKey: ['sa-weather'], queryFn: () => get<{ temp: number; code: number; rain: number }>('/api/kiosk/weather'), staleTime: 15 * 60_000 });
+  const ps = (periods.data ?? []).filter((p) => p.status !== 'error').sort((a, b) => a.s - b.s);
+  const inP = ps.find((p) => p.s <= now && now < p.e);
+  const nextP = ps.find((p) => p.s > now);
+  const prevE = Math.max(-1, ...ps.filter((p) => p.e <= now).map((p) => p.e));
+  const brk = !inP && nextP && prevE >= 0 && nextP.s - prevE <= 30 ? { left: nextP.s - now, next: nextP } : null;
+  const tasks = blocks.filter((b) => b.kind === 'task');
+  const cur = tasks.find((b) => b.start! <= now && now < b.end! && !b.completed);
+  const next = blocks.find((b) => b.start! > now && b.kind !== 'lesson');
+  const done = tasks.filter((b) => b.completed).length;
+  const today = stats.data?.todayMinutes ?? 0, goal = stats.data?.goalMinutes ?? 180, week = stats.data?.weekMinutes ?? 0;
+  const head = inP ? { k: `${inP.no ?? inP.n}교시`, v: `${inP.e - now}분 남음`, p: (now - inP.s) / (inP.e - inP.s) }
+    : brk ? { k: '쉬는 시간', v: `${brk.left}분 남음`, p: null } : null;
+  const clean = (t: string) => t.replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)/g, '');
+  return (
+    <section className="panel sa-now">
+      {head && (
+        <div className="sa-now__head">
+          <b>{head.k}</b><span className="num">{head.v}</span>
+          {head.p != null && <i className="sa-now__bar" style={{ ['--p' as string]: Math.max(0, Math.min(1, head.p)) }} />}
+        </div>
+      )}
+      {cur && (
+        <div className="sa-now__task">
+          <span className="sa-now__label">지금</span>
+          <b>{clean(cur.title)}</b>
+          <span className="num">{hm(cur.start!)}–{hm(cur.end!)} · {cur.end! - now}분 남음</span>
+          <i className="sa-now__bar" style={{ ['--p' as string]: (now - cur.start!) / Math.max(1, cur.end! - cur.start!) }} />
+        </div>
+      )}
+      {next && (
+        <div className="sa-now__next"><span className="sa-now__label">다음</span><span className="num">{hm(next.start!)}</span><b>{clean(next.title)}</b><span className="num">{next.start! - now}분 뒤</span></div>
+      )}
+      <div className="sa-now__tiles">
+        <div style={{ ['--p' as string]: Math.min(1, today / goal) }}><span>오늘 공부</span><b className="num">{durW(today)}</b><small className="num">목표 {durW(goal)}</small><i /></div>
+        <div style={{ ['--p' as string]: Math.min(1, week / (31 * 60)) }}><span>7일 공부</span><b className="num">{Math.floor(week / 60)}시간</b><small className="num">목표 31시간</small><i /></div>
+        <div style={{ ['--p' as string]: tasks.length ? done / tasks.length : 0 }}><span>할 일</span><b className="num">{done}/{tasks.length}</b><small>완료</small><i /></div>
+        {weather.data && <div className="is-weather"><span>날씨</span><b className="num">{weather.data.temp}°</b><small className="num">{WMO(weather.data.code)}{weather.data.rain >= 50 ? ` · 강수 ${weather.data.rain}%` : ''}</small></div>}
+      </div>
+      {book.data?.pages_total ? (
+        <div className="sa-now__book" style={{ ['--p' as string]: (book.data.pages_done ?? 0) / book.data.pages_total }}>
+          <span>{book.data.title}</span><b className="num">{book.data.pages_done ?? 0}/{book.data.pages_total}{book.data.progress_unit === 'round' ? '회' : '쪽'}</b><i />
+        </div>
+      ) : null}
     </section>
   );
 }

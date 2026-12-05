@@ -27,6 +27,7 @@ type View = {
   recurring: { title: string; category: string; weekday: number; start: string; end: string }[];
   vocab: { title: string; total: number; mastered: number; learning: number }[];
   managed: { times: [string, string][]; days: Record<string, number[]> } | null;
+  goalMinutes?: number;
   seat?: { kind: 'seated' | 'away' | 'academy' | 'left' | 'outing'; at: string; reason: string; detail: string }[];
 };
 type Tab = 'day' | 'seat' | 'time' | 'week' | 'plan' | 'chat';
@@ -227,12 +228,12 @@ export default function Parent({ token }: { token: string }) {
         )}
       {day.date <= v.today && (
           <section className="pv-stats">
-            <div><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
-            <div className={day.missed ? 'is-x' : ''}><b>{day.missed}</b><span>안 함</span></div>
-            <div><b><Dur m={day.studied + liveMinutes} /></b><span>공부</span></div>
+            <div style={{ ['--p' as string]: day.tasks.length ? day.done / day.tasks.length : 0 }}><b>{day.done}<small>/{day.tasks.length}</small></b><span>완료</span></div>
+            <div className={day.missed ? 'is-x' : ''} style={{ ['--p' as string]: day.tasks.length ? day.missed / day.tasks.length : 0 }}><b>{day.missed}</b><span>안 함</span></div>
+            <div style={{ ['--p' as string]: Math.min(1, (day.studied + liveMinutes) / (v.goalMinutes || 180)) }}><b><Dur m={day.studied + liveMinutes} /></b><span>공부 · 목표 <Dur m={v.goalMinutes || 180} /></span></div>
           </section>
         )}
-        {day.date === v.today && <WeekCard days={v.days.filter((d) => d.date <= v.today)} />}
+        {day.date === v.today && <WeekCard days={v.days.filter((d) => d.date <= v.today)} today={v.today} />}
         <TaskList day={day} today={v.today} />
         {day.managed.length > 0 && (
           <section className="pv-card">
@@ -276,16 +277,24 @@ export default function Parent({ token }: { token: string }) {
                 <input className="input" value={give.title} onChange={(e) => setGive({ ...give, title: e.target.value })} maxLength={80} placeholder="할 일" aria-label="할 일" />
                 <button className="pv-send" disabled={!give.title.trim()} aria-label="보내기"><ArrowUp size={20} strokeWidth={2.6} /></button>
               </div>
+              <div className="pv-chips">
+                {Array.from({ length: 7 }, (_, i) => { const d = new Date(`${v.today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + i); const iso = d.toISOString().slice(0, 10); return (
+                  <button key={iso} type="button" className={`pv-chip num${(give.date || v.today) === iso ? ' is-on' : ''}`} onClick={() => setGive({ ...give, date: iso })}>{i === 0 ? '오늘' : i === 1 ? '내일' : `${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}`}</button>
+                ); })}
+              </div>
               <div className="pv-give__row">
-                <input className="input" type="date" value={give.date || v.today} min={v.today} onChange={(e) => setGive({ ...give, date: e.target.value })} aria-label="날짜" />
-                <input className="input" type="time" value={give.start_time} onChange={(e) => setGive({ ...give, start_time: e.target.value })} aria-label="시간" />
-                <select className="input" value={give.minutes} onChange={(e) => setGive({ ...give, minutes: Number(e.target.value) })} aria-label="걸리는 시간">
-                  {[20, 30, 50, 60, 90, 100, 120].map((m) => <option key={m} value={m}>{m}분</option>)}
-                </select>
+                <div className="pv-chips">
+                  <button type="button" className={`pv-chip${!give.start_time ? ' is-on' : ''}`} onClick={() => setGive({ ...give, start_time: '' })}>빈 시간에</button>
+                  <input className={`input num pv-time${give.start_time ? ' is-on' : ''}`} type="time" value={give.start_time} onChange={(e) => setGive({ ...give, start_time: e.target.value })} aria-label="시간" />
+                </div>
+                <div className="pv-chips">
+                  {[30, 50, 60, 90, 120].map((m) => <button key={m} type="button" className={`pv-chip num${give.minutes === m ? ' is-on' : ''}`} onClick={() => setGive({ ...give, minutes: m })}>{m}분</button>)}
+                </div>
               </div>
             </form>
           </section>
         )}
+        <PlanAhead days={v.days} today={v.today} />
         <section className="pv-card">
           <h2><Flag /> 다가오는 시험·평가</h2>
           {v.upcoming.length ? (
@@ -303,7 +312,7 @@ export default function Parent({ token }: { token: string }) {
             </ul>
           ) : <p className="pv-none">두 달 안에 없음</p>}
         </section>
-        <section className="pv-card">
+        {v.routines.length > 0 && <section className="pv-card">
           <h2><Repeat /> 반복 숙제</h2>
           {v.routines.length ? (
             <ul className="pv-tasks">
@@ -315,8 +324,8 @@ export default function Parent({ token }: { token: string }) {
                 </li>
               ))}
             </ul>
-          ) : <p className="pv-none">없음</p>}
-        </section>
+          ) : null}
+        </section>}
         {v.vocab.length > 0 && (
           <section className="pv-card">
             <h2><BookOpen /> 단어</h2>
@@ -566,24 +575,53 @@ function WatchCam({ token, onClose }: { token: string; onClose: () => void }) {
 }
 
 
-/** 최근 7일, the way 그린램프's weekly report reads: 출석 일수, 공부 시간 against 31~40시간, 빠진 관리 교시. */
-function WeekCard({ days }: { days: { visits: unknown[]; studied: number; managed: { status: string; reason?: string }[] }[] }) {
-  const attend = days.filter((d) => d.visits.length > 0 || d.studied > 0).length;
+/** 최근 7일, the way 그린램프's weekly report reads: 출석 일수, 공부 시간 against 31~40시간, 빠진 관리 교시 (on days
+ * the student came) and the days not come at all. */
+function WeekCard({ days, today }: { days: { date: string; visits: unknown[]; studied: number; managed: { status: string; reason?: string }[] }[]; today: string }) {
+  const came = (d: (typeof days)[number]) => d.visits.length > 0 || d.studied > 0 || d.managed.some((p) => p.status === 'done');
+  const past = days.filter((d) => d.date < today || came(d));
+  const attend = past.filter(came).length;
+  const absent = past.filter((d) => d.date < today && !came(d) && d.managed.some((p) => p.status === 'missed')).length;
   const minutes = days.reduce((a, d) => a + d.studied, 0);
-  const missed = days.flatMap((d) => d.managed.filter((p) => p.status === 'missed'));
+  const missed = past.filter(came).flatMap((d) => d.managed.filter((p) => p.status === 'missed'));
   const noReason = missed.filter((p) => !p.reason).length;
   const h = minutes / 60;
   return (
     <section className="pv-card pv-week">
       <h2><CalendarDays /> 최근 7일</h2>
       <div className="pv-week__nums">
-        <div><b className="num">{attend}</b><span>출석일</span></div>
+        <div><b className="num">{attend}<small>일</small></b><span>출석</span>{absent > 0 && <small className="num">안 온 날 {absent}</small>}</div>
         <div><b className="num">{Math.floor(h)}<small>시간</small>{minutes % 60 ? <>{minutes % 60}<small>분</small></> : null}</b><span>공부</span></div>
         <div className={noReason ? 'is-x' : ''}><b className="num">{missed.length}</b><span>빠진 교시</span>{noReason > 0 && <small className="num">사유 없음 {noReason}</small>}</div>
       </div>
-      <div className="pv-week__bar" style={{ ['--p' as string]: Math.min(1, h / 40), ['--a' as string]: 31 / 40 }}>
-        <i /><em className="num">31</em><em className="num is-max">40시간</em>
+      <div className="pv-week__bar" style={{ ['--p' as string]: Math.min(1, h / 40), ['--a' as string]: 31 / 40 }} role="img" aria-label={`목표 31시간 중 ${Math.floor(h)}시간`}>
+        <i />
       </div>
+      <div className="pv-week__scale num"><span>0</span><span style={{ left: `${(31 / 40) * 100}%` }}>목표 31</span><span>40시간</span></div>
+    </section>
+  );
+}
+
+/** 다음 7일 계획: what is set for each day ahead (time, title, minutes) and how much in all. */
+function PlanAhead({ days, today }: { days: { date: string; tasks: { title: string; start?: string | null; end?: string | null; minutes: number; status: string }[] }[]; today: string }) {
+  const ahead = days.filter((d) => d.date > today).slice(0, 7);
+  if (!ahead.length) return null;
+  return (
+    <section className="pv-card pv-ahead">
+      <h2><ListChecks /> 다음 7일 계획</h2>
+      <ul>
+        {ahead.map((d) => {
+          const [, m, dd] = d.date.split('-').map(Number);
+          const wd = '일월화수목금토'[new Date(`${d.date}T12:00:00Z`).getUTCDay()];
+          const total = d.tasks.reduce((a, t) => a + (t.minutes || 0), 0);
+          return (
+            <li key={d.date}>
+              <div className="pv-ahead__day"><b className="num">{m}/{dd}</b><span>{wd}</span><em className="num">{d.tasks.length ? `${d.tasks.length}개 · ${Math.floor(total / 60) ? `${Math.floor(total / 60)}시간 ` : ''}${total % 60 ? `${total % 60}분` : ''}` : '없음'}</em></div>
+              {d.tasks.length > 0 && <ol>{d.tasks.slice().sort((a, b) => String(a.start ?? '99').localeCompare(String(b.start ?? '99'))).map((t, i) => <li key={i}><span className="num">{t.start ? String(t.start).slice(0, 5) : '미정'}</span>{t.title}</li>)}</ol>}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

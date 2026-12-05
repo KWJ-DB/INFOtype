@@ -1,0 +1,98 @@
+// @ts-check
+/**
+ * 워치로 보는 하루: the phone is handed in at the 독서실, so the student's watch (the 학생 앱's notifications) tells
+ * the day as it goes, on the minute:
+ *   - 교시 시작: which 교시, what is planned in it (when no task starts right then; that one has its own notice)
+ *   - 쉬는 시간: how long, what comes next, the day's study so far
+ *   - 할 일 끝: the task's time is up and what is next
+ *   - 마무리 (23:40): 완료, 공부 시간, 빠진 교시
+ * Short lines, to read on a wrist. Nothing about the 독서실 when the student is known to be out of it.
+ */
+import cron from 'node-cron';
+import { many, one } from '../db/pool.js';
+import { logger } from '../lib/logger.js';
+import { notify } from '../lib/push.js';
+import { todayKST } from '../lib/dates.js';
+import { getUser, userSettings } from '../lib/accounts.js';
+import { periodNo } from '../lib/managed.js';
+
+const told = new Set();
+const mins = (/** @type {string} */ t) => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5));
+const hm = (/** @type {number} */ m) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const dur = (/** @type {number} */ m) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
+const clean = (/** @type {string} */ t) => String(t).replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)/g, '');
+
+export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
+  const settings = userSettings(await getUser(userId));
+  const reset = Number(settings.dayResetHour ?? 4);
+  const date = todayKST(reset);
+  const k = new Date(now + 9 * 3600e3);
+  let nowMin = k.getUTCHours() * 60 + k.getUTCMinutes();
+  if (nowMin < reset * 60) nowMin += 1440;
+  const once = async (/** @type {string} */ key, /** @type {any} */ msg) => {
+    const id = `${userId}|${date}|${key}`;
+    if (told.has(id)) return;
+    told.add(id);
+    await notify(userId, 'student', { ...msg, tag: msg.tag ?? `watch-${key}` });
+  };
+  const { busyForRange } = await import('../routes/schedule.js');
+  const { days } = await busyForRange(userId, date, date, { external: false });
+  const blocks = /** @type {any[]} */ (days)[0]?.blocks ?? [];
+  const tasks = blocks.filter((b) => b.kind === 'task' && b.start != null && b.end != null).sort((a, b) => a.start - b.start);
+  const times = /** @type {[string, string][]} */ (settings.managed?.on ? settings.managed.times ?? [] : []);
+  const wd = new Date(`${date}T12:00:00Z`).getUTCDay();
+  const ticked = new Set((settings.managed?.days?.[wd] ?? settings.managed?.days?.[String(wd)] ?? []).map(Number));
+  const studied = async () => Number((await one('SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2', [userId, date]).catch(() => null))?.m ?? 0);
+  const goal = Number(settings.dailyStudyGoal) || 180;
+  const { whereNow } = await import('../lib/greenlamp.js');
+  const out = (await whereNow(userId).catch(() => null))?.place === 'out';
+
+  if (!out) {
+    for (let i = 0; i < times.length; i += 1) {
+      const n = i + 1, s = mins(times[i][0]), e = mins(times[i][1]);
+      const inside = tasks.filter((t) => t.start < e && t.end > s && !t.completed);
+      if (!ticked.has(n) && !inside.length) continue;
+      const no = periodNo(times, n);
+      // 교시 시작, unless a task begins right then (its own notice says it)
+      if (nowMin === s && !tasks.some((t) => Math.abs(t.start - s) <= 1 && !t.completed)) {
+        await once(`p${n}`, { title: `${no}교시 시작`, body: inside.length ? inside.map((t) => clean(t.title)).join(' · ') : `${hm(s)}–${hm(e)} · 자율` });
+      }
+      // 쉬는 시간 at its end
+      if (nowMin === e) {
+        const next = times.slice(i + 1).map((x, j) => ({ n: n + 1 + j, s: mins(x[0]) })).find((x) => x.s >= e);
+        const gap = next ? next.s - e : 0;
+        const nextTask = tasks.find((t) => t.start >= e && !t.completed);
+        const m = await studied();
+        await once(`b${n}`, {
+          title: next && gap <= 30 ? `쉬는 시간 ${gap}분` : `${no}교시 끝`,
+          body: [nextTask ? `다음 ${hm(nextTask.start)} ${clean(nextTask.title)}` : '', `오늘 ${dur(m)} / ${dur(goal)}`].filter(Boolean).join(' · '),
+        });
+      }
+    }
+  }
+  // 할 일 끝
+  for (const t of tasks) {
+    if (t.completed || nowMin !== t.end) continue;
+    const next = tasks.find((x) => x.start >= t.end && x.id !== t.id && !x.completed);
+    await once(`t${t.id}`, { title: `${clean(t.title)} 끝`, body: next ? `다음 ${hm(next.start)} ${clean(next.title)}` : '키오스크에서 완료 체크' });
+  }
+  // 마무리
+  if (nowMin === 23 * 60 + 40) {
+    const all = blocks.filter((b) => b.kind === 'task');
+    const done = all.filter((b) => b.completed).length;
+    const m = await studied();
+    const { managedDay } = await import('../lib/managed.js');
+    const md = await managedDay(userId, date).catch(() => []);
+    const missed = /** @type {any[]} */ (md).filter((p) => p.status === 'missed').length;
+    await once('night', { title: '오늘 마무리', body: `할 일 ${done}/${all.length} · 공부 ${dur(m)}${missed ? ` · 빠진 교시 ${missed}` : ''}` });
+  }
+}
+
+export function startStudyWatch() {
+  const job = cron.schedule('* 0,1,6-23 * * *', async () => {
+    const users = (await many('SELECT DISTINCT user_id FROM push_subscriptions WHERE parent_link_id IS NULL').catch(() => [])).map((r) => r.user_id);
+    for (const u of users) await watchDay(u).catch((err) => logger.warn({ userId: u, err: err.message }, 'study watch failed'));
+    if (told.size > 20000) told.clear();
+  }, { timezone: 'Asia/Seoul' });
+  return { stop: () => job.stop() };
+}
