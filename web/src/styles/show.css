@@ -4876,7 +4876,7 @@ html body .kio .kio-missed-badge svg { flex: 0 0 auto; }
 .where-pill b { font-weight: 700; }
 .where-pill span { color: var(--muted); margin-left: auto; }
 .where-pill.is-desk { color: var(--ok, #1f8a4c); }
-.where-pill.is-square, .where-pill.is-lounge { color: var(--accent, #00aa73); }
+.where-pill.is-square, .where-pill.is-other, .where-pill.is-lounge { color: var(--accent, #00aa73); }
 .where-pill.is-out { color: var(--muted); }
 .where-pill b, .where-pill svg { color: inherit; }
 .pv-where { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; margin: 0 0 10px; }

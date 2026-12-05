@@ -140,6 +140,13 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
       void (async () => {
         const now = await one(`SELECT id FROM kiosk_seat WHERE user_id=$1 AND kind IN ('seated','away') ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
         if (now?.id !== id) return;
+        // at another seat or in 스퀘어 by 그린램프: studying there, nothing to tell as 자리 비움
+        const { whereNow } = await import('../lib/greenlamp.js');
+        const w = await whereNow(userId).catch(() => null);
+        if (w?.place === 'square' || w?.place === 'other') {
+          await exec(`UPDATE kiosk_seat SET reason=$2 WHERE id=$1 AND reason=''`, [id, w.place === 'square' ? '스퀘어' : '다른 좌석 이용']).catch(() => undefined);
+          return;
+        }
         await exec(`UPDATE kiosk_seat SET detail=CASE WHEN detail='' THEN 'told' ELSE detail END WHERE id=$1`, [id]).catch(() => undefined);
         await notify(userId, 'parents', { title: '자리 비움', body: `${hm(at)}부터`, tag: 'seat' }).catch(() => undefined);
       })();
@@ -150,6 +157,16 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     const first = !last || last.kind !== 'away' || Date.now() - new Date(last.at).getTime() > 2 * 3600e3;
     if (first || told?.detail === 'told' || (awayMs != null && awayMs >= 3 * 60_000)) {
       await notify(userId, 'parents', { title: '자리 착석', body: away != null && !first ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }).catch(() => undefined);
+    }
+  }
+  // away while 그린램프 had the student at another seat or in 스퀘어: that was where they studied, nothing to ask
+  if (awayMs != null && last) {
+    const saved = await (await import('../lib/accounts.js')).getIntegration(userId, 'greenlamp').catch(() => null);
+    const home = saved?.homeSeat ?? '';
+    const moved = await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND at BETWEEN $2 AND now() AND seat <> '' AND (seat ILIKE 'G%' OR ($3 <> '' AND seat <> $3)) ORDER BY at LIMIT 1`, [userId, new Date(new Date(last.at).getTime() - 60_000), home]).catch(() => null);
+    if (moved) {
+      await exec(`UPDATE kiosk_seat SET reason=$2 WHERE id=$1 AND reason=''`, [last.id, /^G/i.test(moved.seat) ? '스퀘어' : '다른 좌석 이용']);
+      return { ok: true, away, awayId: null };
     }
   }
   // 15 minutes or less: keep the category as 자리비움, but still ask and save the student's reason.

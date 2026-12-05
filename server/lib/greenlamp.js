@@ -335,13 +335,21 @@ export async function whereNow(/** @type {string} */ userId) {
   const k = await currentSeat(userId).catch(() => null);
   const atDesk = k?.kind === 'seated';
   const inside = Boolean(fresh && seat.seat);
-  /** @type {'desk' | 'square' | 'lounge' | 'out' | 'unknown'} */
+  // the seat the kiosk is at: learnt from where 그린램프 has the student while the kiosk sees them
+  let home = saved?.homeSeat ?? '';
+  if (atDesk && inside && !/^G/i.test(seat.seat) && seat.seat !== home) {
+    home = seat.seat;
+    await saveIntegration(userId, 'greenlamp', { ...saved, homeSeat: home }).catch(() => undefined);
+  }
+  /** @type {'desk' | 'square' | 'other' | 'lounge' | 'out' | 'unknown'} */
   let place = 'unknown';
   if (atDesk) place = 'desk';
   else if (fresh && !seat.seat) place = 'out';
   else if (inside && /^G/i.test(seat.seat)) place = 'square';
+  // sitting at another seat (not the kiosk's): studying there, not away
+  else if (inside && home && seat.seat !== home) place = 'other';
   else if (inside) place = 'lounge';
-  return { place, room: inside ? seat.room : '', seat: inside ? seat.seat : '', since: seat?.at ?? null, kiosk: k?.kind ?? null };
+  return { place, room: inside ? seat.room : '', seat: inside ? seat.seat : '', home, since: seat?.at ?? null, kiosk: k?.kind ?? null };
 }
 
 export async function greenlampUsers() {
