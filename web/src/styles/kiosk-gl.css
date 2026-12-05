@@ -319,3 +319,14 @@ html body .kio-rest .kio-rest__t { position: relative; z-index: 1; margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { .gl-hello, .gl-hello *, .gl-hello::before, .gl-moon *, .gl-ring { animation: none !important; } }
 html body .kio-rest .kio-rest__t { font-size: min(96px, 13vmin) !important; color: var(--gl-text) !important; }
+
+/* 공부 정보: three small slabs under the clock */
+.gl-info { display: flex; justify-content: center; gap: 12px; margin: 4px 0 6px; perspective: 900px; flex-wrap: nowrap; max-width: calc(100vw - 32px); }
+.gl-info__chip { position: relative; display: grid; gap: 2px; min-width: 132px; padding: 10px 16px 12px; border-radius: 16px; background: rgba(244, 247, 242, .06); border: 1px solid var(--gl-line); text-align: center; overflow: hidden; transform: rotateX(12deg); box-shadow: 0 6px 0 rgba(255, 255, 255, .04), 0 18px 30px -18px rgba(0, 0, 0, .9); animation: glSlab 560ms var(--gl-spring) both; }
+.gl-info__chip:nth-child(2) { animation-delay: 80ms; }
+.gl-info__chip:nth-child(3) { animation-delay: 160ms; }
+.gl-info__chip span { font-size: 13px; color: var(--gl-soft); }
+.gl-info__chip b { font-size: 20px; color: var(--gl-text); white-space: nowrap; }
+.gl-info__chip i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, var(--gl-green), var(--gl-mint)); box-shadow: 0 0 10px rgba(0, 170, 115, .7); transition: width 1s ease; }
+@media (max-width: 700px) { .gl-info { gap: 8px; } .gl-info__chip { min-width: 0; padding: 8px 10px 10px; } .gl-info__chip b { font-size: 16px; } }
+@media (max-height: 760px) and (orientation: landscape) { .gl-info__chip { padding: 6px 12px 8px; } .gl-info__chip b { font-size: 17px; } }

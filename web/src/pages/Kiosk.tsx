@@ -972,7 +972,7 @@ export default function Kiosk() {
         {!/^\/k\//.test(window.location.pathname) && <a className="focus-close kio-icon" href="/" aria-label="나가기"><X /></a>}
       </div>
 
-      <div className="focus-hw num">{nowP ? `${nowP.no ?? nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{(todayStudy.data?.todayMinutes ?? 0) > 0 ? <span className="kio-count"> · 공부 {minutesWord(todayStudy.data!.todayMinutes)}</span> : null}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
+      <div className="focus-hw num">{nowP ? `${nowP.no ?? nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
       <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
@@ -987,6 +987,29 @@ export default function Kiosk() {
       ) : (
         <div key="clock" className="focus-clock num kio-swap" aria-label={`${h}시 ${m}분`}><span key={`h${h}`} className="kio-flip">{h}</span><span className="kio-colon">:</span><span key={`m${m}`} className="kio-flip">{m}</span></div>
       )}
+      {(() => {
+        // what helps while studying, at a glance: the book's progress, how long this 교시 (or break) still runs, the day's study
+        const chips: { k: string; v: string; p?: number }[] = [];
+        const book = active.data;
+        if (book?.pages_total) chips.push({ k: book.progress_unit === 'round' ? '회차' : '진도', v: `${book.pages_done ?? 0}/${book.pages_total}${book.progress_unit === 'round' ? '회' : '쪽'}`, p: (book.pages_done ?? 0) / book.pages_total });
+        if (nowP) chips.push({ k: `${nowP.no ?? nowP.n}교시 끝`, v: `${nowP.e - (nowMin % 1440)}분` });
+        else if (brk) { const e = Number(brk.end.slice(0, 2)) * 60 + Number(brk.end.slice(3, 5)); chips.push({ k: '쉬는 시간', v: `${Math.max(0, e - (nowMin % 1440))}분` }); }
+        const goal = Number((settings as { dailyStudyGoal?: number }).dailyStudyGoal ?? 0);
+        const done = todayStudy.data?.todayMinutes ?? 0;
+        if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}`, p: done / goal });
+        else if (done > 0) chips.push({ k: '오늘 공부', v: minutesWord(done) });
+        if (!chips.length) return null;
+        return (
+          <div className="gl-info" aria-label="공부 정보">
+            {chips.map((c) => (
+              <div key={c.k} className="gl-info__chip">
+                <span>{c.k}</span><b className="num">{c.v}</b>
+                {c.p != null && <i style={{ ['--p' as string]: Math.max(0, Math.min(1, c.p)) }} />}
+              </div>
+            ))}
+          </div>
+        );
+      })()}
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
       {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
       <div className="kio-actions">
