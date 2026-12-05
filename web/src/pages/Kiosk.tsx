@@ -2,6 +2,7 @@ import { askFocus } from '../components/FocusAsk';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Eye, Maximize, MessageCircle, Minimize, Play, X } from 'lucide-react';
+import { BookSpots } from '../components/BookSpots';
 import { KioScene } from '../components/KioScene';
 import { FloorMap } from '../components/FloorMap';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
@@ -1291,6 +1292,7 @@ export default function Kiosk() {
             {!showAcademyMove && forAcademy.length > 0 && <>
               <h3 className="num">{academyNext.title} 준비물 {academyBookPacked}/{academyBookTotal}</h3>
             </>}
+            {!showAcademyMove && <BookSpots books={forAcademy.flatMap((it) => (it.skipped ? [] : it.items?.length ? it.items.map((b) => ({ name: b.name, location: b.location, packed: b.packed })) : [{ name: it.title, packed: Boolean(it.packed) }]))} />}
             {!showAcademyMove && <ul className="kio-pick__list">
               {forAcademy.map((it) => (
                 <li key={it.id} className={`${it.packed ? 'is-packed' : ''}${it.skipped ? ' is-skipped' : ''}`}>
@@ -1319,6 +1321,7 @@ export default function Kiosk() {
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="준비물">
           <div className="kio-pick__card">
             <h2>준비물 챙겼어요?</h2>
+            <BookSpots books={supplies.data.next.flatMap((it) => (it.skipped ? [] : (it.items ?? []).map((b) => ({ name: b.name, location: b.location, packed: b.packed }))))} />
             <ul className="kio-pick__list">
               {([['school', '학교'], ['academy', '학원'], ['other', '그 밖에']] as const).map(([g, name]) => {
                 const list = supplies.data!.next.filter((x) => (x.group ?? 'other') === g);
