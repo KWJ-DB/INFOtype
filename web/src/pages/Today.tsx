@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { TodayPlanList, type TodayPlan } from './materials-common';
 import { CalendarClock, Moon, Sun } from 'lucide-react';
+import { WherePill, type Where } from '../components/Where';
 import { get, post } from '../lib/api';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { addDays, dday, diffDays, durationLabel, fromMinutes, longDate, mondayOf, shortDate, todayKST, WEEKDAYS } from '../lib/format';
@@ -313,14 +314,13 @@ function SeatStatusCard() {
   const seatVer = useRef(0);
   const seat = useQuery({
     queryKey: ['home-seat-status'],
-    queryFn: () => get<{ ver: number; log: HomeSeatRow[]; current: HomeSeatRow | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
+    queryFn: () => get<{ ver: number; log: HomeSeatRow[]; current: HomeSeatRow | null; where?: Where | null }>(`/api/kiosk/seat-log?v=1&since=${seatVer.current}`).then((r) => { seatVer.current = r.ver; return r; }),
     refetchInterval: (q) => (q.state.status === 'error' ? 3000 : q.state.fetchStatus === 'fetching' ? false : 50),
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: 'always',
     staleTime: 0,
   });
   const state = seat.data?.current ?? null;
-  const latest = seat.data?.log?.at(-1) ?? null;
   return (
     <section className="panel home-seat-status" aria-live="polite">
       <div className="panel-head">
@@ -337,14 +337,11 @@ function SeatStatusCard() {
           </div>
         ) : state ? (
           <div className="home-seat-status__detail">
-            <b>{state.kind === 'seated' ? '키오스크에서 본인 확인 후 착석 상태예요.' : state.kind === 'away' ? '키오스크에서 자리 비움으로 기록했어요.' : state.kind === 'left' ? '독서실 퇴실 상태예요.' : state.kind === 'outing' ? '독서실 외출 상태예요.' : state.detail || '학원 관련 기록이에요.'}</b>
-            <span className="muted small num">{state.at} 기록</span>
-            {state.reason && <span className="muted small">사유: {state.reason}</span>}
+            <b>{HOME_SEAT_LABEL[state.kind] ?? state.detail}</b>
+            <span className="muted small num">{state.at}부터{state.reason ? ` · ${state.reason}` : ''}</span>
           </div>
-        ) : (
-          <p className="muted small">{seat.isLoading ? '키오스크 기록을 확인하고 있어요.' : '키오스크에서 본인 확인이 완료되면 착석 상태와 기록이 여기에 표시돼요.'}</p>
-        )}
-        {latest && <p className="home-seat-status__last muted small">오늘 마지막 기록 · {latest.at} · {HOME_SEAT_LABEL[latest.kind]}{latest.reason ? ` · ${latest.reason}` : ''}</p>}
+        ) : null}
+        <WherePill where={seat.data?.where ?? null} />
       </div>
     </section>
   );
