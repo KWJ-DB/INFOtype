@@ -188,6 +188,14 @@ export async function recordSeat(/** @type {string} */ userId, /** @type {'seate
 }
 
 /* 날씨 at the 독서실 (만촌): now and whether rain comes within a few hours, looked up at most every 15 minutes */
+// 학원 가는 길 (도보·차), from the event's location or name
+router.get('/kiosk/route', async (req, res) => {
+  const to = String(req.query.to ?? '').slice(0, 120);
+  const { routeTo, leadMinutes } = await import('../lib/route.js');
+  const r = await routeTo(to).catch(() => null);
+  if (!r) return res.json({ found: false });
+  res.json({ found: true, ...r, lead: leadMinutes(r) });
+});
 let weatherCache = { at: 0, data: /** @type {any} */ (null) };
 router.get('/kiosk/weather', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');

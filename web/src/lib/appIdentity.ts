@@ -33,16 +33,16 @@ export function useAppIdentity(name: string, icon: string, manifest: string) {
   }, [name, icon, manifest]);
 }
 
-/** The student and parent apps are dark like the kiosk: black with the 그린램프 green. */
-export function useDarkApp(kind: 'student' | 'parent') {
+/** The student and parent apps: white with the 그린램프 green. */
+export function useAppTheme(kind: 'student' | 'parent') {
   useEffect(() => {
     const root = document.documentElement;
     const before = root.dataset.theme;
-    root.dataset.theme = 'dark';
+    root.dataset.theme = 'light';
     root.dataset.app = kind;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const color = meta?.content;
-    if (meta) meta.content = '#000000';
+    if (meta) meta.content = '#f3f5f4';
     return () => { if (before) root.dataset.theme = before; else delete root.dataset.theme; delete root.dataset.app; if (meta && color) meta.content = color; };
   }, [kind]);
 }

@@ -1,27 +1,27 @@
-/* 학생·학부모 앱: black with the 그린램프 green, like the kiosk. Scoped by html[data-app]. */
+/* 학생·학부모 앱: white with the 그린램프 green. Scoped by html[data-app]. */
 html[data-app] {
-  --bg: #000;
-  --surface: #0d0f0e;
-  --surface-2: #131614;
-  --sunken: #181b19;
-  --ink: #f2f5f1;
-  --ink-2: #c9cfca;
-  --muted: #8b938d;
-  --faint: #5c635e;
-  --line: rgba(242, 245, 241, .08);
-  --line-strong: rgba(242, 245, 241, .16);
+  --bg: #f3f5f4;
+  --surface: #ffffff;
+  --surface-2: #f4f6f5;
+  --sunken: #e8ecea;
+  --ink: #121714;
+  --ink-2: #3a433e;
+  --muted: #6b756f;
+  --faint: #a4aca7;
+  --line: rgba(18, 23, 20, .08);
+  --line-strong: rgba(18, 23, 20, .15);
   --app-g: #00aa73;
-  --app-g2: #33c08f;
-  --app-x: #ff6b5e;
-  --app-wait: #d8b25a;
+  --app-g2: #008a5d;
+  --app-x: #e0473c;
+  --app-wait: #b07d14;
   --app-spring: cubic-bezier(.2, .9, .25, 1.1);
-  background: #000;
-  color-scheme: dark;
+  background: var(--bg);
+  color-scheme: light;
 }
-html[data-app] body { background: #000 !important; color: var(--ink); }
+html[data-app] body { background: var(--bg) !important; color: var(--ink); }
 
 /* frame */
-html[data-app] .pv, html[data-app] .sa { background: #000; color: var(--ink); }
+html[data-app] .pv, html[data-app] .sa { background: var(--bg); color: var(--ink); }
 html[data-app] .pv-head h1, html[data-app] .sa-head h1 { font-size: 30px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
 html[data-app] .pv-head span, html[data-app] .sa-head span { color: var(--muted); }
 html[data-app] .pv-round { background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); }
@@ -29,7 +29,7 @@ html[data-app] .pv-round.is-on { color: var(--app-g2); }
 
 /* cards: flat black panels with a hairline, no grey wash */
 html[data-app] .pv-card, html[data-app] .sa .panel {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 1px 2px rgba(18, 23, 20, .04), 0 8px 24px -16px rgba(18, 23, 20, .12);
   animation: appRise 520ms var(--app-spring) both;
 }
 html[data-app] .pv-card:nth-of-type(2), html[data-app] .sa .panel:nth-of-type(2) { animation-delay: 60ms; }
@@ -111,21 +111,37 @@ html[data-app] .tm-reason { color: var(--muted); }
 html[data-app] .tm-reason:not(.is-none) { color: var(--ink-2); }
 
 /* tab bars */
-html[data-app] .pv-tabbar, html[data-app] .sa-tabs { background: rgba(10, 12, 11, .86) !important; border: 1px solid var(--line); box-shadow: 0 18px 40px -18px #000; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+html[data-app] .pv-tabbar, html[data-app] .sa-tabs { background: rgba(255, 255, 255, .9) !important; border: 1px solid var(--line); box-shadow: 0 18px 40px -18px rgba(18, 23, 20, .28); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
 html[data-app] .pv-tabbar button, html[data-app] .sa-tabs button { color: var(--muted); }
 html[data-app] .pv-tabbar button.is-on, html[data-app] .sa-tabs button.is-on { color: var(--app-g2); background: rgba(0, 170, 115, .13) !important; }
 
 /* notice: one at a time, dark glass */
-html[data-app] .np-card { background: rgba(16, 19, 17, .92); box-shadow: 0 16px 40px -16px #000, 0 0 0 1px var(--line); }
+html[data-app] .np-card { background: rgba(255, 255, 255, .96); box-shadow: 0 16px 40px -16px rgba(18, 23, 20, .3), 0 0 0 1px var(--line); }
 html[data-app] .np-ico { background: var(--app-g); }
 
 /* buttons, inputs */
-html[data-app] .btn { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+html[data-app] .btn { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 html[data-app] .btn-primary, html[data-app] .pv-send { background: var(--app-g) !important; color: #fff !important; border-color: var(--app-g) !important; }
-html[data-app] .input { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+html[data-app] .input { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 html[data-app] .sa-chip { border-color: var(--line-strong); }
 html[data-app] .pv-dday { color: var(--app-g2); }
 
 @media (prefers-reduced-motion: reduce) {
   html[data-app] *, .tm-cell i { animation: none !important; }
 }
+
+html[data-app] .pv-stats > div { box-shadow: 0 1px 2px rgba(18, 23, 20, .04); }
+html[data-app] .pv-day { background: var(--surface); }
+html[data-app] .sa-item.is-now { background: rgba(0, 170, 115, .07); }
+html[data-app] .tm-periods li.is-missed { background: rgba(224, 71, 60, .06); border-color: rgba(224, 71, 60, .22); }
+html[data-app] .tm-periods li.is-done { background: rgba(0, 170, 115, .07); }
+/* 학원 가는 길 on white */
+html[data-app] .rmap__stage { background: linear-gradient(180deg, #f7faf8, #eaf1ed); border-color: var(--line); }
+html[data-app] .rmap__gridline { stroke: rgba(18, 23, 20, .07); }
+html[data-app] .rmap__walker, html[data-app] .rmap__from { fill: #fff; }
+html[data-app] .rmap__from { stroke: #121714; }
+html[data-app] .rmap__tag { background: rgba(255, 255, 255, .92); color: var(--ink); box-shadow: 0 2px 8px rgba(18, 23, 20, .12); }
+html[data-app] .rmap__tag.is-to { color: var(--app-g2); }
+html[data-app] .rmap__cap { color: var(--muted); }
+html[data-app] .rmap__cap b { color: var(--ink); }
+html[data-app] .rmap__pin b { border-color: #fff; }

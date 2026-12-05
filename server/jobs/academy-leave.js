@@ -34,7 +34,11 @@ export async function leaveFor(/** @type {string} */ userId, now = Date.now()) {
   const where = await whereNow(userId).catch(() => null);
   // out of the 독서실 already: nothing to tell
   if (where?.place === 'out') return;
+  const { routeTo, leadMinutes } = await import('../lib/route.js');
   for (const a of academies) {
+    const way = await routeTo(a.location || a.title).catch(() => null);
+    const lead = leadMinutes(way);
+    const how = way ? (way.walk > 35 && way.car ? `차로 ${way.car}분` : `걸어서 ${way.walk}분`) : '';
     const exits = ends.filter((/** @type {number} */ e) => e <= a.start && e > nowMin - 2);
     const leave = exits.length ? Math.max(...exits) : null;
     const key = (/** @type {string} */ kind) => `${userId}|${date}|${a.id ?? a.title}|${kind}`;
@@ -42,14 +46,14 @@ export async function leaveFor(/** @type {string} */ userId, now = Date.now()) {
     if (leave != null && nowMin >= leave && nowMin <= leave + 1 && !told.has(key('break'))) {
       told.add(key('break'));
       const left = a.start - leave;
-      await notify(userId, 'student', left > 15
-        ? { title: '쉬는 시간 · 라운지 또는 스퀘어로', body: `${a.title} ${hm(a.start)} 시작 · ${hm(a.start - 15)}에 학원으로 출발해요`, tag: `leave-${date}-${a.start}` }
-        : { title: '학원으로 출발', body: `${a.title} ${hm(a.start)} 시작`, tag: `leave-${date}-${a.start}` });
+      await notify(userId, 'student', left > lead
+        ? { title: '쉬는 시간 · 라운지 또는 스퀘어로', body: `${a.title} ${hm(a.start)} 시작 · ${hm(a.start - lead)}에 학원으로 출발해요${how ? ` · ${how}` : ''}`, tag: `leave-${date}-${a.start}` }
+        : { title: '학원으로 출발', body: `${a.title} ${hm(a.start)} 시작${how ? ` · ${how}` : ''}`, tag: `leave-${date}-${a.start}` });
     }
-    // 15 minutes before the class
-    if (a.start - nowMin <= 15 && a.start - nowMin >= 13 && !told.has(key('go'))) {
+    // when it is time to leave: the way there and 5 minutes to get out
+    if (a.start - nowMin <= lead && a.start - nowMin >= lead - 2 && !told.has(key('go'))) {
       told.add(key('go'));
-      await notify(userId, 'student', { title: '학원 갈 시간', body: `${a.title} ${hm(a.start)} 시작 · 지금 출발해요`, tag: `leave-${date}-${a.start}` });
+      await notify(userId, 'student', { title: '학원 갈 시간', body: `${a.title} ${hm(a.start)} 시작 · ${how ? `${how} · ` : ''}지금 출발해요`, tag: `leave-${date}-${a.start}` });
     }
   }
 }

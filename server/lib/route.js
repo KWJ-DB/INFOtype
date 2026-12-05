@@ -1,0 +1,75 @@
+// @ts-check
+/**
+ * 학원 가는 길: from the 독서실 (그린램프 만촌, 수성에스큐브) to where the 학원 is. The place is found from the event's
+ * location (an address works best) with OpenStreetMap search, the way on foot and by car from the OSM routing
+ * service. Kept in memory: places for a day, routes for 10 minutes.
+ */
+export const HOME = { lat: 35.8582, lon: 128.6466, name: '그린램프 만촌' };
+const UA = 'CheckIn/1.0 (infotype.pages.dev)';
+/** @type {Map<string, { at: number, v: { lat: number, lon: number, name: string } | null }>} */
+const places = new Map();
+/** @type {Map<string, { at: number, v: any }>} */
+const routes = new Map();
+let lastSearch = 0;
+
+async function getJson(/** @type {string} */ url) {
+  const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
+/** @param {string} text */
+export async function findPlace(text) {
+  const q = String(text || '').trim();
+  if (!q) return null;
+  const hit = places.get(q);
+  if (hit && Date.now() - hit.at < 24 * 3600e3) return hit.v;
+  // OSM search asks for at most one question a second
+  const wait = lastSearch + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastSearch = Date.now();
+  /** @type {{ lat: number, lon: number, name: string } | null} */
+  let v = null;
+  try {
+    const n = await getJson(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=kr&viewbox=128.45,36.0,128.8,35.75&q=${encodeURIComponent(/대구/.test(q) ? q : `대구 ${q}`)}`);
+    if (n?.[0]) v = { lat: Number(n[0].lat), lon: Number(n[0].lon), name: q };
+  } catch { /* try the next */ }
+  if (!v) {
+    try {
+      const p = await getJson(`https://photon.komoot.io/api/?limit=1&lat=${HOME.lat}&lon=${HOME.lon}&q=${encodeURIComponent(q)}`);
+      const f = p?.features?.[0];
+      // only something in 대구 counts
+      if (f && Math.abs(f.geometry.coordinates[1] - HOME.lat) < 0.25 && Math.abs(f.geometry.coordinates[0] - HOME.lon) < 0.3) v = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name: q };
+    } catch { /* not found */ }
+  }
+  places.set(q, { at: Date.now(), v });
+  return v;
+}
+
+/** The way there: walking minutes, car minutes, metres, and the line [lon, lat][] of the walk. */
+export async function routeTo(/** @type {string} */ text) {
+  const q = String(text || '').trim();
+  const hit = routes.get(q);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
+  const to = await findPlace(q);
+  if (!to) { routes.set(q, { at: Date.now(), v: null }); return null; }
+  const ll = `${HOME.lon},${HOME.lat};${to.lon},${to.lat}`;
+  const [foot, car] = await Promise.all([
+    getJson(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${ll}?overview=simplified&geometries=geojson`).catch(() => null),
+    getJson(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${ll}?overview=false`).catch(() => null),
+  ]);
+  const f = foot?.routes?.[0];
+  const c = car?.routes?.[0];
+  const v = f ? {
+    from: HOME, to,
+    walk: Math.max(1, Math.round(f.duration / 60)),
+    car: c ? Math.max(1, Math.round(c.duration / 60)) : null,
+    meters: Math.round(f.distance),
+    line: /** @type {[number, number][]} */ (f.geometry?.coordinates ?? [[HOME.lon, HOME.lat], [to.lon, to.lat]]),
+  } : null;
+  routes.set(q, { at: Date.now(), v });
+  return v;
+}
+
+/** Minutes to leave before the class: on foot (by car when the walk is over 35 minutes), plus 5 to get out. */
+export const leadMinutes = (/** @type {any} */ r) => (r ? (r.walk > 35 && r.car ? r.car + 10 : r.walk + 5) : 15);

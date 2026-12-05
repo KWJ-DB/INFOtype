@@ -401,3 +401,23 @@ html body .kio-pop .kio-pick__list li:has(> .kio-supply-row) { background: none 
 .sa-chip { padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(127,127,127,.25); background: transparent; color: inherit; font: inherit; cursor: pointer; transition: background .15s, transform .15s; }
 .sa-chip.is-on { background: #00aa73; border-color: #00aa73; color: #fff; transform: translateY(-1px); }
 @keyframes saMeal { from { opacity: 0; transform: translateY(-6px); } }
+
+/* 학원 가는 길 */
+.rmap { margin: 6px 0 4px; display: grid; gap: 10px; }
+.rmap__stage { position: relative; height: 340px; perspective: 900px; overflow: hidden; border-radius: 18px; background: #070908; border: 1px solid var(--gl-line, rgba(255,255,255,.1)); }
+.rmap__ground { position: absolute; left: 50%; top: 50%; width: 500px; height: 500px; margin: -250px 0 0 -250px; transform-style: preserve-3d; transform: rotateX(54deg) rotateZ(-24deg); animation: rmapIn 1100ms var(--gl-spring, ease) both; }
+@keyframes rmapIn { from { transform: rotateX(78deg) rotateZ(-70deg) scale(.7); } }
+.rmap__svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.rmap__gridline { stroke: rgba(244, 247, 242, .07); stroke-width: .3; }
+.rmap__trail { fill: none; stroke: rgba(0, 170, 115, .25); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.rmap__run { fill: none; stroke: #00aa73; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: rmapDraw 1400ms 500ms ease-out forwards; }
+@keyframes rmapDraw { to { stroke-dashoffset: 0; } }
+.rmap__walker { fill: #f4f7f2; stroke: #00aa73; stroke-width: .8; }
+.rmap__from { fill: #f4f7f2; stroke: #000; stroke-width: .8; }
+.rmap__pin { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.rmap__pin b { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50% 50% 50% 0; background: #00aa73; border: 3px solid #f4f7f2; transform: translateZ(34px) rotateZ(24deg) rotateX(-54deg) rotate(-45deg); animation: rmapPin 1.3s ease-in-out infinite; }
+@keyframes rmapPin { 50% { transform: translateZ(46px) rotateZ(24deg) rotateX(-54deg) rotate(-45deg); } }
+.rmap__tag { position: absolute; transform: rotateZ(24deg) rotateX(-54deg) translate(-50%, 16px); transform-origin: 0 0; font-size: 15px; font-weight: 700; color: var(--gl-text, #f4f7f2); background: rgba(0, 0, 0, .7); padding: 2px 8px; border-radius: 8px; white-space: nowrap; }
+.rmap__tag.is-to { color: #59c6a2; }
+.rmap__cap { display: flex; justify-content: center; gap: 16px; align-items: baseline; color: var(--gl-soft, #aaa); font-size: 16px; }
+.rmap__cap b { font-size: 34px; color: var(--gl-text, #fff); font-weight: 800; margin-right: 2px; }

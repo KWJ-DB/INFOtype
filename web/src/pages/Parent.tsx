@@ -8,7 +8,7 @@ import { disablePush, enablePush, pushOn } from '../lib/push';
 import { NoticePopups, type Notice } from '../components/NoticePopups';
 import { AppStatus } from '../components/AppStatus';
 import { PeriodList } from '../components/PeriodList';
-import { useAppIdentity, useDarkApp } from '../lib/appIdentity';
+import { useAppIdentity, useAppTheme } from '../lib/appIdentity';
 import { useAskPermissions } from '../lib/askPermissions';
 import { Chat, type ChatMessage } from '../components/Chat';
 
@@ -57,7 +57,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 /** 학부모 확인: read-only, opened by the link the student made. */
 export default function Parent({ token }: { token: string }) {
   useAppIdentity('CheckIn 학부모', '/icon-parent-180.png?v=2', `/api/parent-view/${token}/manifest.webmanifest`);
-  useDarkApp('parent');
+  useAppTheme('parent');
   useAskPermissions(() => fetch(`/api/parent-view/${token}`).then((r) => r.json()).then((d) => String(d.key)), (sub) => fetch(`/api/parent-view/${token}/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) }));
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['parent', token], queryFn: () => call<View>(`/api/parent-view/${token}?fresh=1`).then((v) => keep(`pv.${token}`, v)), placeholderData: () => kept<View>(`pv.${token}`), refetchOnWindowFocus: true, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: (n, e) => n < 1 && !/찾을 수 없/.test((e as Error).message) });

@@ -3,11 +3,12 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
 import { WherePill, type Where } from '../components/Where';
+import { RouteMap, useRoute } from '../components/RouteMap';
 import { get, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useSession } from '../lib/session';
-import { useAppIdentity, useDarkApp } from '../lib/appIdentity';
+import { useAppIdentity, useAppTheme } from '../lib/appIdentity';
 import { AppStatus } from '../components/AppStatus';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { TodayManaged } from './Today';
@@ -24,7 +25,7 @@ const hm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0'
 /** 학생: a light app of its own — today (what, when, the 관리 교시), the book scanner, and the chat. */
 export default function StudentApp({ token }: { token?: string }) {
   useAppIdentity('CheckIn 학생', '/icon-student-180.png?v=2', token ? `/api/auth/student-link/${token}/manifest.webmanifest` : '/manifest-student.webmanifest');
-  useDarkApp('student');
+  useAppTheme('student');
   useEffect(() => { if (token) setKioskToken(token); return () => setKioskToken(null); }, [token]);
   // the scanner is fetched while the first screen is shown, so its tab opens at once
   useEffect(() => { const t = setTimeout(() => { void import('./ScanStudy'); void import('./ChatPage'); }, 200); return () => clearTimeout(t); }, []);
@@ -69,6 +70,7 @@ function TodayList() {
       </header>
       <SeatNow />
       <MealAdd />
+      <AcademyWay blocks={blocks} now={now} />
       <ReasonPrompt inline />
       <TodayManaged today={date} />
       {Boolean(day.data?.unassignedTasks?.length) && <section className="panel">
@@ -169,6 +171,19 @@ function MealAdd() {
           <button type="button" className="btn btn-primary" disabled={!at || busy} onClick={() => void save()}>{at ? `${at}–${end(at)} 넣기` : '시간 고르기'}</button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** 다음 학원 가는 길: the walk from the 독서실 and when to leave. */
+function AcademyWay({ blocks, now }: { blocks: Block[]; now: number }) {
+  const next = blocks.find((b) => b.category === '학원' && b.kind !== 'task' && b.start! > now);
+  const way = useRoute(next ? (next.location || next.title) : null);
+  if (!next || !way.data?.found) return null;
+  return (
+    <section className="panel sa-way">
+      <div className="panel-head"><h2>{next.title} 가는 길</h2></div>
+      <RouteMap route={way.data} start={next.start!} title={next.title} />
     </section>
   );
 }

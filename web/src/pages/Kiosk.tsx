@@ -6,6 +6,7 @@ import { BookSpots } from '../components/BookSpots';
 import { KioScene } from '../components/KioScene';
 import { useNoise } from '../lib/noise';
 import { FloorMap } from '../components/FloorMap';
+import { RouteMap, useRoute } from '../components/RouteMap';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceScore, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
@@ -551,9 +552,11 @@ export default function Kiosk() {
   const [meAt, setMeAt] = useState(0);
   const [seat, setSeat] = useState<'seated' | 'away' | null>(null);
   const nowDayForAcademy = nowMin % 1440;
+  const academyWay = useRoute(academyNext ? (academyNext.location || academyNext.title) : null);
+  const lead = academyWay.data?.found ? academyWay.data.lead : 15;
   const minutesToAcademy = academyNext ? academyNext.start! - nowDayForAcademy : Infinity;
   const showAcademyDeparture = leaveSoon && seat === 'seated' && goAsked !== leaveKey && minutesToAcademy > 15;
-  const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy <= 15 && minutesToAcademy > 0 && academyMoveAsked !== leaveKey;
+  const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy <= lead && minutesToAcademy > 0 && academyMoveAsked !== leaveKey;
   // back at the desk while a 학원 class is still on the timetable: did it let out early?
   const classNow = blocks.find((b) => b.kind === 'recurring' && b.category === '학원' && !b.cancelled && b.start != null && b.end != null && b.start <= nowMin % 1440 && nowMin % 1440 < b.end);
   const earlyKey = classNow ? `${date}|${classNow.id}` : '';
@@ -1010,6 +1013,7 @@ export default function Kiosk() {
         const done = todayStudy.data?.todayMinutes ?? 0;
         if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}`, p: done / goal });
         else if (done > 0) chips.push({ k: '오늘 공부', v: minutesWord(done) });
+        if (academyNext) chips.push({ k: `${academyNext.title} 출발`, v: `${hm(academyNext.start! - lead)}${academyWay.data?.found ? ` · ${academyWay.data.walk}분` : ''}` });
         if (!chips.length) return null;
         return (
           <div className="gl-info" aria-label="공부 정보">
@@ -1291,13 +1295,13 @@ export default function Kiosk() {
             <h2>{showAcademyMove ? '이제 학원으로 이동해요' : '이동 안내'}</h2>
             {showAcademyMove ? (
               <>
-                <FloorMap to="door" label="출입구로" />
+                {academyWay.data?.found ? <RouteMap route={academyWay.data} start={academyNext.start!} title={academyNext.title} /> : <FloorMap to="door" label="출입구로" />}
                 <p className="kio-pop__q num">{academyNext.location || academyNext.title} · {hm(academyNext.start!)}</p>
               </>
             ) : (
               <>
                 <FloorMap to="square" label="스퀘어로" />
-                <p className="kio-pop__q num">라운지 또는 스퀘어 · {hm(academyNext.start! - 15)} 학원 출발</p>
+                <p className="kio-pop__q num">라운지 또는 스퀘어 · {hm(academyNext.start! - lead)} 학원 출발{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
               </>
             )}
             {!showAcademyMove && forAcademy.length > 0 && <>
