@@ -5,6 +5,7 @@ import { migrate } from './db/migrate.js';
 import { keepConnectionsWarm, pool } from './db/pool.js';
 import { logger } from './lib/logger.js';
 import { startDailyKakao } from './jobs/daily-kakao.js';
+import { startAcademyLeave } from './jobs/academy-leave.js';
 import { startGreenlampSync } from './jobs/greenlamp-sync.js';
 import { startTaskWatch } from './jobs/task-watch.js';
 import { startDailyMaintenance } from './jobs/daily-maintenance.js';
@@ -36,12 +37,14 @@ const greenlampJob = startGreenlampSync();
 const taskWatchJob = startTaskWatch();
 const dailyMaintenanceJob = startDailyMaintenance();
 const morningJob = startMorning();
+const academyLeaveJob = startAcademyLeave();
 
 function shutdown(/** @type {string} */ signal) {
   logger.info({ signal }, 'shutting down');
   if (keepAwake) clearInterval(keepAwake);
   job.stop();
   greenlampJob.stop();
+  academyLeaveJob.stop();
   taskWatchJob.stop();
   dailyMaintenanceJob.stop();
   morningJob.stop();

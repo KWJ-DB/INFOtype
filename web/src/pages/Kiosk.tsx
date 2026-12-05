@@ -2,6 +2,8 @@ import { askFocus } from '../components/FocusAsk';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Check, Eye, Maximize, MessageCircle, Minimize, Play, X } from 'lucide-react';
+import { KioScene } from '../components/KioScene';
+import { FloorMap } from '../components/FloorMap';
 import { get, patch, post, primePasskey, readKioskToken, saveKioskToken, setKioskToken } from '../lib/api';
 import { describeFace, enrolledFaces, faceScore, learnFace, loadFaceId, syncAccountFaces } from '../lib/faceId';
 import { AppStatus } from '../components/AppStatus';
@@ -943,6 +945,7 @@ export default function Kiosk() {
   idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
     <div className="focus-mode kio" onPointerDown={arm}>
+      <KioScene dim={studySec != null} />
       <AppStatus update={false} />
       <div className="kio-tools">
         <button className="focus-close kio-icon kio-chat-btn" onClick={() => setChatOpen(true)} aria-label={`채팅${(unread.data?.n ?? 0) > 0 ? ` 새 메시지 ${unread.data!.n}개` : ''}`}>
@@ -1234,12 +1237,14 @@ export default function Kiosk() {
             <h2>{showAcademyMove ? '이제 학원으로 이동해요' : '이동 안내'}</h2>
             {showAcademyMove ? (
               <>
+                <FloorMap to="door" label="출입구로" />
                 <p className="kio-pop__q">목적지: {academyNext.location || academyNext.title}</p>
                 <p className="kio-scan__msg">{academyNext.title} 수업 시작 {hm(academyNext.start!)} · 15분 남았어요. 지금 학원으로 이동하세요.</p>
               </>
             ) : (
               <>
-                <p className="kio-pop__q">목적지: 그린스퀘어</p>
+                <FloorMap to="square" label="스퀘어로" />
+                <p className="kio-pop__q">목적지: 라운지 또는 스퀘어</p>
                 <p className="kio-scan__msg">{academyNext.title} 수업 시작 {hm(academyNext.start!)} · 쉬는 시간이 15분보다 길어 스퀘어에서 공부할 수 있어요. 15분 남으면 학원으로 이동해요.</p>
               </>
             )}
@@ -1571,40 +1576,44 @@ function MorningBrief({ onClose }: { onClose: () => void }) {
   const coach = useQuery({ queryKey: ['kiosk-advice-morning', todayKST()], queryFn: () => get<{ lines: { text: string }[] }>('/api/kiosk/advice?mode=morning'), staleTime: 5 * 60_000 });
   const m = q.data;
   if (!m) return null;
+  // one line of the day: 학원 and 할 일 in time order (untimed ones last)
+  const line = [
+    ...m.academies.map((a) => ({ at: a.at, title: a.title, tail: `${a.until}까지`, academy: true })),
+    ...m.tasks.map((t) => ({ at: t.at, title: `${t.title}${t.range && !t.title.includes(t.range.replace(/쪽.*$/, '')) ? ` ${t.range}` : ''}`, tail: minutesWord(t.m || 0), academy: false })),
+  ].sort((x, y) => (x.at ?? '99') .localeCompare(y.at ?? '99'));
   return (
     <div className="kio-pop" role="dialog" aria-modal="true" aria-label="오늘 일정">
-      <div className="kio-pop__card kio-report">
-        <span className="kio-pop__time">오늘 일정</span>
-        <div className="kio-report__big num">{m.tasks.length}<small> 개</small></div>
-        <small className="kio-report__goal num">할 일 {minutesWord(m.minutes)} · 목표 공부 {minutesWord(m.goal)}</small>
-        <div className="kio-report__stats">
-          <div><b className="num">{minutesWord(m.yesterday)}</b><span>어제 공부</span></div>
-          <div><b className="num">{m.missedYesterday}</b><span>어제 못 한 일</span></div>
-          <div><b className="num">{m.academies.length}</b><span>오늘 학원</span></div>
+      <div className="gl-brief">
+        <div className="gl-brief__side">
+          <span className="gl-brief__kicker">오늘 일정</span>
+          <div className="gl-brief__big num">{m.tasks.length}<small>개</small></div>
+          <span className="gl-brief__sub num">할 일 {minutesWord(m.minutes)} · 목표 {minutesWord(m.goal)}</span>
+          <div className="gl-brief__stats">
+            <div><b className="num">{minutesWord(m.yesterday)}</b><span>어제 공부</span></div>
+            <div><b className="num">{m.missedYesterday}</b><span>어제 못 한 일</span></div>
+            <div><b className="num">{m.academies.length}</b><span>오늘 학원</span></div>
+          </div>
         </div>
-        {m.academies.length > 0 && (
-          <ul className="kio-report__log" aria-label="학원">
-            {m.academies.map((a, i) => <li key={i}><b className="num">{a.at}</b><span>{a.title}</span><em className="num">{a.until}까지</em></li>)}
-          </ul>
-        )}
-        {m.tasks.length > 0 && (
-          <ul className="kio-report__log" aria-label="할 일">
-            {m.tasks.map((t, i) => <li key={i}><b className="num">{t.at ?? '--:--'}</b><span>{t.title}{t.range && !t.title.includes(t.range.replace(/쪽.*$/, '')) ? ` ${t.range}` : ''}</span><em className="num">{minutesWord(t.m || 0)}</em></li>)}
-          </ul>
-        )}
-        {m.supplies.length > 0 && (
-          <div className="kio-report__coach" aria-label="챙길 준비물">
-            <h3>챙길 준비물</h3>
-            <ul className="kio-report__changes">{m.supplies.map((x, i) => <li key={i} className="is-moved">{x.title}{x.items.length ? ` · ${x.items.join(', ')}` : ''}</li>)}</ul>
-          </div>
-        )}
-        {(coach.data?.lines.length ?? 0) > 0 && (
-          <div className="kio-report__coach" aria-label="학습 조언">
-            <h3>학습 조언</h3>
-            <p>{coach.data!.lines.slice(0, 3).map((l) => l.text).join(' ')}</p>
-          </div>
-        )}
-        <div className="kio-pop__go"><button className="kio-pop__btn" onClick={onClose}>확인</button></div>
+        <div className="gl-brief__main">
+          {line.length > 0 && (
+            <ul className="gl-line" aria-label="오늘">
+              {line.map((x, i) => <li key={i} className={x.academy ? 'is-academy' : ''} style={{ ['--i' as string]: i }}><b className="num">{x.at ?? '--:--'}</b><span>{x.title}</span><em className="num">{x.tail}</em></li>)}
+            </ul>
+          )}
+          {m.supplies.length > 0 && (
+            <div className="gl-box" aria-label="챙길 준비물">
+              <h3>챙길 준비물</h3>
+              <ul>{m.supplies.map((x, i) => <li key={i}>{x.title}{x.items.length ? ` · ${x.items.join(', ')}` : ''}</li>)}</ul>
+            </div>
+          )}
+          {(coach.data?.lines.length ?? 0) > 0 && (
+            <div className="gl-box" aria-label="학습 조언">
+              <h3>학습 조언</h3>
+              <p>{coach.data!.lines.slice(0, 3).map((l) => l.text).join(' ')}</p>
+            </div>
+          )}
+        </div>
+        <div className="gl-brief__go"><button className="kio-pop__btn" onClick={onClose}>확인</button></div>
       </div>
     </div>
   );
