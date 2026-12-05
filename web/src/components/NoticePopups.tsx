@@ -26,7 +26,7 @@ export function NoticePopups({ load, storeKey, onOpen }: { load: (after: string)
       if (got.length) { cursor.current = got[got.length - 1].created_at; try { localStorage.setItem(storeKey, cursor.current); } catch { /* storage off */ } }
       try { localStorage.setItem(`${storeKey}.seen`, JSON.stringify([...seen, ...list.map((n) => n.id)].slice(-200))); } catch { /* storage off */ }
       if (stop || !list.length) return;
-      setShown((s) => [...s, ...list].slice(-3));
+      setShown((s) => [...s, ...list].slice(-1));
       for (const n of list) window.setTimeout(() => setShown((s) => s.filter((x) => x.id !== n.id)), 9000);
     };
     void tick();

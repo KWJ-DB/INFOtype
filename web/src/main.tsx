@@ -17,6 +17,7 @@ import './styles/show.css';
 import './styles/mock-exams.css';
 import './styles/omr.css';
 import './styles/kiosk-gl.css';
+import './styles/apps-gl.css';
 
 installDirectApi();
 

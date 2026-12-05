@@ -213,14 +213,14 @@ html body .focus-mode.kio .kio-done:active, html body .kio-pop .kio-pop__btn:act
 html body .focus-mode.kio .kio-done.is-primary:active, html body .kio-pop .kio-pop__btn:not(.is-quiet):active { box-shadow: 0 1px 0 #007a52 !important; }
 
 /* the list of what comes next leans back into the room */
-html body .focus-mode.kio .kio-next { transform: perspective(900px) rotateX(14deg); transform-origin: 50% 0;  }
+html body .focus-mode.kio .kio-next { transform: none; }
 
 /* morning: the big number is extruded, the timeline cards are slabs that fan in */
 .gl-brief__big { text-shadow: 0 1px 0 #cfd6d2, 0 2px 0 #b2bcb7, 0 3px 0 #95a19b, 0 4px 0 #78857f, 0 5px 0 #5b6963, 0 12px 20px rgba(0, 0, 0, .6); }
 .gl-brief__main { perspective: 1200px; }
 .gl-line li { transform-style: preserve-3d; box-shadow: 0 4px 0 rgba(255, 255, 255, .04), 0 12px 24px -14px rgba(0, 0, 0, .9); animation-name: glSlab; }
 @keyframes glSlab { from { opacity: 0; transform: rotateX(-40deg) translateY(20px) translateZ(-60px); } to { opacity: 1; transform: none; } }
-.gl-brief__stats div { transform: perspective(600px) rotateX(10deg); box-shadow: 0 6px 0 rgba(255, 255, 255, .04), 0 16px 26px -16px rgba(0, 0, 0, .9); }
+.gl-brief__stats div { box-shadow: 0 6px 0 rgba(255, 255, 255, .04), 0 16px 26px -16px rgba(0, 0, 0, .9); }
 
 /* reason chips are little keys too */
 html body .kio-pop .kio-chip { box-shadow: 0 4px 0 rgba(255, 255, 255, .06); transition: transform 100ms ease, box-shadow 100ms ease; }
@@ -321,7 +321,7 @@ html body .kio-rest .kio-rest__t { font-size: min(96px, 13vmin) !important; colo
 
 /* 공부 정보: three small slabs under the clock */
 .gl-info { display: flex; justify-content: center; gap: 12px; margin: 4px 0 6px; perspective: 900px; flex-wrap: nowrap; max-width: calc(100vw - 32px); }
-.gl-info__chip { position: relative; display: grid; gap: 2px; min-width: 132px; padding: 10px 16px 12px; border-radius: 16px; background: rgba(244, 247, 242, .06); border: 1px solid var(--gl-line); text-align: center; overflow: hidden; transform: rotateX(12deg); box-shadow: 0 6px 0 rgba(255, 255, 255, .04), 0 18px 30px -18px rgba(0, 0, 0, .9); animation: glSlab 560ms var(--gl-spring) both; }
+.gl-info__chip { position: relative; display: grid; gap: 2px; min-width: 132px; padding: 10px 16px 12px; border-radius: 16px; background: rgba(244, 247, 242, .06); border: 1px solid var(--gl-line); text-align: center; overflow: hidden; box-shadow: 0 6px 0 rgba(255, 255, 255, .04), 0 18px 30px -18px rgba(0, 0, 0, .9); animation: glSlab 560ms var(--gl-spring) both; }
 .gl-info__chip:nth-child(2) { animation-delay: 80ms; }
 .gl-info__chip:nth-child(3) { animation-delay: 160ms; }
 .gl-info__chip span { font-size: 13px; color: var(--gl-soft); }

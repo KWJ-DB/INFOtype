@@ -7,7 +7,7 @@ import { get, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
 import { nowMinutesKST, todayKST } from '../lib/format';
 import { useSession } from '../lib/session';
-import { useAppIdentity } from '../lib/appIdentity';
+import { useAppIdentity, useDarkApp } from '../lib/appIdentity';
 import { AppStatus } from '../components/AppStatus';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { TodayManaged } from './Today';
@@ -24,6 +24,7 @@ const hm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0'
 /** 학생: a light app of its own — today (what, when, the 관리 교시), the book scanner, and the chat. */
 export default function StudentApp({ token }: { token?: string }) {
   useAppIdentity('CheckIn 학생', '/icon-student-180.png?v=2', token ? `/api/auth/student-link/${token}/manifest.webmanifest` : '/manifest-student.webmanifest');
+  useDarkApp('student');
   useEffect(() => { if (token) setKioskToken(token); return () => setKioskToken(null); }, [token]);
   // the scanner is fetched while the first screen is shown, so its tab opens at once
   useEffect(() => { const t = setTimeout(() => { void import('./ScanStudy'); void import('./ChatPage'); }, 200); return () => clearTimeout(t); }, []);

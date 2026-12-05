@@ -1,0 +1,131 @@
+/* 학생·학부모 앱: black with the 그린램프 green, like the kiosk. Scoped by html[data-app]. */
+html[data-app] {
+  --bg: #000;
+  --surface: #0d0f0e;
+  --surface-2: #131614;
+  --sunken: #181b19;
+  --ink: #f2f5f1;
+  --ink-2: #c9cfca;
+  --muted: #8b938d;
+  --faint: #5c635e;
+  --line: rgba(242, 245, 241, .08);
+  --line-strong: rgba(242, 245, 241, .16);
+  --app-g: #00aa73;
+  --app-g2: #33c08f;
+  --app-x: #ff6b5e;
+  --app-wait: #d8b25a;
+  --app-spring: cubic-bezier(.2, .9, .25, 1.1);
+  background: #000;
+  color-scheme: dark;
+}
+html[data-app] body { background: #000 !important; color: var(--ink); }
+
+/* frame */
+html[data-app] .pv, html[data-app] .sa { background: #000; color: var(--ink); }
+html[data-app] .pv-head h1, html[data-app] .sa-head h1 { font-size: 30px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
+html[data-app] .pv-head span, html[data-app] .sa-head span { color: var(--muted); }
+html[data-app] .pv-round { background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); }
+html[data-app] .pv-round.is-on { color: var(--app-g2); }
+
+/* cards: flat black panels with a hairline, no grey wash */
+html[data-app] .pv-card, html[data-app] .sa .panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: none;
+  animation: appRise 520ms var(--app-spring) both;
+}
+html[data-app] .pv-card:nth-of-type(2), html[data-app] .sa .panel:nth-of-type(2) { animation-delay: 60ms; }
+html[data-app] .pv-card:nth-of-type(3), html[data-app] .sa .panel:nth-of-type(3) { animation-delay: 120ms; }
+html[data-app] .pv-card:nth-of-type(n+4), html[data-app] .sa .panel:nth-of-type(n+4) { animation-delay: 180ms; }
+@keyframes appRise { from { opacity: 0; transform: translateY(14px); } }
+html[data-app] .pv-card h2, html[data-app] .sa .panel-head h2 { color: var(--ink); font-weight: 750; }
+html[data-app] .pv-card h2 svg { color: var(--app-g2); }
+html[data-app] .sa .panel-head { border-color: var(--line); }
+
+/* date strip */
+html[data-app] .pv-day { background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); transition: transform .2s var(--app-spring), background .2s; }
+html[data-app] .pv-day.is-on { background: var(--app-g); border-color: var(--app-g); color: #fff; transform: translateY(-2px); }
+html[data-app] .pv-day.is-today:not(.is-on) { border-color: rgba(0, 170, 115, .5); color: var(--app-g2); }
+
+/* stats */
+html[data-app] .pv-stats > div { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+html[data-app] .pv-stats > div::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; border-radius: 2px; background: var(--app-g); transform-origin: left; animation: appBar 900ms 200ms var(--app-spring) both; }
+html[data-app] .pv-stats > div.is-x::after { background: var(--app-x); }
+html[data-app] .pv-stats b { color: var(--ink); }
+html[data-app] .pv-stats span, html[data-app] .pv-stats small { color: var(--muted); }
+html[data-app] .pv-stats .is-x b { color: var(--app-x); }
+@keyframes appBar { from { transform: scaleX(0); } }
+
+/* task rows */
+html[data-app] .pv-tasks li, html[data-app] .sa-item { background: var(--surface-2); border: 1px solid transparent; }
+html[data-app] .sa-list .sa-item { background: transparent; border-bottom: 1px solid var(--line); border-radius: 0; }
+html[data-app] .sa-item.is-now { background: rgba(0, 170, 115, .1); border-radius: 14px; border-color: rgba(0, 170, 115, .35); }
+html[data-app] .sa-item.is-done .sa-title { color: var(--faint); }
+html[data-app] .sa-check.is-on, html[data-app] .pv-mark.is-on { background: var(--app-g) !important; color: #fff; }
+
+/* seat: the state is the hero; a dot that breathes while seated */
+html[data-app] .pv-seat { position: relative; background: var(--surface-2) !important; border: 1px solid var(--line); color: var(--ink) !important; border-radius: 16px; padding-left: 38px !important; }
+html[data-app] .pv-seat::before { content: ''; position: absolute; left: 16px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--faint); }
+html[data-app] .pv-seat.is-seated { border-color: rgba(0, 170, 115, .45); }
+html[data-app] .pv-seat.is-seated b { color: var(--app-g2) !important; }
+html[data-app] .pv-seat.is-seated::before { background: var(--app-g); animation: appBreath 2.4s ease-in-out infinite; }
+html[data-app] .pv-seat.is-away::before, html[data-app] .pv-seat.is-outing::before { background: var(--app-wait); }
+html[data-app] .pv-seat.is-away b, html[data-app] .pv-seat.is-outing b { color: var(--app-wait) !important; }
+@keyframes appBreath { 50% { box-shadow: 0 0 0 7px rgba(0, 170, 115, .18); } }
+html[data-app] .sa-seat__n { background: var(--sunken) !important; color: var(--ink-2) !important; }
+html[data-app] .pv-seat-log li { border-color: var(--line); }
+
+/* where */
+html[data-app] .where-pill { background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); border-radius: 14px; }
+html[data-app] .where-pill svg { color: var(--app-g2); }
+html[data-app] .where-pill span { color: var(--muted); }
+html[data-app] .pv-where { background: none; border: 0; padding: 0; width: 100%; text-align: left; }
+html[data-app] .where-pill.is-out svg, html[data-app] .where-pill.is-lounge svg { color: var(--app-wait); }
+
+/* periods: one strip, then only the lines that matter */
+.tm-wrap { display: grid; gap: 10px; }
+.tm-strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; }
+.tm-cell { display: grid; justify-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.tm-cell i { display: block; width: 100%; height: 26px; border-radius: 6px; background: var(--sunken); transform-origin: bottom; animation: tmGrow 520ms calc(var(--i) * 28ms) var(--app-spring, ease) both; }
+.tm-cell span { font-size: 10.5px; font-weight: 600; }
+.tm-cell.is-ok i { background: var(--app-g, #00aa73); }
+.tm-cell.is-x i { background: var(--app-x, #e5544a); }
+.tm-cell.is-wait i { background: var(--line-strong); }
+.tm-cell.is-off i { background: transparent; border: 1px dashed var(--line-strong); }
+.tm-cell.is-free i { background: color-mix(in srgb, var(--app-g, #00aa73) 30%, transparent); }
+.tm-cell.is-now i { background: transparent; border: 2px solid var(--app-g2, #00aa73); animation: tmGrow 520ms calc(var(--i) * 28ms) both, tmNow 1.8s 1s ease-in-out infinite; }
+.tm-cell.is-now span { color: var(--app-g2, #00aa73); }
+@keyframes tmGrow { from { transform: scaleY(.15); opacity: 0; } }
+@keyframes tmNow { 50% { background: rgba(0, 170, 115, .25); } }
+.tm-sum { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); }
+.tm-sum b { color: var(--ink); font-size: 16px; }
+.tm-all { border: 1px solid var(--line-strong); background: none; color: var(--ink-2); font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+.tm-wrap .tm-periods { grid-template-columns: 1fr; }
+.tm-wrap .tm-periods li { animation: appRise 360ms var(--app-spring, ease) both; }
+.tm-wrap .tm-periods li.is-picked { outline: 2px solid var(--app-g2, #00aa73); outline-offset: -2px; }
+html[data-app] .tm-periods li { background: var(--surface-2); }
+html[data-app] .tm-periods li.is-missed { background: rgba(255, 107, 94, .08); border: 1px solid rgba(255, 107, 94, .25); }
+html[data-app] .tm-periods li.is-missed em { color: var(--app-x); }
+html[data-app] .tm-periods li.is-done em { color: var(--app-g2); }
+html[data-app] .tm-periods li.is-done { background: rgba(0, 170, 115, .08); }
+html[data-app] .tm-periods li.is-now { border: 1px solid var(--app-g); background: rgba(0, 170, 115, .06); }
+html[data-app] .tm-reason { color: var(--muted); }
+html[data-app] .tm-reason:not(.is-none) { color: var(--ink-2); }
+
+/* tab bars */
+html[data-app] .pv-tabbar, html[data-app] .sa-tabs { background: rgba(10, 12, 11, .86) !important; border: 1px solid var(--line); box-shadow: 0 18px 40px -18px #000; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+html[data-app] .pv-tabbar button, html[data-app] .sa-tabs button { color: var(--muted); }
+html[data-app] .pv-tabbar button.is-on, html[data-app] .sa-tabs button.is-on { color: var(--app-g2); background: rgba(0, 170, 115, .13) !important; }
+
+/* notice: one at a time, dark glass */
+html[data-app] .np-card { background: rgba(16, 19, 17, .92); box-shadow: 0 16px 40px -16px #000, 0 0 0 1px var(--line); }
+html[data-app] .np-ico { background: var(--app-g); }
+
+/* buttons, inputs */
+html[data-app] .btn { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+html[data-app] .btn-primary, html[data-app] .pv-send { background: var(--app-g) !important; color: #fff !important; border-color: var(--app-g) !important; }
+html[data-app] .input { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+html[data-app] .sa-chip { border-color: var(--line-strong); }
+html[data-app] .pv-dday { color: var(--app-g2); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-app] *, .tm-cell i { animation: none !important; }
+}
