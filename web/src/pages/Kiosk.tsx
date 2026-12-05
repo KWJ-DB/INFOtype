@@ -1009,7 +1009,7 @@ export default function Kiosk() {
         const book = active.data;
         if (book?.pages_total) chips.push({ k: book.progress_unit === 'round' ? '회차' : '진도', v: `${book.pages_done ?? 0}/${book.pages_total}${book.progress_unit === 'round' ? '회' : '쪽'}`, p: (book.pages_done ?? 0) / book.pages_total });
         if (nowP) chips.push({ k: `${nowP.no ?? nowP.n}교시 끝`, v: `${nowP.e - (nowMin % 1440)}분` });
-        else if (brk) { const e = Number(brk.end.slice(0, 2)) * 60 + Number(brk.end.slice(3, 5)); chips.push({ k: '이동 시간', v: `${Math.max(0, e - (nowMin % 1440))}분` }); }
+        else if (brk) { const e = Number(brk.end.slice(0, 2)) * 60 + Number(brk.end.slice(3, 5)); chips.push({ k: '쉬는 시간', v: `${Math.max(0, e - (nowMin % 1440))}분` }); }
         const goal = Number((settings as { dailyStudyGoal?: number }).dailyStudyGoal ?? 0);
         const done = todayStudy.data?.todayMinutes ?? 0;
         if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}`, p: done / goal });
