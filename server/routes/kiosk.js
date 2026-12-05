@@ -216,19 +216,10 @@ router.get('/kiosk/route', async (req, res) => {
   if (!r) return res.json({ found: false });
   res.json({ found: true, ...r, lead: leadMinutes(r) });
 });
-let weatherCache = { at: 0, data: /** @type {any} */ (null) };
 router.get('/kiosk/weather', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  if (Date.now() - weatherCache.at < 15 * 60_000 && weatherCache.data) return res.json(weatherCache.data);
-  try {
-    const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=35.8582&longitude=128.6466&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_hours=6&timezone=Asia%2FSeoul', { signal: AbortSignal.timeout(6000) });
-    const j = await r.json();
-    const rain = Math.max(0, ...((j.hourly?.precipitation_probability ?? []).map(Number)));
-    weatherCache = { at: Date.now(), data: { temp: Math.round(Number(j.current?.temperature_2m)), code: Number(j.current?.weather_code ?? 0), rain } };
-    res.json(weatherCache.data);
-  } catch {
-    res.json(weatherCache.data ?? null);
-  }
+  const { weatherNow } = await import('../lib/weather.js');
+  res.json(await weatherNow().catch(() => null));
 });
 
 /* where the student is in the 독서실 now (그린램프 seat + the kiosk) */

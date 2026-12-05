@@ -325,7 +325,7 @@ export default function Kiosk() {
     }
   }
   // how much was studied today, always in sight
-  const weather = useQuery({ queryKey: ['kiosk-weather'], queryFn: () => get<{ temp: number; code: number; rain: number } | null>('/api/kiosk/weather'), refetchInterval: 15 * 60_000, staleTime: 10 * 60_000 });
+  const weather = useQuery({ queryKey: ['kiosk-weather'], queryFn: () => get<{ temp: number; code: number; rain: number; sky?: string; pm10?: string | null; pm25?: string | null } | null>('/api/kiosk/weather'), refetchInterval: 15 * 60_000, staleTime: 10 * 60_000 });
   const noise = useNoise(paired);
   const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number; weekMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
   // OMR 채점 for a book with an answer key (the sheet photographed with the back camera)
@@ -994,7 +994,8 @@ export default function Kiosk() {
         {weather.data && (() => {
           const c = weather.data.code;
           const [Icon, word] = c === 0 ? [Sun, '맑음'] : c <= 3 ? [Cloud, '구름'] : c <= 48 ? [CloudFog, '안개'] : c <= 67 || (c >= 80 && c <= 82) ? [CloudRain, '비'] : c <= 77 || (c >= 85 && c <= 86) ? [CloudSnow, '눈'] : [CloudLightning, '뇌우'];
-          return <span className="gl-status__item"><Icon size={18} aria-hidden /><b className="num">{weather.data.temp}°</b><em>{word}{weather.data.rain >= 50 && word !== '비' ? ` · 비 ${weather.data.rain}%` : ''}</em></span>;
+          const dust = [weather.data.pm10, weather.data.pm25].includes('매우나쁨') ? '미세먼지 매우나쁨' : [weather.data.pm10, weather.data.pm25].includes('나쁨') ? '미세먼지 나쁨' : '';
+          return <span className="gl-status__item"><Icon size={18} aria-hidden /><b className="num">{weather.data.temp}°</b><em>{weather.data.sky || word}{weather.data.rain >= 50 && c < 51 ? ` · 강수 ${weather.data.rain}%` : ''}{dust ? ` · ${dust}` : ''}</em></span>;
         })()}
         {noise != null && <span className={`gl-status__item${noise >= 60 ? ' is-loud' : ''}`}><AudioLines size={18} aria-hidden /><b className="num">{noise}</b><em>dB</em><i className="gl-status__bar" style={{ ['--v' as string]: Math.max(0, Math.min(1, (noise - 25) / 55)) }} /></span>}
       </div>
