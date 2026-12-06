@@ -548,6 +548,8 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
       const e = ended ? Math.max(s, Math.min(e0, Number(ended.hm.slice(0, 2)) * 60 + Number(ended.hm.slice(3, 5)))) : e0;
       // A 휴강 entry at the same time cancels this one date only (e.g. 학원 closed that day).
       const cancelEntry = cancels.find((c) => c.iv[0] < e && c.iv[1] > s);
+      // the same class saved twice (same name, same time): shown once
+      if (blocks.some((b) => b.kind === 'recurring' && b.title === r.title && b.start === s)) continue;
       blocks.push({ kind: 'recurring', id: r.id, title: r.title, category: r.category, start: s, end: e, location: r.location, color: r.color, cancelled: Boolean(cancelEntry), cancelEntryId: cancelEntry?.id });
     }
     for (const c of dayChanges) {
@@ -561,6 +563,8 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
         continue;
       }
       const [s, e] = late(interval(c.start_time, c.end_time));
+      // a change that is the very same as a class or another change already there (name and time): shown once
+      if (blocks.some((b) => (b.kind === 'change' || b.kind === 'recurring') && !b.cancelled && b.title === c.title && b.start === s && b.end === e)) continue;
       blocks.push({ kind: 'change', id: c.id, title: c.title, category: c.category, start: s, end: e, location: c.location });
     }
     for (const t of tasks.filter((x) => x.due_date === date)) {
@@ -569,6 +573,10 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
         continue;
       }
       const [s, e] = late(interval(t.start_time, null, t.duration_minutes));
+      const tt = String(t.title).replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)\s*$/, '');
+      // the same task twice at the same time (made twice by two homework rules): shown once (a done one wins)
+      const twin = blocks.find((b) => b.kind === 'task' && b.title === tt && b.start === s);
+      if (twin) { if (t.completed) twin.completed = true; continue; }
       blocks.push({ kind: 'task', id: t.id, title: String(t.title).replace(/\s*\((?:남은\s*\d+분|\d+\/\d+)\)\s*$/, ''), category: t.category, start: s, end: e, completed: t.completed, priority: t.priority, material_id: t.material_id ?? null, vocab_book_id: t.vocab_book_id ?? null, range: t.material_range || (t.material_page_to != null ? (t.material_page_from != null && t.material_page_from !== t.material_page_to ? `${t.material_page_from}–${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회' : '쪽'}` : `${t.material_page_to}${roundBooks.has(String(t.material_id)) ? '회까지' : '쪽까지'}`) : null) });
     }
     // 수행평가·시험 due this day show once, from the tab; calendar copies of them are left out.

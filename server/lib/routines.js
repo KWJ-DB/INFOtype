@@ -55,6 +55,13 @@ async function makeRoutineTasks(/** @type {string} */ userId, /** @type {{ place
     await exec(`DELETE FROM tasks WHERE user_id=$1 AND routine_id IS NOT NULL AND material_id IS NOT NULL
       AND material_page_to IS NULL AND NOT completed AND due_date < $2
       AND id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, today]);
+    // the same open task made twice (two homework rules for one homework): the later copies go
+    await exec(`DELETE FROM tasks t USING tasks k
+      WHERE t.user_id=$1 AND k.user_id=$1 AND t.id <> k.id AND NOT t.completed AND NOT k.completed
+        AND t.title = k.title AND t.due_date = k.due_date AND t.start_time IS NOT DISTINCT FROM k.start_time
+        AND t.material_id IS NOT DISTINCT FROM k.material_id AND t.routine_item IS NOT DISTINCT FROM k.routine_item
+        AND (t.created_at, t.id) > (k.created_at, k.id) AND t.due_date >= $2::date - 1
+        AND t.id NOT IN (SELECT task_id FROM material_homework_prompts WHERE user_id=$1 AND task_id IS NOT NULL)`, [userId, today]).catch((e) => logger.warn({ userId, err: e.message }, 'task dedupe failed'));
     await shiftForCancelledClasses(userId, today).catch((e) => logger.warn({ userId, err: e.message }, 'homework shift failed'));
     /** @type {string[]} */
     const made = [];
