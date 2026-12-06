@@ -642,7 +642,7 @@ export default function Kiosk() {
       const meal = mealB ? mealB.title : null;
       setBreakNote({
         at: Date.now(),
-        title: next ? (meal ? `${meal} 시간 · 밥 먹으러 나가요` : `쉬는 시간 ${gap}분 · 라운지나 스퀘어로`) : `${ended.no ?? ended.n}교시 끝`,
+        title: next ? (meal ? `${meal} 시간 · 밥 먹으러 나가요` : `쉬는 시간 ${gap}분`) : `${ended.no ?? ended.n}교시 끝`,
         text: [handed ? '공부 제출했어요' : '', next ? (meal ? `${hm(next.s)}까지 돌아와요` : `다음 ${next.no ?? next.n}교시 ${hm(next.s)}`) : ''].filter(Boolean).join(' · '),
       });
     })();

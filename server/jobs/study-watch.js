@@ -73,7 +73,7 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
         const nextTask = tasks.find((t) => t.start >= e && !t.completed);
         const m = await studied();
         await once(`b${n}`, {
-          title: next && gap <= 30 ? `쉬는 시간 ${gap}분 · 라운지나 스퀘어로` : `${no}교시 끝`,
+          title: next && gap <= 30 ? `쉬는 시간 ${gap}분` : `${no}교시 끝`,
           body: [nextTask ? `다음 ${hm(nextTask.start)} ${clean(nextTask.title)}` : '', `오늘 ${dur(m)} / ${dur(goal)}`].filter(Boolean).join(' · '),
         });
       }

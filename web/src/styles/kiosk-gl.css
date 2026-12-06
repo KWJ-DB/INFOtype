@@ -541,10 +541,10 @@ html body .bs__cam.is-held { animation: none !important; }
 html body .bs__view { touch-action: none; cursor: grab; }
 
 /* 안내도 v2: rooms rise one by one, the way draws once, a dot walks it */
-.fm { position: relative; margin: 0 auto; justify-self: center; width: min(560px, 100%, 56vh); aspect-ratio: 16 / 10; perspective: 1000px; }
+.fm { position: relative; margin: 0 auto; justify-self: center; width: min(640px, 100%, 70vh); aspect-ratio: 16 / 9; perspective: 1000px; }
 .fm__stage { width: 100%; height: 100%; display: grid; place-items: center; transform-style: preserve-3d; }
-.fm__floor { position: relative; width: 80%; height: 92%; transform: rotateX(50deg) rotateZ(-28deg); transform-style: preserve-3d; animation: fmIn 900ms cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes fmIn { from { transform: rotateX(62deg) rotateZ(-40deg) scale(.86); opacity: 0; } }
+.fm__floor { position: relative; width: 86%; height: 90%; transform: rotateX(46deg) rotateZ(-14deg); transform-style: preserve-3d; animation: fmIn 900ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes fmIn { from { transform: rotateX(60deg) rotateZ(-26deg) scale(.86); opacity: 0; } }
 .fm__floor::before { content: ''; position: absolute; inset: -5%; border-radius: 16px; background: #0b0d0c; box-shadow: inset 0 0 0 1px rgba(244, 247, 242, .06), 0 40px 70px -30px #000; }
 .fm__zone { position: absolute; box-sizing: border-box; border-radius: 7px; background: #171b19; box-shadow: inset 0 0 0 1px rgba(244, 247, 242, .08); transform-style: preserve-3d; animation: fmRise 600ms calc(150ms + var(--i) * 55ms) cubic-bezier(.2, .9, .3, 1) both; }
 @keyframes fmRise { from { transform: translateZ(-14px); opacity: 0; } }
@@ -758,3 +758,10 @@ html body .kio .kio-chips .kio-chip { flex: 1 1 0; min-width: 0; padding: 0 10px
 html body .kio .kio-pop__card:has(.kio-chips) { width: min(1120px, calc(100vw - 48px)) !important; max-width: none !important; overflow: visible; }
 html body .kio .kio-chips { width: 100% !important; }
 html body .kio .kio-pop__card:has(.kio-chips) .kio-pop__why { width: min(640px, 100%); margin-left: auto; margin-right: auto; }
+
+/* 안내도: 비상구 dark and low, small rooms with small names */
+.fm__zone.is-exit .fm__wall { background: #050605; box-shadow: inset 0 0 0 1px rgba(244, 247, 242, .14); transform: translateZ(4px); }
+.fm__label.is-exit { color: rgba(244, 247, 242, .4); }
+.fm__label.is-small { font-size: 11px; }
+.fm__label.is-small:not(.is-to):not(.is-from) { display: none; }
+.fm__label { display: inline-flex; align-items: baseline; width: max-content; }
