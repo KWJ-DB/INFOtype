@@ -584,7 +584,8 @@ export default function Kiosk() {
   const goesEarly = departAt != null && goAt - departAt > 10;
   const showAcademyDeparture = leaveSoon && goesEarly && seat === 'seated' && goAsked !== leaveKey;
   const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy > 0 && academyMoveAsked !== leaveKey
-    && nowDayForAcademy >= (goesEarly ? goAt : departAt ?? goAt);
+    // the move notice comes the moment the break begins (:50), the last one before the class
+    && nowDayForAcademy >= (departAt ?? goAt);
   // back at the desk while a 학원 class is still on the timetable: did it let out early?
   const classNow = blocks.find((b) => b.kind === 'recurring' && b.category === '학원' && !b.cancelled && b.start != null && b.end != null && b.start <= nowMin % 1440 && nowMin % 1440 < b.end);
   const earlyKey = classNow ? `${date}|${classNow.id}` : '';
