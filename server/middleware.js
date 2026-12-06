@@ -95,7 +95,8 @@ export async function requireRecentPasskey(req, _res, next) {
       if (link) return next();
     }
     // signed in by face (a device that cannot keep a passkey): the face already was the check, nothing more is asked
-    if (req.session.via === 'face') return next();
+    // or by its own secret address (the 학생 앱 / kiosk link on this device): the same, nothing more is asked
+    if (req.session.via === 'face' || req.session.via === 'link') return next();
     if (req.session.verifiedAt && Date.now() - req.session.verifiedAt < PASSKEY_WINDOW_MS) return next();
     const { one } = await import('./db/pool.js');
     const row = await one('SELECT count(*)::int AS c FROM passkeys WHERE user_id=$1', [req.session.userId]);
@@ -122,7 +123,7 @@ export async function requireFreshPasskey(req, keychainOnly = false) {
   // only the passkey counts (the camera face check is retired)
   // a device signed in by face (no passkey on it): a face check in the last 10 minutes counts, except for the keychain-only steps
   // signed in by face: no step is held back (the face is that device's check, the keychain-only steps too)
-  const byFace = req.session.via === 'face';
+  const byFace = req.session.via === 'face' || req.session.via === 'link';
   const ok = byFace || (at > 0 && Date.now() - at < FRESH_PASSKEY_MS && req.session.freshVia !== 'face');
   req.session.freshAt = 0;
   if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: keychainOnly ? 'KEYCHAIN_REQUIRED' : 'PASSKEY_REQUIRED' });
