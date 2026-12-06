@@ -260,7 +260,7 @@ export default function Kiosk() {
   const glInRef = useRef(glIn);
   glInRef.current = glIn;
   // the seat taken back (퇴실): dark once nobody has been in front for a minute (never on a passing glitch while the face is there)
-  useEffect(() => { if (!glIn && whereK.data?.assigned === false && Date.now() - meAtRef2.current > 60_000) setAsleep(true); }, [glIn, whereK.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!glIn && whereK.data?.assigned === false && Date.now() - meAtRef2.current > 10_000) setAsleep(true); }, [glIn, whereK.data, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSeat = whereK.data?.home || '';
   // when to go out and when the way begins, from the server (the same as the notices): the latest break before the way
   const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>(`/api/kiosk/outings?date=${date}`), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
@@ -844,7 +844,7 @@ export default function Kiosk() {
           else if (identityVerified && Date.now() - lastFaceAt < 120_000) last = Date.now();
           publishMeAt(me);
           if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && Date.now() - last > 180_000 && Date.now() - me > 180_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
+        } else if (sleepRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 700 : studyingRef.current ? 1200 : 1500);
       };
