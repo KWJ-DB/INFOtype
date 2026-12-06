@@ -845,6 +845,9 @@ export default function Kiosk() {
           publishMeAt(me);
           if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
+        // at the desk without the face in view (typing words with the head down, reading over the book): still told as
+        // being there, so 착석 does not break into 라운지
+        if (me && Date.now() - me < 5000 && me - told > 60_000 && (identityVerified || vocabRef.current)) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 700 : studyingRef.current ? 1200 : 1500);
       };
