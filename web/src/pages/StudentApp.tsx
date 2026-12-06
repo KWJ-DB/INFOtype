@@ -115,14 +115,16 @@ function SeatNow() {
   const rows = log.data?.log ?? [];
   const state = log.data?.current ?? [...rows].reverse().find((x) => x.kind !== 'academy') ?? null;
   const [open, setOpen] = useState(false);
+  // in the lounge or 스퀘어 (not at the desk): said once, with the seat there
+  const spot = state?.kind === 'away' && (state.reason === '스퀘어' || state.reason === '라운지');
   return (
     <section className="panel sa-seat">
       <button type="button" className={`pv-seat is-${state?.kind ?? 'left'}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <b>{state ? SEAT_WORD[state.kind] : '자리'}</b>
-        {state && <span className="num">{state.at}부터</span>}
+        <b>{state ? (spot ? state.reason : SEAT_WORD[state.kind]) : '자리'}</b>
+        {state && <span className="num">{[spot ? log.data?.where?.seat : '', `${state.at}부터`].filter(Boolean).join(' · ')}</span>}
         <span className="sa-seat__n num">{rows.length || (log.isLoading ? '…' : '—')}</span>
       </button>
-      <WherePill where={log.data?.where ?? null} />
+      {!spot && <WherePill where={log.data?.where ?? null} />}
       {!rows.length && <p className="sa-seat-empty">{log.isLoading ? '자리 상태 확인 중' : state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       {open && rows.length > 0 && (
         <ul className="pv-seat-log">

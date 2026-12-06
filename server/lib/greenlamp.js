@@ -444,6 +444,11 @@ export async function whereNow(/** @type {string} */ userId) {
     home = seatInfo(seat.seat)?.label ?? seat.seat;
     await saveIntegration(userId, 'greenlamp', { ...saved, homeSeat: home }).catch(() => undefined);
   }
+  // at the desk with no seat known yet: the seat 그린램프 has now, else the last one it had (the name always shows)
+  if (atDesk && !home) {
+    const last = inside ? { seat: seat.seat } : await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
+    home = last?.seat ? (seatInfo(last.seat)?.label ?? String(last.seat)) : '';
+  }
   /** @type {'desk' | 'square' | 'other' | 'lounge' | 'out' | 'unknown'} */
   let place = 'unknown';
   if (atDesk) place = 'desk';

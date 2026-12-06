@@ -462,17 +462,18 @@ function SeatCard({ log, current, where, token }: { log: NonNullable<View['seat'
   const [cam, setCam] = useState(false);
   // out of the 독서실: no seat map
   const out = state?.kind === 'left' || state?.kind === 'outing' || where?.place === 'out';
+  const spot = state?.kind === 'away' && (state.reason === '스퀘어' || state.reason === '라운지');
   return (
     <section className="pv-card">
       <h2><Armchair /> 자리</h2>
       {state && (
         <div className={`pv-seat is-${state.kind}`}>
-          <b>{state.kind === 'seated' ? '착석 중' : state.kind === 'left' ? '퇴실' : state.kind === 'outing' ? '외출' : '자리 비움'}</b>
-          <span className="num">{`${state.at}부터`}</span>
+          <b>{spot ? state.reason : state.kind === 'seated' ? '착석 중' : state.kind === 'left' ? '퇴실' : state.kind === 'outing' ? '외출' : '자리 비움'}</b>
+          <span className="num">{[spot ? where?.seat : '', `${state.at}부터`].filter(Boolean).join(' · ')}</span>
           {state.kind === 'seated' && <button className="pv-cam-btn" onClick={() => setCam(true)}><Video size={16} /> 카메라 보기</button>}
         </div>
       )}
-      {!out && <WherePill where={where} />}
+      {!out && !spot && <WherePill where={where} />}
       {!out && hasSeatChart(where?.home) && <SeatMap landscape mine={where!.home!} lit={where?.place === 'other' && hasSeatChart(where.seat) ? where.seat : undefined} />}
       {cam && <WatchCam token={token} onClose={() => setCam(false)} />}
       {!log.length && <p className="pv-none">{state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
@@ -604,6 +605,7 @@ function ParentHero({ day, current, where, goal, live, onSeat }: { day: Day; cur
   const nextTask = day.tasks.filter((t) => t.start && m(String(t.start)) > nowMin).sort((a, b) => String(a.start).localeCompare(String(b.start)))[0];
   const state = current?.kind ?? (where?.place === 'out' ? 'left' : null);
   const outNow = state === 'left' || state === 'outing' || where?.place === 'out';
+  const spotNow = current?.kind === 'away' && (current.reason === '스퀘어' || current.reason === '라운지');
   const studied = day.studied + live;
   const p = Math.min(1, studied / goal);
   const R = 34, C = 2 * Math.PI * R;
@@ -611,8 +613,8 @@ function ParentHero({ day, current, where, goal, live, onSeat }: { day: Day; cur
   return (
     <section className={`pv-hero is-${state ?? 'none'}`}>
       <button type="button" className="pv-hero__main" onClick={onSeat}>
-        <span className="pv-hero__state"><i />{state ? HERO_WORD[state] : '기록 없음'}</span>
-        <span className="pv-hero__sub num">{[current?.at ? `${current.at}부터` : '', outNow ? '' : seat, current?.kind === 'away' && current.reason ? current.reason : ''].filter(Boolean).join(' · ')}</span>
+        <span className="pv-hero__state"><i />{spotNow ? current!.reason : state ? HERO_WORD[state] : '기록 없음'}</span>
+        <span className="pv-hero__sub num">{[current?.at ? `${current.at}부터` : '', outNow ? '' : seat, current?.kind === 'away' && current.reason && !spotNow ? current.reason : ''].filter(Boolean).join(' · ')}</span>
         {(period || task) && (
           <span className="pv-hero__now">
             {period && <b className="num">{period.no ?? period.n}교시 · {m(period.end) - nowMin}분 남음</b>}

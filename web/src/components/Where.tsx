@@ -10,6 +10,7 @@ export function WherePill({ where }: { where?: Where | null }) {
   const Icon = where.place === 'desk' ? Armchair : where.place === 'square' || where.place === 'other' ? Users : where.place === 'lounge' ? Sofa : DoorOpen;
   // 클래스룸1 싱글석 C.S05 · 클래스룸2 셀석 C12 · 그린스퀘어 G03
   const seat = where.place === 'desk' ? [where.homeRoom, where.homeKind, where.home].filter(Boolean).join(' ') : [where.room, where.kind, where.seat].filter(Boolean).join(' ');
+  if (where.place === 'desk' && !seat) return null;
   return (
     <div className={`where-pill is-${where.place}`}>
       <Icon size={16} aria-hidden />
