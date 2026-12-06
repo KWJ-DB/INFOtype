@@ -100,6 +100,8 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const onTime = (/** @type {number} */ t) => starts0.some((a) => t >= a - 20 * 60_000 && t <= a + 3 * 60_000) || (hm0(t) >= '10:00' && hm0(t) <= '10:20') || (hm0(t) >= '16:00' && hm0(t) <= '16:20');
   const inRoom = visits.flatMap((v) => {
     const a = new Date(v.entered_at).getTime(), b = new Date(v.left_at).getTime();
+    // a visit of a minute or two is the count's own blip, not a stay
+    if (b - a < 3 * 60_000) return [];
     // coming back from a step out (within 2 hours) keeps the same seat
     if (onTime(a) || visits.some((w) => { const l = new Date(w.left_at).getTime(); return l <= a + 60_000 && a - l <= 2 * 3600e3 && l > new Date(w.entered_at).getTime(); } )) return [v];
     const f = faces.find((x) => new Date(x.last_at).getTime() + 60_000 > a && new Date(x.started_at).getTime() < b);
@@ -112,7 +114,9 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     UNION ALL SELECT started_at, LEAST(now(), started_at + interval '3 hours') AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2
     UNION ALL SELECT started_at, last_at + interval '1 minute' AS ended_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: open sittings failed'); return []; });
   const seen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]),
-    ...inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])].sort((a, b) => a[0] - b[0]);
+    ...inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])]
+    // a record of a minute or two (a stray look or ping) is not a stay
+    .filter(([a, b]) => b - a >= 3 * 60_000).sort((a, b) => a[0] - b[0]);
   /** minutes inside s–e covered by any of them (overlaps counted once) */
   const thereIn = (/** @type {number[][]} */ list, /** @type {number} */ s, /** @type {number} */ e) => {
     let sum = 0, upTo = s;
@@ -239,7 +243,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const coreEnd = Math.min(e - 5 * 60_000, now), coreLen = Math.round((coreEnd - (s + 5 * 60_000)) / 60_000);
     const full = past && (coreLen > 0 ? thereIn(deskSeen, s + 5 * 60_000, coreEnd) >= coreLen - 1 : atDesk > 0);
     const gl = present > 0 ? (seatAt(s, Math.min(e, now)) || (atDesk > 0 ? mySeat : '')) : '';
-    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge: !full && past && present >= Math.max(1, coreLen - 1) && atDesk * 2 < present ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
+    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge: !full && present > 0 && atDesk * 2 < present ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.
