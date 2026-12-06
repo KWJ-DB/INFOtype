@@ -258,7 +258,14 @@ html[data-app] .pv-empty, html[data-app] .pv-none { color: var(--muted); }
 html[data-app] .pv-card h2 { display: flex; align-items: center; gap: 8px; }
 .sa-now__tiles { grid-template-columns: repeat(3, 1fr) !important; }
 
-/* 의무 / 자율 */
-.tm-periods .tm-duty { font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #00aa73; color: #fff; justify-self: start; }
-.tm-periods .tm-duty.is-free { background: transparent; color: #6f7c76; box-shadow: inset 0 0 0 1px #d5dcd8; }
 .tm-cell.is-duty span { color: var(--app-g, #00aa73); font-weight: 800; }
+
+/* 관리 교시 줄: 교시 · 의무/자율 · 시간 · 자리 (입퇴실은 적지 않음) */
+html body .tm-wrap .tm-periods li { display: grid !important; grid-template-columns: auto auto 1fr auto; align-items: center; column-gap: 10px; row-gap: 8px; padding: 14px 16px !important; }
+html body .tm-wrap .tm-periods li > b { min-width: 0; font-size: 16px; }
+html body .tm-wrap .tm-periods li > span { font-size: 14px; }
+html body .tm-wrap .tm-periods li > em { margin: 0; font-size: 15px; text-align: right; }
+html body .tm-wrap .tm-periods li > .tm-reason { grid-column: 1 / -1; margin: 0; }
+html body .tm-wrap .tm-periods li.is-meal { grid-template-columns: auto 1fr; }
+html body .tm-wrap .tm-periods .tm-duty { flex: none; white-space: nowrap; font-style: normal; font-size: 12.5px; font-weight: 700; line-height: 1; padding: 6px 10px; border-radius: 999px; background: var(--app-g, #00aa73); color: #fff; }
+html body .tm-wrap .tm-periods .tm-duty.is-free { background: transparent; color: var(--muted, #6f7c76); box-shadow: inset 0 0 0 1px var(--line-strong, #d5dcd8); }

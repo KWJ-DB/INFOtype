@@ -134,6 +134,8 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   };
   /** @type {Record<number, { kind: 'in' | 'out' | 'outing' | 'back', at: string, minutes?: number }[]>} */
   const moves = {};
+  // what happened before the day's first 교시 (the night before, past midnight) is not this day's
+  const firstAt = times.length ? Math.max(dayStart, at(date, minutesOf(times[0][0])) - 30 * 60_000) : dayStart;
   // 독서실 lets the student step out (외출: 15 minutes, or up to 2 hours) and keeps the seat: going out and coming back
   // within 2 hours is 외출 → 복귀; otherwise 퇴실 and the next 입실. 퇴실/외출 come only from 그린램프's own count;
   // 입실 is the first sign of being there (그린램프 or the kiosk seeing the face).
@@ -150,23 +152,24 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     if (back == null) {
       // just gone: wait the 15 minutes before writing it
       if (now - b < 15 * 60_000) continue;
-      if (b >= dayStart && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
+      if (b >= firstAt && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
       continue;
     }
     outings.set(b, back);
-    if (b >= dayStart && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'outing', at: hmOf(b), minutes: Math.round((back - b) / 60_000) });
+    if (b >= firstAt && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'outing', at: hmOf(b), minutes: Math.round((back - b) / 60_000) });
   }
   const backs = new Set(outings.values());
   for (const st of stays) {
     if (quiet.has(st.a)) continue;
-    if (st.a >= dayStart && st.a < dayEnd) (moves[slotOf(st.a)] ??= []).push({ kind: backs.has(st.a) ? 'back' : 'in', at: hmOf(st.a) });
+    if (st.a >= firstAt && st.a < dayEnd) (moves[slotOf(st.a)] ??= []).push({ kind: backs.has(st.a) ? 'back' : 'in', at: hmOf(st.a) });
   }
   for (const k of Object.keys(moves)) moves[Number(k)].sort((x, y) => x.at.localeCompare(y.at));
   const out = [];
   for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
     const p = { n: i + 1, no: periodNo(m.times, i + 1), start: st, end: en, s: minutesOf(st), e: minutesOf(en), duty: ticked.has(i + 1) };
-    const k = kept.find((x) => x.period === p.n);
-    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, duty: true, moves: moves[p.n] ?? [], seat: k.result === 'done' ? seatAt(at(date, p.s), at(date, p.e)) : '', status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
+    // a check kept under an older timetable for what is now 자율 is not used
+    const k = ticked.has(p.n) ? kept.find((x) => x.period === p.n) : undefined;
+    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, moves: moves[p.n] ?? [], seat: k.result === 'done' ? seatAt(at(date, p.s), at(date, p.e)) : '', status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
     const s = at(date, p.s), e = at(date, p.e);
     const half = (p.e - p.s) / 2;
     const past = now >= s;
