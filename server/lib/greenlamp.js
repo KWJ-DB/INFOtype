@@ -94,10 +94,35 @@ export function parseRows(/** @type {string} */ html) {
   return rows.slice(0, 60);
 }
 
+/**
+ * 그린램프 개별 학습 시간표 (popScheduleView): rows "N교시 | HH:MM~HH:MM | 월 … 일", a mark in the 교시 the member must be
+ * there. Returns the clock times and, per weekday (0 = 일), the marked rows (1 = the first row), or null.
+ */
+export function parseDuty(/** @type {string} */ html) {
+  /** @type {[string, string][]} */
+  const times = [];
+  /** @type {Record<string, number[]>} */
+  const duty = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+  for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
+    const cells = tr.match(/<t[hd][\s\S]*?<\/t[hd]>/gi) ?? [];
+    if (cells.length < 9 || !/\d+\s*교시/.test(textOf(cells[0] ?? ''))) continue;
+    const t = /(\d{1,2}:\d{2})\s*[~\-–]\s*(\d{1,2}:\d{2})/.exec(textOf(cells[1] ?? ''));
+    if (!t) continue;
+    times.push([t[1].padStart(5, '0'), t[2].padStart(5, '0')]);
+    const row = times.length;
+    // 월 … 일 → 1 … 6, 0
+    cells.slice(2, 9).forEach((c, i) => {
+      const on = /<(img|svg|i)\b/i.test(c) || /class=["'][^"']*\b(on|check\w*|active|sel\w*|chk\w*)\b/i.test(c) || /[✓✔Vv●○O]/.test(textOf(c));
+      if (on) duty[String((i + 1) % 7)].push(row);
+    });
+  }
+  return times.length ? { times, duty } : null;
+}
+
 const LISTS = /** @type {const} */ ([['square', 'squareUseList.asp?menu=lm0108'], ['watch', 'watchList.asp?menu=lm0103'], ['registration', 'registrationList.asp?menu=lm0102'], ['membership', 'membershipInfo.asp?menu=lm0107']]);
 
 /** Sign in to greenlamp.kr and read the study summary. */
-export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string} */ pw, withLists = false) {
+export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string} */ pw, withLists = false, dutyUrl = '') {
   const jar = new Map();
   const headers = { 'User-Agent': 'Mozilla/5.0 (INFOtype)', Accept: 'text/html,application/json' };
   const first = await fetch(`${BASE}/contents/front/user/login.asp`, { headers, redirect: 'manual', signal: AbortSignal.timeout(12_000) });
@@ -127,7 +152,19 @@ export async function fetchGreenlamp(/** @type {string} */ id, /** @type {string
   let lists = null;
   if (withLists) {
     lists = {};
-    for (const [k, path] of LISTS) lists[k] = parseRows(await get(`/contents/front/mypage/${path}`).catch(() => ''));
+    let dutyLink = dutyUrl;
+    for (const [k, path] of LISTS) {
+      const html = await get(`/contents/front/mypage/${path}`).catch(() => '');
+      lists[k] = parseRows(html);
+      // the member's own 개별 학습 시간표 is linked from their pages
+      const m = /(\/contents\/front\/training\/popScheduleView\.asp\?[^"'\s<>]+)/.exec(html);
+      if (m && !dutyLink) dutyLink = `${BASE}${m[1].replace(/&amp;/g, '&')}`;
+    }
+    if (dutyLink) {
+      const r = await fetch(dutyLink, { headers: { ...headers, Cookie: cookieHeader(jar) }, redirect: 'follow', signal: AbortSignal.timeout(12_000) }).catch(() => null);
+      const parsed = r?.ok ? parseDuty(await r.text()) : null;
+      if (parsed) lists.duty = /** @type {any} */ ([[JSON.stringify(parsed)]]);
+    }
     lists.nearby = parseNearby(bell);
     // pages that may show which seats are free (register a seat, 스퀘어석): what they say, and where their scripts ask
     for (const [k, path] of /** @type {const} */ ([['location', '/contents/front/mypage/registrationLocation.asp'], ['squarePage', '/contents/front/mypage/squareUseList.asp?menu=lm0108']])) {
@@ -230,7 +267,18 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   if (!saved?.id) return null;
   // the 마이페이지 lists change slowly: read every ten minutes; the seat every look
   const withLists = !saved.listsAt || Date.now() - Date.parse(saved.listsAt) > 10 * 60_000;
-  const info = await fetchGreenlamp(saved.id, saved.pw, withLists);
+  const { getUser, userSettings, saveSettings } = await import('./accounts.js');
+  const settings = userSettings(await getUser(userId));
+  const info = await fetchGreenlamp(saved.id, saved.pw, withLists, String(settings.managed?.dutyUrl ?? ''));
+  // 의무 교시 from the 개별 학습 시간표: kept in the settings for 의무/자율 (tasks still go into every 교시)
+  const dutyRow = info.lists?.duty?.[0]?.[0];
+  if (dutyRow && settings.managed) {
+    try {
+      const d = JSON.parse(dutyRow);
+      const same = JSON.stringify(d.times) === JSON.stringify(settings.managed.times);
+      if (same && JSON.stringify(d.duty) !== JSON.stringify(settings.managed.duty)) await saveSettings(userId, { ...settings, managed: { ...settings.managed, duty: d.duty } });
+    } catch (e) { logger.warn({ userId, err: /** @type {Error} */ (e).message }, 'greenlamp duty failed'); }
+  }
   await noteSeat(userId, saved.seat ?? null, info.seat).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp seat failed'));
   const yesterday = addDays(todayKST(), -1);
   const days = planDays(saved, info, yesterday);

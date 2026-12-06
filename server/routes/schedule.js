@@ -659,9 +659,13 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
           if (at == null) {
             const ticked = new Set((settings.managed.days?.[wd] ?? settings.managed.days?.[String(wd)] ?? []).map(Number));
             const sorted = /** @type {[string, string][]} */ (settings.managed.times).map((t, i) => ({ i: i + 1, s: interval(t[0], t[1])[0] }));
-            for (const p of sorted) {
-              if (ticked.has(p.i) || p.s < from0 || p.s + len > until) continue;
-              if (!taken.some(([a, b]) => p.s < b && p.s + len > a)) { at = p.s; break; }
+            // every 교시 checked: then the first free 교시 in the window is the meal's
+            for (const skipTicked of [true, false]) {
+              for (const p of sorted) {
+                if ((skipTicked && ticked.has(p.i)) || p.s < from0 || p.s + len > until) continue;
+                if (!taken.some(([a, b]) => p.s < b && p.s + len > a)) { at = p.s; break; }
+              }
+              if (at != null) break;
             }
           }
           if (at != null) {

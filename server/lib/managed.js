@@ -30,12 +30,16 @@ export function periodNo(/** @type {[string, string][]} */ times, /** @type {num
 /** "N교시" as the 독서실 says it, from the settings */
 export const periodName = (/** @type {any} */ settings, /** @type {number} */ n) => `${periodNo(settings?.managed?.times ?? [], n)}교시`;
 
-/** The ticked periods of that date: number (교시), minutes, and the clock times. */
+/**
+ * The 의무 교시 of that date (그린램프's own 개별 학습 시간표, kept as `duty`; `days` before it was read): number (교시),
+ * minutes, and the clock times. Only these are checked 착석/부재 with a reason; `days` is where tasks may go.
+ */
 export function periodsOf(/** @type {any} */ settings, /** @type {string} */ date) {
   const m = settings?.managed;
   if (!m?.on || !m.times?.length) return [];
   const wd = weekdayOf(date);
-  const picks = (m.days?.[wd] ?? m.days?.[String(wd)] ?? []).map(Number).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
+  const src = m.duty ?? m.days;
+  const picks = (src?.[wd] ?? src?.[String(wd)] ?? []).map(Number).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
   return picks.filter((/** @type {number} */ n) => m.times[n - 1]).map((/** @type {number} */ n) => {
     const [st, en] = m.times[n - 1];
     return { n, no: periodNo(m.times, n), start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
@@ -63,7 +67,8 @@ async function overlap(/** @type {string} */ userId, /** @type {'study_sessions'
 
 /** Other plans of the day that take a period away (학원, fixed plans …), from its blocks. */
 function awayBlocks(/** @type {any[]} */ blocks) {
-  return (blocks ?? []).filter((b) => (b.kind === 'recurring' || b.kind === 'change') && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null);
+  // 학원 and other plans, and the meal the schedule set (out to eat for that 교시)
+  return (blocks ?? []).filter((b) => (b.kind === 'recurring' || b.kind === 'change' || b.kind === 'meal') && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null);
 }
 
 /**
@@ -102,6 +107,14 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const cover = (/** @type {any[]} */ rows, /** @type {string} */ a, /** @type {string} */ b, /** @type {number} */ s, /** @type {number} */ e) =>
     Math.round(rows.reduce((sum, r) => sum + Math.max(0, Math.min(new Date(r[b]).getTime(), e) - Math.max(new Date(r[a]).getTime(), s)), 0) / 60_000);
   // 독서실 in and out (그린램프 visits and the kiosk seeing the face), joined when the gap is under 5 minutes
+  // 그린램프 seat looks of the day: which seat the student sat in, per 교시
+  const seatLooks = await many(`SELECT at, room, seat FROM greenlamp_seats WHERE user_id=$1 AND at < $2 AND at > $3 ORDER BY at`, [userId, new Date(dayEnd), new Date(dayStart - 12 * 3600e3)]).catch(() => []);
+  const seatAt = (/** @type {number} */ a, /** @type {number} */ b) => {
+    const inside = seatLooks.filter((r) => { const t = new Date(r.at).getTime(); return t >= a && t < b && r.seat; });
+    const before = seatLooks.filter((r) => new Date(r.at).getTime() < a).at(-1);
+    const r = inside[0] ?? (before?.seat ? before : null);
+    return r ? String(r.seat) : '';
+  };
   const kiosk = await many(`SELECT started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3 ORDER BY started_at`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: kiosk seen failed'); return []; });
   const raw = [...visits.map((r) => ({ a: new Date(r.entered_at).getTime(), b: new Date(r.left_at).getTime(), live: false })),
     ...kiosk.map((r) => ({ a: new Date(r.started_at).getTime(), b: new Date(r.last_at).getTime() + 60_000, live: now - new Date(r.last_at).getTime() < 3 * 60_000 }))].sort((x, y) => x.a - y.a);
@@ -146,9 +159,9 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   for (const k of Object.keys(moves)) moves[Number(k)].sort((x, y) => x.at.localeCompare(y.at));
   const out = [];
   for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
-    const p = { n: i + 1, no: periodNo(m.times, i + 1), start: st, end: en, s: minutesOf(st), e: minutesOf(en) };
+    const p = { n: i + 1, no: periodNo(m.times, i + 1), start: st, end: en, s: minutesOf(st), e: minutesOf(en), duty: ticked.has(i + 1) };
     const k = kept.find((x) => x.period === p.n);
-    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, moves: moves[p.n] ?? [], status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
+    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, duty: true, moves: moves[p.n] ?? [], seat: k.result === 'done' ? seatAt(at(date, p.s), at(date, p.e)) : '', status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
     const s = at(date, p.s), e = at(date, p.e);
     const half = (p.e - p.s) / 2;
     const past = now >= s;
@@ -156,7 +169,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const cafe = past ? cover(visits, 'entered_at', 'left_at', s, Math.min(e, now)) : 0;
     // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
     const present = past ? there(s, Math.min(e, now)) : 0;
-    const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, reason: '', note: '' };
+    const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, seat: present > 0 ? seatAt(s, Math.min(e, now)) : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.
@@ -176,7 +189,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const quietIn = Boolean(inAny) && ((hm >= '10:00' && hm <= '10:20') || (hm >= '16:00' && hm <= '16:20'));
     const in1 = quietIn ? undefined : inAny;
     const broke = { ...(out1 ? { left: hmOf(out1) } : {}), ...(in1 ? { came: hmOf(in1) } : {}) };
-    if (!ticked.has(p.n)) { out.push({ ...base, ...(past ? broke : {}), status: 'free' }); continue; }
+    if (!ticked.has(p.n)) { out.push({ ...base, status: 'free' }); continue; }
     if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
     const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);
     if (other) { out.push({ ...base, status: 'away', note: String(other.title || other.category || '') }); continue; }
@@ -223,7 +236,7 @@ export async function checkManaged(/** @type {string} */ userId, now = Date.now(
         ON CONFLICT DO NOTHING RETURNING period`, [userId, date, p.n, p.start, p.end, p.studied, p.cafe, p.status === 'away' ? 'school' : p.status, p.status === 'away' ? p.note : '']);
       if (row && p.status === 'missed') {
         missed++;
-        await notify(userId, 'parents', { title: `${p.no ?? p.n}교시 독서실 없음`, body: `${line(p)} · 독서실 ${p.cafe}분 · 공부 ${p.studied}분`, tag: `mg-${date}-${p.n}` });
+        await notify(userId, 'parents', { title: `${p.no ?? p.n}교시 의무 · 부재`, body: `${line(p)} · 독서실 ${p.cafe}분 · 공부 ${p.studied}분`, tag: `mg-${date}-${p.n}` });
         await notify(userId, 'student', { title: `${p.no ?? p.n}교시 사유`, body: `${line(p)} 독서실에 없었어요. 사유를 적어 주세요.`, tag: `mg-${date}-${p.n}`, url: '/' });
       }
     }

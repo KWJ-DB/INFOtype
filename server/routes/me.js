@@ -28,7 +28,10 @@ export const MANAGED_DEFAULT = {
   on: process.env.NODE_ENV !== 'test',
   // 그린램프 만촌 개별 학습 시간표 (0교시 08:30, 1–15교시 매시 정각–50분); days: 1 = 0교시, 2 = 1교시 …
   times: [['08:30', '08:59'], ['09:00', '09:50'], ['10:00', '10:50'], ['11:00', '11:50'], ['12:00', '12:50'], ['13:00', '13:50'], ['14:00', '14:50'], ['15:00', '15:50'], ['16:00', '16:50'], ['17:00', '17:50'], ['18:00', '18:50'], ['19:00', '19:50'], ['20:00', '20:50'], ['21:00', '21:50'], ['22:00', '22:50'], ['23:00', '23:50']],
-  days: { 0: [15, 16], 1: [16], 2: [16], 3: [13, 14, 15, 16], 4: [16], 5: [13, 14, 15, 16], 6: [16] },
+  // 의무 교시, from 그린램프's 개별 학습 시간표 (read on each sync; this until then): shown 의무/자율, checked with a reason
+  duty: { 0: [15, 16], 1: [16], 2: [16], 3: [13, 14, 15, 16], 4: [16], 5: [13, 14, 15, 16], 6: [16] },
+  // where tasks may go: every 교시, less what cannot be (학교, 학원, 일정)
+  days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, Array.from({ length: 16 }, (_, i) => i + 1)])),
 };
 
 /** @returns {Record<string, any>} */
@@ -156,6 +159,8 @@ const settingsSchema = z
       on: zBool,
       times: z.array(z.tuple([zTime, zTime])).min(1).max(16),
       days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(zInt(1, 16)).max(16)),
+      duty: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.array(zInt(1, 16)).max(16)).optional(),
+      dutyUrl: z.string().trim().max(300).regex(/^$|^https:\/\/(link\.millionz\.kr|greenlamp\.kr)\//).optional(),
     }),
     entryExceptions: z.array(z.tuple([zTime, zTime])).max(6),
     greenlampSeat: z.string().trim().max(12).regex(/^$|^[A-Za-z][A-Za-z0-9.\- ]{0,11}$/),

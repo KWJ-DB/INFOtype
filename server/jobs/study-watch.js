@@ -41,7 +41,10 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
   const tasks = blocks.filter((b) => b.kind === 'task' && b.start != null && b.end != null).sort((a, b) => a.start - b.start);
   const times = /** @type {[string, string][]} */ (settings.managed?.on ? settings.managed.times ?? [] : []);
   const wd = new Date(`${date}T12:00:00Z`).getUTCDay();
-  const ticked = new Set((settings.managed?.days?.[wd] ?? settings.managed?.days?.[String(wd)] ?? []).map(Number));
+  // 의무 교시 (그린램프 개별 학습 시간표): not being there is a 벌점
+  const dutySrc = settings.managed?.duty ?? settings.managed?.days;
+  const ticked = new Set((dutySrc?.[wd] ?? dutySrc?.[String(wd)] ?? []).map(Number));
+  const busyAt = (/** @type {number} */ s, /** @type {number} */ e) => blocks.some((b) => ['lesson', 'lunch', 'recurring', 'change'].includes(b.kind) && !b.cancelled && b.start != null && Math.min(e, b.end) - Math.max(s, b.start) >= (e - s) / 2);
   const studied = async () => Number((await one('SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2', [userId, date]).catch(() => null))?.m ?? 0);
   const goal = Number(settings.dailyStudyGoal) || 180;
   const { whereNow } = await import('../lib/greenlamp.js');
@@ -56,6 +59,15 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
     if (nowMin === m.start && !out) await once(`meal-out-${m.id}`, { title: `${m.title} 시간 · 밥 먹으러 나가요`, body: `${hm(back)}까지 돌아와요${no ? ` · 다음 ${no}교시` : ''}` });
     if (nextP && nowMin === back - 10) await once(`meal-back-${m.id}`, { title: `10분 뒤 ${no}교시`, body: `${hm(back)} 시작 · 돌아올 시간이에요` });
   }
+  // 의무 교시, 15 minutes before, while not at the 독서실 (and not at school or a 학원 then)
+  if (out) {
+    for (const n of ticked) {
+      const t = times[n - 1];
+      if (!t) continue;
+      const s = mins(t[0]), e = mins(t[1]);
+      if (nowMin === s - 15 && !busyAt(s, e)) await once(`duty-${n}`, { title: `15분 뒤 ${periodNo(times, n)}교시 의무`, body: `${hm(s)}까지 입실 · 안 가면 벌점` });
+    }
+  }
   if (!out) {
     for (let i = 0; i < times.length; i += 1) {
       const n = i + 1, s = mins(times[i][0]), e = mins(times[i][1]);
@@ -64,7 +76,7 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
       const no = periodNo(times, n);
       // 교시 시작, unless a task begins right then (its own notice says it)
       if (nowMin === s && !tasks.some((t) => Math.abs(t.start - s) <= 1 && !t.completed)) {
-        await once(`p${n}`, { title: `${no}교시 시작`, body: inside.length ? inside.map((t) => clean(t.title)).join(' · ') : `${hm(s)}–${hm(e)} · 자율` });
+        await once(`p${n}`, { title: `${no}교시 시작`, body: inside.length ? inside.map((t) => clean(t.title)).join(' · ') : `${hm(s)}–${hm(e)}` });
       }
       // 쉬는 시간 at its end
       if (nowMin === e) {

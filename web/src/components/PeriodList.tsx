@@ -5,9 +5,9 @@ import { isMeal, withMeals } from '../lib/meals';
 export type Move = { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number };
 export type PeriodRow = {
   n: number; no?: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free';
-  present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string;
+  present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string; duty?: boolean; seat?: string;
 };
-const STAT: Record<PeriodRow['status'], string> = { done: '독서실 있음', missed: '독서실 없음', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '자율' };
+const STAT: Record<PeriodRow['status'], string> = { done: '착석', missed: '부재 · 벌점', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '부재' };
 const MOVE = { in: '입실', out: '퇴실', outing: '외출', back: '복귀' } as const;
 
 function Pill({ x }: { x: Move }) {
@@ -29,6 +29,7 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
   const [open, setOpen] = useState<number | null>(null);
   const [all, setAll] = useState(false);
   const rows = list.filter((p) => !p.error);
+  const nowHm = (() => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })();
   const worth = (p: PeriodRow) => p.status === 'missed' || p.status === 'now' || (p.moves?.length ?? 0) > 0 || (p.status === 'free' && Boolean(p.left || p.came));
   const shown = all ? rows : rows.filter(worth);
   const done = rows.filter((p) => p.status === 'done').length;
@@ -37,14 +38,14 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
     <div className="tm-wrap">
       <div className="tm-strip" role="list" style={{ ['--n' as string]: rows.length }}>
         {rows.map((p, i) => (
-          <button type="button" role="listitem" key={p.n} className={`tm-cell is-${TONE[p.status]}`} style={{ ['--i' as string]: i }}
+          <button type="button" role="listitem" key={p.n} className={`tm-cell is-${p.status === 'free' ? (p.start > nowHm ? 'next' : (p.present ?? 0) > 0 ? 'ok' : 'off') : TONE[p.status]}${p.duty === false ? '' : ' is-duty'}`} style={{ ['--i' as string]: i }}
             onClick={() => { setAll(true); setOpen(p.n); }} aria-label={`${p.no ?? p.n}교시 ${STAT[p.status]}`}>
             <i /><span className="num">{p.no ?? p.n}</span>
           </button>
         ))}
       </div>
       <div className="tm-sum">
-        <span><b className="num">{done}</b>/{counted || rows.length} 있음</span>
+        <span>의무 <b className="num">{done}</b>/{counted || rows.filter((p) => p.duty !== false).length} 착석</span>
         <button type="button" className="tm-all" onClick={() => setAll((a) => !a)} aria-expanded={all}>{all ? '접기' : '전체'}</button>
       </div>
       {shown.length > 0 && <ul className="tm-periods">
@@ -53,7 +54,8 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
           const moves = p.moves ?? [];
           const isOpen = open === p.n && moves.length > 1;
           const broke = p.status === 'free' && Boolean(p.left || p.came);
-          const label = broke ? (p.left ? '자율 · 중간 퇴실' : '자율 · 중간 입실') : p.status === 'free' ? ((p.present ?? 0) > 0 ? `자율 ${p.present}분` : '자율') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : STAT[p.status];
+          const sat = p.seat ? `${p.seat} 착석` : '착석';
+          const label = p.status === 'done' ? sat : p.status === 'free' ? (p.start > nowHm ? '예정' : (p.present ?? 0) > 0 ? sat : '부재') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : STAT[p.status];
           const reason = showReason && p.status === 'missed';
           return (
             <li key={p.n}
@@ -61,6 +63,7 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
               onClick={moves.length > 1 ? () => setOpen((o) => (o === p.n ? null : p.n)) : undefined}
               aria-expanded={moves.length > 1 ? isOpen : undefined}>
               <b>{p.no ?? p.n}교시</b>
+              <i className={`tm-duty${p.duty === false ? ' is-free' : ''}`}>{p.duty === false ? '자율' : '의무'}</i>
               <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
               <em>{label}</em>
               {moves[0] && !isOpen && <Pill x={moves[0]} />}

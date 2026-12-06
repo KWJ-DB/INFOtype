@@ -2912,10 +2912,11 @@ test('그린램프: visits read from the looks, whether the total grows only on 
 test('관리형 시간표: tasks are placed only inside the ticked periods', async () => {
   const { intersect, managedFor } = await import('../server/routes/schedule.js');
   const { MANAGED_DEFAULT } = await import('../server/routes/me.js');
-  // Wednesday: 12–15교시 (20:00–23:50)
+  // every 교시 (tasks may go into any; 의무 is only for showing): 0교시 08:30–08:59, then on the hour to :50
   const wed = managedFor(MANAGED_DEFAULT, 3);
-  assert.deepEqual(wed, [[1200, 1250], [1260, 1310], [1320, 1370], [1380, 1430]]);
-  assert.deepEqual(intersect([[1100, 1440]], wed), wed);
+  assert.equal(wed.length, 16);
+  assert.deepEqual(wed[0], [510, 539]);
+  assert.deepEqual(wed.at(-1), [1380, 1430]);
   assert.deepEqual(intersect([[1240, 1265]], wed), [[1240, 1250], [1260, 1265]]);
 });
 
@@ -2993,7 +2994,7 @@ test('관리형 교시: a period with no study is kept as missed, the parents he
   assert.ok(await checkManaged(userId, at(12, 45)) >= 1);
   day = await managedDay(userId, today, { now: at(12, 45) });
   assert.deepEqual(day.slice(0, 2).map((p) => [p.n, p.status]), [[1, 'done'], [2, 'missed']]);
-  assert.ok(sent.slice(before).some((x) => x.to === 'parents' && x.title === '2교시 독서실 없음'));
+  assert.ok(sent.slice(before).some((x) => x.to === 'parents' && x.title === '2교시 의무 · 부재'));
   // checked once only
   assert.equal(await checkManaged(userId, at(13, 30)), 0);
   // the student gives the reason; the parents hear it and see it on their page
