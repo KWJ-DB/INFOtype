@@ -19,7 +19,8 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
   const [open, setOpen] = useState<number | null>(null);
   const [all, setAll] = useState(false);
   const rows = list.filter((p) => !p.error);
-  const nowHm = (() => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })();
+  // past midnight (before 4) the day is still the one before: its 교시 are all past, not 예정
+  const nowHm = (() => { const d = new Date(); const h = d.getHours() < 4 ? d.getHours() + 24 : d.getHours(); return `${String(h).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })();
   const worth = (p: PeriodRow) => p.status === 'missed' || p.status === 'now' || p.duty !== false;
   const shown = all ? rows : rows.filter(worth);
   const done = rows.filter((p) => p.status === 'done').length;
