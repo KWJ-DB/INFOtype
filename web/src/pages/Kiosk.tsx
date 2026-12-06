@@ -372,8 +372,9 @@ export default function Kiosk() {
   type StudyPrepItem = { id: string; title: string; taskTitle: string; subject?: string; time?: string; location: '라운지' | '그린스퀘어' };
   const [supplyAsked, setSupplyAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-supply') || ''; } catch { return ''; } });
   const setSupplyAsked = (d: string) => { setSupplyAskedState(d); try { localStorage.setItem('infotype.kiosk-supply', d); } catch { /* storage off */ } };
-  const lateNight = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= 23 * 60 + 45 || m < 4 * 60; })();
-  // the day's report and getting ready to leave: from 23:45 only (not earlier, even with every task done)
+  // the day's report and getting ready to leave: 2 minutes before the last 교시 ends (23:48), not earlier
+  const lastEnd = allP.length ? allP[allP.length - 1].e : 23 * 60 + 50;
+  const lateNight = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= Math.min(lastEnd, 1439) - 2 || m < 4 * 60; })();
   const supplyTime = lateNight;
   // (shown the moment the student is in front; sitting down later, after midnight too, shows it then)
   const supplies = useQuery({
@@ -583,6 +584,12 @@ export default function Kiosk() {
   // going out early because the next 교시 holds the time the way begins: the rest in the 라운지 or 스퀘어
   const goesEarly = departAt != null && goAt - departAt > 10;
   const showAcademyDeparture = leaveSoon && goesEarly && seat === 'seated' && goAsked !== leaveKey;
+  // going home at the end of the night: the way out and the walk home, like going to the 학원
+  const [homeAsked, setHomeAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-home') || ''; } catch { return ''; } });
+  const setHomeAsked = (d: string) => { setHomeAskedState(d); try { localStorage.setItem('infotype.kiosk-home', d); } catch { /* storage off */ } };
+  const homeTo = String((settings as { homeAddress?: string }).homeAddress || '대구 수성구 범어천로 126');
+  const homeWay = useRoute(supplyTime ? homeTo : null);
+  const showHome = supplyTime && !showReport && !showSupplies && !showMove && homeAsked !== date && seat === 'seated';
   const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy > 0 && academyMoveAsked !== leaveKey
     // the move notice comes the moment the break begins (:50), the last one before the class
     && nowDayForAcademy >= (departAt ?? goAt);
@@ -1021,6 +1028,7 @@ export default function Kiosk() {
     showSupplies && supplies.data ? 'supplies' :
     hwNow && range && !showReport && Date.now() > hwLater ? 'homework' :
     showMove ? 'move-tasks' :
+    showHome ? 'go-home' :
     picking ? 'pick-book' :
     showReport && !asleep ? 'night-report' :
     showMorning && !asleep ? 'morning' : null;
@@ -1537,6 +1545,19 @@ export default function Kiosk() {
               <button className="kio-pop__btn is-quiet" onClick={() => setMoveAsked(date)}>안 미룰게요</button>
               <button className="kio-pop__btn" onClick={() => void moveTomorrow(leftToday.map((b) => b.id)).then(() => setMoveAsked(date))}>모두 내일로</button>
             </div>
+          </div>
+        </div>
+      )}
+      {dialogKey === 'go-home' && showHome && (
+        <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="집으로">
+          <div className="kio-pick__card">
+            <span className="kio-pop__time num">{hm(nowMin % 1440)}</span>
+            <h2>이제 집으로 가요</h2>
+            <div className="kio-move__map">
+              <WayOut seat={homeSeat} to="door" toLabel="출입구로" outside={homeWay.data?.found ? <RouteMap route={homeWay.data} start={(nowMin % 1440) + homeWay.data.walk} title="집" /> : undefined} />
+              <p className="kio-pop__q num">{homeTo.replace(/^대구\s*수성구\s*/, '')}{homeWay.data?.found ? ` · 걸어서 ${homeWay.data.walk}분` : ''}</p>
+            </div>
+            <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => setHomeAsked(date)}>집에 갈게요</button></div>
           </div>
         </div>
       )}
