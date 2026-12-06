@@ -4,7 +4,7 @@ import { isMeal, withMeals } from '../lib/meals';
 export type Move = { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number };
 export type PeriodRow = {
   n: number; no?: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free';
-  present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string; duty?: boolean; seat?: string; lounge?: string;
+  present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string; duty?: boolean; seat?: string; lounge?: string; track?: { from: string; to: string; what: string }[];
 };
 const STAT: Record<PeriodRow['status'], string> = { done: '착석', missed: '부재 · 벌점', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '부재' };
 
@@ -28,7 +28,7 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
     <div className="tm-wrap">
       <div className="tm-strip" role="list" style={{ ['--n' as string]: rows.length }}>
         {rows.map((p, i) => (
-          <button type="button" role="listitem" key={p.n} className={`tm-cell is-${p.status === 'free' ? (p.start > nowHm ? 'next' : (p.present ?? 0) > 0 ? 'ok' : 'off') : TONE[p.status]}${p.duty === false ? '' : ' is-duty'}`} style={{ ['--i' as string]: i }}
+          <button type="button" role="listitem" key={p.n} className={`tm-cell is-${p.status === 'free' ? (p.start > nowHm ? 'next' : (p.present ?? 0) > 0 ? (p.lounge ? 'spot' : 'ok') : 'off') : TONE[p.status]}${p.duty === false ? '' : ' is-duty'}`} style={{ ['--i' as string]: i }}
             onClick={() => { setAll(true); setOpen(p.n); }} aria-label={`${p.no ?? p.n}교시 ${STAT[p.status]}`}>
             <i /><span className="num">{p.no ?? p.n}</span>
           </button>
@@ -45,12 +45,17 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
           const label = p.status === 'done' ? sat : p.status === 'free' ? (p.start > nowHm ? '예정' : (p.present ?? 0) > 0 ? sat : '부재') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : STAT[p.status];
           const reason = showReason && p.status === 'missed';
           return (
-            <li key={p.n}
-              className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? ' has-present' : ''}${reason ? ' has-reason' : ''}${open === p.n ? ' is-picked' : ''}`}>
+            <li key={p.n} onClick={() => setOpen(open === p.n ? null : p.n)}
+              className={`is-${p.status}${p.status === 'free' && (p.present ?? 0) > 0 ? (p.lounge ? ' has-spot' : ' has-present') : ''}${reason ? ' has-reason' : ''}${open === p.n ? ' is-picked' : ''}`}>
               <b>{p.no ?? p.n}교시</b>
               <i className={`tm-duty${p.duty === false ? ' is-free' : ''}`}>{p.duty === false ? '자율' : '의무'}</i>
               <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
               <em>{label}</em>
+              {open === p.n && (p.track?.length ?? 0) > 0 && (
+                <ol className="tm-track">
+                  {p.track!.map((t) => <li key={t.from} className={t.what === '부재' ? 'is-off' : t.what.endsWith('착석') ? 'is-on' : 'is-spot'}><span className="num">{t.from}–{t.to}</span><b>{t.what}</b></li>)}
+                </ol>
+              )}
               {reason && <p className={`tm-reason${p.reason ? '' : ' is-none'}`}>{p.reason ? <>사유 · {p.reason}</> : '사유 아직 없음'}</p>}
             </li>
           );

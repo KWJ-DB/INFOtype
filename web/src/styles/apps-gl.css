@@ -272,3 +272,17 @@ html body .tm-wrap .tm-periods .tm-duty.is-free { background: transparent; color
 /* 학원 가는 길 / 학원 / 오는 길: not a warning */
 html[data-app] .pv-seat.is-academy b { color: var(--text, #111) !important; }
 html[data-app] .pv-seat.is-academy::before { background: #59c6a2; }
+
+/* 교시 tapped: what was tracked in it, stretch by stretch */
+html body .tm-wrap .tm-periods li { cursor: pointer; }
+html body .tm-wrap .tm-periods li > .tm-track { grid-column: 1 / -1; list-style: none; margin: 4px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+html body .tm-wrap .tm-periods .tm-track li { display: flex !important; justify-content: space-between; align-items: center; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; animation: none; font-size: 15px; }
+html body .tm-wrap .tm-periods .tm-track li span { color: var(--muted); }
+html body .tm-wrap .tm-periods .tm-track li b { font-weight: 700; color: var(--ink); }
+html body .tm-wrap .tm-periods .tm-track li.is-on b { color: #00aa73; }
+html body .tm-wrap .tm-periods .tm-track li.is-off b { color: var(--muted); }
+/* 입실은 했지만 열람실 착석은 아님 (라운지 · 스퀘어) */
+.tm-cell.is-spot i { background: #c8962a; }
+html body .tm-periods li.is-free.has-spot > em { color: #b7831f; }
+html body .tm-wrap .tm-periods li > .tm-track { order: 6; }
+html body .tm-wrap .tm-periods .tm-track li.is-spot b { color: #b7831f; }

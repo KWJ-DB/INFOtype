@@ -134,6 +134,20 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const r = inside[0] ?? (before?.seat ? before : null);
     return r ? String(r.seat) : '';
   };
+  /** minute by minute inside a–b: at the desk (the face / studying) with its seat, 라운지 or 스퀘어 (그린램프 only), or 부재; joined into stretches */
+  const trackOf = (/** @type {number} */ a, /** @type {number} */ b) => {
+    const inIv = (/** @type {number[][]} */ list, /** @type {number} */ t) => list.some(([x, y]) => x <= t && t < y);
+    /** @type {{ from: string, to: string, what: string }[]} */
+    const out = [];
+    let cur = '', start = a;
+    for (let t = a; t < b; t += 60_000) {
+      const what = inIv(deskSeen, t) ? `${seatAt(t, t + 60_000) || mySeat} 착석`.trim()
+        : inIv(seen, t) ? (/^G/i.test(seatAt(t, t + 60_000)) ? '스퀘어' : '라운지') : '부재';
+      if (what !== cur) { if (cur && t > start) out.push({ from: hmOf(start), to: hmOf(t), what: cur }); cur = what; start = t; }
+    }
+    if (cur && b > start) out.push({ from: hmOf(start), to: hmOf(b), what: cur });
+    return out;
+  };
   const kiosk = await many(`SELECT started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3 ORDER BY started_at`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: kiosk seen failed'); return []; });
   const raw = [...visits.map((r) => ({ a: new Date(r.entered_at).getTime(), b: new Date(r.left_at).getTime(), live: false })),
     ...kiosk.map((r) => ({ a: new Date(r.started_at).getTime(), b: new Date(r.last_at).getTime() + 60_000, live: now - new Date(r.last_at).getTime() < 3 * 60_000 }))].sort((x, y) => x.a - y.a);
@@ -198,7 +212,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const present = past ? there(s, Math.min(e, now)) : 0;
     const atDesk = past ? thereIn(deskSeen, s, Math.min(e, now)) : 0;
     const gl = present > 0 ? (seatAt(s, Math.min(e, now)) || (atDesk > 0 ? mySeat : '')) : '';
-    const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, seat: atDesk > 0 ? gl : '', lounge: present > 0 && atDesk === 0 ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
+    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: atDesk > 0 ? gl : '', lounge: present > 0 && atDesk === 0 ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.
