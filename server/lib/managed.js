@@ -126,6 +126,8 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   // 독서실 in and out (그린램프 visits and the kiosk seeing the face), joined when the gap is under 5 minutes
   // 그린램프 seat looks of the day: which seat the student sat in, per 교시
   const seatLooks = await many(`SELECT at, room, seat FROM greenlamp_seats WHERE user_id=$1 AND at < $2 AND at > $3 ORDER BY at`, [userId, new Date(dayEnd), new Date(dayStart - 12 * 3600e3)]).catch(() => []);
+  // the student's own seat when 그린램프 had no look in a period: the last 클래스룸 seat it ever showed
+  const mySeat = String((await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null))?.seat ?? '');
   const seatAt = (/** @type {number} */ a, /** @type {number} */ b) => {
     const inside = seatLooks.filter((r) => { const t = new Date(r.at).getTime(); return t >= a && t < b && r.seat; });
     const before = seatLooks.filter((r) => new Date(r.at).getTime() < a).at(-1);
@@ -195,7 +197,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
     const present = past ? there(s, Math.min(e, now)) : 0;
     const atDesk = past ? thereIn(deskSeen, s, Math.min(e, now)) : 0;
-    const gl = present > 0 ? seatAt(s, Math.min(e, now)) : '';
+    const gl = present > 0 ? (seatAt(s, Math.min(e, now)) || (atDesk > 0 ? mySeat : '')) : '';
     const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, seat: atDesk > 0 ? gl : '', lounge: present > 0 && atDesk === 0 ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
