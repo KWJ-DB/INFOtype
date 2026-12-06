@@ -211,7 +211,7 @@ export async function parentView(/** @type {string} */ userId, days = 7) {
     const s = sched.days.find((/** @type {any} */ x) => x.date === day.date);
     /** @type {any} */ (day).schedule = (s?.blocks ?? [])
       .filter((/** @type {any} */ b) => !SKIP.has(b.kind) && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null)
-      .map((/** @type {any} */ b) => ({ start: hm(b.start % 1440), end: hm(b.end % 1440), title: b.kind === 'lesson' && b.period ? b.title : String(b.title || ''), period: b.kind === 'lesson' ? b.period ?? null : null, group: groupOf(b), changed: Boolean(b.changed), meal: b.kind === 'meal' || b.kind === 'lunch' }))
+      .map((/** @type {any} */ b) => ({ start: hm(b.start % 1440), end: hm(b.end % 1440), title: b.kind === 'lesson' && b.period ? b.title : String(b.title || ''), period: b.kind === 'lesson' ? b.period ?? null : null, group: groupOf(b), changed: Boolean(b.changed), meal: b.kind === 'meal' || b.kind === 'lunch', homework: b.kind !== 'lesson' && /숙제/.test(String(b.title || '')) }))
       .sort((/** @type {any} */ a, /** @type {any} */ b) => a.start.localeCompare(b.start));
     /** @type {any} */ (day).managed = [];
     /** @type {any} */ (day).cafe = /** @type {any[]} */ (day.visits).reduce((/** @type {number} */ a, /** @type {any} */ v) => a + Number(v.minutes || 0), 0);

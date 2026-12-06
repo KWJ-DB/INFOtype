@@ -45,7 +45,7 @@ const SCHOOL_CATEGORIES = new Set(['학교', '수업', '휴강', '보강', '학�
 export function groupOf(/** @type {any} */ b) {
   if (SCHOOL_KINDS.has(b.kind)) return /** @type {const} */ ('school');
   // homework is the student's own work, whoever set it ("손샘 숙제"): never a 학원 class
-  if (b.kind === 'task') return /** @type {const} */ ('home');
+  if (b.kind === 'task' || (b.kind !== 'lesson' && /숙제/.test(String(b.title || '')))) return /** @type {const} */ ('home');
   if (b.category === '학원') return /** @type {const} */ ('academy');
   // A 학원 class saved as 수업, 보강, 휴강 … ("손샘 내신", "ET 특강"): the name says 학원 unless it was set to 학교 on purpose.
   if (b.category !== '학교' && b.kind !== 'task' && categoryOf(String(b.title || '')) === '학원') return /** @type {const} */ ('academy');

@@ -15,7 +15,7 @@ import { Chat, type ChatMessage } from '../components/Chat';
 
 type Row = { title: string; start: string | null; end: string | null; minutes: number; status: 'done' | 'missed' | 'late' | 'open'; note?: string; studied?: number };
 type Group = 'school' | 'academy' | 'home';
-type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean };
+type Block = { start: string; end: string; title: string; period: number | null; group: Group; changed: boolean; meal?: boolean; homework?: boolean };
 type Day = { date: string; tasks: Row[]; done: number; missed: number; visits: { in: string; out: string; minutes: number; error: number }[]; studied: number; managed: Period[]; cafe: number; schedule: Block[]; allDay: { title: string; group: Group }[] };
 type Period = { n: number; no?: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free'; studied: number; cafe: number; present?: number; moves?: { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number }[]; left?: string; came?: string; reason: string; note: string; error?: string };
 type Upcoming = { date: string; title: string; kind: 'exam' | 'performance' | 'national' | 'other'; done: boolean };
@@ -363,7 +363,7 @@ type Item = { start: string | null; end: string | null; title: string; tag: stri
 function itemsOf(day: Day, today: string): Item[] {
   const out: Item[] = [];
   for (const b of day.schedule) {
-    out.push({ start: b.start, end: b.end, title: `${b.period ? `${b.period}교시 ` : ''}${b.title}`, tag: b.meal ? '밥' : GROUP[b.group], tone: b.meal ? 'meal' : b.group, sub: b.changed ? '시간표 변경' : undefined });
+    out.push({ start: b.start, end: b.end, title: `${b.period ? `${b.period}교시 ` : ''}${b.title}`, tag: b.meal ? '밥' : b.homework ? '할 일' : GROUP[b.group], tone: b.meal ? 'meal' : b.homework ? 'task' : b.group, sub: b.changed ? '시간표 변경' : undefined });
   }
   for (const t of day.tasks) {
     const past = day.date <= today && t.status !== 'open';
