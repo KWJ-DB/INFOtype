@@ -659,11 +659,19 @@ function BellDialog({ onClose }: { onClose: () => void }) {
 
 /* Recurring events ---------------------------------------------------------------- */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
-const groupKey = (r: Partial<RecurringEvent>) => `${r.title}|${r.category}|${r.valid_from ?? ''}|${r.valid_until ?? ''}`;
-/** Rows with the same name (and the same period) are one event on several weekdays. */
+const todayYmd = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+// one entry per name: the version in force now (a change that starts later stays its own entry)
+const groupKey = (r: Partial<RecurringEvent>) => `${r.title}|${r.category}|${r.valid_from && r.valid_from.slice(0, 10) > todayYmd() ? r.valid_from : ''}`;
+/** Rows with the same name are one event on several weekdays; ended versions and repeated rows are left out. */
 function groupRecurring(list: RecurringEvent[]) {
   const map = new Map<string, RecurringEvent[]>();
-  for (const r of list) (map.get(groupKey(r)) ?? map.set(groupKey(r), []).get(groupKey(r))!).push(r);
+  const today = todayYmd();
+  for (const r of list) {
+    if (r.valid_until && r.valid_until.slice(0, 10) < today) continue;
+    const g = map.get(groupKey(r)) ?? map.set(groupKey(r), []).get(groupKey(r))!;
+    if (g.some((x) => x.weekday === r.weekday && x.start_time === r.start_time && x.end_time === r.end_time)) continue;
+    g.push(r);
+  }
   for (const g of map.values()) g.sort((x, y) => WEEK_ORDER.indexOf(x.weekday) - WEEK_ORDER.indexOf(y.weekday));
   return [...map.values()].sort((x, y) => WEEK_ORDER.indexOf(x[0].weekday) - WEEK_ORDER.indexOf(y[0].weekday) || x[0].start_time.localeCompare(y[0].start_time));
 }
@@ -712,7 +720,7 @@ function RecurringList() {
 function RecurringDialog({ event, onClose }: { event: Partial<RecurringEvent>; onClose: () => void }) {
   const all = useQuery({ queryKey: ['recurring'], queryFn: () => get<RecurringEvent[]>('/api/recurring-events') });
   // Every weekday row of this event (same name, same period).
-  const group = useMemo(() => (event.id ? (all.data ?? []).filter((r) => groupKey(r) === groupKey(event)) : []), [all.data, event]);
+  const group = useMemo(() => (event.id ? (all.data ?? []).filter((r) => groupKey(r) === groupKey(event) && !(r.valid_until && r.valid_until.slice(0, 10) < todayYmd())) : []), [all.data, event]);
   const rows = group.length ? group : event.id ? [event as RecurringEvent] : [];
   const [f, setF] = useState({ title: '', category: '집', location: '', ...event });
   const start0 = event.start_time ?? '16:00', end0 = event.end_time ?? '17:00';
