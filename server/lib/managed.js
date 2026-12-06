@@ -161,7 +161,16 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
       if (what !== cur) { if (cur && t > start) out.push({ from: hmOf(start), to: hmOf(t), what: cur }); cur = what; start = t; }
     }
     if (cur && b > start) out.push({ from: hmOf(start), to: hmOf(b), what: cur });
-    return out;
+    // a stretch of a minute or two (a look or a ping out of place) goes into the one before it
+    const mm = (/** @type {string} */ t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    /** @type {typeof out} */
+    const merged = [];
+    for (const x of out) {
+      const l = merged[merged.length - 1];
+      if (l && (mm(x.to) - mm(x.from) < 3 || l.what === x.what)) { l.to = x.to; continue; }
+      merged.push({ ...x });
+    }
+    return merged;
   };
   const kiosk = await many(`SELECT started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3 ORDER BY started_at`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: kiosk seen failed'); return []; });
   const raw = [...visits.map((r) => ({ a: new Date(r.entered_at).getTime(), b: new Date(r.left_at).getTime(), live: false })),
@@ -230,7 +239,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const coreEnd = Math.min(e - 5 * 60_000, now), coreLen = Math.round((coreEnd - (s + 5 * 60_000)) / 60_000);
     const full = past && (coreLen > 0 ? thereIn(deskSeen, s + 5 * 60_000, coreEnd) >= coreLen - 1 : atDesk > 0);
     const gl = present > 0 ? (seatAt(s, Math.min(e, now)) || (atDesk > 0 ? mySeat : '')) : '';
-    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge: !full && present > 0 && atDesk * 2 < present ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
+    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge: !full && past && present >= Math.max(1, coreLen - 1) && atDesk * 2 < present ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.
