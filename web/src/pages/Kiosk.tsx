@@ -1186,13 +1186,9 @@ export default function Kiosk() {
                 </div>
                 <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); void askAnswer(); }}>
                   <input className="input" value={askWhy} onChange={(e) => setAskWhy(e.target.value)} maxLength={200} placeholder="사유" aria-label="사유" />
+                  <button className="round-send" disabled={!askWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
                 </form>
               </>
-            )}
-            {askResult && (
-              <div className="kio-pop__go">
-                <button className="kio-pop__btn" disabled={!askWhy.trim()} onClick={() => void askAnswer()}>저장</button>
-              </div>
             )}
           </div>
         </div>
@@ -1333,7 +1329,7 @@ export default function Kiosk() {
                   {typing && (
                     <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (skipWhy !== '기타') send(skipWhy); }}>
                       <input className="input" autoFocus value={skipWhy === '기타' ? '' : skipWhy} onChange={(e) => setSkipWhy(e.target.value || '기타')} maxLength={200} placeholder="사유" aria-label="사유" />
-                      <button type="submit" className="kio-pop__btn" disabled={skipWhy === '기타' || !skipWhy.trim()}>보내기</button>
+                      <button type="submit" className="round-send" disabled={skipWhy === '기타' || !skipWhy.trim()} aria-label="보내기"><ArrowUp size={24} strokeWidth={2.6} /></button>
                     </form>
                   )}
                 </>
@@ -1557,7 +1553,7 @@ export default function Kiosk() {
                   <span className="kio-book__sub">단어 학습</span>
                 </button>
               ))}
-              {(books.data ?? []).filter((m) => m.status !== 'done' && m.status !== 'filed').slice(0, 15).map((m, i) => {
+              {(books.data ?? []).filter((m) => m.status !== 'done' && m.status !== 'filed').map((m, i) => {
                 const p = m.pages_total ? Math.min(1, (m.pages_done ?? 0) / m.pages_total) : null;
                 return (
                   <button key={m.id} role="listitem" className="kio-book" style={{ ['--i' as string]: i + (vocabBooks.data?.length ?? 0) }} onClick={() => void pickBook(m)}>
@@ -1577,7 +1573,7 @@ export default function Kiosk() {
             {etc != null && (
               <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (etc.trim()) { setPicking(false); void startSitting(null, 0, etc.trim()); setEtc(null); } }}>
                 <input className="input" autoFocus value={etc} onChange={(e) => setEtc(e.target.value)} maxLength={60} placeholder="무엇을 공부해요" aria-label="무엇을 공부해요" />
-                <button type="submit" className="kio-pop__btn" disabled={!etc.trim()}>시작</button>
+                <button type="submit" className="round-send" disabled={!etc.trim()} aria-label="시작"><ArrowUp size={24} strokeWidth={2.6} /></button>
               </form>
             )}
             <div className="kio-pop__go"><button className="kio-pop__btn is-quiet" onClick={() => { setPicking(false); setEtc(null); }}>닫기</button></div>
