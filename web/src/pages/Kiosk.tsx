@@ -620,8 +620,20 @@ export default function Kiosk() {
   useEffect(() => { if (seat === 'seated') { const t = setTimeout(() => void hwDue.refetch(), 1500); return () => clearTimeout(t); } }, [seat]); // eslint-disable-line react-hooks/exhaustive-deps
   // a task whose time has begun and the student sits down late (or it began unseen): asked then whether to start,
   // with how late it is (a task without a book too)
+  // just handed in (a book, a sitting): its task is ticked on the server a moment later, so it is not asked as "late"
+  const studyingNow = Boolean(sit.data || active.data);
+  const wasStudying = useRef(false);
+  const quietUntil = useRef(0);
   useEffect(() => {
-    if (seat !== 'seated' || pop || sit.data || active.data || scanning || picking) return;
+    if (wasStudying.current && !studyingNow) {
+      quietUntil.current = Date.now() + 3 * 60_000;
+      if (currentTask) popped.current.add(`${date}|${currentTask.kind}|${currentTask.id}|${currentTask.start}`);
+      void day.refetch();
+    }
+    wasStudying.current = studyingNow;
+  }, [studyingNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (seat !== 'seated' || pop || sit.data || active.data || scanning || picking || Date.now() < quietUntil.current) return;
     const b = currentTask;
     if (!b || b.kind !== 'task' || b.completed || b.start == null || b.end == null || nowMin < b.start || nowMin >= b.end) return;
     const key = `${date}|${b.kind}|${b.id}|${b.start}`;
