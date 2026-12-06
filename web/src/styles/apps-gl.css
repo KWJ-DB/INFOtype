@@ -288,3 +288,6 @@ html body .tm-wrap .tm-periods li > .tm-track { order: 6; }
 html body .tm-wrap .tm-periods .tm-track li.is-spot b { color: #b7831f; }
 html body .tm-wrap .tm-periods li.has-spot { background: #fbf3df !important; border-color: transparent !important; box-shadow: none !important; }
 html body .tm-wrap .tm-periods li.has-spot > em { color: #a8761a !important; }
+/* 퇴실: the door and the dot are red like the word */
+html[data-app] .where-pill.is-out svg, html[data-app] .where-pill.is-out b { color: var(--red, #d33) !important; }
+html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .pv-hero.is-left .pv-hero__state i { background: var(--red, #d33) !important; }
