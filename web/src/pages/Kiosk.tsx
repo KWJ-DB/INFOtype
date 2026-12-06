@@ -1038,8 +1038,8 @@ export default function Kiosk() {
         })()}
         {noise != null && <span className={`gl-status__item${noise >= 60 ? ' is-loud' : ''}`}><AudioLines size={18} aria-hidden /><b className="num">{noise}</b><em>dB</em><i className="gl-status__bar" style={{ ['--v' as string]: Math.max(0, Math.min(1, (noise - 25) / 55)) }} /></span>}
       </div>
-      <div className="focus-hw num">{nowP ? `${nowP.no ?? nowP.n}교시 ${nowP.start}–${nowP.end}` : brk ? `쉬는 시간 ${brk.start}–${brk.end}` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
-      <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? label(currentTask) : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
+      <div className="focus-hw num">{nowP ? (currentTask && !active.data && !sit.data ? `${nowP.no ?? nowP.n}교시` : `${nowP.no ?? nowP.n}교시 · ${nowP.e - (nowMin % 1440)}분 남음`) : brk ? `쉬는 시간 · ${Math.max(0, Number(brk.end.slice(0, 2)) * 60 + Number(brk.end.slice(3, 5)) - (nowMin % 1440))}분 남음` : `${mo}월 ${dd}일 ${wd}요일`}{openTasks.length ? <span className="kio-count"> · 할 일 {doneCount}/{openTasks.length}</span> : null}</div>
+      <div key={active.data?.id ?? sit.data?.title ?? currentTask?.id ?? 'idle'} className="focus-title kio-title kio-swap">{active.data ? active.data.title : sit.data ? sit.data.title : currentTask ? `${label(currentTask)} · ${left(currentTask.end! - nowMin)} 남음` : next[0] ? `다음 ${hm(next[0].start!)} ${label(next[0])}${academyNext && next[0].id === academyNext.id && next[0].start === academyNext.start ? ` · ${hm(goesEarly ? goAt : departAt ?? goAt)} 나가기` : ''}` : day.isLoading ? '' : '오늘 일정 끝'}</div>
       {studySec != null ? (
         <>
           {limitSec != null ? (
@@ -1058,13 +1058,12 @@ export default function Kiosk() {
         const chips: { k: string; v: string; p?: number }[] = [];
         const book = active.data;
         if (book?.pages_total) chips.push({ k: book.progress_unit === 'round' ? '회차' : '진도', v: `${book.pages_done ?? 0}/${book.pages_total}${book.progress_unit === 'round' ? '회' : '쪽'}`, p: (book.pages_done ?? 0) / book.pages_total });
-        if (nowP) chips.push({ k: `${nowP.no ?? nowP.n}교시 끝`, v: `${nowP.e - (nowMin % 1440)}분` });
-        else if (brk) { const e = Number(brk.end.slice(0, 2)) * 60 + Number(brk.end.slice(3, 5)); chips.push({ k: '쉬는 시간', v: `${Math.max(0, e - (nowMin % 1440))}분` }); }
         const goal = Number((settings as { dailyStudyGoal?: number }).dailyStudyGoal ?? 0);
         const done = todayStudy.data?.todayMinutes ?? 0;
-        if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}`, p: done / goal });
+        if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}` });
         else if (done > 0) chips.push({ k: '오늘 공부', v: minutesWord(done) });
-        if (academyNext) chips.push({ k: goesEarly ? `${academyNext.title} · ${hm(departAt!)} 나가기` : `${academyNext.title} · 나가기`, v: `${hm(goesEarly ? goAt : departAt ?? goAt)}${academyWay.data?.found ? ` · ${academyWay.data.walk}분` : ''}` });
+        const titleIsOuting = !active.data && !sit.data && !currentTask && next[0] && academyNext && next[0].id === academyNext.id;
+        if (academyNext && !titleIsOuting) chips.push({ k: `${academyNext.title} 나가기`, v: hm(goesEarly ? goAt : departAt ?? goAt) });
         if (!chips.length) return null;
         return (
           <div className="gl-info" aria-label="공부 정보">
@@ -1078,7 +1077,6 @@ export default function Kiosk() {
         );
       })()}
       {currentTask && <div className="focus-bar"><i style={{ width: `${progress * 100}%` }} /></div>}
-      {currentTask && <div className="focus-sub">{left(currentTask.end! - nowMin)} 남음</div>}
       <div className="kio-actions">
         {active.data ? (
           <>

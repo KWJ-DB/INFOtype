@@ -647,3 +647,19 @@ html body .fm__floor::before { background: #050605; }
 .gl-break__bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #00aa73; transform-origin: left; animation: glBreakBar 12s linear forwards; }
 @keyframes glBreak { from { opacity: 0; transform: translate(-50%, -30px) scale(.94); } }
 @keyframes glBreakBar { to { transform: scaleX(0); } }
+/* info under the clock: one quiet line, no boxes */
+html body .gl-info { display: flex; justify-content: center; gap: 36px; margin-top: 4px; }
+html body .gl-info__chip { position: relative; display: flex; align-items: baseline; gap: 10px; padding: 0 0 10px; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0; min-width: 0; }
+html body .gl-info__chip span { font-size: 15px; color: #8b938d; font-weight: 500; letter-spacing: 0; }
+html body .gl-info__chip b { font-size: 22px; color: #f4f7f2; font-weight: 700; }
+html body .gl-info__chip i { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: rgba(244, 247, 242, .1); }
+html body .gl-info__chip i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--p) * 100%); background: #00aa73; border-radius: 1px; }
+html body .focus-hw { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; color: #8b938d !important; font-size: 17px !important; letter-spacing: 0 !important; }
+html body .focus-hw .kio-count { color: #8b938d; }
+/* what comes next: plain rows, no box */
+html body .kio-next { background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0; padding: 0; gap: 0; min-width: min(460px, 80vw); }
+html body .kio-next li { background: none !important; border: 0 !important; border-top: 1px solid rgba(244, 247, 242, .07) !important; border-radius: 0 !important; padding: 12px 4px; }
+html body .kio-next li:first-child { border-top: 0 !important; }
+html body .kio-next li span { color: #8b938d; }
+html body .kio-next li b { color: #c9cfca; font-weight: 600; }
+html body .focus-bar { height: 3px !important; background: rgba(244, 247, 242, .08) !important; max-width: 360px; }
