@@ -286,3 +286,5 @@ html body .tm-wrap .tm-periods .tm-track li.is-off b { color: var(--muted); }
 html body .tm-periods li.is-free.has-spot > em { color: #b7831f; }
 html body .tm-wrap .tm-periods li > .tm-track { order: 6; }
 html body .tm-wrap .tm-periods .tm-track li.is-spot b { color: #b7831f; }
+html body .tm-wrap .tm-periods li.has-spot { background: #fbf3df !important; border-color: transparent !important; box-shadow: none !important; }
+html body .tm-wrap .tm-periods li.has-spot > em { color: #a8761a !important; }
