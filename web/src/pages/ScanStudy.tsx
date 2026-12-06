@@ -174,13 +174,13 @@ const dayLabel = (d: string) => { const t = new Date(d + 'T00:00:00+09:00'); ret
  * 빠른 스캔 — the fast lane for 자료함: the camera is on as soon as the page opens.
  * Scan a book or printout → see where it was left → start → (study) → enter the page reached → back to scanning.
  */
-export default function ScanStudy({ token, bare = false, onStarted }: { token?: string; bare?: boolean; onStarted?: () => void }) {
+export default function ScanStudy({ token, bare = false, instant = false, onStarted }: { token?: string; bare?: boolean; instant?: boolean; onStarted?: () => void }) {
   const client = useMemo(() => makeClient(token), [token]);
   // ?pad=1 — this device shows the timer. Otherwise the scan screen (a phone's own camera opens it with ?c=CODE).
   const mode: 'normal' | 'pad' = new URLSearchParams(window.location.search).get('pad') === '1' ? 'pad' : 'normal';
   return (
     <ClientContext.Provider value={client}>
-      {mode === 'pad' ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} bare={bare} onStarted={onStarted} />}
+      {mode === 'pad' ? <PadView key="pad" token={token} /> : <ScanFlow key="normal" linked={Boolean(token)} bare={bare} instant={instant} onStarted={onStarted} />}
     </ClientContext.Provider>
   );
 }
@@ -228,7 +228,7 @@ function PadView({ token }: { token?: string }) {
   );
 }
 
-function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?: boolean; onStarted?: () => void }) {
+function ScanFlow({ linked, bare = false, instant = false, onStarted }: { linked: boolean; bare?: boolean; instant?: boolean; onStarted?: () => void }) {
   const [camOn, setCamOn] = useState(() => !(EMBED && new URLSearchParams(window.location.search).get('idle') === '1'));
   useEffect(() => {
     if (!EMBED) return;
@@ -358,7 +358,7 @@ function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?:
         return;
       }
       // the kiosk never shows the item card: a scan starts the timer at once
-      if (bare) { await start(m, false); if (!studyLock.current) setScanKey((k) => k + 1); return; }
+      if (instant) { await start(m, false); if (!studyLock.current) setScanKey((k) => k + 1); return; }
       setItem({ m, viaCamera });
     } catch {
       // A loose label from the preprinted pool is a registration shortcut, not an unknown-code error.
@@ -429,7 +429,7 @@ function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?:
       ) : folder ? (
         <FolderReady folder={folder} onBack={() => { setFolder(null); setScanKey((k) => k + 1); }} onSelect={(m) => { setFolder(null); setItem({ m, viaCamera: false }); }} />
       ) : item ? (
-        <Ready item={item.m} viaCamera={item.viaCamera} onStart={(useTimeLimit) => start(item.m, useTimeLimit)} onBack={() => { setItem(null); setScanKey((k) => k + 1); }} onStatus={async (status) => {
+        <Ready item={item.m} viaCamera={item.viaCamera} onHomeworkSaved={bare ? () => { setItem(null); setScanKey((k) => k + 1); } : undefined} onStart={(useTimeLimit) => start(item.m, useTimeLimit)} onBack={() => { setItem(null); setScanKey((k) => k + 1); }} onStatus={async (status) => {
           if (await run(() => client.status(item.m.id, status), '바꿨어요.')) { setItem(null); setScanKey((k) => k + 1); }
         }} />
       ) : pickFrom ? (
@@ -478,7 +478,7 @@ function FolderReady({ folder, onBack, onSelect }: { folder: ScannedFolder; onBa
   );
 }
 
-function Ready({ item, viaCamera, onStart, onBack }: { item: Material; viaCamera: boolean; onStart: (useTimeLimit: boolean) => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void }) {
+function Ready({ item, viaCamera, onStart, onBack, onHomeworkSaved }: { item: Material; viaCamera: boolean; onStart: (useTimeLimit: boolean) => void; onBack: () => void; onStatus: (s: 'done' | 'filed') => void; onHomeworkSaved?: () => void }) {
   const client = useContext(ClientContext);
   const { data: history } = useQuery({ queryKey: ['material-history', item.id], queryFn: () => client.history(item.id) });
   const isBook = item.kind === 'book';
@@ -503,7 +503,7 @@ function Ready({ item, viaCamera, onStart, onBack }: { item: Material; viaCamera
           {pct != null && <><span className="mat-progress" style={{ maxWidth: 'none', height: 8, width: '100%' }}><i style={{ width: `${pct}%` }} /></span><small>{item.pages_total}{unitWord(item)} 중 {pct}%</small></>}
         </div>
       ) : null}
-      <HomeworkBlock item={item} />
+      <HomeworkBlock item={item} onSaved={onHomeworkSaved} />
       <InsightView data={insight} />
       {item.page_text && <details className="scan-result-ocr"><summary>첫 장에서 읽은 내용 보기</summary><p>{item.page_text}</p></details>}
       {item.note && <p className="mat-last-note">메모 · {item.note}</p>}
@@ -680,7 +680,7 @@ function Running({ active, onDone, autoFocus = false }: { active: Active; onDone
 }
 
 /** 반복 숙제: once a book's homework was finished by scanning, scanning it again asks for the next one. */
-function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boolean }) {
+function HomeworkBlock({ item, enabled = true, onSaved }: { item: Material; enabled?: boolean; onSaved?: () => void }) {
   const client = useContext(ClientContext);
   const qc = useQueryClient();
   const run = useAction();
@@ -813,6 +813,8 @@ function HomeworkBlock({ item, enabled = true }: { item: Material; enabled?: boo
       qc.setQueryData<Homework>(['material-homework', item.id], (current) => current ? { ...current, prompt_done: true, ask: false } : current);
       for (const k of ['tasks', 'dashboard', 'material-tasks']) void qc.invalidateQueries({ queryKey: [k] });
       void refetch();
+      // the student app: saved, back to the camera (studying is a scan of its own)
+      if (onSaved) window.setTimeout(onSaved, 900);
     }
   }
   return (

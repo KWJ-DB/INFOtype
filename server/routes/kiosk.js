@@ -435,7 +435,11 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     if (r.kind === 'seated') {
       if (lastPresence === 'seated') return false;
       lastPresence = 'seated';
-    } else if (['away', 'outing', 'left'].includes(r.kind)) lastPresence = r.kind;
+    } else if (['away', 'outing', 'left'].includes(r.kind)) {
+      // 퇴실 again with no 착석 in between (the kiosk and 그린램프 both saw it, or the count repeated it): once
+      if (lastPresence === 'left') return false;
+      lastPresence = r.kind;
+    }
     return true;
   });
   return deduped.map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));

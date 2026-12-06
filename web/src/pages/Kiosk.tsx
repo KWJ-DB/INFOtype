@@ -791,7 +791,7 @@ export default function Kiosk() {
           } else if (!kept.length) {
             // No enrolled face means the kiosk cannot safely establish who arrived.
             identityVerified = false; me = 0; matchAt = 0; matchN = 0; otherN = 0;
-          } else if (Date.now() - lastId > 900) {
+          } else if (Date.now() - lastId > 350) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
@@ -799,6 +799,8 @@ export default function Kiosk() {
             const clear = Boolean(sc && sc.nearest <= 0.4 && sc.near5 <= 0.44);
             if (d && clear) {
               otherN = 0;
+              // the first clear look at the student's own face turns the screen on (the seat waits for three)
+              last = Date.now(); setAsleep(false);
               if (!matchAt || Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
               if (matchN >= 3) {
                 identityVerified = true;
@@ -821,7 +823,7 @@ export default function Kiosk() {
           if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
-        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 650 : studyingRef.current ? 800 : 1300);
+        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : studyingRef.current ? 800 : 1300);
       };
       void tick();
     })().catch(() => undefined);
@@ -1353,7 +1355,7 @@ export default function Kiosk() {
             <h2 className="kio-scan__title">책 스캔</h2>
             <div className="kio-scan__cam">
               <Suspense fallback={<p className="kio-scan__msg">스캐너를 준비하고 있어요…</p>}>
-                <ScanStudy bare onStarted={() => { setScanning(false); void active.refetch(); void post('/api/kiosk/sitting/end', {}).then(() => { void sit.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); }).catch(() => { void sit.refetch(); }); }} />
+                <ScanStudy bare instant onStarted={() => { setScanning(false); void active.refetch(); void post('/api/kiosk/sitting/end', {}).then(() => { void sit.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); }).catch(() => { void sit.refetch(); }); }} />
               </Suspense>
             </div>
             <div className="kio-pop__go">
