@@ -731,14 +731,19 @@ async function placeTasks(userId, body) {
   }
   const result = autoPlace(/** @type {any[]} */ (tasks), free, { breakMinutes: managedOn ? 5 : 15, notBefore, afterByDate, doneBy, breaks: managedOn ? breaks : undefined, periodLen, periodStarts, focus });
   // Every task must be placed as one uninterrupted block at its full saved duration.
-  if (result.placed.some((p) => p.part !== 1 || p.parts !== 1 || p.minutes !== Number(tasks.find((t) => t.id === p.id)?.duration_minutes || 30))) {
-    throw badRequest('할 일은 나누지 않고 전체 시간을 한 번에 배정해야 해요.');
+  // One that could only go in pieces stays without a time (the rest are still placed: one never holds back all the others,
+  // which after 다시 배치 had taken every time back and left the whole day without times).
+  const whole = (/** @type {any} */ p) => p.part === 1 && p.parts === 1 && p.minutes === Number(tasks.find((t) => t.id === p.id)?.duration_minutes || 30);
+  const broken = new Set(result.placed.filter((p) => !whole(p)).map((p) => String(p.id)));
+  if (broken.size) {
+    result.placed = result.placed.filter((p) => !broken.has(String(p.id)));
+    result.unplaced = [...new Set([...(result.unplaced ?? []), ...broken])];
   }
   const byId = new Map(tasks.map((t) => [t.id, t]));
   await tx(async (client) => {
     for (const p of result.placed) {
       const t = /** @type {any} */ (byId.get(p.id));
-      if (!t || p.minutes !== Number(t.duration_minutes || 30)) throw badRequest('할 일 전체 시간을 확인해 주세요.');
+      if (!t) continue;
       await exec(
         `UPDATE tasks SET deadline=COALESCE(deadline, CASE WHEN due_date<>$1 THEN due_date END), due_date=$1, start_time=$2, duration_minutes=$3, title=$4, fixed=(fixed OR $7::boolean), updated_at=now()
          WHERE id=$5 AND user_id=$6 AND completed=false AND start_time IS NULL`,
