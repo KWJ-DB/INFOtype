@@ -625,23 +625,60 @@ function Study({ bookId, title, today, homework, words, pool, parts, onClose, ki
     for (const k of ['tasks', 'planner', 'study', 'dashboard', 'vocab-books']) void qc.invalidateQueries({ queryKey: [k] });
   }
 
+  // 한 만큼 저장: each first answer is saved a moment after it is given (not only at the end), so leaving, a break, the
+  // screen going off or the app closing keeps every word answered so far; the time spent is kept too
+  const sent = useRef(new Set<string>());
+  const firstRef = useRef(first);
+  firstRef.current = first;
+  async function flush(): Promise<boolean> {
+    if (practice) return true;
+    const rows = [...firstRef.current.entries()].filter(([id]) => !sent.current.has(id));
+    if (!rows.length) return true;
+    rows.forEach(([id]) => sent.current.add(id));
+    const ok = await post('/api/vocab/grades', { results: rows.map(([id, correct]) => ({ id, correct })) }).then(() => true, () => false);
+    if (!ok) rows.forEach(([id]) => sent.current.delete(id));
+    return ok;
+  }
+  useEffect(() => {
+    if (practice || !first.size) return;
+    const t = window.setTimeout(() => void flush(), 1500);
+    return () => window.clearTimeout(t);
+  }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
+  const timeSent = useRef(false);
+  const doneRef = useRef(done);
+  doneRef.current = done;
+  const keepTime = () => {
+    // a finished round hands its time in with the homework (/done); only a left one is kept here
+    if (timeSent.current || !startedAt.current || doneRef.current) return;
+    const ended = Date.now();
+    if (ended - startedAt.current < 60_000) return;
+    timeSent.current = true;
+    void post(`/api/vocab/books/${bookId}/time`, { started_at: new Date(startedAt.current).toISOString(), ended_at: new Date(ended).toISOString() }).catch(() => { timeSent.current = false; });
+  };
+  useEffect(() => {
+    const away = () => { if (document.visibilityState === 'hidden') { void flush(); keepTime(); } };
+    document.addEventListener('visibilitychange', away);
+    window.addEventListener('pagehide', away);
+    return () => { document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', away); void flush(); keepTime(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!done || saved || practice || !first.size) return;
     setSaved(true);
     void (async () => {
-      const ok = await run(() => post('/api/vocab/grades', { results: [...first.entries()].map(([id, correct]) => ({ id, correct })) }));
+      const ok = await flush();
       if (!ok) { setSaved(false); if (today) setHandIn('failed'); return; }
       if (today) await submit();
     })();
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
-  // leaving in the middle keeps what was answered so far
+  // leaving in the middle keeps what was answered so far (and the time)
   const close = () => {
-    if (!saved && !practice && first.size) { setSaved(true); void post('/api/vocab/grades', { results: [...first.entries()].map(([id, correct]) => ({ id, correct })) }).catch(() => undefined).finally(onClose); return; }
+    if (!saved && !practice && first.size) { setSaved(true); keepTime(); void flush().finally(onClose); return; }
+    keepTime();
     onClose();
   };
   const retry = async () => {
     if (!saved) {
-      const ok = await run(() => post('/api/vocab/grades', { results: [...first.entries()].map(([id, correct]) => ({ id, correct })) }));
+      const ok = await flush();
       if (!ok) return;
       setSaved(true);
     }

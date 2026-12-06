@@ -281,6 +281,18 @@ router.post('/grades', async (req, res) => {
   res.json({ ok: true, moved });
 });
 
+/** Left in the middle: the time spent still goes into 공부 기록 as 영어 (a minute or more), nothing is marked done. */
+router.post('/books/:id/time', async (req, res) => {
+  const userId = req.session.userId;
+  await myBook(userId, req.params.id);
+  const b = parse(z.object({ started_at: z.string().datetime(), ended_at: z.string().datetime() }), req.body ?? {});
+  const m = Math.round((Date.parse(b.ended_at) - Date.parse(b.started_at)) / 60000);
+  if (m < 1 || m > 300) return res.json({ minutes: 0 });
+  const { recordStudySession } = await import('./study.js');
+  await recordStudySession(userId, { subject: '영어', task_id: null, started_at: b.started_at, ended_at: b.ended_at, mode: 'stopwatch' }).catch(() => undefined);
+  res.json({ minutes: m });
+});
+
 /** Today's round of a book finished: its 단어 homework (a 반복 숙제 day, and any left from earlier days) is done. */
 router.post('/books/:id/done', async (req, res) => {
   const userId = req.session.userId;
