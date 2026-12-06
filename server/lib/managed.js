@@ -240,8 +240,10 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const present = past ? there(s, Math.min(e, now)) : 0;
     const atDesk = past ? thereIn(deskSeen, s, Math.min(e, now)) : 0;
     // 착석 is the whole 교시 at the desk, give or take 5 minutes at each end
-    const coreEnd = Math.min(e - 5 * 60_000, now), coreLen = Math.round((coreEnd - (s + 5 * 60_000)) / 60_000);
-    const full = past && (coreLen > 0 ? thereIn(deskSeen, s + 5 * 60_000, coreEnd) >= coreLen - 1 : atDesk > 0);
+    // 조용히 입실 (10:00–10:20, 16:00–16:20): coming in up to 20 minutes late still makes the 교시 whole
+    const lead = (p.start === '10:00' || p.start === '16:00' ? 20 : 5) * 60_000;
+    const coreEnd = Math.min(e - 5 * 60_000, now), coreLen = Math.round((coreEnd - (s + lead)) / 60_000);
+    const full = past && (coreLen > 0 ? thereIn(deskSeen, s + lead, coreEnd) >= coreLen - 1 : atDesk > 0);
     const gl = present > 0 ? (seatAt(s, Math.min(e, now)) || (atDesk > 0 ? mySeat : '')) : '';
     const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge: !full && present > 0 && atDesk * 2 < present ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
