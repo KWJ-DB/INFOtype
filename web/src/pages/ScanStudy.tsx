@@ -357,6 +357,8 @@ function ScanFlow({ linked, bare = false, onStarted }: { linked: boolean; bare?:
         void qc.invalidateQueries({ queryKey: ['material-active'] });
         return;
       }
+      // the kiosk never shows the item card: a scan starts the timer at once
+      if (bare) { await start(m, false); if (!studyLock.current) setScanKey((k) => k + 1); return; }
       setItem({ m, viaCamera });
     } catch {
       // A loose label from the preprinted pool is a registration shortcut, not an unknown-code error.
