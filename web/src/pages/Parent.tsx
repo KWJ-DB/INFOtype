@@ -255,7 +255,7 @@ export default function Parent({ token }: { token: string }) {
       </>}
 
       {tab === 'seat' && <WeekCard days={v.days.filter((d) => d.date <= v.today)} today={v.today} />}
-      {tab === 'seat' && <SeatCard log={seatLive.data?.log ?? v.seat ?? []} current={seatLive.data?.current ?? null} where={seatLive.data?.where ?? null} token={token} />}
+      {tab === 'seat' && <SeatCard day={v.days.find((d) => d.date === v.today)} log={seatLive.data?.log ?? v.seat ?? []} current={seatLive.data?.current ?? null} where={seatLive.data?.where ?? null} token={token} />}
       {tab === 'week' && <AcademyWeek days={v.days} today={v.today} recurring={v.recurring} />}
 
       {tab === 'plan' && <>
@@ -457,25 +457,33 @@ function AcademyWeek({ days, today, recurring }: { days: Day[]; today: string; r
 }
 
 /** 자리: what the kiosk saw today — sitting at the desk or away (and why), and 학원 ending early. */
-function SeatCard({ log, current, where, token }: { log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null; where: Where | null; token: string }) {
+function SeatCard({ day, log, current, where, token }: { day?: Day; log: NonNullable<View['seat']>; current: NonNullable<View['seat']>[number] | null; where: Where | null; token: string }) {
   const state = current ?? [...log].reverse().find((x) => x.kind !== 'academy');
   const [cam, setCam] = useState(false);
+  // out of the 독서실: no seat map, one line of where (학원 가는 길 when it is that time)
+  const out = state?.kind === 'left' || state?.kind === 'outing' || where?.place === 'out';
+  const acad = out ? academyNow(day) : null;
   return (
     <section className="pv-card">
       <h2><Armchair /> 자리</h2>
       {state && (
-        <div className={`pv-seat is-${state.kind}`}>
-          <b>{state.kind === 'seated' ? '착석 중' : state.kind === 'left' ? '퇴실' : state.kind === 'outing' ? '외출' : '자리 비움'}</b>
-          <span className="num">{state.at}부터</span>
+        <div className={`pv-seat is-${acad ? 'academy' : state.kind}`}>
+          <b>{acad ? acad.word : state.kind === 'seated' ? '착석 중' : state.kind === 'left' ? '퇴실' : state.kind === 'outing' ? '외출' : '자리 비움'}</b>
+          <span className="num">{acad ? acad.sub : `${state.at}부터`}</span>
           {state.kind === 'seated' && <button className="pv-cam-btn" onClick={() => setCam(true)}><Video size={16} /> 카메라 보기</button>}
         </div>
       )}
-      <WherePill where={where} />
-      {hasSeatChart(where?.home) && <SeatMap landscape mine={where!.home!} lit={where?.place === 'other' && hasSeatChart(where.seat) ? where.seat : undefined} />}
+      {!out && <WherePill where={where} />}
+      {!out && hasSeatChart(where?.home) && <SeatMap landscape mine={where!.home!} lit={where?.place === 'other' && hasSeatChart(where.seat) ? where.seat : undefined} />}
       {cam && <WatchCam token={token} onClose={() => setCam(false)} />}
       {!log.length && <p className="pv-none">{state ? '오늘 기록 없음' : '아직 자리 기록이 없어요'}</p>}
       <ul className="pv-seat-log">
-        {[...log].reverse().map((x, i) => (
+        {[...log].filter((x, i, a) => {
+          // the same thing twice within a few minutes (퇴실 seen by the kiosk and by 그린램프): once
+          const p = a[i - 1];
+          const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+          return !p || p.kind !== x.kind || Math.abs(m(x.at) - m(p.at)) > 3;
+        }).reverse().map((x, i) => (
           <li key={i} className={`is-${x.kind}`}>
             <span className="num">{x.at}</span>
             <b>{x.kind === 'seated' ? '자리 착석' : x.kind === 'away' ? '자리 비움' : x.kind === 'left' ? '퇴실' : x.kind === 'outing' ? `외출 · ${x.detail}` : x.detail}</b>
@@ -584,6 +592,21 @@ function WeekCard({ days, today }: { days: { date: string; visits: unknown[]; st
   );
 }
 
+/** Out of the 독서실 around a 학원 class: on the way there, in it, or coming back. */
+function academyNow(day: Day | undefined): { word: string; sub: string } | null {
+  if (!day) return null;
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const now = k.getUTCHours() * 60 + k.getUTCMinutes();
+  const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  for (const b of day.schedule.filter((x) => x.group === 'academy' && x.start && x.end)) {
+    const s = m(b.start), e = m(b.end);
+    if (now >= s - 90 && now < s) return { word: '학원 가는 길', sub: `${b.title} ${b.start.slice(0, 5)} 시작` };
+    if (now >= s && now < e) return { word: '학원', sub: `${b.title} · ${b.end.slice(0, 5)}까지` };
+    if (now >= e && now < e + 40) return { word: '학원에서 오는 길', sub: b.title };
+  }
+  return null;
+}
+
 const HERO_WORD = { seated: '자리에서 공부 중', away: '잠깐 자리 비움', outing: '외출', academy: '학원', left: '독서실 밖' } as const;
 
 /** 지금: where the student is (seat log and 그린램프), since when, the 교시 and the task now, and the day's study against
@@ -596,15 +619,17 @@ function ParentHero({ day, current, where, goal, live, onSeat }: { day: Day; cur
   const task = day.tasks.find((t) => t.start && t.end && m(String(t.start)) <= nowMin && nowMin < m(String(t.end)));
   const nextTask = day.tasks.filter((t) => t.start && m(String(t.start)) > nowMin).sort((a, b) => String(a.start).localeCompare(String(b.start)))[0];
   const state = current?.kind ?? (where?.place === 'out' ? 'left' : null);
+  const outNow = state === 'left' || state === 'outing' || where?.place === 'out';
+  const acad = outNow ? academyNow(day) : null;
   const studied = day.studied + live;
   const p = Math.min(1, studied / goal);
   const R = 34, C = 2 * Math.PI * R;
   const seat = where && where.place !== 'unknown' ? [where.room, where.seat].filter(Boolean).join(' ') : '';
   return (
-    <section className={`pv-hero is-${state ?? 'none'}`}>
+    <section className={`pv-hero is-${acad ? 'academy' : state ?? 'none'}`}>
       <button type="button" className="pv-hero__main" onClick={onSeat}>
-        <span className="pv-hero__state"><i />{state ? HERO_WORD[state] : '기록 없음'}</span>
-        <span className="pv-hero__sub num">{[current?.at ? `${current.at}부터` : '', seat, current?.kind === 'away' && current.reason ? current.reason : ''].filter(Boolean).join(' · ')}</span>
+        <span className="pv-hero__state"><i />{acad ? acad.word : state ? HERO_WORD[state] : '기록 없음'}</span>
+        <span className="pv-hero__sub num">{acad ? acad.sub : [current?.at ? `${current.at}부터` : '', outNow ? '' : seat, current?.kind === 'away' && current.reason ? current.reason : ''].filter(Boolean).join(' · ')}</span>
         {(period || task) && (
           <span className="pv-hero__now">
             {period && <b className="num">{period.no ?? period.n}교시 · {m(period.end) - nowMin}분 남음</b>}
