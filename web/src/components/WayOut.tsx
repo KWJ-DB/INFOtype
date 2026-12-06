@@ -1,3 +1,4 @@
+import { SquareMap, isSquareSeat } from './SquareMap';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SeatMap, hasSeatChart } from './SeatMap';
 import { FloorMap, type Zone } from './FloorMap';
@@ -11,7 +12,7 @@ export function WayOut({ seat, to, toLabel, outside }: { seat: string; to: Zone;
   // where the student sits decides where the walk starts: 클래스룸1 (with its seat chart), 클래스룸2, 스퀘어
   const from: Zone = /^G/i.test(seat) ? 'square' : /^C\d/i.test(seat) ? 'cell' : 'desk';
   const steps = [
-    ...(hasSeatChart(seat) ? [{ key: 'room', name: '클래스룸1', node: <SeatMap mine={seat} way="out" landscape tilt /> }] : []),
+    ...(hasSeatChart(seat) ? [{ key: 'room', name: '클래스룸1', node: <SeatMap mine={seat} way="out" landscape tilt /> }] : isSquareSeat(seat) ? [{ key: 'room', name: '그린스퀘어', node: <SquareMap mine={seat} way="out" /> }] : []),
     { key: 'floor', name: '그린램프', node: <FloorMap from={from} to={to} label={toLabel} seat={seat || undefined} /> },
     ...(outside ? [{ key: 'out', name: '밖', node: outside }] : []),
   ];
