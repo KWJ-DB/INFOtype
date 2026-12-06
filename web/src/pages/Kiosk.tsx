@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, ArrowUp, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
 import { useNoise } from '../lib/noise';
+import { makeDrowsy, pitchOf } from '../lib/drowsy';
 import { CoverFan } from '../components/CoverFan';
 import { WayOut } from '../components/WayOut';
 import { RouteMap, useRoute } from '../components/RouteMap';
@@ -500,6 +501,7 @@ export default function Kiosk() {
   const [sleepy, setSleepy] = useState(() => Boolean(demoQ?.has('sleepy')));
   const [restUntil, setRestUntil] = useState(() => (demoQ?.has('rest') ? Date.now() + 3 * 60_000 : 0));
   const studyingRef = useRef(false);
+  const periodRef = useRef(false);
   const restRef = useRef(false);
   restRef.current = restUntil > Date.now();
   // other screens open over the kiosk, and the last touch anywhere (portals too)
@@ -602,6 +604,42 @@ export default function Kiosk() {
   seatRef.current = seat;
   // 착석·자리 비움 as it happens: a ring opens over the screen for a moment
   const [hello, setHello] = useState<{ kind: 'seated' | 'away' | 'in'; text: string; at: number } | null>(null);
+  // 쉬는 시간 at the end of a 교시: whatever was started is handed in as it is (a book keeps the pages it had; the time
+  // studied is kept) and the break is announced, once per 교시
+  const [breakNote, setBreakNote] = useState<{ at: number; title: string; text: string } | null>(null);
+  const brokeRef = useRef(new Set<string>());
+  useEffect(() => {
+    const nowDay = nowMin % 1440;
+    const ended = allP.find((p) => nowDay >= p.e && nowDay < p.e + 2);
+    if (!ended) return;
+    const key = `${date}|${ended.n}`;
+    if (brokeRef.current.has(key)) return;
+    const next = allP.find((p) => p.s >= ended.e);
+    const gap = next ? next.s - ended.e : 0;
+    const here = seat === 'seated' || Boolean(sit.data || active.data);
+    if (!here) return;
+    brokeRef.current.add(key);
+    void (async () => {
+      let handed = false;
+      if (sit.data) { await endSitting(false); handed = true; }
+      const a = active.data;
+      if (a) {
+        const body = a.kind === 'book' ? { page_to: a.pages_done ?? 0 } : { done: true };
+        if (await post(`/api/materials/sessions/${a.id}/finish`, body).then(() => true).catch(() => false)) {
+          handed = true; setPageAsk(null);
+          void active.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); void qc.invalidateQueries({ queryKey: ['week'] });
+        }
+      }
+      const meal = gap >= 40;
+      setBreakNote({
+        at: Date.now(),
+        title: next ? (meal ? `식사 시간 ${gap}분` : `쉬는 시간 ${gap}분`) : `${ended.no ?? ended.n}교시 끝`,
+        text: [handed ? '공부 제출했어요' : '', next ? `다음 ${next.no ?? next.n}교시 ${hm(next.s)}` : ''].filter(Boolean).join(' · '),
+      });
+    })();
+  }, [nowMin, date, allP.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!breakNote) return; const t = window.setTimeout(() => setBreakNote(null), 12_000); return () => window.clearTimeout(t); }, [breakNote]);
+
   const lastSeat = useRef<string | null>(null);
   useEffect(() => {
     const was = lastSeat.current;
@@ -655,7 +693,8 @@ export default function Kiosk() {
       const publishMeAt = (value: number) => {
         if (Math.abs(value - publishedMeAt) >= 1500) { publishedMeAt = value; setMeAt(value); }
       };
-      let shutAt = 0, nods: number[] = [], askedSleepy = 0, yawnAt = 0;
+      const drowsy = makeDrowsy();
+      let askedSleepy = 0;
       // 머리를 숙이고 읽거나 필기할 때 얼굴이 가려져도 손·팔·상체의 움직임으로 착석을 이어간다.
       // 화면 전체의 조명·복도 움직임은 자리 점유 신호로 쓰지 않고, 학생이 앉아 있는 하단 중앙만 본다.
       // 이 신호는 최근 본인 얼굴이 확인된 착석을 짧게 이어주는 보조 수단이며 단독으로 착석을 만들지 않는다.
@@ -695,22 +734,17 @@ export default function Kiosk() {
           return;
         }
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
-        let eyes = -1, jaw = 0;
-        const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; return r.faceLandmarks.length > 0; } catch { return false; } })();
-        // 졸음 while studying, only when it is plain: eyes shut 3 seconds or more is a nod, a long yawn counts too; three
-        // within five minutes (or eyes shut 10 seconds at once) asks whether to rest five minutes, again 10 minutes after 괜찮아요
-        if (studyingRef.current && !restRef.current) {
+        let eyes = -1, jaw = 0, pitch: number | null = null;
+        const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; pitch = pitchOf(r.facialTransformationMatrixes?.[0] as { data?: ArrayLike<number> } | undefined); return r.faceLandmarks.length > 0; } catch { return false; } })();
+        // 졸음 (lib/drowsy): while studying or in a 교시 at the seat, not while resting; asks again 10 minutes after 괜찮아요
+        const mv = moving();
+        if (mv) movedAt = Date.now();
+        if ((studyingRef.current || periodRef.current) && identityVerified && !restRef.current && !vocabRef.current) {
           const at = Date.now();
-          const nod = () => { nods = [...nods.filter((t) => at - t < 5 * 60_000), at]; };
-          if (seen && eyes >= 0.6) { if (!shutAt) shutAt = at; }
-          else if (shutAt) { const len = at - shutAt; shutAt = 0; if (len >= 3000) nod(); }
-          if (seen && jaw >= 0.55) { if (!yawnAt) yawnAt = at; }
-          else if (yawnAt) { const len = at - yawnAt; yawnAt = 0; if (len >= 2000) nod(); }
-          if ((nods.length >= 3 || (shutAt && at - shutAt >= 10_000)) && at - askedSleepy > 10 * 60_000) { askedSleepy = at; nods = []; shutAt = 0; yawnAt = 0; setSleepy(true); }
-        }
+          if (drowsy.update({ t: at, seen, eyes, jaw, pitch, moving: mv }) === 'sleepy' && at - askedSleepy > 10 * 60_000) { askedSleepy = at; setSleepy(true); }
+        } else drowsy.reset();
         // Verify identity once when arriving. During the same seat session, a visible face
         // is enough to confirm presence; do not repeatedly compare face descriptors every frame.
-        if (moving()) movedAt = Date.now();
         // head down over the book (no face, the hands and the page moving at the desk): still the verified student,
         // for up to three minutes since the face was last seen (an empty chair is never kept longer by light or a corridor)
         const headDown = !seen && identityVerified && lastFaceAt > 0 && Date.now() - lastFaceAt < 3 * 60_000 && Date.now() - movedAt < 20_000 && Date.now() - notMe > 120_000;
@@ -890,6 +924,7 @@ export default function Kiosk() {
   const scanningRef = useRef(false);
   scanningRef.current = scanning;
   studyingRef.current = Boolean(sit.data || active.data);
+  periodRef.current = Boolean(period) && seat === 'seated';
   async function rest(min: number) {
     setSleepy(false);
     if (active.data) await post('/api/materials/active/pause', { paused: true }).catch(() => undefined);
@@ -977,6 +1012,7 @@ export default function Kiosk() {
   idleRef.current = !active.data && !sit.data && !pop && !ask && !periodPop && !scanning && !(showMiss && !asleep);
   return (
     <div className="focus-mode kio" onPointerDown={arm}>
+      {breakNote && <button type="button" key={breakNote.at} className="gl-break" role="status" onClick={() => setBreakNote(null)}><b>{breakNote.title}</b>{breakNote.text && <span className="num">{breakNote.text}</span>}<i className="gl-break__bar" /></button>}
       {hello && <div key={hello.at} className={`gl-toast is-${hello.kind}`} role="status"><i className="gl-toast__dot" /><b>{hello.kind === 'seated' ? '착석' : hello.kind === 'in' ? '입실' : '자리 비움'}</b><span className="num">{hello.text}</span></div>}
       <AppStatus update={false} />
       <div className="kio-tools">

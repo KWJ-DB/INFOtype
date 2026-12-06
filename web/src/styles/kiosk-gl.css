@@ -640,3 +640,10 @@ html body .kio-pop::before { display: none !important; }
 html body .kio-pop, html body .kio-pop.kio-scan, html body .kio-chat { background: #000 !important; }
 html body .rmap__stage { background: #000 !important; }
 html body .fm__floor::before { background: #050605; }
+/* 쉬는 시간 notice: drops in under the top, a bar runs out over 12 seconds */
+.gl-break { all: unset; box-sizing: border-box; position: fixed; left: 50%; top: 22px; z-index: 60; display: grid; justify-items: center; gap: 4px; min-width: 340px; padding: 16px 28px 20px; border-radius: 22px; background: #0e1210; box-shadow: 0 0 0 1px rgba(0, 170, 115, .45), 0 24px 50px -20px #000; transform: translateX(-50%); animation: glBreak 640ms cubic-bezier(.2, .9, .3, 1.15) both; overflow: hidden; cursor: pointer; }
+.gl-break b { font-size: 30px; font-weight: 800; color: #f4f7f2; letter-spacing: -.01em; }
+.gl-break span { font-size: 16px; color: #59c6a2; font-weight: 600; }
+.gl-break__bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #00aa73; transform-origin: left; animation: glBreakBar 12s linear forwards; }
+@keyframes glBreak { from { opacity: 0; transform: translate(-50%, -30px) scale(.94); } }
+@keyframes glBreakBar { to { transform: scaleX(0); } }
