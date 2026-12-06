@@ -120,12 +120,22 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   };
   const there = (/** @type {number} */ s, /** @type {number} */ e) => thereIn(seen, s, e);
   // being at the desk is the kiosk seeing the face (or studying): 그린램프 alone cannot tell the desk from the lounge
-  const deskSeen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()])].sort((a, b) => a[0] - b[0]);
   const cover = (/** @type {any[]} */ rows, /** @type {string} */ a, /** @type {string} */ b, /** @type {number} */ s, /** @type {number} */ e) =>
     Math.round(rows.reduce((sum, r) => sum + Math.max(0, Math.min(new Date(r[b]).getTime(), e) - Math.max(new Date(r[a]).getTime(), s)), 0) / 60_000);
   // 독서실 in and out (그린램프 visits and the kiosk seeing the face), joined when the gap is under 5 minutes
   // 그린램프 seat looks of the day: which seat the student sat in, per 교시
   const seatLooks = await many(`SELECT at, room, seat FROM greenlamp_seats WHERE user_id=$1 AND at < $2 AND at > $3 ORDER BY at`, [userId, new Date(dayEnd), new Date(dayStart - 12 * 3600e3)]).catch(() => []);
+  // 착석 needs both: 그린램프 has the student in (a seat given) and the kiosk sees the face (or studying there).
+  // Either one alone is not 착석.
+  const deskRaw = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()])];
+  // 그린램프 in: its visits (known once they end) and, for the stay going on, its seat looks (a seat from one look to the next)
+  const glIv = inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()]);
+  seatLooks.forEach((r, i) => {
+    if (!r.seat || /^G/i.test(r.seat)) return;
+    const a = new Date(r.at).getTime(), next = seatLooks[i + 1];
+    glIv.push([a, next ? new Date(next.at).getTime() : now]);
+  });
+  const deskSeen = deskRaw.flatMap(([a, b]) => glIv.map(([c, d]) => [Math.max(a, c), Math.min(b, d)]).filter(([x, y]) => y > x)).sort((a, b) => a[0] - b[0]);
   // the student's own seat when 그린램프 had no look in a period: the last 클래스룸 seat it ever showed
   const mySeat = String((await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null))?.seat ?? '');
   const seatAt = (/** @type {number} */ a, /** @type {number} */ b) => {
@@ -211,8 +221,11 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
     const present = past ? there(s, Math.min(e, now)) : 0;
     const atDesk = past ? thereIn(deskSeen, s, Math.min(e, now)) : 0;
+    // 착석 is the whole 교시 at the desk, give or take 5 minutes at each end
+    const coreEnd = Math.min(e - 5 * 60_000, now), coreLen = Math.round((coreEnd - (s + 5 * 60_000)) / 60_000);
+    const full = past && (coreLen > 0 ? thereIn(deskSeen, s + 5 * 60_000, coreEnd) >= coreLen - 1 : atDesk > 0);
     const gl = present > 0 ? (seatAt(s, Math.min(e, now)) || (atDesk > 0 ? mySeat : '')) : '';
-    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: atDesk > 0 ? gl : '', lounge: present > 0 && atDesk === 0 ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
+    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge: !full && present > 0 && atDesk * 2 < present ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.

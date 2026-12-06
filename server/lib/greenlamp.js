@@ -421,6 +421,13 @@ export function registeredSeat(/** @type {Record<string, string[][]> | null | un
   return '';
 }
 
+/** 그린램프 has a seat given to the student right now (looked at within 10 minutes): without it, no 착석 and no kiosk screen. */
+export async function glSeatNow(/** @type {string} */ userId) {
+  const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
+  const seat = saved?.seat ?? null;
+  return Boolean(seat?.at && Date.now() - Date.parse(seat.at) < 10 * 60_000 && seat.seat);
+}
+
 export async function whereNow(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
   const seat = saved?.seat ?? null;

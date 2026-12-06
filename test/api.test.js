@@ -18,6 +18,14 @@ async function startAcademyForTest(client) {
   return r.data;
 }
 
+
+/** 그린램프 has given the newest user a seat just now (착석 needs it). */
+async function glSeat() {
+  const { saveIntegration } = await import('../server/lib/accounts.js');
+  const userId = (await pool.query('SELECT id FROM users ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+  await saveIntegration(userId, 'greenlamp', { seat: { at: new Date().toISOString(), seat: 'C.S05', room: '클래스룸1' } });
+}
+
 /** @type {import('node:http').Server} */
 let server;
 /** @type {string} */
@@ -2393,6 +2401,7 @@ test('키오스크 학원 숙제: a class over today is asked, saved from the ki
 test('키오스크 학원 숙제: 수업이 일찍 끝나 자리에 돌아오면 끝나는 시간 전이라도 숙제 입력이 뜬다', async () => {
   const c = new Client(base);
   await c.login();
+  await glSeat();
   const now = new Date(Date.now() + 9 * 3600e3);
   const weekday = now.getUTCDay();
   const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -3219,6 +3228,7 @@ test('관리형 교시: studying in the period counts as being there even withou
 test('키오스크: a face in front of the kiosk iPad (at 독서실) is kept as one stretch, no passkey needed', async () => {
   const c = new Client(base);
   await c.login();
+  await glSeat();
   assert.equal((await c.post('/api/kiosk/seen', {})).status, 200);
   assert.equal((await c.post('/api/kiosk/seen', {})).status, 200);
   const rows = (await pool.query(`SELECT count(*)::int AS n FROM kiosk_seen`)).rows[0].n;
@@ -3369,6 +3379,7 @@ test('카메라로 보기: only while seated; the kiosk is told and sends pictur
   const userId = (await pool.query('SELECT id FROM users ORDER BY created_at DESC LIMIT 1')).rows[0].id;
   await pool.query(`DELETE FROM kiosk_seat WHERE user_id=$1`, [userId]);
   await pool.query(`INSERT INTO parent_links(id,user_id,token,name) VALUES(gen_random_uuid(),$1,'watchtoken0000000000000aa','엄마') ON CONFLICT DO NOTHING`, [userId]);
+  await glSeat();
   const mom = new Client(base);
   await c.post('/api/kiosk/seat', { state: 'away' });
   assert.equal((await mom.post('/api/parent-view/watchtoken0000000000000aa/watch', {})).status, 400);
@@ -3489,4 +3500,18 @@ test('반복 숙제: 할 요일 picked, its homework is placed on those weekdays
   assert.equal(r.placed[0].date, addDays(mon, 3));
   const r2 = autoPlace([{ id: 'b', due_date: addDays(mon, 3), duration_minutes: 30, only_on: addDays(mon, 3), move_from: addDays(mon, 1), move_by: addDays(mon, 3), place_days: [2] }], free, { breakMinutes: 5 });
   assert.equal(r2.placed[0].date, addDays(mon, 1));
+});
+
+test('착석 needs a seat given by 그린램프: without it the kiosk face is not 착석', async () => {
+  const c = new Client(base);
+  await c.login();
+  const userId = (await pool.query('SELECT id FROM users ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+  await pool.query('DELETE FROM integrations WHERE user_id=$1 AND provider=$2', [userId, 'greenlamp']);
+  await pool.query('DELETE FROM kiosk_seat WHERE user_id=$1', [userId]);
+  const r = await c.post('/api/kiosk/seat', { state: 'seated' });
+  assert.equal(r.data.ignored, true);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM kiosk_seat WHERE user_id=$1', [userId])).rows[0].n, 0);
+  await glSeat();
+  const r2 = await c.post('/api/kiosk/seat', { state: 'seated' });
+  assert.notEqual(r2.data.ignored, true);
 });

@@ -236,6 +236,8 @@ router.get('/kiosk/where', async (req, res) => {
 
 router.post('/kiosk/seat', async (req, res) => {
   const { state } = parse(z.object({ state: z.enum(['seated', 'away']) }), req.body);
+  // 착석 only with a seat given by 그린램프
+  if (state === 'seated') { const { glSeatNow } = await import('../lib/greenlamp.js'); if (!(await glSeatNow(req.session.userId))) return res.json({ ok: true, ignored: true, away: null, awayId: null }); }
   const r = await recordSeat(req.session.userId, state);
   res.json(r);
 });
@@ -473,6 +475,7 @@ export async function currentSeat(/** @type {string} */ userId) {
 router.post('/kiosk/seen', async (req, res) => {
   const userId = req.session.userId;
   if (quietHours()) return res.json({ ok: true, ignored: true });
+  { const { glSeatNow } = await import('../lib/greenlamp.js'); if (!(await glSeatNow(userId))) return res.json({ ok: true, ignored: true }); }
   const open = await one(`UPDATE kiosk_seen SET last_at=now() WHERE id = (SELECT id FROM kiosk_seen WHERE user_id=$1 AND last_at > now() - interval '3 minutes' ORDER BY last_at DESC LIMIT 1) RETURNING id`, [userId]);
   if (!open) await exec(`INSERT INTO kiosk_seen(user_id, started_at, last_at) VALUES($1, now(), now())`, [userId]);
   res.json({ ok: true });
@@ -513,7 +516,8 @@ router.post('/kiosk/hold', async (req, res) => {
   const userId = req.session.userId;
   if (on) {
     await exec(`INSERT INTO kiosk_hold(user_id, since) VALUES($1, now()) ON CONFLICT (user_id) DO UPDATE SET since=now()`, [userId]);
-    if (!quietHours()) await keepSeen(userId);
+    const { glSeatNow } = await import('../lib/greenlamp.js');
+    if (!quietHours() && await glSeatNow(userId)) await keepSeen(userId);
   } else await exec('DELETE FROM kiosk_hold WHERE user_id=$1', [userId]);
   res.json({ ok: true });
 });
@@ -527,7 +531,9 @@ export async function keepHeld(/** @type {string} */ userId) {
   if (quietHours()) return;
   const h = await one(`SELECT since FROM kiosk_hold WHERE user_id=$1`, [userId]).catch(() => null);
   if (!h) return;
-  if (Date.now() - new Date(h.since).getTime() > 3 * 3600e3) { await exec('DELETE FROM kiosk_hold WHERE user_id=$1', [userId]); return; }
+  // no seat at 그린램프 any more (gone out, 학원): the hold ends
+  const { glSeatNow } = await import('../lib/greenlamp.js');
+  if (Date.now() - new Date(h.since).getTime() > 3 * 3600e3 || !(await glSeatNow(userId))) { await exec('DELETE FROM kiosk_hold WHERE user_id=$1', [userId]); return; }
   await keepSeen(userId);
 }
 router.post('/kiosk/sitting/end', async (req, res) => {
