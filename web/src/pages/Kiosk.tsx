@@ -1554,7 +1554,7 @@ export default function Kiosk() {
             <span className="kio-pop__time num">{hm(nowMin % 1440)}</span>
             <h2>이제 집으로 가요</h2>
             <div className="kio-move__map">
-              <WayOut seat={homeSeat} to="door" toLabel="출입구로" outside={homeWay.data?.found ? <RouteMap route={homeWay.data} start={(nowMin % 1440) + homeWay.data.walk} title="집" /> : undefined} />
+              <WayOut seat={homeSeat} to="door" toLabel="출입구로" outside={homeWay.data?.found ? <RouteMap route={homeWay.data} start={(nowMin % 1440) + homeWay.data.lead} title="집" /> : undefined} />
               <p className="kio-pop__q num">{homeTo.replace(/^대구\s*수성구\s*/, '')}{homeWay.data?.found ? ` · 걸어서 ${homeWay.data.walk}분` : ''}</p>
             </div>
             <div className="kio-pop__go"><button className="kio-pop__btn" onClick={() => setHomeAsked(date)}>집에 갈게요</button></div>
