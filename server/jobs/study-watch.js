@@ -47,6 +47,15 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
   const { whereNow } = await import('../lib/greenlamp.js');
   const out = (await whereNow(userId).catch(() => null))?.place === 'out';
 
+  // 식사 시간: the meal the schedule worked out (in the timetable's lunch or dinner break, or right after a 학원 when that
+  // break is taken). At its start: go eat, and be back by the next 교시; ten minutes before that 교시: come back.
+  for (const m of blocks.filter((x) => x.kind === 'meal' && x.start != null)) {
+    const nextP = times.map((t, k) => ({ k, s: mins(t[0]) })).find((t) => t.s >= m.end) ?? null;
+    const back = nextP ? nextP.s : m.end;
+    const no = nextP ? periodNo(times, nextP.k + 1) : null;
+    if (nowMin === m.start && !out) await once(`meal-out-${m.id}`, { title: `${m.title} 시간 · 밥 먹으러 나가요`, body: `${hm(back)}까지 돌아와요${no ? ` · 다음 ${no}교시` : ''}` });
+    if (nextP && nowMin === back - 10) await once(`meal-back-${m.id}`, { title: `10분 뒤 ${no}교시`, body: `${hm(back)} 시작 · 돌아올 시간이에요` });
+  }
   if (!out) {
     for (let i = 0; i < times.length; i += 1) {
       const n = i + 1, s = mins(times[i][0]), e = mins(times[i][1]);
@@ -64,7 +73,7 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
         const nextTask = tasks.find((t) => t.start >= e && !t.completed);
         const m = await studied();
         await once(`b${n}`, {
-          title: next && gap <= 30 ? `쉬는 시간 ${gap}분` : `${no}교시 끝`,
+          title: next && gap <= 30 ? `쉬는 시간 ${gap}분 · 라운지나 스퀘어로` : `${no}교시 끝`,
           body: [nextTask ? `다음 ${hm(nextTask.start)} ${clean(nextTask.title)}` : '', `오늘 ${dur(m)} / ${dur(goal)}`].filter(Boolean).join(' · '),
         });
       }

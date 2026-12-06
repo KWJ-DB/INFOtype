@@ -637,11 +637,13 @@ export default function Kiosk() {
           void active.refetch(); void qc.invalidateQueries({ queryKey: ['managed-day'] }); void qc.invalidateQueries({ queryKey: ['week'] });
         }
       }
-      const meal = gap >= 40;
+      // 식사 시간 (a long break around noon or in the evening): go eat, be back by the next 교시
+      const mealB = next ? (day.data?.days[0]?.blocks ?? []).find((b) => b.kind === 'meal' && b.start != null && b.start >= ended.e && b.start < next.s) : undefined;
+      const meal = mealB ? mealB.title : null;
       setBreakNote({
         at: Date.now(),
-        title: next ? (meal ? `식사 시간 ${gap}분` : `쉬는 시간 ${gap}분`) : `${ended.no ?? ended.n}교시 끝`,
-        text: [handed ? '공부 제출했어요' : '', next ? `다음 ${next.no ?? next.n}교시 ${hm(next.s)}` : ''].filter(Boolean).join(' · '),
+        title: next ? (meal ? `${meal} 시간 · 밥 먹으러 나가요` : `쉬는 시간 ${gap}분 · 라운지나 스퀘어로`) : `${ended.no ?? ended.n}교시 끝`,
+        text: [handed ? '공부 제출했어요' : '', next ? (meal ? `${hm(next.s)}까지 돌아와요` : `다음 ${next.no ?? next.n}교시 ${hm(next.s)}`) : ''].filter(Boolean).join(' · '),
       });
     })();
   }, [nowMin, date, allP.length]); // eslint-disable-line react-hooks/exhaustive-deps
