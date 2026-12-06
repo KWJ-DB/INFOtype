@@ -166,7 +166,7 @@ export default function Tasks() {
   );
 }
 
-type Routine = { id: string; title: string; weekdays: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; books?: { id: string; title: string }[]; book_minutes?: Record<string, number>; start_time?: string | null; start_times?: Record<string, string>; day_minutes?: Record<string, number>; items?: RItem[]; vocab_book_id?: string | null; after_routine_ids?: string[] };
+type Routine = { id: string; title: string; weekdays: number[]; place_days?: number[]; duration_minutes: number; category: string; material_ids?: string[]; material_titles?: string[]; books?: { id: string; title: string }[]; book_minutes?: Record<string, number>; start_time?: string | null; start_times?: Record<string, string>; day_minutes?: Record<string, number>; items?: RItem[]; vocab_book_id?: string | null; after_routine_ids?: string[] };
 type RItem = { id: string; title: string; minutes: number; after?: string | null; pos?: 'first' | 'last' | null };
 
 /** 반복 숙제: the same homework on fixed weekdays. Each day's task is made a week ahead and placed into that day's free time. */
@@ -184,6 +184,8 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
   const [startAt, setStartAt] = useState('');
   const [timesFor, setTimesFor] = useState<string | null>(null);
   const [itemsFor, setItemsFor] = useState<string | null>(null);
+  const [daysFor, setDaysFor] = useState<string | null>(null);
+  const WDS = ['일', '월', '화', '수', '목', '금', '토'];
   return (
     <Dialog title="반복 숙제" onClose={onClose}>
       <div className="stack">
@@ -211,6 +213,16 @@ function RoutinesDialog({ onClose }: { onClose: () => void }) {
                 <div className="grow"><div className="title">{r.title}</div><div className="meta">학원 수업에 맞춰 반복 · {r.duration_minutes}분 · {r.start_time ? `${r.start_time} 시작` : '빈 시간에'}</div>
                   <button type="button" className="routine-books" onClick={() => { setItemsFor(itemsFor === r.id ? null : r.id); setTimesFor(null); }}>{r.items?.length ? `숙제 ${r.items.length}개` : '숙제 추가'}</button>
                   <button type="button" className="routine-books" onClick={() => { setTimesFor(timesFor === r.id ? null : r.id); setItemsFor(null); }}>시간 설정</button>
+                  <button type="button" className="routine-books" onClick={() => setDaysFor(daysFor === r.id ? null : r.id)}>{r.place_days?.length ? `${[1, 2, 3, 4, 5, 6, 0].filter((d) => r.place_days!.includes(d)).map((d) => WDS[d]).join('·')}에 하기` : '할 요일'}</button>
+                  {daysFor === r.id && (
+                    <div className="routine-days" role="group" aria-label={`${r.title} 할 요일`}>
+                      {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                        const on = (r.place_days ?? []).includes(d);
+                        return <button key={d} type="button" className={`chip${on ? ' is-on' : ''}`} aria-pressed={on}
+                          onClick={async () => { const next = on ? (r.place_days ?? []).filter((x) => x !== d) : [...(r.place_days ?? []), d]; if (await run(() => patch(`/api/tasks/routines/${r.id}`, { place_days: next }), next.length ? '그 요일에 배치했어요.' : '요일 없이 배치해요.')) { refetch(); invalidate(); } }}>{WDS[d]}</button>;
+                      })}
+                    </div>
+                  )}
                   {!r.vocab_book_id && <button type="button" className="routine-books" onClick={() => setBooksFor(booksFor === r.id ? null : r.id)}>{r.material_titles?.length ? r.material_titles.join(', ') : '책 연결'}</button>}
                   {(data?.length ?? 0) > 1 && (
                     <select className="routine-after" aria-label={`${r.title} 먼저 할 숙제`} value={r.after_routine_ids?.[0] ?? ''}

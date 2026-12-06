@@ -343,7 +343,7 @@ const routineSchema = z.object({
 });
 
 router.get('/routines', async (req, res) => {
-  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids, r.book_minutes, r.start_time, r.start_times, r.day_minutes, r.items,
+  res.json(await many(`SELECT r.id, r.title, r.weekdays, r.place_days, r.duration_minutes, r.category, r.material_ids, r.vocab_book_id, r.after_routine_ids, r.book_minutes, r.start_time, r.start_times, r.day_minutes, r.items,
       COALESCE((SELECT json_agg(json_build_object('id', m.id, 'title', m.title) ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '[]') AS books,
       COALESCE((SELECT array_agg(m.title ORDER BY m.title) FROM materials m WHERE m.id = ANY(r.material_ids)), '{}') AS material_titles
     FROM task_routines r WHERE r.user_id=$1 ORDER BY r.created_at`, [req.session.userId]));
@@ -386,9 +386,23 @@ router.patch('/routines/:id', async (req, res) => {
     material_ids: z.array(z.string().uuid()).max(20).optional(), material_id: z.string().uuid().nullable().optional(), after_routine_ids: z.array(z.string().uuid()).max(10).optional(), book_minutes: z.record(z.string().uuid(), zInt(5, 300)).optional(),
     title: zText(120).optional(), duration_minutes: zInt(5, 600).optional(), start_time: hm.nullable().optional(),
     weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+    place_days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
     items: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{4,40}$/i), title: zText(60).min(1, '숙제 이름을 적어 주세요.'), minutes: zInt(5, 600), after: z.string().nullable().optional(), pos: z.enum(['first', 'last']).nullable().optional() })).max(15).optional(),
     start_times: z.record(z.string().regex(/^[0-6]$/), hm).optional(), day_minutes: z.record(z.string().regex(/^[0-6]$/), zInt(5, 600)).optional(),
   }), req.body);
+  // the weekdays to do it on: its coming untouched homework is placed again on those days only
+  if (b.place_days) {
+    const days = [...new Set(b.place_days)].sort();
+    const r = await one('UPDATE task_routines SET place_days=$3 WHERE id=$1 AND user_id=$2 RETURNING *', [req.params.id, userId, days]);
+    if (!r) throw notFound('반복 숙제를 찾을 수 없어요.');
+    const open = await many(`SELECT id FROM tasks WHERE user_id=$1 AND routine_id=$2 AND NOT completed AND COALESCE(deadline, due_date) >= $3::date
+      AND (material_id IS NULL OR material_id NOT IN (SELECT material_id FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND material_id IS NOT NULL))`, [userId, r.id, today]);
+    if (open.length) {
+      await exec(`UPDATE tasks SET start_time=NULL, fixed=false, notified_at=NULL, due_date=COALESCE(deadline, due_date), updated_at=now() WHERE id = ANY($1::uuid[])`, [open.map((t) => t.id)]);
+      await autoPlaceTasks(userId, { from: today, to: addDays(today, 13), ids: open.map((t) => t.id), fromToday: true }).catch(() => undefined);
+    }
+    return res.json(r);
+  }
   // the days of a 반복 숙제: a day taken off loses its coming (untouched) homework; a day added gets it
   if (b.weekdays) {
     const days = [...new Set(b.weekdays)].sort();
@@ -622,6 +636,14 @@ async function placeTasks(userId, body) {
   if (!tasks.length) {
     const moved = body.noFix || !(body.replan || body.fix) ? 0 : await fixOverlaps(userId, from, to, null, true).catch(() => 0);
     return { placed: [], unplaced: [], remaining: {}, message: moved ? `겹친 할 일 ${moved}개를 빈 시간으로 옮겼어요.` : '시간을 정할 할 일이 없어요.' };
+  }
+  // 반복 숙제 with chosen weekdays: placed on those days only
+  {
+    const rids = [...new Set(tasks.filter((/** @type {any} */ t) => t.routine_id).map((/** @type {any} */ t) => String(t.routine_id)))];
+    if (rids.length) {
+      const pd = new Map((await many('SELECT id, place_days FROM task_routines WHERE user_id=$1 AND id = ANY($2::uuid[])', [userId, rids]).catch(() => [])).map((r) => /** @type {[string, number[]]} */ ([String(r.id), (r.place_days ?? []).map(Number)])));
+      for (const t of /** @type {any[]} */ (tasks)) if (t.routine_id && pd.get(String(t.routine_id))?.length) t.place_days = pd.get(String(t.routine_id));
+    }
   }
   // 반복 숙제 linked to a 학원 may move to a later day, up to the day before its next class
   if (tasks.some((/** @type {any} */ t) => t.routine_id && t.only_on)) {

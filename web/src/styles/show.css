@@ -4881,3 +4881,6 @@ html body .kio .kio-missed-badge svg { flex: 0 0 auto; }
 .where-pill b, .where-pill svg { color: inherit; }
 .pv-where { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; margin: 0 0 10px; }
 .pv-where .where-pill { margin: 0; background: var(--card, #fff); box-shadow: 0 1px 0 rgba(0, 0, 0, .04); }
+html body .list-row .routine-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+html body .list-row .routine-days .chip { height: 34px; min-width: 40px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--surface-2, rgba(120,120,128,.12)); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; }
+html body .list-row .routine-days .chip.is-on { background: #00aa73; color: #fff; }

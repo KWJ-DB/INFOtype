@@ -55,7 +55,7 @@ const PRIORITY = /** @type {Record<string, number>} */ ({ high: 0, normal: 1, lo
  * and are only placed on or before their own due date.
  * A task with `after_ids` (homework that needs other homework done first) goes after those: never on an earlier
  * day, and on the same day only after they end (`doneBy` gives where already-timed ones end).
- * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null, last?: boolean, rank?: number | null, late?: boolean }[]} tasks
+ * @param {{ id: string, due_date: string, duration_minutes: number, priority?: string, only_on?: string | null, move_by?: string | null, move_from?: string | null, after_ids?: string[] | null, group?: string | null, last?: boolean, rank?: number | null, late?: boolean, place_days?: number[] | null }[]} tasks
  * @param {Record<string, Interval[]>} freeByDate free slots keyed by YYYY-MM-DD (mutated copy is used)
  * @param {{ breakMinutes?: number, step?: number, notBefore?: string, afterByDate?: Record<string, number>, doneBy?: Record<string, { date: string, end: number }>, breaks?: Record<string, Interval[]>, periodLen?: number, periodStarts?: number[], focus?: (number | null)[] | null, reserveDays?: Record<string, [number, number]> }} [opts]
  * @returns {{ placed: { id: string, date: string, start_time: string, minutes: number, part: number, parts: number }[], unplaced: string[], remaining: Record<string, number> }}
@@ -209,6 +209,8 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     // not before what it needs done first
     let first = null;
     for (const a of task.after_ids ?? []) { const e = ends[a]; if (e && (!first || e.date > first.date || (e.date === first.date && e.end > first.end))) first = e; }
+    // 반복 숙제 with chosen weekdays (place_days): only those days
+    const okDay = (/** @type {string} */ d) => !task.place_days?.length || task.place_days.includes(new Date(`${d}T12:00:00Z`).getUTCDay());
     const days0 = task.only_on
       ? dates.filter((d) => d === task.only_on)
       : dates.filter((d) => d <= task.due_date && (!opts.notBefore || d >= opts.notBefore || task.due_date < opts.notBefore));
@@ -217,7 +219,7 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
     /** @type {{ date: string, start: number, len: number }[]} */
     const got = [];
     // Routine homework goes after that day's classes when there is room then.
-    const after = task.only_on && !task.move_by ? Math.max(opts.afterByDate?.[task.only_on] ?? 0, floor(task.only_on)) : 0;
+    const after = task.only_on && !task.move_by && okDay(task.only_on) ? Math.max(opts.afterByDate?.[task.only_on] ?? 0, floor(task.only_on)) : 0;
     if (after) {
       const t = take(/** @type {string} */ (task.only_on), need, need, after, task.group ?? null, Boolean(task.last), rk(task), overdue);
       if (t) got.push({ date: /** @type {string} */ (task.only_on), ...t });
@@ -260,7 +262,9 @@ export function autoPlace(tasks, freeByDate, opts = {}) {
       const moveBy = /** @type {string} */ (task.move_by);
       const from = task.move_from ?? /** @type {string} */ (task.only_on);
       const ok2 = (/** @type {string} */ d) => (!opts.notBefore || d >= opts.notBefore) && (!first || d >= first.date);
-      const win = dates.filter((d) => d >= from && d <= moveBy && ok2(d));
+      const win0 = dates.filter((d) => d >= from && d <= moveBy && ok2(d));
+      // chosen weekdays first; none of them in the window: any day in it
+      const win = win0.some(okDay) ? win0.filter(okDay) : win0;
       const list = win.length ? win : days;
       const byRoom = [...list].sort((a, b) => freeOn(b) - freeOn(a) || a.localeCompare(b));
       for (const d of byRoom) {

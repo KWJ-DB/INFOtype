@@ -3478,3 +3478,15 @@ test('관리형 교시: 입실 outside an 입실 time counts as being there only
   const seen = await managedDay(userId, today, { now: at(13, 50) });
   assert.ok(seen.find((p) => p.n === 5).present >= 15);
 });
+
+test('반복 숙제: 할 요일 picked, its homework is placed on those weekdays only', async () => {
+  const { autoPlace } = await import('../server/lib/scheduler.js');
+  const mon = '2026-12-07';
+  const dates = Array.from({ length: 5 }, (_, i) => addDays(mon, i));
+  const free = Object.fromEntries(dates.map((d) => [d, [[18 * 60, 22 * 60]]]));
+  // 학원 on Monday and Friday: the homework may go Tue–Thu, the student picked 목
+  const r = autoPlace([{ id: 'a', due_date: addDays(mon, 3), duration_minutes: 30, only_on: addDays(mon, 3), move_from: addDays(mon, 1), move_by: addDays(mon, 3), place_days: [4] }], free, { breakMinutes: 5 });
+  assert.equal(r.placed[0].date, addDays(mon, 3));
+  const r2 = autoPlace([{ id: 'b', due_date: addDays(mon, 3), duration_minutes: 30, only_on: addDays(mon, 3), move_from: addDays(mon, 1), move_by: addDays(mon, 3), place_days: [2] }], free, { breakMinutes: 5 });
+  assert.equal(r2.placed[0].date, addDays(mon, 1));
+});
