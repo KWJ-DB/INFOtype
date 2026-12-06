@@ -129,7 +129,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     Math.round(rows.reduce((sum, r) => sum + Math.max(0, Math.min(new Date(r[b]).getTime(), e) - Math.max(new Date(r[a]).getTime(), s)), 0) / 60_000);
   // 독서실 in and out (그린램프 visits and the kiosk seeing the face), joined when the gap is under 5 minutes
   // 그린램프 seat looks of the day: which seat the student sat in, per 교시
-  const seatLooks = await many(`SELECT at, room, seat FROM greenlamp_seats WHERE user_id=$1 AND at < $2 AND at > $3 ORDER BY at`, [userId, new Date(dayEnd), new Date(dayStart - 12 * 3600e3)]).catch(() => []);
+  const seatLooks = /** @type {any[]} */ (await many(`SELECT at, room, seat FROM greenlamp_seats WHERE user_id=$1 AND at < $2 AND at > $3 ORDER BY at`, [userId, new Date(dayEnd), new Date(dayStart - 12 * 3600e3)]).catch(() => []));
   // 착석 needs both: 그린램프 has the student in (a seat given) and the kiosk sees the face (or studying there).
   // Either one alone is not 착석.
   // the screen on = the kiosk seeing the face (a timer left running is not someone at the desk)
@@ -138,7 +138,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const glNow = await glSeatNow(userId).catch(() => false);
   // 그린램프 in: its visits (known once they end) and, for the stay going on, its seat looks (a seat from one look to the next)
   const glIv = inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()]);
-  seatLooks.forEach((r, i) => {
+  seatLooks.forEach((/** @type {any} */ r, /** @type {number} */ i) => {
     if (!r.seat || /^G/i.test(r.seat)) return;
     const a = new Date(r.at).getTime(), next = seatLooks[i + 1];
     // the newest look runs on to now only while 그린램프 still has the seat (else 10 minutes past it)
@@ -200,7 +200,10 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   // 독서실 lets the student step out (외출: 15 minutes, or up to 2 hours) and keeps the seat: going out and coming back
   // within 2 hours is 외출 → 복귀; otherwise 퇴실 and the next 입실. 퇴실/외출 come only from 그린램프's own count;
   // 입실 is the first sign of being there (그린램프 or the kiosk seeing the face).
-  const ends = visits.map((v) => new Date(v.left_at).getTime()).filter((t) => t <= now).sort((x, y) => x - y);
+  // a 좌석 이동 ends 그린램프's visit too: not a 퇴실
+  const { seatMoves, isMoveEnd } = await import('./greenlamp.js');
+  const seatMv = await seatMoves(userId, dayStart, dayEnd).catch(() => []);
+  const ends = visits.map((v) => new Date(v.left_at).getTime()).filter((t) => t <= now && !isMoveEnd(seatMv, t)).sort((x, y) => x - y);
   const starts = stays.map((st) => st.a);
   /** @type {Map<number, number>} return time of each outing, by its start */
   const outings = new Map();

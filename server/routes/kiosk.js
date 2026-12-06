@@ -394,7 +394,11 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
   const rows = await many(`SELECT id, kind, at, reason, detail FROM kiosk_seat WHERE user_id=$1 AND at >= $2 AND at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]);
   // leaving 독서실 by 그린램프's own count (퇴실, or 외출 when back within 2 hours) is part of the log too, so the
   // parents see it even when the kiosk did not notice
-  const visits = await many(`SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at >= $2 AND left_at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]).catch(() => []);
+  const visits0 = await many(`SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at >= $2 AND left_at < $3`, [userId, new Date(dayStart), new Date(dayEnd)]).catch(() => []);
+  // 좌석 이동 (no 퇴실): the visit 그린램프 ended at the move is not a 퇴실
+  const { seatMoves, isMoveEnd } = await import('../lib/greenlamp.js');
+  const moves = await seatMoves(userId, dayStart, dayEnd);
+  const visits = visits0.filter((v) => !isMoveEnd(moves, new Date(v.left_at).getTime()));
   const out = rows.map((r) => ({ t: new Date(r.at).getTime(), kind: r.kind, reason: r.reason, detail: r.detail }));
   for (const v of visits) {
     const b = new Date(v.left_at).getTime();
@@ -456,7 +460,9 @@ export async function currentSeat(/** @type {string} */ userId) {
     one(`SELECT left_at FROM cafe_visits WHERE user_id=$1 AND left_at IS NOT NULL ORDER BY left_at DESC LIMIT 1`, [userId]).catch(() => null),
   ]);
   const kioskAt = latest?.at ? new Date(latest.at).getTime() : 0;
-  const cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
+  let cafeAt = lastCafeExit?.left_at ? new Date(lastCafeExit.left_at).getTime() : 0;
+  // a 좌석 이동 ended that visit, not a 퇴실
+  if (cafeAt) { const { seatMoves, isMoveEnd } = await import('../lib/greenlamp.js'); if (isMoveEnd(await seatMoves(userId, cafeAt - 3600e3, cafeAt + 600e3), cafeAt)) cafeAt = 0; }
   if (cafeAt > kioskAt) {
     return { kind: 'left', at: hm(new Date(cafeAt)), reason: '그린램프 퇴실', detail: '' };
   }

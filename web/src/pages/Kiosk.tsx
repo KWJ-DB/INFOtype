@@ -1154,8 +1154,11 @@ export default function Kiosk() {
         // studying something else (a book, 기타): the tasks still to do (now and later, not the ones let go) stay in sight below;
         // otherwise what comes next (the title already shows the first one when nothing is on)
         const other = Boolean(active.data || sit.data);
+        // the one the title showed before studying began comes down here first
+        const head = other ? next.find((b) => !(b.kind === 'task' && b.material_id && b.material_id === active.data?.material_id)) : undefined;
+        const rest = other ? blocks.filter((b) => (b.kind === 'task' ? !b.completed && !missed.has(b.id) && b.end! > nowMin && (!b.material_id || b.material_id !== active.data?.material_id) : b.start! > nowMin)) : [];
         const list = other
-          ? blocks.filter((b) => (b.kind === 'task' ? !b.completed && !missed.has(b.id) && b.end! > nowMin && (!b.material_id || b.material_id !== active.data?.material_id) : b.start! > nowMin)).slice(0, 4)
+          ? [...(head ? [head] : []), ...rest.filter((b) => !head || `${b.kind}-${b.id}-${b.start}` !== `${head.kind}-${head.id}-${head.start}`)].slice(0, 4)
           : next.slice(currentTask ? 0 : 1);
         if (!list.length) return null;
         return (

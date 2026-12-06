@@ -421,6 +421,17 @@ export function registeredSeat(/** @type {Record<string, string[][]> | null | un
   return '';
 }
 
+/** 좌석 이동 (one seat to another without 퇴실): the times of those looks, so a visit 그린램프 ended there is not a 퇴실 */
+export async function seatMoves(/** @type {string} */ userId, /** @type {number} */ from, /** @type {number} */ to) {
+  const rows = await many(`SELECT at, seat FROM greenlamp_seats WHERE user_id=$1 AND at BETWEEN $2 AND $3 ORDER BY at`, [userId, new Date(from - 12 * 3600e3), new Date(to)]).catch(() => []);
+  /** @type {number[]} */
+  const out = [];
+  rows.forEach((/** @type {any} */ r, /** @type {number} */ i) => { const p = /** @type {any} */ (rows[i - 1]); if (p?.seat && r.seat && p.seat !== r.seat) out.push(new Date(r.at).getTime()); });
+  return out;
+}
+/** a visit end within 3 minutes of a 좌석 이동 */
+export const isMoveEnd = (/** @type {number[]} */ moves, /** @type {number} */ t) => moves.some((m) => Math.abs(m - t) <= 3 * 60_000);
+
 /** 그린램프 has a seat given to the student right now (looked at within 10 minutes): without it, no 착석 and no kiosk screen. */
 export async function glSeatNow(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
