@@ -44,7 +44,7 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
   // 의무 교시 (그린램프 개별 학습 시간표): not being there is a 벌점
   const dutySrc = settings.managed?.duty ?? settings.managed?.days;
   const ticked = new Set((dutySrc?.[wd] ?? dutySrc?.[String(wd)] ?? []).map(Number));
-  const busyAt = (/** @type {number} */ s, /** @type {number} */ e) => blocks.some((b) => ['lesson', 'lunch', 'recurring', 'change'].includes(b.kind) && !b.cancelled && b.start != null && Math.min(e, b.end) - Math.max(s, b.start) >= (e - s) / 2);
+  const busyAt = (/** @type {number} */ s, /** @type {number} */ e) => blocks.some((b) => ['lesson', 'lunch', 'recurring', 'change'].includes(b.kind) && !b.cancelled && !/밀린|자습|공부|숙제/.test(String(b.title || '')) && b.start != null && Math.min(e, b.end) - Math.max(s, b.start) >= (e - s) / 2);
   const studied = async () => Number((await one('SELECT COALESCE(sum(minutes),0)::int AS m FROM study_sessions WHERE user_id=$1 AND date=$2', [userId, date]).catch(() => null))?.m ?? 0);
   const goal = Number(settings.dailyStudyGoal) || 180;
   const { whereNow } = await import('../lib/greenlamp.js');
