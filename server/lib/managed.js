@@ -107,8 +107,9 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   });
   // studying (a sitting, the kiosk, a scan) counts as being there too: the 그린램프 count can be late or missing.
   // A kiosk sitting still open runs up to now (also one of an active book sitting); a face seen by the kiosk iPad (it stays at 독서실).
-  const open = await many(`SELECT started_at, now() AS ended_at FROM open_sittings WHERE user_id=$1 AND started_at < $2
-    UNION ALL SELECT started_at, now() AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2
+  // a sitting left open runs to its end time at most (3 hours when it has none), never on and on
+  const open = await many(`SELECT started_at, LEAST(now(), COALESCE(until, started_at + interval '3 hours')) AS ended_at FROM open_sittings WHERE user_id=$1 AND started_at < $2
+    UNION ALL SELECT started_at, LEAST(now(), started_at + interval '3 hours') AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2
     UNION ALL SELECT started_at, last_at + interval '1 minute' AS ended_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: open sittings failed'); return []; });
   const seen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]),
     ...inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])].sort((a, b) => a[0] - b[0]);
@@ -127,13 +128,17 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const seatLooks = await many(`SELECT at, room, seat FROM greenlamp_seats WHERE user_id=$1 AND at < $2 AND at > $3 ORDER BY at`, [userId, new Date(dayEnd), new Date(dayStart - 12 * 3600e3)]).catch(() => []);
   // 착석 needs both: 그린램프 has the student in (a seat given) and the kiosk sees the face (or studying there).
   // Either one alone is not 착석.
-  const deskRaw = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()])];
+  // the screen on = the kiosk seeing the face (a timer left running is not someone at the desk)
+  const deskRaw = faces.map((r) => [new Date(r.started_at).getTime(), new Date(r.last_at).getTime() + 60_000]);
+  const { glSeatNow } = await import('./greenlamp.js');
+  const glNow = await glSeatNow(userId).catch(() => false);
   // 그린램프 in: its visits (known once they end) and, for the stay going on, its seat looks (a seat from one look to the next)
   const glIv = inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()]);
   seatLooks.forEach((r, i) => {
     if (!r.seat || /^G/i.test(r.seat)) return;
     const a = new Date(r.at).getTime(), next = seatLooks[i + 1];
-    glIv.push([a, next ? new Date(next.at).getTime() : now]);
+    // the newest look runs on to now only while 그린램프 still has the seat (else 10 minutes past it)
+    glIv.push([a, next ? new Date(next.at).getTime() : glNow ? now : Math.min(now, a + 10 * 60_000)]);
   });
   const deskSeen = deskRaw.flatMap(([a, b]) => glIv.map(([c, d]) => [Math.max(a, c), Math.min(b, d)]).filter(([x, y]) => y > x)).sort((a, b) => a[0] - b[0]);
   // the student's own seat when 그린램프 had no look in a period: the last 클래스룸 seat it ever showed
