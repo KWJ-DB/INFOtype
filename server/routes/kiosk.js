@@ -230,8 +230,9 @@ router.get('/kiosk/weather', async (_req, res) => {
 /* where the student is in the 독서실 now (그린램프 seat + the kiosk) */
 router.get('/kiosk/where', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const { whereNow } = await import('../lib/greenlamp.js');
-  res.json(await whereNow(req.session.userId));
+  const { whereNow, glSeatNow } = await import('../lib/greenlamp.js');
+  const [w, assigned] = await Promise.all([whereNow(req.session.userId), glSeatNow(req.session.userId).catch(() => false)]);
+  res.json(w ? { ...w, assigned } : w);
 });
 
 router.post('/kiosk/seat', async (req, res) => {

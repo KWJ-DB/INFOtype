@@ -425,7 +425,13 @@ export function registeredSeat(/** @type {Record<string, string[][]> | null | un
 export async function glSeatNow(/** @type {string} */ userId) {
   const saved = await getIntegration(userId, 'greenlamp').catch(() => null);
   const seat = saved?.seat ?? null;
-  return Boolean(seat?.at && Date.now() - Date.parse(seat.at) < 10 * 60_000 && seat.seat);
+  // a fresh look decides; a look that could not read the seat (or a sync that failed) keeps the last seat 그린램프 gave,
+  // until it says the seat is gone (a seat is given at 입실 and taken back at 퇴실)
+  if (seat?.at && Date.now() - Date.parse(seat.at) < 10 * 60_000) return Boolean(seat.seat);
+  const last = await one(`SELECT seat, at FROM greenlamp_seats WHERE user_id=$1 ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
+  const out = await one(`SELECT left_at FROM cafe_visits WHERE user_id=$1 AND left_at IS NOT NULL ORDER BY left_at DESC LIMIT 1`, [userId]).catch(() => null);
+  if (!last?.seat || Date.now() - new Date(last.at).getTime() > 16 * 3600e3) return false;
+  return !(out?.left_at && new Date(out.left_at).getTime() > new Date(last.at).getTime());
 }
 
 export async function whereNow(/** @type {string} */ userId) {

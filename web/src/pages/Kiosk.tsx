@@ -253,12 +253,14 @@ export default function Kiosk() {
   // 나갈 일: a 학원, or a 밥 약속 (밥·식사·약속 in a plan's name)
   const academyNext = blocks.filter((b) => b.kind !== 'task' && (b.category === '학원' || ((b.kind === 'change' || b.kind === 'recurring') && /밥|식사|약속/.test(b.title))) && !b.cancelled && b.start != null && b.start - (nowMin % 1440) > 0 && b.start - (nowMin % 1440) <= 180).sort((a, b) => a.start! - b.start!)[0];
   const outingIsMeal = Boolean(academyNext && academyNext.category !== '학원');
-  const whereK = useQuery({ queryKey: ['kiosk-where'], queryFn: () => get<{ place: string; seat: string; home: string; zone?: string } | null>('/api/kiosk/where'), refetchInterval: 15_000, staleTime: 10_000 });
+  const whereK = useQuery({ queryKey: ['kiosk-where'], queryFn: () => get<{ place: string; seat: string; home: string; zone?: string; assigned?: boolean } | null>('/api/kiosk/where'), refetchInterval: 15_000, staleTime: 10_000 });
   // a seat given by 그린램프 is needed for anything: without it the screen stays dark and nothing is 착석
-  const glIn = import.meta.env.VITE_DEMO === '1' || Boolean(whereK.data?.seat && whereK.data.place !== 'out');
+  const glIn = import.meta.env.VITE_DEMO === '1' || Boolean(whereK.data?.assigned ?? whereK.data?.seat);
+  const meAtRef2 = useRef(0);
   const glInRef = useRef(glIn);
   glInRef.current = glIn;
-  useEffect(() => { if (!glIn && whereK.data) setAsleep(true); }, [glIn, whereK.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the seat taken back (퇴실): dark once nobody has been in front for a minute (never on a passing glitch while the face is there)
+  useEffect(() => { if (!glIn && whereK.data?.assigned === false && Date.now() - meAtRef2.current > 60_000) setAsleep(true); }, [glIn, whereK.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSeat = whereK.data?.home || '';
   // when to go out and when the way begins, from the server (the same as the notices): the latest break before the way
   const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>(`/api/kiosk/outings?date=${date}`), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
@@ -801,7 +803,7 @@ export default function Kiosk() {
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
             // sitting down: three clearly matching looks within six seconds, closer than anyone who only looks alike
-            const clear = Boolean(sc && sc.nearest <= 0.4 && sc.near5 <= 0.44);
+            const clear = Boolean(sc && sc.nearest <= 0.5 && sc.near5 <= 0.55);
             if (d && clear) {
               otherN = 0;
               // the first clear look at the student's own face turns the screen on (the seat waits for three)
@@ -884,6 +886,7 @@ export default function Kiosk() {
   // while sitting, the state is said again every half minute (the server keeps one record; a 퇴실 in between makes it new)
   const meAtRef = useRef(0);
   meAtRef.current = meAt;
+  meAtRef2.current = meAt;
   useEffect(() => {
     if (seat !== 'seated') return;
     const t = setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - meAtRef.current < 10_000) void post('/api/kiosk/seat', { state: 'seated' }).catch(() => undefined); }, 30_000);
