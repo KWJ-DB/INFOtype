@@ -78,16 +78,20 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
       if (nowMin === s && !tasks.some((t) => Math.abs(t.start - s) <= 1 && !t.completed)) {
         await once(`p${n}`, { title: `${no}교시 시작`, body: inside.length ? inside.map((t) => clean(t.title)).join(' · ') : `${hm(s)}–${hm(e)}` });
       }
-      // 쉬는 시간 at its end
-      if (nowMin === e) {
+      // 쉬는 시간 at its end: worked out a minute ahead and sent on the very second the 교시 ends (the minute's look can
+      // take a while to reach it); the look at the end itself is the fallback
+      if (nowMin === e - 1 || nowMin === e) {
+        const early = nowMin === e - 1;
         const next = times.slice(i + 1).map((x, j) => ({ n: n + 1 + j, s: mins(x[0]) })).find((x) => x.s >= e);
         const gap = next ? next.s - e : 0;
         const nextTask = tasks.find((t) => t.start >= e && !t.completed);
         const m = await studied();
-        await once(`b${n}`, {
+        const note = {
           title: next && gap <= 30 ? `쉬는 시간 ${gap}분` : `${no}교시 끝`,
           body: [nextTask ? `다음 ${hm(nextTask.start)} ${clean(nextTask.title)}` : '', `오늘 ${dur(m)} / ${dur(goal)}`].filter(Boolean).join(' · '),
-        });
+        };
+        if (early) { const wait = 60_000 - (Date.now() % 60_000); setTimeout(() => { void once(`b${n}`, note).catch(() => undefined); }, wait); }
+        else await once(`b${n}`, note);
       }
     }
   }

@@ -661,6 +661,16 @@ export default function Kiosk() {
     const here = seat === 'seated' || Boolean(sit.data || active.data);
     if (!here) return;
     brokeRef.current.add(key);
+    // told at once, the moment the 교시 ends; handing in what was open follows (it can take a moment on the network)
+    {
+      const mealB0 = next ? (day.data?.days[0]?.blocks ?? []).find((b) => b.kind === 'meal' && b.start != null && b.start >= ended.e && b.start < next.s) : undefined;
+      const meal0 = mealB0 ? mealB0.title : null;
+      setBreakNote({
+        at: Date.now(),
+        title: next ? (meal0 ? `${meal0} 시간 · 밥 먹으러 나가요` : `쉬는 시간 ${gap}분`) : `${ended.no ?? ended.n}교시 끝`,
+        text: next ? (meal0 ? `${hm(next.s)}까지 돌아와요` : `다음 ${next.no ?? next.n}교시 ${hm(next.s)}`) : '',
+      });
+    }
     void (async () => {
       let handed = false;
       if (sit.data) { await endSitting(false); handed = true; }
@@ -673,13 +683,7 @@ export default function Kiosk() {
         }
       }
       // 식사 시간 (a long break around noon or in the evening): go eat, be back by the next 교시
-      const mealB = next ? (day.data?.days[0]?.blocks ?? []).find((b) => b.kind === 'meal' && b.start != null && b.start >= ended.e && b.start < next.s) : undefined;
-      const meal = mealB ? mealB.title : null;
-      setBreakNote({
-        at: Date.now(),
-        title: next ? (meal ? `${meal} 시간 · 밥 먹으러 나가요` : `쉬는 시간 ${gap}분`) : `${ended.no ?? ended.n}교시 끝`,
-        text: [handed ? '공부 제출했어요' : '', next ? (meal ? `${hm(next.s)}까지 돌아와요` : `다음 ${next.no ?? next.n}교시 ${hm(next.s)}`) : ''].filter(Boolean).join(' · '),
-      });
+      if (handed) setBreakNote((b) => (b ? { ...b, text: ['공부 제출했어요', b.text].filter(Boolean).join(' · ') } : b));
     })();
   }, [nowMin, date, allP.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!breakNote) return; const t = window.setTimeout(() => setBreakNote(null), 12_000); return () => window.clearTimeout(t); }, [breakNote]);
@@ -842,7 +846,7 @@ export default function Kiosk() {
           if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
         } else if (sleepRef.current && Date.now() - last > 180_000 && Date.now() - me > 180_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
-        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 500 : studyingRef.current ? 800 : 1300);
+        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 700 : studyingRef.current ? 1200 : 1500);
       };
       void tick();
     })().catch(() => undefined);
