@@ -312,6 +312,10 @@ export default function Kiosk() {
   // a book's sitting (scanned with the front camera), the same as anywhere on the site
   const active = useQuery({ queryKey: ['material-active'], queryFn: () => get<Active | null>('/api/materials/active'), refetchInterval: 15_000, refetchIntervalInBackground: true });
   const [scanning, setScanning] = useState(false);
+  // 숙제 of the book being studied: from where to where, what is left, for which 학원 and when
+  type Hw = { id: string; material_id: string; material_page_from: number | null; material_page_to: number; due_date: string; academy: string | null; left: number; progress_unit: string | null };
+  const hwAll = useQuery({ queryKey: ['kiosk-hw-overview'], queryFn: () => get<Hw[]>('/api/materials/homework-overview'), enabled: Boolean(active.data), refetchInterval: 60_000, staleTime: 30_000 });
+  const bookHw = active.data ? (hwAll.data ?? []).find((h) => h.material_id === active.data!.material_id) ?? null : null;
   // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
   const [picking, setPicking] = useState(false);
   type KioskMaterial = Pick<Material, 'id' | 'title' | 'subject' | 'kind' | 'status' | 'time_limit_minutes' | 'created_at' | 'updated_at'>;
@@ -1057,7 +1061,13 @@ export default function Kiosk() {
         // what helps while studying, at a glance: the book's progress, how long this 교시 (or break) still runs, the day's study
         const chips: { k: string; v: string; p?: number }[] = [];
         const book = active.data;
-        if (book?.pages_total) chips.push({ k: book.progress_unit === 'round' ? '회차' : '진도', v: `${book.pages_done ?? 0}/${book.pages_total}${book.progress_unit === 'round' ? '회' : '쪽'}`, p: (book.pages_done ?? 0) / book.pages_total });
+        if (bookHw) {
+          const u = bookHw.progress_unit === 'round' ? '회' : '쪽';
+          const from = bookHw.material_page_from ?? bookHw.material_page_to;
+          const span = Math.max(1, bookHw.material_page_to - from + 1);
+          const dd = bookHw.due_date === date ? '오늘' : `${Number(bookHw.due_date.slice(5, 7))}/${Number(bookHw.due_date.slice(8, 10))}`;
+          chips.push({ k: `숙제${bookHw.academy ? ` · ${bookHw.academy}` : ''} ${dd}`, v: `${from === bookHw.material_page_to ? '' : `${from}–`}${bookHw.material_page_to}${u}${bookHw.left > 0 ? ` · ${bookHw.left}${u} 남음` : ' · 다 했어요'}`, p: (span - bookHw.left) / span });
+        } else if (book?.pages_total) chips.push({ k: book.progress_unit === 'round' ? '회차' : '진도', v: `${book.pages_done ?? 0}/${book.pages_total}${book.progress_unit === 'round' ? '회' : '쪽'}`, p: (book.pages_done ?? 0) / book.pages_total });
         const goal = Number((settings as { dailyStudyGoal?: number }).dailyStudyGoal ?? 0);
         const done = todayStudy.data?.todayMinutes ?? 0;
         if (goal > 0) chips.push({ k: '오늘 공부', v: `${minutesWord(done)} / ${minutesWord(goal)}` });
@@ -1182,6 +1192,7 @@ export default function Kiosk() {
               const set = (d: number) => setPageAsk(String(Math.max(0, Math.min(max, Number(pageAsk || 0) + d))));
               return <>
                 <p className="kio-pop__q">{round ? '몇 회차까지 했어요?' : '몇 쪽까지 했어요?'}</p>
+                {bookHw && <p className="kio-pop__why num">숙제 {(bookHw.material_page_from ?? bookHw.material_page_to) === bookHw.material_page_to ? '' : `${bookHw.material_page_from}–`}{bookHw.material_page_to}{u}{bookHw.academy ? ` · ${bookHw.academy}` : ''}</p>}
                 <div className="kio-page" role="group" aria-label={u}>
                   {steps.filter((d) => d < 0).map((d) => <button key={d} type="button" className="kio-step" onClick={() => set(d)} aria-label={`${-d}${u} 빼기`}>{d}</button>)}
                   <b className="kio-page__n num" aria-live="polite">{pageAsk || 0}<small>{u}</small>{active.data.pages_total ? <small> / {active.data.pages_total}</small> : null}</b>
