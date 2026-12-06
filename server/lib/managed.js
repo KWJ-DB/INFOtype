@@ -133,13 +133,13 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   // 착석 needs both: 그린램프 has the student in (a seat given) and the kiosk sees the face (or studying there).
   // Either one alone is not 착석.
   // the screen on = the kiosk seeing the face (a timer left running is not someone at the desk)
-  // a face not seen for a few minutes (head down over the book, a look away) is still the student at the desk
+  // a face not seen for a minute is still the student at the desk
   /** @type {number[][]} */
   const deskRaw = [];
   for (const r of faces) {
     const a = new Date(r.started_at).getTime(), b = new Date(r.last_at).getTime() + 60_000;
     const l = deskRaw[deskRaw.length - 1];
-    if (l && a - l[1] <= 5 * 60_000) l[1] = Math.max(l[1], b); else deskRaw.push([a, b]);
+    if (l && a - l[1] <= 60_000) l[1] = Math.max(l[1], b); else deskRaw.push([a, b]);
   }
   const { glSeatNow } = await import('./greenlamp.js');
   const glNow = await glSeatNow(userId).catch(() => false);
@@ -178,7 +178,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const merged = [];
     for (const x of out) {
       const l = merged[merged.length - 1];
-      if (l && (mm(x.to) - mm(x.from) <= 5 || l.what === x.what)) { l.to = x.to; continue; }
+      if (l && (mm(x.to) - mm(x.from) <= 1 || l.what === x.what)) { l.to = x.to; continue; }
       merged.push({ ...x });
     }
     return merged;
