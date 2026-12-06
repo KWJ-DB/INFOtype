@@ -121,7 +121,8 @@ export async function requireFreshPasskey(req, keychainOnly = false) {
   const at = req.session.freshAt ?? 0;
   // only the passkey counts (the camera face check is retired)
   // a device signed in by face (no passkey on it): a face check in the last 10 minutes counts, except for the keychain-only steps
-  const byFace = !keychainOnly && req.session.via === 'face';
+  // signed in by face: no step is held back (the face is that device's check, the keychain-only steps too)
+  const byFace = req.session.via === 'face';
   const ok = byFace || (at > 0 && Date.now() - at < FRESH_PASSKEY_MS && req.session.freshVia !== 'face');
   req.session.freshAt = 0;
   if (!ok) throw new HttpError(403, '저장하려면 키체인(패스키) 확인이 필요해요.', { code: keychainOnly ? 'KEYCHAIN_REQUIRED' : 'PASSKEY_REQUIRED' });
