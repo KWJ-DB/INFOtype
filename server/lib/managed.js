@@ -68,9 +68,9 @@ async function overlap(/** @type {string} */ userId, /** @type {'study_sessions'
 /** Other plans of the day that take a period away (학원, fixed plans …), from its blocks. */
 function awayBlocks(/** @type {any[]} */ blocks) {
   // 학원 and other plans, and the meal the schedule set (out to eat for that 교시)
-  // study time kept in the timetable (밀린 일 처리, 자습 …) is the 독서실 itself, not a plan away from it
+  // 딜레이 해결 (밀린 일 처리) is time at the 독서실, not a plan away from it
   return (blocks ?? []).filter((b) => (b.kind === 'recurring' || b.kind === 'change' || b.kind === 'meal') && !b.cancelled && b.category !== '휴강' && b.start != null && b.end != null
-    && !/밀린|자습|공부|숙제/.test(String(b.title || '')));
+    && !/밀린|딜레이/.test(String(b.title || '')));
 }
 
 /**
