@@ -243,7 +243,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // a check kept under an older timetable for what is now 자율 is not used
     // (one kept as 일정 is worked out again: being seated through it wins over the plan)
     const k = ticked.has(p.n) ? kept.find((x) => x.period === p.n && !(x.result === 'school' && x.reason)) : undefined;
-    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, moves: moves[p.n] ?? [], seat: k.result === 'done' ? seatAt(at(date, p.s), at(date, p.e)) : '', status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
+    if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, track: trackOf(at(date, p.s), Math.min(at(date, p.e), now)), moves: moves[p.n] ?? [], seat: k.result === 'done' ? seatAt(at(date, p.s), at(date, p.e)) || mySeat : '', status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
     const s = at(date, p.s), e = at(date, p.e);
     const half = (p.e - p.s) / 2;
     const past = now >= s;
