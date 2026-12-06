@@ -375,8 +375,16 @@ router.get('/kiosk/seat-log', async (req, res) => {
     currentSeat(req.session.userId),
   ]);
   const { whereNow } = await import('../lib/greenlamp.js');
-  res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current, where: await whereNow(req.session.userId).catch(() => null) } : log);
+  const where = req.query.v ? await whereNow(req.session.userId).catch(() => null) : null;
+  res.json(req.query.v ? { ver: seatVer(req.session.userId), log, current: loungeIfNotAtDesk(current, where), where } : log);
 });
+
+/** 'seated' held without a face while 그린램프 has the student in the lounge or 스퀘어: not at the desk. */
+export function loungeIfNotAtDesk(/** @type {any} */ current, /** @type {any} */ where) {
+  if (current?.kind !== 'seated' || !where) return current;
+  if (where.place === 'lounge' || where.place === 'square') return { ...current, kind: 'away', reason: where.place === 'square' ? '스퀘어' : '라운지' };
+  return current;
+}
 
 /** Today's seat log, for the parents' page. */
 export async function seatLog(/** @type {string} */ userId, /** @type {number} */ dayStart, /** @type {number} */ dayEnd) {

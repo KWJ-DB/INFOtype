@@ -4,7 +4,7 @@ import { isMeal, withMeals } from '../lib/meals';
 export type Move = { kind: 'in' | 'out' | 'outing' | 'back'; at: string; minutes?: number };
 export type PeriodRow = {
   n: number; no?: number; start: string; end: string; status: 'done' | 'missed' | 'pending' | 'school' | 'away' | 'upcoming' | 'now' | 'free';
-  present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string; duty?: boolean; seat?: string;
+  present?: number; moves?: Move[]; left?: string; came?: string; reason?: string; error?: string; duty?: boolean; seat?: string; lounge?: string;
 };
 const STAT: Record<PeriodRow['status'], string> = { done: '착석', missed: '부재 · 벌점', pending: '확인 중', school: '학교', away: '일정', upcoming: '예정', now: '지금', free: '부재' };
 
@@ -41,7 +41,7 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
       {shown.length > 0 && <ul className="tm-periods">
         {(all ? withMeals(shown) : shown).map((p) => {
           if (isMeal(p)) return <li key={`meal-${p.start}`} className="is-meal"><b>{p.meal}</b><span className="num">{p.start}<i className="tm-end">–{p.end}</i></span></li>;
-          const sat = p.seat ? `${p.seat} 착석` : '착석';
+          const sat = p.lounge ?? (p.seat ? `${p.seat} 착석` : '착석');
           const label = p.status === 'done' ? sat : p.status === 'free' ? (p.start > nowHm ? '예정' : (p.present ?? 0) > 0 ? sat : '부재') : p.status === 'missed' && p.left ? '중간 퇴실' : p.status === 'missed' && p.came ? '늦게 옴' : STAT[p.status];
           const reason = showReason && p.status === 'missed';
           return (

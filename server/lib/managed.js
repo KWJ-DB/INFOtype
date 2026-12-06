@@ -113,11 +113,14 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const seen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]),
     ...inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])].sort((a, b) => a[0] - b[0]);
   /** minutes inside s–e covered by any of them (overlaps counted once) */
-  const there = (/** @type {number} */ s, /** @type {number} */ e) => {
+  const thereIn = (/** @type {number[][]} */ list, /** @type {number} */ s, /** @type {number} */ e) => {
     let sum = 0, upTo = s;
-    for (const [a, b] of seen) { const x = Math.max(a, upTo), y = Math.min(b, e); if (y > x) { sum += y - x; upTo = y; } }
+    for (const [a, b] of list) { const x = Math.max(a, upTo), y = Math.min(b, e); if (y > x) { sum += y - x; upTo = y; } }
     return Math.round(sum / 60_000);
   };
+  const there = (/** @type {number} */ s, /** @type {number} */ e) => thereIn(seen, s, e);
+  // being at the desk is the kiosk seeing the face (or studying): 그린램프 alone cannot tell the desk from the lounge
+  const deskSeen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()])].sort((a, b) => a[0] - b[0]);
   const cover = (/** @type {any[]} */ rows, /** @type {string} */ a, /** @type {string} */ b, /** @type {number} */ s, /** @type {number} */ e) =>
     Math.round(rows.reduce((sum, r) => sum + Math.max(0, Math.min(new Date(r[b]).getTime(), e) - Math.max(new Date(r[a]).getTime(), s)), 0) / 60_000);
   // 독서실 in and out (그린램프 visits and the kiosk seeing the face), joined when the gap is under 5 minutes
@@ -191,7 +194,9 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const cafe = past ? cover(inRoom, 'entered_at', 'left_at', s, Math.min(e, now)) : 0;
     // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
     const present = past ? there(s, Math.min(e, now)) : 0;
-    const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, seat: present > 0 ? seatAt(s, Math.min(e, now)) : '', reason: '', note: '' };
+    const atDesk = past ? thereIn(deskSeen, s, Math.min(e, now)) : 0;
+    const gl = present > 0 ? seatAt(s, Math.min(e, now)) : '';
+    const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, seat: atDesk > 0 ? gl : '', lounge: present > 0 && atDesk === 0 ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.

@@ -18,7 +18,7 @@ import { notify, subscribe, unsubscribe, vapid } from '../lib/push.js';
 import { APPROVER_COOKIE, addApprover, codeMatches, decide, isApprover, makeMoveCode } from '../lib/plans.js';
 import { busyForRange } from './schedule.js';
 import { academicEvents } from './school.js';
-import { currentSeat, seatLog, seatedNow, startWatch, stopWatch, watchFrame } from './kiosk.js';
+import { currentSeat, loungeIfNotAtDesk, seatLog, seatedNow, startWatch, stopWatch, watchFrame } from './kiosk.js';
 import { managedDay, pendingReasons, setReason } from '../lib/managed.js';
 import { groupOf } from './calendar.js';
 import { MASTERED } from './vocab.js';
@@ -346,7 +346,8 @@ publicRoutes.get('/:token/seat', async (req, res) => {
     currentSeat(l.user_id),
   ]);
   const { whereNow } = await import('../lib/greenlamp.js');
-  res.json(req.query.v ? { ver: seatVer(l.user_id), log, current, where: await whereNow(l.user_id).catch(() => null) } : log);
+  const where = req.query.v ? await whereNow(l.user_id).catch(() => null) : null;
+  res.json(req.query.v ? { ver: seatVer(l.user_id), log, current: loungeIfNotAtDesk(current, where), where } : log);
 });
 /* the parent page as its own app on the phone (name, icon, and the link it opens) */
 publicRoutes.get('/:token/manifest.webmanifest', async (req, res) => {

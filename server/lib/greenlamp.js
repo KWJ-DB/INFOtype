@@ -427,8 +427,11 @@ export async function whereNow(/** @type {string} */ userId) {
   const fresh = seat?.at && Date.now() - Date.parse(seat.at) < 10 * 60_000;
   const { currentSeat } = await import('../routes/kiosk.js');
   const k = await currentSeat(userId).catch(() => null);
-  const atDesk = k?.kind === 'seated';
   const inside = Boolean(fresh && seat.seat);
+  // the desk is the kiosk seeing the face: 그린램프 having a seat (even the student's own) does not say it. A 'seated' the
+  // kiosk kept without a face for 10 minutes, while 그린램프 has the student inside, is the lounge (or 스퀘어), not the desk.
+  const face = await one(`SELECT 1 AS x FROM kiosk_seen WHERE user_id=$1 AND last_at > now() - interval '10 minutes' UNION ALL SELECT 1 FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL UNION ALL SELECT 1 FROM open_sittings WHERE user_id=$1 LIMIT 1`, [userId]).catch(() => null);
+  const atDesk = k?.kind === 'seated' && !(inside && (/^G/i.test(seat.seat) || !face));
   // the seat the kiosk is at: learnt from where 그린램프 has the student while the kiosk sees them
   // each student's own seat, from 그린램프 (the seat they are registered to); else learnt from where 그린램프 has them while
   // the kiosk sees them
