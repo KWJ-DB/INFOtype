@@ -765,3 +765,6 @@ html body .kio .kio-pop__card:has(.kio-chips) .kio-pop__why { width: min(640px, 
 .fm__label.is-small { font-size: 11px; }
 .fm__label.is-small:not(.is-to):not(.is-from) { display: none; }
 .fm__label { display: inline-flex; align-items: baseline; width: max-content; }
+
+/* 자리에 없을 때: the dark covers everything, chat and notices included */
+html body .kio-sleep { z-index: 5000; }

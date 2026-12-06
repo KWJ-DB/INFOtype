@@ -621,7 +621,7 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
       if (b.category === '학원' || b.location) return travelNow(String(b.location || b.title)) ?? buffer;
       return buffer;
     };
-    const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end], wayOf(b)));
+    const taken = blocks.filter((b) => !b.cancelled && b.start != null && !(b.kind === 'task' && b.completed)).map((b) => pad([b.start, b.end + (b.kind === 'lesson' ? 10 : 0)], wayOf(b))); // after school: 종례 and getting out first
     // Dinner: 30 minutes in the evening, at the first time from 17:30 that is clear of everything (with travel time).
     // Meals: 30 minutes each, at the first clear time in their window. Weekends get lunch too (school has its own).
     if (settings.autoDinner !== false) {
@@ -653,6 +653,15 @@ async function computeBusy(userId, from, to, opts = { external: true }) {
               const t = a.end;
               if (t < from0 - 60 || t + len > until + 60) continue;
               if (!raw.some((b) => t < b.end && t + len > b.start)) { at = t; break; }
+            }
+          }
+          // a timetable with no meal break (그린램프 개별 시간표): the first 교시 in the window that is not checked
+          if (at == null) {
+            const ticked = new Set((settings.managed.days?.[wd] ?? settings.managed.days?.[String(wd)] ?? []).map(Number));
+            const sorted = /** @type {[string, string][]} */ (settings.managed.times).map((t, i) => ({ i: i + 1, s: interval(t[0], t[1])[0] }));
+            for (const p of sorted) {
+              if (ticked.has(p.i) || p.s < from0 || p.s + len > until) continue;
+              if (!taken.some(([a, b]) => p.s < b && p.s + len > a)) { at = p.s; break; }
             }
           }
           if (at != null) {

@@ -2912,11 +2912,11 @@ test('그린램프: visits read from the looks, whether the total grows only on 
 test('관리형 시간표: tasks are placed only inside the ticked periods', async () => {
   const { intersect, managedFor } = await import('../server/routes/schedule.js');
   const { MANAGED_DEFAULT } = await import('../server/routes/me.js');
-  // Thursday: 5·6교시 and 12·13교시
-  const thu = managedFor(MANAGED_DEFAULT, 4);
-  assert.deepEqual(thu, [[840, 890], [900, 950], [1320, 1370], [1380, 1430]]);
-  assert.deepEqual(intersect([[800, 1000], [1300, 1440]], thu), thu);
-  assert.deepEqual(intersect([[860, 905]], thu), [[860, 890], [900, 905]]);
+  // Wednesday: 12–15교시 (20:00–23:50)
+  const wed = managedFor(MANAGED_DEFAULT, 3);
+  assert.deepEqual(wed, [[1200, 1250], [1260, 1310], [1320, 1370], [1380, 1430]]);
+  assert.deepEqual(intersect([[1100, 1440]], wed), wed);
+  assert.deepEqual(intersect([[1240, 1265]], wed), [[1240, 1250], [1260, 1265]]);
 });
 
 test('계획 변경: with the 학부모 link made, a small change happens and can be undone; a big one waits for the parents', async () => {

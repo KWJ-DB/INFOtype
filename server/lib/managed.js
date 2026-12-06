@@ -22,7 +22,8 @@ const at = (/** @type {string} */ date, /** @type {number} */ m) => new Date(`${
  * long break (an hour or more between two periods) before this one adds one.
  */
 export function periodNo(/** @type {[string, string][]} */ times, /** @type {number} */ n) {
-  let no = n;
+  // a short first slot before 09:00 is 0교시, so the count starts at 0
+  let no = times.length && minutesOf(times[0][1]) - minutesOf(times[0][0]) < 40 && minutesOf(times[0][0]) < 9 * 60 ? n - 1 : n;
   for (let i = 1; i < n && i < times.length; i++) if (minutesOf(times[i][0]) - minutesOf(times[i - 1][1]) >= 60) no++;
   return no;
 }

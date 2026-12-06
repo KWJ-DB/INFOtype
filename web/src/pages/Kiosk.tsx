@@ -497,7 +497,8 @@ export default function Kiosk() {
   // the camera is always on. The student's face wakes the screen (when not studying, a minute without it darkens it);
   // only the student's own face (kept in settings) counts for 자리 착석 / 자리 비움, 독서실 time and the 학원 question.
   const [, setStream] = useState<MediaStream | null>(null);
-  const [asleep, setAsleep] = useState(false);
+  // dark until the student is seen: the screen never lights up for an empty seat
+  const [asleep, setAsleep] = useState(() => import.meta.env.VITE_DEMO !== '1');
   // the screen back on: the clock and what is open are fresh at once
   useEffect(() => { if (!asleep) { setNow(new Date()); void qc.invalidateQueries({ queryKey: ['material-active'] }); void qc.invalidateQueries({ queryKey: ['kiosk-sitting'] }); } }, [asleep]); // eslint-disable-line react-hooks/exhaustive-deps
   // 졸음: asked to rest five minutes; resting keeps the seat and pauses the book's timer
@@ -749,7 +750,8 @@ export default function Kiosk() {
         const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; pitch = pitchOf(r.facialTransformationMatrixes?.[0] as { data?: ArrayLike<number> } | undefined); return r.faceLandmarks.length > 0; } catch { return false; } })();
         // 졸음 (lib/drowsy): while studying or in a 교시 at the seat, not while resting; asks again 10 minutes after 괜찮아요
         const mv = moving();
-        if (mv) movedAt = Date.now();
+        // moving at the desk counts only as the student still there (seen or moving within three minutes), never someone passing
+        if (mv && identityVerified && Date.now() - Math.max(me, movedAt) < 180_000) movedAt = Date.now();
         if ((studyingRef.current || periodRef.current) && identityVerified && !restRef.current && !vocabRef.current) {
           const at = Date.now();
           if (drowsy.update({ t: at, seen, eyes, jaw, pitch, moving: mv }) === 'sleepy' && at - askedSleepy > 10 * 60_000) { askedSleepy = at; setSleepy(true); }
@@ -802,7 +804,7 @@ export default function Kiosk() {
           else if (identityVerified && Date.now() - lastFaceAt < 120_000) last = Date.now();
           publishMeAt(me);
           if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && !studyingRef.current && !vocabRef.current && !restRef.current && !holdRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000) setAsleep(true);
+        } else if (sleepRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
         window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 650 : studyingRef.current ? 800 : 1300);
       };
@@ -1574,7 +1576,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {asleep && !scanning && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
+      {asleep && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
       {dialogKey === 'managed-reason' && showMiss && miss && !asleep && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.no ?? miss.n}교시 사유`}>
           <div className="kio-pop__card">

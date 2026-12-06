@@ -24,6 +24,8 @@ export function ManagedTimetable() {
   });
   const changed = JSON.stringify(m) !== JSON.stringify(settings.managed);
   const save = async (next: Managed) => { if (await run(() => patch('/api/settings', { managed: next }), '저장했어요.')) refresh(); };
+  // 0교시: a short first slot before 09:00
+  const zero = m.times.length > 0 && mins(m.times[0][1]) - mins(m.times[0][0]) < 40 && mins(m.times[0][0]) < 9 * 60 ? 1 : 0;
   const total = WD.reduce((a, wd) => a + (m.days[String(wd)]?.length ?? 0), 0);
   return (
     <section className="panel">
@@ -38,11 +40,11 @@ export function ManagedTimetable() {
             <tbody>
               {m.times.map(([s, e], i) => (
                 <tr key={i} className={i > 0 && mins(s) - mins(m.times[i - 1][1]) >= 30 ? 'mg-gap' : ''}>
-                  <th scope="row">{i + 1}</th>
+                  <th scope="row">{i + 1 - zero}</th>
                   <td className="mg-time">{s}<small>{e}</small></td>
                   {WD.map((wd) => (
                     <td key={wd}>
-                      <button type="button" className={`mg-cell${has(wd, i + 1) ? ' is-on' : ''}`} aria-pressed={has(wd, i + 1)} aria-label={`${WD_NAME[wd]} ${i + 1}교시`} onClick={() => flip(wd, i + 1)} />
+                      <button type="button" className={`mg-cell${has(wd, i + 1) ? ' is-on' : ''}`} aria-pressed={has(wd, i + 1)} aria-label={`${WD_NAME[wd]} ${i + 1 - zero}교시`} onClick={() => flip(wd, i + 1)} />
                     </td>
                   ))}
                 </tr>

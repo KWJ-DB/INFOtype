@@ -100,8 +100,9 @@ router.get('/supplies', async (req, res) => {
   const schoolEnd = Math.max(0, ...blocks.filter((/** @type {any} */ b) => b.kind === 'lesson' && b.end != null).map((/** @type {any} */ b) => Number(b.end)));
   const { entryRules } = await import('../lib/entry.js');
   const { travelNow } = await import('../lib/route.js');
-  // school → 독서실 by the map (15 until it is known)
-  const fromSchool = travelNow(String(settings.schoolName || '')) ?? 15;
+  // school → 독서실 by the map (15 until it is known), plus 10 for 종례 and getting out of school: after a full day it is
+  // past 15:00 before the 독서실 is reached
+  const fromSchool = (travelNow(String(settings.schoolName || '')) ?? 15) + 10;
   const rules = entryRules(settings);
   const times = rules.times;
   const canGoIn = (/** @type {number} */ from, /** @type {number} */ to) => { for (let t = from; t <= to; t += 1) if (rules.canEnter(t)) return true; return false; };
