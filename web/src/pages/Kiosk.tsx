@@ -1,7 +1,7 @@
 import { askFocus } from '../components/FocusAsk';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Armchair, ArrowUp, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
+import { Armchair, ArrowUp, Plus, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
 import { useNoise } from '../lib/noise';
 import { makeDrowsy, pitchOf } from '../lib/drowsy';
 import { CoverFan } from '../components/CoverFan';
@@ -318,7 +318,7 @@ export default function Kiosk() {
   const bookHw = active.data ? (hwAll.data ?? []).find((h) => h.material_id === active.data!.material_id) ?? null : null;
   // 책 없이 시작: the books listed to pick from (the ones being used first), 기타 last
   const [picking, setPicking] = useState(false);
-  type KioskMaterial = Pick<Material, 'id' | 'title' | 'subject' | 'kind' | 'status' | 'time_limit_minutes' | 'created_at' | 'updated_at'>;
+  type KioskMaterial = Pick<Material, 'id' | 'title' | 'subject' | 'kind' | 'status' | 'time_limit_minutes' | 'created_at' | 'updated_at'> & { cover_url?: string | null; pages_done?: number | null; pages_total?: number | null; progress_unit?: string | null };
   const books = useQuery({
     queryKey: ['kiosk-material-picker'], enabled: picking, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true, retry: 2,
     queryFn: () => get<KioskMaterial[]>('/api/materials/picker'),
@@ -511,6 +511,9 @@ export default function Kiosk() {
   // other screens open over the kiosk, and the last touch anywhere (portals too)
   const holdRef = useRef(false);
   const vocabRef = useRef(Boolean(vocabOpen));
+  // the last touch anywhere (the 단어 screen is drawn outside the kiosk's own element)
+  const touchedAt = useRef(Date.now());
+  useEffect(() => { const on = () => { touchedAt.current = Date.now(); }; window.addEventListener('pointerdown', on, true); window.addEventListener('keydown', on, true); return () => { window.removeEventListener('pointerdown', on, true); window.removeEventListener('keydown', on, true); }; }, []);
   vocabRef.current = Boolean(vocabOpen);
   const touchRef = useRef(Date.now());
   // 단어 학습은 화면을 계속 보고 생각하는 동안 터치가 없어도 착석 상태를 유지한다.
@@ -738,6 +741,8 @@ export default function Kiosk() {
           return;
         }
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
+        // 단어 학습 중: the student is at the iPad tapping answers, so seated, whatever the camera makes of the face
+        if (vocabRef.current && Date.now() - touchedAt.current < 120_000 && (identityVerified || Date.now() - me < 10 * 60_000)) { me = Date.now(); last = Date.now(); publishMeAt(me); }
         let eyes = -1, jaw = 0, pitch: number | null = null;
         const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; pitch = pitchOf(r.facialTransformationMatrixes?.[0] as { data?: ArrayLike<number> } | undefined); return r.faceLandmarks.length > 0; } catch { return false; } })();
         // 졸음 (lib/drowsy): while studying or in a 교시 at the seat, not while resting; asks again 10 minutes after 괜찮아요
@@ -1530,18 +1535,33 @@ export default function Kiosk() {
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="책 고르기">
           <div className="kio-pick__card">
             <h2>무엇을 공부해요?</h2>
-            <ul className="kio-pick__list">
-              {books.isLoading && !books.data && <li><span>자료함을 불러오고 있어요…</span></li>}
-              {books.isError && <li><button onClick={() => void books.refetch()}><b>자료함을 불러오지 못했어요</b><span>눌러서 다시 불러오기</span></button></li>}
-              {!books.isLoading && !books.isError && !(books.data?.length) && <li><span>등록된 책과 프린트가 없어요.</span></li>}
-              {(vocabBooks.data ?? []).map((v) => (
-                <li key={`v-${v.id}`} className="is-vocab"><button onClick={() => { setPicking(false); setVocabOpen(v.id); }}><b>단어 학습</b><span>{v.title}</span></button></li>
+            {books.isLoading && !books.data && <p className="kio-pop__q">자료함을 불러오고 있어요</p>}
+            {books.isError && <button className="kio-pop__btn is-quiet" onClick={() => void books.refetch()}>다시 불러오기</button>}
+            <div className="kio-books" role="list">
+              {(vocabBooks.data ?? []).map((v, i) => (
+                <button key={`v-${v.id}`} role="listitem" className="kio-book is-vocab" style={{ ['--i' as string]: i }} onClick={() => { setPicking(false); setVocabOpen(v.id); }}>
+                  <span className="kio-book__cover"><b>단어</b></span>
+                  <span className="kio-book__title">{v.title}</span>
+                  <span className="kio-book__sub">단어 학습</span>
+                </button>
               ))}
-              {(books.data ?? []).map((m) => (
-                <li key={m.id}><button onClick={() => void pickBook(m)}><b>{m.title}</b>{m.subject && <span>{m.subject}</span>}</button></li>
-              ))}
-              <li className="is-etc"><button onClick={() => setEtc('')}><b>기타</b></button></li>
-            </ul>
+              {(books.data ?? []).filter((m) => m.status !== 'done' && m.status !== 'filed').slice(0, 15).map((m, i) => {
+                const p = m.pages_total ? Math.min(1, (m.pages_done ?? 0) / m.pages_total) : null;
+                return (
+                  <button key={m.id} role="listitem" className="kio-book" style={{ ['--i' as string]: i + (vocabBooks.data?.length ?? 0) }} onClick={() => void pickBook(m)}>
+                    <span className="kio-book__cover">{m.cover_url ? <img src={m.cover_url} alt="" loading="lazy" /> : <b>{m.title}</b>}</span>
+                    <span className="kio-book__title">{m.title}</span>
+                    <span className="kio-book__sub num">{[m.subject, m.pages_total ? `${m.pages_done ?? 0}/${m.pages_total}${m.progress_unit === 'round' ? '회' : '쪽'}` : ''].filter(Boolean).join(' · ')}</span>
+                    {p != null && <i className="kio-book__bar" style={{ ['--p' as string]: p }} />}
+                  </button>
+                );
+              })}
+              <button role="listitem" className={`kio-book is-etc${etc != null ? ' is-on' : ''}`} onClick={() => setEtc('')}>
+                <span className="kio-book__cover"><Plus size={34} aria-hidden /></span>
+                <span className="kio-book__title">기타</span>
+                <span className="kio-book__sub">직접 쓰기</span>
+              </button>
+            </div>
             {etc != null && (
               <form className="kio-pop__why" onSubmit={(e) => { e.preventDefault(); if (etc.trim()) { setPicking(false); void startSitting(null, 0, etc.trim()); setEtc(null); } }}>
                 <input className="input" autoFocus value={etc} onChange={(e) => setEtc(e.target.value)} maxLength={60} placeholder="무엇을 공부해요" aria-label="무엇을 공부해요" />

@@ -165,7 +165,7 @@ router.get('/', async (req, res) => {
 /** Small, fresh catalogue response for the kiosk picker; do not load covers, notes, aliases or folder aggregates. */
 router.get('/picker', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json(await many(`SELECT id, title, subject, kind, status, time_limit_minutes, created_at, updated_at
+  res.json(await many(`SELECT id, title, subject, kind, status, time_limit_minutes, created_at, updated_at, cover_url, pages_done, pages_total, progress_unit
     FROM materials WHERE user_id=$1
     ORDER BY (status IN ('done','filed')) ASC, updated_at DESC, created_at DESC LIMIT 2000`, [req.session.userId]));
 });
