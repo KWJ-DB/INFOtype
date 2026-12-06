@@ -289,6 +289,7 @@ try { const s = (navigator as unknown as { audioSession?: { type: string } }).au
 // Safari lets sound play only after a tap: the first tap starts the sound (silently) so later warnings can play by themselves
 if (typeof document !== 'undefined') {
   const unlock = () => {
+    if (NO_SOUND) return;
     try { audio ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.resume(); } catch { /* none */ }
     try { if (audio) { const b = audio.createBuffer(1, 1, 22050), src = audio.createBufferSource(); src.buffer = b; src.connect(audio.destination); src.start(); } } catch { /* none */ }
   };

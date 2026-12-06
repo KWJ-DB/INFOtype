@@ -439,8 +439,13 @@ async function tickCoveredTasks(/** @type {string} */ userId, /** @type {string}
       const range = t.material_range || (from == null ? `${end}${u}` : `${from}–${end}${u}`);
       const baseTitle = String(t.title ?? '').replace(/\s*[·•-]?\s*(?:\d+\s*[–~-]\s*\d+|\d+)\s*(?:쪽|회)?$/, '').trim();
       const title = t.routine_id ? (baseTitle.includes(range) ? baseTitle : `${baseTitle} · ${range}`) : t.title;
-      const row = await one('UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1 AND NOT completed RETURNING id,title,description,material_page_to', [t.id, title]);
-      if (row) completed.push(row);
+      const row = await one('UPDATE tasks SET title=$2, completed=true, updated_at=now() WHERE id=$1 AND NOT completed RETURNING id,title,description,material_page_to,due_date,start_time,duration_minutes,all_day', [t.id, title]);
+      if (row) {
+        completed.push(row);
+        // a later day's homework already covered: its time on that day takes the work after it
+        const { fillFreedTime } = await import('../lib/pull.js');
+        await fillFreedTime(userId, row).catch(() => undefined);
+      }
     }
   }
   return completed;

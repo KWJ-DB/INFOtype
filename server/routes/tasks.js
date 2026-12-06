@@ -4,7 +4,7 @@ import { emit } from '../lib/live.js';
 import { buildSet, exec, many, one, tx, withAdvisoryLock } from '../db/pool.js';
 import { uuid } from '../lib/crypto.js';
 import { addDays, isValidDate, todayKST, weekdayOf } from '../lib/dates.js';
-import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { badRequest, notFound } from '../lib/errors.js';
 import { parse, z, zDate, zInt, zText, zTimeOrNull, zTitle, zUuidOrNull } from '../lib/validate.js';
 import { autoPlace } from '../lib/scheduler.js';
 import { ensureRoutineTasks, setRoutineBooks } from '../lib/routines.js';
@@ -250,11 +250,7 @@ router.patch('/:id', async (req, res) => {
   }
   await checkLinks(req.session.userId, { ...before, ...patch });
   if (patch.after_ids) { patch.after_ids = [...new Set(patch.after_ids)]; await checkOrder(req.session.userId, req.params.id, patch.after_ids); }
-  // homework in order: what comes first must be done before this one is
-  if (patch.completed && !before.completed) {
-    const wait = await many('SELECT title FROM tasks WHERE user_id=$1 AND id = ANY($2::uuid[]) AND NOT completed ORDER BY due_date, start_time NULLS LAST', [req.session.userId, patch.after_ids ?? before.after_ids ?? []]);
-    if (wait.length) throw conflict(`먼저 끝낼 일이 있어요: ${wait.map((w) => w.title).join(', ')}`);
-  }
+  // homework in order (먼저 할 숙제) only sets where things are placed: ticking one off is never refused for it
   // pages typed into a renamed book task ("쎈 31–50쪽") are what it covers now (a mistyped homework fixed by its title)
   let pagesFixed = false;
   if (typeof patch.title === 'string' && patch.title !== before.title && before.material_id
@@ -290,6 +286,8 @@ router.patch('/:id', async (req, res) => {
       AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.user_id=$1 AND t.material_id=$2 AND t.id<>$5 AND t.material_page_to IS NOT NULL AND (t.due_date > $6::date OR (t.due_date = $6::date AND t.created_at > $7)))`,
       [req.session.userId, row.material_id, row.material_page_to, row.title, row.id, row.due_date, row.created_at]).catch(() => undefined);
   }
+  // done before its day: that time on its day takes work from the days after (not when done early on the day itself)
+  if (patch.completed && !before.completed) { const { fillFreedTime } = await import('../lib/pull.js'); await fillFreedTime(req.session.userId, before).catch(() => undefined); }
   // done: how long it really took sets the next ones a little (반복 숙제)
   if (patch.completed && !before.completed) { const { learnPace } = await import('../lib/pace.js'); void learnPace(req.session.userId, row.id, 'done'); }
   // A finished task for a book ("쎈 수학 p.31–50") moves the book's page forward.

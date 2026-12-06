@@ -141,11 +141,15 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   const starts = stays.map((st) => st.a);
   /** @type {Map<number, number>} return time of each outing, by its start */
   const outings = new Map();
+  /** returns from a short step out: not written either */
+  const quiet = new Set();
   for (const b of ends) {
     const back = starts.find((a) => a > b - 60_000 && a - b <= 2 * 3600e3);
-    // back within 5 minutes is one stay (the count's own gap): nothing to show
-    if (back != null && back - b <= 5 * 60_000) continue;
+    // back within 15 minutes (화장실, or the count's own gap): one stay, nothing written
+    if (back != null && back - b <= 15 * 60_000) { outings.set(b, back); quiet.add(back); continue; }
     if (back == null) {
+      // just gone: wait the 15 minutes before writing it
+      if (now - b < 15 * 60_000) continue;
       if (b >= dayStart && b < dayEnd) (moves[slotOf(b)] ??= []).push({ kind: 'out', at: hmOf(b) });
       continue;
     }
@@ -154,6 +158,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   }
   const backs = new Set(outings.values());
   for (const st of stays) {
+    if (quiet.has(st.a)) continue;
     if (st.a >= dayStart && st.a < dayEnd) (moves[slotOf(st.a)] ??= []).push({ kind: backs.has(st.a) ? 'back' : 'in', at: hmOf(st.a) });
   }
   for (const k of Object.keys(moves)) moves[Number(k)].sort((x, y) => x.at.localeCompare(y.at));

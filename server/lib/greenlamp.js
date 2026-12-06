@@ -280,6 +280,7 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
     } catch (e) { logger.warn({ userId, err: /** @type {Error} */ (e).message }, 'greenlamp duty failed'); }
   }
   await noteSeat(userId, saved.seat ?? null, info.seat).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp seat failed'));
+  const outToldAt = await outNotice(userId, saved).catch(() => null);
   const yesterday = addDays(todayKST(), -1);
   const days = planDays(saved, info, yesterday);
   const today = todayKST();
@@ -293,7 +294,7 @@ export async function syncGreenlamp(/** @type {string} */ userId) {
   const looks = [...(saved.periodStart === info.periodStart && Array.isArray(saved.looks) ? saved.looks : []), { t: at, total: info.total }]
     .filter((x) => Date.now() - Date.parse(x.t) < 36 * 3600e3).slice(-2400);
   await noteVisit(userId, looks).catch((e) => logger.warn({ userId, err: e.message }, 'greenlamp visit failed'));
-  await saveIntegration(userId, 'greenlamp', { ...saved, ...(info.seat ? { seat: { ...info.seat, at } } : {}), ...(info.lists ? { lists: info.lists, listsAt: at } : {}), total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: at, looks, error: null });
+  await saveIntegration(userId, 'greenlamp', { ...saved, ...(info.seat ? { seat: { ...info.seat, at } } : {}), ...(info.lists ? { lists: info.lists, listsAt: at } : {}), total: info.total, yesterday: info.yesterday, lastDay: yesterday, periodStart: info.periodStart, base: now.base, syncedAt: at, looks, error: null, ...(outToldAt ? { outToldAt } : {}) });
   return { ...info, days: days.length };
 }
 
@@ -351,9 +352,20 @@ async function noteVisit(/** @type {string} */ userId, /** @type {{ t: string, t
   // the same visit is kept once
   if (await one(`SELECT 1 FROM cafe_visits WHERE user_id=$1 AND abs(EXTRACT(EPOCH FROM (left_at - $2::timestamptz))) < 600 AND minutes=$3`, [userId, v.left, v.minutes])) return;
   await exec('INSERT INTO cafe_visits(id, user_id, date, entered_at, left_at, minutes, error_minutes) VALUES($1,$2,$3,$4,$5,$6,$7)', [uuid(), userId, day, v.entered, v.left, v.minutes, v.error]);
+  // the parents hear of going out only once it is past 15 minutes (outNotice): a step out to the 화장실 is not told
+}
+
+/** The seat gone 15 minutes or more and not told yet: the parents hear of it now (once per going out). */
+async function outNotice(/** @type {string} */ userId, /** @type {any} */ saved) {
+  const gone = await one(`SELECT at FROM greenlamp_seats WHERE user_id=$1 ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
+  const last = await one(`SELECT room, seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
+  const cur = await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null);
+  if (!gone || cur?.seat) return null;
+  const at = new Date(gone.at).getTime();
+  if (Date.now() - at < 15 * 60_000 || saved?.outToldAt === new Date(at).toISOString()) return null;
   const { notify } = await import('./push.js');
-  const h = Math.floor(v.minutes / 60), m = v.minutes % 60;
-  await notify(userId, 'parents', { title: `독서실 나감 ${hmKST(v.left)}`, body: `${hmKST(v.entered)} 입실 · ${h ? `${h}시간 ` : ''}${m}분 있었어요.`, tag: 'cafe-out' });
+  await notify(userId, 'parents', { title: '독서실 나감', body: `${hmKST(new Date(at))} · ${[last?.room, last?.seat].filter(Boolean).join(' ')}`, tag: 'cafe-out' });
+  return new Date(at).toISOString();
 }
 
 /**
@@ -368,9 +380,13 @@ async function noteSeat(/** @type {string} */ userId, /** @type {any} */ before,
   const { seatChanged } = await import('./seatBus.js');
   seatChanged(userId);
   const { notify } = await import('./push.js');
-  if (!was && now.seat) await notify(userId, 'parents', { title: '독서실 입실', body: `${hmKST(new Date())} · ${[now.room, now.seat].filter(Boolean).join(' ')}`, tag: 'cafe-in' });
-  // going out: told the minute the seat goes (the visit's length follows under the same notice once it is counted)
-  else if (was && !now.seat) await notify(userId, 'parents', { title: '독서실 나감', body: `${hmKST(new Date())} · ${[before?.room, was].filter(Boolean).join(' ')}`, tag: 'cafe-out' });
+  // coming in: told, unless it is back from a step out of under 15 minutes (화장실); going out is told by outNotice
+  // once it has lasted 15 minutes
+  if (!was && now.seat) {
+    const gone = await one(`SELECT at FROM greenlamp_seats WHERE user_id=$1 AND seat = '' ORDER BY at DESC LIMIT 1 OFFSET 0`, [userId]).catch(() => null);
+    const short = Boolean(gone) && Date.now() - new Date(gone?.at).getTime() < 15 * 60_000;
+    if (!short) await notify(userId, 'parents', { title: '독서실 입실', body: `${hmKST(new Date())} · ${[now.room, now.seat].filter(Boolean).join(' ')}`, tag: 'cafe-in' });
+  }
   else if (was && now.seat) await notify(userId, 'parents', { title: '좌석 이동', body: `${hmKST(new Date())} · ${[now.room, now.seat].filter(Boolean).join(' ')}`, tag: 'cafe-move' });
 }
 

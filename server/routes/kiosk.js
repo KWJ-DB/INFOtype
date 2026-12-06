@@ -123,7 +123,8 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
       await exec(`UPDATE kiosk_seat SET reason='그린램프 퇴실', detail='그린램프 퇴실' WHERE id=$1 AND user_id=$2 AND kind='away'`, [last.id, userId]);
       await exec(`DELETE FROM kiosk_seat WHERE id=$1 AND user_id=$2 AND kind='seated'`, [id, userId]);
       seatChanged(userId);
-      await notify(userId, 'parents', { title: '독서실 퇴실', body: `${hm(at)} · 그린램프 퇴실`, tag: `seat-green-exit-${id}` }).catch(() => undefined);
+      // a step out of under 15 minutes (화장실) is not told
+      if ((awayMs ?? 0) >= 15 * 60_000) await notify(userId, 'parents', { title: '독서실 퇴실', body: `${hm(at)} · 그린램프 퇴실`, tag: `seat-green-exit-${id}` }).catch(() => undefined);
       return { ok: true, away, awayId: null, newEntry: true, greenLampExit: true, kind: 'left' };
     }
   }

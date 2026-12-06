@@ -56,6 +56,8 @@ const shortMeaning = (t: string) => { const p = plainMeaning(t).split(/,\s*/); r
 function say(text: string) {
   try {
     if (!('speechSynthesis' in window)) return;
+    // the kiosk makes no sound (music plays on the iPad)
+    if ((window as unknown as { __silent?: boolean }).__silent || /^\/(kiosk|k\/)/.test(location.pathname)) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-US'; u.rate = 0.92;

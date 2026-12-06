@@ -27,6 +27,11 @@ const VocabRun = lazy(() => import('./Vocab').then((m) => ({ default: m.VocabRun
 
 type MP = { n: number; no?: number; start: string; end: string; s: number; e: number; status: string };
 const NO_SOUND = true;
+// the kiosk makes no sound at all and never takes the iPad's audio: the student's music keeps playing
+if (typeof window !== 'undefined') {
+  (window as unknown as { __silent?: boolean }).__silent = true;
+  try { const a = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (a) a.type = 'ambient'; } catch { /* older Safari */ }
+}
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const SHOWN = new Set<Block['kind']>(['task', 'lesson', 'recurring', 'change', 'session']);
@@ -147,8 +152,9 @@ export default function Kiosk() {
     // Safari does not always keep the wake lock (the home-screen app, older iPadOS): a tiny silent video playing on
     // a loop keeps the iPad from dimming too. It starts on a touch (Safari plays only then) and again when it stops.
     const keep = document.createElement('video');
-    // with a sound track (kept far below hearing): iPadOS keeps the screen bright while media with sound plays
-    keep.src = '/keep-awake-sound.mp4'; keep.muted = false; keep.volume = 0.05; keep.loop = true; keep.playsInline = true;
+    // muted, with no sound track: the student listens to music on the iPad, and a playing sound would stop it
+    keep.src = '/keep-awake.mp4'; keep.muted = true; keep.loop = true; keep.playsInline = true;
+    keep.setAttribute('muted', '');
     keep.setAttribute('playsinline', '');
     Object.assign(keep.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0.01', pointerEvents: 'none', left: '0', top: '0' });
     document.body.appendChild(keep);
@@ -332,7 +338,8 @@ export default function Kiosk() {
   }
   // how much was studied today, always in sight
   const weather = useQuery({ queryKey: ['kiosk-weather'], queryFn: () => get<{ temp: number; code: number; rain: number; sky?: string; pm10?: string | null; pm25?: string | null } | null>('/api/kiosk/weather'), refetchInterval: 15 * 60_000, staleTime: 10 * 60_000 });
-  const noise = useNoise(paired);
+  // no microphone: listening would stop the student's music on the iPad
+  const noise = useNoise(false);
   const todayStudy = useQuery({ queryKey: ['study-stats-kiosk', date], queryFn: () => get<{ todayMinutes: number; weekMinutes: number }>('/api/study/stats?days=7'), refetchInterval: 60_000, staleTime: 30_000 });
   // OMR 채점 for a book with an answer key (the sheet photographed with the back camera)
   const [omrOpen, setOmrOpen] = useState(false);
@@ -974,7 +981,8 @@ export default function Kiosk() {
 
   function arm() {
     if (armed) return;
-    try { audio.current = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); void audio.current.resume(); } catch { audio.current = null; }
+    // no sound at all on the kiosk (the student's music plays on the iPad): nothing to unlock
+    (window as unknown as { __silent?: boolean }).__silent = true;
     setArmed(true);
   }
   function toggleFull() {

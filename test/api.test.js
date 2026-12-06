@@ -2839,9 +2839,9 @@ test('관리형: homework in order, each planned time checked (X kept), the day\
   const A = (await c.post('/api/tasks', { title: '단어 외우기', due_date: today })).data;
   const B = (await c.post('/api/tasks', { title: '단어 시험', due_date: today, after_ids: [A.id] })).data;
   assert.deepEqual(B.after_ids, [A.id]);
-  const blocked = await c.patch(`/api/tasks/${B.id}`, { completed: true });
-  assert.equal(blocked.status, 409);
-  assert.match(blocked.data.error ?? blocked.data.message ?? JSON.stringify(blocked.data), /단어 외우기/);
+  // the order sets placement only: ticking B off first is not refused
+  assert.equal((await c.patch(`/api/tasks/${B.id}`, { completed: true })).status, 200);
+  await c.patch(`/api/tasks/${B.id}`, { completed: false });
   assert.equal((await c.patch(`/api/tasks/${A.id}`, { after_ids: [B.id] })).status, 400, 'no loop');
   // a planned time that passed with nothing done gets an X; one done gets a tick
   await pool.query(`UPDATE tasks SET start_time='10:00', duration_minutes=30 WHERE id=$1`, [A.id]);
@@ -3429,4 +3429,32 @@ test('할일 제목의 쪽을 바꾸면 범위와 다음 숙제 시작이 따라
   assert.equal(r.data.material_page_to, 35);
   const s = await pool.query('SELECT page_to FROM homework_series WHERE user_id=$1 AND material_id=$2', [userId, book.id]);
   assert.equal(s.rows[0].page_to, 35);
+});
+
+test('미리 한 일: done a day ahead, its time on that day takes later work; done early on its own day, nothing moves', async () => {
+  const c = new Client(base);
+  await c.login();
+  const d1 = addDays(todayKST(), 1), d2 = addDays(todayKST(), 2), today = todayKST();
+  const mk = async (title, due_date, start_time, duration_minutes) => (await c.post('/api/tasks', { title, due_date, start_time, duration_minutes, fixed: false })).data;
+  const a = await mk('미리 A', d1, '10:00', 60);
+  const b = await mk('미리 B', d2, '14:00', 40);
+  const cc = await mk('미리 C', d2, '15:00', 30);
+  const t = await mk('오늘 T', today, '23:00', 30);
+  const u = await mk('오늘 U', today, '23:40', 15);
+  // A done today, a day before its own: B comes into its time, C (too long for what is left) stays
+  assert.equal((await c.patch(`/api/tasks/${a.id}`, { completed: true })).status, 200);
+  const get = async (id) => (await pool.query('SELECT due_date::text AS d, start_time AS s FROM tasks WHERE id=$1', [id])).rows[0];
+  assert.deepEqual(await get(b.id), { d: d1, s: '10:00' });
+  assert.deepEqual(await get(cc.id), { d: d2, s: '15:00' });
+  // T done early today: U stays where it is
+  await c.patch(`/api/tasks/${t.id}`, { completed: true });
+  assert.deepEqual(await get(u.id), { d: today, s: '23:40' });
+});
+
+test('먼저 할 숙제: ticking off a homework whose earlier one is still open is not refused', async () => {
+  const c = new Client(base);
+  await c.login();
+  const first = (await c.post('/api/tasks', { title: '선행 숙제', due_date: addDays(todayKST(), 3), duration_minutes: 30 })).data;
+  const next = (await c.post('/api/tasks', { title: '다음 숙제', due_date: addDays(todayKST(), 3), duration_minutes: 30, after_ids: [first.id] })).data;
+  assert.equal((await c.patch(`/api/tasks/${next.id}`, { completed: true })).status, 200);
 });
