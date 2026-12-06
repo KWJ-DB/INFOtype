@@ -796,7 +796,7 @@ export default function Kiosk() {
         // for up to three minutes since the face was last seen (an empty chair is never kept longer by light or a corridor)
         const headDown = !seen && identityVerified && lastFaceAt > 0 && Date.now() - lastFaceAt < 3 * 60_000 && Date.now() - movedAt < 20_000 && Date.now() - notMe > 120_000;
         if (headDown) { me = Date.now(); last = Date.now(); publishMeAt(me); }
-        if (!seen && !headDown && lastFaceAt && Date.now() - lastFaceAt > 45_000) {
+        if (!seen && !headDown && lastFaceAt && Date.now() - lastFaceAt > 120_000) {
           identityVerified = false;
           matchAt = 0; matchN = 0; otherN = 0;
          
@@ -810,7 +810,7 @@ export default function Kiosk() {
           } else if (!kept.length) {
             // No enrolled face means the kiosk cannot safely establish who arrived.
             identityVerified = false; me = 0; matchAt = 0; matchN = 0; otherN = 0;
-          } else if (Date.now() - lastId > 350) {
+          } else if (Date.now() - lastId > 600) {
             lastId = Date.now();
             const d = await describeFace(video).catch(() => null);
             const sc = d ? faceScore(d, kept) : null;
@@ -840,9 +840,9 @@ export default function Kiosk() {
           else if (identityVerified && Date.now() - lastFaceAt < 120_000) last = Date.now();
           publishMeAt(me);
           if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
-        } else if (sleepRef.current && Date.now() - last > 60_000 && Date.now() - me > 60_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
+        } else if (sleepRef.current && Date.now() - last > 180_000 && Date.now() - me > 180_000 && Date.now() - movedAt > 60_000 && Date.now() - touchedAt.current > 60_000) setAsleep(true); // not at the seat: dark, whatever is open
         // dark, or the student not known to be here yet: looked at often so sitting down turns it on at once
-        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 300 : studyingRef.current ? 800 : 1300);
+        window.setTimeout(() => void tick(), Date.now() - me > 5000 ? 500 : studyingRef.current ? 800 : 1300);
       };
       void tick();
     })().catch(() => undefined);
@@ -882,7 +882,7 @@ export default function Kiosk() {
     const gap = Date.now() - meAt;
     // A brief face-detection gap is tolerated, but desk/ambient motion cannot extend seated status.
     // The 15-minute return rule is handled separately when they come back.
-    const away = (!meAt || gap > 45_000) && Date.now() > graceUntil.current;
+    const away = (!meAt || gap > 90_000) && Date.now() > graceUntil.current;
     const next = meAt && gap < 10_000 && glIn ? 'seated' : away || (seat === 'seated' && !glIn) ? 'away' : seat;
     if (!next || next === seat) return;
     // 자리비움도 첫 감지부터 서버에 기록한다. 저장 실패 시 seat=null로 돌아와 다음 tick에서 재시도한다.
