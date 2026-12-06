@@ -239,7 +239,8 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
   for (const [i, [st, en]] of /** @type {[string, string][]} */ (m.times).entries()) {
     const p = { n: i + 1, no: periodNo(m.times, i + 1), start: st, end: en, s: minutesOf(st), e: minutesOf(en), duty: ticked.has(i + 1) };
     // a check kept under an older timetable for what is now 자율 is not used
-    const k = ticked.has(p.n) ? kept.find((x) => x.period === p.n) : undefined;
+    // (one kept as 일정 is worked out again: being seated through it wins over the plan)
+    const k = ticked.has(p.n) ? kept.find((x) => x.period === p.n && !(x.result === 'school' && x.reason)) : undefined;
     if (k) { const away = k.result === 'school' && k.reason; out.push({ ...p, moves: moves[p.n] ?? [], seat: k.result === 'done' ? seatAt(at(date, p.s), at(date, p.e)) : '', status: away ? 'away' : k.result, studied: k.studied, cafe: k.cafe, present: Math.max(k.cafe, k.studied), reason: away ? '' : k.reason, note: away ? k.reason : k.result === 'school' ? '학교' : '' }); continue; }
     const s = at(date, p.s), e = at(date, p.e);
     const half = (p.e - p.s) / 2;
@@ -276,6 +277,8 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const in1 = quietIn ? undefined : inAny;
     const broke = { ...(out1 ? { left: hmOf(out1) } : {}), ...(in1 ? { came: hmOf(in1) } : {}) };
     if (!ticked.has(p.n)) { out.push({ ...base, status: 'free' }); continue; }
+    // seated through it (그린램프 seat and the kiosk face): 착석, whatever plan the schedule had for that time
+    if (full && (now >= e || now - s > 10 * 60_000)) { out.push({ ...base, status: now >= e ? 'done' : 'now' }); continue; }
     if (school && Math.min(p.e, school[1]) - Math.max(p.s, school[0]) >= half) { out.push({ ...base, status: 'school', note: '학교' }); continue; }
     const other = away.find((b) => Math.min(p.e, b.end) - Math.max(p.s, b.start) >= half);
     if (other) { out.push({ ...base, status: 'away', note: String(other.title || other.category || '') }); continue; }
