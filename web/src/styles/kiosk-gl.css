@@ -663,3 +663,67 @@ html body .kio-next li:first-child { border-top: 0 !important; }
 html body .kio-next li span { color: #8b938d; }
 html body .kio-next li b { color: #c9cfca; font-weight: 600; }
 html body .focus-bar { height: 3px !important; background: rgba(244, 247, 242, .08) !important; max-width: 360px; }
+
+/* ======================================================================
+   키오스크 디자인 규칙 (last, wins over everything above)
+   - Buttons: two kinds only. Primary = green fill, white text. Secondary = dark fill, light text.
+     Same height (64), radius (16), type (21/700), no depth edge, no glow. Icon buttons are 52 circles.
+   - A row of buttons is centred, 12 apart, each the same width.
+   - Choice chips (reasons, 회차): 56 high, radius 14, 19/600; the picked one is green.
+   - Type: popup title 40, question 23, list row 21, small label 16 (nothing smaller than 15).
+   - Everything centred on the screen's middle line; cards keep equal side padding.
+   ====================================================================== */
+html body .focus-mode.kio { --k-g: #00aa73; --k-g2: #59c6a2; --k-s: #1a1f1c; --k-s2: #232925; --k-t: #f4f7f2; --k-t2: #c9cfca; --k-t3: #8b938d; --k-line: rgba(244, 247, 242, .09); }
+html body .kio .kio-pop__btn, html body .kio .focus-done, html body .kio .kio-done, html body .kio .kio-pick__card .kio-pop__btn {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  height: 64px; min-width: 176px; padding: 0 28px; border-radius: 16px;
+  background: var(--k-g); color: #fff; font-family: inherit; font-size: 21px; font-weight: 700; line-height: 1; letter-spacing: -.01em;
+  box-shadow: none !important; transform: none; cursor: pointer; transition: background .15s, transform .12s, opacity .15s; text-align: center; white-space: nowrap;
+}
+html body .kio .kio-pop__btn svg, html body .kio .focus-done svg { width: 22px; height: 22px; }
+html body .kio .kio-pop__btn.is-quiet, html body .kio .focus-done:not(.is-primary), html body .kio .kio-done:not(.is-primary) { background: var(--k-s); color: var(--k-t); }
+html body .kio .kio-pop__btn.is-quiet.is-on { background: var(--k-g); color: #fff; }
+html body .kio .kio-pop__btn:active, html body .kio .focus-done:active { transform: scale(.97); }
+html body .kio .kio-pop__btn:disabled, html body .kio .focus-done:disabled { opacity: .4; cursor: default; }
+html body .kio .kio-pop__btn::before, html body .kio .kio-pop__btn::after, html body .kio .focus-done::before, html body .kio .focus-done::after { display: none !important; }
+html body .kio .kio-pop__go, html body .kio .kio-actions { display: flex !important; flex-wrap: wrap; justify-content: center !important; align-items: center; gap: 12px !important; width: 100%; }
+html body .kio .kio-pop__go > *, html body .kio .kio-actions > button { flex: 1 1 0; max-width: 260px; }
+html body .kio .kio-actions .kio-after { display: flex; gap: 12px; justify-content: center; }
+/* icon buttons */
+html body .kio .kio-icon { width: 52px !important; height: 52px !important; border-radius: 50% !important; background: var(--k-s) !important; color: var(--k-t2) !important; border: 0 !important; box-shadow: none !important; display: grid; place-items: center; }
+html body .kio .kio-icon svg { width: 22px; height: 22px; }
+/* choice chips */
+html body .kio .kio-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+html body .kio .kio-chip, html body .kio .kio-round, html body .kio .kio-step {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  height: 56px; min-width: 96px; padding: 0 20px; border-radius: 14px; background: var(--k-s); color: var(--k-t2);
+  font-family: inherit; font-size: 19px; font-weight: 600; line-height: 1.15; text-align: center; cursor: pointer; transition: background .15s, color .15s;
+}
+html body .kio .kio-round { min-width: 56px; padding: 0; }
+html body .kio .kio-step { min-width: 76px; }
+html body .kio .kio-chip.is-on, html body .kio .kio-round.is-cur { background: var(--k-g); color: #fff; }
+html body .kio .kio-round.is-on:not(.is-cur) { background: var(--k-s2); color: var(--k-t); }
+/* type */
+html body .kio .kio-pop__card, html body .kio .kio-pick__card { text-align: center; padding-left: 40px !important; padding-right: 40px !important; }
+html body .kio .kio-pop__card h2, html body .kio .kio-pick__card h2 { font-size: 40px !important; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: var(--k-t); margin: 0; }
+html body .kio .kio-pop__q { font-size: 23px !important; line-height: 1.45; color: var(--k-t2); margin: 0; }
+html body .kio .kio-pop__time { font-size: 17px !important; font-weight: 700; color: var(--k-g2) !important; background: none !important; border: 0 !important; padding: 0 !important; height: auto !important; width: auto !important; }
+html body .kio .kio-pop__why { font-size: 17px; color: var(--k-t3); }
+html body .kio .kio-pick__list li { font-size: 21px; }
+html body .kio .kio-pick__list li small, html body .kio .kio-pick__list li .kio-pick__sub { font-size: 16px; }
+html body .kio .kio-next li { font-size: 21px; }
+html body .kio .kio-next li span, html body .kio .kio-next li small { font-size: 18px; }
+html body .kio .focus-hw { font-size: 20px !important; }
+html body .kio .focus-title.kio-title { font-size: 32px !important; font-weight: 700; letter-spacing: -.01em; }
+html body .kio .gl-info__chip span { font-size: 17px; }
+html body .kio .gl-info__chip b { font-size: 25px; }
+html body .kio .gl-status__item b { font-size: 18px; }
+html body .kio .gl-status__item em { font-size: 15px; }
+html body .kio .gl-break b { font-size: 34px; }
+html body .kio .gl-break span { font-size: 18px; }
+
+/* the chat button stays above any popup, and the chat above everything */
+html body .kio .kio-tools { z-index: 1000; }
+html body .kio-chat { z-index: 1100 !important; }
+/* choice chips wrap onto more rows instead of running off the side */
+html body .kio .kio-chips { flex-wrap: wrap !important; overflow: visible !important; max-width: 760px; margin-left: auto; margin-right: auto; }
