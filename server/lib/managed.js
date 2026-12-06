@@ -91,13 +91,27 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     many('SELECT started_at, ended_at FROM study_sessions WHERE user_id=$1 AND ended_at > $2 AND started_at < $3', [userId, new Date(dayStart), new Date(dayEnd)]),
     many('SELECT entered_at, left_at FROM cafe_visits WHERE user_id=$1 AND left_at > $2 AND entered_at < $3', [userId, new Date(dayStart), new Date(dayEnd)]),
   ]);
+  // 입실 outside an 입실 time (not in the break before a 교시, nor the allowed 10:00-10:20 / 16:00-16:20): the seat the count
+  // shows may be the lounge, so being in the 열람실 is the kiosk seeing the face. Such a visit counts as being there only from
+  // the first face inside it; none seen, none counted. (The 입실/퇴실 themselves are still read from the count.)
+  const faces = await many('SELECT started_at, last_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3 ORDER BY started_at', [userId, new Date(dayEnd), new Date(dayStart)]).catch(() => []);
+  const starts0 = /** @type {[string, string][]} */ (m.times).map(([st]) => at(date, minutesOf(st)));
+  const hm0 = (/** @type {number} */ t) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t));
+  const onTime = (/** @type {number} */ t) => starts0.some((a) => t >= a - 20 * 60_000 && t <= a + 3 * 60_000) || (hm0(t) >= '10:00' && hm0(t) <= '10:20') || (hm0(t) >= '16:00' && hm0(t) <= '16:20');
+  const inRoom = visits.flatMap((v) => {
+    const a = new Date(v.entered_at).getTime(), b = new Date(v.left_at).getTime();
+    // coming back from a step out (within 2 hours) keeps the same seat
+    if (onTime(a) || visits.some((w) => { const l = new Date(w.left_at).getTime(); return l <= a + 60_000 && a - l <= 2 * 3600e3 && l > new Date(w.entered_at).getTime(); } )) return [v];
+    const f = faces.find((x) => new Date(x.last_at).getTime() + 60_000 > a && new Date(x.started_at).getTime() < b);
+    return f ? [{ ...v, entered_at: new Date(Math.max(a, new Date(f.started_at).getTime())) }] : [];
+  });
   // studying (a sitting, the kiosk, a scan) counts as being there too: the 그린램프 count can be late or missing.
   // A kiosk sitting still open runs up to now (also one of an active book sitting); a face seen by the kiosk iPad (it stays at 독서실).
   const open = await many(`SELECT started_at, now() AS ended_at FROM open_sittings WHERE user_id=$1 AND started_at < $2
     UNION ALL SELECT started_at, now() AS ended_at FROM material_sessions WHERE user_id=$1 AND ended_at IS NULL AND started_at < $2
     UNION ALL SELECT started_at, last_at + interval '1 minute' AS ended_at FROM kiosk_seen WHERE user_id=$1 AND started_at < $2 AND last_at > $3`, [userId, new Date(dayEnd), new Date(dayStart)]).catch((e) => { logger.warn({ userId, err: e.message }, 'managed: open sittings failed'); return []; });
   const seen = [...sessions.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]), ...open.map((r) => [new Date(r.started_at).getTime(), new Date(r.ended_at).getTime()]),
-    ...visits.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])].sort((a, b) => a[0] - b[0]);
+    ...inRoom.map((r) => [new Date(r.entered_at).getTime(), new Date(r.left_at).getTime()])].sort((a, b) => a[0] - b[0]);
   /** minutes inside s–e covered by any of them (overlaps counted once) */
   const there = (/** @type {number} */ s, /** @type {number} */ e) => {
     let sum = 0, upTo = s;
@@ -174,7 +188,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const half = (p.e - p.s) / 2;
     const past = now >= s;
     const studied = past ? cover(sessions, 'started_at', 'ended_at', s, Math.min(e, now)) : 0;
-    const cafe = past ? cover(visits, 'entered_at', 'left_at', s, Math.min(e, now)) : 0;
+    const cafe = past ? cover(inRoom, 'entered_at', 'left_at', s, Math.min(e, now)) : 0;
     // minutes there by any record (그린램프, studying, the kiosk), shown for every period, ticked or not
     const present = past ? there(s, Math.min(e, now)) : 0;
     const base = { ...p, moves: moves[p.n] ?? [], studied, cafe, present, seat: present > 0 ? seatAt(s, Math.min(e, now)) : '', reason: '', note: '' };

@@ -3458,3 +3458,23 @@ test('먼저 할 숙제: ticking off a homework whose earlier one is still open 
   const next = (await c.post('/api/tasks', { title: '다음 숙제', due_date: addDays(todayKST(), 3), duration_minutes: 30, after_ids: [first.id] })).data;
   assert.equal((await c.patch(`/api/tasks/${next.id}`, { completed: true })).status, 200);
 });
+
+test('관리형 교시: 입실 outside an 입실 time counts as being there only from the kiosk seeing the face (it may be the lounge)', async () => {
+  const c = new Client(base);
+  await c.login();
+  const me = (await c.get('/api/me')).data;
+  const userId = me.user?.id ?? me.id;
+  const times = Array.from({ length: 13 }, (_, i) => [`${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`]);
+  await c.patch('/api/settings', { managed: { on: true, times, days: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [5]])) } });
+  const { managedDay } = await import('../server/lib/managed.js');
+  const today = todayKST(Number(me.settings?.dayResetHour ?? 4));
+  const at = (h, m) => new Date(`${today}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+09:00`).getTime();
+  await pool.query('DELETE FROM cafe_visits WHERE user_id=$1', [userId]);
+  await pool.query('DELETE FROM kiosk_seen WHERE user_id=$1', [userId]);
+  await pool.query(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes,error_minutes) VALUES(gen_random_uuid(),$1,$2,$3,$4,0,1)`, [userId, today, new Date(at(13, 20)), new Date(at(13, 50))]);
+  const none = await managedDay(userId, today, { now: at(13, 50) });
+  assert.equal(none.find((p) => p.n === 5).present, 0);
+  await pool.query(`INSERT INTO kiosk_seen(user_id,started_at,last_at) VALUES($1,$2,$3)`, [userId, new Date(at(13, 30)), new Date(at(13, 49))]);
+  const seen = await managedDay(userId, today, { now: at(13, 50) });
+  assert.ok(seen.find((p) => p.n === 5).present >= 15);
+});
