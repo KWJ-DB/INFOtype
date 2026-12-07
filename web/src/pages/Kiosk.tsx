@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, ArrowUp, Plus, AudioLines, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, Eye, Maximize, MessageCircle, Minimize, Play, Sun, X } from 'lucide-react';
 import { useNoise } from '../lib/noise';
 import { makeDrowsy, pitchOf } from '../lib/drowsy';
-import { startGaze } from '../lib/gaze';
+import { startHeadControl } from '../lib/headControl';
 import { CoverFan } from '../components/CoverFan';
 import { WayOut } from '../components/WayOut';
 import { RouteMap, useRoute } from '../components/RouteMap';
@@ -579,19 +579,10 @@ export default function Kiosk() {
   // nobody in front (a minute without the student's face): the screen goes dark, studying or not
   const sleepRef = useRef(true);
   const camVideo = useRef<HTMLVideoElement | null>(null);
-  // 눈으로 누르기 (설정): while a popup is up and the student looks at it (lib/gaze)
+  // 고개로 누르기 (설정): while a popup is up and the student faces it (lib/headControl)
   const gazeOk = useRef(false);
-  const gazeOn = Boolean((settings as { kioskGaze?: boolean }).kioskGaze);
-  // with 눈으로 누르기 on, the camera opens at its larger picture (the eyes from far away need the pixels)
-  const gazeOnRef = useRef(gazeOn);
-  gazeOnRef.current = gazeOn;
-  const gazeCtl = useRef<ReturnType<typeof startGaze> | null>(null);
-  useEffect(() => {
-    if (!gazeOn) return;
-    const g = startGaze(() => camVideo.current, () => gazeOk.current);
-    gazeCtl.current = g;
-    return () => { g.stop(); gazeCtl.current = null; };
-  }, [gazeOn]);
+  const headOn = Boolean((settings as { kioskHead?: boolean }).kioskHead);
+  useEffect(() => (headOn ? startHeadControl(() => camVideo.current, () => gazeOk.current) : undefined), [headOn]);
   // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
   const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: (q) => (q.state.data?.watching ? 1000 : 3000), refetchIntervalInBackground: true, enabled: paired });
   const watching = Boolean(watch.data?.watching);
@@ -643,15 +634,6 @@ export default function Kiosk() {
   // through must not hold it back)
   const hereNow = seat === 'seated' || (meAt > 0 && Date.now() - meAt < 120_000);
   gazeOk.current = hereNow && !asleep;
-  const recalAt = Date.parse(String((settings as { kioskGazeCalibAt?: string }).kioskGazeCalibAt || '')) || 0;
-  const calTried = useRef(0);
-  useEffect(() => {
-    const g = gazeCtl.current;
-    if (!g || !gazeOn || !hereNow || asleep || document.querySelector('.kio-pop') || Date.now() - calTried.current < 5 * 60_000) return;
-    if (g.learnt() && g.calibratedAt() >= recalAt) return;
-    calTried.current = Date.now();
-    void g.calibrate();
-  }, [now, gazeOn, hereNow, asleep, recalAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const showAcademyMove = Boolean(academyNext) && hereNow && minutesToAcademy > 0 && academyMoveAsked !== leaveKey
     && nowDayForAcademy >= moveAt;
   // back at the desk while a 학원 class is still on the timetable: did it let out early?
@@ -780,7 +762,7 @@ export default function Kiosk() {
           if (l.length) await loadFaceId();
         } catch { kept = []; }
       };
-      const [st, face] = await Promise.all([openCamera(!gazeOnRef.current), loadPresenceFaceModel(), sync()]).then(([stream, model]) => [stream, model] as const);
+      const [st, face] = await Promise.all([openCamera(true), loadPresenceFaceModel(), sync()]).then(([stream, model]) => [stream, model] as const);
       if (stop) { st.getTracks().forEach((t) => t.stop()); return; }
       setStream(st);
       video.srcObject = st;
