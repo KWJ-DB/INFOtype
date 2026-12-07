@@ -268,6 +268,16 @@ export default function Kiosk() {
   glInRef.current = glIn;
   // the seat taken back (퇴실): dark once nobody has been in front for a minute (never on a passing glitch while the face is there)
   useEffect(() => { if (!glIn && whereK.data?.assigned === false && Date.now() - meAtRef2.current > 10_000) setAsleep(true); }, [glIn, whereK.data, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  // at the desk (the face) but 그린램프 has no seat (복귀 not scanned after going out): told to scan it, and the notice
+  // stays until the student gets up to do it (or the seat comes through)
+  const [askReturn, setAskReturn] = useState(false);
+  useEffect(() => {
+    if (import.meta.env.VITE_DEMO === '1') return;
+    const here = meAtRef2.current > 0 && Date.now() - meAtRef2.current < 10_000;
+    if (glIn) { if (askReturn) setAskReturn(false); return; }
+    if (!askReturn && here && whereK.data?.assigned === false) setAskReturn(true);
+    else if (askReturn && Date.now() - meAtRef2.current > 30_000) setAskReturn(false);
+  }, [glIn, whereK.data, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSeat = whereK.data?.home || '';
   // when to go out and when the way begins, from the server (the same as the notices): the latest break before the way
   const outings = useQuery({ queryKey: ['kiosk-outings', date], queryFn: () => get<{ id: string; start: number; go: number; leave: number; lead: number; walk: number | null }[]>(`/api/kiosk/outings?date=${date}`), enabled: Boolean(academyNext), refetchInterval: 5 * 60_000, staleTime: 60_000 });
@@ -852,7 +862,7 @@ export default function Kiosk() {
             if (d && clear) {
               otherN = 0;
               // the first clear look at the student's own face turns the screen on (the seat waits for three)
-              if (glInRef.current) { last = Date.now(); setAsleep(false); }
+              last = Date.now(); setAsleep(false);
               if (!matchAt || Date.now() - matchAt > 6000) { matchAt = Date.now(); matchN = 1; } else matchN++;
               if (matchN >= 3) {
                 identityVerified = true;
@@ -869,7 +879,7 @@ export default function Kiosk() {
             }
           }
           // Only a verified arrival wakes the display and renews the seat presence.
-          if (identityVerified && Date.now() - lastFaceAt < 3000 && glInRef.current) { last = Date.now(); setAsleep(false); }
+          if (identityVerified && Date.now() - lastFaceAt < 3000) { last = Date.now(); setAsleep(false); }
           else if (identityVerified && Date.now() - lastFaceAt < 120_000) last = Date.now();
           publishMeAt(me);
           if (identityVerified && me && Date.now() - me < 5000 && me - told > 60_000) { told = me; void post('/api/kiosk/seen', {}).catch(() => undefined); }
@@ -1069,6 +1079,7 @@ export default function Kiosk() {
   const popLateMinutes = pop ? (popLate.current.get(`${date}|task|${pop.id}|${pop.start}`) ?? 0) : 0;
   const dialogKey =
     !paired ? 'pair' :
+    askReturn ? 'gl-return' :
     // time to leave for the 학원 comes before anything else
     showAcademyMove ? 'academy-move' :
     back ? 'seat-reason' :
@@ -1609,6 +1620,13 @@ export default function Kiosk() {
           </div>
         </div>
       )}
+      {dialogKey === 'gl-return' && (
+        <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label="복귀">
+          <span className="kio-pop__time num">{hm(nowMin % 1440)}</span>
+          <h2>복귀 찍고 와요</h2>
+          <p className="kio-pop__q">그린램프 키오스크</p>
+        </div>
+      )}
       {dialogKey === 'go-home' && showHome && (
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="집으로">
           <div className="kio-pick__card">
@@ -1663,7 +1681,7 @@ export default function Kiosk() {
           </div>
         </div>
       )}
-      {asleep && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => { if (glInRef.current) setAsleep(false); }} />}
+      {asleep && <button className="kio-sleep" aria-label="화면 켜기" onClick={() => setAsleep(false)} />}
       {dialogKey === 'managed-reason' && showMiss && miss && !asleep && (
         <div className="kio-pop" role="alertdialog" aria-modal="true" aria-label={`${miss.no ?? miss.n}교시 사유`}>
           <div className="kio-pop__card">
