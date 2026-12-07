@@ -729,8 +729,8 @@ html body .kio-chat { z-index: 1100 !important; }
 html body .kio .kio-chips { flex-wrap: wrap !important; overflow: visible !important; max-width: 760px; margin-left: auto; margin-right: auto; }
 
 /* 무엇을 공부해요: the books as covers in a grid */
-html body .kio .kio-books { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; width: min(900px, calc(100vw - 80px)); max-height: 58vh; overflow-y: auto; padding: 6px 4px 10px; margin: 6px auto 4px; }
-html body .kio .kio-book { all: unset; box-sizing: border-box; position: relative; display: grid; justify-items: center; gap: 8px; cursor: pointer; text-align: center; animation: cfIn 520ms calc(80ms + var(--i, 0) * 40ms) cubic-bezier(.2, .9, .3, 1.05) both; --y: 0px; --r: 0deg; }
+html body .kio .kio-books { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; width: min(900px, calc(100vw - 80px)); max-height: 66vh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; overflow-y: auto; padding: 6px 4px 10px; margin: 6px auto 4px; }
+html body .kio .kio-book { all: unset; box-sizing: border-box; position: relative; display: grid; justify-items: center; gap: 8px; cursor: pointer; text-align: center; animation: cfIn 520ms calc(80ms + min(var(--i, 0), 10) * 30ms) cubic-bezier(.2, .9, .3, 1.05) both; --y: 0px; --r: 0deg; }
 html body .kio .kio-book__cover { position: relative; width: 120px; height: 164px; border-radius: 4px 10px 10px 4px; overflow: hidden; display: grid; place-items: center; padding: 12px; box-sizing: border-box; background: linear-gradient(160deg, #1d4033, #10241c); box-shadow: -5px 0 0 rgba(0, 0, 0, .35) inset, 0 16px 30px -16px #000; transition: transform .15s; }
 html body .kio .kio-book__cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 html body .kio .kio-book__cover b { color: #f4f7f2; font-size: 16px; line-height: 1.3; word-break: keep-all; font-weight: 700; }
