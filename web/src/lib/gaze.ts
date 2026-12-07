@@ -31,7 +31,11 @@ function features(face: FaceLandmarker, video: HTMLVideoElement): { f: F; open: 
   if (!m || m.length < 16 || !lm || lm.length < 478) return null;
   const yaw = (Math.asin(Math.max(-1, Math.min(1, -m[2]))) * 180) / Math.PI;
   const pitch = (Math.atan2(m[6], m[10]) * 180) / Math.PI;
-  const ratio = (iris: L, a: L, b: L, top: L, bot: L) => {
+  // landmarks are 0–1 of the width and of the height: put them on one scale so the eye's shape is true
+  const k = (video.videoWidth || 4) / (video.videoHeight || 3);
+  const P = (p: L): L => ({ x: p.x * k, y: p.y });
+  const ratio = (iris0: L, a0: L, b0: L, top0: L, bot0: L) => {
+    const iris = P(iris0), a = P(a0), b = P(b0), top = P(top0), bot = P(bot0);
     const w = Math.hypot(b.x - a.x, b.y - a.y) || 1e-6;
     // along the eye (a→b) and across it (top→bottom)
     const ux = (b.x - a.x) / w, uy = (b.y - a.y) / w;
@@ -83,6 +87,7 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
   let on: HTMLElement | null = null, onSince = 0, pauseUntil = 0, popEl: Element | null = null;
   let base: F | null = null, baseN = 0;
   let sx = NaN, sy = NaN, lastT = 0;
+  let hist: F[] = [];
   const clear = () => { if (on) { on.classList.remove('is-gaze'); on.style.removeProperty('--gaze'); } on = null; onSince = 0; };
 
   // learning from taps: the finger says where the eyes were
@@ -111,9 +116,12 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
         clear(); popEl = null; base = null; baseN = 0; sx = NaN;
         window.setTimeout(loop, SLOW); return;
       }
-      if (pop !== popEl) { popEl = pop; base = null; baseN = 0; sx = NaN; clear(); pauseUntil = Date.now() + 500; }
-      const g = features(face!, video);
-      if (!g || !g.open) { clear(); window.setTimeout(loop, FAST); return; }
+      if (pop !== popEl) { popEl = pop; base = null; baseN = 0; sx = NaN; hist = []; clear(); pauseUntil = Date.now() + 500; }
+      const g0 = features(face!, video);
+      if (!g0 || !g0.open) { clear(); window.setTimeout(loop, FAST); return; }
+      // far away the iris is a few pixels and shakes: the middle of the last five looks, value by value
+      hist.push(g0.f); if (hist.length > 5) hist.shift();
+      const g = { ...g0, f: g0.f.map((_, i) => { const v = hist.map((h) => h[i]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; }) as F };
       // the head turned far from the screen: not looking
       if (Math.abs(g.f[1]) > 1.6 || Math.abs(g.f[2]) > 1.5) { clear(); window.setTimeout(loop, FAST); return; }
       let x: number, y: number;
@@ -140,8 +148,8 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
       let best: HTMLElement | null = null, bd = Infinity;
       for (const b of buttons) { const d = dist(b); if (d < bd) { bd = d; best = b; } }
       // keep the one held unless another is clearly closer (no flicker between two)
-      if (on && best !== on && buttons.includes(on) && dist(on) - bd < 60) best = on;
-      if (best !== on) { clear(); if (best && bd < 140) { on = best; onSince = Date.now(); on.classList.add('is-gaze'); } }
+      if (on && best !== on && buttons.includes(on) && dist(on) - bd < 80) best = on;
+      if (best !== on) { clear(); if (best && bd < 260) { on = best; onSince = Date.now(); on.classList.add('is-gaze'); } }
       if (on) {
         const p = Math.min(1, (Date.now() - onSince) / DWELL);
         on.style.setProperty('--gaze', p.toFixed(3));

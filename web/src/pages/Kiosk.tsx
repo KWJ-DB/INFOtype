@@ -572,6 +572,9 @@ export default function Kiosk() {
   // 눈으로 누르기 (설정): while a popup is up and the student looks at it (lib/gaze)
   const gazeOk = useRef(false);
   const gazeOn = Boolean((settings as { kioskGaze?: boolean }).kioskGaze);
+  // with 눈으로 누르기 on, the camera opens at its larger picture (the eyes from far away need the pixels)
+  const gazeOnRef = useRef(gazeOn);
+  gazeOnRef.current = gazeOn;
   useEffect(() => (gazeOn ? startGaze(() => camVideo.current, () => gazeOk.current) : undefined), [gazeOn]);
   // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
   const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: (q) => (q.state.data?.watching ? 1000 : 3000), refetchIntervalInBackground: true, enabled: paired });
@@ -752,7 +755,7 @@ export default function Kiosk() {
           if (l.length) await loadFaceId();
         } catch { kept = []; }
       };
-      const [st, face] = await Promise.all([openCamera(true), loadPresenceFaceModel(), sync()]).then(([stream, model]) => [stream, model] as const);
+      const [st, face] = await Promise.all([openCamera(!gazeOnRef.current), loadPresenceFaceModel(), sync()]).then(([stream, model]) => [stream, model] as const);
       if (stop) { st.getTracks().forEach((t) => t.stop()); return; }
       setStream(st);
       video.srcObject = st;
