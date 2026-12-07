@@ -613,9 +613,13 @@ export default function Kiosk() {
   const homeTo = String((settings as { homeAddress?: string }).homeAddress || '대구 수성구 범어천로 126');
   const homeWay = useRoute(supplyTime ? homeTo : null);
   const showHome = supplyTime && !showReport && !showSupplies && !showMove && homeAsked !== date && seat === 'seated';
-  const showAcademyMove = Boolean(academyNext) && seat === 'seated' && minutesToAcademy > 0 && academyMoveAsked !== leaveKey
-    // the move notice comes the moment the break begins (:50), the last one before the class
-    && nowDayForAcademy >= (departAt ?? goAt);
+  // the move notice: the start of the last break that comes before the time to go (not one after it)
+  const moveAt = outPlan?.leave ?? (() => { const ends = allP.map((p) => p.e).filter((e) => e <= goAt); return ends.length ? Math.max(...ends) : goAt; })();
+  // shown to the student at the desk: seated, or the face seen in the last 2 minutes (a 그린램프 seat late to come
+  // through must not hold it back)
+  const hereNow = seat === 'seated' || (meAt > 0 && Date.now() - meAt < 120_000);
+  const showAcademyMove = Boolean(academyNext) && hereNow && minutesToAcademy > 0 && academyMoveAsked !== leaveKey
+    && nowDayForAcademy >= moveAt;
   // back at the desk while a 학원 class is still on the timetable: did it let out early?
   const classNow = blocks.find((b) => b.kind === 'recurring' && b.category === '학원' && !b.cancelled && b.start != null && b.end != null && b.start <= nowMin % 1440 && nowMin % 1440 < b.end);
   const earlyKey = classNow ? `${date}|${classNow.id}` : '';
