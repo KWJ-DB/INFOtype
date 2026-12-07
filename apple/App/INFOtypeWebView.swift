@@ -24,6 +24,8 @@ struct INFOtypeWebView: UIViewRepresentable {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.add(context.coordinator, name: "infotypeAppAuth")
+        // the kiosk: screen to black (backlight off) when the student leaves, back on when they return
+        configuration.userContentController.add(context.coordinator, name: "infotypeScreen")
         let view = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = view
         view.navigationDelegate = context.coordinator
@@ -65,6 +67,7 @@ struct INFOtypeWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "infotypeAppAuth")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "infotypeScreen")
         uiView.navigationDelegate = nil
     }
 
@@ -82,7 +85,25 @@ struct INFOtypeWebView: UIViewRepresentable {
             self.onAuthTicket = onAuthTicket
         }
 
+        /// brightness before the kiosk went dark, given back when it wakes
+        private var litBrightness: CGFloat?
+
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "infotypeScreen" {
+                let off = (message.body as? [String: Any])?["off"] as? Bool ?? false
+                DispatchQueue.main.async {
+                    // the app never sleeps on its own: the camera keeps looking, so the screen can come back
+                    UIApplication.shared.isIdleTimerDisabled = true
+                    if off {
+                        if self.litBrightness == nil { self.litBrightness = UIScreen.main.brightness }
+                        UIScreen.main.brightness = 0
+                    } else if let b = self.litBrightness {
+                        UIScreen.main.brightness = max(b, 0.3)
+                        self.litBrightness = nil
+                    }
+                }
+                return
+            }
             guard message.name == "infotypeAppAuth" else { return }
             print("[INFOtypeAuth] script message received: \(String(describing: message.body))")
             if let payload = message.body as? [String: Any],

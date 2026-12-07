@@ -514,6 +514,10 @@ export default function Kiosk() {
   const [, setStream] = useState<MediaStream | null>(null);
   // dark until the student is seen: the screen never lights up for an empty seat
   const [asleep, setAsleep] = useState(() => import.meta.env.VITE_DEMO !== '1');
+  // in the iPad app: the backlight itself goes off when the screen sleeps and back on when it wakes
+  useEffect(() => {
+    try { (window as unknown as { webkit?: { messageHandlers?: { infotypeScreen?: { postMessage: (m: unknown) => void } } } }).webkit?.messageHandlers?.infotypeScreen?.postMessage({ off: asleep }); } catch { /* not in the app */ }
+  }, [asleep]);
   // the screen back on: the clock and what is open are fresh at once
   useEffect(() => { if (!asleep) { setNow(new Date()); void qc.invalidateQueries({ queryKey: ['material-active'] }); void qc.invalidateQueries({ queryKey: ['kiosk-sitting'] }); } }, [asleep]); // eslint-disable-line react-hooks/exhaustive-deps
   // 졸음: asked to rest five minutes; resting keeps the seat and pauses the book's timer
