@@ -18,26 +18,46 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import { detectFace, loadPresenceFaceModel } from './studyWatch';
 
-const DWELL = 1200, FAST = 100, SLOW = 600, KEY = 'infotype.gaze-v1', MIN_FIT = 6;
+// a press needs: a model learnt from at least 8 taps that fits them well, the look inside the button the whole time,
+// steady, for 1.5 s. Before that the look is only shown, never pressed.
+const DWELL = 1500, FAST = 100, SLOW = 600, KEY = 'infotype.gaze-v2', MIN_FIT = 8, MAX_ERR = 0.07;
 type F = [number, number, number, number, number, number]; // 1, yaw, pitch, irisX, irisY, irisX*|yaw|-ish cross
 type Pt = { f: F; x: number; y: number };
 
 type L = { x: number; y: number };
+const zoomCan = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+/**
+ * The eyes, looked at up close: the face is found in the camera picture as usual, then that face alone (its box and
+ * a little around it, square) is cut out of the full-size picture at up to 768 px and read again. The eyes then fill
+ * many more pixels than in the presence check, which looks at a wide area at 512 px.
+ */
 function features(face: FaceLandmarker, video: HTMLVideoElement): { f: F; open: boolean } | null {
   let r;
   try { r = detectFace(face, video); } catch { return null; }
-  const m = r.facialTransformationMatrixes?.[0]?.data;
-  const lm = r.faceLandmarks?.[0] as L[] | undefined;
+  const lm0 = r.faceLandmarks?.[0] as L[] | undefined;
+  const W = video.videoWidth, H = video.videoHeight;
+  if (!lm0 || lm0.length < 478 || !W || !H || !zoomCan) return null;
+  let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+  for (const p of lm0) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const size = Math.min(Math.max((x1 - x0) * W, (y1 - y0) * H) * 1.35, W, H);
+  const cx = ((x0 + x1) / 2) * W, cy = ((y0 + y1) / 2) * H;
+  const sx = Math.max(0, Math.min(W - size, cx - size / 2)), sy = Math.max(0, Math.min(H - size, cy - size / 2));
+  const out = Math.round(Math.min(768, Math.max(320, size * 2)));
+  zoomCan.width = out; zoomCan.height = out;
+  const ctx = zoomCan.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(video, sx, sy, size, size, 0, 0, out, out);
+  let z;
+  try { z = face.detect(zoomCan); } catch { return null; }
+  const lm = z.faceLandmarks?.[0] as L[] | undefined;
+  const m = z.facialTransformationMatrixes?.[0]?.data ?? r.facialTransformationMatrixes?.[0]?.data;
   if (!m || m.length < 16 || !lm || lm.length < 478) return null;
   const yaw = (Math.asin(Math.max(-1, Math.min(1, -m[2]))) * 180) / Math.PI;
   const pitch = (Math.atan2(m[6], m[10]) * 180) / Math.PI;
-  // landmarks are 0–1 of the width and of the height: put them on one scale so the eye's shape is true
-  const k = (video.videoWidth || 4) / (video.videoHeight || 3);
-  const P = (p: L): L => ({ x: p.x * k, y: p.y });
-  const ratio = (iris0: L, a0: L, b0: L, top0: L, bot0: L) => {
-    const iris = P(iris0), a = P(a0), b = P(b0), top = P(top0), bot = P(bot0);
+  // the crop is square: x and y are on one scale
+  const ratio = (iris: L, a: L, b: L, top: L, bot: L) => {
     const w = Math.hypot(b.x - a.x, b.y - a.y) || 1e-6;
-    // along the eye (a→b) and across it (top→bottom)
     const ux = (b.x - a.x) / w, uy = (b.y - a.y) / w;
     const along = ((iris.x - a.x) * ux + (iris.y - a.y) * uy) / w;
     const h = Math.hypot(bot.x - top.x, bot.y - top.y) || 1e-6;
@@ -46,9 +66,11 @@ function features(face: FaceLandmarker, video: HTMLVideoElement): { f: F; open: 
   };
   const le = ratio(lm[468], lm[33], lm[133], lm[159], lm[145]);
   const re = ratio(lm[473], lm[362], lm[263], lm[386], lm[374]);
+  // both eyes must agree (one misread eye is not a look)
+  if (Math.abs(le.along - re.along) > 0.22) return null;
   const irisX = (le.along + re.along) / 2 - 0.5;
   const irisY = (le.across + re.across) / 2 - 0.5;
-  const open = (le.openness + re.openness) / 2 > 0.12;
+  const open = (le.openness + re.openness) / 2 > 0.14;
   return { f: [1, yaw / 20, pitch / 20, irisX * 4, irisY * 4, (irisX * 4) * (yaw / 20)], open };
 }
 
@@ -82,12 +104,17 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
     // a guess to start from: the screen's middle, looking right moves right, up moves up (the fit fixes the signs)
     wx = fit(pts, 'x', [0.5, -0.25, 0, -0.25, 0, 0]);
     wy = fit(pts, 'y', [0.5, 0, -0.25, 0, 0.25, 0]);
+    // how far off the model is on the taps it learnt from (a share of the screen)
+    const e = pts.map((p) => Math.hypot(p.f.reduce((a, v, i) => a + v * wx[i], 0) - p.x, p.f.reduce((a, v, i) => a + v * wy[i], 0) - p.y));
+    err = e.length ? Math.sqrt(e.reduce((a, v) => a + v * v, 0) / e.length) : 1;
   };
+  let err = 1;
   refit();
   let on: HTMLElement | null = null, onSince = 0, pauseUntil = 0, popEl: Element | null = null;
   let base: F | null = null, baseN = 0;
   let sx = NaN, sy = NaN, lastT = 0;
   let hist: F[] = [];
+  let trail: [number, number][] = [];
   const clear = () => { if (on) { on.classList.remove('is-gaze'); on.style.removeProperty('--gaze'); } on = null; onSince = 0; };
 
   // learning from taps: the finger says where the eyes were
@@ -123,7 +150,7 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
       hist.push(g0.f); if (hist.length > 5) hist.shift();
       const g = { ...g0, f: g0.f.map((_, i) => { const v = hist.map((h) => h[i]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; }) as F };
       // the head turned far from the screen: not looking
-      if (Math.abs(g.f[1]) > 1.6 || Math.abs(g.f[2]) > 1.5) { clear(); window.setTimeout(loop, FAST); return; }
+      if (Math.abs(g0.f[1]) > 1.4 || Math.abs(g0.f[2]) > 1.3) { clear(); window.setTimeout(loop, FAST); return; }
       let x: number, y: number;
       if (pts.length >= MIN_FIT) {
         x = g.f.reduce((a, v, i) => a + v * wx[i], 0) * innerWidth;
@@ -143,17 +170,24 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
       const a = Math.min(0.85, 0.25 + speed * 0.6);
       sx += (x - sx) * a; sy += (y - sy) * a;
       if (Date.now() < pauseUntil) { window.setTimeout(loop, FAST); return; }
+      // looking at the pad at all: the look must land on the screen (with a model) — reading the book, the look falls
+      // below it and nothing is judged
+      const learnt = pts.length >= MIN_FIT && err <= MAX_ERR;
+      if (learnt && (sx < -40 || sx > innerWidth + 40 || sy < -40 || sy > innerHeight + 40)) { clear(); window.setTimeout(loop, FAST); return; }
       const buttons = [...pop.querySelectorAll<HTMLElement>('button:not([disabled])')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !b.classList.contains('kio-sleep'); });
-      const dist = (b: HTMLElement) => { const r = b.getBoundingClientRect(); return Math.hypot(Math.max(r.left - sx, 0, sx - r.right), Math.max(r.top - sy, 0, sy - r.bottom)); };
-      let best: HTMLElement | null = null, bd = Infinity;
-      for (const b of buttons) { const d = dist(b); if (d < bd) { bd = d; best = b; } }
-      // keep the one held unless another is clearly closer (no flicker between two)
-      if (on && best !== on && buttons.includes(on) && dist(on) - bd < 80) best = on;
-      if (best !== on) { clear(); if (best && bd < 260) { on = best; onSince = Date.now(); on.classList.add('is-gaze'); } }
+      const inside = (b: HTMLElement, pad: number) => { const r = b.getBoundingClientRect(); return sx >= r.left - pad && sx <= r.right + pad && sy >= r.top - pad && sy <= r.bottom + pad; };
+      // the button the look is on: inside it (a little margin), never just "the nearest"
+      const hit = buttons.find((b) => inside(b, on === b ? 28 : 14)) ?? null;
+      if (hit !== on) { clear(); trail = []; if (hit) { on = hit; onSince = Date.now(); on.classList.add('is-gaze'); } }
       if (on) {
-        const p = Math.min(1, (Date.now() - onSince) / DWELL);
+        trail.push([sx, sy]); if (trail.length > 20) trail.shift();
+        const mx = trail.reduce((a, t) => a + t[0], 0) / trail.length, my = trail.reduce((a, t) => a + t[1], 0) / trail.length;
+        const spread = Math.sqrt(trail.reduce((a, t) => a + (t[0] - mx) ** 2 + (t[1] - my) ** 2, 0) / trail.length);
+        // a wandering look starts the count again
+        if (spread > 70) { onSince = Date.now(); trail = trail.slice(-3); }
+        const p = learnt ? Math.min(1, (Date.now() - onSince) / DWELL) : 0;
         on.style.setProperty('--gaze', p.toFixed(3));
-        if (p >= 1) { const b = on; clear(); pauseUntil = Date.now() + 1200; b.click(); }
+        if (learnt && p >= 1) { const b = on; clear(); trail = []; pauseUntil = Date.now() + 1500; b.click(); }
       }
       window.setTimeout(loop, FAST);
     };
