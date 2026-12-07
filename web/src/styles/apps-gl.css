@@ -291,3 +291,14 @@ html body .tm-wrap .tm-periods li.has-spot > em { color: #a8761a !important; }
 /* 퇴실: the door and the dot are red like the word */
 html[data-app] .where-pill.is-out svg, html[data-app] .where-pill.is-out b { color: var(--red, #d33) !important; }
 html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .pv-hero.is-left .pv-hero__state i { background: var(--red, #d33) !important; }
+
+/* 폰으로 누르기: the kiosk's popup, answered from the phone */
+.kr { position: fixed; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 60; display: flex; justify-content: center; pointer-events: none; }
+.kr__card { pointer-events: auto; width: 100%; max-width: 460px; background: #fff; border-radius: 24px; padding: 18px 18px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .16); border: 1px solid rgba(0, 170, 115, .25); display: grid; gap: 12px; text-align: center; }
+.kr__from { font-size: 13px; font-weight: 700; color: #00aa73; }
+.kr__card h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+.kr__btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.kr__btns button { flex: 1 1 40%; min-height: 52px; border: 0; border-radius: 16px; background: #eef7f3; color: #0b3d2c; font: inherit; font-size: 17px; font-weight: 700; }
+.kr__btns button:active { background: #00aa73; color: #fff; }
+.kr__ask { display: flex; gap: 8px; align-items: center; }
+.kr__ask input { flex: 1; min-height: 48px; border-radius: 14px; border: 1px solid rgba(0, 0, 0, .12); padding: 0 14px; font: inherit; font-size: 16px; }
