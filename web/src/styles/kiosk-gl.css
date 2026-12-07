@@ -772,3 +772,4 @@ html body .kio-sleep { z-index: 5000; }
 /* 고개로 누르기: the chosen button, and a short flash as a nod presses it */
 html body .kio .kio-pop button.is-head { outline: 3px solid #59c6a2; outline-offset: 6px; transition: outline-offset .15s ease; }
 html body .kio .kio-pop button.is-head-press { outline-offset: 1px; outline-color: #00aa73; }
+html body .kio .kio-pop button.is-key { outline: 3px solid #59c6a2; outline-offset: 6px; }

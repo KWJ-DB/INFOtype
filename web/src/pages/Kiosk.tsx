@@ -6,6 +6,7 @@ import { useNoise } from '../lib/noise';
 import { makeDrowsy, pitchOf } from '../lib/drowsy';
 import { startHeadControl } from '../lib/headControl';
 import { startKioskRemote } from '../lib/kioskRemote';
+import { startKioskKeys } from '../lib/kioskKeys';
 import { CoverFan } from '../components/CoverFan';
 import { WayOut } from '../components/WayOut';
 import { RouteMap, useRoute } from '../components/RouteMap';
@@ -586,6 +587,8 @@ export default function Kiosk() {
   useEffect(() => (headOn ? startHeadControl(() => camVideo.current, () => gazeOk.current) : undefined), [headOn]);
   // 폰으로 누르기: the popup can be answered from the student app (lib/kioskRemote)
   useEffect(() => (import.meta.env.VITE_DEMO === '1' ? undefined : startKioskRemote()), []);
+  // 리모컨으로 누르기: a Bluetooth clicker or keyboard (lib/kioskKeys)
+  useEffect(() => startKioskKeys(), []);
   // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
   const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: (q) => (q.state.data?.watching ? 1000 : 3000), refetchIntervalInBackground: true, enabled: paired });
   const watching = Boolean(watch.data?.watching);
