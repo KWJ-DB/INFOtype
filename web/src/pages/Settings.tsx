@@ -315,6 +315,7 @@ function Preferences() {
           </Field>
           <Field label="키오스크">
             <SwitchRow checked={f.kioskGaze} onChange={(v) => setF({ ...f, kioskGaze: v })}>눈으로 누르기</SwitchRow>
+            {f.kioskGaze && <button type="button" className="btn" onClick={async () => { await run(() => patch('/api/settings', { kioskGazeCalibAt: new Date().toISOString() }), '키오스크에서 다시 보정해요.'); }}>눈 보정 다시</button>}
           </Field>
         </div>
         <div className="grid-2">

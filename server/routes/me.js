@@ -157,6 +157,7 @@ const settingsSchema = z
     subjects: z.array(zText(20).min(1)).max(20),
     kioskFaceSleep: zBool,
     kioskGaze: zBool,
+    kioskGazeCalibAt: z.string().max(40).optional(),
     managed: z.object({
       on: zBool,
       times: z.array(z.tuple([zTime, zTime])).min(1).max(16),

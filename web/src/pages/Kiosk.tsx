@@ -585,7 +585,13 @@ export default function Kiosk() {
   // with 눈으로 누르기 on, the camera opens at its larger picture (the eyes from far away need the pixels)
   const gazeOnRef = useRef(gazeOn);
   gazeOnRef.current = gazeOn;
-  useEffect(() => (gazeOn ? startGaze(() => camVideo.current, () => gazeOk.current) : undefined), [gazeOn]);
+  const gazeCtl = useRef<ReturnType<typeof startGaze> | null>(null);
+  useEffect(() => {
+    if (!gazeOn) return;
+    const g = startGaze(() => camVideo.current, () => gazeOk.current);
+    gazeCtl.current = g;
+    return () => { g.stop(); gazeCtl.current = null; };
+  }, [gazeOn]);
   // 엄마가 카메라로 보기: asked from the parents' page; the student sees that it is on, not the picture
   const watch = useQuery({ queryKey: ['kiosk-watch'], queryFn: () => get<{ watching: boolean; by?: string }>('/api/kiosk/watch'), refetchInterval: (q) => (q.state.data?.watching ? 1000 : 3000), refetchIntervalInBackground: true, enabled: paired });
   const watching = Boolean(watch.data?.watching);
@@ -637,6 +643,15 @@ export default function Kiosk() {
   // through must not hold it back)
   const hereNow = seat === 'seated' || (meAt > 0 && Date.now() - meAt < 120_000);
   gazeOk.current = hereNow && !asleep;
+  const recalAt = Date.parse(String((settings as { kioskGazeCalibAt?: string }).kioskGazeCalibAt || '')) || 0;
+  const calTried = useRef(0);
+  useEffect(() => {
+    const g = gazeCtl.current;
+    if (!g || !gazeOn || !hereNow || asleep || document.querySelector('.kio-pop') || Date.now() - calTried.current < 5 * 60_000) return;
+    if (g.learnt() && g.calibratedAt() >= recalAt) return;
+    calTried.current = Date.now();
+    void g.calibrate();
+  }, [now, gazeOn, hereNow, asleep, recalAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const showAcademyMove = Boolean(academyNext) && hereNow && minutesToAcademy > 0 && academyMoveAsked !== leaveKey
     && nowDayForAcademy >= moveAt;
   // back at the desk while a 학원 class is still on the timetable: did it let out early?

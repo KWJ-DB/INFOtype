@@ -8,6 +8,7 @@ export interface Settings {
   /** 관리형 시간표: bell times of the periods and the periods ticked per weekday (0 = Sunday). */
   kioskFaceSleep?: boolean;
   kioskGaze?: boolean;
+  kioskGazeCalibAt?: string;
   managed?: { on: boolean; times: [string, string][]; days: Record<string, number[]> };
   schoolName?: string;
   schoolLevel: 'els' | 'mis' | 'his';

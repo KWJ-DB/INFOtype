@@ -75,7 +75,7 @@ function features(face: FaceLandmarker, video: HTMLVideoElement): { f: F; open: 
 }
 
 function load(): Pt[] { try { return JSON.parse(localStorage.getItem(KEY) || '[]') as Pt[]; } catch { return []; } }
-function save(p: Pt[]) { try { localStorage.setItem(KEY, JSON.stringify(p.slice(-80))); } catch { /* storage off */ } }
+function save(p: Pt[]) { try { localStorage.setItem(KEY, JSON.stringify(p.slice(-120))); } catch { /* storage off */ } }
 
 /** ridge regression toward w0: (FᵀF + λI) w = Fᵀt + λ w0 */
 function fit(pts: Pt[], key: 'x' | 'y', w0: number[], lambda = 0.6): number[] {
@@ -94,7 +94,7 @@ function fit(pts: Pt[], key: 'x' | 'y', w0: number[], lambda = 0.6): number[] {
   return b.map((v, i) => v / (A[i][i] || 1e-9));
 }
 
-/** Starts the loop; returns a stop function. */
+/** Starts the loop; returns its controls (stop, 보정, whether it has learnt). */
 export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => boolean) {
   let stop = false;
   let face: FaceLandmarker | null = null;
@@ -126,7 +126,7 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
     const g = features(face, v);
     if (!g || !g.open) return;
     const r = t.getBoundingClientRect();
-    pts = [...pts, { f: g.f, x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight }].slice(-80);
+    pts = [...pts, { f: g.f, x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight }].slice(-120);
     save(pts); refit();
   };
   document.addEventListener('pointerdown', onTap, true);
@@ -139,7 +139,7 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
       const pop = document.querySelector('.kio-pop');
       const video = getVideo();
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
-      if (!pop || !video || video.readyState < 2 || !isOn() || typing) {
+      if (calibrating || !pop || !video || video.readyState < 2 || !isOn() || typing) {
         clear(); popEl = null; base = null; baseN = 0; sx = NaN;
         window.setTimeout(loop, SLOW); return;
       }
@@ -193,5 +193,47 @@ export function startGaze(getVideo: () => HTMLVideoElement | null, isOn: () => b
     };
     loop();
   })();
-  return () => { stop = true; clear(); document.removeEventListener('pointerdown', onTap, true); };
+  /**
+   * 보정: nine dots, one after another, across the screen; the eyes follow each and what they look like there is
+   * kept (the last second of each dot, several looks). Ends with a fit; a poor one is shown again from the start.
+   */
+  let calibrating = false;
+  const calibrate = async () => {
+    if (calibrating || !face) return false;
+    calibrating = true;
+    const veil = document.createElement('div');
+    veil.className = 'gz-cal';
+    const dot = document.createElement('i');
+    veil.appendChild(dot);
+    document.body.appendChild(veil);
+    const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+    const spots: [number, number][] = [[0.5, 0.5], [0.1, 0.12], [0.5, 0.12], [0.9, 0.12], [0.9, 0.5], [0.9, 0.88], [0.5, 0.88], [0.1, 0.88], [0.1, 0.5]];
+    const got: Pt[] = [];
+    try {
+      await wait(700);
+      for (const [fx, fy] of spots) {
+        dot.style.left = `${fx * 100}%`; dot.style.top = `${fy * 100}%`;
+        dot.classList.remove('is-hold'); void dot.offsetWidth; dot.classList.add('is-hold');
+        await wait(700);
+        const until = Date.now() + 1100;
+        while (Date.now() < until) {
+          const v = getVideo();
+          const g = v && v.readyState >= 2 ? features(face, v) : null;
+          if (g?.open) got.push({ f: g.f, x: fx, y: fy });
+          await wait(90);
+        }
+      }
+    } finally { veil.remove(); calibrating = false; }
+    if (got.length < 20) return false;
+    pts = got.slice(-120);
+    save(pts); refit();
+    try { localStorage.setItem(`${KEY}-at`, String(Date.now())); } catch { /* storage off */ }
+    return err <= MAX_ERR;
+  };
+  return {
+    stop: () => { stop = true; clear(); document.removeEventListener('pointerdown', onTap, true); },
+    calibrate,
+    learnt: () => pts.length >= MIN_FIT && err <= MAX_ERR,
+    calibratedAt: () => { try { return Number(localStorage.getItem(`${KEY}-at`) || 0); } catch { return 0; } },
+  };
 }

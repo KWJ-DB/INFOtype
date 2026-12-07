@@ -771,3 +771,9 @@ html body .kio-sleep { z-index: 5000; }
 
 /* 눈으로 누르기: the button looked at, a ring filling while the look holds */
 html body .kio .kio-pop button.is-gaze { outline: 3px solid rgba(89, 198, 162, calc(.35 + var(--gaze, 0) * .65)); outline-offset: calc(10px - var(--gaze, 0) * 6px); transition: outline-offset .1s linear; }
+
+/* 눈 보정: black, one green dot at a time, shrinking to a point while it is looked at */
+.gz-cal { position: fixed; inset: 0; z-index: 9999; background: #000; }
+.gz-cal i { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: #00aa73; box-shadow: 0 0 0 10px rgba(89, 198, 162, .18); transition: left .45s ease, top .45s ease; }
+.gz-cal i.is-hold { animation: gz-shrink 1.8s ease forwards; }
+@keyframes gz-shrink { 0% { transform: scale(1); } 40% { transform: scale(1); } 100% { transform: scale(.32); } }
