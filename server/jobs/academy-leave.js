@@ -41,6 +41,38 @@ export async function leavePlan(/** @type {any} */ b, /** @type {any} */ setting
   return { meal, go, leave, early: go - leave, lead, how, way };
 }
 
+/**
+ * 학원과 학원 사이: when one 학원 class ends and another comes later today, whether going back to the 독서실 between
+ * them is worth it — the way back, the first time one may come in (not inside a 교시), and the latest break to leave
+ * again for the next one. 20 minutes there or more: go; less: straight on. Told once, as the class ends.
+ */
+export async function betweenPlan(/** @type {any} */ b1, /** @type {any} */ b2, /** @type {any} */ settings) {
+  const { routeTo, travelOf } = await import('../lib/route.js');
+  const back = await routeTo(b1.location || b1.title).catch(() => null);
+  const travel = back ? travelOf(back) : 15;
+  const { entryRules } = await import('../lib/entry.js');
+  const rules = entryRules(settings);
+  const enter = rules.firstEnter(b1.end + travel);
+  const p2 = await leavePlan(b2, settings);
+  const stay = p2.leave - enter;
+  return { travel, enter, leave: p2.leave, stay, go: stay >= 20 };
+}
+
+async function betweenClasses(/** @type {string} */ userId, /** @type {string} */ date, /** @type {any[]} */ blocks, /** @type {number} */ nowMin, /** @type {any} */ settings) {
+  const classes = blocks.filter((b) => b.kind !== 'task' && !b.cancelled && b.category === '학원' && b.start != null && b.end != null).sort((a, b) => a.start - b.start);
+  for (let i = 0; i < classes.length - 1; i++) {
+    const b1 = classes[i], b2 = classes[i + 1];
+    if (!(nowMin >= b1.end && nowMin <= b1.end + 1) || b2.start <= b1.end) continue;
+    const key = `${userId}|${date}|${b1.id ?? b1.title}|${b1.end}|between`;
+    if (told.has(key)) continue;
+    told.add(key);
+    const p = await betweenPlan(b1, b2, settings);
+    await notify(userId, 'student', p.go
+      ? { title: `스카 갈 수 있어요 · ${p.stay}분`, body: `${hm(p.enter)} 입실 · ${hm(p.leave)}에 ${b2.title}(으)로 출발 · ${hm(b2.start)} 시작`, tag: `between-${date}-${b1.end}` }
+      : { title: `바로 ${b2.title}(으)로`, body: `스카 들르면 ${Math.max(0, p.stay)}분뿐 · ${hm(b2.start)} 시작`, tag: `between-${date}-${b1.end}` });
+  }
+}
+
 export async function leaveFor(/** @type {string} */ userId, now = Date.now()) {
   const date = todayKST();
   const k = new Date(now + 9 * 3600e3);
@@ -48,9 +80,11 @@ export async function leaveFor(/** @type {string} */ userId, now = Date.now()) {
   const { busyForRange } = await import('../routes/schedule.js');
   const { days } = await busyForRange(userId, date, date, { external: false });
   const blocks = /** @type {any[]} */ (days)[0]?.blocks ?? [];
+  const settings0 = userSettings(await getUser(userId));
+  await betweenClasses(userId, date, blocks, nowMin, settings0).catch((err) => logger.warn({ userId, err: err.message }, 'between-classes notice failed'));
   const soon = blocks.filter((b) => isOuting(b) && b.start > nowMin && b.start - nowMin <= 180);
   if (!soon.length) return;
-  const settings = userSettings(await getUser(userId));
+  const settings = settings0;
   const { whereNow } = await import('../lib/greenlamp.js');
   const where = await whereNow(userId).catch(() => null);
   const away = where?.place === 'out';
