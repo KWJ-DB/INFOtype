@@ -145,7 +145,10 @@ export default function Kiosk() {
   const checks = useTaskChecks();
   const missed = useMemo(() => new Set((checks.data ?? []).filter((c) => c.date === date && c.result === 'missed').map((c) => c.task_id)), [checks.data, date]);
 
-  // the screen stays on
+  // the screen stays on, but only while someone is there: dark (nobody at the desk), it is let go, so the iPad's own
+  // auto-lock turns it fully off (the 독서실 staff saw a lit iPad with nobody there); coming back, a touch wakes it and
+  // the kiosk starts afresh
+  const keepOn = useRef(true);
   useEffect(() => {
     let lock: { release: () => Promise<void> } | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
@@ -158,9 +161,9 @@ export default function Kiosk() {
     keep.setAttribute('playsinline', '');
     Object.assign(keep.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0.01', pointerEvents: 'none', left: '0', top: '0' });
     document.body.appendChild(keep);
-    const play = () => { if (keep.paused) void keep.play().catch(() => undefined); };
+    const play = () => { if (keepOn.current && keep.paused) void keep.play().catch(() => undefined); };
     const requestLock = () => {
-      if (document.visibilityState !== 'visible' || lock) return;
+      if (document.visibilityState !== 'visible' || lock || !keepOn.current) return;
       void nav.wakeLock?.request('screen').then((l) => {
         lock = l;
         (l as unknown as EventTarget).addEventListener?.('release', () => { lock = null; });
@@ -178,8 +181,11 @@ export default function Kiosk() {
     document.addEventListener('pointerdown', take);
     document.addEventListener('touchstart', take, { passive: true });
     const again = setInterval(() => { play(); requestLock(); }, 15_000);
+    const letGo = () => { keep.pause(); void lock?.release().catch(() => undefined); lock = null; };
+    window.addEventListener('kiosk-let-go', letGo);
     return () => {
       document.removeEventListener('visibilitychange', take); document.removeEventListener('pointerdown', take); document.removeEventListener('touchstart', take); clearInterval(again);
+      window.removeEventListener('kiosk-let-go', letGo);
       keep.remove(); void lock?.release().catch(() => undefined);
     };
   }, []);
@@ -514,6 +520,12 @@ export default function Kiosk() {
   const [, setStream] = useState<MediaStream | null>(null);
   // dark until the student is seen: the screen never lights up for an empty seat
   const [asleep, setAsleep] = useState(() => import.meta.env.VITE_DEMO !== '1');
+  // asleep for 2 minutes: the keep-awake is let go and auto-lock takes over; awake again: held on at once
+  useEffect(() => {
+    if (!asleep) { keepOn.current = true; return; }
+    const t = window.setTimeout(() => { keepOn.current = false; window.dispatchEvent(new Event('kiosk-let-go')); }, 120_000);
+    return () => window.clearTimeout(t);
+  }, [asleep]);
   // in the iPad app: the backlight itself goes off when the screen sleeps and back on when it wakes
   useEffect(() => {
     try { (window as unknown as { webkit?: { messageHandlers?: { infotypeScreen?: { postMessage: (m: unknown) => void } } } }).webkit?.messageHandlers?.infotypeScreen?.postMessage({ off: asleep }); } catch { /* not in the app */ }
