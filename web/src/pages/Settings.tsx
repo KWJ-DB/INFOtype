@@ -268,7 +268,7 @@ function Preferences() {
   const { settings, refresh } = useSession();
   const run = useAction();
   const qc = useQueryClient();
-  const [f, setF] = useState({ defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', '), aliases: Object.entries(settings.subjectAliases ?? {}).map(([k, v]) => `${k}=${v}`).join(', '), dayResetHour: settings.dayResetHour, schoolClass: settings.schoolClass ?? '', travelBufferMinutes: settings.travelBufferMinutes ?? 15, autoDinner: settings.autoDinner ?? true, autoPlaceNextDay: settings.autoPlaceNextDay ?? true, materialTasks: settings.materialTasks ?? true, homeTripAt: settings.homeTripAt ?? '01:00', homeTripMinutes: settings.homeTripMinutes ?? 30 });
+  const [f, setF] = useState({ defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', '), aliases: Object.entries(settings.subjectAliases ?? {}).map(([k, v]) => `${k}=${v}`).join(', '), dayResetHour: settings.dayResetHour, schoolClass: settings.schoolClass ?? '', travelBufferMinutes: settings.travelBufferMinutes ?? 15, autoDinner: settings.autoDinner ?? true, kioskGaze: Boolean(settings.kioskGaze), autoPlaceNextDay: settings.autoPlaceNextDay ?? true, materialTasks: settings.materialTasks ?? true, homeTripAt: settings.homeTripAt ?? '01:00', homeTripMinutes: settings.homeTripMinutes ?? 30 });
   async function save(e: FormEvent) {
     e.preventDefault();
     const projectCategories = f.projectCategories.split(',').map((x) => x.trim()).filter(Boolean);
@@ -312,6 +312,9 @@ function Preferences() {
             <SwitchRow checked={f.autoPlaceNextDay} onChange={(v) => setF({ ...f, autoPlaceNextDay: v })}>할 일 자동 배치는 내일부터 (오늘 마감인 건 오늘)</SwitchRow>
             <SwitchRow checked={f.materialTasks} onChange={(v) => setF({ ...f, materialTasks: v })}>자료함 오늘 분량을 할 일로 자동 추가</SwitchRow>
             <SwitchRow checked={f.autoDinner} onChange={(v) => setF({ ...f, autoDinner: v })}>매일 저녁 30분 자동으로 넣기</SwitchRow>
+          </Field>
+          <Field label="키오스크">
+            <SwitchRow checked={f.kioskGaze} onChange={(v) => setF({ ...f, kioskGaze: v })}>눈으로 누르기</SwitchRow>
           </Field>
         </div>
         <div className="grid-2">

@@ -73,6 +73,7 @@ export function withDefaults(/** @type {Record<string, any>} */ s) {
     greenlampSeat: '',
     // 키오스크: no face in front of it → the screen goes dark (off when studying on the iPad itself)
     kioskFaceSleep: true,
+    kioskGaze: false,
     ...rest,
   };
 }
@@ -155,6 +156,7 @@ const settingsSchema = z
     homeTripMinutes: zInt(0, 180),
     subjects: z.array(zText(20).min(1)).max(20),
     kioskFaceSleep: zBool,
+    kioskGaze: zBool,
     managed: z.object({
       on: zBool,
       times: z.array(z.tuple([zTime, zTime])).min(1).max(16),
