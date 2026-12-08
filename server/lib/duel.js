@@ -1,0 +1,73 @@
+/**
+ * 친구랑 겨루기 (two students). Each side keeps a 교시 timetable (0교시 08:30–08:59, then :00–:50 up to 15교시) and a
+ * 지정석. The first timetable takes effect at once; a later one only when the other side agrees (동의).
+ * A checked 교시 is 착석 when 그린램프 had the student at the 지정석 from 5 minutes in (20 at 10:00 and 16:00, the
+ * 독서실's entry times) to 5 minutes before its end; otherwise it is one 몬스터 owed to the other.
+ */
+import { exec, many, one } from '../db/pool.js';
+import { seatInfo } from './greenlamp.js';
+
+export const PERIODS = /** @type {[number, number][]} */ ([[8 * 60 + 30, 8 * 60 + 59], ...Array.from({ length: 15 }, (_, i) => /** @type {[number, number]} */ ([(9 + i) * 60, (9 + i) * 60 + 50]))]);
+export const GRACE = 10; // minutes after a 교시 before it is judged (그린램프's looks come in late)
+export const seatLabel = (/** @type {string} */ s) => seatInfo(s)?.label ?? '';
+const kstMs = (/** @type {string} */ date, /** @type {number} */ min) => Date.parse(`${date}T00:00:00+09:00`) + min * 60_000;
+
+/** The timetable of one side in force at a moment (the active version with valid_from ≤ at). */
+export async function planAt(/** @type {string} */ duelId, /** @type {string} */ userId, /** @type {number} */ at) {
+  return one(`SELECT * FROM duel_plans WHERE duel_id=$1 AND user_id=$2 AND status IN ('active','replaced') AND valid_from <= to_timestamp($3/1000.0)
+    ORDER BY valid_from DESC LIMIT 1`, [duelId, userId, at]);
+}
+
+/** Was the student at `seat` (by 그린램프) through [from, to]? Each look holds until the next one. */
+export async function atSeat(/** @type {string} */ userId, /** @type {string} */ seat, /** @type {number} */ from, /** @type {number} */ to) {
+  const want = seatLabel(seat);
+  if (!want) return { ok: false, seen: '' };
+  const looks = await many(`SELECT seat, at FROM greenlamp_seats WHERE user_id=$1 AND at < to_timestamp($3/1000.0)
+    AND at >= (SELECT COALESCE(max(at), '-infinity') FROM greenlamp_seats WHERE user_id=$1 AND at <= to_timestamp($2/1000.0)) ORDER BY at`, [userId, from, to]);
+  let covered = 0, seen = '';
+  for (let i = 0; i < looks.length; i += 1) {
+    const a = Math.max(from, new Date(looks[i].at).getTime());
+    const b = Math.min(to, i + 1 < looks.length ? new Date(looks[i + 1].at).getTime() : to);
+    const s = seatLabel(looks[i].seat);
+    if (s && !seen) seen = s;
+    if (s === want && b > a) covered += b - a;
+  }
+  return { ok: covered >= to - from - 60_000, seen };
+}
+
+/** Judge every 교시 of `date` that is over (GRACE after its end) and not yet judged, for both sides of a duel. */
+export async function judgeDuel(/** @type {any} */ d, /** @type {string} */ date, now = Date.now()) {
+  /** @type {{ userId: string, n: number, result: string }[]} */
+  const out = [];
+  const wd = new Date(`${date}T12:00:00+09:00`).getUTCDay();
+  for (const userId of [d.a_user, d.b_user]) {
+    for (let i = 0; i < PERIODS.length; i += 1) {
+      const n = i + 1, [s, e] = PERIODS[i];
+      const start = kstMs(date, s), end = kstMs(date, e);
+      if (now < end + GRACE * 60_000) continue;
+      const plan = await planAt(d.id, userId, start);
+      if (!plan) continue;
+      const ticks = /** @type {number[]} */ ((plan.grid ?? {})[String(wd)] ?? []);
+      if (!ticks.includes(n)) continue;
+      const done = await one('SELECT 1 FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND date=$3 AND n=$4', [d.id, userId, date, n]);
+      if (done) continue;
+      const lead = s === 10 * 60 || s === 16 * 60 ? 20 : 5;
+      const { ok, seen } = await atSeat(userId, plan.seat, start + lead * 60_000, end - 5 * 60_000);
+      const r = await one(`INSERT INTO duel_results(duel_id,user_id,date,n,result,seat_seen) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING result`, [d.id, userId, date, n, ok ? 'sat' : 'missed', seen]);
+      if (r) out.push({ userId, n, result: r.result });
+    }
+  }
+  return out;
+}
+
+export const periodName = (/** @type {number} */ n) => `${n - 1}교시`;
+export const hm = (/** @type {number} */ m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** The duel a student is in (pending or active), newest first. */
+export function duelOf(/** @type {string} */ userId) {
+  return one(`SELECT * FROM duels WHERE (a_user=$1 OR b_user=$1) AND status <> 'ended' ORDER BY created_at DESC LIMIT 1`, [userId]);
+}
+
+export async function endDuel(/** @type {string} */ id) {
+  await exec(`UPDATE duels SET status='ended', ended_at=now() WHERE id=$1`, [id]);
+}

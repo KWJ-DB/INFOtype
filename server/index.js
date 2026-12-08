@@ -8,6 +8,7 @@ import { startDailyKakao } from './jobs/daily-kakao.js';
 import { startAcademyLeave } from './jobs/academy-leave.js';
 import { startWeeklyReport } from './jobs/weekly-report.js';
 import { startStudyWatch } from './jobs/study-watch.js';
+import { startDuel } from './jobs/duel.js';
 import { startGreenlampSync } from './jobs/greenlamp-sync.js';
 import { startTaskWatch } from './jobs/task-watch.js';
 import { startDailyMaintenance } from './jobs/daily-maintenance.js';
@@ -42,13 +43,14 @@ const morningJob = startMorning();
 const academyLeaveJob = startAcademyLeave();
 const weeklyReportJob = startWeeklyReport();
 const studyWatchJob = startStudyWatch();
+const duelJob = startDuel();
 
 function shutdown(/** @type {string} */ signal) {
   logger.info({ signal }, 'shutting down');
   if (keepAwake) clearInterval(keepAwake);
   job.stop();
   greenlampJob.stop();
-  academyLeaveJob.stop(); weeklyReportJob.stop(); studyWatchJob.stop();
+  academyLeaveJob.stop(); weeklyReportJob.stop(); studyWatchJob.stop(); duelJob.stop();
   taskWatchJob.stop();
   dailyMaintenanceJob.stop();
   morningJob.stop();

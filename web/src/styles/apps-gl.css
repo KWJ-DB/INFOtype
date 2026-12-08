@@ -337,3 +337,31 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .rp-tasks li.is-done span { color: var(--muted); }
 .rp-tasks b { margin-right: 8px; font-weight: 700; color: var(--ink-2); }
 .rp-tasks em { font-style: normal; color: var(--muted); }
+
+/* 겨루기 */
+.du .du-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 12px; }
+.du .du-card h2 { margin: 0; font-size: 18px; font-weight: 800; }
+.du .du-start { justify-items: center; text-align: center; padding: 32px 16px; }
+.du .du-score { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.du .du-score > div { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 6px; align-content: start; }
+.du .du-score span { font-size: 13px; color: var(--muted); }
+.du .du-score b { font-size: 30px; font-weight: 800; }
+.du .du-give { display: flex; gap: 6px; align-items: center; }
+.du .du-give .select { width: auto; min-height: 36px; }
+.du .du-seat { display: flex; gap: 10px; align-items: center; font-weight: 700; }
+.du .du-seat .input { max-width: 140px; }
+.du .du-grid { display: grid; gap: 3px; overflow-x: auto; }
+.du .du-row { display: grid; grid-template-columns: 64px repeat(7, minmax(30px, 1fr)); gap: 3px; align-items: stretch; }
+.du .du-head span { text-align: center; font-size: 13px; font-weight: 800; color: var(--muted); padding: 2px 0; }
+.du .du-row > span[role='rowheader'] { display: grid; font-size: 12px; line-height: 1.15; padding: 3px 0; }
+.du .du-row > span[role='rowheader'] small { color: var(--muted); font-size: 11px; }
+.du .du-cell { border: 0; border-radius: 8px; min-height: 30px; background: var(--surface-2); padding: 0; }
+.du button.du-cell { cursor: pointer; }
+.du .du-cell.is-on { background: var(--app-g, #00aa73); }
+.du .du-cell.is-add { box-shadow: inset 0 0 0 3px #2563eb; }
+.du .du-cell.is-drop { box-shadow: inset 0 0 0 3px #e0473c; }
+.du .du-today { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.du .du-today li { display: grid; grid-template-columns: 64px 56px 1fr; gap: 8px; font-size: 14px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); }
+.du .du-today li.is-miss em { color: var(--app-x, #e0473c); font-weight: 700; }
+.du .du-today em { font-style: normal; }
+.du .du-end { justify-items: start; }

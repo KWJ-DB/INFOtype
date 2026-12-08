@@ -8,6 +8,7 @@ import { Languages,
   MessageCircle,
   Route as RouteIcon,
   BarChart3,
+  Swords,
 } from 'lucide-react';
 import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -36,6 +37,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/schedule', label: '시간표', icon: <CalendarRange /> },
         { to: '/planner', label: '플래너', icon: <NotebookPen /> },
         { to: '/report', label: '리포트', icon: <BarChart3 /> },
+        { to: '/duel', label: '겨루기', icon: <Swords /> },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },
