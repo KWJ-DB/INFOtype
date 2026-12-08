@@ -624,6 +624,9 @@ export default function Kiosk() {
   const goAt = outPlan?.go ?? (academyNext ? academyNext.start! - lead : 0);
   // going out early because the next 교시 holds the time the way begins: the rest in the 라운지 or 스퀘어
   const goesEarly = departAt != null && goAt - departAt > 10;
+  // where to wait, by how long: 25 minutes or more is a 교시's worth of study (스퀘어), less is the 라운지; 10 or less
+  // is straight to the 학원 (no waiting popup)
+  const waitSpot: 'square' | 'lounge' = departAt != null && goAt - departAt >= 25 ? 'square' : 'lounge';
   const showAcademyDeparture = leaveSoon && goesEarly && seat === 'seated' && goAsked !== leaveKey;
   // going home at the end of the night: the way out and the walk home, like going to the 학원
   const [homeAsked, setHomeAskedState] = useState(() => { try { return localStorage.getItem('infotype.kiosk-home') || ''; } catch { return ''; } });
@@ -1463,7 +1466,7 @@ export default function Kiosk() {
         <div className="kio-pop kio-pick" role="dialog" aria-modal="true" aria-label="쉬는 시간 이동 안내 및 학원 준비물">
           <div className={`kio-pick__card${showAcademyMove && !academySupplyResolved && forAcademy.length > 0 ? ' is-split' : ''}`}>
             <span className="kio-pop__time">{showAcademyMove ? (outingIsMeal ? '나갈 시간' : '학원 이동 시간') : `쉬는 시간 · ${hm(departAt!)}부터`}</span>
-            <h2>{showAcademyMove ? (outingIsMeal ? `${academyNext.title} · 지금 나가요` : '이제 학원으로 이동해요') : '이동 안내'}</h2>
+            <h2>{showAcademyMove ? (outingIsMeal ? `${academyNext.title} · 지금 나가요` : '바로 학원으로 가요') : waitSpot === 'square' ? '스퀘어로 가요' : '라운지로 가요'}</h2>
             <div className="kio-move__map">
             {showAcademyMove ? (
               <>
@@ -1472,8 +1475,8 @@ export default function Kiosk() {
               </>
             ) : (
               <>
-                <WayOut seat={homeSeat} to="square" toLabel="스퀘어로" />
-                <p className="kio-pop__q num">다음 교시 중엔 못 나가요 · 라운지 또는 스퀘어 · {hm(goAt)} {outingIsMeal ? '출발' : '학원 출발'}{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
+                <WayOut seat={homeSeat} to={waitSpot} toLabel={waitSpot === 'square' ? '스퀘어로' : '라운지로'} />
+                <p className="kio-pop__q num">{waitSpot === 'square' ? '스퀘어에서 공부' : '라운지에서 대기'} · {hm(goAt)} {outingIsMeal ? '출발' : '학원 출발'}{academyWay.data?.found ? ` · 걸어서 ${academyWay.data.walk}분` : ''}</p>
               </>
             )}
             </div>
