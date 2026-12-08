@@ -1,6 +1,6 @@
 /**
  * 고개로 누르기 (kiosk, a setting): the camera side. Only while a popup is up and the student is in front, the face
- * is read about 14 times a second and handed to the judging part (headCore): turning picks a button, 끄덕 presses it.
+ * is read about 14 times a second and handed to the judging part (headCore): a small turn picks a button, a short "아" or a small 끄덕 presses it.
  */
 import { detectFace, loadPresenceFaceModel } from './studyWatch';
 import { makeHeadCore, type Look } from './headCore';
@@ -44,7 +44,8 @@ export function startHeadControl(getVideo: () => HTMLVideoElement | null, isOn: 
           const w = rr.x - l.x;
           const c = r.faceBlendshapes?.[0]?.categories ?? [];
           const blink = ((c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score ?? 0) + (c.find((x) => x.categoryName === 'eyeBlinkRight')?.score ?? 0)) / 2;
-          if (Math.abs(w) > 1e-4) look = { t: performance.now(), turn: (nose.x - (l.x + rr.x) / 2) / Math.abs(w), pitch: (Math.atan2(m[6], m[10]) * 180) / Math.PI, open: blink < 0.6 };
+          const mouth = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0;
+          if (Math.abs(w) > 1e-4) look = { t: performance.now(), turn: (nose.x - (l.x + rr.x) / 2) / Math.abs(w), pitch: (Math.atan2(m[6], m[10]) * 180) / Math.PI, open: blink < 0.6, mouth };
         }
       } catch { look = null; }
       const a = core.look(look);
