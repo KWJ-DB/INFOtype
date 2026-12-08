@@ -91,7 +91,9 @@ html body .kio-pop .kio-pop__btn { background: var(--gl-green) !important; color
 html body .kio-pop .kio-pop__btn.is-quiet { background: rgba(244, 247, 242, .1) !important; color: var(--gl-text) !important; box-shadow: none !important; border: 1px solid var(--gl-line) !important; }
 html body .kio-pop .kio-chip { background: rgba(244, 247, 242, .08) !important; color: var(--gl-text) !important; border: 1px solid var(--gl-line); }
 html body .kio-pop .kio-chip.is-on { background: var(--gl-mint) !important; color: #0c1410 !important; }
-html body .kio-pop .kio-pick__list li, html body .kio-pop .kio-report__coach { background: rgba(244, 247, 242, .06); border: 1px solid var(--gl-line); }
+html body .kio-pop .kio-pick__list li, html body .kio-pop .kio-report__coach { background: rgba(244, 247, 242, .06); border: 1px solid var(--gl-line); border-radius: 22px; overflow: clip; }
+/* a row that is a button: the button is the row (no square frame around its rounded corners) */
+html body .kio-pop .kio-pick__list li:has(> button:only-child) { background: none; border: 0; }
 html body .kio-pop .kio-tick { border-color: var(--gl-mint); }
 html body .kio-pop .is-packed .kio-tick { background: var(--gl-mint); color: #0c1410; }
 
