@@ -453,6 +453,30 @@ export async function seatLog(/** @type {string} */ userId, /** @type {number} *
     }
     return true;
   });
+  // where the student went, said in words:
+  //   자리 비움 while 그린램프 still had them inside: 스퀘어 (a G seat), 다른 좌석, or 라운지 (their own seat kept)
+  //   퇴실 / 외출 right before a 학원 class (starting within 45 minutes, or going on): 학원, with its name
+  const looks = await many(`SELECT seat, at FROM greenlamp_seats WHERE user_id=$1 AND at < $3 AND at >= $2::timestamptz - interval '16 hours' ORDER BY at`, [userId, new Date(dayStart), new Date(dayEnd)]).catch(() => []);
+  const seatAt = (/** @type {number} */ t) => { let s = ''; for (const l of looks) { if (new Date(l.at).getTime() <= t) s = String(l.seat || ''); else break; } return s; };
+  const { whereNow } = await import('../lib/greenlamp.js');
+  const home = String((await whereNow(userId).catch(() => null))?.home ?? '');
+  const day = new Date(dayStart + 9 * 3600e3 + 12 * 3600e3).toISOString().slice(0, 10);
+  const { busyForRange } = await import('./schedule.js');
+  const busy = /** @type {any} */ (await busyForRange(userId, day, day, { external: false }).catch(() => ({ days: [] })));
+  const academies = (busy.days?.[0]?.blocks ?? []).filter((/** @type {any} */ b) => b.kind !== 'task' && b.start != null && !b.cancelled && (b.category === '학원' || /학원|특강|클리닉/.test(String(b.title || ''))));
+  const minOf = (/** @type {number} */ t) => { const k = new Date(t + 9 * 3600e3); return k.getUTCHours() * 60 + k.getUTCMinutes(); };
+  for (const r of deduped) {
+    const inside = (r.kind === 'away' || (r.kind === 'outing' && r.reason !== '그린램프 퇴실')) ? seatAt(r.t + 60_000) : '';
+    if (inside && !['스퀘어', '라운지', '다른 좌석 이용'].includes(r.reason)) {
+      // still inside by 그린램프 (however long): not 외출
+      const s = inside; r.kind = 'away';
+      { const g = /^G/i.test(s); r.reason = g ? '스퀘어' : home && s.replace(/\s/g, '').toUpperCase() !== home.replace(/\s/g, '').toUpperCase() ? '다른 좌석 이용' : '라운지'; r.detail = g ? `스퀘어 ${s}` : r.reason === '라운지' ? '라운지' : s; }
+    } else if (r.kind === 'left' || r.kind === 'outing') {
+      const m = minOf(r.t);
+      const a = academies.find((/** @type {any} */ b) => (b.start >= m && b.start - m <= 45) || (b.start <= m && (b.end ?? b.start) > m));
+      if (a) { r.kind = 'academy'; r.detail = `학원 · ${String(a.title)}`; }
+    }
+  }
   return deduped.map((r) => ({ kind: r.kind, at: hm(new Date(r.t)), reason: r.reason, detail: r.detail }));
 }
 

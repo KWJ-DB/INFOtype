@@ -1,0 +1,27 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Client, pool, resetDatabase, startServer } from './helpers.js';
+import { seatLog } from '../server/routes/kiosk.js';
+import { addDays, todayKST } from '../server/lib/dates.js';
+let server, base;
+before(async () => { await resetDatabase(); ({ server, base } = await startServer()); });
+after(async () => { server.close(); await pool.end(); });
+test('나갈 때: 스퀘어 / 라운지 / 바로 학원', async () => {
+  const c = new Client(base); const id = await c.login();
+  const date = addDays(todayKST(), -1);
+  const wd = new Date(`${date}T12:00:00+09:00`).getUTCDay();
+  const at = (t) => `${date} ${t}+09`;
+  const q = (sql, p) => pool.query(sql, p);
+  await q(`INSERT INTO greenlamp_seats(id,user_id,seat,at) VALUES (gen_random_uuid(),$1,'C.S05',$2),(gen_random_uuid(),$1,'G12',$3),(gen_random_uuid(),$1,'C.S05',$4),(gen_random_uuid(),$1,'',$5)`, [id, at('09:00'), at('10:51'), at('11:20'), at('15:50')]);
+  for (const [k, t] of [['seated','09:01'],['away','10:50'],['seated','11:21'],['away','13:50'],['seated','14:05'],['away','15:49']]) await q(`INSERT INTO kiosk_seat(id,user_id,kind,at) VALUES (gen_random_uuid(),$1,$2,$3)`, [id, k, at(t)]);
+  await q(`INSERT INTO cafe_visits(id,user_id,date,entered_at,left_at,minutes) VALUES (gen_random_uuid(),$1,$2,$3,$4,409)`, [id, date, at('09:00'), at('15:50')]);
+  await q(`INSERT INTO recurring_events(id,user_id,title,category,weekday,start_time,end_time) VALUES (gen_random_uuid(),$1,'빡공수학','학원',$2,'16:30','18:30')`, [id, wd]);
+  const start = Date.parse(`${date}T04:00:00+09:00`);
+  const log = await seatLog(id, start, start + 86400e3);
+  console.log(JSON.stringify(log));
+  const row = (t) => log.find((x) => x.at === t);
+  assert.equal(row('10:50').reason, '스퀘어');
+  assert.equal(row('13:50').reason, '라운지');
+  assert.equal(row('15:49').kind, 'academy');
+  assert.match(row('15:49').detail, /빡공수학/);
+});

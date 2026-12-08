@@ -133,7 +133,7 @@ function SeatNow() {
           {[...rows].reverse().map((x, i) => (
             <li key={i} className={`is-${x.kind}`}>
               <span className="num">{x.at}</span>
-              <b>{x.kind === 'seated' ? '자리 착석' : x.kind === 'away' ? '자리 비움' : x.kind === 'left' ? '퇴실' : x.kind === 'outing' ? `외출 · ${x.detail}` : x.detail}</b>
+              <b>{x.kind === 'seated' ? '자리 착석' : x.kind === 'away' ? (['스퀘어', '라운지', '다른 좌석 이용'].includes(x.reason) ? x.detail || x.reason : '자리 비움') : x.kind === 'left' ? '퇴실' : x.kind === 'outing' ? `외출 · ${x.detail}` : x.detail}</b>
               {x.kind === 'away' && x.reason && <em>{x.reason}</em>}
             </li>
           ))}
