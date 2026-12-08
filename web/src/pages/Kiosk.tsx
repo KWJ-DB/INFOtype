@@ -630,7 +630,9 @@ export default function Kiosk() {
   const setHomeAsked = (d: string) => { setHomeAskedState(d); try { localStorage.setItem('infotype.kiosk-home', d); } catch { /* storage off */ } };
   const homeTo = String((settings as { homeAddress?: string }).homeAddress || '대구 수성구 범어천로 126');
   const homeWay = useRoute(supplyTime ? homeTo : null);
-  const showHome = supplyTime && !showReport && !showSupplies && !showMove && homeAsked !== date && seat === 'seated';
+  // 집 가는 길: at the last 교시's end (23:50), after the report (23:48)
+  const homeTime = (() => { const k = new Date(now.getTime() + 9 * 3600e3); const m = k.getUTCHours() * 60 + k.getUTCMinutes(); return m >= Math.min(lastEnd, 1439) || m < 4 * 60; })();
+  const showHome = supplyTime && homeTime && !showReport && !showSupplies && !showMove && homeAsked !== date && seat === 'seated';
   // the move notice: the start of the last break that comes before the time to go (not one after it)
   const moveAt = outPlan?.leave ?? (() => { const ends = allP.map((p) => p.e).filter((e) => e <= goAt); return ends.length ? Math.max(...ends) : goAt; })();
   // shown to the student at the desk: seated, or the face seen in the last 2 minutes (a 그린램프 seat late to come
