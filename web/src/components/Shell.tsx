@@ -7,6 +7,7 @@ import { Languages,
   PlayCircle, School, Search, Settings, Table2, Timer, ClipboardCheck, NotebookPen,
   MessageCircle,
   Route as RouteIcon,
+  BarChart3,
 } from 'lucide-react';
 import { api, get, primePasskey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -34,6 +35,7 @@ export function useNav(): { group: string; items: NavItem[] }[] {
         { to: '/tasks', label: '할 일', icon: <CheckSquare /> },
         { to: '/schedule', label: '시간표', icon: <CalendarRange /> },
         { to: '/planner', label: '플래너', icon: <NotebookPen /> },
+        { to: '/report', label: '리포트', icon: <BarChart3 /> },
         { to: '/chat', label: '채팅', icon: <MessageCircle /> },
       ],
     },

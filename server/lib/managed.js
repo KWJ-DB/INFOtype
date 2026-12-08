@@ -276,8 +276,10 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     let deskMin = 0, awayMin = 0;
     for (const x of track) { if (/착석$/.test(x.what)) deskMin += mins(x); else if (x.what === '부재') awayMin += mins(x); else spots[x.what] = (spots[x.what] ?? 0) + mins(x); }
     const spot = Object.entries(spots).sort((a, b) => b[1] - a[1])[0];
-    // mostly away (came in near the end): 부재, not 라운지
-    const lounge = full ? '' : spot && spot[1] > deskMin && spot[1] > awayMin ? spot[0] : '';
+    // 스퀘어 is said whenever the student was there in the 교시, however short; 라운지 only when it was most of it
+    // (mostly away and in the lounge at the end is 부재)
+    const square = Object.entries(spots).filter(([k]) => k.startsWith('스퀘어')).sort((a, b) => b[1] - a[1])[0];
+    const lounge = full ? '' : square ? square[0] : spot && spot[1] > deskMin && spot[1] > awayMin ? spot[0] : '';
     const base = { ...p, track, moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge, reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.

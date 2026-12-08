@@ -48,6 +48,7 @@ const ScanStudy = lazyPage(() => import('./pages/ScanStudy'));
 const OmrPrint = lazyPage(() => import('./pages/OmrPrint'));
 const Schedule = lazyPage(() => import('./pages/Schedule'));
 const MockExams = lazyPage(() => import('./pages/MockExams'));
+const ReportPage = lazyPage(() => import('./components/Report'));
 const Assessments = lazyPage(() => import('./pages/Assessments'));
 const AssessmentDetail = lazyPage(() => import('./pages/AssessmentDetail'));
 const Projects = lazyPage(() => import('./pages/Projects'));
@@ -321,6 +322,7 @@ export function App() {
             <Route path="/scan" element={<ScanStudy />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/planner" element={<Planner />} />
+            <Route path="/report" element={<ReportPage />} />
             <Route path="/planning-v2" element={<PlanningV2 />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/mock-exams" element={<MockExams />} />

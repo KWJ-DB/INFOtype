@@ -701,6 +701,17 @@ async function placeTasks(userId, body) {
     else t.rank = null;
     if (t.rank != null) t.late = false;
   }
+  // 단어 반복 숙제: always the last 교시, 23:00–23:45, on its own day (시간 고정); nothing else is placed there
+  const VOCAB_AT = 23 * 60, VOCAB_LEN = 45;
+  for (let i = tasks.length - 1; i >= 0; i -= 1) {
+    const t = /** @type {any} */ (tasks[i]);
+    if (!(t.vocab_book_id && t.routine_id && t.only_on)) continue;
+    await exec(`UPDATE tasks SET due_date=$1, start_time='23:00', duration_minutes=$2, fixed=true, updated_at=now() WHERE id=$3 AND user_id=$4 AND completed=false`, [t.only_on, VOCAB_LEN, t.id, userId]);
+    tasks.splice(i, 1);
+  }
+  await exec(`UPDATE tasks SET start_time='23:00', duration_minutes=$2, fixed=true, updated_at=now() WHERE user_id=$1 AND completed=false AND NOT all_day
+    AND vocab_book_id IS NOT NULL AND routine_id IS NOT NULL AND start_time IS NOT NULL AND (start_time <> '23:00' OR duration_minutes <> $2) AND due_date BETWEEN $3 AND $4`, [userId, VOCAB_LEN, from, to]).catch(() => undefined);
+  for (const d of Object.keys(free)) free[d] = free[d].flatMap(([a, b]) => (b <= VOCAB_AT || a >= VOCAB_AT + VOCAB_LEN ? [[a, b]] : [...(a < VOCAB_AT ? [[a, VOCAB_AT]] : []), ...(b > VOCAB_AT + VOCAB_LEN ? [[VOCAB_AT + VOCAB_LEN, b]] : [])]));
   // End of each day's classes (homework is placed after it when it can be).
   /** @type {Record<string, number>} */
   const afterByDate = {};

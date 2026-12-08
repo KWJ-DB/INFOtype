@@ -302,3 +302,38 @@ html[data-app] .where-pill.is-out svg, html[data-app] .where-pill.is-out b { col
 html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .pv-hero.is-left .pv-hero__state i { background: var(--red, #d33) !important; }
 
 /* 폰으로 누르기: the kiosk's popup, answered from the phone */
+
+/* 통합 리포트 (학생 앱 tab and the site's /report) */
+.rp { display: grid; gap: 14px; padding-bottom: 24px; }
+.rp-range { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); justify-self: start; }
+.rp-range button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700; font-size: 15px; padding: 8px 16px; border-radius: 10px; min-height: 40px; }
+.rp-range button.is-on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.rp-wait { color: var(--muted); margin: 8px 2px; }
+.rp-sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.rp-sum > div { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; display: grid; gap: 4px; }
+.rp-sum b { font-size: 22px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+.rp-sum span { font-size: 13px; color: var(--muted); }
+.rp-sum > div.is-bad b { color: var(--app-x, #e0473c); }
+.rp-bars { list-style: none; margin: 0; padding: 12px 10px 8px; display: flex; gap: 4px; align-items: stretch; height: 150px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow-x: auto; }
+.rp-bars li { flex: 1 0 22px; display: flex; }
+.rp-bars button { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; border: 0; background: transparent; padding: 0; font: inherit; color: var(--muted); cursor: pointer; }
+.rp-bars i { width: 70%; max-width: 26px; border-radius: 6px 6px 3px 3px; background: var(--line-strong, rgba(127, 127, 127, .35)); }
+.rp-bars button.is-goal i { background: var(--app-g, #00aa73); }
+.rp-bars button.is-on i { outline: 2px solid var(--ink); outline-offset: 2px; }
+.rp-bars button.is-on span { color: var(--ink); font-weight: 800; }
+.rp-bars span { font-size: 12px; }
+.rp-day { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 12px; }
+.rp-day h2 { margin: 0; font-size: 20px; font-weight: 800; }
+.rp-day__nums { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 14px; }
+.rp-day__nums b { color: var(--ink); }
+.rp-visits, .rp-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rp-visits li { display: flex; justify-content: space-between; font-size: 14px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); }
+.rp-visits span { color: var(--muted); }
+.rp-tasks li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
+.rp-tasks li > svg, .rp-tasks li > i { flex: 0 0 16px; margin-top: 3px; }
+.rp-tasks li > i { height: 16px; border-radius: 50%; border: 2px solid var(--line-strong, rgba(127, 127, 127, .35)); }
+.rp-tasks li.is-done > svg { color: var(--app-g, #00aa73); }
+.rp-tasks li.is-missed > svg { color: var(--app-x, #e0473c); }
+.rp-tasks li.is-done span { color: var(--muted); }
+.rp-tasks b { margin-right: 8px; font-weight: 700; color: var(--ink-2); }
+.rp-tasks em { font-style: normal; color: var(--muted); }

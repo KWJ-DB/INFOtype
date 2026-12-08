@@ -52,6 +52,32 @@ studentRoutes.get('/notices', async (req, res) => {
   res.json(await noticesSince(req.session.userId, 'student', typeof req.query.after === 'string' ? req.query.after : undefined));
 });
 /* 관리형 교시: today's periods, the missed ones still waiting for a reason, and giving one */
+/**
+ * 통합 리포트 (the student's own): the last 7, 14 or 30 days at once — 출석, 공부 against the goal, 할 일, 의무 교시
+ * (착석 / 부재 / 라운지 / 스퀘어) and each day's 독서실 visits, from the same view the parents see.
+ */
+studentRoutes.get('/report', async (req, res) => {
+  const days = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
+  const v = /** @type {any} */ (await parentView(req.session.userId, days));
+  const past = v.days.filter((/** @type {any} */ d) => d.date <= v.today);
+  const goal = v.goalMinutes;
+  let attend = 0, minutes = 0, goalDays = 0, tasks = 0, done = 0, duty = 0, sat = 0, missed = 0, noReason = 0, cafe = 0;
+  for (const d of past) {
+    if ((d.visits?.length ?? 0) > 0 || Number(d.studied || 0) > 0) attend += 1;
+    minutes += Number(d.studied || 0);
+    cafe += Number(d.cafe || 0);
+    if (Number(d.studied || 0) >= goal) goalDays += 1;
+    tasks += d.tasks.length; done += d.done;
+    for (const p of d.managed ?? []) {
+      if (p.error || p.duty === false) continue;
+      if (!['done', 'missed', 'school', 'away'].includes(p.status)) continue;
+      duty += 1;
+      if (p.status === 'done') sat += 1;
+      if (p.status === 'missed') { missed += 1; if (!p.reason) noReason += 1; }
+    }
+  }
+  res.json({ today: v.today, goal, days: past, summary: { days: past.length, attend, minutes, cafe, goalDays, tasks, done, duty, sat, missed, noReason } });
+});
 studentRoutes.get('/managed/day', async (req, res) => {
   const user = await getUser(req.session.userId);
   const settings = withDefaults(userSettings(user));

@@ -1,7 +1,7 @@
 import { keep, kept } from '../lib/keep';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
+import { BarChart3, Check, MessageCircle, ScanLine, Sun, X } from 'lucide-react';
 import { WherePill, type Where } from '../components/Where';
 import { del, get, post, setKioskToken } from '../lib/api';
 import { useAskPermissions } from '../lib/askPermissions';
@@ -11,6 +11,7 @@ import { useAppIdentity, useAppTheme } from '../lib/appIdentity';
 import { AppStatus } from '../components/AppStatus';
 import { ReasonPrompt } from '../components/ReasonPrompt';
 import { TodayManaged } from './Today';
+import { Report } from '../components/Report';
 import { useTaskChecks } from '../components/tasks';
 import type { Block, Day } from '../lib/types';
 import type { Active } from './materials-common';
@@ -18,7 +19,7 @@ import type { Active } from './materials-common';
 const ScanStudy = lazy(() => import('./ScanStudy'));
 const ChatPage = lazy(() => import('./ChatPage'));
 
-type Tab = 'today' | 'scan' | 'chat';
+type Tab = 'today' | 'report' | 'scan' | 'chat';
 const SHOWN = new Set<Block['kind']>(['task', 'lesson', 'recurring', 'change', 'session']);
 const hm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -37,13 +38,14 @@ export default function StudentApp({ token }: { token?: string }) {
       <AppStatus />
       <main className="sa-main">
         {tab === 'today' && <TodayList />}
+        {tab === 'report' && <Report />}
         <Suspense fallback={<div className="sa-wait"><span className="chat-spin" /></div>}>
           {tab === 'scan' && <ScanStudy token={token} bare />}
           {tab === 'chat' && <ChatPage />}
         </Suspense>
       </main>
       <nav className="sa-tabs" role="tablist">
-        {([['today', '오늘', <Sun key="i" />], ['scan', '책 스캔', <ScanLine key="i" />], ['chat', '채팅', <MessageCircle key="i" />]] as const).map(([k, l, icon]) => (
+        {([['today', '오늘', <Sun key="i" />], ['report', '리포트', <BarChart3 key="i" />], ['scan', '책 스캔', <ScanLine key="i" />], ['chat', '채팅', <MessageCircle key="i" />]] as const).map(([k, l, icon]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{icon}<span>{l}</span></button>
         ))}
       </nav>
