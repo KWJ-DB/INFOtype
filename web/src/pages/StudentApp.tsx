@@ -1,4 +1,3 @@
-import { KioskRemote } from '../components/KioskRemote';
 import { keep, kept } from '../lib/keep';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,7 +35,6 @@ export default function StudentApp({ token }: { token?: string }) {
   return (
     <div className="sa">
       <AppStatus />
-      <KioskRemote />
       <main className="sa-main">
         {tab === 'today' && <TodayList />}
         <Suspense fallback={<div className="sa-wait"><span className="chat-spin" /></div>}>

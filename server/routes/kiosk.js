@@ -478,40 +478,6 @@ export async function currentSeat(/** @type {string} */ userId) {
   }
   return latest ? { ...latest, at: hm(new Date(latest.at)) } : null;
 }
-/**
- * 폰으로 누르기: the popup up on the kiosk (its title, its buttons, a text box if it has one) is kept here for the
- * student's phone, which can answer it; the kiosk picks the answer up and presses that button itself. Kept in memory
- * (one server), for two minutes at most.
- */
-/** @type {Map<string, { popup: any, at: number, answer: any }>} */
-const remote = new Map();
-const zPopup = z.object({ id: z.string().max(200).nullable(), title: z.string().max(200).optional(), buttons: z.array(z.string().max(80)).max(12).optional(), input: z.boolean().optional() });
-router.post('/kiosk/popup', (req, res) => {
-  const b = parse(zPopup, req.body);
-  const cur = remote.get(req.session.userId);
-  if (!b.id) remote.delete(req.session.userId);
-  else if (cur?.popup?.id !== b.id) remote.set(req.session.userId, { popup: b, at: Date.now(), answer: null });
-  else cur.at = Date.now();
-  res.json({ ok: true });
-});
-router.get('/kiosk/popup/answer', (req, res) => {
-  const cur = remote.get(req.session.userId);
-  const a = cur?.answer && cur.popup?.id === req.query.id ? cur.answer : null;
-  if (a && cur) cur.answer = null;
-  res.json({ answer: a });
-});
-router.get('/remote', (req, res) => {
-  const cur = remote.get(req.session.userId);
-  res.json({ popup: cur && Date.now() - cur.at < 120_000 ? cur.popup : null });
-});
-router.post('/remote', (req, res) => {
-  const b = parse(z.object({ id: z.string().max(200), index: z.number().int().min(0).max(11).optional(), text: z.string().max(300).optional() }), req.body);
-  const cur = remote.get(req.session.userId);
-  if (!cur || cur.popup?.id !== b.id) return res.status(409).json({ error: '키오스크 창이 바뀌었어요.', code: 'GONE' });
-  cur.answer = { index: b.index ?? null, text: b.text ?? null, at: Date.now() };
-  res.json({ ok: true });
-});
-
 // A face in front of the kiosk; repeated pings extend one continuous visit.
 router.post('/kiosk/seen', async (req, res) => {
   const userId = req.session.userId;

@@ -3516,16 +3516,3 @@ test('착석 needs a seat given by 그린램프: without it the kiosk face is no
   assert.notEqual(r2.data.ignored, true);
 });
 
-test('폰으로 누르기: the kiosk popup is answered from the student app and picked up by the kiosk once', async () => {
-  const c = new Client(base);
-  await c.login();
-  await c.post('/api/kiosk/popup', { id: 'p1', title: '집중도', buttons: ['상', '중', '하'] });
-  const r = await c.get('/api/remote');
-  assert.equal(r.data.popup.title, '집중도');
-  assert.equal((await c.post('/api/remote', { id: 'old', index: 0 })).status, 409);
-  await c.post('/api/remote', { id: 'p1', index: 2 });
-  assert.equal((await c.get('/api/kiosk/popup/answer?id=p1')).data.answer.index, 2);
-  assert.equal((await c.get('/api/kiosk/popup/answer?id=p1')).data.answer, null);
-  await c.post('/api/kiosk/popup', { id: null });
-  assert.equal((await c.get('/api/remote')).data.popup, null);
-});
