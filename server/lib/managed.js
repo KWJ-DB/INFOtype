@@ -162,8 +162,8 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     squareIv.push([a, next ? new Date(next.at).getTime() : glNow ? now : Math.min(now, a + 10 * 60_000), String(r.seat)]);
   });
   const deskSeen = deskRaw.flatMap(([a, b]) => glIv.map(([c, d]) => [Math.max(a, c), Math.min(b, d)]).filter(([x, y]) => y > x)).sort((a, b) => a[0] - b[0]);
-  // the student's own seat when 그린램프 had no look in a period: the last 클래스룸 seat it ever showed
-  const mySeat = String((await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null))?.seat ?? '');
+  // the student's own seat when 그린램프 had no look in a period: the fixed seat, the first 클래스룸 seat it ever showed
+  const mySeat = String((await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at ASC LIMIT 1`, [userId]).catch(() => null))?.seat ?? '');
   const seatAt = (/** @type {number} */ a, /** @type {number} */ b) => {
     const inside = seatLooks.filter((r) => { const t = new Date(r.at).getTime(); return t >= a && t < b && r.seat; });
     const before = seatLooks.filter((r) => new Date(r.at).getTime() < a).at(-1);

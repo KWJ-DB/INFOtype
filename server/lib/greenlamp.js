@@ -461,9 +461,11 @@ export async function whereNow(/** @type {string} */ userId) {
   // the kiosk sees them
   const { getUser, userSettings } = await import('./accounts.js');
   const set = String(userSettings(await getUser(userId).catch(() => null))?.greenlampSeat ?? '').trim();
-  // 그린램프's own record of the seat comes first after 설정; learnt only when neither has one
+  // the first seat 그린램프 showed comes first; 설정, its registration or a learnt seat only before any was seen
   const reg = registeredSeat(saved?.lists);
-  let home = seatInfo(set || reg || saved?.homeSeat || '')?.label ?? '';
+  // the fixed seat: the first 클래스룸 seat 그린램프 ever showed for the student
+  const firstSeat = String((await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at ASC LIMIT 1`, [userId]).catch(() => null))?.seat ?? '');
+  let home = seatInfo(firstSeat || set || reg || saved?.homeSeat || '')?.label ?? '';
   if (!set && !reg && atDesk && inside && !/^G/i.test(seat.seat) && seatInfo(seat.seat)?.label !== home) {
     home = seatInfo(seat.seat)?.label ?? seat.seat;
     await saveIntegration(userId, 'greenlamp', { ...saved, homeSeat: home }).catch(() => undefined);
