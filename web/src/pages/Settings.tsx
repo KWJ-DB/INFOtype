@@ -268,7 +268,7 @@ function Preferences() {
   const { settings, refresh } = useSession();
   const run = useAction();
   const qc = useQueryClient();
-  const [f, setF] = useState({ defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', '), aliases: Object.entries(settings.subjectAliases ?? {}).map(([k, v]) => `${k}=${v}`).join(', '), dayResetHour: settings.dayResetHour, schoolClass: settings.schoolClass ?? '', travelBufferMinutes: settings.travelBufferMinutes ?? 15, autoDinner: settings.autoDinner ?? true, kioskHead: Boolean(settings.kioskHead), autoPlaceNextDay: settings.autoPlaceNextDay ?? true, materialTasks: settings.materialTasks ?? true, homeTripAt: settings.homeTripAt ?? '01:00', homeTripMinutes: settings.homeTripMinutes ?? 30 });
+  const [f, setF] = useState({ defaultSchoolYear: settings.defaultSchoolYear, defaultSemester: settings.defaultSemester, dayStart: settings.dayStart, dayEnd: settings.dayEnd, projectCategories: settings.projectCategories.join(', '), dailyStudyGoal: settings.dailyStudyGoal, subjects: settings.subjects.join(', '), aliases: Object.entries(settings.subjectAliases ?? {}).map(([k, v]) => `${k}=${v}`).join(', '), dayResetHour: settings.dayResetHour, schoolClass: settings.schoolClass ?? '', travelBufferMinutes: settings.travelBufferMinutes ?? 15, autoDinner: settings.autoDinner ?? true, kioskHead: Boolean(settings.kioskHead), greenlampSeat: String((settings as { greenlampSeat?: string }).greenlampSeat ?? ''), autoPlaceNextDay: settings.autoPlaceNextDay ?? true, materialTasks: settings.materialTasks ?? true, homeTripAt: settings.homeTripAt ?? '01:00', homeTripMinutes: settings.homeTripMinutes ?? 30 });
   async function save(e: FormEvent) {
     e.preventDefault();
     const projectCategories = f.projectCategories.split(',').map((x) => x.trim()).filter(Boolean);
@@ -313,6 +313,7 @@ function Preferences() {
             <SwitchRow checked={f.materialTasks} onChange={(v) => setF({ ...f, materialTasks: v })}>자료함 오늘 분량을 할 일로 자동 추가</SwitchRow>
             <SwitchRow checked={f.autoDinner} onChange={(v) => setF({ ...f, autoDinner: v })}>매일 저녁 30분 자동으로 넣기</SwitchRow>
           </Field>
+          <Field label="내 고정 좌석"><input className="input" value={f.greenlampSeat} onChange={(e) => setF({ ...f, greenlampSeat: e.target.value.toUpperCase() })} placeholder="C.S05" maxLength={12} autoCapitalize="characters" /></Field>
           <Field label="키오스크">
             <SwitchRow checked={f.kioskHead} onChange={(v) => setF({ ...f, kioskHead: v })}>고개로 누르기</SwitchRow>
           </Field>
