@@ -823,15 +823,15 @@ export default function Kiosk() {
         if (lostAt) { lostAt = 0; if (keepThrough) { keepThrough = false; void post('/api/kiosk/hold', { on: false }).catch(() => undefined); } }
         // 단어 학습 중: the student is at the iPad tapping answers, so seated, whatever the camera makes of the face
         if (vocabRef.current && Date.now() - touchedAt.current < 120_000 && (identityVerified || Date.now() - me < 10 * 60_000)) { me = Date.now(); last = Date.now(); publishMeAt(me); }
-        let eyes = -1, jaw = 0, pitch: number | null = null;
-        const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; pitch = pitchOf(r.facialTransformationMatrixes?.[0] as { data?: ArrayLike<number> } | undefined); return r.faceLandmarks.length > 0; } catch { return false; } })();
+        let eyes = -1, jaw = 0, down = 0, pitch: number | null = null;
+        const seen = (() => { try { const r = detectFace(face, video); const c = r.faceBlendshapes?.[0]?.categories ?? []; const l = c.find((x) => x.categoryName === 'eyeBlinkLeft')?.score, rr = c.find((x) => x.categoryName === 'eyeBlinkRight')?.score; if (l != null && rr != null) eyes = (l + rr) / 2; jaw = c.find((x) => x.categoryName === 'jawOpen')?.score ?? 0; down = ((c.find((x) => x.categoryName === 'eyeLookDownLeft')?.score ?? 0) + (c.find((x) => x.categoryName === 'eyeLookDownRight')?.score ?? 0)) / 2; pitch = pitchOf(r.facialTransformationMatrixes?.[0] as { data?: ArrayLike<number> } | undefined); return r.faceLandmarks.length > 0; } catch { return false; } })();
         // 졸음 (lib/drowsy): while studying or in a 교시 at the seat, not while resting; asks again 10 minutes after 괜찮아요
         const mv = moving();
         // moving at the desk counts only as the student still there (seen or moving within three minutes), never someone passing
         if (mv && identityVerified && Date.now() - Math.max(me, movedAt) < 180_000) movedAt = Date.now();
         if ((studyingRef.current || periodRef.current) && identityVerified && !restRef.current && !vocabRef.current) {
           const at = Date.now();
-          if (drowsy.update({ t: at, seen, eyes, jaw, pitch, moving: mv }) === 'sleepy' && at - askedSleepy > 10 * 60_000) { askedSleepy = at; setSleepy(true); }
+          if (drowsy.update({ t: at, seen, eyes, jaw, pitch, moving: mv, down }) === 'sleepy' && at - askedSleepy > 10 * 60_000) { askedSleepy = at; setSleepy(true); }
         } else drowsy.reset();
         // Verify identity once when arriving. During the same seat session, a visible face
         // is enough to confirm presence; do not repeatedly compare face descriptors every frame.

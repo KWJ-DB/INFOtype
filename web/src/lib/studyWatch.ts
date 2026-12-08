@@ -22,7 +22,7 @@ const med = (a: number[]) => { const x = [...a].sort((m, n) => m - n); return x.
 const blank = (): WatchStats => ({ seconds: 0, focused: 0, away: 0, drowsy: 0, phone: 0, looking: 0, yawns: 0, phoneTimes: 0, awayTimes: 0, drowsyTimes: 0, lookingTimes: 0, others: 0, autoPauses: 0, blinksPerMin: 0, score: null, longestFocus: 0 });
 
 /** How long each thing must last before it counts (seconds). */
-const T = { away: 2, drowsy: 1.2, asleep: 8, phone: 0.5, looking: 0.8, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1 };
+const T = { away: 2, drowsy: 4, asleep: 15, phone: 0.5, looking: 0.8, bowed: 0, pauseAway: 60, pauseAsleep: 20, pausePhone: 40, back: 1 };
 
 type Conn = { start: number; end: number }[];
 let models: Promise<{ face: FaceLandmarker; obj: ObjectFinder | null; hands: HandLandmarker | null; lines: Conn[]; irises: Conn[]; delegate: string }> | null = null;
@@ -591,13 +591,13 @@ export function useStudyWatch(enabled: boolean, opts: WatchOptions = {}) {
       } else if (!eyeBaseSet && faces) eyeCal.push({ blink: eyes, down: lookDown, gx: gazeX, up: gazeUp });
       // everything compared with this sitting's own baseline
       const readingDown = lookDown > eyeBase.down + 0.18 || (p && base ? p.pitch - base.pitch > 0.05 : false);
-      const shut = eyes > Math.max(0.6, eyeBase.blink + 0.28) && !readingDown;
+      const shut = eyes > Math.max(0.72, eyeBase.blink + 0.4) && !readingDown;
       // eyes shut with the head down for a long time is dozing over the book after all
-      downShutSince = faces && eyes > Math.max(0.7, eyeBase.blink + 0.35) && readingDown ? downShutSince || now : 0;
+      downShutSince = faces && eyes > Math.max(0.85, eyeBase.blink + 0.5) && readingDown ? downShutSince || now : 0;
       if (shut && !blinkShut) blinks++;
       blinkShut = shut;
       if (jaw > 0.55) { if (!jawSince) jawSince = now; } else { if (jawSince && now - jawSince > 1200) s.yawns++; jawSince = 0; }
-      eyesShutSince = faces && shut ? eyesShutSince || now : downShutSince && now - downShutSince > 25000 ? eyesShutSince || now : 0;
+      eyesShutSince = faces && shut ? eyesShutSince || now : downShutSince && now - downShutSince > 60000 ? eyesShutSince || now : 0;
       // looking well off to the side (or up), compared with how you usually sit; looking down at the desk is fine
       // only a head turned well to the side counts (looking between the pad and the book, up or down, is studying)
       // well to the side, or right up (above the pad); pad and book are both fine

@@ -55,7 +55,10 @@ export async function notify(userId, to, msg) {
     await exec('INSERT INTO notices(id, user_id, audience, title, body, url) VALUES($1,$2,$3,$4,$5,$6)', [uuid(), userId, a, msg.title, msg.body ?? '', msg.url ?? null]).catch(() => undefined);
   }
   if (process.env.NODE_ENV === 'test') { sent.push({ userId, to, ...msg }); return 0; }
-  const where = to === 'student' ? 'parent_link_id IS NULL' : to === 'parents' ? 'parent_link_id IS NOT NULL' : 'TRUE';
+  // the student's devices (the 학생 앱 on a watch too) get what the parents get as well, in full; not the student's own
+  // chat message or a request waiting on the parents
+  const mine = to === 'parents' && /^(chat-|plan-)/.test(String(msg.tag ?? ''));
+  const where = to === 'student' ? 'parent_link_id IS NULL' : to === 'parents' && mine ? 'parent_link_id IS NOT NULL' : 'TRUE';
   let subs = await many(`SELECT s.id, s.endpoint, s.keys, s.parent_link_id, s.app, s.home, p.token FROM push_subscriptions s LEFT JOIN parent_links p ON p.id = s.parent_link_id WHERE s.user_id=$1 AND ${where}`, [userId]);
   // the student's own notices go to the 학생 앱 and the kiosk once either is set up (not to the site as well)
   if (subs.some((s) => !s.parent_link_id && s.app !== 'site')) subs = subs.filter((s) => s.parent_link_id || s.app !== 'site');

@@ -170,7 +170,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const r = inside[0] ?? (before?.seat ? before : null);
     return r ? String(r.seat) : '';
   };
-  /** minute by minute inside a–b: at the desk (the face / studying) with its seat, 라운지 or 스퀘어 (그린램프 only), or 부재; joined into stretches */
+  /** minute by minute inside a–b: at the desk (the face) with its seat, 스퀘어 with its seat or 라운지 (그린램프 has the student inside, no face), or 부재 (a sitting or a timer alone is not being at 독서실); joined into stretches */
   const trackOf = (/** @type {number} */ a, /** @type {number} */ b) => {
     const inIv = (/** @type {number[][]} */ list, /** @type {number} */ t) => list.some(([x, y]) => x <= t && t < y);
     /** @type {{ from: string, to: string, what: string }[]} */
@@ -180,7 +180,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
       const sq = squareIv.find(([x, y]) => x <= t && t < y);
       const here = seatAt(t, t + 60_000);
       const what = inIv(deskSeen, t) ? `${here || mySeat} 착석`.trim()
-        : sq ? `스퀘어 ${sq[2]}` : inIv(seen, t) ? (/^G/i.test(here) ? `스퀘어 ${here}` : '라운지') : '부재';
+        : sq ? `스퀘어 ${sq[2]}` : inIv(glIv, t) ? '라운지' : '부재';
       if (what !== cur) { if (cur && t > start) out.push({ from: hmOf(start), to: hmOf(t), what: cur }); cur = what; start = t; }
     }
     if (cur && b > start) out.push({ from: hmOf(start), to: hmOf(b), what: cur });
@@ -276,7 +276,7 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     let deskMin = 0;
     for (const x of track) { if (/착석$/.test(x.what)) deskMin += mins(x); else if (x.what !== '부재') spots[x.what] = (spots[x.what] ?? 0) + mins(x); }
     const spot = Object.entries(spots).sort((a, b) => b[1] - a[1])[0];
-    const lounge = full ? '' : spot && spot[1] > deskMin ? spot[0] : present > 0 && atDesk * 2 < present ? (/^G/i.test(gl) ? `스퀘어 ${gl}` : '라운지') : '';
+    const lounge = full ? '' : spot && spot[1] > deskMin ? spot[0] : '';
     const base = { ...p, track, moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge, reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.

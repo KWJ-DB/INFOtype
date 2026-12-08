@@ -157,7 +157,11 @@ async function recordSeatUnlocked(/** @type {string} */ userId, /** @type {'seat
     const told = last?.kind === 'away' ? await one(`SELECT detail FROM kiosk_seat WHERE id=$1`, [last.id]).catch(() => null) : null;
     const first = !last || last.kind !== 'away' || Date.now() - new Date(last.at).getTime() > 2 * 3600e3;
     if (first || told?.detail === 'told' || (awayMs != null && awayMs >= 3 * 60_000)) {
-      await notify(userId, 'parents', { title: '자리 착석', body: away != null && !first ? `${hm(at)} · ${away}분 비웠어요` : hm(at), tag: 'seat' }).catch(() => undefined);
+      // where: the room and the seat (클래스룸1 C.S05)
+      const { whereNow } = await import('../lib/greenlamp.js');
+      const w = /** @type {any} */ (await whereNow(userId).catch(() => null));
+      const spot = w ? [w.homeRoom || w.room, w.home || w.seat].filter(Boolean).join(' ') : '';
+      await notify(userId, 'parents', { title: '자리 착석', body: [hm(at), spot, away != null && !first ? `${away}분 비웠어요` : ''].filter(Boolean).join(' · '), tag: 'seat' }).catch(() => undefined);
     }
   }
   // away while 그린램프 had the student at another seat or in 스퀘어: that was where they studied, nothing to ask
