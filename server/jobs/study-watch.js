@@ -6,7 +6,8 @@
  *   - 쉬는 시간: how long, what comes next, the day's study so far
  *   - 할 일 끝: the task's time is up and what is next
  *   - 마무리 (23:40): 완료, 공부 시간, 빠진 교시
- * Short lines, to read on a wrist. Nothing about the 독서실 when the student is known to be out of it.
+ * In detail (the student reads it all on the wrist): where they sit, how each 교시 went minute by minute, what is next.
+ * Nothing about the 독서실 when the student is known to be out of it.
  */
 import cron from 'node-cron';
 import { many, one } from '../db/pool.js';
@@ -68,27 +69,44 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
       if (nowMin === s - 15 && !busyAt(s, e)) await once(`duty-${n}`, { title: `15분 뒤 ${periodNo(times, n)}교시 의무`, body: `${hm(s)}까지 입실 · 안 가면 벌점` });
     }
   }
+  // where the student sits now, said in the notices (클래스룸1 C.S05 / 스퀘어 G36)
+  const w = /** @type {any} */ (await whereNow(userId).catch(() => null));
+  const here = w ? (w.place === 'desk' ? [w.homeRoom || w.room, w.home || w.seat].filter(Boolean).join(' ') : w.place === 'square' ? `스퀘어 ${w.seat}` : w.place === 'other' ? [w.room, w.seat].filter(Boolean).join(' ') : w.place === 'lounge' ? '라운지' : '') : '';
+  const left = () => tasks.filter((t) => !t.completed && t.start >= nowMin);
   if (!out) {
     for (let i = 0; i < times.length; i += 1) {
       const n = i + 1, s = mins(times[i][0]), e = mins(times[i][1]);
       const inside = tasks.filter((t) => t.start < e && t.end > s && !t.completed);
-      if (!ticked.has(n) && !inside.length) continue;
       const no = periodNo(times, n);
-      // 교시 시작, unless a task begins right then (its own notice says it)
-      if (nowMin === s && !tasks.some((t) => Math.abs(t.start - s) <= 1 && !t.completed)) {
-        await once(`p${n}`, { title: `${no}교시 시작`, body: inside.length ? inside.map((t) => clean(t.title)).join(' · ') : `${hm(s)}–${hm(e)}` });
+      const kind = ticked.has(n) ? '의무' : '자율';
+      // 교시 시작: which, 의무 or 자율, where, and every task in it with its time
+      if (nowMin === s) {
+        await once(`p${n}`, {
+          title: `${no}교시 시작 · ${kind}`,
+          body: [`${hm(s)}–${hm(e)}`, here, ...inside.map((t) => `${hm(Math.max(t.start, s))}–${hm(Math.min(t.end, e))} ${clean(t.title)}`)].filter(Boolean).join('\n'),
+        });
       }
-      // 쉬는 시간 at its end: worked out a minute ahead and sent on the very second the 교시 ends (the minute's look can
-      // take a while to reach it); the look at the end itself is the fallback
+      // 교시 끝 / 쉬는 시간: how the 교시 went (착석 where, or 라운지 / 부재), what comes next, the day so far.
+      // Worked out a minute ahead and sent on the very second the 교시 ends; the look at the end itself is the fallback
       if (nowMin === e - 1 || nowMin === e) {
         const early = nowMin === e - 1;
-        const next = times.slice(i + 1).map((x, j) => ({ n: n + 1 + j, s: mins(x[0]) })).find((x) => x.s >= e);
+        const next = times.slice(i + 1).map((x, j) => ({ n: n + 1 + j, s: mins(x[0]), e: mins(x[1]) })).find((x) => x.s >= e);
         const gap = next ? next.s - e : 0;
         const nextTask = tasks.find((t) => t.start >= e && !t.completed);
         const m = await studied();
+        const { managedDay } = await import('../lib/managed.js');
+        const row = /** @type {any} */ ((await managedDay(userId, date, { settings, now: Date.now() }).catch(() => [])).find((/** @type {any} */ x) => x.n === n));
+        const how = row ? (row.sat ? `${row.seat ? `${row.seat} ` : ''}착석` : row.lounge || '부재') : '';
+        const track = row?.track?.length > 1 ? row.track.map((/** @type {any} */ x) => `${x.from}–${x.to} ${x.what}`).join('\n') : '';
         const note = {
-          title: next && gap <= 30 ? `쉬는 시간 ${gap}분` : `${no}교시 끝`,
-          body: [nextTask ? `다음 ${hm(nextTask.start)} ${clean(nextTask.title)}` : '', `오늘 ${dur(m)} / ${dur(goal)}`].filter(Boolean).join(' · '),
+          title: `${no}교시 끝${how ? ` · ${how}` : ''}${next && gap <= 30 ? ` · 쉬는 시간 ${gap}분` : ''}`,
+          body: [
+            track,
+            row && row.studied ? `이번 교시 공부 ${dur(row.studied)}` : '',
+            next ? `다음 ${periodNo(times, next.n)}교시 ${hm(next.s)} · ${ticked.has(next.n) ? '의무' : '자율'}` : '',
+            nextTask ? `다음 할 일 ${hm(nextTask.start)} ${clean(nextTask.title)}` : '',
+            `오늘 공부 ${dur(m)} / ${dur(goal)} · 남은 할 일 ${left().length}개`,
+          ].filter(Boolean).join('\n'),
         };
         if (early) { const wait = 60_000 - (Date.now() % 60_000); setTimeout(() => { void once(`b${n}`, note).catch(() => undefined); }, wait); }
         else await once(`b${n}`, note);
@@ -101,15 +119,24 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
     const next = tasks.find((x) => x.start >= t.end && x.id !== t.id && !x.completed);
     await once(`t${t.id}`, { title: `${clean(t.title)} 끝`, body: next ? `다음 ${hm(next.start)} ${clean(next.title)}` : '키오스크에서 완료 체크' });
   }
-  // 마무리
+  // 마무리: every task, the study time against the goal, each 교시 and how it went
   if (nowMin === 23 * 60 + 40) {
     const all = blocks.filter((b) => b.kind === 'task');
-    const done = all.filter((b) => b.completed).length;
+    const done = all.filter((b) => b.completed);
+    const undone = all.filter((b) => !b.completed);
     const m = await studied();
     const { managedDay } = await import('../lib/managed.js');
-    const md = await managedDay(userId, date).catch(() => []);
-    const missed = /** @type {any[]} */ (md).filter((p) => p.status === 'missed').length;
-    await once('night', { title: '오늘 마무리', body: `할 일 ${done}/${all.length} · 공부 ${dur(m)}${missed ? ` · 빠진 교시 ${missed}` : ''}` });
+    const md = /** @type {any[]} */ (await managedDay(userId, date).catch(() => []));
+    const word = (/** @type {any} */ p) => (p.sat ? '착석' : p.status === 'missed' ? '부재' : p.status === 'school' ? '학교' : p.status === 'away' ? (p.note || '일정') : p.lounge || (p.present ? '부재' : ''));
+    const duty = md.filter((p) => p.duty !== false && ticked.has(p.n)).map((p) => `${p.no ?? p.n}교시 ${word(p) || '-'}`);
+    await once('night', {
+      title: `오늘 마무리 · 할 일 ${done.length}/${all.length} · 공부 ${dur(m)}`,
+      body: [
+        `목표 ${dur(goal)}의 ${Math.round((m / goal) * 100)}%`,
+        duty.length ? `의무 ${duty.join(', ')}` : '',
+        undone.length ? `못 한 할 일 ${undone.map((t) => clean(t.title)).slice(0, 6).join(', ')}` : '',
+      ].filter(Boolean).join('\n'),
+    });
   }
 }
 
