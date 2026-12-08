@@ -153,6 +153,14 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     // the newest look runs on to now only while 그린램프 still has the seat (else 10 minutes past it)
     glIv.push([a, next ? new Date(next.at).getTime() : glNow ? now : Math.min(now, a + 10 * 60_000)]);
   });
+  // 스퀘어 by 그린램프 (a G seat from one look to the next): shown where the student was, never 착석
+  /** @type {[number, number, string][]} */
+  const squareIv = [];
+  seatLooks.forEach((/** @type {any} */ r, /** @type {number} */ i) => {
+    if (!r.seat || !/^G/i.test(r.seat)) return;
+    const a = new Date(r.at).getTime(), next = seatLooks[i + 1];
+    squareIv.push([a, next ? new Date(next.at).getTime() : glNow ? now : Math.min(now, a + 10 * 60_000), String(r.seat)]);
+  });
   const deskSeen = deskRaw.flatMap(([a, b]) => glIv.map(([c, d]) => [Math.max(a, c), Math.min(b, d)]).filter(([x, y]) => y > x)).sort((a, b) => a[0] - b[0]);
   // the student's own seat when 그린램프 had no look in a period: the last 클래스룸 seat it ever showed
   const mySeat = String((await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' AND seat !~* '^G' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null))?.seat ?? '');
@@ -169,8 +177,10 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const out = [];
     let cur = '', start = a;
     for (let t = a; t < b; t += 60_000) {
-      const what = inIv(deskSeen, t) ? `${seatAt(t, t + 60_000) || mySeat} 착석`.trim()
-        : inIv(seen, t) ? (/^G/i.test(seatAt(t, t + 60_000)) ? '스퀘어' : '라운지') : '부재';
+      const sq = squareIv.find(([x, y]) => x <= t && t < y);
+      const here = seatAt(t, t + 60_000);
+      const what = inIv(deskSeen, t) ? `${here || mySeat} 착석`.trim()
+        : sq ? `스퀘어 ${sq[2]}` : inIv(seen, t) ? (/^G/i.test(here) ? `스퀘어 ${here}` : '라운지') : '부재';
       if (what !== cur) { if (cur && t > start) out.push({ from: hmOf(start), to: hmOf(t), what: cur }); cur = what; start = t; }
     }
     if (cur && b > start) out.push({ from: hmOf(start), to: hmOf(b), what: cur });
@@ -258,7 +268,16 @@ export async function managedDay(/** @type {string} */ userId, /** @type {string
     const coreEnd = Math.min(e - 5 * 60_000, now), coreLen = Math.round((coreEnd - (s + lead)) / 60_000);
     const full = past && (coreLen > 0 ? thereIn(deskSeen, s + lead, coreEnd) >= coreLen - 1 : atDesk > 0);
     const gl = present > 0 ? (seatAt(s, Math.min(e, now)) || (atDesk > 0 ? mySeat : '')) : '';
-    const base = { ...p, track: past ? trackOf(s, Math.min(e, now)) : [], moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge: !full && present > 0 && atDesk * 2 < present ? (/^G/i.test(gl) ? '스퀘어' : '라운지') : '', reason: '', note: '' };
+    const track = past ? trackOf(s, Math.min(e, now)) : [];
+    // not 착석: where the student mostly was instead (스퀘어 with its seat, or 라운지), from the minutes of the track
+    const mins = (/** @type {{ from: string, to: string }} */ x) => { const m = (/** @type {string} */ v) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5)); return (m(x.to) - m(x.from) + 1440) % 1440; };
+    /** @type {Record<string, number>} */
+    const spots = {};
+    let deskMin = 0;
+    for (const x of track) { if (/착석$/.test(x.what)) deskMin += mins(x); else if (x.what !== '부재') spots[x.what] = (spots[x.what] ?? 0) + mins(x); }
+    const spot = Object.entries(spots).sort((a, b) => b[1] - a[1])[0];
+    const lounge = full ? '' : spot && spot[1] > deskMin ? spot[0] : present > 0 && atDesk * 2 < present ? (/^G/i.test(gl) ? `스퀘어 ${gl}` : '라운지') : '';
+    const base = { ...p, track, moves: moves[p.n] ?? [], studied, cafe, present, seat: full ? gl : '', sat: full, lounge, reason: '', note: '' };
     // the duty is being at the study café (그린램프). Its total grows only when the student goes out, so a period is
     // known when a visit covers it, or when a later visit ends without covering it, or when the day is over.
     // every period (자율 too) is spent there whole once inside: 입실/퇴실 only in the 10-minute breaks: no going out in it, no coming in late.

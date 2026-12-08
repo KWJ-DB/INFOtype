@@ -29,7 +29,7 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
     <div className="tm-wrap">
       <div className="tm-strip" role="list" style={{ ['--n' as string]: rows.length }}>
         {rows.map((p, i) => (
-          <button type="button" role="listitem" key={p.n} className={`tm-cell is-${p.lounge && (p.present ?? 0) > 0 ? 'spot' : p.status === 'free' ? (p.start > nowHm ? 'next' : (p.present ?? 0) > 0 && p.sat !== false ? 'ok' : 'off') : TONE[p.status]}${p.duty === false ? '' : ' is-duty'}`} style={{ ['--i' as string]: i }}
+          <button type="button" role="listitem" key={p.n} className={`tm-cell is-${p.lounge ? 'spot' : p.status === 'free' ? (p.start > nowHm ? 'next' : (p.present ?? 0) > 0 && p.sat !== false ? 'ok' : 'off') : TONE[p.status]}${p.duty === false ? '' : ' is-duty'}`} style={{ ['--i' as string]: i }}
             onClick={() => { setAll(true); setOpen(p.n); }} aria-label={`${p.no ?? p.n}교시 ${STAT[p.status]}`}>
             <i /><span className="num">{p.no ?? p.n}</span>
           </button>
@@ -49,7 +49,7 @@ export function PeriodList({ list, showReason = false }: { list: PeriodRow[]; sh
           const reason = showReason && p.status === 'missed';
           return (
             <li key={p.n} onClick={() => setOpen(open === p.n ? null : p.n)}
-              className={`is-${p.status}${p.lounge && (p.present ?? 0) > 0 ? ' has-spot' : p.status === 'free' && (p.present ?? 0) > 0 && p.sat !== false ? ' has-present' : ''}${reason ? ' has-reason' : ''}${open === p.n ? ' is-picked' : ''}`}>
+              className={`is-${p.status}${p.lounge ? ' has-spot' : p.status === 'free' && (p.present ?? 0) > 0 && p.sat !== false ? ' has-present' : ''}${reason ? ' has-reason' : ''}${open === p.n ? ' is-picked' : ''}`}>
               <b>{p.no ?? p.n}교시</b>
               <i className={`tm-duty${p.duty === false ? ' is-free' : ''}`}>{p.duty === false ? '자율' : '의무'}</i>
               <span className="num">{p.start}<i className="tm-end">–{p.end}</i></span>
