@@ -58,7 +58,11 @@ export async function notify(userId, to, msg) {
   // the student's devices (the 학생 앱 on a watch too) get what the parents get as well, in full; not the student's own
   // chat message or a request waiting on the parents
   const mine = to === 'parents' && /^(chat-|plan-)/.test(String(msg.tag ?? ''));
-  const where = to === 'student' ? 'parent_link_id IS NULL' : to === 'parents' && mine ? 'parent_link_id IS NOT NULL' : 'TRUE';
+  // the parents' phones ring only for what matters (독서실 입실·퇴실, a missed 교시 and its reason, the day and week,
+  // 학원 changes, chat, plan requests); the small things (자리 착석·비움, 좌석 이동, a task late or not done) reach the
+  // student only, and stay on the 학부모 page without a sound
+  const small = to === 'parents' && /^(seat$|seat-why-|cafe-move|miss-|late-|tl-|tr-|task-answer-)/.test(String(msg.tag ?? ''));
+  const where = to === 'student' || small ? 'parent_link_id IS NULL' : to === 'parents' && mine ? 'parent_link_id IS NOT NULL' : 'TRUE';
   let subs = await many(`SELECT s.id, s.endpoint, s.keys, s.parent_link_id, s.app, s.home, p.token FROM push_subscriptions s LEFT JOIN parent_links p ON p.id = s.parent_link_id WHERE s.user_id=$1 AND ${where}`, [userId]);
   // the student's own notices go to the 학생 앱 and the kiosk once either is set up (not to the site as well)
   if (subs.some((s) => !s.parent_link_id && s.app !== 'site')) subs = subs.filter((s) => s.parent_link_id || s.app !== 'site');
