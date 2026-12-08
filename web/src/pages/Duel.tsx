@@ -4,13 +4,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Swords } from 'lucide-react';
 import { get, post, put } from '../lib/api';
 import { useToast } from '../components/ui';
+import { SeatMap, hasSeatChart } from '../components/SeatMap';
+import { SquareMap, isSquareSeat } from '../components/SquareMap';
 
 type Grid = Record<string, number[]>;
 type Plan = { id: string; grid: Grid; seat: string; status: string; created_at: string; valid_from: string | null } | null;
-type Side = { name: string; plan: Plan; pending: Plan; cans: number };
+type Live = { n: number | null; checked: boolean; seat: string; atSeat: boolean; where: string; todayChecked: number; todaySat: number; todayMissed: number } | null;
+type Side = { name: string; plan: Plan; pending: Plan; cans: number; live?: Live };
 type Result = { who: 'me' | 'friend'; date: string; n: number; result: 'sat' | 'missed'; seat_seen: string; paid_at: string | null };
 type View = {
-  duel: null | { id: string; status: 'pending' | 'active'; invite: string | null; endBy: 'me' | 'friend' | null };
+  duel: null | { id: string; status: 'pending' | 'active'; invite: string | null; endBy: 'me' | 'friend' | null; bet: string; unit: string; betPending: { bet: string; by: 'me' | 'friend' } | null };
   me?: Side; friend?: Side | null; results?: Result[]; periods?: { n: number; name: string; time: string }[];
 };
 
@@ -39,6 +42,75 @@ function Table({ periods, grid, edit, base, onToggle }: { periods: NonNullable<V
   );
 }
 
+/** Where the two sit, on the 독서실's own charts: both on one 클래스룸1 chart when both are there. */
+function Maps({ me, friend }: { me: Side; friend: Side }) {
+  const a = me.live?.seat ?? '', b = friend.live?.seat ?? '';
+  const one = (who: string, seat: string) => (isSquareSeat(seat)
+    ? <figure key={who} className="du-map"><figcaption>{who} · 스퀘어 {seat}</figcaption><SquareMap mine={seat} /></figure>
+    : hasSeatChart(seat) ? <figure key={who} className="du-map"><figcaption>{who} · {seat}</figcaption><SeatMap landscape mine={seat} /></figure> : null);
+  if (hasSeatChart(a) && hasSeatChart(b)) {
+    return <section className="du-card"><figure className="du-map"><figcaption>나 {a} · {friend.name} {b}</figcaption><SeatMap landscape mine={a} lit={b} /></figure></section>;
+  }
+  const maps = [one('나', a), one(friend.name, b)].filter(Boolean);
+  return maps.length ? <section className="du-card du-maps">{maps}</section> : null;
+}
+
+function LiveCard({ side, periods }: { side: Side; periods: NonNullable<View['periods']> }) {
+  const l = side.live;
+  const now = l?.n ? periods.find((p) => p.n === l.n)?.name : '';
+  const state = !l ? '' : l.n && l.checked ? (l.atSeat ? '지정석 착석' : '지정석 아님') : l.n ? '체크 안 한 교시' : '';
+  return (
+    <div className={`du-live${l?.n && l.checked ? (l.atSeat ? ' is-ok' : ' is-bad') : ''}`}>
+      <span>{side.name}</span>
+      <b>{l?.where || '부재'}</b>
+      {state && <em>{now} · {state}</em>}
+      {l && <small>오늘 착석 {l.todaySat} · 부재 {l.todayMissed} / 체크 {l.todayChecked}</small>}
+    </div>
+  );
+}
+
+type History = { bet: string; unit: string; me: Stat; friend: Stat; days: { date: string; list: { who: 'me' | 'friend'; n: number; name: string; result: 'sat' | 'missed'; seat: string; paid: boolean }[] }[] };
+type Stat = { name: string; checked: number; sat: number; missed: number; rate: number; paid: number; owed: number; streak: number; best: number } | null;
+const WD2 = ['일', '월', '화', '수', '목', '금', '토'];
+
+function HistoryView() {
+  const q = useQuery({ queryKey: ['duel-history'], queryFn: () => get<History>('/api/duel/history') });
+  const h = q.data;
+  if (!h) return null;
+  const stat = (x: Stat) => x && (
+    <div className="du-stat">
+      <h3>{x.name}</h3>
+      <dl>
+        <div><dt>착석률</dt><dd className="num">{x.rate}%</dd></div>
+        <div><dt>착석</dt><dd className="num">{x.sat}</dd></div>
+        <div><dt>부재</dt><dd className="num">{x.missed}</dd></div>
+        <div><dt>지금 연속</dt><dd className="num">{x.streak}교시</dd></div>
+        <div><dt>최장 연속</dt><dd className="num">{x.best}교시</dd></div>
+        <div><dt>{h.bet} 갚음</dt><dd className="num">{x.paid}{h.unit}</dd></div>
+        <div><dt>{h.bet} 남음</dt><dd className="num">{x.owed}{h.unit}</dd></div>
+      </dl>
+    </div>
+  );
+  return (
+    <>
+      <div className="du-stats">{stat(h.me)}{stat(h.friend)}</div>
+      <ol className="du-hist">
+        {h.days.map((d) => {
+          const k = new Date(`${d.date}T12:00:00+09:00`);
+          return (
+            <li key={d.date}>
+              <h3>{k.getUTCMonth() + 1}/{k.getUTCDate()} {WD2[k.getUTCDay()]}</h3>
+              <ul className="du-today">
+                {d.list.map((r) => <li key={`${r.who}-${r.n}`} className={r.result === 'missed' ? 'is-miss' : 'is-sat'}><b>{r.who === 'me' ? '나' : h.friend?.name}</b><span>{r.name}</span><em>{r.result === 'sat' ? `${r.seat} 착석` : `부재${r.seat ? ` · ${/^G/.test(r.seat) ? `스퀘어 ${r.seat}` : r.seat}` : ''}${r.paid ? ' · 갚음' : ''}`}</em></li>)}
+              </ul>
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
 export default function Duel() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -49,6 +121,8 @@ export default function Duel() {
   const [draft, setDraft] = useState<Grid | null>(null);
   const [seat, setSeat] = useState('');
   const [give, setGive] = useState(1);
+  const [bet, setBet] = useState('');
+  const [hist, setHist] = useState(false);
   const mine = v?.me?.pending ?? v?.me?.plan ?? null;
   useEffect(() => { if (mine && draft === null) { setDraft(mine.grid); setSeat(mine.seat); } }, [mine, draft]);
   const today = useMemo(() => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), []);
@@ -83,12 +157,19 @@ export default function Duel() {
       )}
       {v.duel?.status === 'active' && v.me && v.friend && (
         <>
-          <section className="du-score" aria-label="몬스터">
-            <div><span>내가 갚을 몬스터</span><b className="num">{v.me.cans}캔</b></div>
-            <div><span>{v.friend.name}에게 받을 몬스터</span><b className="num">{v.friend.cans}캔</b>
+          <section className="du-lives" aria-label="지금">
+            <LiveCard side={v.me} periods={periods} />
+            <LiveCard side={v.friend} periods={periods} />
+          </section>
+
+          <Maps me={v.me} friend={v.friend} />
+
+          <section className="du-score" aria-label="내기">
+            <div><span>내가 갚을 {v.duel.bet}</span><b className="num">{v.me.cans}{v.duel.unit}</b></div>
+            <div><span>{v.friend.name}에게 받을 {v.duel.bet}</span><b className="num">{v.friend.cans}{v.duel.unit}</b>
               {v.friend.cans > 0 && (
                 <div className="du-give">
-                  <select className="select" value={give} onChange={(e) => setGive(Number(e.target.value))}>{Array.from({ length: v.friend.cans }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}캔</option>)}</select>
+                  <select className="select" value={give} onChange={(e) => setGive(Number(e.target.value))}>{Array.from({ length: v.friend.cans }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}{v.duel!.unit}</option>)}</select>
                   <button className="btn btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/paid', { count: Math.min(give, v.friend!.cans) }))}>받았어요</button>
                 </div>
               )}
@@ -99,7 +180,7 @@ export default function Duel() {
             <section className="du-card">
               <h2>오늘</h2>
               <ul className="du-today">
-                {todays.map((r) => <li key={`${r.who}-${r.n}`} className={r.result === 'missed' ? 'is-miss' : 'is-sat'}><b>{r.who === 'me' ? '나' : v.friend!.name}</b><span>{periods.find((p) => p.n === r.n)?.name}</span><em>{r.result === 'sat' ? `${r.seat_seen} 착석` : `부재${r.seat_seen ? ` · ${r.seat_seen}` : ''} · 몬스터 +1`}</em></li>)}
+                {todays.map((r) => <li key={`${r.who}-${r.n}`} className={r.result === 'missed' ? 'is-miss' : 'is-sat'}><b>{r.who === 'me' ? '나' : v.friend!.name}</b><span>{periods.find((p) => p.n === r.n)?.name}</span><em>{r.result === 'sat' ? `${r.seat_seen} 착석` : `부재${r.seat_seen ? ` · ${/^G/.test(r.seat_seen) ? `스퀘어 ${r.seat_seen}` : r.seat_seen}` : ''} · ${v.duel!.bet} +1`}</em></li>)}
               </ul>
             </section>
           )}
@@ -129,6 +210,32 @@ export default function Duel() {
           <section className="du-card">
             <h2>{v.friend.name}의 시간표{v.friend.plan ? ` · ${v.friend.plan.seat}` : ''}</h2>
             {v.friend.plan ? <Table periods={periods} grid={v.friend.plan.grid} /> : <p className="muted">아직 안 정했어요.</p>}
+          </section>
+
+          <section className="du-card">
+            <h2>내기 · {v.duel.bet}</h2>
+            {v.duel.betPending?.by === 'friend' && (
+              <div className="du-ask">
+                <p>{v.friend.name}님이 {v.duel.betPending.bet}(으)로 바꾸자고 했어요.</p>
+                <div className="row">
+                  <button className="btn btn-primary" onClick={() => act.mutate(() => post<View>('/api/duel/bet/agree'))}>동의</button>
+                  <button className="btn" onClick={() => act.mutate(() => post<View>('/api/duel/bet/reject'))}>거절</button>
+                </div>
+              </div>
+            )}
+            {v.duel.betPending?.by === 'me'
+              ? <div className="row"><span className="muted">{v.duel.betPending.bet} · 동의 기다리는 중</span><button className="btn btn-ghost btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/bet/cancel'))}>요청 취소</button></div>
+              : !v.duel.betPending && (
+                <div className="row">
+                  <input className="input" value={bet} onChange={(e) => setBet(e.target.value)} placeholder={v.duel.bet} maxLength={30} />
+                  <button className="btn" disabled={!bet.trim() || bet.trim() === v.duel.bet} onClick={() => { act.mutate(() => post<View>('/api/duel/bet', { bet: bet.trim() })); setBet(''); }}>변경 요청</button>
+                </div>
+              )}
+          </section>
+
+          <section className="du-card">
+            <button className="btn btn-ghost du-hist-toggle" aria-expanded={hist} onClick={() => setHist((x) => !x)}>전체 기록</button>
+            {hist && <HistoryView />}
           </section>
 
           <section className="du-card du-end">

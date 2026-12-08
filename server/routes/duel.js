@@ -6,7 +6,7 @@ import { randomToken, uuid } from '../lib/crypto.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { notify } from '../lib/push.js';
 import { todayKST, addDays } from '../lib/dates.js';
-import { duelOf, judgeDuel, seatLabel, periodName, PERIODS, hm } from '../lib/duel.js';
+import { duelOf, judgeDuel, seatLabel, periodName, PERIODS, hm, unitOf, liveOf } from '../lib/duel.js';
 
 const router = Router();
 const nameOf = async (/** @type {string | null} */ id) => (id ? String((await one('SELECT display_name FROM users WHERE id=$1', [id]))?.display_name || '친구') : '');
@@ -28,10 +28,14 @@ async function view(/** @type {string} */ me) {
   const results = await many(`SELECT user_id, date::text AS date, n, result, seat_seen, paid_at FROM duel_results WHERE duel_id=$1 AND date >= $2 ORDER BY date DESC, n`, [d.id, from]);
   const owed = await many(`SELECT user_id, count(*)::int AS cans FROM duel_results WHERE duel_id=$1 AND result='missed' AND paid_at IS NULL GROUP BY user_id`, [d.id]);
   const cans = (/** @type {string | null} */ u) => owed.find((x) => x.user_id === u)?.cans ?? 0;
+  const live = async (/** @type {string | null} */ u) => (u && d.status === 'active' ? liveOf(d, u).catch(() => null) : null);
   return {
-    duel: { id: d.id, status: d.status, invite: d.status === 'pending' && d.a_user === me ? `/duel/join/${d.invite_token}` : null, endBy: d.end_by === me ? 'me' : d.end_by ? 'friend' : null },
-    me: { name: await nameOf(me), ...side(me), cans: cans(me) },
-    friend: friend ? { name: await nameOf(friend), ...side(friend), cans: cans(friend) } : null,
+    duel: {
+      id: d.id, status: d.status, invite: d.status === 'pending' && d.a_user === me ? `/duel/join/${d.invite_token}` : null, endBy: d.end_by === me ? 'me' : d.end_by ? 'friend' : null,
+      bet: d.bet, unit: unitOf(d.bet), betPending: d.bet_pending ? { bet: d.bet_pending, by: d.bet_by === me ? 'me' : 'friend' } : null,
+    },
+    me: { name: await nameOf(me), ...side(me), cans: cans(me), live: await live(me) },
+    friend: friend ? { name: await nameOf(friend), ...side(friend), cans: cans(friend), live: await live(friend) } : null,
     results: results.map((r) => ({ ...r, who: r.user_id === me ? 'me' : 'friend', user_id: undefined })),
     periods: PERIODS.map(([s, e], i) => ({ n: i + 1, name: periodName(i + 1), time: `${hm(s)}–${hm(e)}` })),
   };
@@ -114,7 +118,7 @@ router.post('/duel/paid', async (req, res) => {
   const friend = other(d, me);
   await exec(`UPDATE duel_results SET paid_at=now() WHERE (duel_id, user_id, date, n) IN (
     SELECT duel_id, user_id, date, n FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND result='missed' AND paid_at IS NULL ORDER BY date, n LIMIT $3)`, [d.id, friend, count]);
-  await tell(friend, { title: '몬스터 받음', body: `${await nameOf(me)}님이 ${count}캔 받았다고 했어요.` });
+  await tell(friend, { title: `${d.bet} 받음`, body: `${await nameOf(me)}님이 ${count}${unitOf(d.bet)} 받았다고 했어요.` });
   res.json(await view(me));
 });
 
@@ -136,6 +140,56 @@ router.post('/duel/end/cancel', async (req, res) => {
   const me = req.session.userId;
   const d = await duelOf(me);
   if (d && d.end_by === me) await exec(`UPDATE duels SET end_by=NULL WHERE id=$1`, [d.id]);
+  res.json(await view(me));
+});
+
+// 전체 기록: every result by date, and the totals of each side
+router.get('/duel/history', async (req, res) => {
+  const me = req.session.userId;
+  const d = await one(`SELECT * FROM duels WHERE (a_user=$1 OR b_user=$1) AND status <> 'pending' ORDER BY (status='active') DESC, created_at DESC LIMIT 1`, [me]);
+  if (!d) return res.json({ days: [], me: null, friend: null });
+  const rows = await many(`SELECT user_id, date::text AS date, n, result, seat_seen, paid_at FROM duel_results WHERE duel_id=$1 ORDER BY date DESC, n`, [d.id]);
+  const friend = other(d, me);
+  const total = (/** @type {string | null} */ u) => {
+    const mine = rows.filter((r) => r.user_id === u);
+    const sat = mine.filter((r) => r.result === 'sat').length, missed = mine.length - sat;
+    // the longest run of 교시 in a row without a miss, oldest first
+    let run = 0, best = 0;
+    for (const r of [...mine].reverse()) { if (r.result === 'sat') { run += 1; best = Math.max(best, run); } else run = 0; }
+    return { name: '', checked: mine.length, sat, missed, rate: mine.length ? Math.round((sat / mine.length) * 100) : 0, paid: mine.filter((r) => r.paid_at).length, owed: mine.filter((r) => r.result === 'missed' && !r.paid_at).length, streak: run, best };
+  };
+  /** @type {Record<string, any[]>} */
+  const by = {};
+  for (const r of rows) (by[r.date] ??= []).push({ who: r.user_id === me ? 'me' : 'friend', n: r.n, name: periodName(r.n), result: r.result, seat: r.seat_seen, paid: Boolean(r.paid_at) });
+  res.json({
+    bet: d.bet, unit: unitOf(d.bet), since: d.started_at,
+    me: { ...total(me), name: await nameOf(me) }, friend: { ...total(friend), name: await nameOf(friend) },
+    days: Object.entries(by).map(([date, list]) => ({ date, list })),
+  });
+});
+
+// 내기 바꾸기: asked by one side, in force when the other agrees
+router.post('/duel/bet', async (req, res) => {
+  const me = req.session.userId;
+  const bet = z.object({ bet: z.string().trim().min(1).max(30) }).parse(req.body ?? {}).bet;
+  const d = await duelOf(me);
+  if (!d || d.status !== 'active') throw badRequest('겨루기가 시작된 뒤에 바꿀 수 있어요.');
+  if (bet === d.bet) throw badRequest('지금 내기와 같아요.');
+  await exec(`UPDATE duels SET bet_pending=$2, bet_by=$3 WHERE id=$1`, [d.id, bet, me]);
+  await tell(other(d, me), { title: '내기 변경 요청', body: `${await nameOf(me)}님이 내기를 ${d.bet}에서 ${bet}(으)로 바꾸려고 해요. 동의해야 바뀌어요.` });
+  res.json(await view(me));
+});
+router.post('/duel/bet/:answer', async (req, res) => {
+  const me = req.session.userId;
+  const d = await duelOf(me);
+  if (!d || !d.bet_pending) throw notFound('요청이 없어요.');
+  const answer = req.params.answer;
+  if (answer === 'cancel') { if (d.bet_by !== me) throw forbidden(); }
+  else if (answer === 'agree' || answer === 'reject') { if (d.bet_by === me) throw forbidden('내 요청은 친구가 동의해야 해요.'); }
+  else throw notFound();
+  if (answer === 'agree') await exec(`UPDATE duels SET bet=bet_pending, bet_pending=NULL, bet_by=NULL WHERE id=$1`, [d.id]);
+  else await exec(`UPDATE duels SET bet_pending=NULL, bet_by=NULL WHERE id=$1`, [d.id]);
+  if (answer !== 'cancel') await tell(d.bet_by, { title: answer === 'agree' ? '내기 변경 동의' : '내기 변경 거절', body: answer === 'agree' ? `이제 ${d.bet_pending}(으)로 겨뤄요.` : `내기가 ${d.bet} 그대로예요.` });
   res.json(await view(me));
 });
 

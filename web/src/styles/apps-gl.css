@@ -365,3 +365,23 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .du .du-today li.is-miss em { color: var(--app-x, #e0473c); font-weight: 700; }
 .du .du-today em { font-style: normal; }
 .du .du-end { justify-items: start; }
+.du .du-lives { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.du .du-live { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.du .du-live > span { font-size: 13px; color: var(--muted); font-weight: 700; }
+.du .du-live > b { font-size: 20px; font-weight: 800; }
+.du .du-live > em { font-style: normal; font-size: 14px; font-weight: 700; color: var(--muted); }
+.du .du-live.is-ok > em { color: var(--app-g, #00aa73); }
+.du .du-live.is-bad > em { color: var(--app-x, #e0473c); }
+.du .du-live > small { font-size: 12px; color: var(--muted); }
+.du .du-hist-toggle { justify-self: start; }
+.du .du-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.du .du-stat { background: var(--surface-2); border-radius: 16px; padding: 12px; }
+.du .du-stat h3, .du .du-hist h3 { margin: 0 0 8px; font-size: 15px; font-weight: 800; }
+.du .du-stat dl { margin: 0; display: grid; gap: 4px; }
+.du .du-stat dl > div { display: flex; justify-content: space-between; font-size: 13px; }
+.du .du-stat dt { color: var(--muted); }
+.du .du-stat dd { margin: 0; font-weight: 800; }
+.du .du-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.du .du-map { margin: 0; display: grid; gap: 8px; }
+.du .du-map figcaption { font-weight: 800; font-size: 15px; }
+.du .du-maps { gap: 16px; }

@@ -71,3 +71,27 @@ export function duelOf(/** @type {string} */ userId) {
 export async function endDuel(/** @type {string} */ id) {
   await exec(`UPDATE duels SET status='ended', ended_at=now() WHERE id=$1`, [id]);
 }
+
+/** "몬스터" counts in 캔, anything else in 개 */
+export const unitOf = (/** @type {string} */ bet) => (/몬스터|캔|콜라|사이다|음료/.test(bet) ? '캔' : '개');
+
+/** Now: the 교시 going on (or null), and for one side whether it is checked and where 그린램프 has them. */
+export async function liveOf(/** @type {any} */ d, /** @type {string} */ userId, now = Date.now()) {
+  const k = new Date(now + 9 * 3600e3);
+  const date = k.toISOString().slice(0, 10), min = k.getUTCHours() * 60 + k.getUTCMinutes(), wd = k.getUTCDay();
+  const i = PERIODS.findIndex(([s, e]) => min >= s && min < e);
+  const plan = await planAt(d.id, userId, now);
+  const { glSeatNow } = await import('./greenlamp.js');
+  const seat = seatLabel(String((await glSeatNow(userId).catch(() => null)) ?? ''));
+  const want = plan ? seatLabel(plan.seat) : '';
+  const ticks = /** @type {number[]} */ ((plan?.grid ?? {})[String(wd)] ?? []);
+  const today = await many(`SELECT result FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND date=$3`, [d.id, userId, date]);
+  return {
+    n: i >= 0 ? i + 1 : null,
+    checked: i >= 0 && ticks.includes(i + 1),
+    seat, atSeat: Boolean(want && seat === want),
+    // where, in words: 스퀘어 G12 / 클래스룸1 C.S05 / 클래스룸2 C03, or '' when 그린램프 has no seat
+    where: seat ? (/^G/.test(seat) ? `스퀘어 ${seat}` : [seatInfo(seat)?.room, seat].filter(Boolean).join(' ')) : '',
+    todayChecked: ticks.length, todaySat: today.filter((r) => r.result === 'sat').length, todayMissed: today.filter((r) => r.result === 'missed').length,
+  };
+}
