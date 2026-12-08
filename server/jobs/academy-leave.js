@@ -103,8 +103,8 @@ export async function leaveFor(/** @type {string} */ userId, now = Date.now()) {
     if (at(p.leave - 5)) await once('soon', { title: `5분 뒤 나가요 · ${what}`, body: `${hm(p.leave)}에 나가요 · ${hm(b.start)} 시작${p.how ? ` · ${p.how}` : ''}` });
     if (at(p.leave)) {
       await once('leave', p.early > 10
-        // where to wait: 25 minutes or more is study in 스퀘어, less the 라운지 (the kiosk says the same)
-        ? { title: p.meal ? `지금 나가요 · ${what}` : p.early >= 25 ? '쉬는 시간 · 스퀘어로' : '쉬는 시간 · 라운지로', body: `${p.early >= 25 ? '스퀘어에서 공부' : '라운지에서 대기'} · ${hm(p.go)}에 ${p.meal ? '출발' : '학원으로 출발'} · ${hm(b.start)} 시작` }
+        // time to wait before going: the 라운지 or 스퀘어 (the kiosk says the same)
+        ? { title: p.meal ? `지금 나가요 · ${what}` : '쉬는 시간 · 라운지 또는 스퀘어로', body: `라운지 또는 스퀘어 · ${hm(p.go)}에 ${p.meal ? '출발' : '학원으로 출발'} · ${hm(b.start)} 시작` }
         : { title: p.meal ? `지금 나가요 · ${what}` : '바로 학원으로', body: `${hm(b.start)} 시작${p.how ? ` · ${p.how}` : ''}` });
     }
     if (p.early > 10 && at(p.go)) await once('go', { title: p.meal ? `${what} · 출발` : '학원 갈 시간', body: `${hm(b.start)} 시작${p.how ? ` · ${p.how}` : ''} · 지금 출발해요` });
