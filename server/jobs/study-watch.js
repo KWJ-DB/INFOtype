@@ -5,7 +5,7 @@
  *   - 교시 시작: which 교시, what is planned in it (when no task starts right then; that one has its own notice)
  *   - 쉬는 시간: how long, what comes next, the day's study so far
  *   - 할 일 끝: the task's time is up and what is next
- *   - 마무리 (23:40): 완료, 공부 시간, 빠진 교시
+ *   - 마무리 (23:50, once 15교시 is judged): 공부·과목, 의무 교시 each, 자리 비움, 한 일·못 한 일, 내일
  * In detail (the student reads it all on the wrist): where they sit, how each 교시 went minute by minute, what is next.
  * Nothing about the 독서실 when the student is known to be out of it.
  */
@@ -119,22 +119,40 @@ export async function watchDay(/** @type {string} */ userId, now = Date.now()) {
     const next = tasks.find((x) => x.start >= t.end && x.id !== t.id && !x.completed);
     await once(`t${t.id}`, { title: `${clean(t.title)} 끝`, body: next ? `다음 ${hm(next.start)} ${clean(next.title)}` : '키오스크에서 완료 체크' });
   }
-  // 마무리: every task, the study time against the goal, each 교시 and how it went
-  if (nowMin === 23 * 60 + 40) {
+  // 마무리 at 23:50, once 15교시 is over and judged (착석 or 부재): the whole day in detail
+  if (nowMin === 23 * 60 + 50) {
     const all = blocks.filter((b) => b.kind === 'task');
     const done = all.filter((b) => b.completed);
     const undone = all.filter((b) => !b.completed);
     const m = await studied();
     const { managedDay } = await import('../lib/managed.js');
-    const md = /** @type {any[]} */ (await managedDay(userId, date).catch(() => []));
-    const word = (/** @type {any} */ p) => (p.sat ? '착석' : p.status === 'missed' ? '부재' : p.status === 'school' ? '학교' : p.status === 'away' ? (p.note || '일정') : p.lounge || (p.present ? '부재' : ''));
-    const duty = md.filter((p) => p.duty !== false && ticked.has(p.n)).map((p) => `${p.no ?? p.n}교시 ${word(p) || '-'}`);
+    // judged as at the 교시's end (the job's minute may start a moment early)
+    const md = /** @type {any[]} */ (await managedDay(userId, date, { settings, now: Math.max(Date.now(), now) }).catch(() => []));
+    const word = (/** @type {any} */ p) => (p.sat ? `${p.seat ? `${p.seat} ` : ''}착석` : p.status === 'school' ? '학교' : p.status === 'away' ? (p.note || '일정') : p.lounge || '부재');
+    const dutyRows = md.filter((p) => !p.error && ticked.has(p.n));
+    const freeSat = md.filter((p) => !p.error && !ticked.has(p.n) && p.sat).length;
+    const subj = await many(`SELECT coalesce(nullif(subject,''),'기타') AS subject, sum(minutes)::int AS minutes FROM study_sessions WHERE user_id=$1 AND date=$2 GROUP BY 1 ORDER BY 2 DESC`, [userId, date]).catch(() => []);
+    const cafe = Number((await one(`SELECT COALESCE(sum(minutes),0)::int AS m FROM cafe_visits WHERE user_id=$1 AND date=$2`, [userId, date]).catch(() => null))?.m ?? 0);
+    const { seatLog } = await import('../routes/kiosk.js');
+    const start = Date.parse(`${date}T00:00:00+09:00`) + reset * 3600e3;
+    const log = /** @type {any[]} */ (await seatLog(userId, start, start + 86400e3).catch(() => []));
+    const aways = log.filter((x) => x.kind === 'away' && !['쉬는 시간', '라운지', '스퀘어'].includes(String(x.reason || '')));
+    const { addDays } = await import('../lib/dates.js');
+    const tmr = addDays(date, 1);
+    const { days: next } = await busyForRange(userId, tmr, tmr, { external: false }).catch(() => ({ days: /** @type {any[]} */ ([]) }));
+    const first = (/** @type {any[]} */ (next)[0]?.blocks ?? []).filter((x) => x.start != null && !x.cancelled && ['lesson', 'recurring', 'change', 'task'].includes(x.kind)).sort((x, y) => x.start - y.start).slice(0, 4);
+    const sat = dutyRows.filter((p) => p.sat).length;
     await once('night', {
-      title: `오늘 마무리 · 할 일 ${done.length}/${all.length} · 공부 ${dur(m)}`,
+      title: `오늘 마무리 · 공부 ${dur(m)} · 할 일 ${done.length}/${all.length}${dutyRows.length ? ` · 의무 ${sat}/${dutyRows.length}` : ''}`,
       body: [
-        `목표 ${dur(goal)}의 ${Math.round((m / goal) * 100)}%`,
-        duty.length ? `의무 ${duty.join(', ')}` : '',
-        undone.length ? `못 한 할 일 ${undone.map((t) => clean(t.title)).slice(0, 6).join(', ')}` : '',
+        `목표 ${dur(goal)}의 ${Math.round((m / goal) * 100)}% · 독서실 ${dur(cafe)}`,
+        subj.length ? `과목 ${subj.slice(0, 5).map((x) => `${x.subject} ${dur(x.minutes)}`).join(', ')}` : '',
+        dutyRows.length ? `의무 ${dutyRows.map((p) => `${p.no ?? p.n}교시 ${word(p)}`).join(', ')}` : '',
+        freeSat ? `자율 교시 착석 ${freeSat}개` : '',
+        `자리 비움 ${aways.length}번`,
+        done.length ? `한 일 ${done.map((t) => clean(t.title)).slice(0, 6).join(', ')}` : '',
+        undone.length ? `못 한 일 ${undone.map((t) => clean(t.title)).slice(0, 6).join(', ')}` : '',
+        first.length ? `내일 ${first.map((x) => `${hm(x.start)} ${clean(x.title)}`).join(', ')}` : '',
       ].filter(Boolean).join('\n'),
     });
   }
