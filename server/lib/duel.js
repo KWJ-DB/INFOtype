@@ -82,7 +82,10 @@ export async function liveOf(/** @type {any} */ d, /** @type {string} */ userId,
   const i = PERIODS.findIndex(([s, e]) => min >= s && min < e);
   const plan = await planAt(d.id, userId, now);
   const { glSeatNow } = await import('./greenlamp.js');
-  const seat = seatLabel(String((await glSeatNow(userId).catch(() => null)) ?? ''));
+  // glSeatNow says whether 그린램프 has a seat for them now; the seat itself is its latest look
+  const has = await glSeatNow(userId).catch(() => false);
+  const last = has ? await one(`SELECT seat FROM greenlamp_seats WHERE user_id=$1 AND seat <> '' ORDER BY at DESC LIMIT 1`, [userId]).catch(() => null) : null;
+  const seat = last ? seatLabel(String(last.seat)) : '';
   const want = plan ? seatLabel(plan.seat) : '';
   const ticks = /** @type {number[]} */ ((plan?.grid ?? {})[String(wd)] ?? []);
   const today = await many(`SELECT result FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND date=$3`, [d.id, userId, date]);
