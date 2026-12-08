@@ -210,10 +210,43 @@ const widgetHtml = (/** @type {{ lines: { text: string, color: string }[] }} */ 
     .map((l, i) => `<div style="color:${l.color}"><font color="${l.color}"><b>${i === 0 ? escapeHtml(l.text) : ''}</b>${i === 0 ? '' : escapeHtml(l.text)}</font></div>`)
     .join('')}</div>`;
 
+/**
+ * 워치 단축어로 공부: <token>.study. GET lists the books (one per line, newest used first) for a 목록에서 선택;
+ * POST {book} starts a sitting with that book (the same as scanning its label), POST {stop:true} finishes the one
+ * going (its minutes go into the study time). Plain text back, short enough for the watch.
+ */
+async function studyShortcut(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {string} */ token) {
+  const user = await one('SELECT id FROM users WHERE calendar_token=$1 UNION ALL SELECT user_id FROM student_links WHERE token=$1 LIMIT 1', [token]);
+  if (!user) return res.status(404).type('text/plain; charset=utf-8').send('주소가 맞지 않아요.');
+  res.setHeader('Cache-Control', 'no-store');
+  const books = await many(`SELECT m.id, m.title FROM materials m WHERE m.user_id=$1 AND (m.kind='book' AND m.status<>'filed' OR m.status IN ('new','doing'))
+    ORDER BY (SELECT max(started_at) FROM material_sessions s WHERE s.material_id=m.id) DESC NULLS LAST, m.updated_at DESC LIMIT 40`, [user.id]);
+  const active = await one(`SELECT s.id, s.started_at, m.title FROM material_sessions s JOIN materials m ON m.id=s.material_id WHERE s.user_id=$1 AND s.ended_at IS NULL ORDER BY s.started_at DESC LIMIT 1`, [user.id]);
+  const text = (/** @type {string} */ t) => res.type('text/plain; charset=utf-8').send(t);
+  const mins = (/** @type {any} */ a) => Math.max(0, Math.round((Date.now() - new Date(a.started_at).getTime()) / 60_000));
+  if (req.method === 'GET') return text(books.map((b) => String(b.title)).join('\n'));
+  const b = req.body ?? {};
+  const { scanActions } = await import('./materials.js');
+  if (b.stop === true || b.stop === 'true' || b.book === '그만') {
+    if (!active) return text('진행 중인 공부가 없어요.');
+    await scanActions.finish(user.id, active.id, {});
+    return text(`${active.title} 끝 · ${mins(active)}분`);
+  }
+  const want = String(b.book ?? '').trim();
+  if (!want) return text('책 이름이 없어요.');
+  const pick = books.find((x) => x.title === want) ?? books.find((x) => String(x.title).includes(want) || want.includes(String(x.title)));
+  if (!pick) return text(`${want}: 책을 찾지 못했어요.`);
+  if (active && active.title === pick.title) return text(`${pick.title} 공부 중 · ${mins(active)}분`);
+  await scanActions.start(user.id, pick.id, {});
+  const k = new Date(Date.now() + 9 * 3600e3);
+  return text(`${pick.title} 시작 · ${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`);
+}
 /** Public, token-protected subscription feed for Apple/Google Calendar; `.live` / `.png` / `.html` / `.txt` / `.json` give the widget summary instead. */
 /** @type {import('express').RequestHandler} */
 export async function publicFeed(req, res) {
   const file = String(req.params.file || '');
+  const study = /^([A-Za-z0-9_-]{20,})\.study$/.exec(file);
+  if (study) return studyShortcut(req, res, study[1]);
   const live = /^([A-Za-z0-9_-]{20,})\.events$/.exec(file);
   if (live) {
     const u = await one('SELECT id FROM users WHERE calendar_token=$1', [live[1]]);
@@ -429,6 +462,8 @@ export default router;
  */
 export async function publicScan(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
   const file = String(req.params.file || '');
+  const study = /^([A-Za-z0-9_-]{20,})\.study$/.exec(file);
+  if (study) return studyShortcut(req, res, study[1]);
   const m = /^([A-Za-z0-9_-]{20,})\.scan$/.exec(file);
   if (!m) return res.status(404).json({ error: 'Not found' });
   // the quick-scan link, or the 학생 앱's own address

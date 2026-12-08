@@ -567,6 +567,12 @@ function CalendarFeed() {
             <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.png')); toast('복사했어요.'); } }}><Copy /></button>
           </div>
         </Field>
+        <Field label="워치 단축어 공부">
+          <div className="row">
+            <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.study') : ''} onFocus={(e) => e.target.select()} />
+            <button className="icon-btn" aria-label="복사" onClick={async () => { if (data) { await navigator.clipboard.writeText(data.url.replace(/\.ics$/, '.study')); toast('복사했어요.'); } }}><Copy /></button>
+          </div>
+        </Field>
         <Field label="빠른 시간표 (아이폰 홈 화면용)">
           <div className="row">
             <input className="input" readOnly value={data ? data.url.replace(/\.ics$/, '.week') : ''} onFocus={(e) => e.target.select()} />
