@@ -385,3 +385,6 @@ html body .pv-seat.is-left::before, html body .pv-seat.is-left > i, html body .p
 .du .du-map { margin: 0; display: grid; gap: 8px; }
 .du .du-map figcaption { font-weight: 800; font-size: 15px; }
 .du .du-maps { gap: 16px; }
+.du .du-give { flex-wrap: wrap; }
+.du .du-give > span { font-size: 13px; font-weight: 700; }
+.du .du-give--ask > span { color: var(--ink); }

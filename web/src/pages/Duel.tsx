@@ -13,7 +13,7 @@ type Live = { n: number | null; checked: boolean; seat: string; atSeat: boolean;
 type Side = { name: string; plan: Plan; pending: Plan; cans: number; live?: Live };
 type Result = { who: 'me' | 'friend'; date: string; n: number; result: 'sat' | 'missed'; seat_seen: string; paid_at: string | null };
 type View = {
-  duel: null | { id: string; status: 'pending' | 'active'; invite: string | null; endBy: 'me' | 'friend' | null; bet: string; unit: string; betPending: { bet: string; by: 'me' | 'friend' } | null };
+  duel: null | { id: string; status: 'pending' | 'active'; invite: string | null; endBy: 'me' | 'friend' | null; payPending: { count: number; by: 'me' | 'friend' } | null; bet: string; unit: string; betPending: { bet: string; by: 'me' | 'friend' } | null };
   me?: Side; friend?: Side | null; results?: Result[]; periods?: { n: number; name: string; time: string }[];
 };
 
@@ -165,12 +165,22 @@ export default function Duel() {
           <Maps me={v.me} friend={v.friend} />
 
           <section className="du-score" aria-label="내기">
-            <div><span>내가 갚을 {v.duel.bet}</span><b className="num">{v.me.cans}{v.duel.unit}</b></div>
+            <div><span>내가 갚을 {v.duel.bet}</span><b className="num">{v.me.cans}{v.duel.unit}</b>
+              {v.duel.payPending?.by === 'me'
+                ? <div className="du-give"><span>{v.duel.payPending.count}{v.duel.unit} 확인 기다리는 중</span><button className="btn btn-ghost btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/bought/cancel'))}>취소</button></div>
+                : v.me.cans > 0 && !v.duel.payPending && (
+                  <div className="du-give">
+                    <select className="select" value={Math.min(give, v.me.cans)} onChange={(e) => setGive(Number(e.target.value))}>{Array.from({ length: v.me.cans }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}{v.duel!.unit}</option>)}</select>
+                    <button className="btn btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/bought', { count: Math.min(give, v.me!.cans) }))}>샀어요</button>
+                  </div>
+                )}
+            </div>
             <div><span>{v.friend.name}에게 받을 {v.duel.bet}</span><b className="num">{v.friend.cans}{v.duel.unit}</b>
-              {v.friend.cans > 0 && (
-                <div className="du-give">
-                  <select className="select" value={give} onChange={(e) => setGive(Number(e.target.value))}>{Array.from({ length: v.friend.cans }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}{v.duel!.unit}</option>)}</select>
-                  <button className="btn btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/paid', { count: Math.min(give, v.friend!.cans) }))}>받았어요</button>
+              {v.duel.payPending?.by === 'friend' && (
+                <div className="du-give du-give--ask">
+                  <span>{v.duel.payPending.count}{v.duel.unit} 샀대요</span>
+                  <button className="btn btn-primary btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/bought/confirm'))}>확인</button>
+                  <button className="btn btn-sm" onClick={() => act.mutate(() => post<View>('/api/duel/bought/reject'))}>아니에요</button>
                 </div>
               )}
             </div>

@@ -32,6 +32,7 @@ async function view(/** @type {string} */ me) {
   return {
     duel: {
       id: d.id, status: d.status, invite: d.status === 'pending' && d.a_user === me ? `/duel/join/${d.invite_token}` : null, endBy: d.end_by === me ? 'me' : d.end_by ? 'friend' : null,
+      payPending: d.pay_pending ? { count: d.pay_pending, by: d.pay_by === me ? 'me' : 'friend' } : null,
       bet: d.bet, unit: unitOf(d.bet), betPending: d.bet_pending ? { bet: d.bet_pending, by: d.bet_by === me ? 'me' : 'friend' } : null,
     },
     me: { name: await nameOf(me), ...side(me), cans: cans(me), live: await live(me) },
@@ -109,16 +110,32 @@ router.post('/duel/plan/:id/:answer', async (req, res) => {
   res.json(await view(me));
 });
 
-// the friend's 몬스터 received: marks that many of their oldest unpaid ones paid (only the side owed)
-router.post('/duel/paid', async (req, res) => {
+// 샀어요: the side owing says it bought N (at most what it owes); the other side 확인 (then they are paid) or 아니에요
+router.post('/duel/bought', async (req, res) => {
   const me = req.session.userId;
   const count = z.object({ count: z.number().int().min(1).max(100) }).parse(req.body ?? {}).count;
   const d = await duelOf(me);
-  if (!d) throw notFound();
-  const friend = other(d, me);
-  await exec(`UPDATE duel_results SET paid_at=now() WHERE (duel_id, user_id, date, n) IN (
-    SELECT duel_id, user_id, date, n FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND result='missed' AND paid_at IS NULL ORDER BY date, n LIMIT $3)`, [d.id, friend, count]);
-  await tell(friend, { title: `${d.bet} 받음`, body: `${await nameOf(me)}님이 ${count}${unitOf(d.bet)} 받았다고 했어요.` });
+  if (!d || d.status !== 'active') throw notFound();
+  const owed = Number((await one(`SELECT count(*)::int AS c FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND result='missed' AND paid_at IS NULL`, [d.id, me]))?.c ?? 0);
+  if (count > owed) throw badRequest(`갚을 게 ${owed}${unitOf(d.bet)}이에요.`);
+  await exec(`UPDATE duels SET pay_pending=$2, pay_by=$3 WHERE id=$1`, [d.id, count, me]);
+  await tell(other(d, me), { title: `${d.bet} ${count}${unitOf(d.bet)} 샀대요`, body: `${await nameOf(me)}님이 샀다고 했어요. 받았으면 확인을 눌러 주세요.` });
+  res.json(await view(me));
+});
+router.post('/duel/bought/:answer', async (req, res) => {
+  const me = req.session.userId;
+  const d = await duelOf(me);
+  if (!d || !d.pay_pending) throw notFound('요청이 없어요.');
+  const answer = req.params.answer;
+  if (answer === 'cancel') { if (d.pay_by !== me) throw forbidden(); }
+  else if (answer === 'confirm' || answer === 'reject') { if (d.pay_by === me) throw forbidden('상대가 확인해야 해요.'); }
+  else throw notFound();
+  if (answer === 'confirm') {
+    await exec(`UPDATE duel_results SET paid_at=now() WHERE (duel_id, user_id, date, n) IN (
+      SELECT duel_id, user_id, date, n FROM duel_results WHERE duel_id=$1 AND user_id=$2 AND result='missed' AND paid_at IS NULL ORDER BY date, n LIMIT $3)`, [d.id, d.pay_by, d.pay_pending]);
+  }
+  await exec(`UPDATE duels SET pay_pending=NULL, pay_by=NULL WHERE id=$1`, [d.id]);
+  if (answer !== 'cancel') await tell(d.pay_by, { title: answer === 'confirm' ? `${d.bet} 확인` : `${d.bet} 확인 안 됨`, body: answer === 'confirm' ? `${await nameOf(me)}님이 ${d.pay_pending}${unitOf(d.bet)} 받은 걸 확인했어요.` : `${await nameOf(me)}님이 아직 못 받았다고 했어요.` });
   res.json(await view(me));
 });
 

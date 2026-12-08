@@ -49,8 +49,14 @@ test('겨루기: invite, plans (a change waits for 동의), a 교시 judged by t
   assert.equal((await judgeDuel(d, date)).length, 0);
   const v = await b.get('/api/duel');
   assert.equal(v.data.friend.cans, 1);
-  const paid = await b.post('/api/duel/paid', { count: 1 });
+  // 샀어요 by the one owing, 확인 by the other
+  assert.equal((await a.post('/api/duel/bought', { count: 2 })).status, 400);
+  const bought = await a.post('/api/duel/bought', { count: 1 });
+  assert.equal(bought.data.duel.payPending.by, 'me');
+  assert.equal((await a.post('/api/duel/bought/confirm')).status, 403);
+  const paid = await b.post('/api/duel/bought/confirm');
   assert.equal(paid.data.friend.cans, 0);
+  assert.equal(paid.data.duel.payPending, null);
   // live status and the full record
   assert.ok('live' in v.data.me);
   const h = await a.get('/api/duel/history');
