@@ -7,7 +7,7 @@ import { useToast } from '../components/ui';
 
 type Q = { type: 'mc' | 'short' | 'essay'; q: string; svg?: string; choices?: string[]; answer: number | string; rubric?: string[]; points?: number; explain: string; concept: string };
 type Block = { kind: 'heading' | 'blank' | 'table' | 'figure'; level?: number; text?: string; label?: string; hint?: string; lines?: number; headers?: string[]; rows?: string[][]; svg?: string; answer?: unknown };
-type Page = { image: string; boxes: number[][] };
+type Page = { image: string; boxes: number[][]; board?: number[][] | null };
 type Quiz = { id: string; type?: 'blank'; code?: string; pages?: Page[]; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; blocks?: Block[]; created_at: string };
 type Item = { id: string; title: string; subject: string; n: number; type?: string | null; created_at: string };
 const MARK = ['①', '②', '③', '④', '⑤'];
@@ -258,21 +258,65 @@ async function wipe(p: Page): Promise<string> {
 }
 
 /**
+ * 보정: the board (or page) cut out by its four corners and squared up, so a photo taken at an angle comes out flat
+ * and only the board is left. A perspective map from the output rectangle back into the photo, pixel by pixel.
+ */
+async function straighten(src: string, board: number[][] | null | undefined): Promise<HTMLCanvasElement> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const sc = document.createElement('canvas');
+  sc.width = iw; sc.height = ih;
+  const sg = sc.getContext('2d', { willReadFrequently: true })!;
+  sg.drawImage(img, 0, 0);
+  const ok = board && board.length === 4 && board.every((q) => q.length === 2);
+  const q = ok ? board!.map(([x, y]) => [x * iw / 1000, y * ih / 1000]) : [[0, 0], [iw, 0], [iw, ih], [0, ih]];
+  const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let W = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), H = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+  const k = Math.min(1, 1800 / Math.max(W, H)); W = Math.round(W * k); H = Math.round(H * k);
+  const out = document.createElement('canvas');
+  out.width = W; out.height = H;
+  const og = out.getContext('2d', { willReadFrequently: true })!;
+  if (!ok) { og.drawImage(img, 0, 0, W, H); return out; }
+  // homography: (u, v) in the W×H rectangle → (x, y) in the photo
+  const dst = [[0, 0], [W, 0], [W, H], [0, H]];
+  const A: number[][] = [], B: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const [u, v] = dst[i], [x, y] = q[i];
+    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); B.push(x);
+    A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); B.push(y);
+  }
+  // Gaussian elimination
+  for (let i = 0; i < 8; i++) {
+    let m = i; for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[m][i])) m = r;
+    [A[i], A[m]] = [A[m], A[i]]; [B[i], B[m]] = [B[m], B[i]];
+    for (let r = 0; r < 8; r++) if (r !== i) { const f = A[r][i] / A[i][i]; for (let cc = i; cc < 8; cc++) A[r][cc] -= f * A[i][cc]; B[r] -= f * B[i]; }
+  }
+  const h = B.map((b, i) => b / A[i][i]);
+  const sd = sg.getImageData(0, 0, iw, ih).data;
+  const od = og.createImageData(W, H);
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const w = h[6] * u + h[7] * v + 1;
+    const x = Math.round((h[0] * u + h[1] * v + h[2]) / w), y = Math.round((h[3] * u + h[4] * v + h[5]) / w);
+    const o = (v * W + u) * 4;
+    if (x < 0 || y < 0 || x >= iw || y >= ih) { od.data[o] = od.data[o + 1] = od.data[o + 2] = 255; od.data[o + 3] = 255; continue; }
+    const i = (y * iw + x) * 4;
+    od.data[o] = sd[i]; od.data[o + 1] = sd[i + 1]; od.data[o + 2] = sd[i + 2]; od.data[o + 3] = 255;
+  }
+  og.putImageData(od, 0, 0);
+  return out;
+}
+
+/**
  * Only the frame, on white: the writing wiped, then every stroke that stands out from the board or paper around it
  * (chalk lighter than a dark board, ink darker than paper; compared with a wide local average, so shadows and glare
  * do not count) drawn black on white; the rest white.
  */
 async function frame(p: Page): Promise<string> {
-  const wiped = await wipe(p);
-  const img = new Image();
-  img.src = wiped;
-  await img.decode();
-  const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
-  const W = Math.round(img.naturalWidth * k), H = Math.round(img.naturalHeight * k);
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+  const c = await straighten(await wipe(p), p.board);
+  const W = c.width, H = c.height;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(img, 0, 0, W, H);
   const im = g.getImageData(0, 0, W, H), d = im.data;
   const L = new Float32Array(W * H);
   let sum = 0;
@@ -286,10 +330,13 @@ async function frame(p: Page): Promise<string> {
     const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1), y0 = Math.max(0, y - R), y1 = Math.min(H, y + R + 1);
     const avg = (S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
     const v = L[y * W + x];
-    const ink = dark ? v - avg > 32 : avg - v > 28;
+    const ink = dark ? v - avg > 16 : avg - v > 18;
     const o = (y * W + x) * 4;
     d[o] = d[o + 1] = d[o + 2] = ink ? 0 : 255;
   }
+  // the board's own edge (and any wall caught at the corners): a thin margin all round is left white
+  const mx = Math.round(W * 0.015), my = Math.round(H * 0.015);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < mx || y < my || x >= W - mx || y >= H - my) { const o = (y * W + x) * 4; d[o] = d[o + 1] = d[o + 2] = 255; }
   // specks (camera noise, chalk dust): an ink pixel with fewer than 3 ink neighbours goes white
   const inkAt = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) inkAt[i] = d[i * 4] === 0 ? 1 : 0;
@@ -330,7 +377,7 @@ function printWiped(z: Quiz, withKey: boolean) {
       .cell img { max-width: 100%; max-height: 100%; object-fit: contain; }
     </style></head><body>
       ${sheet(frames, false)}
-      ${withKey ? sheet((z.pages ?? []).map((p) => p.image), true) : ''}
+      ${withKey ? sheet(await Promise.all((z.pages ?? []).map(async (p) => (await straighten(p.image, p.board)).toDataURL('image/jpeg', 0.88))), true) : ''}
       <script>window.onload = () => setTimeout(() => window.print(), 300);</script>
     </body></html>`;
   });

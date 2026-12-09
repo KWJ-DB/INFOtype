@@ -197,12 +197,13 @@ const ERASE_PROMPT = (/** @type {number} */ n) => `첨부한 사진 ${n}장은 �
 - 선, 테두리, 표의 칸 선, 화살표, 밑줄, 도형, 그림은 상자에 넣지 마 (그대로 남아야 해). 그림 안의 이름표 글자는 넣어.
 - 상자는 글자에 딱 맞게, 글자 하나도 삐져나오지 않게. 줄마다 따로.
 - 좌표는 [ymin, xmin, ymax, xmax], 사진 크기를 0~1000으로 본 정수.
+- 칠판·화이트보드·공책 페이지 자체의 네 모서리를 "board"로 알려 줘: [[x,y] 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래], 0~1000. 칠판 틀(테두리)은 빼고 필기가 있는 판 안쪽만.
 JSON 하나만 출력해. 설명, 코드 블록 표시 없이:
-{"title":"필기 제목","subject":"과목","concepts":["필기의 핵심 개념", ...],"pages":[{"image":1,"boxes":[[ymin,xmin,ymax,xmax], ...]}, ...]}`;
+{"title":"필기 제목","subject":"과목","concepts":["필기의 핵심 개념", ...],"pages":[{"image":1,"board":[[x,y],[x,y],[x,y],[x,y]],"boxes":[[ymin,xmin,ymax,xmax], ...]}, ...]}`;
 const zErase = z.object({
   title: z.string().max(120), subject: z.string().max(40).optional().default(''),
   concepts: z.array(z.string().max(200)).max(80).default([]),
-  pages: z.array(z.object({ image: z.number().int().min(1).max(8), boxes: z.array(z.array(z.number().min(0).max(1000)).length(4)).max(2000) })).max(8),
+  pages: z.array(z.object({ image: z.number().int().min(1).max(8), board: z.array(z.array(z.number().min(0).max(1000)).length(2)).length(4).optional(), boxes: z.array(z.array(z.number().min(0).max(1000)).length(4)).max(2000) })).max(8),
 });
 
 /** @param {{ body: any, session: { userId: string } }} req */
@@ -215,7 +216,7 @@ async function makeBlank(req) {
   let found;
   try { found = zErase.parse(JSON.parse(json)); } catch (e) { logger.warn({ err: /** @type {Error} */ (e).message }, 'blank parse failed'); throw upstream('백지 테스트지를 읽지 못했어요. 한 번 더 해 주세요.'); }
   // the photo itself, as it was, with where its writing is: the page wipes those spots and keeps everything else
-  const pages = o.images.map((image, i) => ({ image, boxes: (found.pages.find((p) => p.image === i + 1)?.boxes ?? []).filter((x) => x[2] > x[0] && x[3] > x[1]) }));
+  const pages = o.images.map((image, i) => { const f = found.pages.find((p) => p.image === i + 1); return { image, board: f?.board ?? null, boxes: (f?.boxes ?? []).filter((x) => x[2] > x[0] && x[3] > x[1]) }; });
   const body = { type: 'blank', title: found.title, subject: found.subject, pages, questions: [], concepts: found.concepts };
   const id = uuid();
   await exec(`INSERT INTO quizzes(id,user_id,title,body,subject) VALUES($1,$2,$3,$4,$5)`, [id, req.session.userId, `백지 · ${found.title}`, JSON.stringify(body), found.subject || '']);
