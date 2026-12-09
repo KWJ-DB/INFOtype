@@ -5,9 +5,9 @@ import { Camera, Printer, Trash2, X } from 'lucide-react';
 import { get, post, del } from '../lib/api';
 import { useToast } from '../components/ui';
 
-type Q = { type: 'mc' | 'short' | 'essay'; q: string; choices?: string[]; answer: number | string; rubric?: string[]; points?: number; explain: string; concept: string };
+type Q = { type: 'mc' | 'short' | 'essay'; q: string; svg?: string; choices?: string[]; answer: number | string; rubric?: string[]; points?: number; explain: string; concept: string };
 type Quiz = { id: string; title: string; subject: string; concepts: string[]; summary?: string[]; questions: Q[]; created_at: string };
-type Item = { id: string; title: string; subject: string | null; n: number; created_at: string };
+type Item = { id: string; title: string; subject: string; n: number; created_at: string };
 const MARK = ['①', '②', '③', '④', '⑤'];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const para = (s: string) => esc(s).replace(/\n/g, '<br>');
@@ -39,6 +39,7 @@ function printQuiz(z: Quiz, withKey: boolean) {
     return `
     <section class="q ${q.type}">
       <p class="qt"><b class="no">${n(i)}.</b> ${para(top)}${q.points && q.points >= 3 && q.type !== 'essay' ? ` <span class="pt">[${q.points}점]</span>` : ''}${q.type === 'essay' ? ` <span class="pt">[서술형 ${q.points ?? ''}점]</span>` : ''}</p>
+      ${q.svg ? `<div class="fig">${q.svg}</div>` : ''}
       ${bogi ? `<div class="bogi"><i>&lt;보 기&gt;</i>${para(bogi)}</div>` : ''}
       ${q.type === 'mc' ? `<ol class="ch r${perRow(cs)}">${cs.map((c, k) => `<li><span>${MARK[k]}</span> ${para(c)}</li>`).join('')}</ol>` : ''}
       ${q.type === 'short' ? '<div class="ans">답 : <span></span></div>' : ''}
@@ -81,6 +82,7 @@ function printQuiz(z: Quiz, withKey: boolean) {
     .bogi { border: 1px solid #000; padding: 14px 12px 8px; margin: 10px 2px 8px; position: relative; } .bogi i { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: #fff; padding: 0 8px; font-style: normal; letter-spacing: .3em; }
     .ch { list-style: none; margin: 4px 0 0; padding: 0 0 0 4px; display: grid; gap: 2px 6px; } .ch.r5 { grid-template-columns: repeat(5, auto); justify-content: space-between; } .ch.r5 li { white-space: nowrap; } .ch.r3 { grid-template-columns: repeat(3, 1fr); } .ch.r2 { grid-template-columns: repeat(2, 1fr); } .ch.r1 { grid-template-columns: 1fr; }
     .ch span { font-family: 'Noto Sans KR', sans-serif; }
+    .fig { margin: 6px 0 8px; text-align: center; } .fig svg { max-width: 100%; height: auto; max-height: 62mm; }
     .ans { margin: 8px 0 0 4px; } .ans span { display: inline-block; width: 70%; border-bottom: 1px solid #000; }
     .box { border: 1px solid #000; height: 52mm; margin: 6px 0 0 4px; }
     .end { text-align: center; font-family: 'Noto Sans KR', sans-serif; font-weight: 700; margin-top: 8px; column-span: all; }
@@ -126,6 +128,9 @@ function QuizMake() {
   const [essay, setEssay] = useState(2);
   const [level, setLevel] = useState<'basic' | 'normal' | 'hard'>('normal');
   const list = useQuery({ queryKey: ['quizzes'], queryFn: () => get<Item[]>('/api/quizzes') });
+  const subjects = [...new Set((list.data ?? []).map((x) => x.subject).filter(Boolean))];
+  const hasPast = subjects.includes(subject.trim());
+  const groups = subjects.map((sj) => ({ sj, items: (list.data ?? []).filter((x) => x.subject === sj) })).concat((list.data ?? []).some((x) => !x.subject) ? [{ sj: '', items: (list.data ?? []).filter((x) => !x.subject) }] : []);
   const make = useMutation({
     mutationFn: () => post<Quiz>('/api/quiz', { images: pics, subject, mc, short, essay, level }),
     onSuccess: (z) => { qc.invalidateQueries({ queryKey: ['quizzes'] }); nav(`/quiz/${z.id}`); },
@@ -153,18 +158,23 @@ function QuizMake() {
           {pics.length < 8 && <button className="qz-add" onClick={() => file.current?.click()}><Camera /><span>필기 사진</span></button>}
           <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
         </div>
-        <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="과목" maxLength={30} />
+        <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="과목" maxLength={30} list="qz-subjects" />
+        <datalist id="qz-subjects">{subjects.map((x) => <option key={x} value={x} />)}</datalist>
+        {subjects.length > 0 && <div className="qz-subs">{subjects.map((x) => <button key={x} className={subject === x ? 'is-on' : ''} onClick={() => setSubject(x)}>{x}</button>)}</div>}
         <div className="qz-nums">{num('객관식', mc, setMc, 30)}{num('단답·빈칸', short, setShort, 20)}{num('서술형', essay, setEssay, 10)}</div>
         <div className="qz-level" role="radiogroup" aria-label="난이도">
           {([['basic', '기본'], ['normal', '중'], ['hard', '상']] as const).map(([k, w]) => <button key={k} role="radio" aria-checked={level === k} className={level === k ? 'is-on' : ''} onClick={() => setLevel(k)}>{w}</button>)}
         </div>
-        <button className="btn btn-primary qz-go" disabled={!pics.length || make.isPending || mc + short + essay === 0} onClick={() => make.mutate()}>{make.isPending ? '만드는 중' : '시험지 만들기'}</button>
+        <button className="btn btn-primary qz-go" disabled={(!pics.length && !hasPast) || make.isPending || mc + short + essay === 0} onClick={() => make.mutate()}>{make.isPending ? '만드는 중' : pics.length ? (hasPast ? `${subject.trim()} 누적 시험지 만들기` : '시험지 만들기') : `${subject.trim()} 누적 복습 시험지`}</button>
       </section>
-      {(list.data?.length ?? 0) > 0 && (
-        <ul className="qz-list">
-          {list.data!.map((x) => <li key={x.id}><Link to={`/quiz/${x.id}`}><b>{x.title}</b><span>{x.subject ? `${x.subject} · ` : ''}{x.n}문항 · {new Date(x.created_at).toLocaleDateString('ko-KR')}</span></Link></li>)}
-        </ul>
-      )}
+      {groups.map((g) => (
+        <section key={g.sj || '-'} className="qz-group">
+          <h2>{g.sj || '과목 없음'}<span>{g.items.length}장 · {g.items.reduce((a, x) => a + x.n, 0)}문항</span></h2>
+          <ul className="qz-list">
+            {g.items.map((x) => <li key={x.id}><Link to={`/quiz/${x.id}`}><b>{x.title}</b><span>{x.n}문항 · {new Date(x.created_at).toLocaleDateString('ko-KR')}</span></Link></li>)}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
@@ -192,6 +202,7 @@ function QuizView({ id }: { id: string }) {
         {z.questions.map((x, i) => (
           <li key={i} className={`is-${x.type}`}>
             <p>{x.q}{x.points ? <span className="qz-pt"> [{x.points}점]</span> : null}</p>
+            {x.svg && <div className="qz-fig" dangerouslySetInnerHTML={{ __html: x.svg }} />}
             {x.type === 'mc' && <ol className="qz-ch">{x.choices?.map((c, k) => <li key={k}><span>{MARK[k]}</span>{c}</li>)}</ol>}
             <details><summary>정답</summary><p><b>{x.type === 'mc' ? MARK[Number(x.answer) - 1] : String(x.answer)}</b></p>{x.rubric?.length ? <ul>{x.rubric.map((r, k) => <li key={k}>{r}</li>)}</ul> : null}<p>{x.explain}</p></details>
           </li>
